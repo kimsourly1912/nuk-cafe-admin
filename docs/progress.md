@@ -3,6 +3,14 @@
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
 
+### Documentation: prescriptive standards, lint table, decision index later changes (D290, 2026-11-28)
+
+Branch `ccr-ed9850e7-x5i2ju`, one docs PR with one commit per step.
+
+- **Status:** built, waiting for review. Documentation only; no code or test changed.
+- **Built:** history trimmed from the UI standard, page patterns, responsive layout, forms, the feature standard and the guides (rules kept, headings and anchors unchanged); the [lint table](guides/app-architecture.md#what-lint-enforces-in-the-app) with what review still checks, and **(lint)** marks in the UI review checklist; the decision index's **Later changes (recorded)** column (35 decisions with a recorded later change) and every decision heading at `###`.
+- **Evidence:** a link and anchor check over the root instructions, documentation index, feature standard, guides and reference pages found no broken link; 288 decision headings and 288 index rows before D290. `pnpm lint` passes, but it doesn't read Markdown files, so it proves nothing about these changes.
+
 ### Bakong cooldown and overdue KHQR checks (D289, 2026-11-29)
 
 - After a 429, the counter, Test connection and the recovery task honor the cafe's stored retry time. Other cafes stay eligible for recovery. Admin → Payments shows the resume time and overdue checks.

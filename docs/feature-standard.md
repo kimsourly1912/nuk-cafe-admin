@@ -46,7 +46,7 @@ Evidence levels follow [progress.md → Verification levels](progress.md#verific
 
 ### Designing a UI step (the owner's workflow)
 
-**No mockup round by default (owner, 2026-11-01, D245).** The agent designs the screens itself from the [UI standard](reference/ui.md) and [page patterns](reference/page-patterns.md): it writes the layout in the step's plan (pages, states such as empty, error, success, expired; desktop and phone), builds, verifies, and the owner reviews the result on staging before production. Questions only the owner can answer (business rules, permissions, copy that commits the business) are still asked, each with a recommendation.
+**No mockup round by default (owner, D245).** The agent designs the screens itself from the [UI standard](reference/ui.md) and [page patterns](reference/page-patterns.md): it writes the layout in the step's plan (pages, states such as empty, error, success, expired; desktop and phone), builds, verifies, and the owner reviews the result on staging before production. Questions only the owner can answer (business rules, permissions, copy that commits the business) are still asked, each with a recommendation.
 
 **Offer the mockup round only when it pays for itself:** a screen needs a new page pattern (no existing one fits), or a large workflow change where the owner should choose between layouts before code. Say why in one line and recommend; the owner decides. Also when the owner asks for it. Earlier plans that say "mockups first" follow this rule now.
 
@@ -316,13 +316,11 @@ How the reference feature maps to this standard:
 | Picker | [`CategorySelect.vue`](../app/features/categories/components/CategorySelect.vue) + [`useCategoryOptions.ts`](../app/features/categories/composables/useCategoryOptions.ts) |
 | Tests | [`test/e2e/categories.test.ts`](../test/e2e/categories.test.ts), plus shared-behavior e2e on Categories (`list-page`, `unsaved-changes`, `shortcuts`, `freshness`) |
 
-**Gaps against this standard:**
-- (none since 3.8b part 3: it runs on the new menu API, D69.)
-- There is no plan document, because the feature predates this standard.
+Categories has no plan document; the table above is its reference.
 
 ## Patterns from earlier features
 
-Worth reusing (from Schedules, built on the former Spring API: [plans/schedules.md](plans/schedules.md), historical):
+Worth reusing:
 - **Bulk action with ineligible rows:** only eligible rows are sent, the confirmation says how many were kept, and the kept rows stay selected.
 - **Detail for read-only relations:** when the list doesn't carry a relation (a schedule's menu items), the form loads the detail and shows it read-only; the save never sends it.
 - **Refused by the server, explained in the UI:** a 409 with a feature code (`SCHEDULE_IN_USE`) is shown as the toast description; the row stays.

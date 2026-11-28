@@ -107,7 +107,7 @@ A compact record row has **two sibling targets**, never nested:
 
 **Purpose:** change configuration (branch hours, points rate). No instance exists yet.
 
-**Owner-directed (decision 1, approved 2026-09-28).** The first settings page (step 5.1) proves this blueprint. It uses Nuxt UI form components (`UForm`, `UFormField`, inputs) and Tailwind layout tokens throughout.
+**Owner-directed (decision 1).** The first settings page (step 5.1) proves this blueprint. It uses Nuxt UI form components (`UForm`, `UFormField`, inputs) and Tailwind layout tokens throughout.
 
 ### Expanded anatomy
 
@@ -146,7 +146,7 @@ Body:    Section heading          Fields…
 
 **Compact:**
 - Modals are **full screen** (`fullscreen` on `UModal`, from the layout-context composable). Slideovers fill a narrow viewport by Nuxt UI's own width; their contents already follow their `@container` ([responsive-layout §1](./responsive-layout.md#constrained-surfaces-container-queries)).
-- **The Options editor stays a `USlideover` at every width (owner-directed, approved 2026-09-28).** Its inner layout adapts with Tailwind responsive and container utilities; it doesn't become a route.
+- **The Options editor stays a `USlideover` at every width (owner-directed).** Its inner layout adapts with Tailwind responsive and container utilities; it doesn't become a route.
 - **Long forms use a focused route on compact (owner-directed).** The long **Menu item editor** gets a focused full-screen route on compact, one section at a time (approved 2026-09-28).
 
 ### Menu item editor URLs (owner-directed, decision 4, approved 2026-09-28)

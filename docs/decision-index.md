@@ -15,7 +15,7 @@ History lookup only; do not read the full index or decisions log at startup. Sea
 | Reports/Telegram/marketing | D110–D113, D157, D163–D164, D287 |
 | AI assistant | D107–D109, D254 |
 | Operations/tests/deploy | D42, D53–D54, D83, D103, D120–D123, D133, D147, D172, D174, D175, D176, D177, D211, D212, D214, D244, D249, D251, D252, D253, D255, D256; production, CI pinning, e2e failure evidence, browser problems, hydration, Chrome DevTools MCP, bundle and Worker size, Nuxt Hints, HTML validation, domains, email, bot protection |
-| Documentation loading | D167 |
+| Documentation loading | D167, D290 |
 
 ## Entries by ID
 
@@ -337,3 +337,4 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D286](decisions.md#d286-customers-stay-signed-in-for-90-days-owners-may-keep-a-workspace-sign-in-for-30-2026-11-25) | Customers 90 days renewed while used; Keep me signed in on the admin's sign-in: an owner's workspace session 30 days from sign-in (within 5 minutes of sign-in, owners only, never super admins); others keep a day, 2026-11-25 | |
 | [D287](decisions.md#d287-manual-telegram-report-delivery-and-shift-check-2026-11-28) | Durable manual Telegram delivery, safe retries, and the staging shift check, 2026-11-28 | |
 | [D289](decisions.md#d289-bakong-cooldown-and-overdue-khqr-checks-2026-11-29) | Persist Bakong's cafe cooldown, keep other cafes checking, and show overdue KHQR checks (migration 0068), 2026-11-29 | |
+| [D290](decisions.md#d290-task-standards-state-current-rules-lint-rules-are-listed-and-the-decision-index-shows-later-changes-2026-11-28) | Task standards state current rules; one lint table; the index's Later changes column; one heading level for decisions, 2026-11-28 | |

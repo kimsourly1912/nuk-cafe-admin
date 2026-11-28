@@ -1,6 +1,6 @@
 # Development
 
-Task-specific instructions extracted from the former root guide. Read applicable sections via [task routing](../../AGENTS.md#load-context-for-the-task); do not load all guides at startup. Linked reference pages own API signatures and detailed behavior.
+Task-specific instructions. Read applicable sections via [task routing](../../AGENTS.md#load-context-for-the-task); do not load all guides at startup. Linked reference pages own API signatures and detailed behavior.
 
 ## Commands
 
@@ -125,11 +125,11 @@ It runs the Worker locally and prints the active time; a local CPU differs from 
 
 - Prefer Nuxt-native tools (`useAsyncData`, `useState`, `useRuntimeConfig`, route middleware), then `@vueuse/core` (import it explicitly: it isn't auto-imported), before adding a library or hand-rolling a utility. There is no Pinia: shared state is `useState` inside a composable.
 - Define new API contracts in project-owned code. Import Valibot as `import * as v from 'valibot'`.
-- **Local build modules** live in `modules/` (Nuxt registers them): none today (`reka-namespaced.ts` was removed with Nuxt UI 4.12, D123). Import Nuxt's kit as `nuxt/kit` (pnpm doesn't let the app import `@nuxt/kit` or `vite`).
+- **Local build modules** live in `modules/` (Nuxt registers them): none today. Import Nuxt's kit as `nuxt/kit` (pnpm doesn't let the app import `@nuxt/kit` or `vite`).
 - Icons are bundled at build time, never fetched (decisions D18). Write icon names as literal strings (`'i-lucide-tags'`), not template strings, and install `@iconify-json/<collection>` before using a new collection. A running `pnpm dev` doesn't pick up a newly used icon (it shows blank, "[Icon] failed to load icon" in the console): restart it.
 - `USelect` cannot hold an empty or `undefined` value. Use `ANY` for "all" filters and let the `<Feature>Select` components handle "none".
-- **Dropdowns (owner, 2026-10-02, D126):** the cafe's records (categories, branches, rules, add-on groups, staff) or a long list use `<RecordSelect>` (search and virtual scroll, `pinned` "All"/"None"); `USelect` only for a fixed set the code defines (status, role, sort). See [ui.md §14](../reference/ui.md#14-dropdowns-owner-2026-10-02-d126).
+- **Dropdowns (owner, D126):** the cafe's records (categories, branches, rules, add-on groups, staff) or a long list use `<RecordSelect>` (search and virtual scroll, `pinned` "All"/"None"); `USelect` only for a fixed set the code defines (status, role, sort). See [ui.md §14](../reference/ui.md#14-dropdowns-owner-2026-10-02-d126).
 - **Tabs, pages and quantities (D128):** tab labels are never cut: a row that doesn't fit scrolls and centers the active tab (`useCenteredTab`); every paginated list ends with `<ListPagination>`; every quantity is a `<QuantityStepper>`, never `UInputNumber` ([ui.md §15–16](../reference/ui.md#16-pagination-and-quantities-owner-2026-10-02-d128)).
 - **Page width (D126):** admin pages set no max-width or width breakpoints: the shell centers them at 80rem; a settings or form page adds `class="page-narrow"` (56rem) to its `UDashboardPanel` ([ui.md §13](../reference/ui.md#13-page-width-owner-2026-10-02-d126)). Drawers and sheets are `<AppDrawer>`; tabs in a toolbar are `<ToolbarTabs>` with `useUrlTab`.
-- **Design system first (owner, 2026-09-28, D74).** Mockups are a reference for layout, element positions and content, not for styling; Nuxt UI defaults and global configuration decide styling. The rules are in [ui.md](../reference/ui.md). When a mockup needs something the design system lacks, ask first.
+- **Design system first (owner, D74).** Mockups are a reference for layout, element positions and content, not for styling; Nuxt UI defaults and global configuration decide styling. The rules are in [ui.md](../reference/ui.md). When a mockup needs something the design system lacks, ask first.
 - The UI chrome is English only. Translatable content fields (`nameI18n`, ...) are data, preserved on update.
