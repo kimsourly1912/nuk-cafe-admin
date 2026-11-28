@@ -3,7 +3,7 @@
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
 
-### Bakong cooldown and overdue KHQR checks (D288, 2026-11-29)
+### Bakong cooldown and overdue KHQR checks (D289, 2026-11-29)
 
 - After a 429, the counter, Test connection and the recovery task honor the cafe's stored retry time. Other cafes stay eligible for recovery. Admin → Payments shows the resume time and overdue checks.
 - Migration `0068_khqr_bakong_cooldown` adds a nullable retry timestamp to the saved token row. It applies before deploying the new Worker and is compatible with the previous Worker.

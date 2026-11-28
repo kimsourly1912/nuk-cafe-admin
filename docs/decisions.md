@@ -3312,7 +3312,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Compatibility:** reuse the delivery table and its JSON payload, with a never-due time for manual jobs so the scheduled delivery logic in an older Worker also skips them. Older successful report keys still replay the original receipt. The new key stores a delivery reference, so finishing or checking an already-started new send requires the new Worker.
 - **Staging gate:** verify the real Google callback, one dine-in checkout from a table QR, two counter sessions, and the completed order in the shift report. Use only the designated staging test chat for the Telegram step. See the [release check](plans/release-check.md#shift-check-before-production-promotion).
 
-### D288: Bakong cooldown and overdue KHQR checks (2026-11-29)
+### D289: Bakong cooldown and overdue KHQR checks (2026-11-29)
 
 - **Cooldown:** Bakong's HTTP 429 persists a retry time on the cafe's token row (migration 0068). All automatic lookups and Test connection honor it. Use the Retry-After seconds or HTTP date, with a one-minute minimum and a two-minute wait for a missing or unreadable hint. Concurrent responses can extend the wait. A late response for a replaced or removed token cannot update the current token. [Retry-After specification](https://www.rfc-editor.org/rfc/rfc9110.html#name-retry-after).
 - **Recovery:** skip cooling cafes when selecting due checks, and check eligibility again when claiming. Retry after the wait within the existing 24-hour window. If the wait outlasts that window, stop the check and count it as unchecked. The usual guards still apply when recording payments and review cases.
