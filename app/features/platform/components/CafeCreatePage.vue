@@ -17,7 +17,7 @@ import type { FormSubmitEvent, RadioGroupItem } from '@nuxt/ui'
 import type { CreateTenantInput, PlatformOwner } from '#shared/contracts/tenants'
 import { slugFromName } from '#shared/contracts/tenants'
 import { CAFES_PATH } from '../composables/usePlatformSession'
-import { reopenCafeForm, takeReopenedCafeForm, useCafeMutations, useOwnerAccount, useSlugAvailability } from '../composables/useCafes'
+import { reopenCafeForm, takeReopenedCafeForm, useCafeMutations, useNewCafeSlugAvailability, useOwnerAccount } from '../composables/useCafes'
 import { afterCreationSteps, cafeFormSchema, emptyCafeForm, ownedCafesLine } from '../schemas/cafe-form'
 import type { CafeForm } from '../schemas/cafe-form'
 import CafeCreatedModal from './CafeCreatedModal.vue'
@@ -41,7 +41,7 @@ const slugEdited = ref(Boolean(draft?.slug && draft.slug !== slugFromName(draft.
 watch(() => state.name, (name) => {
   if (!slugEdited.value) state.slug = slugFromName(name)
 })
-const address = useSlugAvailability(() => state.slug)
+const address = useNewCafeSlugAvailability(() => state.slug)
 const origin = import.meta.client ? window.location.origin : ''
 
 const zones = timezoneOptions(state.timezone)
@@ -266,36 +266,7 @@ const unset = 'Not set yet'
                       </template>
                     </UInput>
                     <!-- Beside the field's own help or error, so an error on the field never hides the check. -->
-                    <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-                      <span
-                        role="status"
-                        aria-live="polite"
-                        class="flex items-center gap-1"
-                      >
-                        <template v-if="address === 'available'">
-                          <UIcon
-                            name="i-lucide-circle-check"
-                            class="size-4 text-success"
-                          />
-                          <span class="text-success">Address available</span>
-                        </template>
-                        <template v-else-if="address === 'taken'">
-                          <UIcon
-                            name="i-lucide-circle-x"
-                            class="size-4 text-error"
-                          />
-                          <span class="text-error">Address taken</span>
-                        </template>
-                        <template v-else-if="address === 'checking'">
-                          <UIcon
-                            name="i-lucide-loader-circle"
-                            class="size-4 motion-safe:animate-spin"
-                          />
-                          <span>Checking address…</span>
-                        </template>
-                        <span v-else-if="address === 'unknown'">Could not check the address</span>
-                      </span>
-                    </div>
+                    <SlugCheckStatus :check="address" />
                   </UFormField>
                 </div>
                 <p class="mt-4 text-sm text-muted">

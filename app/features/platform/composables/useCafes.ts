@@ -1,8 +1,7 @@
 import { refDebounced } from '@vueuse/core'
-import * as v from 'valibot'
 import type { Page } from '#shared/contracts/common'
-import type { AddOwnerInput, ChangeTenantSlugInput, CreatedTenant, CreateTenantInput, OwnerChange, PlatformOwner, RemoveOwnerInput, SlugAvailability, SuspendTenantInput, TenantCounts, TenantDetail, TenantListQuery, TenantOwner, TenantSummary, TransferOwnerInput, UpdateTenantNotesInput } from '#shared/contracts/tenants'
-import { OWNER_SEARCH_MIN, slugSchema } from '#shared/contracts/tenants'
+import type { AddOwnerInput, ChangeTenantSlugInput, CreatedTenant, CreateTenantInput, OwnerChange, PlatformOwner, RemoveOwnerInput, SuspendTenantInput, TenantCounts, TenantDetail, TenantListQuery, TenantOwner, TenantSummary, TransferOwnerInput, UpdateTenantNotesInput } from '#shared/contracts/tenants'
+import { OWNER_SEARCH_MIN } from '#shared/contracts/tenants'
 import type { OpenSupportInput, SupportOpened } from '#shared/contracts/support'
 import type { CafeForm } from '../schemas/cafe-form'
 
@@ -11,6 +10,8 @@ const lockOf = (id: string) => `cafe:${id}`
 
 /** The New cafe page (`/platform/cafes/new`); `ownerId` opens it with that account chosen as the owner. */
 export const NEW_CAFE_PATH = '/platform/cafes/new'
+/** One cafe's page in the console. */
+export const cafePath = (id: string) => `/platform/cafes/${id}`
 export const newCafePath = (ownerId?: string) => ownerId ? `${NEW_CAFE_PATH}?owner=${encodeURIComponent(ownerId)}` : NEW_CAFE_PATH
 
 /** How long typing settles before a lookup asks the server. */
@@ -56,32 +57,9 @@ export function useOwnerAccount(id: string | undefined) {
   return useApiQuery(`platform:owner-account:${id ?? 'none'}`, async () => (id ? apiFetch<PlatformOwner>(`/platform/owner-candidates/${id}`) : null))
 }
 
-export type SlugCheck = 'idle' | 'checking' | 'available' | 'taken' | 'unknown'
-
-/**
- * Whether the address typed is free, now and in the address history (D185): asked once typing
- * settles and only for an address that passes the address rules. Each answer names its address, and
- * counts only while that is still the one typed: a stale answer is never shown. Advisory: the save
- * decides.
- */
-export function useSlugAvailability(slug: MaybeRefOrGetter<string>) {
-  const candidate = computed(() => {
-    const parsed = v.safeParse(slugSchema, toValue(slug))
-    return parsed.success ? parsed.output : ''
-  })
-  const settled = refDebounced(candidate, LOOKUP_DELAY_MS)
-  const query = useApiQuery('platform:slug-availability', async () => {
-    const address = settled.value
-    return address ? apiFetch<SlugAvailability>('/platform/slug-availability', { query: { slug: address } }) : null
-  }, { watch: [settled] })
-
-  return computed<SlugCheck>(() => {
-    if (!candidate.value) return 'idle'
-    const answer = query.data.value
-    if (answer?.slug === candidate.value) return answer.available ? 'available' : 'taken'
-    if (settled.value === candidate.value && query.error.value && !query.pending.value) return 'unknown'
-    return 'checking'
-  })
+/** Whether New cafe's address is free (D185): the console's own check. */
+export function useNewCafeSlugAvailability(slug: MaybeRefOrGetter<string>) {
+  return useSlugAvailability(slug, { key: 'platform:slug-availability', path: '/platform/slug-availability' })
 }
 
 /**
