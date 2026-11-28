@@ -35,7 +35,10 @@ const status = computed(() => REQUEST_STATUS[props.request.status])
           {{ request.cafeName }}
         </h2>
         <p class="text-sm break-all text-muted">
-          /c/{{ request.slug }} · asked {{ formatDate(request.createdAt) }}
+          /c/{{ request.slug }}
+        </p>
+        <p class="text-sm text-muted">
+          Asked {{ formatDate(request.createdAt) }}
         </p>
       </div>
       <UBadge
