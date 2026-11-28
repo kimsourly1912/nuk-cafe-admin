@@ -10,6 +10,8 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 - **Session lengths (D286), branch `ccr-7be58e3e-cmcyfi`:** customers 90 days renewed while used; Keep me signed in on the admin's sign-in (owners, 30 days from sign-in). Migration `0067`. Owner check on staging: tick it, come back after a day. [Progress](progress.md#session-lengths-customers-90-days-keep-me-signed-in-for-owners-d286-2026-11-25).
 
+- **Fewer Overview requests (D155 amendment), branch `ccr-61ebb4f4-q02euu`:** request-reduction plan step 5. Today and the opening-hours step one read each, one read per address per checklist run, only the required checks while hidden: 9 + 2 × branches reads → 8 (4 hidden). [Progress](progress.md#fewer-api-requests-step-5-the-overview-d155-amendment-2026-11-28)
+
 ## Waiting on the owner
 
 - **Backups are not proven (highest risk).** PR #253 (export polling contract) merged 2026-11-03; no production run, real encrypted R2 copy, full decryption or isolated D1 restore has been verified since. Do not deploy, trigger or restore without owner approval. Runbook and evidence: [progress](progress.md#d1-backup-export-contract-repair-pr-253-2026-11-03), [operations](server/operations.md).

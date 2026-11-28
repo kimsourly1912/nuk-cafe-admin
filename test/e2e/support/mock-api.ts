@@ -163,6 +163,8 @@ export const DEFAULT_HANDLERS: Record<string, MockHandler> = {
   'GET /me/sessions': () => [{ id: 'session-here', device: 'Chrome on Linux', signedInAt: STAMP, current: true }],
   // The dashboard (D155): a new cafe with nothing set up and no branch to report on. Tests of the
   // pages behind each step override their own.
+  'GET /admin/reports/today': () => [],
+  'GET /admin/branches/counts': () => ({ active: 0, withHours: 0 }),
   'GET /admin/reports/branches': () => [],
   'GET /admin/branches/options': () => [],
   // A test listing branches gets them without hours (the opening-hours step still to do).

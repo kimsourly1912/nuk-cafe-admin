@@ -1,5 +1,5 @@
 import { captureSnapshotGuard } from '#server/utils/query'
-import type { BranchPause, BranchSettings, CreateBranchInput, PauseBranchInput, PauseChoice, CreateTableInput, DiningTable, PublicBranch, PublicBranchListEntry, PublicTable, ScannedTable, TableListQuery, TableVersionInput, UpdateBranchSettingsInput, UpdateTableInput } from '#shared/contracts/branches'
+import type { BranchCounts, BranchPause, BranchSettings, CreateBranchInput, PauseBranchInput, PauseChoice, CreateTableInput, DiningTable, PublicBranch, PublicBranchListEntry, PublicTable, ScannedTable, TableListQuery, TableVersionInput, UpdateBranchSettingsInput, UpdateTableInput } from '#shared/contracts/branches'
 import { MAX_BRANCH_TABLES, MAX_BRANCHES } from '#shared/contracts/branches'
 import type { WeeklyWindow } from '#shared/contracts/common'
 import type { Db, Statement } from '#server/utils/batch'
@@ -56,6 +56,11 @@ export function firstBranchStatement(db: Db, input: { tenantId: string, name: st
 export async function activeBranchCounts(db: Db, tenantIds: string[]): Promise<Map<string, number>> {
   const rows = await repo.activeBranchCounts(db, tenantIds)
   return new Map(rows.map(row => [row.tenantId, row.total]))
+}
+
+/** How many active branches the cafe has, and how many of them have opening hours. */
+export async function branchCounts(db: Db, tenantId: string): Promise<BranchCounts> {
+  return repo.activeBranchHoursCounts(db, tenantId)
 }
 
 /** Active branches (id and name), for pickers such as the staff form's. */

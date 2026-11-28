@@ -25,6 +25,12 @@ export const MAX_BRANCHES = 10
 /** Tables per branch, archived ones included. */
 export const MAX_BRANCH_TABLES = 200
 
+/** `GET /api/c/<slug>/admin/branches/counts`: the cafe's active branches, and how many have opening hours (the Overview's setup step, D155). */
+export interface BranchCounts {
+  active: number
+  withHours: number
+}
+
 export interface BranchSettings {
   id: string
   name: string

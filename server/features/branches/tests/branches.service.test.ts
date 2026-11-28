@@ -5,8 +5,8 @@ import { MAX_BRANCH_TABLES, MAX_BRANCHES } from '#shared/contracts/branches'
 import { branches, organization, user } from '#server/db/tables'
 import type { Actor } from '#server/features/identity'
 import { auditEvents } from '#server/features/platform/platform.schema'
-import { archiveTable, createBranch, createTable, deleteTable, getBranchPause, getBranchSettings, listBranchOptions, pauseBranch, resumeBranch, getPublicBranch, listPublicBranches, listTables, resolveTableToken, restoreTable, rotateTableQr, scanTableToken, updateBranchSettings, updateTable } from '#server/features/branches/branches.service'
-import { diningTables } from '#server/features/branches/branches.schema'
+import { archiveTable, branchCounts, createBranch, createTable, deleteTable, getBranchPause, getBranchSettings, listBranchOptions, pauseBranch, resumeBranch, getPublicBranch, listPublicBranches, listTables, resolveTableToken, restoreTable, rotateTableQr, scanTableToken, updateBranchSettings, updateTable } from '#server/features/branches/branches.service'
+import { branchHours, diningTables } from '#server/features/branches/branches.schema'
 import { deleteTableStatement } from '#server/features/branches/branches.repository'
 import type { QrConfig } from '#server/features/branches/branches.qr'
 import { qrConfigFrom, tableToken, tokenHash } from '#server/features/branches/branches.qr'
@@ -109,6 +109,33 @@ describe('branch settings', () => {
 
   it('404s an unknown branch', async () => {
     await expectApiError(() => getBranchSettings(db, TEST_TENANT, newId()), 404, 'NOT_FOUND')
+  })
+})
+
+describe('branch counts (the Overview, D155)', () => {
+  it('counts the active branches and those with opening hours', async () => {
+    expect(await branchCounts(db, TEST_TENANT)).toEqual({ active: 1, withHours: 0 })
+    await updateBranchSettings(db, actor, branch, { version: 1, hours: weekdays(480, 1140) })
+    const second = await addBranch()
+    expect(await branchCounts(db, TEST_TENANT)).toEqual({ active: 2, withHours: 1 })
+    await updateBranchSettings(db, actor, second, { version: 1, hours: [w(6, 600, 900)] })
+    expect(await branchCounts(db, TEST_TENANT)).toEqual({ active: 2, withHours: 2 })
+  })
+
+  it('leaves out archived branches, even with hours', async () => {
+    const archived = newId()
+    await insertBranch(db, { id: archived, name: 'Old', timezone: 'Asia/Phnom_Penh', status: 'archived' })
+    await db.insert(branchHours).values({ tenantId: TEST_TENANT, branchId: archived, ...w(1, 480, 1140) })
+    expect(await branchCounts(db, TEST_TENANT)).toEqual({ active: 1, withHours: 0 })
+  })
+
+  it('counts only the asking cafe\'s branches', async () => {
+    const theirs = newId()
+    await insertBranch(db, { id: theirs, name: 'Elsewhere', timezone: 'Asia/Phnom_Penh', tenantId: 'other-cafe' })
+    await db.insert(branchHours).values({ tenantId: 'other-cafe', branchId: theirs, ...w(1, 480, 1140) })
+    expect(await branchCounts(db, TEST_TENANT)).toEqual({ active: 1, withHours: 0 })
+    expect(await branchCounts(db, 'other-cafe')).toEqual({ active: 1, withHours: 1 })
+    expect(await branchCounts(db, 'new-cafe')).toEqual({ active: 0, withHours: 0 })
   })
 })
 

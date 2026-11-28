@@ -15,11 +15,11 @@ const { user } = useAuth()
 const tenantPath = useTenantPath()
 const slug = useTenantSlug()
 
-const today = useToday()
-const setup = useSetupChecklist()
-
 // Hiding the optional steps is this person's choice on this browser (nothing else depends on it).
 const hidden = useLocalStorage(() => `nuk:setup-hidden:${slug.value}:${user.value?.userId ?? ''}`, false)
+
+const today = useToday()
+const setup = useSetupChecklist({ hidden })
 const rows = computed(() => setup.data.value ?? [])
 const mustFinish = computed(() => requiredLeft(rows.value))
 const showSetup = computed(() => rows.value.some(row => row.state !== 'done') && (mustFinish.value || !hidden.value))
@@ -124,14 +124,7 @@ const summaryLink = (branchId: string, date: string) =>
               />
             </div>
           </template>
-          <ApiErrorAlert
-            v-if="entry.error"
-            :error="entry.error"
-            title="Couldn't load today's numbers"
-            @retry="today.refresh()"
-          />
           <dl
-            v-else-if="entry.summary"
             class="grid grid-cols-2 gap-3 lg:grid-cols-4"
           >
             <StatCard

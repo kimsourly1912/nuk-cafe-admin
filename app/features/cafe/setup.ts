@@ -8,8 +8,8 @@ export const cafeSetup: AdminSetupStep = {
   description: 'It shows on your menu, the counter and printed reports.',
   page: '/admin/cafe',
   optional: true,
-  async check() {
-    const cafe = await apiFetch<CafeSettings>('/admin/cafe')
+  async check(read) {
+    const cafe = await read<CafeSettings>('/admin/cafe')
     return cafe.logoUrl !== null
   },
 }

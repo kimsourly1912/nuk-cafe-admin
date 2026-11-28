@@ -129,6 +129,15 @@ export async function listActiveBranches(db: Db, tenantId: string): Promise<Bran
     .orderBy(asc(branches.name), asc(branches.id))
 }
 
+/** Active branches, and how many of them have a window of opening hours. Uses branches_tenant_id_unique and branch_hours' primary key. */
+export async function activeBranchHoursCounts(db: Db, tenantId: string): Promise<{ active: number, withHours: number }> {
+  const hasHours = exists(db.select({ one: sql`1` }).from(branchHours)
+    .where(inTenant(branchHours, tenantId, eq(branchHours.branchId, branches.id))))
+  const [row] = await db.select({ active: count(), withHours: sql<number>`coalesce(sum(${hasHours}), 0)`.mapWith(Number) })
+    .from(branches).where(inTenant(branches, tenantId, activeBranch))
+  return { active: row?.active ?? 0, withHours: row?.withHours ?? 0 }
+}
+
 export const branchHasPin = and(isNotNull(branches.latitude), isNotNull(branches.longitude))
 export const exploreIsOn = sql`json_extract(${branchLayouts.scene}, '$.explore') = 1`
 
