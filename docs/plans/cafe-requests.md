@@ -1,6 +1,6 @@
 # Cafe requests: a signed-in person asks for a cafe, the platform team approves (phase R)
 
-_Status: planned (D288), 2026-11-28. Owner: "any verified account, go with your recommendations"._
+_Status: R1–R4 built in one PR (D288), 2026-11-28, waiting for review. Owner: "any verified account, go with your recommendations"; then "start all of them in one PR"._
 
 ## Purpose and scope
 
@@ -108,7 +108,7 @@ request decided while the erasure runs.
 | Route | Rules |
 |---|---|
 | `GET /api/me/cafe-requests` | The session's account's requests, newest first; public fields only |
-| `POST /api/me/cafe-requests` | Verified email, not a guest, not banned, not a super admin (403 `CAFE_REQUEST_NOT_ALLOWED`); rate limited per account and per IP; the browser check (Turnstile, D217) if it can be used outside Better Auth's hook (see Needs verification); 201 |
+| `POST /api/me/cafe-requests` | Verified email (else 403 `EMAIL_NOT_VERIFIED`), not a guest, not banned, not a super admin (403 `CAFE_REQUEST_NOT_ALLOWED`); rate limited per address (`RATE_LIMIT_ACCOUNT`); no Turnstile (see "Verified while building"); 201 |
 | `POST /api/me/cafe-requests/{id}/withdraw` | Own request only (another person's is 404); `pending` and the version read, else 409 |
 | `GET /api/me/cafe-requests/slug-availability?slug=` | The same answer as the console's check, rate limited. Advisory: approval decides. Addresses are public, so this reveals nothing private |
 
@@ -124,7 +124,7 @@ New grant `cafeRequest: ['read', 'review']` for the `superadmin` role (2FA alrea
 | `GET …` | Paged, filter by status, search name/email/address; Pending first |
 | `GET …/{id}` | The request, the applicant's account summary (name, email, cafes they own or work at, as the account page shows) |
 | `PATCH …/{id}` | Edit name, address, branch, time zone while pending; version-guarded; audit names the fields, not values |
-| `POST …/{id}/approve` | Body: the version. Refused when the actor is the applicant |
+| `POST …/{id}/approve` | Body: the version. Also needs `tenant: ['create']`. Refused when the actor is the applicant |
 | `POST …/{id}/reject` | Body: the version, `reason` (required, ≤500), `message` (optional, ≤500) |
 
 ### Approval is one batch
@@ -139,9 +139,12 @@ statements, the new ids and the error mapping it uses today, and a thin `createT
 them. `approveCafeRequest` uses the same plan with `owner: { kind: 'existing', userId }` and adds,
 in the same batch:
 
-1. a guard: `UPDATE cafe_requests SET status = 'approved', tenant_id = ?, decided_by = ?,
-   decided_at = ?, version = version + 1 WHERE id = ? AND status = 'pending' AND version = ?`
-   that aborts the batch when no row changed (the project's existing stale-write guard pattern);
+1. after the cafe's statements (the request names the new cafe by foreign key, which SQLite checks
+   at once): `UPDATE cafe_requests SET status = 'approved', tenant_id = ?, … WHERE id = ? AND
+   status = 'pending' AND version = ?`, then `requireOneChange`, which aborts the whole batch when no
+   row changed. When the batch fails, the request is read again first: decided or changed meanwhile
+   answers 409 (`INVALID_STATE` or `VERSION_CONFLICT`) even when the cafe's own address unique index
+   failed first (a second approval), and only otherwise the cafe's own error (`SLUG_TAKEN`, …);
 2. `tenant_notes` with the request's contact phone and the applicant's name;
 3. the audit row `platform.cafe_request.approve` (cafe id, request id) next to `tenant.create`;
 4. the outbox email.
@@ -158,7 +161,7 @@ No idempotency key: no money moves, and the status and version guard makes a rep
 Both through the outbox (`tenant_id` null), delivered by `platform:deliver-outbox`, so a failed send
 retries and never undoes the decision:
 
-- to the platform team on a new request: one line to the private ops chat (D223), without the applicant's email or phone (open the console for those);
+- to the platform team on a new request: an email to each super admin who can sign in, with the cafe's name and a link to the request (no applicant email or phone: open the console for those; see "Changed while building");
 - to the applicant on approve ("Your cafe is ready", the admin link) and reject (the message or the
   fixed text). Withdrawal sends nothing.
 
@@ -166,8 +169,9 @@ Email text holds no internal reason.
 
 ## App
 
-- **`/cafes`:** a **Request a cafe** button (signed in, verified, not a super admin). An unverified
-  account sees the existing verify-email prompt instead. The form is a task-flow page (page
+- **`/cafes`:** a **Request a cafe** button (signed in, not a super admin, no request waiting) to
+  `/cafes/request`. The request page tells an unverified account to confirm its email first, a
+  platform team account that it uses New cafe, and an account with a request waiting where it is. The form is a task-flow page (page
   patterns) with the address checked while typing and a preview of `/c/<slug>`. Above the list: the
   latest request's card (Pending with Withdraw; Approved with Open cafe; Not approved with the
   message and Request again).
@@ -176,7 +180,7 @@ Email text holds no internal reason.
   Approve's result links to the new cafe's page in the console.
 - Reads with `useApiQuery`, writes with `useMutation`, the version sent on every write, the form's
   draft cleared on sign-out. English chrome, Nuxt UI defaults, light/dark.
-- The assistant's help page for Your cafes mentions Request a cafe.
+- The assistant's help (`general.md`) mentions Request a cafe beside Your cafes.
 
 ## Tests
 
@@ -222,9 +226,13 @@ One PR for R1–R4 unless R1 grows large, then R1 alone first.
 - **Known:** `createTenant` already supports an existing owner (D146) and checks eligibility in its
   batch; `tenant_slugs` enforces addresses; email goes through the `EMAIL` binding (D212); the
   outbox has a platform scope (`tenant_id` null).
-- **Assumption:** the ops chat (D223) can take a second kind of message through the outbox; if it is
-  wired only to the watchdog, R4 emails the super admins instead.
-- **Needs verification before R1:** whether the human check (`server/features/identity/human-check.ts`)
-  can be called from our own route, or is tied to Better Auth's hook; if tied, R1 relies on the
-  rate limit and the verified email only and the plan records that. The guard reuses `server/utils/batch.ts`
-  (`isStaleWrite` and its guard statement); no new guard mechanism.
+- **Verified while building (2026-11-28):** the human check (Turnstile, D217) runs inside Better
+  Auth's before hook and the app's auth request helper only (`humanCheckAction` maps four auth
+  paths). Calling it from our own route would need its own client flow, so the request route relies
+  on the verified email (which already passed the check at sign-up), the one-open index and
+  `RATE_LIMIT_ACCOUNT` (3 a minute). The guards reuse `server/utils/batch.ts`
+  (`requireOneChange`, `requireCount`); no new guard mechanism.
+- **Changed while building:** the ops chat's bot token (D223, D224) lives in the watchdog Worker,
+  not the app's, and adding it to the app would widen what a leaked app secret can do. The
+  new-request alert is an email to each super admin who can sign in and has a verified address
+  (`platformTeamEmails`), one outbox message each, in the request's batch.
