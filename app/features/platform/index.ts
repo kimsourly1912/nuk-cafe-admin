@@ -12,3 +12,4 @@ export {
   platformRedirectTarget,
   usePlatformSession,
 } from './composables/usePlatformSession'
+export { REQUESTS_PATH, useCafeRequestCounts } from './composables/useCafeRequests'
