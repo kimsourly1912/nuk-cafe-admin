@@ -159,3 +159,27 @@ describe('the token\'s expiry (D132)', () => {
     expect(bakongTokenExpiry(jwt({ exp: -1 }))).toBeNull()
   })
 })
+
+describe('Bakong rate limits', () => {
+  const now = new Date('2026-11-29T05:00:00Z')
+
+  it.each([
+    ['600', 600],
+    ['Sun, 29 Nov 2026 05:10:00 GMT', 600],
+    ['0', 60],
+    ['Sun, 29 Nov 2026 04:00:00 GMT', 60],
+    ['1.5', 120],
+    [null, 120],
+  ] as const)('parses Retry-After %s as a wait of %s seconds', async (header, seconds) => {
+    const client = bakongClient({
+      apiUrl: 'https://bakong.example',
+      token: 'test-token',
+      fetch: async () => new Response(null, { status: 429, headers: header ? { 'Retry-After': header } : {} }),
+    })
+    expect(await client.checkByMd5('test-qr', now)).toMatchObject({
+      kind: 'unavailable',
+      problem: 'rate_limited',
+      retryAt: new Date(now.getTime() + seconds * 1000),
+    })
+  })
+})

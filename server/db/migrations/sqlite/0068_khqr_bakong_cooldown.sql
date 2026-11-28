@@ -1,0 +1,1 @@
+ALTER TABLE `bakong_tokens` ADD `retry_at` integer;

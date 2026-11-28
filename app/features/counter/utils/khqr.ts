@@ -38,6 +38,7 @@ export function khqrCheckProblemText(problem: KhqrCheckProblem): string {
   if (problem === 'token') return 'Bakong didn\'t accept the cafe\'s token (it may have expired): ask an admin.'
   if (problem === 'key') return 'The cafe\'s Bakong token needs saving again: ask an admin.'
   if (problem === 'refused') return 'Bakong doesn\'t answer this server.'
+  if (problem === 'rate_limited') return 'Bakong is limiting requests. Automatic checks will resume after the wait.'
   if (problem === 'not_set_up') return 'Automatic check is off.'
   return 'Bakong didn\'t answer just now.'
 }

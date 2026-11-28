@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { KhqrCurrency } from '#shared/contracts/orders'
 import { user } from '#server/db/tables'
@@ -85,6 +85,21 @@ export function bakongTokenExpiries(db: Db): Promise<{ tenantId: string, expires
 /** The cafe's token expiry (`null`: none set), for its reminder; `undefined` without a token. */
 export function findBakongTokenExpiry(db: Db, tenantId: string): Promise<{ expiresAt: Date | null } | undefined> {
   return firstRow(db.select({ expiresAt: bakongTokens.expiresAt }).from(bakongTokens).where(eq(bakongTokens.tenantId, tenantId)))
+}
+
+export function findBakongRetryAt(db: Db, tenantId: string, now: Date): Promise<{ retryAt: Date | null } | undefined> {
+  return firstRow(db.select({ retryAt: bakongTokens.retryAt }).from(bakongTokens)
+    .where(inTenant(bakongTokens, tenantId, gt(bakongTokens.retryAt, now))))
+}
+
+/** Concurrent refusals may extend the wait. A response for a replaced token cannot change it. */
+export async function extendBakongCooldown(db: Db, tenantId: string, sealed: string, retryAt: Date): Promise<void> {
+  await db.update(bakongTokens).set({ retryAt }).where(inTenant(
+    bakongTokens,
+    tenantId,
+    eq(bakongTokens.sealed, sealed),
+    or(isNull(bakongTokens.retryAt), lt(bakongTokens.retryAt, retryAt)),
+  ))
 }
 
 export interface BakongTokenValues {

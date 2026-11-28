@@ -64,17 +64,22 @@ watch([() => props.order.id, currency], load, { immediate: true })
 
 // --- The automatic check with Bakong (10.15b, D131) ---
 const check = ref<KhqrCheck | null>(null)
+const canRetryManually = computed(() => check.value?.status === 'unavailable'
+  && check.value.problem !== 'error' && check.value.problem !== 'rate_limited')
 /** A final answer, or one only a person can fix: stop asking until Try again. */
 const stopped = computed(() => {
   const status = check.value?.status
-  return status === 'mismatch' || status === 'refund_needed' || status === 'paid' || (check.value?.status === 'unavailable' && check.value.problem !== 'error')
+  return status === 'mismatch' || status === 'refund_needed' || status === 'paid' || canRetryManually.value
 })
 let checking = false
 
 async function runCheck() {
   const current = charge.value
   if (!props.automaticCheck || !current || checking || stopped.value || props.disabled) return
-  if (!khqrKeepChecking(current.expiresAt, Date.now(), props.serverOffset)) return
+  const now = Date.now()
+  if (!khqrKeepChecking(current.expiresAt, now, props.serverOffset)) return
+  if (check.value?.status === 'unavailable' && check.value.problem === 'rate_limited'
+    && now + props.serverOffset < Date.parse(check.value.retryAt)) return
   checking = true
   try {
     const result = await actions.checkKhqr(props.order, current)
@@ -141,7 +146,7 @@ const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US d
         icon="i-lucide-cloud-off"
         :title="`Automatic check unavailable. ${khqrCheckProblemText(check.problem)}`"
         description="Confirm after the payment appears in your bank app."
-        :actions="check.problem === 'error' ? [] : [{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: checkAgain }]"
+        :actions="canRetryManually ? [{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: checkAgain }] : []"
       />
       <p
         v-else-if="check?.status !== 'refund_needed'"
