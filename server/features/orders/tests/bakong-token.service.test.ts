@@ -165,3 +165,57 @@ describe('one cafe\'s token is never another\'s', () => {
     expect(asked).toEqual([])
   })
 })
+
+describe('the shared Bakong cooldown', () => {
+  it('a shorter 429 that comes back later cannot shorten an active cooldown', async () => {
+    const shortStarted = Promise.withResolvers<undefined>()
+    const shortResponse = Promise.withResolvers<Response>()
+    const withThrottle: BakongSetup = {
+      ...setup,
+      fetch: async (_url, init) => {
+        if (JSON.parse(String(init?.body)).md5 === 'short') {
+          shortStarted.resolve(undefined)
+          return shortResponse.promise
+        }
+        return new Response(null, { status: 429, headers: { 'Retry-After': '600' } })
+      },
+    }
+    await saveBakongToken(db, owner, { version: 0, token: token(IN_90_DAYS) }, withThrottle, NOW)
+    const client = (await tenantBakongClient(db, owner.tenantId, withThrottle))!
+    const pending = client.checkByMd5('short', NOW)
+    await shortStarted.promise
+    try {
+      await client.checkByMd5('long', NOW)
+    }
+    finally {
+      shortResponse.resolve(new Response(null, { status: 429, headers: { 'Retry-After': '120' } }))
+    }
+    await pending
+    const freshClient = (await tenantBakongClient(db, owner.tenantId, setup))!
+    expect(await freshClient.checkByMd5('next', new Date(NOW.getTime() + 5 * 60_000))).toMatchObject({
+      problem: 'rate_limited',
+      retryAt: new Date(NOW.getTime() + 10 * 60_000),
+    })
+    expect(asked).toEqual([])
+  })
+
+  it('a late 429 for a removed token cannot pause a newly saved token at the same version', async () => {
+    const oldToken = token(IN_90_DAYS, 'old')
+    const newToken = token(IN_90_DAYS, 'new')
+    const withThrottle: BakongSetup = {
+      ...setup,
+      fetch: async () => {
+        await removeBakongToken(db, owner, { version: 1 }, setup)
+        await saveBakongToken(db, owner, { version: 0, token: newToken }, setup, NOW)
+        return new Response(null, { status: 429, headers: { 'Retry-After': '600' } })
+      },
+    }
+    await saveBakongToken(db, owner, { version: 0, token: oldToken }, setup, NOW)
+    const oldClient = (await tenantBakongClient(db, owner.tenantId, withThrottle))!
+    expect(await oldClient.checkByMd5('first', NOW)).toMatchObject({ problem: 'rate_limited' })
+
+    const freshClient = (await tenantBakongClient(db, owner.tenantId, setup))!
+    expect(await freshClient.checkByMd5('next', NOW)).toEqual({ kind: 'not_found' })
+    expect(asked).toEqual([`Bearer ${newToken}`])
+  })
+})

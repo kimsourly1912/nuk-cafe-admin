@@ -1,13 +1,14 @@
-import { and, asc, desc, eq, gt, isNotNull, isNull, lte, ne, or } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, isNotNull, isNull, lte, ne, notExists, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import type { KhqrCurrency, KhqrReviewReason, KhqrReviewStatus, OrderStatus, ReturnMethod } from '#shared/contracts/orders'
+import { KHQR_RECOVERY_HOURS } from '#shared/contracts/orders'
 import { branches, user } from '#server/db/tables'
 import type { Db, Statement } from '#server/utils/batch'
 import { updateAtVersion } from '#server/utils/batch'
 import type { WorkClaim } from '#server/utils/claims'
 import { availableLease, claimAttempt } from '#server/utils/claims'
 import { byId, firstRow, inTenant } from '#server/utils/query'
-import { khqrCharges, khqrReviewCases, orders } from './orders.schema'
+import { bakongTokens, khqrCharges, khqrReviewCases, orders } from './orders.schema'
 
 /**
  * KHQR recovery (D266): the server's own checks of each QR with Bakong, and the review cases for
@@ -16,6 +17,17 @@ import { khqrCharges, khqrReviewCases, orders } from './orders.schema'
  */
 
 const openRecovery = eq(khqrCharges.recoveryState, 'open')
+const dueAt = (now: Date) => or(isNull(khqrCharges.recoveryNextAt), lte(khqrCharges.recoveryNextAt, now))
+const recoveryEndsAt = sql<number>`${khqrCharges.expiresAt} + ${KHQR_RECOVERY_HOURS * 3_600_000}`
+
+/** Cooling cafes leave room in the batch for other cafes. At the deadline, settle as unchecked. */
+function eligibleForRecovery(db: Db, now: Date) {
+  return or(
+    lte(recoveryEndsAt, now.getTime()),
+    notExists(db.select({ tenantId: bakongTokens.tenantId }).from(bakongTokens)
+      .where(and(eq(bakongTokens.tenantId, khqrCharges.tenantId), gt(bakongTokens.retryAt, now)))),
+  )
+}
 
 export interface RecoveryCharge {
   id: string
@@ -51,7 +63,7 @@ const recoveryColumns = {
  */
 export function dueRecoveryCharges(db: Db, now: Date, limit: number): Promise<RecoveryCharge[]> {
   return db.select(recoveryColumns).from(khqrCharges)
-    .where(and(openRecovery, or(isNull(khqrCharges.recoveryNextAt), lte(khqrCharges.recoveryNextAt, now))))
+    .where(and(openRecovery, dueAt(now), eligibleForRecovery(db, now)))
     .orderBy(asc(khqrCharges.recoveryNextAt), asc(khqrCharges.id))
     .limit(limit)
 }
@@ -65,7 +77,7 @@ export async function claimRecovery(db: Db, tenantId: string, id: string, until:
   const attempt = claimAttempt({ claimToken: khqrCharges.recoveryClaimToken, attempts: khqrCharges.recoveryAttempts })
   const [claimed] = await db.update(khqrCharges)
     .set({ recoveryClaimToken: attempt.claimToken, recoveryAttempts: attempt.attempts, bakongCheckUntil: until })
-    .where(inTenant(khqrCharges, tenantId, eq(khqrCharges.id, id), openRecovery, availableLease(khqrCharges.bakongCheckUntil, now)))
+    .where(inTenant(khqrCharges, tenantId, eq(khqrCharges.id, id), openRecovery, dueAt(now), eligibleForRecovery(db, now), availableLease(khqrCharges.bakongCheckUntil, now)))
     .returning({ claimToken: khqrCharges.recoveryClaimToken, attempts: khqrCharges.recoveryAttempts })
   return claimed?.claimToken ? { claimToken: claimed.claimToken, attempts: claimed.attempts } : undefined
 }
@@ -97,8 +109,8 @@ export function finishRecoveryStatement(db: Db, tenantId: string, id: string, va
  * Payments' count: the cafe's QRs whose checks ended since `since` without Bakong ever answering
  * the last one (no token, refused, errors). Uses `khqr_charges_tenant_recovery_idx`.
  */
-export function countUncheckedCharges(db: Db, tenantId: string, since: Date): Promise<number> {
-  return db.$count(khqrCharges, inTenant(
+function countUncheckedCharges(db: Db, tenantId: string, since: Date) {
+  return db.select({ count: count() }).from(khqrCharges).where(inTenant(
     khqrCharges,
     tenantId,
     eq(khqrCharges.recoveryState, 'stopped'),
@@ -107,6 +119,14 @@ export function countUncheckedCharges(db: Db, tenantId: string, since: Date): Pr
     // Bakong answered those: the money went to another account (logged), not unchecked.
     ne(khqrCharges.recoveryProblem, 'account_mismatch'),
   ))
+}
+
+/** Overdue starts after both the normal due time and any required wait, up to the recovery deadline. */
+function overdueCharges(db: Db, tenantId: string, before: Date) {
+  const eligibleAt = sql<number>`max(coalesce(${khqrCharges.recoveryNextAt}, ${khqrCharges.createdAt}), min(coalesce(${bakongTokens.retryAt}, 0), ${recoveryEndsAt}))`
+  return db.select({ count: count(), oldestAt: sql<number | null>`min(${eligibleAt})` }).from(khqrCharges)
+    .leftJoin(bakongTokens, eq(bakongTokens.tenantId, khqrCharges.tenantId))
+    .where(inTenant(khqrCharges, tenantId, openRecovery, lte(eligibleAt, before.getTime())))
 }
 
 // --- Review cases ---
@@ -209,16 +229,34 @@ function selectReviews(db: Db) {
     .$dynamic()
 }
 
-/**
- * The cafe's open cases (all: one per QR paid by mistake, so few) and its latest returned ones, in
- * one batch. Oldest open first, newest returned first. Uses `khqr_review_cases_status_idx`.
- */
-export async function reviewCaseRows(db: Db, tenantId: string, returnedLimit: number): Promise<{ open: ReviewCaseRow[], returned: ReviewCaseRow[] }> {
-  const [open, returned] = await db.batch([
+/** The cafe's open and recent returned cases, with its recovery status from the same snapshot. */
+export async function reviewCaseRows(db: Db, tenantId: string, criteria: {
+  returnedLimit: number
+  uncheckedSince: Date
+  overdueBefore: Date
+  now: Date
+}): Promise<{
+  open: ReviewCaseRow[]
+  returned: ReviewCaseRow[]
+  unchecked: number
+  overdue: { count: number, oldestAt: Date } | null
+  bakongRetryAt: Date | null
+}> {
+  const [open, returned, [unchecked], [overdue], [cooldown]] = await db.batch([
     selectReviews(db).where(inTenant(khqrReviewCases, tenantId, eq(khqrReviewCases.status, 'open'))).orderBy(asc(khqrReviewCases.foundAt), asc(khqrReviewCases.id)),
-    selectReviews(db).where(inTenant(khqrReviewCases, tenantId, eq(khqrReviewCases.status, 'returned'))).orderBy(desc(khqrReviewCases.foundAt), desc(khqrReviewCases.id)).limit(returnedLimit),
+    selectReviews(db).where(inTenant(khqrReviewCases, tenantId, eq(khqrReviewCases.status, 'returned'))).orderBy(desc(khqrReviewCases.foundAt), desc(khqrReviewCases.id)).limit(criteria.returnedLimit),
+    countUncheckedCharges(db, tenantId, criteria.uncheckedSince),
+    overdueCharges(db, tenantId, criteria.overdueBefore),
+    db.select({ retryAt: bakongTokens.retryAt }).from(bakongTokens)
+      .where(inTenant(bakongTokens, tenantId, gt(bakongTokens.retryAt, criteria.now))),
   ])
-  return { open, returned }
+  return {
+    open,
+    returned,
+    unchecked: unchecked?.count ?? 0,
+    overdue: overdue?.oldestAt == null ? null : { count: overdue.count, oldestAt: new Date(overdue.oldestAt) },
+    bakongRetryAt: cooldown?.retryAt ?? null,
+  }
 }
 
 export function findReviewCase(db: Db, tenantId: string, id: string): Promise<ReviewCaseRow | undefined> {

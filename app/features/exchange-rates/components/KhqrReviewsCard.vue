@@ -17,6 +17,7 @@ const returnModal = overlay.create(KhqrReturnModal)
 
 const open = computed(() => data.value?.open ?? [])
 const returned = computed(() => data.value?.returned ?? [])
+const isRecovering = computed(() => Boolean(data.value?.overdue || data.value?.bakongRetryAt))
 
 function recordReturn(review: KhqrReview) {
   void returnModal.open({ review })
@@ -69,12 +70,28 @@ const foundBy = (review: KhqrReview) => (review.foundBy ? `Found by ${review.fou
       class="space-y-4"
     >
       <UAlert
+        v-if="data?.bakongRetryAt"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-clock"
+        title="Bakong is limiting automatic checks"
+        :description="`Checks can resume at ${formatDateTime(data.bakongRetryAt)}. Check the bank app for a payment you are waiting for.`"
+      />
+      <UAlert
+        v-if="data?.overdue"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-triangle-alert"
+        :title="`${data.overdue.count} overdue KHQR check${data.overdue.count === 1 ? '' : 's'}`"
+        :description="`The oldest was due at ${formatDateTime(data.overdue.oldestAt)}. Check the bank app for payments that haven't appeared yet.`"
+      />
+      <UAlert
         v-if="data?.unchecked"
         color="warning"
         variant="subtle"
         icon="i-lucide-triangle-alert"
         :title="`${data.unchecked} QR${data.unchecked === 1 ? '' : 's'} couldn't be checked with Bakong in the last 30 days`"
-        description="Bakong didn't answer (no token, an expired one, or refused). A payment on them may not show here: check the bank app."
+        description="The checks ended without a conclusive answer from Bakong. Check the bank app for payments that may be missing here."
       />
 
       <ul
@@ -122,7 +139,7 @@ const foundBy = (review: KhqrReview) => (review.foundBy ? `Found by ${review.fou
           name="i-lucide-circle-check"
           class="size-5 text-success"
         />
-        Nothing to review.
+        {{ isRecovering ? 'No confirmed payments to review.' : 'Nothing to review.' }}
       </div>
 
       <UCollapsible

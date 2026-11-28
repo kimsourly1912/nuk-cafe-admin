@@ -206,12 +206,14 @@ export type BakongClients = (tenantId: string) => Promise<BakongClient | null>
 const CAFE_WIDE: (BakongProblem | 'not_set_up')[] = ['not_set_up', 'token', 'key', 'refused']
 
 /** Runs one recovery pass over the due QRs (`orders:recover-khqr`, every minute). Across cafes. */
-export async function recoverKhqrPayments(db: Db, clients: BakongClients, now = new Date()): Promise<RecoveryReport> {
+export async function recoverKhqrPayments(db: Db, clients: BakongClients, fixedNow?: Date): Promise<RecoveryReport> {
+  const clock = () => fixedNow ?? new Date()
   const report: RecoveryReport = { paid: 0, reviews: 0, waiting: 0, finished: 0, skipped: 0 }
   const clientOf = new Map<string, Promise<BakongClient | null>>()
   const blocked = new Map<string, string>()
 
-  for (const charge of await recoveryRepo.dueRecoveryCharges(db, now, PER_RUN)) {
+  for (const charge of await recoveryRepo.dueRecoveryCharges(db, clock(), PER_RUN)) {
+    const now = clock()
     const [payment] = await repo.paymentsOf(db, charge.tenantId, [charge.orderId])
     if (payment?.khqrChargeId === charge.id) {
       // Paid with this QR (made before D266, or its write's own `done` was lost): nothing to ask.
@@ -224,14 +226,19 @@ export async function recoverKhqrPayments(db: Db, clients: BakongClients, now = 
       report.skipped++
       continue
     }
-    const settle = async (problem: string | null) => {
-      const next = nextRecoveryCheck(charge, now)
-      if (next) {
-        await recoveryRepo.rescheduleRecovery(db, charge.tenantId, charge.id, claim.claimToken, { nextAt: next, problem, checkedAt: now })
+    const settle = async (problem: string | null, retryAt?: Date) => {
+      const checkedAt = clock()
+      let nextAt = nextRecoveryCheck(charge, checkedAt)
+      if (nextAt && retryAt) {
+        const deadline = charge.expiresAt.getTime() + KHQR_RECOVERY_HOURS * HOUR
+        nextAt = new Date(Math.min(retryAt.getTime(), deadline))
+      }
+      if (nextAt) {
+        await recoveryRepo.rescheduleRecovery(db, charge.tenantId, charge.id, claim.claimToken, { nextAt, problem, checkedAt })
         report.waiting++
       }
       else {
-        await db.batch([recoveryRepo.finishRecoveryStatement(db, charge.tenantId, charge.id, { state: 'stopped', problem, checkedAt: now }, claim.claimToken)])
+        await db.batch([recoveryRepo.finishRecoveryStatement(db, charge.tenantId, charge.id, { state: 'stopped', problem, checkedAt }, claim.claimToken)])
         report.finished++
       }
     }
@@ -249,14 +256,17 @@ export async function recoverKhqrPayments(db: Db, clients: BakongClients, now = 
       continue
     }
 
-    const answer = await bakong.checkByMd5(charge.md5)
+    const answer = await bakong.checkByMd5(charge.md5, fixedNow)
     if (answer.kind === 'not_found') {
       await settle(null)
       continue
     }
     if (answer.kind === 'unavailable') {
-      if (CAFE_WIDE.includes(answer.problem)) blocked.set(charge.tenantId, answer.problem)
-      await settle(answer.problem)
+      if (answer.problem === 'rate_limited') await settle(answer.problem, answer.retryAt)
+      else {
+        if (CAFE_WIDE.includes(answer.problem)) blocked.set(charge.tenantId, answer.problem)
+        await settle(answer.problem)
+      }
       continue
     }
 
@@ -300,6 +310,7 @@ export async function recoverKhqrPayments(db: Db, clients: BakongClients, now = 
 
 const RETURNED_SHOWN = 20
 const UNCHECKED_DAYS = 30
+const OVERDUE_GRACE_MS = 5 * MINUTE
 
 const toReview = (row: recoveryRepo.ReviewCaseRow): KhqrReview => ({
   id: row.id,
@@ -327,13 +338,21 @@ const toReview = (row: recoveryRepo.ReviewCaseRow): KhqrReview => ({
     : null,
 })
 
-/** Payments → Needs review: every open case, the latest returned ones, and the unchecked QRs' count. */
+/** Payments → Needs review: recovery progress beside the confirmed review cases. */
 export async function listKhqrReviews(db: Db, tenantId: string, now = new Date()): Promise<KhqrReviews> {
-  const [{ open, returned }, unchecked] = await Promise.all([
-    recoveryRepo.reviewCaseRows(db, tenantId, RETURNED_SHOWN),
-    recoveryRepo.countUncheckedCharges(db, tenantId, new Date(now.getTime() - UNCHECKED_DAYS * 24 * HOUR)),
-  ])
-  return { open: open.map(toReview), returned: returned.map(toReview), unchecked }
+  const { open, returned, unchecked, overdue, bakongRetryAt } = await recoveryRepo.reviewCaseRows(db, tenantId, {
+    returnedLimit: RETURNED_SHOWN,
+    uncheckedSince: new Date(now.getTime() - UNCHECKED_DAYS * 24 * HOUR),
+    overdueBefore: new Date(now.getTime() - OVERDUE_GRACE_MS),
+    now,
+  })
+  return {
+    open: open.map(toReview),
+    returned: returned.map(toReview),
+    unchecked,
+    overdue: overdue && { count: overdue.count, oldestAt: toIso(overdue.oldestAt) },
+    bakongRetryAt: bakongRetryAt && toIso(bakongRetryAt),
+  }
 }
 
 /** Clock skew allowed for "not in the future": the owner's device and the server's clock differ. */

@@ -82,6 +82,8 @@ const KHQR_REVIEWS = {
   open: [{ id: 'review-1', version: 1, status: 'open', reason: 'order_cancelled', branch: { id: 'branch-1', name: 'Riverside' }, order: { id: 'order-1', pickupNumber: 42, businessDate: '2026-11-05', status: 'cancelled', totalMinor: 875 }, expected: { currency: 'USD', amount: 875 }, received: { currency: 'USD', amount: 875 }, bankReference: '100FT36931627892', foundAt: '2026-11-05T05:03:00.000Z', foundBy: { name: 'Sophea' }, returned: null }],
   returned: [],
   unchecked: 1,
+  overdue: { count: 2, oldestAt: '2026-11-05T05:03:00.000Z' },
+  bakongRetryAt: '2026-11-05T05:13:00.000Z',
 }
 
 const ADMIN_MOCKS = {

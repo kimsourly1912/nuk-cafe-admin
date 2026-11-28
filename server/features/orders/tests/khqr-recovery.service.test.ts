@@ -6,11 +6,12 @@ import { createCategory, createItem, publishItem } from '#server/features/menu'
 import { auditEvents, outboxMessages } from '#server/features/platform/platform.schema'
 import { isSupportReadable } from '#server/features/support/support.rules'
 import type { BakongAnswer, BakongClient, BakongTransaction } from '#server/features/orders/bakong'
+import { saveBakongToken, tenantBakongClient } from '#server/features/orders/bakong-token.service'
 import { payOrder } from '#server/features/orders/counter.service'
 import { expireUnpaidOrders } from '#server/features/orders/expiry.service'
 import { checkKhqrCharge } from '#server/features/orders/khqr-check.service'
 import { claimBakongCheck } from '#server/features/orders/khqr.repository'
-import { claimRecovery, rescheduleRecovery } from '#server/features/orders/khqr-recovery.repository'
+import { claimRecovery, dueRecoveryCharges, rescheduleRecovery } from '#server/features/orders/khqr-recovery.repository'
 import { listKhqrReviews, nextRecoveryCheck, openReviewCase, recordKhqrReturn, recoverKhqrPayments } from '#server/features/orders/khqr-recovery.service'
 import { createKhqrCharge, saveKhqrSettings } from '#server/features/orders/khqr.service'
 import { counterPayments, khqrCharges, khqrReviewCases, orderEvents, orders } from '#server/features/orders/orders.schema'
@@ -195,6 +196,82 @@ describe('the server\'s own check', () => {
     for (const id of [first.id, second.id]) expect(await chargeRow(id)).toMatchObject({ recoveryState: 'open', recoveryProblem: 'token', recoveryNextAt: monday('12:05') })
   })
 
+  it('shares a 429 cooldown with the counter and later runs, then reconciles once per QR', async () => {
+    const other = await openCafe('tenant-2')
+    const orderId = await cafe.place()
+    const cashOrderId = await cafe.place()
+    const first = await createKhqrCharge(db, cafe.cashier, orderId, { currency: 'USD' }, monday('12:02'))
+    const second = await createKhqrCharge(db, cafe.cashier, cashOrderId, { currency: 'USD' }, monday('12:02'))
+    const independent = await createKhqrCharge(db, other.cashier, await other.place(), { currency: 'USD' }, monday('12:02'))
+    await payOrder(db, cafe.colleague, cashOrderId, { version: 1, method: 'cash_usd' }, crypto.randomUUID(), monday('12:02'))
+
+    const asked: string[] = []
+    let limited = true
+    const setup = {
+      apiUrl: 'https://bakong.example',
+      encryptionKey: btoa('1'.repeat(32)),
+      fetch: (async (_url, init) => {
+        const cafeToken = new Headers(init?.headers).get('Authorization')!
+        asked.push(cafeToken)
+        if (cafeToken === 'Bearer other-test-token') return Response.json({ responseCode: 1, errorCode: 1 })
+        if (limited) return new Response(null, { status: 429, headers: { 'Retry-After': '600' } })
+        return Response.json({ responseCode: 0, data: transaction() })
+      }) satisfies typeof fetch,
+    }
+    await saveBakongToken(db, cafe.owner, { version: 0, token: 'nuk-test-token' }, setup, NOON)
+    await saveBakongToken(db, other.owner, { version: 0, token: 'other-test-token' }, setup, NOON)
+    const clients = (tenantId: string) => tenantBakongClient(db, tenantId, setup)
+    const retryAt = monday('12:13').toISOString()
+
+    await recoverKhqrPayments(db, clients, monday('12:03'))
+    expect(asked.toSorted()).toEqual(['Bearer nuk-test-token', 'Bearer other-test-token'])
+    const attempts = (await chargeRow(first.id)).recoveryAttempts + (await chargeRow(second.id)).recoveryAttempts
+    expect(attempts).toBe(1)
+    expect((await dueRecoveryCharges(db, monday('12:06'), 25)).map(row => row.id)).toEqual([independent.id])
+    const counter = await clients(cafe.tenantId)
+    expect(await checkKhqrCharge(db, cafe.cashier, orderId, first.id, counter, monday('12:04')))
+      .toEqual({ status: 'unavailable', problem: 'rate_limited', retryAt })
+    expect(await listKhqrReviews(db, cafe.tenantId, monday('12:12'))).toMatchObject({ overdue: null, bakongRetryAt: retryAt })
+    expect(await listKhqrReviews(db, other.tenantId, monday('12:12'))).toMatchObject({
+      overdue: { count: 1, oldestAt: monday('12:05').toISOString() },
+      bakongRetryAt: null,
+    })
+    await recoverKhqrPayments(db, clients, monday('12:12'))
+    expect(asked.filter(value => value === 'Bearer nuk-test-token')).toHaveLength(1)
+
+    limited = false
+    await expect(recoverKhqrPayments(db, clients, monday('12:13'))).resolves.toMatchObject({ paid: 1, reviews: 1 })
+    await recoverKhqrPayments(db, clients, monday('12:14'))
+    expect(asked.filter(value => value === 'Bearer nuk-test-token')).toHaveLength(3)
+    expect(await paymentsOf(orderId)).toMatchObject([{ method: 'khqr', khqrChargeId: first.id }])
+    expect(await paymentsOf(cashOrderId)).toMatchObject([{ method: 'cash_usd' }])
+    expect(await casesOf(cashOrderId)).toMatchObject([{ chargeId: second.id, reason: 'paid_otherwise' }])
+    expect(await listKhqrReviews(db, cafe.tenantId, monday('12:14'))).toMatchObject({ overdue: null, bakongRetryAt: null, unchecked: 0 })
+  })
+
+  it('counts an unconfirmed QR as unchecked if the cooldown outlasts recovery', async () => {
+    const orderId = await cafe.place()
+    const charge = await createKhqrCharge(db, cafe.cashier, orderId, { currency: 'USD' }, monday('12:02'))
+    const deadline = new Date(new Date(charge.expiresAt).getTime() + 24 * 60 * MINUTE)
+    let calls = 0
+    const setup = {
+      apiUrl: 'https://bakong.example',
+      encryptionKey: btoa('1'.repeat(32)),
+      fetch: (async () => {
+        calls++
+        return new Response(null, { status: 429, headers: { 'Retry-After': '172800' } })
+      }) satisfies typeof fetch,
+    }
+    await saveBakongToken(db, cafe.owner, { version: 0, token: 'nuk-test-token' }, setup, NOON)
+    const clients = (tenantId: string) => tenantBakongClient(db, tenantId, setup)
+    await recoverKhqrPayments(db, clients, monday('12:03'))
+    expect(await chargeRow(charge.id)).toMatchObject({ recoveryNextAt: deadline, recoveryProblem: 'rate_limited' })
+    await recoverKhqrPayments(db, clients, deadline)
+    expect(calls).toBe(1)
+    expect(await chargeRow(charge.id)).toMatchObject({ recoveryState: 'stopped', recoveryProblem: 'rate_limited' })
+    expect(await listKhqrReviews(db, cafe.tenantId, deadline)).toMatchObject({ unchecked: 1, overdue: null })
+  })
+
   it('opens a review case when cash won before the bank payment was found; the cash payment stays', async () => {
     const orderId = await cafe.place()
     const charge = await createKhqrCharge(db, cafe.cashier, orderId, { currency: 'USD' }, monday('12:02'))
@@ -279,6 +356,7 @@ describe('the server\'s own check', () => {
     expect(await rescheduleRecovery(db, cafe.tenantId, charge.id, stale!.claimToken, { nextAt: monday('13:00'), problem: null, checkedAt: monday('12:05') })).toBe(false)
     expect(await rescheduleRecovery(db, cafe.tenantId, charge.id, fresh!.claimToken, { nextAt: monday('12:06'), problem: null, checkedAt: monday('12:05') })).toBe(true)
     expect((await chargeRow(charge.id)).recoveryNextAt).toEqual(monday('12:06'))
+    expect(await claimRecovery(db, cafe.tenantId, charge.id, at(monday('12:05'), 0.5), monday('12:05'))).toBeUndefined()
   })
 })
 
