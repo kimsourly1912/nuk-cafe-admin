@@ -20,6 +20,10 @@ export const RATE_LIMIT_RULES = [
   { prefix: '/api/me/delete-account', exact: true, method: 'POST', binding: 'RATE_LIMIT_ACCOUNT' },
   // Confirming it's you before a dangerous change (D246): a password check too.
   { prefix: '/api/me/confirm', exact: true, method: 'POST', binding: 'RATE_LIMIT_ACCOUNT' },
+  // Asking for a cafe (D288): emails the platform team, so few a minute.
+  { prefix: '/api/me/cafe-requests', exact: true, method: 'POST', binding: 'RATE_LIMIT_ACCOUNT' },
+  // Its address check, typed as the person types: public numbers like the menu's.
+  { prefix: '/api/me/cafe-requests/slug-availability', exact: true, binding: 'RATE_LIMIT_PUBLIC' },
   // Placing an order, now that a guest can (D156): only the POST, never the order page's polling.
   { prefix: '/api/shop/orders', exact: true, method: 'POST', binding: 'RATE_LIMIT_ORDERS' },
   // Prices the whole order from the catalog: the costliest public call.

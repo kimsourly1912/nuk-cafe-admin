@@ -11,6 +11,8 @@ import type { SessionUser } from '#server/features/identity/identity.types'
 import { orders } from '#server/features/orders/orders.schema'
 import { hasOrderInProgress, requireNoOrderInProgress } from '#server/features/orders/orders.service'
 import { auditEvents, outboxMessages } from '#server/features/platform/platform.schema'
+import { cafeRequests } from '#server/features/tenants/tenants.schema'
+import { eraseApplicantStatements } from '#server/features/tenants/cafe-requests.service'
 import { createTestAuth, sessionHeaders, signIn } from '#server/tests/support/auth'
 import type { TestAuth } from '#server/tests/support/auth'
 import { createTestDb, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
@@ -60,6 +62,7 @@ function options(person: Customer, over: Partial<DeleteAccountOptions> = {}): De
     verifyPassword: password => auth.api.verifyPassword({ headers: person.headers, body: { password } }).then(() => true, () => false),
     hasOrderInProgress: () => hasOrderInProgress(db, person.id),
     noOrderInProgress: requireNoOrderInProgress(db, person.id),
+    cafeRequestErasure: eraseApplicantStatements(db, person.id, NOW),
     requestId: 'req-1',
     now: NOW,
     ...over,
@@ -117,6 +120,23 @@ describe('deleting an account', () => {
     // The other customer keeps everything.
     expect(await userRow(other.id)).toMatchObject({ name: 'Sophal', email: 'other@example.com', anonymizedAt: null })
     expect((await db.select().from(customerProfiles).where(eq(customerProfiles.userId, other.id)))[0]).toMatchObject({ phone: '012 345 678', marketingOptIn: true })
+  })
+
+  it('withdraws a pending cafe request and clears the personal fields of every request; another person\'s stay (D288)', async () => {
+    const sophal = await customer('sophal@example.com')
+    const other = await customer('other@example.com')
+    const request = (userId: string, status: 'pending' | 'rejected') => ({ id: newId(), userId, cafeName: 'Bean', requestedSlug: `bean-${status}-${userId.slice(0, 4)}`, branchName: 'Main', timezone: 'Asia/Phnom_Penh', contactPhone: '+85512345678', note: 'Near the market', status, applicantMessage: status === 'rejected' ? 'Send a photo' : null })
+    await db.insert(cafeRequests).values([request(sophal.id, 'pending'), request(sophal.id, 'rejected'), request(other.id, 'pending')])
+
+    await remove(sophal)
+
+    const rows = await db.select().from(cafeRequests)
+    const mine = rows.filter(row => row.userId === sophal.id).map(row => ({ status: row.status, contactPhone: row.contactPhone, note: row.note, applicantMessage: row.applicantMessage }))
+    expect(mine.sort((a, b) => a.status.localeCompare(b.status))).toEqual([
+      { status: 'rejected', contactPhone: null, note: null, applicantMessage: null },
+      { status: 'withdrawn', contactPhone: null, note: null, applicantMessage: null },
+    ])
+    expect(rows.find(row => row.userId === other.id)).toMatchObject({ status: 'pending', contactPhone: '+85512345678', note: 'Near the market' })
   })
 
   it('signs the browser out for good, and the email is free for a new account', async () => {

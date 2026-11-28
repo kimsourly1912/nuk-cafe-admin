@@ -27,6 +27,10 @@ export const PLATFORM_ACTIONS = [
   'platform.account.password.temporary',
   'platform.account.two-factor.off',
   'platform.superadmin.grant',
+  // Cafe requests (D288): the platform team's decisions and corrections.
+  'platform.cafe_request.update',
+  'platform.cafe_request.approve',
+  'platform.cafe_request.reject',
 ] as const
 export type PlatformAction = typeof PLATFORM_ACTIONS[number]
 

@@ -3,6 +3,8 @@ export { addOwner, changeTenantSlug, checkSlug, countTenants, createTenant, curr
 export type { PlatformActor } from './tenants.service'
 export { getPlatformOverview, listPlatformActivity, QUIET_DAYS } from './activity.service'
 export { TenantErrorCodes } from './tenants.errors'
+export { approveCafeRequest, checkRequestSlug, countCafeRequests, createCafeRequest, eraseApplicantStatements, getCafeRequest, listCafeRequests, listMyCafeRequests, rejectCafeRequest, updateCafeRequest, withdrawCafeRequest } from './cafe-requests.service'
+export { CAFE_REQUEST_MAIL_KINDS, cafeRequestMailHandlers } from './cafe-requests.mail'
 export { getPlatformHealth } from './health.service'
 export { webManifest } from './web-manifest'
 export type { WebManifest } from './web-manifest'

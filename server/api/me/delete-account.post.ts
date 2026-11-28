@@ -2,6 +2,7 @@ import { deleteAccountSchema } from '#shared/contracts/account'
 import { deleteAccount } from '#server/features/identity'
 import type { SessionUser } from '#server/features/identity'
 import { hasOrderInProgress, requireNoOrderInProgress } from '#server/features/orders'
+import { eraseApplicantStatements } from '#server/features/tenants'
 
 /**
  * The signed-in account deletes itself, in every cafe (D237). A platform route: an account is the
@@ -18,6 +19,7 @@ export default defineEventHandler(async (event) => {
     verifyPassword,
     hasOrderInProgress: () => hasOrderInProgress(db, user?.id ?? ''),
     noOrderInProgress: requireNoOrderInProgress(db, user?.id ?? ''),
+    cafeRequestErasure: eraseApplicantStatements(db, user?.id ?? ''),
     requestId: event.context.requestId as string | undefined,
   })
   setResponseStatus(event, 204)

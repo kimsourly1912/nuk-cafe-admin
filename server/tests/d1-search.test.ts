@@ -9,7 +9,7 @@ import { createStaff, listStaff, seedFirstOwner } from '#server/features/identit
 import { getPlatformAccount, listPlatformAccounts } from '#server/features/identity/accounts.service'
 import { archiveCategory, createCategory, deleteCategory, getCategory } from '#server/features/menu/categories.service'
 import { createItem, deleteItem, listItems } from '#server/features/menu/items.service'
-import { addOwner, createTenant, getPlatformHealth, getPlatformOverview, getTenant, listPlatformActivity, listTenants, removeOwner, seedTenant, updateTenantNotes } from '#server/features/tenants'
+import { addOwner, approveCafeRequest, createCafeRequest, createTenant, getPlatformHealth, getPlatformOverview, getTenant, listCafeRequests, listPlatformActivity, listTenants, removeOwner, seedTenant, updateTenantNotes, withdrawCafeRequest } from '#server/features/tenants'
 import type { Db } from '#server/utils/batch'
 import { deleteOldest, insertAll, requireCount, requireOneChange, runBatch, updateAtVersion, tryGuardedBatch } from '#server/utils/batch'
 import { byId, byName, firstRow, hasAny, inTenant, nextPosition, readPage } from '#server/utils/query'
@@ -243,6 +243,35 @@ describe('searching on real D1', { timeout: 60_000, tags: ['slow'] }, () => {
       expect(page.total, search).toBe(expected.get(search) ?? 0)
       expect(page.items, search).toHaveLength(expected.get(search) ?? 0)
     }
+  })
+
+  it('lists cafe requests for every boundary search, and approves one in a guarded batch (D288)', async () => {
+    const applicants = [KHMER_17, ASCII_49, SYMBOLS, 'm'.repeat(80)]
+    const requests: string[] = []
+    for (const [i, name] of applicants.entries()) {
+      const id = newId()
+      await db.insert(user).values({ id, email: `applicant${i}@example.com`, name: `Applicant ${i}`, emailVerified: true, role: 'customer' })
+      const session = { id, email: `applicant${i}@example.com`, emailVerified: true, role: 'customer', banned: false, isAnonymous: false }
+      requests.push((await createCafeRequest(db, session, { cafeName: name, slug: `req-${i}`, branchName: 'Main', timezone: 'Asia/Phnom_Penh', contactPhone: '+85512345678', note: null })).id)
+      if (i === 3) await withdrawCafeRequest(db, session, requests[i]!, { version: 1 })
+    }
+    const expected = new Map<string, number>([[KHMER_17, 1], [ASCII_49, 1], [ASCII_49.toUpperCase(), 1], ['m'.repeat(80), 1], ['%', 1], ['_', 1], [SLASH, 1], ['% _off_ ', 1]])
+    for (const search of searches) {
+      const page = await listCafeRequests(db, { page: 1, pageSize: 20, search })
+      expect(page.total, search).toBe(expected.get(search) ?? 0)
+      expect(page.items, search).toHaveLength(expected.get(search) ?? 0)
+    }
+    // Pending first, each with its applicant's name from the join.
+    const all = await listCafeRequests(db, { page: 1, pageSize: 20 })
+    expect(all.items.map(r => r.status)).toEqual(['pending', 'pending', 'pending', 'withdrawn'])
+    expect(all.items.every(r => r.applicant.name?.startsWith('Applicant'))).toBe(true)
+
+    // Approval on D1: the cafe and the decision in one batch; a second approval at the old version changes nothing.
+    await db.insert(user).values({ id: 'superadmin-1', email: 'super@example.com', name: 'Super', emailVerified: true, role: 'superadmin' }).onConflictDoNothing()
+    const { tenant, request } = await approveCafeRequest(db, { userId: 'superadmin-1' }, requests[0]!, { version: 1 })
+    expect(request).toMatchObject({ status: 'approved', cafe: { id: tenant.id, slug: 'req-0' } })
+    await expectApiError(() => approveCafeRequest(db, { userId: 'superadmin-1' }, requests[0]!, { version: 1 }), 409, 'INVALID_STATE')
+    expect((await listTenants(db, { page: 1, pageSize: 20, search: 'req-0' })).total).toBe(1)
   })
 
   it('changes owners and notes in one batch with their guards, and finds cafes without an active owner (P2, D189)', async () => {

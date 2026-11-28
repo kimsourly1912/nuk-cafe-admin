@@ -11,6 +11,12 @@ export const TenantErrorCodes = {
   LAST_OWNER: 'LAST_OWNER',
   /** A super admin's own ownership: changed by another super admin, never by oneself (P2, D189). */
   OWN_ACCOUNT: 'OWN_ACCOUNT',
+  /** The account has a request waiting already: one at a time (D288). */
+  CAFE_REQUEST_OPEN: 'CAFE_REQUEST_OPEN',
+  /** This account can't ask for a cafe: a guest, or a super admin (who uses New cafe) (D288). */
+  CAFE_REQUEST_NOT_ALLOWED: 'CAFE_REQUEST_NOT_ALLOWED',
+  /** Asking for a cafe needs a verified email (D288). */
+  EMAIL_NOT_VERIFIED: 'EMAIL_NOT_VERIFIED',
 } as const
 
 export const tenantNotFound = () => notFound('The cafe')
@@ -75,3 +81,32 @@ export const ownershipChanged = () =>
   apiError(409, ErrorCodes.VERSION_CONFLICT, 'An account changed while the owners were being saved. Nothing was saved: reload and try again.')
 
 export const notesChanged = () => versionConflict('These notes')
+
+// --- Cafe requests (D288) ---
+
+export const cafeRequestNotFound = () => notFound('The request')
+
+export const cafeRequestSignedOut = () => apiError(401, ErrorCodes.UNAUTHENTICATED, 'Sign in to continue.')
+
+export const cafeRequestChanged = () => versionConflict('This request')
+
+export const cafeRequestOpen = () =>
+  apiError(409, TenantErrorCodes.CAFE_REQUEST_OPEN, 'You already have a request waiting. Withdraw it first to ask again.')
+
+export const cafeRequestNotAllowed = () =>
+  apiError(403, TenantErrorCodes.CAFE_REQUEST_NOT_ALLOWED, 'This account can\'t ask for a cafe.')
+
+export const cafeRequestEmailNotVerified = () =>
+  apiError(403, TenantErrorCodes.EMAIL_NOT_VERIFIED, 'Confirm your email address first, then ask for a cafe.')
+
+export const cafeRequestDecided = () =>
+  apiError(409, ErrorCodes.INVALID_STATE, 'This request isn\'t waiting any more. Reload it to see what happened.')
+
+/** A super admin never decides their own request (D288). */
+export const ownCafeRequest = () =>
+  apiError(409, TenantErrorCodes.OWN_ACCOUNT, 'You can\'t decide your own request. Ask another super admin.')
+
+export const cafeRequestUnknownTimezone = () =>
+  apiError(422, ErrorCodes.VALIDATION_FAILED, 'Choose a time zone from the list.', {
+    fieldErrors: { timezone: ['Unknown time zone'] },
+  })
