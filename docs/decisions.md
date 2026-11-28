@@ -2879,7 +2879,7 @@ This is a narrow exception to preferring builder operators for every expressible
 - **Alternatives:** independent per-surface generations (missed customer/cross-tab changes); keeping a sticky `known` flag beside cleared query data (wrong initial states); generic request errors treated as signed out; waiting arbitrary delays or adding transitions to hide flashes; shared/serialized reset-token state. None addresses the lifecycle directly.
 - **Verification:** see [progress](progress.md#auth-page-state-consistency-fixes-d258-2026-11-02) and [the plan](plans/auth-page-state-consistency.md). No push, PR or deployment is authorized by this decision.
 
-## D259 — Google creates customer accounts without implicit linking (2026-11-03)
+### D259 — Google creates customer accounts without implicit linking (2026-11-03)
 
 **Owner:** add Google sign-in/sign-up; for the same-email question chose “Keep accounts protected”: existing password users keep their login method; explicit linking is deferred.
 
@@ -2888,7 +2888,7 @@ This is a narrow exception to preferring builder operators for every expressible
 **Boundary:** no change to cafe access, money, tenant profiles or guest-order-transfer rules. Not deployed or real-provider verified. [Plan/setup/evidence](plans/google-auth.md).
 
 
-## D260 — Verified same-email Google sign-in reuses the account (2026-11-03)
+### D260 — Verified same-email Google sign-in reuses the account (2026-11-03)
 
 **Owner correction:** after staging setup, the owner expects an existing Gmail account to sign in through Google instead of seeing "account already exists". This supersedes only D259's no-link policy.
 
@@ -2899,7 +2899,7 @@ This is a narrow exception to preferring builder operators for every expressible
 D260 verification boundary: the e2e server preloads an offline password-range fixture so public fixture-password hash prefixes stay inside the runner and recovery flows do not depend on an external service. Only the spawned test server loads it. This resolves the existing Have I Been Pwned test-isolation follow-up; production checks remain intact.
 
 
-## D261: Google account sign-in uses a popup and preserves the form (2026-11-04)
+### D261: Google account sign-in uses a popup and preserves the form (2026-11-04)
 
 **Owner:** open Google in a popup from both account pages and fix the black/broken form during handoff.
 
@@ -3173,7 +3173,7 @@ Verification: migrated SQLite forced interleavings, populated local workerd/D1 r
 
 - **Step E5 (2026-11-12).** A generated, player-driven moto runs on the fixed-step loop and plan colliders. Driving stays on the road. Dismount prefers the curb side and checks a clear step on either side. The map doubles as the pause sheet for Reset moto. A gateway loads the destination before moving the moto and rider. [Plan → Moto](plans/explore.md#moto-e5).
 
-## D276 Studio is the branch layout workspace (2026-11-12)
+### D276: Studio is the branch layout workspace (2026-11-12)
 
 The owner approved the Studio prototype. **Cafe → Studio** opens the only active branch or shows a branch picker. **Dining tables → Open Studio** opens the same workspace for the current branch. Legacy Design shop and 3D links open the corresponding Studio view.
 
@@ -3181,7 +3181,7 @@ In 2D, Floors, Tables and Assets open browsing panels, Properties follows the se
 
 Reuse the existing permission check, versioned save, conflict recovery, table and look editors, and 3D renderer. Save layout controls Explore publication.
 
-## D277 Studio editor revision (2026-11-12)
+### D277: Studio editor revision (2026-11-12)
 
 The owner reviewed an editor reference for Studio (D276) and approved Claude's recommendations on it. Studio keeps its layout draft, versioned save, conflict recovery, table and look editors, and 3D renderer. Only the workspace around them changes.
 
@@ -3193,7 +3193,7 @@ The owner reviewed an editor reference for Studio (D276) and approved Claude's r
 - **Floors** gets Find and Add floor. A new floor is selected with its name ready to edit.
 - **Resizable sidebar** comes last, and only if resizing keeps the canvas mounted. Built with `USplitter`: the sidebar panel is 232–430 px (default 288). Hide sidebar and screens narrower than 1024 px collapse that panel instead of removing it, so the plan is never mounted again. 3D shows its sidebar at the width last set in 2D. The width is not kept across reloads.
 
-## D278 Studio canvas follows Figma (2026-11-12)
+### D278: Studio canvas follows Figma (2026-11-12)
 
 The owner found the 2D plan hard to use and asked for Figma's flow, tools and shortcuts. Claude reviewed the canvas code and the owner agreed to every recommendation. [Plan](plans/shop-designer.md#studio-canvas-like-figma-d278-planned-2026-11-12).
 
@@ -3215,7 +3215,7 @@ The owner found the 2D plan hard to use and asked for Figma's flow, tools and sh
 
 - **Small items (2026-11-13, fifth QA PR):** a Shape click makes a 100 x 100 cm shape; the right-click menu adds Copy, Paste here (centred on the point clicked), Bring to front and Send to back (a piece's order in the floor's list), Hide and Lock; Paste to replace, Group, Flatten, components, Flip and Move to page were left out (no such objects or no use on a floor plan). Cursors: an arrow on pieces (Figma shows no move cursor), resize arrows turned with the piece, a curved-arrow turn cursor. Zoom 2 % to 25,600 % on every screen (D278's camera follow-up said 10–800 %).
 
-## D279 Studio saves itself, with a version history (2026-11-13)
+### D279: Studio saves itself, with a version history (2026-11-13)
 
 Replaces D277's "explicit save stays". The owner asked for Figma's saving (ISS-027, "very important for the user") and chose real autosave with history over a private draft autosave.
 
@@ -3224,7 +3224,7 @@ Replaces D277's "explicit save stays". The owner asked for Figma's saving (ISS-0
 - **Alternatives:** keep explicit save (rejected by the owner); autosave a private draft and publish with Save (rejected: more storage and a second save model, unlike Figma); a snapshot on every save (rejected: an autosave every few seconds would flood the history).
 - **Consequences:** customers and Explore see a change within seconds of it being made, half-finished layouts included (D277's concern, accepted by the owner). Two people editing at once meet the version conflict sooner; the conflict flow is unchanged. Each snapshot is at most one layout's size (≤ 10 floors of `LAYOUT_MAX_FLOOR_BYTES`), so a branch's history stays bounded by 50 of them.
 
-## D280 Studio editing follows Figma's handles, shapes and flips (2026-11-13)
+### D280: Studio editing follows Figma's handles, shapes and flips (2026-11-13)
 
 The [Studio editor QA](qa/studio-editor-evidence/README.md) compared Figma's Rectangle, Circle, guides and Position panel with Studio (findings ED-01 to ED-11). The owner asked for all of them in one PR, with Claude's recommendations on the two open questions.
 
@@ -3237,7 +3237,7 @@ The [Studio editor QA](qa/studio-editor-evidence/README.md) compared Figma's Rec
 - **Alternatives:** a rounded box from `RoundedBoxGeometry` for the radius (rejected: it also rounds the top edges, unlike the plan); flips as a negative width (rejected: breaks the size limits and every reader of `width`); storing the arc in Figma's sweep percent (rejected: degrees match the plan's turns and Properties).
 - **Consequences:** older layouts read the same (all fields optional). Readers of items that draw them (3D, Explore) use `shapeOutline` and the flip scale; QR codes and orders ignore them.
 
-## D281 Studio guards the floor drawing in the editor and the contract (2026-11-14)
+### D281: Studio guards the floor drawing in the editor and the contract (2026-11-14)
 
 Studio builder QA Phase 0 ([plan](plans/studio-builder.md), ISS-037 to ISS-044). Amends D273's floor rules.
 
@@ -3249,7 +3249,7 @@ Studio builder QA Phase 0 ([plan](plans/studio-builder.md), ISS-037 to ISS-044).
 - **Alternatives:** refuse a street-door edit (the owner chose confirm); check limits at each add path (rejected: easy to miss one); repair crossing outlines on load (rejected: no shape-preserving repair exists).
 - **Consequences:** a layout that breaks a new rule cannot be saved until fixed; repeated ids are fixed for the owner, crossing outlines are not.
 
-## D282 Studio contract v2: floor surfaces and one wall list (2026-11-14)
+### D282: Studio contract v2: floor surfaces and one wall list (2026-11-14)
 
 Studio builder plan Phase 1 ([plan](plans/studio-builder.md), ISS-045, ISS-046; owner D1, D3, D6 on 2026-11-14). Amends D273's floor model: a floor was one outline whose edges were its outer walls, plus a separate list of inside walls.
 
@@ -3260,7 +3260,7 @@ Studio builder plan Phase 1 ([plan](plans/studio-builder.md), ISS-045, ISS-046; 
 - **Alternatives:** keep the outline and let it be empty, turning walls into inside walls when the surface goes (proposed by Claude as smaller and lower-risk; the owner chose the full model on 2026-11-14); a server migration rewriting every row (rejected: JSON rewrites in D1 are hard to check and the read upgrade is pure and tested); one slab per floor (rejected: Room and Cut needed several).
 - **Consequences:** old layouts read and draw the same (tested: upgraded bands equal the old outline bands). A v2 layout cannot be read by an app built before it: deploy the app before anyone saves. Studio's selection has `slab` instead of `edge`; the edge panel is gone (an outer wall uses the wall panel).
 
-## D283 Studio doors, windows and pieces built as wanted (2026-11-14)
+### D283: Studio doors, windows and pieces built as wanted (2026-11-14)
 
 Studio builder plan Phase 3 and part of Phase 4 (owner D3, "also structure"), on contract v2 (D282). Optional fields, so every saved layout reads the same.
 
@@ -3269,7 +3269,7 @@ Studio builder plan Phase 3 and part of Phase 4 (owner D3, "also structure"), on
 - **Explore:** a door's leaf carries its hinge and swing, and swings from that end, in or out; an open doorway has no door to push.
 - **Not built:** custom door and window shapes (the owner's "also structure" beyond sizes and swing): next, with free colours (D2), as they change the looks contract.
 
-## D284 Studio snap step, polygon shapes and saved groups (2026-11-14)
+### D284: Studio snap step, polygon shapes and saved groups (2026-11-14)
 
 The rest of the Studio builder plan's Phases 2, 4 and 5 except free colours, custom door shapes and the per-floor 3D rebuild.
 
@@ -3279,7 +3279,7 @@ The rest of the Studio builder plan's Phases 2, 4 and 5 except free colours, cus
 - **Alternatives:** a group per branch (rejected: looks are cafe-wide, and a cafe's branches share furniture); a group as a live link that edits every copy (rejected: needs references in the floor JSON and use tracking like looks; copies are what owners expect from a library); the snap step saved per person (not needed yet).
 - **Migration:** hand-written in the agent's container (the NuxtHub generator could not resolve the auth schema there), in drizzle-kit's form with its snapshot; expand only.
 
-## D285 Studio free colours, wall and floor finishes, door and window styles (2026-11-14)
+### D285: Studio free colours, wall and floor finishes, door and window styles (2026-11-14)
 
 The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builder.md)): owner D2 (free colours, for everything) and the rest of D3 ("also structure": door and window geometry). Optional fields and a wider finish, so every saved layout and look reads the same; no migration (looks keep finishes in JSON columns).
 
@@ -3317,3 +3317,4 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Cooldown:** Bakong's HTTP 429 persists a retry time on the cafe's token row (migration 0068). All automatic lookups and Test connection honor it. Use the Retry-After seconds or HTTP date, with a one-minute minimum and a two-minute wait for a missing or unreadable hint. Concurrent responses can extend the wait. A late response for a replaced or removed token cannot update the current token. [Retry-After specification](https://www.rfc-editor.org/rfc/rfc9110.html#name-retry-after).
 - **Recovery:** skip cooling cafes when selecting due checks, and check eligibility again when claiming. Retry after the wait within the existing 24-hour window. If the wait outlasts that window, stop the check and count it as unchecked. The usual guards still apply when recording payments and review cases.
 - **Payments:** show the cafe's resume time and the count and oldest due time of open checks at least five minutes overdue. Count from the later of the scheduled and eligible times. The existing owner-only payment review permission covers both signals.
+
