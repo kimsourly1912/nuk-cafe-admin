@@ -1,8 +1,7 @@
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import type { Page } from 'playwright-core'
 import { describe, expect, it } from 'vitest'
-import type { BranchSettings } from '../../shared/contracts/branches'
-import type { ReportBranch, ReportSummary } from '../../shared/contracts/reports'
+import type { ReportBranch, ReportSummary, ReportToday } from '../../shared/contracts/reports'
 import { allowBrowserProblems } from './support/browser-problems'
 import type { MockHandler } from './support/mock-api'
 import { ADMIN, failures, menuItemSummaryOf, mockApi, pageOf, RIVERSIDE, setupE2e, staffOf } from './support/mock-api'
@@ -32,28 +31,10 @@ const summary = (branch: ReportBranch, overrides: Partial<ReportSummary> = {}): 
   ...overrides,
 })
 
-const settings = (hours: BranchSettings['hours']): BranchSettings => ({
-  id: RIVERSIDE.id,
-  name: RIVERSIDE.name,
-  timezone: 'Asia/Phnom_Penh',
-  address: null,
-  phone: null,
-  latitude: null,
-  longitude: null,
-  status: 'active',
-  hours,
-  openNow: true,
-  today: 6,
-  pause: { branchId: RIVERSIDE.id, pausedUntil: null, reason: null, pausedByName: null },
-  version: 1,
-})
-
 /** A cafe that takes orders: hours, a published item, the riel rate; KHQR, staff and a logo left. */
 const RUNNING: Record<string, MockHandler> = {
-  'GET /admin/reports/branches': () => [BRANCH],
-  'GET /admin/reports/summary': () => summary(BRANCH),
-  'GET /admin/branches/options': () => [RIVERSIDE],
-  'GET /admin/branches/{id}': () => settings([{ weekday: 1, startMinute: 420, endMinute: 1260 }]),
+  'GET /admin/reports/today': (): ReportToday[] => [{ branch: BRANCH, summary: summary(BRANCH) }],
+  'GET /admin/branches/counts': () => ({ active: 1, withHours: 1 }),
   'GET /admin/menu/items': () => pageOf([menuItemSummaryOf('item-1', 'Latte', { status: 'active' })]),
   'GET /admin/exchange-rates': () => ({ current: { khrPerUsd: 4100, effectiveFrom: '2026-10-01T00:00:00.000Z', setBy: { name: 'Alice' } }, history: [] }),
   'GET /admin/staff': () => pageOf([staffOf(ADMIN.userId, 'alice')]),
@@ -110,6 +91,28 @@ describe('dashboard', () => {
     expect(await checklist(page).count()).toBe(0)
   })
 
+  it('hidden, only the required steps are checked; one left to do again shows the whole checklist', async () => {
+    const { page, api } = await open(RUNNING)
+    await checklist(page).getByRole('button', { name: 'Hide' }).click()
+    await expect.poll(() => checklist(page).count()).toBe(0)
+
+    const from = api.calls.length
+    await page.goto(url('/c/nuk/admin'), { waitUntil: 'hydration' })
+    await page.getByRole('region', { name: 'Today' }).getByText('$120.50').waitFor()
+    await expect.poll(() => api.calls.slice(from).filter(call => call === 'GET /admin/exchange-rates').length).toBe(1)
+    const reads = api.calls.slice(from)
+    for (const required of ['/admin/branches/counts', '/admin/menu/items/counts', '/admin/exchange-rates']) expect(reads).toContain(`GET ${required}`)
+    for (const optional of ['/admin/khqr', '/admin/telegram', '/admin/staff', '/admin/cafe']) expect(reads).not.toContain(`GET ${optional}`)
+    expect(await checklist(page).count()).toBe(0)
+
+    // The last branch's hours were cleared elsewhere: setup comes first again, with every step.
+    api.set({ 'GET /admin/branches/counts': () => ({ active: 1, withHours: 0 }) })
+    await page.goto(url('/c/nuk/admin'), { waitUntil: 'hydration' })
+    await checklist(page).getByText('2 of 7 done').waitFor()
+    await stepRow(page, 'Set your opening hours').getByText('To do:', { exact: false }).waitFor()
+    await stepRow(page, 'Take KHQR payments').waitFor()
+  })
+
   it('a check that fails says so; the others still answer', async () => {
     allowBrowserProblems(/GET \/api\/c\/nuk\/admin\/menu\/items\/counts → 500/)
     const { page } = await open({
@@ -126,8 +129,7 @@ describe('dashboard', () => {
     const other: ReportBranch = { ...BRANCH, id: 'branch-2', name: 'Airport' }
     const { page } = await open({
       ...RUNNING,
-      'GET /admin/reports/branches': () => [BRANCH, other],
-      'GET /admin/reports/summary': ({ url: request }) => summary(request.searchParams.get('branchId') === other.id ? other : BRANCH),
+      'GET /admin/reports/today': (): ReportToday[] => [{ branch: BRANCH, summary: summary(BRANCH) }, { branch: other, summary: summary(other) }],
     })
     await page.getByRole('heading', { name: 'Today at Riverside' }).waitFor()
     await page.getByRole('heading', { name: 'Today at Airport' }).waitFor()

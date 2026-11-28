@@ -59,6 +59,12 @@ export interface ReportBranch {
   today: string
 }
 
+/** `GET /api/c/<slug>/admin/reports/today` (D155 amended): one item per active branch, its Summary for the business date now. */
+export interface ReportToday {
+  branch: ReportBranch
+  summary: ReportSummary
+}
+
 export interface ReportContext {
   branch: { id: string, name: string, timeZone: string }
   /** The business dates asked for, and the instants they cover: `[start, end)`. */

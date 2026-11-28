@@ -7,8 +7,8 @@ export const menuItemsSetup: AdminSetupStep = {
   label: 'Publish your first menu item',
   description: 'Only published items are on the customer menu.',
   page: '/admin/products',
-  async check() {
-    const counts = await apiFetch<ItemCounts>('/admin/menu/items/counts')
+  async check(read) {
+    const counts = await read<ItemCounts>('/admin/menu/items/counts')
     return counts.active.items > 0
   },
 }
@@ -23,8 +23,8 @@ export const menuPhotosSetup: AdminSetupStep = {
   description: 'Customers choose items with a photo more often.',
   page: '/admin/products?status=active&photo=missing',
   optional: true,
-  async check() {
-    const { active } = await apiFetch<ItemCounts>('/admin/menu/items/counts')
+  async check(read) {
+    const { active } = await read<ItemCounts>('/admin/menu/items/counts')
     return active.items > 0 && active.withoutPhoto === 0
   },
 }

@@ -1,4 +1,4 @@
-import type { AdminSetupStep } from '~/types/admin-setup'
+import type { AdminSetupStep, SetupRead } from '~/types/admin-setup'
 
 export type SetupState = 'done' | 'todo' | 'failed'
 export interface SetupRow {
@@ -24,3 +24,20 @@ export function setupRows(steps: readonly AdminSetupStep[], answers: readonly Pr
 
 /** Whether a cafe still has a required step to do: the checklist shows itself again until then. */
 export const requiredLeft = (rows: readonly SetupRow[]) => rows.some(row => row.state !== 'done' && !row.step.optional)
+
+/**
+ * A `SetupRead` for one run of the checklist: each address (with its query) is fetched once and the
+ * steps asking for it share the answer, or the failure. Made per run, so nothing outlives the query.
+ */
+export function readOnce(fetch: (path: string, options: { query?: Record<string, string | number> }) => Promise<unknown>): SetupRead {
+  const reads = new Map<string, Promise<unknown>>()
+  return <T>(path: string, options: { query?: Record<string, string | number> } = {}) => {
+    const key = JSON.stringify([path, options.query ?? null])
+    let read = reads.get(key)
+    if (!read) {
+      read = fetch(path, options)
+      reads.set(key, read)
+    }
+    return read as Promise<T>
+  }
+}

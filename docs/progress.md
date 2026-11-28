@@ -3,6 +3,16 @@
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
 
+### Fewer API requests, step 5: the Overview (D155 amendment, 2026-11-28)
+
+Branch `ccr-61ebb4f4-q02euu`. [Plan](plans/request-reduction.md) step 5, skipped earlier; the owner asked for it because the Overview was slow and made many requests to Cloudflare.
+
+- **Status:** built, waiting for review. No migration.
+- **Built:** `GET /admin/reports/today` (each active branch's Summary in one read, as of one instant); `GET /admin/branches/counts` (`{ active, withHours }`, one query) for the opening-hours step; `check(read)` with one read per address per checklist run; only the required checks while the checklist is hidden.
+- **Budget:** reads when the Overview opens 9 + 2 × branches → 8 for any number of branches, 4 with the checklist hidden; none waits for an earlier one. `request-budget.test.ts` updated (`/admin/menu/items/counts` 2 → 1, the two new routes in place of `reports/branches` and `branches/options`).
+- **Evidence:** `pnpm lint`, `pnpm typecheck`, `pnpm test:unit` (201 files, 3119 passed, 1 skipped). Server: `reportToday` equals each branch's Summary, two time zones, archived branches left out, two-cafe isolation, no branch; `branchCounts` with and without hours, archived, two-cafe isolation. Unit: `readOnce` shares a request and a failure, a new run asks again. E2E `dashboard.test.ts` 7 (new: hidden reads only the required steps, and a required step left again shows every step) and `request-budget.test.ts` 2. Guards removed one at a time, each failed its test, then restored: the branches counts' tenant condition, and the hidden-only-required rule (the test saw `GET /admin/khqr`).
+- **How to verify:** on staging, open the Overview with DevTools → Network filtered to `/api/`: 8 reads (4 after Hide checklist), the same with two branches.
+
 ### Manual Telegram report delivery and shift check (D287, 2026-11-28)
 
 - **Behavior:** one claim per report request, with an explicit outcome for an interrupted delivery. A definite CSV failure can retry without sending the text again. Manual reports use the existing Telegram history and remain outside scheduled retries.
