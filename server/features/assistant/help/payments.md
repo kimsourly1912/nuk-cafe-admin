@@ -40,7 +40,9 @@ Each shows the order, the branch, what arrived and when, and who found it (a cou
 2. Press **Record return**, choose **Cash** or **KHQR**, the currency and the amount given back (it starts at what arrived), **When**, the transfer's **Reference** if there is one, and a **Note** saying why and how (who handed it back, for example).
 3. Press **Record return**. It moves to **Recently returned**, with who recorded it.
 
-"**N QRs couldn't be checked with Bakong in the last 30 days**": Bakong didn't answer for them (no token, an expired one, or refused), so a payment on them may not show here. Check your bank app for those days.
+- **Bakong is limiting automatic checks:** the page shows when checks can resume for your cafe. Check your bank app for a payment you are waiting for.
+- **Overdue KHQR checks:** open checks that have waited at least five minutes past their eligible time. The page shows when the oldest was due. Check the bank app for payments that have yet to appear.
+- **N QRs couldn't be checked with Bakong in the last 30 days:** recovery ended without a conclusive answer. Check your bank app for payments that may be missing here.
 
 "**This payment to review was changed by someone else**": another owner recorded it first. Press **Reload**.
 

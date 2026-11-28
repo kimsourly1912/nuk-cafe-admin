@@ -2,7 +2,7 @@ import type { PromotionResults } from '#shared/contracts/menu-promotions'
 import type { PaymentMethod } from '#shared/contracts/orders'
 import { PAYMENT_METHODS } from '#shared/contracts/orders'
 import type { ReportMessageInput } from '#shared/contracts/notifications'
-import type { ItemSalesQuery, ItemSalesReport, ReportBranch, OrderHistory, OrderHistoryDetail, OrderHistoryQuery, OrderHistoryRow, ReportContext, ReportPeriodQuery, ReportSummary } from '#shared/contracts/reports'
+import type { ItemSalesQuery, ItemSalesReport, ReportBranch, OrderHistory, OrderHistoryDetail, OrderHistoryQuery, OrderHistoryRow, ReportContext, ReportPeriodQuery, ReportSummary, ReportToday } from '#shared/contracts/reports'
 import { itemSalesQuerySchema, REPORT_BEST_SELLERS, reportPeriodQuerySchema } from '#shared/contracts/reports'
 import { slicePage, toPage } from '#shared/contracts/common'
 import type { Db } from '#server/utils/batch'
@@ -44,6 +44,19 @@ export async function reportBranches(db: Db, tenantId: string, now = new Date())
 }
 
 const reportContext = ({ range: _, ...rest }: Context): ReportContext => rest
+
+/**
+ * Today in every active branch (the Overview, D155): each branch's Summary for its business date at
+ * `now`, in one request instead of one per branch. One `now` for all, so every branch is read as of
+ * the same instant and none can fall on the other side of its 04:00 rollover from its own date.
+ */
+export async function reportToday(db: Db, tenantId: string, now = new Date()): Promise<ReportToday[]> {
+  const branches = await reportBranches(db, tenantId, now)
+  return Promise.all(branches.map(async branch => ({
+    branch,
+    summary: await reportSummary(db, tenantId, { branchId: branch.id, from: branch.today, to: branch.today }, now),
+  })))
+}
 
 export async function reportSummary(db: Db, tenantId: string, query: ReportPeriodQuery, now = new Date()): Promise<ReportSummary> {
   const ctx = await context(db, tenantId, query, now)

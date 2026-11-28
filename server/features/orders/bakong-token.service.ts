@@ -5,7 +5,7 @@ import { log } from '#server/utils/log'
 import type { Actor } from '#server/features/identity'
 import { auditStatement } from '#server/features/platform'
 import type { BakongClient } from './bakong'
-import { bakongClient, bakongTokenExpiry } from './bakong'
+import { bakongClient, bakongRateLimited, bakongTokenExpiry } from './bakong'
 import { BakongKeyError, BakongSealError, importBakongKey, openBakongToken, sealBakongToken } from './bakong-token'
 import * as khqrRepo from './khqr.repository'
 import { getKhqrSettings } from './khqr.service'
@@ -103,7 +103,18 @@ export async function tenantBakongClient(db: Db, tenantId: string, setup: Bakong
   }
   try {
     const token = await openBakongToken(key, tenantId, row.sealed)
-    return bakongClient({ apiUrl: setup.apiUrl, token, fetch: setup.fetch })
+    const client = bakongClient({ apiUrl: setup.apiUrl, token, fetch: setup.fetch })
+    return {
+      async checkByMd5(md5, now) {
+        const cooldown = await khqrRepo.findBakongRetryAt(db, tenantId, now ?? new Date())
+        if (cooldown?.retryAt) return bakongRateLimited(cooldown.retryAt)
+        const answer = await client.checkByMd5(md5, now)
+        if (answer.kind === 'unavailable' && answer.problem === 'rate_limited') {
+          await khqrRepo.extendBakongCooldown(db, tenantId, row.sealed, answer.retryAt)
+        }
+        return answer
+      },
+    }
   }
   catch (error) {
     if (!(error instanceof BakongSealError)) throw error

@@ -11,7 +11,7 @@ import { expireUnpaidOrders } from '#server/features/orders/expiry.service'
 import { cancelMyOrder, placeOrder } from '#server/features/orders/orders.service'
 import { csvCell, csvFilename, moneyText } from '#server/features/orders/reports.csv'
 import { itemsMessage, periodText } from '#server/features/orders/reports.message'
-import { itemSalesExport, itemSalesReport, orderHistory, orderHistoryDetail, orderHistoryExport, reportBranches, reportMessage, reportSummary, summaryExport } from '#server/features/orders/reports.service'
+import { itemSalesExport, itemSalesReport, orderHistory, orderHistoryDetail, orderHistoryExport, reportBranches, reportMessage, reportSummary, reportToday, summaryExport } from '#server/features/orders/reports.service'
 import { businessDateAt, paymentWindows, periodInstants } from '#server/features/orders/reports.rules'
 import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
@@ -222,6 +222,40 @@ describe('the summary (D110)', () => {
     expect(summary.current).toEqual({ awaitingPayment: 1, preparing: 1, ready: 1 })
     // Past its 30 minutes, a waiting order isn't counted (the expiry task cancels it).
     expect((await reportSummary(db, TEST_TENANT, period(MON), at(MON, '15:40'))).current?.awaitingPayment).toBe(0)
+  })
+})
+
+describe('today in every branch (the Overview, D155)', () => {
+  it('is each active branch\'s Summary for its own business date, as of one instant', async () => {
+    await monday()
+    const airport = newId()
+    await insertBranch(db, { id: airport, name: 'Airport', timezone: 'Asia/Tokyo', status: 'active' })
+    await insertBranch(db, { id: newId(), name: 'Closed', timezone: 'Asia/Phnom_Penh', status: 'archived' })
+    // 03:00 Tuesday in Phnom Penh is still Monday's business day; in Tokyo (two hours ahead) it's Tuesday 05:00.
+    const now = at(TUE, '03:00')
+    const today = await reportToday(db, TEST_TENANT, now)
+
+    expect(today.map(entry => [entry.branch.name, entry.branch.today])).toEqual([['Airport', TUE], ['Riverside', MON]])
+    const riverside = today.find(entry => entry.branch.id === branchId)!
+    expect(riverside.summary).toEqual(await reportSummary(db, TEST_TENANT, period(MON), now))
+    expect(riverside.summary.paid.salesMinor).toBe(4100)
+    expect(today.find(entry => entry.branch.id === airport)!.summary.paid).toEqual({ salesMinor: 0, orders: 0, averageMinor: null })
+  })
+
+  it('reads only the asking cafe\'s branches', async () => {
+    await monday()
+    await insertBranch(db, { id: newId(), name: 'Elsewhere', timezone: 'Asia/Phnom_Penh', tenantId: 'other-cafe' })
+    const mine = await reportToday(db, TEST_TENANT, at(MON, '15:00'))
+    expect(mine.map(entry => entry.branch.name)).toEqual(['Riverside'])
+    const theirs = await reportToday(db, 'other-cafe', at(MON, '15:00'))
+    expect(theirs.map(entry => entry.branch.name)).toEqual(['Elsewhere'])
+    expect(theirs[0]!.summary.ordersPlaced).toBe(0)
+    expect(theirs[0]!.summary.paid.salesMinor).toBe(0)
+  })
+
+  it('is empty without an active branch', async () => {
+    await ensureTenant(db, 'new-cafe')
+    expect(await reportToday(db, 'new-cafe')).toEqual([])
   })
 })
 

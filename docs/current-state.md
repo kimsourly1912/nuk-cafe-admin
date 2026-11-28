@@ -4,13 +4,15 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 ## In review
 
-- **Cafe requests (D288), PR #323:** a verified account asks for a cafe on Your cafes; a super admin approves (New cafe's plan in one batch with the request's guard) or rejects in the console's Requests. Migration `0068`. Owner check on staging: ask, approve, open the new cafe. [Progress](progress.md#cafe-requests-a-verified-account-asks-a-super-admin-approves-d288-2026-11-28).
+- **Cafe requests (D288), PR #323:** a verified account asks for a cafe on Your cafes; a super admin approves (New cafe's plan in one batch with the request's guard) or rejects in the console's Requests. Migration `0069` (renumbered after main took `0068`). Owner check on staging: ask, approve, open the new cafe. [Progress](progress.md#cafe-requests-a-verified-account-asks-a-super-admin-approves-d288-2026-11-28).
 
 - **Telegram report retries and staging shift check (D287):** reserve manual sends before contacting Telegram, retry only definite failures, and expose uncertain delivery in the existing dialog and Telegram history. The staging shift checklist covers Google, the table QR, two counters and the report. See [progress](progress.md#manual-telegram-report-delivery-and-shift-check-d287-2026-11-28).
 
 - **Server P2 reliability fixes (D267), PR #268:** B3–B7 payment/QR guards, consistent order/report reads, atomic confirmation attempts and promotion-scoped retries. Updated against main `ff2ca27`; preserves the customer-order index and KHQR recovery from merged PR #267 (D265/D266). Original head CI passed all six browser shards; the integrated revision must pass fresh PR checks before merging. [Progress](progress.md#server-p2-reliability-fixes-d267-2026-11-06).
 
 - **Session lengths (D286), branch `ccr-7be58e3e-cmcyfi`:** customers 90 days renewed while used; Keep me signed in on the admin's sign-in (owners, 30 days from sign-in). Migration `0067`. Owner check on staging: tick it, come back after a day. [Progress](progress.md#session-lengths-customers-90-days-keep-me-signed-in-for-owners-d286-2026-11-25).
+
+- **Fewer Overview requests (D155 amendment), branch `ccr-61ebb4f4-q02euu`:** request-reduction plan step 5. Today and the opening-hours step one read each, one read per address per checklist run, only the required checks while hidden: 9 + 2 × branches reads → 8 (4 hidden). [Progress](progress.md#fewer-api-requests-step-5-the-overview-d155-amendment-2026-11-28)
 
 ## Waiting on the owner
 
@@ -34,7 +36,7 @@ Each is its own step and branch.
 - **Explore (D275):** planned 2026-11-11 (decisions delegated by the owner, [plan](plans/explore.md)); **E1 (walk and map) merged** in PR #293 and deployed to staging, behind `NUXT_PUBLIC_EXPLORE`. **E2 (tuk-tuk) merged** in PR #294 and deployed to staging. **E3 (branch data) merged** in PR #295. **E4 (real branches) merged** in PR #296. **E5 (moto) built for review** on `codex/explore-e5-moto` ([progress](progress.md#explore-e5-moto-d275-2026-11-12)). The owner's Android benchmark (`?bench=walk`) and hands-on review, including the moto, are pending before E6. Shipping waits for the Riverside pilot (3c).
 - **Account security:** steps 1–4 merged (D242, D243, D246–D248); step 5 (Switch person on the counter) built on `claude/bold-hypatia-sx8nkl`, in review. Later: two-step required for owners after a grace period. [Plan](plans/account-security.md).
 - **First-load rule (D238):** check other pages against the UI checklist item, one page per branch ([progress](progress.md#review-orders-first-load-and-the-first-load-rule-d238-2026-10-30)).
-- **KHQR recovery follow-ups (D266):** an owner "check again" action, a Telegram alert for new review cases, explicit Bakong 429 handling. The next free migration number is `0062`.
+- **KHQR recovery follow-ups (D266):** an owner "check again" action and a Telegram alert for new review cases. The [Bakong cooldown and overdue warnings](progress.md#bakong-cooldown-and-overdue-khqr-checks-d289-2026-11-29) are in review.
 - **CSP `script-src 'unsafe-inline'`:** still pending a hash/nonce policy ([security → Request protection](server/security.md)). The customer menu is server-rendered and edge-cached (`swr`), so per-request nonces don't fit; a hash policy needs its own decision.
 - **Upgrade follow-ups:** nuxt 4.6.3 in its own run. (The unused `simple-git` audit exemptions were removed, 2026-11-13.)
 - **Left open after D253:** the menu's lazy-load candidates (measure first) and Wrangler's `Duplicate key "payload"` warning.

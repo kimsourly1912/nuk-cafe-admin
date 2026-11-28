@@ -377,6 +377,40 @@ describe('the counter', () => {
     }
   })
 
+  it('pauses counter polling until the Bakong retry time and resumes automatically', async () => {
+    const admin = '(select id from user where email = \'e2e-admin@example.com\')'
+    const order = await placeOrder(seed.customers.counterShopperA)
+    try {
+      await sql(`insert into khqr_settings (tenant_id, enabled, account_id, merchant_name, merchant_city, currencies, version, updated_by, updated_at) values (${NUK}, 1, 'nukcafe@aclb', 'NUK Cafe', 'Phnom Penh', 'USD', 1, ${admin}, ?)`, [Date.now()])
+      let retryAt = 0
+      const checks: number[] = []
+      const { page } = await cashierAtCounter(1180, async (page) => {
+        await page.route(`**/api/c/nuk/counter/*/orders/${order.id}/khqr/*/check`, (route) => {
+          const now = Date.now()
+          checks.push(now)
+          if (checks.length > 1) return route.fulfill({ json: { status: 'waiting' } })
+          // Cover one full five-second polling interval and resume on the following one.
+          retryAt = now + 8_000
+          return route.fulfill({ json: { status: 'unavailable', problem: 'rate_limited', retryAt: new Date(retryAt).toISOString() } })
+        })
+      })
+
+      await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+      const sheet = panel(page)
+      await sheet.getByRole('tab', { name: 'KHQR' }).click()
+      await sheet.getByText(/Bakong is limiting requests/).waitFor()
+      expect(await sheet.getByRole('button', { name: 'Try again' }).count()).toBe(0)
+
+      await sheet.getByText(/Waiting for the payment/).waitFor({ timeout: 15_000 })
+      expect(checks).toHaveLength(2)
+      expect(checks[1]).toBeGreaterThanOrEqual(retryAt)
+    }
+    finally {
+      await sql(`delete from khqr_settings where tenant_id = ${NUK}`)
+      await command(order, 'cancel', { version: 1, reason: 'customer_changed_mind', note: null, returnMethod: null })
+    }
+  })
+
   it('a payment someone else recorded first: says so, and Reload shows the order as it is', async () => {
     const order = await placeOrder(seed.customers.counterShopperB)
     const { page } = await cashierAtCounter()

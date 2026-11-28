@@ -69,7 +69,7 @@ repository is read. The applicant routes never return internal fields.
 
 ## Data model
 
-`cafe_requests` (feature `tenants`, migration `0068_cafe_requests`, expand only). A platform row:
+`cafe_requests` (feature `tenants`, migration `0069_cafe_requests`, expand only). A platform row:
 no `tenant_id`, because the cafe doesn't exist until approval.
 
 | Column | Notes |
@@ -214,7 +214,7 @@ Small and medium steps share one PR with a commit each (owner's rule, 2026-11-11
 
 | Step | What | Verified by |
 |---|---|---|
-| R1 | Migration `0068_cafe_requests`, the `planTenantCreate` split, the service, both route sets, permissions, erasure, outbox kinds | Server tests above, guard removal, New cafe's tests |
+| R1 | Migration `0069_cafe_requests`, the `planTenantCreate` split, the service, both route sets, permissions, erasure, outbox kinds | Server tests above, guard removal, New cafe's tests |
 | R2 | Request a cafe on `/cafes`: form, status card, Withdraw | e2e, UI checklist |
 | R3 | Console Requests list and request page, the Overview count | e2e |
 | R4 | The three emails and the platform alert | Server tests on the outbox payloads; a real send on staging |

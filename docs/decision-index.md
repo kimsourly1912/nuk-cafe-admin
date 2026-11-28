@@ -11,7 +11,7 @@ History lookup only; do not read the full index or decisions log at startup. Sea
 | App queries, mutations, sessions | D22, D28–D30, D97, D102, D142, D149–D153, D173, D202–D204; installable app, PWA, manifest, service worker |
 | UI and responsive workflows | D74–D90, D126–D129, D152, D165–D166, D256, D263, D264, D268, D269, D270, D271, D273, D274, D278, D279, D280, D281, D282, D283, D284, D285; counter board layout; motion, animation, transitions, easing curves; shop designer, floor plan, 3D view, scenes, surroundings |
 | Tenancy and permissions | D134–D146, D186–D193, D239–D243, D245–D248, D272, D286, D288; organization, tenant, branch, platform console, Better Auth endpoint allowlist, cafe requests |
-| Orders, payment and KHQR | D98–D106, D114–D115, D130–D132, D148, D156–D157, D222, D250, D257, D265, D266; KHQR recovery, review cases, customer order index |
+| Orders, payment and KHQR | D98–D106, D114–D115, D130–D132, D148, D156–D157, D222, D250, D257, D265, D266, D289; KHQR recovery, review cases, Bakong cooldown, customer order index |
 | Reports/Telegram/marketing | D110–D113, D157, D163–D164, D287 |
 | AI assistant | D107–D109, D254 |
 | Operations/tests/deploy | D42, D53–D54, D83, D103, D120–D123, D133, D147, D172, D174, D175, D176, D177, D211, D212, D214, D244, D249, D251, D252, D253, D255, D256; production, CI pinning, e2e failure evidence, browser problems, hydration, Chrome DevTools MCP, bundle and Worker size, Nuxt Hints, HTML validation, domains, email, bot protection |
@@ -335,3 +335,4 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D286](decisions.md#d286-customers-stay-signed-in-for-90-days-owners-may-keep-a-workspace-sign-in-for-30-2026-11-25) | Customers 90 days renewed while used; Keep me signed in on the admin's sign-in: an owner's workspace session 30 days from sign-in (within 5 minutes of sign-in, owners only, never super admins); others keep a day, 2026-11-25 |
 | [D287](decisions.md#d287-manual-telegram-report-delivery-and-shift-check-2026-11-28) | Durable manual Telegram delivery, safe retries, and the staging shift check, 2026-11-28 |
 | [D288](decisions.md#d288-cafe-requests-a-verified-account-asks-a-super-admin-approves-2026-11-28) | Cafe requests: a verified account asks from `/cafes`, one open at a time; a super admin approves (New cafe's plan in one batch with the request's guard) or rejects with a reason; free, no automatic approval, 2026-11-28 |
+| [D289](decisions.md#d289-bakong-cooldown-and-overdue-khqr-checks-2026-11-29) | Persist Bakong's cafe cooldown, keep other cafes checking, and show overdue KHQR checks (migration 0068), 2026-11-29 |

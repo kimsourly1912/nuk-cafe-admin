@@ -265,6 +265,8 @@ const REVIEW: KhqrReview = {
   returned: null,
 }
 
+const RECOVERY_OK = { overdue: null, bakongRetryAt: null }
+
 async function openReviews(start: KhqrReviews, options: { conflictOnce?: boolean, permissions?: string[] } = {}) {
   let reviews = start
   let conflict = options.conflictOnce ?? false
@@ -293,7 +295,7 @@ async function openReviews(start: KhqrReviews, options: { conflictOnce?: boolean
 
 describe('KHQR payments to review (D266)', () => {
   it('lists an open case with its order, branch, reason and what arrived; Record return sends it once and moves it to Recently returned', async () => {
-    const { page, returns } = await openReviews({ open: [REVIEW], returned: [], unchecked: 0 })
+    const { page, returns } = await openReviews({ ...RECOVERY_OK, open: [REVIEW], returned: [], unchecked: 0 })
     const list = page.getByRole('list', { name: 'Payments to review' })
     await list.getByText('Order #042 · Riverside').waitFor()
     await list.getByText('Paid twice: the order was already paid another way').waitFor()
@@ -321,7 +323,7 @@ describe('KHQR payments to review (D266)', () => {
   })
 
   it('another owner recorded it first: the dialog says so and Reload closes it', async () => {
-    const { page, returns } = await openReviews({ open: [REVIEW], returned: [], unchecked: 0 }, { conflictOnce: true })
+    const { page, returns } = await openReviews({ ...RECOVERY_OK, open: [REVIEW], returned: [], unchecked: 0 }, { conflictOnce: true })
     await page.getByRole('list', { name: 'Payments to review' }).getByRole('button', { name: 'Record return' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('textbox', { name: 'Note' }).fill('Gave it back')
@@ -333,13 +335,28 @@ describe('KHQR payments to review (D266)', () => {
   })
 
   it('warns about QRs Bakong couldn\'t check; with nothing open says so', async () => {
-    const { page } = await openReviews({ open: [], returned: [], unchecked: 3 })
+    const { page } = await openReviews({ ...RECOVERY_OK, open: [], returned: [], unchecked: 3 })
     await page.getByText('3 QRs couldn\'t be checked with Bakong in the last 30 days').waitFor()
     await page.getByText('Nothing to review.').waitFor()
   })
 
+  it('shows the Bakong cooldown and overdue checks on Payments', async () => {
+    const { page } = await openReviews({
+      open: [],
+      returned: [],
+      unchecked: 0,
+      overdue: { count: 2, oldestAt: '2026-11-05T05:03:00.000Z' },
+      bakongRetryAt: '2026-11-05T05:13:00.000Z',
+    })
+    await page.getByText('Bakong is limiting automatic checks').waitFor()
+    await page.getByText(/Checks can resume at/).waitFor()
+    await page.getByText('2 overdue KHQR checks').waitFor()
+    await page.getByText(/The oldest was due at/).waitFor()
+    await page.getByText('No confirmed payments to review.').waitFor()
+  })
+
   it('is not shown, and not asked for, without payment:review', async () => {
-    const { page, api } = await openReviews({ open: [REVIEW], returned: [], unchecked: 0 }, { permissions: ADMIN.permissions.filter(permission => permission !== 'payment:review') })
+    const { page, api } = await openReviews({ ...RECOVERY_OK, open: [REVIEW], returned: [], unchecked: 0 }, { permissions: ADMIN.permissions.filter(permission => permission !== 'payment:review') })
     await page.getByRole('heading', { name: 'KHQR at the counter' }).waitFor()
     expect(await page.getByRole('heading', { name: 'KHQR payments to review' }).count()).toBe(0)
     expect(api.calls).not.toContain('GET /admin/khqr/reviews')

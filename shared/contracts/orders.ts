@@ -608,7 +608,7 @@ export interface KhqrCharge {
 export const BAKONG_TOKEN_WARNING_DAYS = 14
 
 /** Why the automatic check can't say: no token, Bakong refused the token or this server, the saved token can't be read with this server's key (D148), or anything else. */
-export type KhqrCheckProblem = 'not_set_up' | 'token' | 'key' | 'refused' | 'error'
+export type KhqrCheckProblem = 'not_set_up' | 'token' | 'key' | 'refused' | 'rate_limited' | 'error'
 
 /** What Bakong says arrived on a QR, in the currency's units (dollars or riel). */
 export interface KhqrReceived {
@@ -627,7 +627,8 @@ export type KhqrCheck
     | { status: 'mismatch', received: KhqrReceived }
   /** Paid, but the order was already paid another way or cancelled: the money goes back. */
     | { status: 'refund_needed', received: KhqrReceived, order: CounterOrder }
-    | { status: 'unavailable', problem: KhqrCheckProblem }
+    | { status: 'unavailable', problem: Exclude<KhqrCheckProblem, 'rate_limited'> }
+    | { status: 'unavailable', problem: 'rate_limited', retryAt: string }
 
 // --- KHQR recovery (D266): bank payments the order couldn't take ---
 // The server keeps checking each QR with Bakong after the counter stops (a closed tablet, a failed
@@ -682,6 +683,10 @@ export interface KhqrReviews {
   returned: KhqrReview[]
   /** QRs whose automatic check ended in the last 30 days without an answer from Bakong (no token, refused, errors). */
   unchecked: number
+  /** Open checks that have waited more than the grace period after they became eligible. */
+  overdue: { count: number, oldestAt: string } | null
+  /** When automatic checks can resume after a Bakong rate limit. */
+  bakongRetryAt: string | null
 }
 
 export const recordKhqrReturnSchema = v.strictObject({

@@ -43,9 +43,10 @@ export type BakongAnswer
   = | { kind: 'paid', transaction: BakongTransaction }
     | { kind: 'not_found' }
     | { kind: 'unavailable', problem: BakongProblem, detail: string }
+    | { kind: 'unavailable', problem: 'rate_limited', detail: string, retryAt: Date }
 
 export interface BakongClient {
-  checkByMd5: (md5: string) => Promise<BakongAnswer>
+  checkByMd5: (md5: string, now?: Date) => Promise<BakongAnswer>
 }
 
 /** Bakong's answers are a few hundred bytes: a longer body is not an answer to read. */
@@ -78,6 +79,23 @@ const transactionSchema = v.object({
 })
 
 const DEFAULT_TIMEOUT = 8_000
+const MIN_RETRY_MS = 60_000
+const FALLBACK_RETRY_MS = 120_000
+const MAX_RETRY_AT = Date.UTC(9999, 11, 31, 23, 59, 59)
+
+export function bakongRateLimited(retryAt: Date): Extract<BakongAnswer, { problem: 'rate_limited' }> {
+  return { kind: 'unavailable', problem: 'rate_limited', detail: 'Bakong is limiting requests. Automatic checks will resume after the wait.', retryAt }
+}
+
+/** Retry-After accepts whole seconds or an HTTP date. The minimum prevents an immediate retry. */
+function retryAtFor(header: string | null, now: Date): Date {
+  const value = header?.trim() ?? ''
+  const requested = /^\d+$/.test(value)
+    ? now.getTime() + Number(value) * 1000
+    : /^[a-z]/i.test(value) ? Date.parse(value) : Number.NaN
+  const retryAt = Number.isNaN(requested) ? now.getTime() + FALLBACK_RETRY_MS : requested
+  return new Date(Math.min(MAX_RETRY_AT, Math.max(now.getTime() + MIN_RETRY_MS, retryAt)))
+}
 
 /** Bakong's words in a problem's detail, kept short: they reach the logs and the Payments page. */
 const shortMessage = (message: string | null | undefined) => (message ?? '').slice(0, 200)
@@ -152,7 +170,7 @@ export function bakongClient(options: BakongClientOptions): BakongClient {
   const send = options.fetch ?? fetch
   const url = `${options.apiUrl.replace(/\/+$/, '')}/v1/check_transaction_by_md5`
 
-  async function checkByMd5(md5: string): Promise<BakongAnswer> {
+  async function checkByMd5(md5: string, now?: Date): Promise<BakongAnswer> {
     let response: Response
     try {
       response = await send(url, {
@@ -168,7 +186,9 @@ export function bakongClient(options: BakongClientOptions): BakongClient {
     // A refusal or error is read from its status alone: its body (often a proxy's HTML page) isn't read.
     if (!response.ok) {
       await response.body?.cancel().catch(() => {})
-      return readBakongAnswer(response.status, null)
+      return response.status === 429
+        ? bakongRateLimited(retryAtFor(response.headers.get('Retry-After'), now ?? new Date()))
+        : readBakongAnswer(response.status, null)
     }
     return readBakongAnswer(response.status, await readAnswerBody(response))
   }

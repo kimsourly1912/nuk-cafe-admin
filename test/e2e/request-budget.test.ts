@@ -124,16 +124,18 @@ describe('request budget: admin', () => {
     }
     console.info('[request-budget] tour', JSON.stringify({ firstLoad, ...reads }, null, 2))
 
-    // The dashboard's setup checks (D155) read each feature's endpoint themselves, outside any query.
+    // The dashboard's setup checks (D155) read each feature's endpoint themselves, outside any query,
+    // each address once per run (the two menu steps share the counts). Today is one read whatever
+    // the number of branches, and so is the opening-hours step.
     const dashboard = {
-      '/admin/branches/options': 1,
-      '/admin/menu/items/counts': 2,
+      '/admin/branches/counts': 1,
+      '/admin/menu/items/counts': 1,
       '/admin/exchange-rates': 1,
       '/admin/khqr': 1,
       '/admin/telegram': 1,
       '/admin/staff': 1,
       '/admin/cafe': 1,
-      '/admin/reports/branches': 1,
+      '/admin/reports/today': 1,
     }
     // The shell: Better Auth's client reads its session twice (its module, not ours).
     expect(firstLoad).toEqual({

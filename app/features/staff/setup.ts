@@ -9,8 +9,8 @@ export const staffSetup: AdminSetupStep = {
   description: 'Cashiers sign in to the counter with their own account.',
   page: '/admin/staff',
   optional: true,
-  async check() {
-    const page = await apiFetch<Page<StaffMember>>('/admin/staff', { query: { pageSize: 1 } })
+  async check(read) {
+    const page = await read<Page<StaffMember>>('/admin/staff', { query: { pageSize: 1 } })
     return page.total > 1
   },
 }

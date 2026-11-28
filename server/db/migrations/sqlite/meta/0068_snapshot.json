@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "31e5e511-3be1-45da-a4b9-b236baf485e3",
+  "id": "6163dbeb-4d93-45d1-a7a9-a7465647ee84",
   "prevId": "bf2ee99d-06be-4d0c-9bf6-fea0529ac261",
   "tables": {
     "account": {
@@ -427,6 +427,13 @@
         },
         "expires_at": {
           "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "retry_at": {
+          "name": "retry_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
@@ -1657,213 +1664,6 @@
         "branches_status_check": {
           "name": "branches_status_check",
           "value": "\"branches\".\"status\" in ('active', 'archived')"
-        }
-      }
-    },
-    "cafe_requests": {
-      "name": "cafe_requests",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "cafe_name": {
-          "name": "cafe_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "requested_slug": {
-          "name": "requested_slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "branch_name": {
-          "name": "branch_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "timezone": {
-          "name": "timezone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "contact_phone": {
-          "name": "contact_phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'pending'"
-        },
-        "decision_reason": {
-          "name": "decision_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "applicant_message": {
-          "name": "applicant_message",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "decided_by": {
-          "name": "decided_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
-        }
-      },
-      "indexes": {
-        "cafe_requests_one_pending_idx": {
-          "name": "cafe_requests_one_pending_idx",
-          "columns": [
-            "user_id"
-          ],
-          "isUnique": true,
-          "where": "\"cafe_requests\".\"status\" = 'pending'"
-        },
-        "cafe_requests_status_idx": {
-          "name": "cafe_requests_status_idx",
-          "columns": [
-            "status",
-            "created_at"
-          ],
-          "isUnique": false
-        },
-        "cafe_requests_user_idx": {
-          "name": "cafe_requests_user_idx",
-          "columns": [
-            "user_id",
-            "created_at"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "cafe_requests_user_id_user_id_fk": {
-          "name": "cafe_requests_user_id_user_id_fk",
-          "tableFrom": "cafe_requests",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "cafe_requests_decided_by_user_id_fk": {
-          "name": "cafe_requests_decided_by_user_id_fk",
-          "tableFrom": "cafe_requests",
-          "tableTo": "user",
-          "columnsFrom": [
-            "decided_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "cafe_requests_tenant_id_organization_id_fk": {
-          "name": "cafe_requests_tenant_id_organization_id_fk",
-          "tableFrom": "cafe_requests",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "cafe_requests_status_check": {
-          "name": "cafe_requests_status_check",
-          "value": "\"cafe_requests\".\"status\" in ('pending', 'approved', 'rejected', 'withdrawn')"
-        },
-        "cafe_requests_tenant_check": {
-          "name": "cafe_requests_tenant_check",
-          "value": "(\"cafe_requests\".\"status\" = 'approved') = (\"cafe_requests\".\"tenant_id\" is not null)"
         }
       }
     },
