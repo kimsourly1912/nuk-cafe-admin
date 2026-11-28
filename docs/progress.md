@@ -3,6 +3,13 @@
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
 
+### Bakong cooldown and overdue KHQR checks (D289, 2026-11-29)
+
+- After a 429, the counter, Test connection and the recovery task honor the cafe's stored retry time. Other cafes stay eligible for recovery. Admin → Payments shows the resume time and overdue checks.
+- Migration `0068_khqr_bakong_cooldown` adds a nullable retry timestamp to the saved token row. It applies before deploying the new Worker and is compatible with the previous Worker.
+- Local verification: lint and typecheck passed. Unit and server suites passed 3,115 tests with one skip. Payments, counter, counter HTTP and accessibility e2e passed 73 tests in Chrome for Testing.
+- Simulated Bakong verifies a ten-minute wait across runs and counter requests, independent cafes, one recovered payment and one review case after the wait, and unchecked QRs at the deadline. Removing each tested scheduling, cooldown or tenant guard individually failed its regression. Live Bakong and staging remain to be verified.
+
 ### Manual Telegram report delivery and shift check (D287, 2026-11-28)
 
 - **Behavior:** one claim per report request, with an explicit outcome for an interrupted delivery. A definite CSV failure can retry without sending the text again. Manual reports use the existing Telegram history and remain outside scheduled retries.

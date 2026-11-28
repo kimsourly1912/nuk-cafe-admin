@@ -87,6 +87,7 @@ const problemText: Record<KhqrCheckProblem, string> = {
   token: 'Bakong didn\'t accept the token. Tokens last 90 days: get a new one in Bakong\'s developer portal and replace it here.',
   key: 'The saved token can\'t be read on this server any more. Replace it with the token from Bakong\'s developer portal.',
   refused: 'Bakong refused this server. Bakong may answer only servers in Cambodia; until then, cashiers confirm KHQR payments by hand.',
+  rate_limited: 'Bakong is limiting requests. Automatic checks will resume after the wait.',
   error: 'Bakong didn\'t answer. Try again in a minute.',
 }
 

@@ -1,5 +1,6 @@
 import type { BakongConnectionTest, KhqrCheck, KhqrReceived } from '#shared/contracts/orders'
 import type { Db } from '#server/utils/batch'
+import { toIso } from '#server/utils/time'
 import type { BranchActor } from '#server/features/identity'
 import type { BakongClient, BakongTransaction } from './bakong'
 import { getCounterOrder, recordCheckedKhqrPayment } from './counter.service'
@@ -45,7 +46,8 @@ export function matchesCharge(charge: Pick<ChargeRow, 'accountId' | 'currency' |
  * Asks Bakong about one of this order's QRs (`payment: ['collect']`); `bakong` is null without a
  * token. A QR of another order or branch is refused like `pay` refuses it (`KHQR_CHARGE_INVALID`).
  */
-export async function checkKhqrCharge(db: Db, actor: BranchActor, orderId: string, chargeId: string, bakong: BakongClient | null, now = new Date()): Promise<KhqrCheck> {
+export async function checkKhqrCharge(db: Db, actor: BranchActor, orderId: string, chargeId: string, bakong: BakongClient | null, fixedNow?: Date): Promise<KhqrCheck> {
+  const now = fixedNow ?? new Date()
   const charge = await requireOrderCharge(db, actor, orderId, chargeId)
   const [payment] = await repo.paymentsOf(db, actor.tenantId, [orderId])
   // Recorded already (by an earlier check, or the cashier's Confirm naming this QR): nothing to ask.
@@ -55,9 +57,13 @@ export async function checkKhqrCharge(db: Db, actor: BranchActor, orderId: strin
   // answer is recorded by then or soon; this counter asks again on its next round.
   if (!await khqrRepo.claimBakongCheck(db, actor.tenantId, charge.id, new Date(now.getTime() + BAKONG_CHECK_GAP_MS), now)) return { status: 'waiting' }
 
-  const answer = await bakong.checkByMd5(charge.md5)
+  const answer = await bakong.checkByMd5(charge.md5, fixedNow)
   if (answer.kind === 'not_found') return { status: 'waiting' }
-  if (answer.kind === 'unavailable') return { status: 'unavailable', problem: answer.problem }
+  if (answer.kind === 'unavailable') {
+    return answer.problem === 'rate_limited'
+      ? { status: 'unavailable', problem: 'rate_limited', retryAt: toIso(answer.retryAt) }
+      : { status: 'unavailable', problem: answer.problem }
+  }
 
   const received = toReceived(answer.transaction)
   const owned = { ...charge, tenantId: actor.tenantId }

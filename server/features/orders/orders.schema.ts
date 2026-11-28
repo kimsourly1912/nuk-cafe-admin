@@ -216,6 +216,8 @@ export const bakongTokens = sqliteTable('bakong_tokens', {
   sealed: text().notNull(),
   /** From the token's `exp`; null when it carries none. */
   expiresAt: instant(),
+  /** Shared by this cafe's counter, connection test and scheduled checks after a Bakong 429. */
+  retryAt: instant(),
   version: integer().notNull().default(1),
   updatedBy: text().notNull().references(() => authSchema!.user.id, { onDelete: 'restrict' }),
   updatedAt: instant().notNull(),
