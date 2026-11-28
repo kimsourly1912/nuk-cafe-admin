@@ -3,6 +3,13 @@
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
 
+### Cafe requests planned (D288, 2026-11-28)
+
+Branch `ccr-aec64011-aiu478`. Documentation only. The owner asked for a way for a registered user to request a cafe; answers: any verified account, Claude's recommendations for the rest.
+
+- **Status:** planned, waiting for review: [plan](plans/cafe-requests.md), [D288](decisions.md#d288-cafe-requests-a-verified-account-asks-a-super-admin-approves-2026-11-28). Next: R1 (migration `0068_cafe_requests`, the `planTenantCreate` split, routes, tests). Before R1, verify whether Turnstile can be called outside Better Auth's hook.
+- **Evidence:** none needed beyond link checks; no code changed.
+
 ### Manual Telegram report delivery and shift check (D287, 2026-11-28)
 
 - **Behavior:** one claim per report request, with an explicit outcome for an interrupted delivery. A definite CSV failure can retry without sending the text again. Manual reports use the existing Telegram history and remain outside scheduled retries.

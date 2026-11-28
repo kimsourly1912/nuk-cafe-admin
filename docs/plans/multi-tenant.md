@@ -162,7 +162,7 @@ patterns and Nuxt UI's defaults instead (D142), and the owner reviews them on st
 
 - **[Choice] One login across cafes, a separate customer profile per cafe** (each cafe sees only its
   own customers). Alternative: separate accounts per cafe (stricter, but customers sign up again).
-- **[Choice] Only super admins create tenants and rename slugs** until self sign-up (T3).
+- **[Choice] Only super admins create tenants and rename slugs** until self sign-up (T3). Since D288 a verified account may **ask** for a cafe; a super admin still approves ([cafe requests](cafe-requests.md)).
 - **[Choice] A suspended cafe:** customers see "Ordering is paused"; staff can't use the admin or
   the counter; nothing is deleted; the expiry of unpaid orders still runs.
 - **[Choice] Paths, not subdomains,** while the only address is `*.workers.dev` (no wildcard
