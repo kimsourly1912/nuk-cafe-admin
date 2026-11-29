@@ -21,7 +21,7 @@ On a phone, open the sidebar with the menu button at the top left.
 
 On a phone, your phone's **Back** (the back button, or swiping in from the edge of the screen) closes the open form, panel or sheet and keeps you on the page; the next Back goes to the previous page. A form with unsaved changes asks first.
 
-The cafe's name at the top of the sidebar is a menu: **View menu** opens your customer menu in a new tab (also at the bottom of the sidebar), and **All your cafes** lists every cafe you work at (**Your cafes**, with Admin and Counter for each). If you run more than one cafe, the menu also lists them: choose one to open its admin. Each cafe opens fresh, as its own page.
+The cafe's name at the top of the sidebar is a menu: **View menu** opens your customer menu in a new tab (also at the bottom of the sidebar), and **All your cafes** lists every cafe you work at (**Your cafes**, with Admin and Counter for each). If you run more than one cafe, the menu also lists them: choose one to open its admin. Each cafe opens fresh, as its own page. To open another cafe of your own, use **Request a cafe** on Your cafes: the platform team reviews it and emails you, and an approved cafe appears there with you as its owner.
 
 ## The Overview
 

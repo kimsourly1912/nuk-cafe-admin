@@ -32,6 +32,8 @@ export const platformStatements = {
   health: ['read'],
   // Opening a cafe its owner allowed support for (step P5, D193).
   support: ['open'],
+  // Cafe requests (D288): reading them, and editing, approving or rejecting one.
+  cafeRequest: ['read', 'review'],
 } as const
 
 export const platformAc = createAccessControl(platformStatements)
@@ -49,6 +51,7 @@ export const platformRoles = {
     activity: ['read'],
     health: ['read'],
     support: ['open'],
+    cafeRequest: ['read', 'review'],
   }),
 }
 

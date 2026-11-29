@@ -28,6 +28,7 @@ Summary only. Full signatures, options and examples are in **[docs/reference/](.
 | `TaskFrame` | `components/` | A task-flow page's frame (sign-in, change password, the account pages): a card from `sm`, the full screen with the action at the bottom on phones; CSS only (D84, D97) |
 | `PasswordRequirements`, `GeneratePasswordButton`, `usePasswordLeakCheck`, `passwordRequirements`, `isBreachedPassword`, `generatePassword`, `fillInput` | `components/`, `composables/`, `utils/password-requirements.ts` | The password rules as a live checklist under every new-password field, the Generate button inside it, a breached-password refusal (D210) |
 | `BottomActionBar` | `components/` | The one bottom bar for a page's mode, Save or bulk actions (fixed below `lg`, one at a time, steps aside for the keyboard) |
+| `useSlugAvailability(slug, { key, path })`, `<SlugCheckStatus>` | `composables/`, `components/` | Whether a cafe address typed is free (debounced, a stale answer never shown; advisory, the save decides) and its status line: New cafe and Request a cafe (D185, D288) |
 | `useSelectSearch(input)` | `composables/` | `search-input` for a `USelectMenu`: search box focused on open only from `lg`, so touch screens keep their keyboard down |
 | `useLayoutContext()` | `composables/` | `isCompact` / `isExpanded` for choices CSS can't make (full-screen modal, drawer vs dropdown); never `useMediaQuery` by hand |
 | `StatusTabs` | `components/` | Status filter as tabs with counts; each feature names its statuses |
@@ -59,7 +60,7 @@ Summary only. Full signatures, options and examples are in **[docs/reference/](.
 | `ApiErrorAlert` | `components/` | Load-error alert with Retry |
 | `StatCard` | `components/` | One number on a page, in a soft card (never a number styled by hand) |
 | `RecordSelect` | `components/` | A dropdown of records: `USelectMenu` with search and virtual scroll, `pinned` "All"/"None"; a combobox, like `USelect` (D152) |
-| `adminSetupSteps()`, `AdminSetupStep` | `utils/admin-setup.ts`, `types/admin-setup.ts` | The home page's "Set up your cafe": each feature exports its step from its index.ts, listed here in order (D155) |
+| `adminSetupSteps()`, `AdminSetupStep`, `SetupRead` | `utils/admin-setup.ts`, `types/admin-setup.ts` | The home page's "Set up your cafe": each feature exports its step from its index.ts, listed here in order; a step's `check(read)` reads through `read`, shared by the run (D155) |
 | `adminSearchSources()`, `AdminSearch`, `AdminSearchSource` | `utils/admin-search.ts`, `components/`, `types/admin-search.ts` | Ctrl/⌘+K search in the admin: each feature exports a source from its index.ts, listed here like the sidebar (D152) |
 | `AppDrawer` | `components/` | Every drawer and bottom sheet: `UDrawer` without a handle or dragging (`UDrawer` is a lint error elsewhere) |
 | `AppModal`, `AppSlideover` | `components/` | Every modal and slide-over: Back closes the one on top (D201; `UModal`/`USlideover` are lint errors elsewhere) |

@@ -19,6 +19,11 @@ export interface DeleteAccountOptions {
    */
   hasOrderInProgress: () => Promise<boolean>
   noOrderInProgress: Statement
+  /**
+   * The tenants feature's (D288): the account's pending cafe request withdrawn and its requests'
+   * personal fields cleared. Passed in by the route: tenants already imports identity.
+   */
+  cafeRequestErasure: Statement[]
   requestId?: string
   now?: Date
 }
@@ -33,7 +38,7 @@ export interface DeleteAccountOptions {
  * addresses cost no mail), the audit entry (the id only). The write repeats every check.
  */
 export async function deleteAccount(db: Db, sessionUser: SessionUser | null | undefined, input: DeleteAccountInput, options: DeleteAccountOptions): Promise<void> {
-  const { verifyPassword, hasOrderInProgress, noOrderInProgress, requestId, now = new Date() } = options
+  const { verifyPassword, hasOrderInProgress, noOrderInProgress, cafeRequestErasure, requestId, now = new Date() } = options
   const me = signedIn(sessionUser)
   if (me.isAnonymous) throw guestCannotDelete()
   if (!(await verifyPassword(input.password))) throw wrongPassword()
@@ -52,6 +57,7 @@ export async function deleteAccount(db: Db, sessionUser: SessionUser | null | un
     // When they last worked at any cafe (D248): nothing of theirs stays with the cafes but orders.
     visitsRepo.deleteVisitsStatement(db, me.id),
     anonymizeProfilesStatement(db, me.id, now),
+    ...cafeRequestErasure,
     ...(facts.emailVerified ? [outboxStatement(db, null, MAIL_KINDS.accountDeleted, { to: facts.email })] : []),
     auditStatement(db, { userId: me.id, tenantId: null, requestId }, { action: 'identity.account.delete', targetType: 'user', targetId: me.id }),
   ], accountChanged)

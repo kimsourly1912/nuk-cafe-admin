@@ -12,6 +12,12 @@ export interface AdminSetupStep {
   page: string
   /** Nice to have: a cafe takes orders without it. */
   optional?: boolean
-  /** Done (`true`), still to do (`false`), or doesn't apply on this server (`null`). Read from the API. */
-  check: () => Promise<boolean | null>
+  /**
+   * Done (`true`), still to do (`false`), or doesn't apply on this server (`null`). Read from the API
+   * with `read`, not `apiFetch`: steps reading the same address share one request.
+   */
+  check: (read: SetupRead) => Promise<boolean | null>
 }
+
+/** A GET for one checklist run: the same address and query are requested once, whichever steps ask. */
+export type SetupRead = <T>(path: string, options?: { query?: Record<string, string | number> }) => Promise<T>

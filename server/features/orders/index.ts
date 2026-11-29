@@ -14,7 +14,7 @@ export { categoryOnAnOrder, itemOnAnOrder, tableOnAnOrder } from './orders.repos
 export { expireUnpaidOrders } from './expiry.service'
 export { listKhqrReviews, recordKhqrReturn, recoverKhqrPayments } from './khqr-recovery.service'
 export { refundOrder } from './refund.service'
-export { itemSalesExport, itemSalesReport, orderHistory, orderHistoryDetail, orderHistoryExport, promotionResults, reportBranches, reportMessage, reportSummary, summaryExport } from './reports.service'
+export { itemSalesExport, itemSalesReport, orderHistory, orderHistoryDetail, orderHistoryExport, promotionResults, reportBranches, reportMessage, reportSummary, reportToday, summaryExport } from './reports.service'
 export { ORDER_EVENTS, orderAlert } from './orders.events'
 export type { OrderAlert } from './orders.events'
 export { businessDateAt } from './reports.rules'

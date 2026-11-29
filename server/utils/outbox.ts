@@ -4,6 +4,7 @@ import type { EmailBinding, MailSender } from '#server/features/identity'
 import { deliverDue, queueOrderAlert, sendOrderReadyAlert } from '#server/features/notifications'
 import { ORDER_EVENTS } from '#server/features/orders'
 import { deliverOutbox } from '#server/features/platform'
+import { cafeRequestMailHandlers } from '#server/features/tenants'
 import type { OutboxHandler } from '#server/features/platform'
 import { log } from '#server/utils/log'
 
@@ -61,6 +62,7 @@ export function outboxHandlers(): Record<string, OutboxHandler> {
   const send: MailSender = message => mailSender()(message)
   return {
     ...accountMailHandlers(send, { appName: useRuntimeConfig().mail.appName }),
+    ...cafeRequestMailHandlers(send, { appName: useRuntimeConfig().mail.appName, siteUrl: useRuntimeConfig().public.siteUrl as string | undefined }),
     [ORDER_EVENTS.placed]: message => orderAlert(message.tenantId, 'new_order', message.payload.orderId),
     [ORDER_EVENTS.paid]: message => orderAlert(message.tenantId, 'payment', message.payload.orderId),
     [ORDER_EVENTS.ready]: message => orderReady(message.tenantId, message.payload.orderId),

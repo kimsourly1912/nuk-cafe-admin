@@ -7,14 +7,19 @@
 import { pluralize } from '~/utils/text'
 import { usePlatformOverview } from '../composables/useActivity'
 import { ACTIVITY_PATH, CAFES_PATH } from '../composables/usePlatformSession'
+import { REQUESTS_PATH, useCafeRequestCounts } from '../composables/useCafeRequests'
 
 const { data: overview, loading, error, refresh } = usePlatformOverview()
+// Cafe requests waiting for a decision (D288): their own count, read beside the Overview.
+const requests = useCafeRequestCounts()
 
 /** Counts that ask for someone on the platform team, with where to look. */
 const attention = computed(() => {
   const counts = overview.value
   if (!counts) return []
+  const waiting = requests.data.value?.pending ?? 0
   return [
+    { count: waiting, text: `${pluralize(waiting, ['cafe request', 'cafe requests'])} waiting for a decision`, to: `${REQUESTS_PATH}?status=pending`, icon: 'i-lucide-inbox' },
     { count: counts.noActiveOwner, text: `${pluralize(counts.noActiveOwner, ['cafe', 'cafes'])} without an owner who can sign in`, to: `${CAFES_PATH}?owner=none`, icon: 'i-lucide-user-x' },
     { count: counts.cafes.suspended, text: `${pluralize(counts.cafes.suspended, ['cafe', 'cafes'])} paused`, to: `${CAFES_PATH}?status=suspended`, icon: 'i-lucide-circle-pause' },
     { count: counts.bannedAccounts, text: `${pluralize(counts.bannedAccounts, ['account', 'accounts'])} banned`, to: '/platform/accounts?kind=banned', icon: 'i-lucide-ban' },

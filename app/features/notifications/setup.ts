@@ -8,8 +8,8 @@ export const telegramSetup: AdminSetupStep = {
   description: 'An alert in your chat for every order and payment.',
   page: '/admin/telegram',
   optional: true,
-  async check() {
-    const overview = await apiFetch<TelegramOverview>('/admin/telegram')
+  async check(read) {
+    const overview = await read<TelegramOverview>('/admin/telegram')
     if (!overview.enabled) return null
     return overview.destinations.some(destination => destination.status === 'connected')
   },

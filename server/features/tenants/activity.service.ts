@@ -62,6 +62,8 @@ function accountIdOf(row: AuditRow): string | undefined {
   const metadata = row.metadata ?? {}
   if (row.targetType === 'user') return row.targetId ?? undefined
   if (row.action === 'tenant.owner.transfer') return text(metadata.toId)
+  // A cafe request's applicant (D288).
+  if (row.targetType === 'cafe_request') return text(metadata.applicantId)
   return text(metadata.ownerId)
 }
 

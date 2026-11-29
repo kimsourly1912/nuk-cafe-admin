@@ -159,10 +159,16 @@ export const DEFAULT_HANDLERS: Record<string, MockHandler> = {
   'GET /cafes/nuk': () => NUK_PROFILE,
   // The account's cafes (D144): only this one, so the sidebar shows no switcher.
   'GET /me/cafes': () => [{ ...NUK_PROFILE, workspaces: ['admin', 'counter'] }],
+  // The account's cafe requests (D288): none.
+  'GET /me/cafe-requests': () => [],
+  // The console's waiting cafe requests (D288): none, so the navigation has no badge.
+  'GET /platform/cafe-requests/counts': () => ({ pending: 0 }),
   // Your devices on the account security page (D243): only this browser.
   'GET /me/sessions': () => [{ id: 'session-here', device: 'Chrome on Linux', signedInAt: STAMP, current: true }],
   // The dashboard (D155): a new cafe with nothing set up and no branch to report on. Tests of the
   // pages behind each step override their own.
+  'GET /admin/reports/today': () => [],
+  'GET /admin/branches/counts': () => ({ active: 0, withHours: 0 }),
   'GET /admin/reports/branches': () => [],
   'GET /admin/branches/options': () => [],
   // A test listing branches gets them without hours (the opening-hours step still to do).

@@ -75,6 +75,7 @@ Reference for the shared building blocks of the NUK Cafe admin portal: the compo
 | `useCafe`, `<CafeLogo>` | composable, component | [UI helpers](./ui-helpers.md#usecafe-and-cafelogo) | The cafe's name and logo, never written into a page (D143) |
 | `<PhoneInput>`, `parsePhone` | component, shared util | [UI helpers](./ui-helpers.md#phoneinput) | A phone number with its country; E.164 on the wire (D127) |
 | `<ListSkeleton>` | component | [UI helpers](./ui-helpers.md#listskeleton) | First-load placeholders |
+| `useSlugAvailability`, `<SlugCheckStatus>` | composable, component | [Project map](../guides/project-map.md#shared-building-blocks-root-auto-imported) | Whether a cafe address is free while typing, and its status line (D288) |
 | `<SearchInput>` | component | [UI helpers](./ui-helpers.md#searchinput) | Search as you type (debounced) |
 | `<ListEmptyState>` | component | [UI helpers](./ui-helpers.md#listemptystate) | "No X yet" vs "No X match your filters" |
 | `previewList`, `pluralize`, `changeText` | util | [UI helpers](./ui-helpers.md#previewlist-and-pluralize) | "Coffee, Tea and 3 more", "3 categories", "+12%" |

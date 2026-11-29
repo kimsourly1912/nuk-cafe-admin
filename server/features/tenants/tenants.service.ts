@@ -94,7 +94,7 @@ function notesOf(row: repo.TenantNotesRow | undefined): TenantNotes {
 }
 
 /** Accounts with the cafes they own, by name (D146). */
-async function withCafes(db: Db, owners: OwnerAccount[]): Promise<PlatformOwner[]> {
+export async function withCafes(db: Db, owners: OwnerAccount[]): Promise<PlatformOwner[]> {
   if (!owners.length) return []
   const refs = await repo.findTenantRefs(db, [...new Set(owners.flatMap(owner => owner.tenantIds))])
   return owners.map(({ tenantIds, ...owner }) => ({ ...owner, cafes: refs.filter(ref => tenantIds.includes(ref.id)) }))
@@ -138,12 +138,25 @@ async function resolveOwner(db: Db, owner: CreateTenantInput['owner']): Promise<
   return { name: owner.name, email: owner.email }
 }
 
+/** A new cafe's statements, before they run: the caller may add its own to the same batch. */
+export interface TenantCreatePlan {
+  tenantId: string
+  ownerId: string
+  /** The cafe, its address, its first branch and owner, the owner's eligibility guard and the audit row. */
+  statements: Statement[]
+  temporaryPassword: string | null
+  ownerName: string
+  ownerEmail: string
+  /** Turns the batch's failure into the cafe's own error (address taken, owner changed); rethrows anything else. */
+  explainFailure: (error: unknown) => Promise<never>
+}
+
 /**
- * A new cafe with its first branch and its first owner, in one batch: all of it or nothing. A new
- * owner gets a temporary password shown once; an existing account keeps its own. The answer names
- * every cafe the owner has now, the new one included.
+ * Plans a new cafe with its first branch and its first owner: every statement of New cafe, not yet
+ * run. `createTenant` runs it alone; approving a cafe request (D288) runs it with the request's own
+ * guard in the same batch, so the cafe and the decision commit together or not at all.
  */
-export async function createTenant(db: Db, actor: PlatformActor, input: CreateTenantInput, now = new Date()): Promise<CreatedTenant> {
+export async function planTenantCreate(db: Db, actor: PlatformActor, input: CreateTenantInput, now = new Date()): Promise<TenantCreatePlan> {
   if (await repo.findSlugOwner(db, input.slug)) throw slugTaken()
   const ownerInput = await resolveOwner(db, input.owner)
 
@@ -168,10 +181,7 @@ export async function createTenant(db: Db, actor: PlatformActor, input: CreateTe
     ...owner.statements,
     audit(db, actor, tenantId, 'tenant.create', { slug: input.slug, branchId: branch.id, ownerId: owner.userId, ownerKind: input.owner.kind, existingAccount: owner.temporaryPassword === null }),
   ]
-  try {
-    await db.batch(statements as [Statement, ...Statement[]])
-  }
-  catch (error) {
+  async function explainFailure(error: unknown): Promise<never> {
     // Another save took the address meanwhile, or the owner's account was created or changed.
     if (isUniqueViolation(error) && await repo.findSlugOwner(db, input.slug)) throw slugTaken()
     if (isUniqueViolation(error) && input.owner.kind === 'new' && await accountForEmail(db, input.owner.email)) throw accountExists()
@@ -183,10 +193,31 @@ export async function createTenant(db: Db, actor: PlatformActor, input: CreateTe
     }
     throw error
   }
-  const [tenant, ownerCafes] = await Promise.all([getTenant(db, tenantId), ownerCandidates(db, { userId: owner.userId }).then(accounts => withCafes(db, accounts))])
+  return { tenantId, ownerId: owner.userId, statements, temporaryPassword: owner.temporaryPassword, ownerName: ownerInput.name, ownerEmail: ownerInput.email, explainFailure }
+}
+
+/** The answer to a new cafe: the cafe and every cafe its owner has now, the new one included. */
+export async function createdTenantOf(db: Db, plan: TenantCreatePlan): Promise<CreatedTenant> {
+  const [tenant, ownerCafes] = await Promise.all([getTenant(db, plan.tenantId), ownerCandidates(db, { userId: plan.ownerId }).then(accounts => withCafes(db, accounts))])
   // The answer names the cafe it was given even when the account is no longer eligible.
-  const fallback = { id: owner.userId, name: ownerInput.name, email: ownerInput.email, cafes: [{ id: tenant.id, name: tenant.name, slug: tenant.slug }] }
-  return { tenant, temporaryPassword: owner.temporaryPassword, owner: ownerCafes[0] ?? fallback }
+  const fallback = { id: plan.ownerId, name: plan.ownerName, email: plan.ownerEmail, cafes: [{ id: tenant.id, name: tenant.name, slug: tenant.slug }] }
+  return { tenant, temporaryPassword: plan.temporaryPassword, owner: ownerCafes[0] ?? fallback }
+}
+
+/**
+ * A new cafe with its first branch and its first owner, in one batch: all of it or nothing. A new
+ * owner gets a temporary password shown once; an existing account keeps its own. The answer names
+ * every cafe the owner has now, the new one included.
+ */
+export async function createTenant(db: Db, actor: PlatformActor, input: CreateTenantInput, now = new Date()): Promise<CreatedTenant> {
+  const plan = await planTenantCreate(db, actor, input, now)
+  try {
+    await db.batch(plan.statements as [Statement, ...Statement[]])
+  }
+  catch (error) {
+    await plan.explainFailure(error)
+  }
+  return createdTenantOf(db, plan)
 }
 
 /** Runs a change guarded by the cafe's version; a stale write is someone else's change. */
