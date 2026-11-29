@@ -4,6 +4,8 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 ## In review
 
+- **Cafe requests (D288), PR #323:** a verified account asks for a cafe on Your cafes; a super admin approves (New cafe's plan in one batch with the request's guard) or rejects in the console's Requests. Migration `0069` (renumbered after main took `0068`). Owner check on staging: ask, approve, open the new cafe. [Progress](progress.md#cafe-requests-a-verified-account-asks-a-super-admin-approves-d288-2026-11-28).
+
 - **Telegram report retries and staging shift check (D287):** reserve manual sends before contacting Telegram, retry only definite failures, and expose uncertain delivery in the existing dialog and Telegram history. The staging shift checklist covers Google, the table QR, two counters and the report. See [progress](progress.md#manual-telegram-report-delivery-and-shift-check-d287-2026-11-28).
 
 - **Server P2 reliability fixes (D267), PR #268:** B3–B7 payment/QR guards, consistent order/report reads, atomic confirmation attempts and promotion-scoped retries. Updated against main `ff2ca27`; preserves the customer-order index and KHQR recovery from merged PR #267 (D265/D266). Original head CI passed all six browser shards; the integrated revision must pass fresh PR checks before merging. [Progress](progress.md#server-p2-reliability-fixes-d267-2026-11-06).

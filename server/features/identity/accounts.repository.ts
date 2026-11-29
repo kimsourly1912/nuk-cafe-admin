@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gt, inArray, max, not, sql } from 'drizzle-o
 import type { SQL } from 'drizzle-orm'
 import type { AccountListQuery } from '#shared/contracts/accounts'
 import type { Db, Statement } from '#server/utils/batch'
-import { readInChunks } from '#server/utils/batch'
+import { readInChunks, requireCount } from '#server/utils/batch'
 import { byName, firstRow, readPage, searchIn } from '#server/utils/query'
 import { member, organization, session, twoFactor, user } from '#server/db/tables'
 import { accountCanSignIn, ownerCanSignIn, registeredAccount } from './identity.repository'
@@ -142,6 +142,30 @@ export async function countBanned(db: Db): Promise<number> {
 /** These accounts' names and emails, guests included (an audit row may name any account). */
 export async function findAccountIdentities(db: Db, userIds: string[]): Promise<{ id: string, name: string, email: string }[]> {
   return readInChunks(userIds, ids => db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(inArray(user.id, ids)))
+}
+
+/** Across cafes: the platform team's verified addresses, for its own emails (a new cafe request, D288). */
+export async function platformTeamEmails(db: Db): Promise<string[]> {
+  const rows = await db.select({ email: user.email }).from(user)
+    .where(and(superadmin, accountCanSignIn, eq(user.emailVerified, true)))
+    .orderBy(asc(user.email))
+  return rows.map(row => row.email)
+}
+
+// --- Guards ---
+
+/**
+ * Aborts unless the account may ask for a cafe (D288): registered, not banned, its email verified
+ * and not a super admin's (super admins use New cafe).
+ */
+export function requireCafeApplicant(db: Db, userId: string): Statement {
+  return requireCount(db, db.$count(user, and(
+    eq(user.id, userId),
+    registeredAccount,
+    accountCanSignIn,
+    eq(user.emailVerified, true),
+    notSuperadmin,
+  )), 1)
 }
 
 // --- Write statements ---

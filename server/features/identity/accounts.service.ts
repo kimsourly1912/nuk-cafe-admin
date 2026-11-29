@@ -197,3 +197,9 @@ export async function accountIdentities(db: Db, userIds: string[]): Promise<Map<
   const rows = await repo.findAccountIdentities(db, [...new Set(userIds)])
   return new Map(rows.map(row => [row.id, row]))
 }
+
+/** The platform team's verified email addresses (super admins who can sign in): who hears of a new cafe request (D288). */
+export const platformTeamEmails = repo.platformTeamEmails
+
+/** Aborts a batch unless the account may still ask for a cafe: registered, not banned, verified, not a super admin (D288). */
+export const requireCafeApplicant = repo.requireCafeApplicant

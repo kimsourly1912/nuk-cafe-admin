@@ -5,7 +5,7 @@
  */
 import type { DropdownMenuItem, NavigationMenuItem } from '@nuxt/ui'
 import { ShortcutsHelp } from '#components'
-import { ACTIVITY_PATH, CAFES_PATH, HEALTH_PATH, PLATFORM_CHANGE_PASSWORD, PLATFORM_HOME, usePlatformSession } from '~/features/platform'
+import { ACTIVITY_PATH, CAFES_PATH, HEALTH_PATH, PLATFORM_CHANGE_PASSWORD, PLATFORM_HOME, REQUESTS_PATH, useCafeRequestCounts, usePlatformSession } from '~/features/platform'
 
 const { user, signOut } = usePlatformSession()
 const route = useRoute()
@@ -18,10 +18,15 @@ useOverlayBack(open, () => {
   open.value = false
 })
 
-// A cafe's own page is still under Cafes, an account's under Accounts.
+// Requests waiting for a decision (D288): the navigation's badge.
+const requestCounts = useCafeRequestCounts()
+const waiting = computed(() => requestCounts.data.value?.pending ?? 0)
+
+// A cafe's own page is still under Cafes, an account's under Accounts, a request's under Requests.
 const items = computed<NavigationMenuItem[]>(() => [
   { label: 'Overview', icon: 'i-lucide-layout-dashboard', to: PLATFORM_HOME, active: route.path === PLATFORM_HOME },
   { label: 'Cafes', icon: 'i-lucide-store', to: CAFES_PATH, active: route.path === CAFES_PATH || route.path.startsWith(`${CAFES_PATH}/`) },
+  { label: 'Requests', icon: 'i-lucide-inbox', to: REQUESTS_PATH, active: route.path === REQUESTS_PATH || route.path.startsWith(`${REQUESTS_PATH}/`), ...(waiting.value ? { badge: String(waiting.value) } : {}) },
   { label: 'Accounts', icon: 'i-lucide-users', to: '/platform/accounts', active: route.path.startsWith('/platform/accounts') },
   { label: 'Activity', icon: 'i-lucide-history', to: ACTIVITY_PATH, active: route.path === ACTIVITY_PATH },
   { label: 'System health', icon: 'i-lucide-activity', to: HEALTH_PATH, active: route.path === HEALTH_PATH },

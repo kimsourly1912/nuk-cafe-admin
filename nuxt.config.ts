@@ -359,6 +359,8 @@ export default defineNuxtConfig({
     '/platform/**': { ssr: false },
     // Your cafes (T2c, D144): the signed-in account's own list, read in the browser.
     '/cafes': { ssr: false },
+    // Request a cafe (D288): the signed-in account's own form.
+    '/cafes/**': { ssr: false },
     // A cafe's menu (D122): the same page for everyone (the account is read in the browser), so
     // one render serves every visitor for a minute, refreshed in the background; cached per address,
     // so per cafe. Rendering it costs ~10× the menu data. Sold-out marks and the open state can lag

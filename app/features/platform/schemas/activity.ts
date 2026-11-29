@@ -23,6 +23,9 @@ export const ACTION_LABELS: Record<PlatformAction, string> = {
   'platform.account.password.temporary': 'Temporary password set',
   'platform.account.two-factor.off': 'Two-step sign-in turned off',
   'platform.superadmin.grant': 'Super admin granted',
+  'platform.cafe_request.update': 'Cafe request edited',
+  'platform.cafe_request.approve': 'Cafe request approved',
+  'platform.cafe_request.reject': 'Cafe request rejected',
 }
 
 const NOTE_FIELDS: Record<string, string> = { contactName: 'contact person', contactPhone: 'phone', notes: 'notes' }
@@ -43,6 +46,8 @@ export function activitySubject(entry: ActivityEntry): string | null {
       return `${personName(entry.previousOwner)} → ${personName(entry.account)}${details.newAccount ? ' (a new account)' : ''}`
     case 'tenant.slug.change':
       return details.from && details.to ? `/c/${details.from} → /c/${details.to}` : null
+    case 'platform.cafe_request.update':
+      return `${personName(entry.account)}${details.fields?.length ? `: changed ${details.fields.join(', ')}` : ''}`
     case 'tenant.notes.update':
       return details.fields?.length ? `Changed: ${details.fields.map(field => NOTE_FIELDS[field] ?? field).join(', ')}` : 'Saved without changes'
     case 'platform.account.ban':
