@@ -4,6 +4,8 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 ## In review
 
+- **Nuxt and Nuxt UI upgrade (D290), branch `chore/upgrade-nuxt-4-7-ui-4-13`:** Nuxt 4.7.0 and Nuxt UI 4.13.1, including the SSR fetch type update, the form-error animation patch, and the platform account picker fix. [Progress](progress.md#nuxt-47-and-nuxt-ui-413-d290-2026-11-29).
+
 - **Cafe requests (D288), PR #323:** a verified account asks for a cafe on Your cafes; a super admin approves (New cafe's plan in one batch with the request's guard) or rejects in the console's Requests. Migration `0069` (renumbered after main took `0068`). Owner check on staging: ask, approve, open the new cafe. [Progress](progress.md#cafe-requests-a-verified-account-asks-a-super-admin-approves-d288-2026-11-28).
 
 - **Telegram report retries and staging shift check (D287):** reserve manual sends before contacting Telegram, retry only definite failures, and expose uncertain delivery in the existing dialog and Telegram history. The staging shift checklist covers Google, the table QR, two counters and the report. See [progress](progress.md#manual-telegram-report-delivery-and-shift-check-d287-2026-11-28).
@@ -38,7 +40,6 @@ Each is its own step and branch.
 - **First-load rule (D238):** check other pages against the UI checklist item, one page per branch ([progress](progress.md#review-orders-first-load-and-the-first-load-rule-d238-2026-10-30)).
 - **KHQR recovery follow-ups (D266):** an owner "check again" action and a Telegram alert for new review cases. The [Bakong cooldown and overdue warnings](progress.md#bakong-cooldown-and-overdue-khqr-checks-d289-2026-11-29) are in review.
 - **CSP `script-src 'unsafe-inline'`:** still pending a hash/nonce policy ([security → Request protection](server/security.md)). The customer menu is server-rendered and edge-cached (`swr`), so per-request nonces don't fit; a hash policy needs its own decision.
-- **Upgrade follow-ups:** nuxt 4.6.3 in its own run. (The unused `simple-git` audit exemptions were removed, 2026-11-13.)
 - **Left open after D253:** the menu's lazy-load candidates (measure first) and Wrangler's `Duplicate key "payload"` warning.
 - **Audit N9 remainder:** expired Telegram/marketing link cleanup is bounded (500 per call) but still runs in the Connect request across cafes, not in scheduled maintenance. Low priority.
 - **Live updates:** other devices' changes show on tab return or navigation; pushes are planned ([plan](plans/live-updates.md)).

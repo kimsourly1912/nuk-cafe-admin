@@ -336,3 +336,4 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D287](decisions.md#d287-manual-telegram-report-delivery-and-shift-check-2026-11-28) | Durable manual Telegram delivery, safe retries, and the staging shift check, 2026-11-28 |
 | [D288](decisions.md#d288-cafe-requests-a-verified-account-asks-a-super-admin-approves-2026-11-28) | Cafe requests: a verified account asks from `/cafes`, one open at a time; a super admin approves (New cafe's plan in one batch with the request's guard) or rejects with a reason; free, no automatic approval, 2026-11-28 |
 | [D289](decisions.md#d289-bakong-cooldown-and-overdue-khqr-checks-2026-11-29) | Persist Bakong's cafe cooldown, keep other cafes checking, and show overdue KHQR checks (migration 0068), 2026-11-29 |
+| [D290](decisions.md#d290-nuxt-47-and-nuxt-ui-413-2026-11-29) | Upgrade Nuxt and Nuxt UI, with the SSR fetch, form transition and account picker compatibility changes |

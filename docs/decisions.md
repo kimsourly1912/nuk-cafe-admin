@@ -3332,3 +3332,10 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Cooldown:** Bakong's HTTP 429 persists a retry time on the cafe's token row (migration 0068). All automatic lookups and Test connection honor it. Use the Retry-After seconds or HTTP date, with a one-minute minimum and a two-minute wait for a missing or unreadable hint. Concurrent responses can extend the wait. A late response for a replaced or removed token cannot update the current token. [Retry-After specification](https://www.rfc-editor.org/rfc/rfc9110.html#name-retry-after).
 - **Recovery:** skip cooling cafes when selecting due checks, and check eligibility again when claiming. Retry after the wait within the existing 24-hour window. If the wait outlasts that window, stop the check and count it as unchecked. The usual guards still apply when recording payments and review cases.
 - **Payments:** show the cafe's resume time and the count and oldest due time of open checks at least five minutes overdue. Count from the later of the scheduled and eligible times. The existing owner-only payment review permission covers both signals.
+
+### D290: Nuxt 4.7 and Nuxt UI 4.13 (2026-11-29)
+
+- Upgrade to Nuxt 4.7.0 and Nuxt UI 4.13.1. Move Vue and Vue Router to the ranges required by Nuxt. The app runs on Nitro 2.14.0.
+- Use Nuxt's same-origin fetch type for dynamic API paths in server-rendered pages. Reapply the [D264](#d264-leave-animations-rolling-quantity-staggered-clear-and-animated-checkboxes-2026-11-05) form error and help transition to Nuxt UI 4.13.1.
+- Clear the platform account picker's search when the menu closes so it can read the selected account before the results disappear.
+- [Nuxt 4.7.0](https://github.com/nuxt/nuxt/releases/tag/v4.7.0), [Nuxt UI 4.13.0](https://github.com/nuxt/ui/releases/tag/v4.13.0), [Nuxt UI 4.13.1](https://github.com/nuxt/ui/releases/tag/v4.13.1).

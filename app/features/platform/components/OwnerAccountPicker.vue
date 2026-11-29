@@ -58,6 +58,7 @@ const emptyText = computed(() => {
 </script>
 
 <template>
+  <!-- Clear the search when the menu closes so pick() can still read the matching account. -->
   <USelectMenu
     v-bind="$attrs"
     v-model:search-term="term"
@@ -66,6 +67,7 @@ const emptyText = computed(() => {
     :items="items"
     value-key="value"
     ignore-filter
+    :reset-search-term-on-select="false"
     :loading="search.searching.value"
     :search-input="searchInput"
     @update:model-value="pick"

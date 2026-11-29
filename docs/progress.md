@@ -2,6 +2,12 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Nuxt 4.7 and Nuxt UI 4.13 (D290, 2026-11-29)
+
+- **Versions:** Nuxt 4.6.2 → 4.7.0, Nuxt UI 4.12.0 → 4.13.1, Vue 3.5.44 → 3.5.46 and Vue Router 5.4.0 → 5.5.3. Nuxt resolves Nitro 2.14.0.
+- **Compatibility:** update the same-origin SSR fetch type, reapply the form error/help transition, and keep the platform owner's search results available until selection. Match staff role cards by the start of their accessible names, which now also include their descriptions.
+- **Evidence:** frozen install, lint, typecheck, 3,129 unit and server tests passed with one skip, and no high or critical dependency advisories. Focused browser checks covered the account picker, form transition, request budgets and all staff and dashboard tests (29 passed for those two suites). Both staging builds generated identical Wrangler configuration. The upgraded Worker passed a Wrangler dry run and local D1 health, home rendering, sign-in security headers, API 404 and signed-out API checks.
+
 
 ### Bakong cooldown and overdue KHQR checks (D289, 2026-11-29)
 
