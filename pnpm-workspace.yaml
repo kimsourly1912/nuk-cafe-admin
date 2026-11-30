@@ -22,4 +22,4 @@ auditConfig:
 # theme class can animate. Re-create the patch on every @nuxt/ui upgrade (`pnpm patch @nuxt/ui`);
 # install fails loudly when it no longer applies. CSS: `.field-message-*` in app/assets/css/tailwind.css.
 patchedDependencies:
-  '@nuxt/ui@4.12.0': patches/@nuxt__ui@4.12.0.patch
+  '@nuxt/ui@4.13.1': patches/@nuxt__ui@4.13.1.patch

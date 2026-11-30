@@ -94,9 +94,10 @@ describe('adding staff', () => {
     const form = page.getByRole('dialog', { name: 'Add staff member' })
     await form.getByLabel('Name', { exact: true }).fill('Dara')
     await form.getByLabel(/^Email/).fill(' Dara@Example.com ')
+    // Nuxt UI names each role card with its title and description.
     // Staff by default; one role for the ticked branches.
-    await expect.poll(() => form.getByRole('radio', { name: 'Staff', exact: true }).isChecked()).toBe(true)
-    await form.getByRole('radio', { name: 'Manager', exact: true }).click()
+    await expect.poll(() => form.getByRole('radio', { name: /^Staff\b/ }).isChecked()).toBe(true)
+    await form.getByRole('radio', { name: /^Manager\b/ }).click()
     await form.getByRole('checkbox', { name: AIRPORT.name }).check()
     await form.getByRole('button', { name: 'Add', exact: true }).click()
 
@@ -133,7 +134,7 @@ describe('adding staff', () => {
     await form.getByLabel('Name', { exact: true }).fill('Dara')
     await form.getByLabel(/^Email/).fill('dara@example.com')
     await form.getByRole('checkbox', { name: RIVERSIDE.name }).check()
-    await form.getByRole('radio', { name: 'Admin', exact: true }).click()
+    await form.getByRole('radio', { name: /^Admin\b/ }).click()
     await form.getByText('Branches', { exact: true }).waitFor({ state: 'hidden' })
     // Into "different per branch": the ticked branch is its first row, at the role it had.
     await form.getByRole('radio', { name: 'Different per branch' }).click()
@@ -158,7 +159,7 @@ describe('adding staff', () => {
     const form = page.getByRole('dialog', { name: 'Add staff member' })
     await form.getByLabel('Name', { exact: true }).fill('Dara')
     await form.getByLabel(/^Email/).fill('dara@example.com')
-    await form.getByRole('radio', { name: 'Admin', exact: true }).click()
+    await form.getByRole('radio', { name: /^Admin\b/ }).click()
     await form.getByRole('button', { name: 'Add', exact: true }).click()
     await toast(page, 'Dara already had an account and now has staff access').waitFor()
     expect(await page.getByRole('dialog', { name: 'Temporary password' }).count()).toBe(0)
@@ -179,7 +180,7 @@ describe('changing access', () => {
     // Each branch named by its own label, ticked or not.
     await expect.poll(() => form.getByRole('checkbox', { name: RIVERSIDE.name }).isChecked()).toBe(true)
     expect(await form.getByRole('checkbox', { name: AIRPORT.name }).isChecked()).toBe(false)
-    await form.getByRole('radio', { name: 'Admin', exact: true }).click()
+    await form.getByRole('radio', { name: /^Admin\b/ }).click()
     await form.getByRole('button', { name: 'Save' }).click()
     await toast(page, 'Access of Sophea updated').waitFor()
     expect(sent).toEqual({ version: SOPHEA.version, admin: true, memberships: [] })
@@ -189,7 +190,7 @@ describe('changing access', () => {
     const { page } = await open()
     await openMember(page, 'alice')
     const form = page.getByRole('dialog', { name: 'Access of alice' })
-    await expect.poll(() => form.getByRole('radio', { name: 'Staff', exact: true }).isDisabled()).toBe(true)
+    await expect.poll(() => form.getByRole('radio', { name: /^Staff\b/ }).isDisabled()).toBe(true)
     await form.getByText('You can\'t remove your own admin role.').waitFor()
   })
 })
@@ -296,7 +297,7 @@ describe('staff on a phone', () => {
 
     await target.click()
     const form = page.getByRole('dialog', { name: 'Access of Sophea' })
-    await form.getByRole('radio', { name: 'Admin', exact: true }).waitFor()
+    await form.getByRole('radio', { name: /^Admin\b/ }).waitFor()
     await expect.poll(async () => Math.round((await form.boundingBox())!.width)).toBe(390)
   })
 
@@ -329,7 +330,7 @@ describe('accessibility', () => {
     const form = page.getByRole('dialog', { name: 'Access of Sophea' })
     await form.getByRole('checkbox', { name: RIVERSIDE.name }).waitFor()
     for (const access of ['Staff', 'Different per branch']) {
-      await form.getByRole('radio', { name: access, exact: true }).click()
+      await form.getByRole('radio', { name: new RegExp(`^${access}\\b`) }).click()
       await form.getByText('Branches', { exact: true }).waitFor()
       // The pointer rests where the last click was: a hovered control isn't what's measured.
       await page.mouse.move(0, 0)

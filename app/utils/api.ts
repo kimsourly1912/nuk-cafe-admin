@@ -40,7 +40,9 @@ export function apiFetch<T>(path: string, options?: ApiFetchOptions): Promise<T>
 async function serverFetch<T>(path: string, options?: ApiFetchOptions): Promise<T> {
   const fetch = useRequestFetch()
   try {
-    return await fetch<T, string, AnyServerRouteMethod>(`/api${path}`, { ...options, retry: 0, timeout: 30_000 } as TypedFetchOptions<string, AnyServerRouteMethod>) as T
+    // apiPath resolves the route at runtime, and this request always uses the app's own origin.
+    const fetchOptions = { ...options, retry: 0, timeout: 30_000 } as TypedFetchOptions<string, AnyServerRouteMethod, ''>
+    return await fetch<T, string, AnyServerRouteMethod, ''>(`/api${path}`, fetchOptions) as T
   }
   catch (error) {
     throw ApiError.from(error)
