@@ -1,5 +1,6 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { idSchema } from './common'
+import { counterPath, idSchema, withPath } from './common'
 
 /**
  * Sold out per branch (`/api/counter/{branchId}/sold-out`, D64): the counter's "86" switch. It
@@ -11,24 +12,10 @@ import { idSchema } from './common'
 /** Versions per request: every version of the largest price grid (20 × 20). */
 export const MAX_SOLD_OUT_VARIATIONS = 400
 
-export interface SoldOutVariation {
-  variationId: string
-  itemId: string
-  itemName: string
-  /** "Large, Iced" (`''` for an item without option sets). */
-  label: string
-  /** When it was switched off, and by whom (a user id). */
-  updatedAt: string
-  updatedBy: string
-  /** Their name, for "since 10:15 AM by Sophea" (D105); `null` when that account is gone. */
-  updatedByName: string | null
-}
+export type SoldOutVariation = v.InferOutput<typeof soldOutVariationSchema>
 
 /** What's sold out at the branch now, by item name then version. */
-export interface SoldOutList {
-  branchId: string
-  variations: SoldOutVariation[]
-}
+export type SoldOutList = v.InferOutput<typeof soldOutListSchema>
 
 export const setSoldOutSchema = v.strictObject({
   variationIds: v.pipe(
@@ -41,3 +28,34 @@ export const setSoldOutSchema = v.strictObject({
   soldOut: v.boolean(),
 })
 export type SetSoldOutInput = v.InferOutput<typeof setSoldOutSchema>
+
+export const soldOutVariationSchema = v.object({
+  variationId: v.string(),
+  itemId: v.string(),
+  itemName: v.string(),
+  /** "Large, Iced" (`''` for an item without option sets). */
+  label: v.string(),
+  /** When it was switched off, and by whom (a user id). */
+  updatedAt: v.string(),
+  updatedBy: v.string(),
+  /** Their name, for "since 10:15 AM by Sophea" (D105); `null` when that account is gone. */
+  updatedByName: v.nullable(v.string()),
+})
+
+/** What's sold out at the branch now, by item name then version. */
+export const soldOutListSchema = v.object({
+  branchId: v.string(),
+  variations: v.array(soldOutVariationSchema),
+})
+
+/** Sold out at the branch (D64): set a state, never a toggle. */
+export const counterSoldOutContract = {
+  list: oc
+    .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/sold-out', tags: ['Counter: sold out'], summary: 'What\'s sold out at the branch now' })
+    .input(v.object(counterPath))
+    .output(soldOutListSchema),
+  set: oc
+    .route({ method: 'PUT', path: '/c/{slug}/counter/{branchId}/sold-out', tags: ['Counter: sold out'], summary: 'Switch versions sold out or back on sale' })
+    .input(withPath(counterPath, setSoldOutSchema))
+    .output(soldOutListSchema),
+}

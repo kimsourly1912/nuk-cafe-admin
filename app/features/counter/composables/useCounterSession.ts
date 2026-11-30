@@ -71,7 +71,7 @@ export function useCounterSession() {
   async function finishSignIn() {
     let session: CounterSession
     try {
-      session = await apiFetch<CounterSession>('/counter/me')
+      session = await apiClient.counter.session.get()
     }
     catch (error) {
       const apiError = ApiError.from(error)

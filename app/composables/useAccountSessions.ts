@@ -1,11 +1,9 @@
-import type { AccountSession } from '#shared/contracts/account'
-
 /**
  * Where the signed-in account is signed in (Your devices, D243): `GET /api/me/sessions`, newest
  * first, this browser marked. Identity-bound like every query: cleared on a session change.
  */
 export function useAccountSessions() {
-  return useApiQuery('account-sessions:list', () => apiFetch<AccountSession[]>('/me/sessions'))
+  return useApiQuery('account-sessions:list', () => apiClient.account.sessions())
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { CafeSettings, UpdateCafeInput } from '#shared/contracts/cafe'
+import type { UpdateCafeInput } from '#shared/contracts/cafe'
 
 /** The cafe's own profile for its owners (`/api/c/<slug>/admin/cafe`, D143). */
 export function useCafeSettings() {
@@ -7,12 +7,12 @@ export function useCafeSettings() {
 
 /** The latest saved profile, for Reload after someone else's save. */
 export function fetchCafeSettings() {
-  return apiFetch<CafeSettings>('/admin/cafe')
+  return apiClient.admin.cafe.get()
 }
 
 export function useCafeMutations() {
   const save = useMutation(
-    (input: UpdateCafeInput) => apiFetch<CafeSettings>('/admin/cafe', { method: 'PATCH', body: input }),
+    (input: UpdateCafeInput) => apiClient.admin.cafe.update(input),
     {
       id: 'cafe:save',
       lock: () => 'cafe',

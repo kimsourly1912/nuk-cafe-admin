@@ -1,5 +1,3 @@
-import type { SoldOutList } from '#shared/contracts/menu-sold-out'
-import type { PublicMenu } from '#shared/contracts/public-menu'
 import { soldOutRows } from '../utils/sold-out'
 import type { SoldOutRow } from '../utils/sold-out'
 
@@ -15,12 +13,12 @@ import type { SoldOutRow } from '../utils/sold-out'
 export function useSoldOut(branchId: MaybeRefOrGetter<string>) {
   const menu = useApiQuery(
     () => `counter:sold-out-menu:${toValue(branchId)}`,
-    () => apiFetch<PublicMenu>('/public/menu', { query: { branchId: toValue(branchId) } }),
+    () => apiClient.public.menu.get({ branchId: toValue(branchId) }),
     { server: false },
   )
   const list = useApiQuery(
     () => `counter:sold-out:${toValue(branchId)}`,
-    () => apiFetch<SoldOutList>(`/counter/${encodeURIComponent(toValue(branchId))}/sold-out`),
+    () => apiClient.counter.soldOut.list({ branchId: toValue(branchId) }),
     { server: false },
   )
   /** Asked for and not answered yet, by version: shown at once. */
@@ -33,10 +31,7 @@ export function useSoldOut(branchId: MaybeRefOrGetter<string>) {
   })
 
   const set = useMutation(
-    (input: { row: SoldOutRow, soldOut: boolean }) => apiFetch<SoldOutList>(`/counter/${encodeURIComponent(toValue(branchId))}/sold-out`, {
-      method: 'PUT',
-      body: { variationIds: [input.row.variationId], soldOut: input.soldOut },
-    }),
+    (input: { row: SoldOutRow, soldOut: boolean }) => apiClient.counter.soldOut.set({ branchId: toValue(branchId), variationIds: [input.row.variationId], soldOut: input.soldOut }),
     {
       id: 'counter:sold-out',
       key: input => input.row.variationId,

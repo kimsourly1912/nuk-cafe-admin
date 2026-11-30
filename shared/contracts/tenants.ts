@@ -1,7 +1,8 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { nameSchema, optionalParam, optionalTextSchema, pageQuerySchema, versionSchema } from './common'
+import { nameSchema, nullableString, optionalParam, optionalTextSchema, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath } from './common'
 import { phoneSchema } from './phone'
-import type { TenantSupport } from './support'
+import { tenantSupportSchema } from './support'
 
 /**
  * The platform console (`/api/platform/tenants`, step T2a, D142): super admins create cafes
@@ -98,10 +99,11 @@ export type OwnerSearchQuery = v.InferOutput<typeof ownerSearchQuerySchema>
 export const slugAvailabilityQuerySchema = v.object({ slug: slugSchema })
 
 /** Whether no cafe has or had the address. Advisory: creating the cafe decides. */
-export interface SlugAvailability {
-  slug: string
-  available: boolean
-}
+export const slugAvailabilitySchema = v.object({
+  slug: v.string(),
+  available: v.boolean(),
+})
+export type SlugAvailability = v.InferOutput<typeof slugAvailabilitySchema>
 
 /** The Cafes list's owner filter: `none` = cafes with no owner who can sign in (P2, D189). */
 export const OWNER_FILTERS = ['none'] as const
@@ -115,7 +117,8 @@ export const tenantListQuerySchema = v.object({
 export type TenantListQuery = v.InferOutput<typeof tenantListQuerySchema>
 
 /** `GET /platform/tenants/counts`: how many cafes each status holds, for the list's tabs. */
-export type TenantCounts = Record<TenantStatus, number>
+export const tenantCountsSchema = v.object({ active: v.number(), suspended: v.number() })
+export type TenantCounts = v.InferOutput<typeof tenantCountsSchema>
 
 export const SUSPEND_REASON_MAX = 200
 
@@ -157,11 +160,7 @@ export const transferOwnerSchema = addOwnerSchema
 export type TransferOwnerInput = AddOwnerInput
 
 /** The cafe after an ownership change, and a new account's temporary password (shown once). */
-export interface OwnerChange {
-  tenant: TenantDetail
-  /** `null` when the owner already had an account. */
-  temporaryPassword: string | null
-}
+// `OwnerChange`, the cafe after an ownership change, is defined after `TenantDetail` below.
 
 // --- Internal notes (step P2, D189): the platform team's own, never shown to the cafe ---
 
@@ -180,99 +179,190 @@ export const updateTenantNotesSchema = v.object({
 })
 export type UpdateTenantNotesInput = v.InferOutput<typeof updateTenantNotesSchema>
 
-export interface TenantNotes {
-  contactName: string | null
+export const tenantNotesSchema = v.object({
+  contactName: nullableString,
   /** E.164. */
-  contactPhone: string | null
-  notes: string | null
+  contactPhone: nullableString,
+  notes: nullableString,
   /** Send it back with the next change; 0 before the notes were ever saved. */
-  version: number
-  updatedAt: string | null
-}
+  version: v.number(),
+  updatedAt: nullableString,
+})
+export type TenantNotes = v.InferOutput<typeof tenantNotesSchema>
 
 /** What a super admin sees of a cafe: no menu, orders or customers (D134). */
-export interface TenantUsage {
+export const tenantUsageSchema = v.object({
   /** Active branches. */
-  branches: number
+  branches: v.number(),
   /** People with access: owners and branch staff. */
-  staff: number
+  staff: v.number(),
   /** Orders placed in the last 30 days, at every branch. */
-  ordersLast30Days: number
-  lastOrderAt: string | null
-}
+  ordersLast30Days: v.number(),
+  lastOrderAt: nullableString,
+})
+export type TenantUsage = v.InferOutput<typeof tenantUsageSchema>
 
-export interface TenantSummary {
-  id: string
-  name: string
-  slug: string
-  status: TenantStatus
-  suspendedReason: string | null
-  createdAt: string
+export const tenantSummarySchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  slug: v.string(),
+  status: v.picklist(TENANT_STATUSES),
+  suspendedReason: nullableString,
+  createdAt: v.string(),
   /** Send it back with every change (409 when someone changed the cafe meanwhile). */
-  version: number
-  usage: TenantUsage
+  version: v.number(),
+  usage: tenantUsageSchema,
   /** Owners who can sign in (not banned); 0 = "No active owner" (D186, D189). */
-  activeOwners: number
-}
+  activeOwners: v.number(),
+})
+export type TenantSummary = v.InferOutput<typeof tenantSummarySchema>
 
-export interface TenantOwner {
-  id: string
-  name: string
-  email: string
+export const tenantOwnerSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  email: v.string(),
   /** Can't sign in: the cafe keeps running (D186), but this owner doesn't count as active. */
-  banned: boolean
+  banned: v.boolean(),
   /** Also works at one of the cafe's branches: removing the ownership keeps that. */
-  staffAccess: boolean
-}
+  staffAccess: v.boolean(),
+})
+export type TenantOwner = v.InferOutput<typeof tenantOwnerSchema>
 
-export interface TenantDetail extends TenantSummary {
-  owners: TenantOwner[]
+export const tenantDetailSchema = v.object({
+  ...tenantSummarySchema.entries,
+  owners: v.array(tenantOwnerSchema),
   /** Addresses the cafe had before; each still redirects to the current one. */
-  formerSlugs: string[]
+  formerSlugs: v.array(v.string()),
   /** The platform team's notes about the cafe (P2, D189). */
-  notes: TenantNotes
+  notes: tenantNotesSchema,
   /** The owner allows platform support until then (P5, D193); `null` when not. */
-  support: TenantSupport | null
-}
+  support: v.nullable(tenantSupportSchema),
+})
+export type TenantDetail = v.InferOutput<typeof tenantDetailSchema>
+
+/** The cafe after an ownership change, and a new account's temporary password (shown once). */
+export const ownerChangeSchema = v.object({
+  tenant: tenantDetailSchema,
+  /** `null` when the owner already had an account. */
+  temporaryPassword: nullableString,
+})
+export type OwnerChange = v.InferOutput<typeof ownerChangeSchema>
 
 /** A cafe as the console names it in a list (an owner's cafes). */
-export interface CafeRef {
-  id: string
-  name: string
-  slug: string
-}
+export const cafeRefSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  slug: v.string(),
+})
+export type CafeRef = v.InferOutput<typeof cafeRefSchema>
 
 /**
  * An account that can own a cafe, with the cafes it owns already (`GET /api/platform/owner-candidates`,
  * D185): New cafe's "Use existing account". Guests and disabled accounts never are.
  */
-export interface PlatformOwner {
-  id: string
-  name: string
-  email: string
-  cafes: CafeRef[]
-}
+export const platformOwnerSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  email: v.string(),
+  cafes: v.array(cafeRefSchema),
+})
+export type PlatformOwner = v.InferOutput<typeof platformOwnerSchema>
 
-export interface CreatedTenant {
-  tenant: TenantDetail
+export const createdTenantSchema = v.object({
+  tenant: tenantDetailSchema,
   /**
    * The first owner's temporary password, shown once; `null` when the owner already had an
    * account (they sign in with their own password).
    */
-  temporaryPassword: string | null
+  temporaryPassword: nullableString,
   /** The first owner with every cafe they own now, the new one included (D146). */
-  owner: PlatformOwner
-}
+  owner: platformOwnerSchema,
+})
+export type CreatedTenant = v.InferOutput<typeof createdTenantSchema>
 
 /** `GET /api/platform/me`: the signed-in super admin, for the platform console. */
-export interface PlatformSession {
-  userId: string
-  email: string
-  name: string
-  mustChangePassword: boolean
+export const platformSessionSchema = v.object({
+  userId: v.string(),
+  email: v.string(),
+  name: v.string(),
+  mustChangePassword: v.boolean(),
   /**
    * Two-step sign-in is set up (P1b, D188). Until it is, every other platform route answers 403
    * `TWO_FACTOR_REQUIRED` and the console asks for it first.
    */
-  twoFactorEnabled: boolean
+  twoFactorEnabled: v.boolean(),
+})
+export type PlatformSession = v.InferOutput<typeof platformSessionSchema>
+
+const tenantPath = { tenantId: pathIdParam }
+const TENANTS = ['Platform: cafes']
+
+/** The platform console's Cafes (`/api/platform/tenants`, D142, D185, D189). */
+export const platformTenantsContract = {
+  list: oc
+    .route({ method: 'GET', path: '/platform/tenants', tags: TENANTS, summary: 'Cafes' })
+    .input(tenantListQuerySchema)
+    .output(pageSchema(tenantSummarySchema)),
+  counts: oc
+    .route({ method: 'GET', path: '/platform/tenants/counts', tags: TENANTS, summary: 'How many cafes each status holds' })
+    .output(tenantCountsSchema),
+  get: oc
+    .route({ method: 'GET', path: '/platform/tenants/{tenantId}', tags: TENANTS, summary: 'One cafe' })
+    .input(v.object(tenantPath))
+    .output(tenantDetailSchema),
+  create: oc
+    .route({ method: 'POST', path: '/platform/tenants', tags: TENANTS, summary: 'Create a cafe with its first branch and owner', description: 'The first owner\'s temporary password is shown once.', successStatus: 201 })
+    .input(createTenantSchema)
+    .output(createdTenantSchema),
+  suspend: oc
+    .route({ method: 'POST', path: '/platform/tenants/{tenantId}/suspend', tags: TENANTS, summary: 'Pause a cafe' })
+    .input(withPath(tenantPath, suspendTenantSchema))
+    .output(tenantDetailSchema),
+  resume: oc
+    .route({ method: 'POST', path: '/platform/tenants/{tenantId}/resume', tags: TENANTS, summary: 'Resume a paused cafe' })
+    .input(withPath(tenantPath, resumeTenantSchema))
+    .output(tenantDetailSchema),
+  changeSlug: oc
+    .route({ method: 'POST', path: '/platform/tenants/{tenantId}/slug', tags: TENANTS, summary: 'Change a cafe\'s address (the old one redirects)' })
+    .input(withPath(tenantPath, changeTenantSlugSchema))
+    .output(tenantDetailSchema),
+  updateNotes: oc
+    .route({ method: 'PUT', path: '/platform/tenants/{tenantId}/notes', tags: TENANTS, summary: 'Replace the platform team\'s notes' })
+    .input(withPath(tenantPath, updateTenantNotesSchema))
+    .output(tenantDetailSchema),
+  owners: {
+    add: oc
+      .route({ method: 'POST', path: '/platform/tenants/{tenantId}/owners', tags: TENANTS, summary: 'Add an owner', description: 'Needs a fresh password confirmation (D246).' })
+      .input(withPath(tenantPath, addOwnerSchema))
+      .output(ownerChangeSchema),
+    remove: oc
+      .route({ method: 'POST', path: '/platform/tenants/{tenantId}/owners/{userId}/remove', tags: TENANTS, summary: 'Remove an owner', description: 'Needs a fresh password confirmation (D246).' })
+      .input(withPath({ ...tenantPath, userId: pathIdParam }, removeOwnerSchema))
+      .output(ownerChangeSchema),
+    transfer: oc
+      .route({ method: 'POST', path: '/platform/tenants/{tenantId}/owners/{userId}/transfer', tags: TENANTS, summary: 'Give an owner\'s place to someone else', description: 'Needs a fresh password confirmation (D246).' })
+      .input(withPath({ ...tenantPath, userId: pathIdParam }, transferOwnerSchema))
+      .output(ownerChangeSchema),
+  },
+  slugAvailability: oc
+    .route({ method: 'GET', path: '/platform/slug-availability', tags: TENANTS, summary: 'Whether a new cafe\'s address is free (advisory)' })
+    .input(slugAvailabilityQuerySchema)
+    .output(slugAvailabilitySchema),
+  ownerCandidates: {
+    search: oc
+      .route({ method: 'GET', path: '/platform/owner-candidates', tags: TENANTS, summary: 'Accounts a new cafe can be given to' })
+      .input(ownerSearchQuerySchema)
+      .output(v.array(platformOwnerSchema)),
+    get: oc
+      .route({ method: 'GET', path: '/platform/owner-candidates/{userId}', tags: TENANTS, summary: 'One account a new cafe can be given to' })
+      .input(v.object({ userId: pathIdParam }))
+      .output(platformOwnerSchema),
+  },
+}
+
+/** The console's own session check (`GET /api/platform/me`, D142). */
+export const platformSessionContract = {
+  get: oc
+    .route({ method: 'GET', path: '/platform/me', tags: ['Platform: session'], summary: 'The signed-in super admin' })
+    .output(platformSessionSchema),
 }

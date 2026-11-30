@@ -1,6 +1,7 @@
+import { oc, type } from '@orpc/contract'
 import * as v from 'valibot'
 import { MAX_BRANCH_TABLES } from './branches'
-import { idSchema as uploadIdSchema } from './common'
+import { cafeSlugParam, deleteAtVersion, pathIdParam, idSchema as uploadIdSchema, withPath, withPathPipe } from './common'
 
 /**
  * A branch's shop layout (D273, docs/plans/shop-designer.md): floors drawn as outlines with walls,
@@ -911,4 +912,102 @@ function shortHash(text: string): string {
     hash = Math.imul(hash, 0x01000193)
   }
   return (hash >>> 0).toString(36)
+}
+
+/** The version in `GET …/layout/history/{version}`; the handler reads it, so anything but 1 or more is 404. */
+const layoutVersionParam = v.pipe(v.string(), v.minLength(1))
+
+export const layoutHistoryEntrySchema = v.object({
+  version: v.number(),
+  savedAt: v.string(),
+  savedByName: v.nullable(v.string()),
+})
+
+const LAYOUT = ['Admin: shop layout']
+const layoutPath = { slug: cafeSlugParam, branchId: pathIdParam }
+
+/**
+ * A branch's shop layout (D273) in the admin (`branch:update`). Its layout outputs are typed but
+ * not described or checked: the floor schema is an editor's input validator (D282), too strict for
+ * saved older floors (as the public Explore drawing).
+ */
+export const adminLayoutContract = {
+  get: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/branches/{branchId}/layout', tags: LAYOUT, summary: 'The branch\'s shop layout and its active tables', description: 'Version 0 and empty before the first save.' })
+    .input(v.object(layoutPath))
+    .output(type<BranchLayout>()),
+  save: oc
+    .route({ method: 'PUT', path: '/c/{slug}/admin/branches/{branchId}/layout', tags: LAYOUT, summary: 'Save the whole layout from the version read', description: `A body up to ${LAYOUT_MAX_BODY_BYTES / 1024} KB. 409 \`VERSION_CONFLICT\` when stale, 409 \`LAYOUT_TABLE_UNAVAILABLE\` for a table no longer active here.` })
+    .input(withPath(layoutPath, saveLayoutSchema))
+    .output(type<BranchLayout>()),
+  history: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/branches/{branchId}/layout/history', tags: LAYOUT, summary: 'Versions the layout can go back to, newest first' })
+    .input(v.object(layoutPath))
+    .output(v.array(layoutHistoryEntrySchema)),
+  version: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/branches/{branchId}/layout/history/{version}', tags: LAYOUT, summary: 'One saved version of the layout' })
+    .input(v.object({ ...layoutPath, version: layoutVersionParam }))
+    .output(type<ShopLayout>()),
+}
+
+const LOOKS = ['Admin: furniture looks']
+const cafePath = { slug: cafeSlugParam }
+const lookPath = { slug: cafeSlugParam, lookId: pathIdParam }
+
+/** The cafe's own table looks, for every branch (D273, `furniture:manage`). */
+export const adminLooksContract = {
+  list: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/furniture-looks', tags: LOOKS, summary: 'The cafe\'s table looks, by name' })
+    .input(v.object(cafePath))
+    .output(type<CustomLook[]>()),
+  create: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/furniture-looks', tags: LOOKS, summary: 'Add a table look' })
+    .input(withPath(cafePath, createLookSchema))
+    .output(type<CustomLook>()),
+  update: oc
+    .route({ method: 'PATCH', path: '/c/{slug}/admin/furniture-looks/{lookId}', tags: LOOKS, summary: 'Replace a table look (every table with it changes)' })
+    .input(withPath(lookPath, updateLookSchema))
+    .output(type<CustomLook>()),
+  delete: oc
+    .route({ method: 'DELETE', path: '/c/{slug}/admin/furniture-looks/{lookId}', tags: LOOKS, summary: 'Delete a look no placed table uses', description: '409 `LOOK_IN_USE` otherwise.', inputStructure: 'detailed', successStatus: 204 })
+    .input(deleteAtVersion(lookPath))
+    .output(v.undefined()),
+}
+
+/** The cafe's own chair and fixture looks (D273 step 3d, `furniture:manage`). */
+export const adminItemLooksContract = {
+  list: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/item-looks', tags: LOOKS, summary: 'The cafe\'s chair and fixture looks, by name' })
+    .input(v.object(cafePath))
+    .output(type<CustomItemLook[]>()),
+  create: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/item-looks', tags: LOOKS, summary: 'Add a chair or fixture look' })
+    .input(withPathPipe(cafePath, createItemLookSchema))
+    .output(type<CustomItemLook>()),
+  update: oc
+    .route({ method: 'PATCH', path: '/c/{slug}/admin/item-looks/{lookId}', tags: LOOKS, summary: 'Replace a chair or fixture look (its kind stays)' })
+    .input(withPath(lookPath, updateItemLookSchema))
+    .output(type<CustomItemLook>()),
+  delete: oc
+    .route({ method: 'DELETE', path: '/c/{slug}/admin/item-looks/{lookId}', tags: LOOKS, summary: 'Delete a look no placed piece uses', description: '409 `LOOK_IN_USE` otherwise.', inputStructure: 'detailed', successStatus: 204 })
+    .input(deleteAtVersion(lookPath))
+    .output(v.undefined()),
+}
+
+const GROUPS = ['Admin: saved groups']
+
+/** The cafe's saved groups of pieces and walls (plan Phase 5, D284, `furniture:manage`). */
+export const adminLayoutGroupsContract = {
+  list: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/layout-groups', tags: GROUPS, summary: 'The cafe\'s saved groups, by name' })
+    .input(v.object(cafePath))
+    .output(type<LayoutGroup[]>()),
+  create: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/layout-groups', tags: GROUPS, summary: 'Save pieces and walls as a group' })
+    .input(withPathPipe(cafePath, createLayoutGroupSchema))
+    .output(type<LayoutGroup>()),
+  delete: oc
+    .route({ method: 'DELETE', path: '/c/{slug}/admin/layout-groups/{groupId}', tags: GROUPS, summary: 'Delete a saved group (placed copies stay)', inputStructure: 'detailed', successStatus: 204 })
+    .input(deleteAtVersion({ slug: cafeSlugParam, groupId: pathIdParam }))
+    .output(v.undefined()),
 }

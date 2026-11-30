@@ -1,5 +1,4 @@
-import type { Page } from '#shared/contracts/common'
-import type { ApprovedCafeRequest, CafeRequestCounts, CafeRequestDetail, CafeRequestListQuery, CafeRequestSummary, RejectCafeRequestInput, UpdateCafeRequestInput } from '#shared/contracts/cafe-requests'
+import type { CafeRequestDetail, CafeRequestListQuery, RejectCafeRequestInput, UpdateCafeRequestInput } from '#shared/contracts/cafe-requests'
 
 /** Cafe requests in the console (D288). */
 export const REQUESTS_PATH = '/platform/requests'
@@ -10,24 +9,24 @@ const lockOf = (id: string) => `cafe-request:${id}`
 
 /** The requests, a page at a time, pending first. Refetches whenever `query` changes. */
 export function useCafeRequestList(query: MaybeRefOrGetter<Partial<CafeRequestListQuery>>) {
-  return useApiQuery('platform:requests', () => apiFetch<Page<CafeRequestSummary>>('/platform/cafe-requests', { query: toValue(query) }), {
+  return useApiQuery('platform:requests', () => apiClient.platform.cafeRequests.list(toValue(query)), {
     watch: [() => ({ ...toValue(query) })],
   })
 }
 
 /** How many requests wait for a decision: the navigation's badge and the Overview. */
 export function useCafeRequestCounts() {
-  return useApiQuery('platform:request-counts', () => apiFetch<CafeRequestCounts>('/platform/cafe-requests/counts'))
+  return useApiQuery('platform:request-counts', () => apiClient.platform.cafeRequests.counts())
 }
 
 export function useCafeRequest(id: MaybeRefOrGetter<string>) {
-  return useApiQuery(`platform:request:${toValue(id)}`, () => apiFetch<CafeRequestDetail>(`/platform/cafe-requests/${toValue(id)}`))
+  return useApiQuery(`platform:request:${toValue(id)}`, () => apiClient.platform.cafeRequests.get({ requestId: toValue(id) }))
 }
 
 export function useCafeRequestMutations() {
   const update = useMutation(
     ({ request, body }: { request: CafeRequestDetail, body: UpdateCafeRequestInput }) =>
-      apiFetch<CafeRequestDetail>(`/platform/cafe-requests/${request.id}`, { method: 'PATCH', body }),
+      apiClient.platform.cafeRequests.update({ requestId: request.id, ...body }),
     {
       id: 'platform:update-request',
       key: ({ request }) => request.id,
@@ -40,7 +39,7 @@ export function useCafeRequestMutations() {
 
   const approve = useMutation(
     (request: CafeRequestDetail) =>
-      apiFetch<ApprovedCafeRequest>(`/platform/cafe-requests/${request.id}/approve`, { method: 'POST', body: { version: request.version } }),
+      apiClient.platform.cafeRequests.approve({ requestId: request.id, version: request.version }),
     {
       id: 'platform:approve-request',
       key: request => request.id,
@@ -58,7 +57,7 @@ export function useCafeRequestMutations() {
 
   const reject = useMutation(
     ({ request, body }: { request: CafeRequestDetail, body: RejectCafeRequestInput }) =>
-      apiFetch<CafeRequestDetail>(`/platform/cafe-requests/${request.id}/reject`, { method: 'POST', body }),
+      apiClient.platform.cafeRequests.reject({ requestId: request.id, ...body }),
     {
       id: 'platform:reject-request',
       key: ({ request }) => request.id,

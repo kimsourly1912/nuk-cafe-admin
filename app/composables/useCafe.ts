@@ -1,5 +1,3 @@
-import type { CafeProfile } from '#shared/contracts/cafe'
-
 /**
  * A cafe's name and logo (D143), for its menu, admin, counter and the account pages: by default the
  * cafe of the page's address (`useOptionalTenantSlug`), or another one by its address (the account pages
@@ -18,7 +16,7 @@ export function useCafe(slug?: MaybeRefOrGetter<string | null | undefined>) {
   // A rename refreshes it (`invalidate('cafe')`).
   const query = useApiQuery(
     () => `cafe:profile:${address.value ?? ''}`,
-    async () => (address.value ? apiFetch<CafeProfile>(`/cafes/${encodeURIComponent(address.value)}`) : null),
+    async () => (address.value ? apiClient.cafes.profile({ cafeSlug: address.value }) : null),
     { staleTime: REFERENCE_STALE_TIME },
   )
   return {

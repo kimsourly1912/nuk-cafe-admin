@@ -1,9 +1,10 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import type { PublicBranch } from './branches'
-import type { Page } from './common'
-import { idSchema, pageQuerySchema } from './common'
+import { publicBranchSchema } from './branches'
+import { cafeSlugParam, counterPath, idempotent, idSchema, nullableString, pageQuerySchema, pageSchema, pathIdParam, withPath } from './common'
 import { ORDER_SOURCES } from './marketing'
-import type { PromotionTag } from './menu-promotions'
+import { orderReadyAlertSchema, orderReadyLinkSchema } from './notifications'
+import { promotionTagSchema } from './menu-promotions'
 
 /**
  * Orders (phase 6). Step 6.3 (D101): the counter (below). Step 6.2 (D99): placing an order,
@@ -78,75 +79,81 @@ export type CheckoutQuoteInput = v.InferOutput<typeof checkoutQuoteSchema>
  * - `CHOICE_INVALID`: an add-on group's rule isn't met (too few or too many).
  * - `SOLD_OUT`: the version is switched off at this branch.
  */
-export interface QuotedModifier {
-  id: string
-  name: string
-  priceDeltaMinor: number
-}
+export const quotedModifierSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  priceDeltaMinor: v.number(),
+})
+export type QuotedModifier = v.InferOutput<typeof quotedModifierSchema>
 
-export type QuoteLineProblemCode = 'ITEM_UNAVAILABLE' | 'VERSION_UNAVAILABLE' | 'ADD_ON_UNAVAILABLE' | 'CHOICE_INVALID' | 'SOLD_OUT'
+export const QUOTE_LINE_PROBLEM_CODES = ['ITEM_UNAVAILABLE', 'VERSION_UNAVAILABLE', 'ADD_ON_UNAVAILABLE', 'CHOICE_INVALID', 'SOLD_OUT'] as const
+export type QuoteLineProblemCode = typeof QUOTE_LINE_PROBLEM_CODES[number]
 
-export interface QuoteLineProblem {
-  code: QuoteLineProblemCode
+export const quoteLineProblemSchema = v.object({
+  code: v.picklist(QUOTE_LINE_PROBLEM_CODES),
   /** Safe to show: "Oat milk is no longer available." */
-  message: string
+  message: v.string(),
   /** `ADD_ON_UNAVAILABLE`: the add-ons that are gone. */
-  modifierIds?: string[]
-}
+  modifierIds: v.optional(v.array(v.string())),
+})
+export type QuoteLineProblem = v.InferOutput<typeof quoteLineProblemSchema>
 
-export interface QuoteLine {
-  itemId: string
-  variationId: string
-  modifierIds: string[]
-  quantity: number
-  note: string | null
+export const quoteLineSchema = v.object({
+  itemId: v.string(),
+  variationId: v.string(),
+  modifierIds: v.array(v.string()),
+  quantity: v.number(),
+  note: v.nullable(v.string()),
   /** The item's name now; `null` when it isn't on the menu (the page shows the name it kept). */
-  name: string | null
+  name: v.nullable(v.string()),
   /** "Large, Iced · Oat milk, Extra shot"; `''` with nothing chosen or when unknown. */
-  detail: string
+  detail: v.string(),
   /** The chosen add-ons still offered, in menu order, with their prices on this item. */
-  modifiers: QuotedModifier[]
-  imageUrl: string | null
+  modifiers: v.array(quotedModifierSchema),
+  imageUrl: v.nullable(v.string()),
   /**
    * The version's price plus the add-ons', in cents, after a promotion if one applies; `null` when
    * the line has a problem.
    */
-  unitPriceMinor: number | null
+  unitPriceMinor: v.nullable(v.number()),
   /** The unit price before the promotion (M1, D163); `null` without one. */
-  regularUnitPriceMinor: number | null
+  regularUnitPriceMinor: v.nullable(v.number()),
   /** The promotion that lowered the version's price; add-ons keep theirs. */
-  promotion: PromotionTag | null
-  totalMinor: number | null
-  problem: QuoteLineProblem | null
-}
+  promotion: v.nullable(promotionTagSchema),
+  totalMinor: v.nullable(v.number()),
+  problem: v.nullable(quoteLineProblemSchema),
+})
+export type QuoteLine = v.InferOutput<typeof quoteLineSchema>
 
 /**
  * Why the order as a whole can't be placed now (its lines' problems are on the lines):
  * `BRANCH_CLOSED`, `ORDERING_PAUSED` (open, but the counter paused online orders, D199), or
  * `LAST_ORDERS_PASSED` (open, but closing within `LAST_ORDERS_MINUTES`).
  */
-export type QuoteProblemCode = 'BRANCH_CLOSED' | 'ORDERING_PAUSED' | 'LAST_ORDERS_PASSED'
+export const QUOTE_PROBLEM_CODES = ['BRANCH_CLOSED', 'ORDERING_PAUSED', 'LAST_ORDERS_PASSED'] as const
+export type QuoteProblemCode = typeof QUOTE_PROBLEM_CODES[number]
 
-export interface CheckoutQuote {
+export const checkoutQuoteResultSchema = v.object({
   /** The branch, whether it's open, and when it opens next. */
-  branch: PublicBranch
-  currency: 'USD'
+  branch: publicBranchSchema,
+  currency: v.literal('USD'),
   /** When these prices were read (ISO 8601 UTC). */
-  at: string
+  at: v.string(),
   /** After this, ask again before placing (`QUOTE_TTL_MINUTES`). */
-  expiresAt: string
+  expiresAt: v.string(),
   /** In the request's order. */
-  lines: QuoteLine[]
+  lines: v.array(quoteLineSchema),
   /** Of the lines without a problem, in cents. */
-  subtotalMinor: number
+  subtotalMinor: v.number(),
   /** Equal to the subtotal: no tax, service charge or vouchers yet (vouchers: step 7.5). */
-  totalMinor: number
+  totalMinor: v.number(),
   /** What promotions took off the lines without a problem (already out of the subtotal; M1, D163). */
-  savingsMinor: number
-  problems: { code: QuoteProblemCode, message: string }[]
+  savingsMinor: v.number(),
+  problems: v.array(v.object({ code: v.picklist(QUOTE_PROBLEM_CODES), message: v.string() })),
   /** No problem on the order or any line: it can be placed as quoted. */
-  orderable: boolean
-}
+  orderable: v.boolean(),
+})
+export type CheckoutQuote = v.InferOutput<typeof checkoutQuoteResultSchema>
 
 /** A guest's name, as the counter shows it (D156). */
 export const GUEST_NAME_MAX = 40
@@ -170,23 +177,7 @@ export const placeOrderSchema = v.strictObject({
 })
 export type PlaceOrderInput = v.InferOutput<typeof placeOrderSchema>
 
-export interface OrderLine {
-  itemId: string
-  /** The version sold (step 6.5b: Order again adds the same one). */
-  variationId: string
-  itemName: string
-  detail: string
-  modifiers: QuotedModifier[]
-  /** What one cost, after the promotion if one applied. */
-  unitPriceMinor: number
-  quantity: number
-  totalMinor: number
-  note: string | null
-  /** The unit price before the promotion (M1, D163); `null` without one. */
-  regularUnitPriceMinor: number | null
-  /** The promotion as it was when ordered ("Coffee week", "20% off"). */
-  promotion: { name: string, label: string } | null
-}
+export type OrderLine = v.InferOutput<typeof orderLineSchema>
 
 /** What promotions took off these lines, in cents (M1, D163). */
 export function savingsOf(lines: { regularUnitPriceMinor: number | null, unitPriceMinor: number | null, quantity: number }[]): number {
@@ -198,73 +189,22 @@ export const CANCELLED_BY = ['customer', 'cafe', 'system'] as const
 export type CancelledBy = typeof CANCELLED_BY[number]
 
 /** The payment as the customer sees it (no cashier, no reference). */
-export interface OrderPayment {
-  method: PaymentMethod
-  amountMinor: number
-  /** Cash in riel: the riel paid. */
-  amountKhr: number | null
-  collectedAt: string
-  /** Cancelled after paying (before it was ready): how the money went back. */
-  returnMethod: ReturnMethod | null
-  returnedAt: string | null
-}
+export type OrderPayment = v.InferOutput<typeof orderPaymentSchema>
 
 /**
  * Why an order was cancelled: by its customer (while unpaid), by the cafe (with its reason; the
  * staff's own words stay at the counter), or by the system (not paid within 30 minutes, D104).
  */
-export interface OrderCancellation {
-  by: CancelledBy
-  /** The cafe's reason; `null` for the customer and the system. */
-  reason: CancelReason | null
-}
+export type OrderCancellation = v.InferOutput<typeof orderCancellationSchema>
 
 /**
  * An order as its customer sees it (`GET /api/shop/orders/{id}`, and the answer to placing it).
  * Tracking (step 6.5, D106) reads the times each step happened, the payment and the cancellation.
  */
-export interface Order {
-  id: string
-  /** Send it back to cancel (`POST /api/shop/orders/{id}/cancel`). */
-  version: number
-  branch: { id: string, name: string }
-  /** 1, 2, 3 … per branch and business day; shown as "042". */
-  pickupNumber: number
-  /** `YYYY-MM-DD`, the branch's business day. */
-  businessDate: string
-  status: OrderStatus
-  orderType: OrderType
-  table: { label: string } | null
-  lines: OrderLine[]
-  subtotalMinor: number
-  totalMinor: number
-  currency: 'USD'
-  placedAt: string
-  /** Pay at the counter before this, or the order is cancelled. */
-  paymentDueAt: string
-  paidAt: string | null
-  readyAt: string | null
-  completedAt: string | null
-  cancelledAt: string | null
-  payment: OrderPayment | null
-  cancellation: OrderCancellation | null
-}
+export type Order = v.InferOutput<typeof orderSchema>
 
 /** One order in the customer's list: enough for a row, without the lines. */
-export interface OrderSummary {
-  id: string
-  branch: { id: string, name: string }
-  pickupNumber: number
-  businessDate: string
-  status: OrderStatus
-  orderType: OrderType
-  table: { label: string } | null
-  /** Units across the lines ("3 items"). */
-  itemCount: number
-  totalMinor: number
-  placedAt: string
-  paymentDueAt: string
-}
+export type OrderSummary = v.InferOutput<typeof orderSummarySchema>
 
 /** Statuses still in play for the customer: shown under "In progress". */
 export const IN_PROGRESS_STATUSES = ['awaiting_payment', 'preparing', 'ready'] as const satisfies readonly OrderStatus[]
@@ -277,10 +217,7 @@ export type CustomerOrdersQuery = v.InferOutput<typeof customerOrdersQuerySchema
  * The customer's orders (step 6.5, D106): every one still in play, newest first, and the finished
  * ones (completed or cancelled) a page at a time, newest first.
  */
-export interface CustomerOrders {
-  inProgress: OrderSummary[]
-  past: Page<OrderSummary>
-}
+export type CustomerOrders = v.InferOutput<typeof customerOrdersSchema>
 
 // --- The counter (step 6.3, D101) ---
 // `/api/counter/{branchId}/orders`: the branch's queue, and the commands that move an order along.
@@ -328,10 +265,10 @@ export type CancelMyOrderInput = v.InferOutput<typeof cancelMyOrderSchema>
  * `pay`: the method, and for riel the rate the screen used (a rate changed since is refused, so
  * the riel asked for is the riel recorded). The amount is always the order's total.
  */
-export const payOrderSchema = v.variant('method', [
-  v.strictObject({ version: versionSchema, method: v.literal('cash_usd') }),
-  v.strictObject({ version: versionSchema, method: v.literal('cash_khr'), khrPerUsd: v.pipe(v.number(), v.integer(), v.minValue(KHR_PER_USD_MIN), v.maxValue(KHR_PER_USD_MAX)) }),
-  v.strictObject({
+const payOrderOptions = {
+  cash_usd: { version: versionSchema, method: v.literal('cash_usd') },
+  cash_khr: { version: versionSchema, method: v.literal('cash_khr'), khrPerUsd: v.pipe(v.number(), v.integer(), v.minValue(KHR_PER_USD_MIN), v.maxValue(KHR_PER_USD_MAX)) },
+  khqr: {
     version: versionSchema,
     method: v.literal('khqr'),
     /** The QR the counter showed (step 10.15, D130); none when the counter's printed KHQR was used. */
@@ -340,26 +277,37 @@ export const payOrderSchema = v.variant('method', [
       v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(PAYMENT_REFERENCE_MAX, `At most ${PAYMENT_REFERENCE_MAX} characters`))),
       v.transform(reference => reference || null),
     ), null),
-  }),
+  },
+}
+/** The pay body with the path's parameters in each method's (still strict) object (D291). */
+const payOrderWith = <P extends v.ObjectEntries>(params: P) => v.variant('method', [
+  v.strictObject({ ...payOrderOptions.cash_usd, ...params }),
+  v.strictObject({ ...payOrderOptions.cash_khr, ...params }),
+  v.strictObject({ ...payOrderOptions.khqr, ...params }),
 ])
+export const payOrderSchema = payOrderWith({})
 export type PayOrderInput = v.InferOutput<typeof payOrderSchema>
 
 /**
  * `cancel`: why (words required with "Other"), and for a paid order how the money went back
  * (required then, refused for an unpaid one).
  */
-export const cancelOrderSchema = v.pipe(
-  v.strictObject({
-    version: versionSchema,
-    reason: v.picklist(CANCEL_REASONS),
-    note: v.optional(v.pipe(
-      v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(CANCEL_NOTE_MAX, `At most ${CANCEL_NOTE_MAX} characters`))),
-      v.transform(note => note || null),
-    ), null),
-    returnMethod: v.optional(v.nullable(v.picklist(RETURN_METHODS)), null),
-  }),
-  v.forward(v.check(input => input.reason !== 'other' || Boolean(input.note), 'Say why the order is cancelled'), ['note']),
+const cancelOrderEntries = {
+  version: versionSchema,
+  reason: v.picklist(CANCEL_REASONS),
+  note: v.optional(v.pipe(
+    v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(CANCEL_NOTE_MAX, `At most ${CANCEL_NOTE_MAX} characters`))),
+    v.transform(note => note || null),
+  ), null),
+  returnMethod: v.optional(v.nullable(v.picklist(RETURN_METHODS)), null),
+}
+/** The cancel body, with the path's parameters in its (still strict) object (D291). */
+const cancelOrderWith = <P extends v.ObjectEntries>(params: P) => v.pipe(
+  v.strictObject({ ...cancelOrderEntries, ...params }),
+  // `note` is always one of the entries; Valibot can't prove a path through generic entries.
+  v.forward(v.check(input => input.reason !== 'other' || Boolean(input.note), 'Say why the order is cancelled'), ['note'] as never),
 )
+export const cancelOrderSchema = cancelOrderWith({})
 export type CancelOrderInput = v.InferOutput<typeof cancelOrderSchema>
 
 /** How long after an order's payment its owner may still record a refund (owner, 2026-10-30, D233). */
@@ -377,103 +325,35 @@ export const refundOrderSchema = v.strictObject({
 export type RefundOrderInput = v.InferOutput<typeof refundOrderSchema>
 
 /** The payment recorded for an order. */
-export interface CounterPayment {
-  method: PaymentMethod
-  /** Always the order's total, in US cents. */
-  amountMinor: number
-  /** Cash in riel: the riel asked for and the rate used. */
-  amountKhr: number | null
-  khrPerUsd: number | null
-  reference: string | null
-  /** The QR the counter showed for this payment (step 10.15, D130). */
-  khqrChargeId: string | null
-  collectedAt: string
-  collectedBy: { name: string }
-  /** A paid order cancelled before it was ready: how the money went back. */
-  returnMethod: ReturnMethod | null
-  returnedAt: string | null
-}
+export type CounterPayment = v.InferOutput<typeof counterPaymentSchema>
 
 /** An order as the counter sees it. */
-export interface CounterOrder {
-  id: string
-  version: number
-  pickupNumber: number
-  businessDate: string
-  status: OrderStatus
-  orderType: OrderType
-  table: { label: string } | null
-  customer: { name: string }
-  lines: OrderLine[]
-  totalMinor: number
-  placedAt: string
-  paymentDueAt: string
-  paidAt: string | null
-  readyAt: string | null
-  completedAt: string | null
-  cancelledAt: string | null
-  payment: CounterPayment | null
-}
+export type CounterOrder = v.InferOutput<typeof counterOrderSchema>
 
 /** The riel rate an admin set (append-only history). */
-export interface ExchangeRate {
-  khrPerUsd: number
-  effectiveFrom: string
-  setBy: { name: string }
-}
+export type ExchangeRate = v.InferOutput<typeof exchangeRateSchema>
 
 /**
  * `GET /api/counter/{branchId}/orders`: the orders still in play (waiting for payment and not past
  * their time, preparing, ready), oldest first; the riel rate for payments; and the server's clock,
  * so countdowns don't depend on the tablet's.
  */
-export interface CounterQueue {
-  orders: CounterOrder[]
-  khrRate: ExchangeRate | null
-  /**
-   * KHQR at the counter (step 10.15): the currencies offered, and whether the server asks Bakong
-   * whether a QR was paid (10.15b, D131); `null` while it isn't set up.
-   */
-  khqr: { currencies: KhqrCurrency[], automaticCheck: boolean } | null
-  serverTime: string
-  /** Orders of today's business day already completed or cancelled ("Finished today (24)", step 10.2). */
-  finishedToday: number
-}
+export type CounterQueue = v.InferOutput<typeof counterQueueSchema>
 
 /**
  * `GET /api/counter/{branchId}/orders/finished` (step 10.2, D117): today's business day's orders
  * that left the queue (completed or cancelled), the most recently finished first. Read only.
  */
-export interface CounterFinishedOrders {
-  /** `YYYY-MM-DD`: the business day shown (it starts at 4:00 in the branch's time zone). */
-  businessDate: string
-  orders: CounterOrder[]
-}
+export type CounterFinishedOrders = v.InferOutput<typeof counterFinishedOrdersSchema>
 
 /** Who took a step: nobody (the system, e.g. the 30-minute expiry), the customer, or a staff member. */
-export interface CounterStepActor {
-  kind: 'system' | 'customer' | 'staff'
-  /** The staff member's name, or the customer's first name; `null` for the system. */
-  name: string | null
-}
+export type CounterStepActor = v.InferOutput<typeof counterStepActorSchema>
 
 /** One recorded step of an order: placed, paid, ready, completed or cancelled. */
-export interface CounterTimelineStep {
-  at: string
-  toStatus: OrderStatus
-  by: CounterStepActor
-  /** A cancel's reason, and the staff's own note (the counter sees it; customers never do, D106). */
-  reason: CancelReason | null
-  note: string | null
-}
+export type CounterTimelineStep = v.InferOutput<typeof counterTimelineStepSchema>
 
 /** `GET /api/counter/{branchId}/orders/{id}/history`: the order with every step and who took it. */
-export interface CounterOrderHistory {
-  order: CounterOrder
-  timeline: CounterTimelineStep[]
-  /** Who handed the money back, for a paid order cancelled before it was ready. */
-  returnedBy: string | null
-}
+export type CounterOrderHistory = v.InferOutput<typeof counterOrderHistorySchema>
 
 /** `POST /api/admin/exchange-rates`: a new riel rate, from now on. */
 export const setExchangeRateSchema = v.strictObject({
@@ -584,21 +464,7 @@ export const createKhqrSchema = v.strictObject({ currency: v.picklist(KHQR_CURRE
 export type CreateKhqrInput = v.InferOutput<typeof createKhqrSchema>
 
 /** One QR made for an order (the open one is answered again while it works). */
-export interface KhqrCharge {
-  id: string
-  currency: KhqrCurrency
-  /** Cents for USD, riel for KHR. */
-  amount: number
-  /** For riel: the rate it was made at (rounded up to ៛100, as cash riel). */
-  khrPerUsd: number | null
-  /** The QR's text, drawn as the QR code. */
-  qr: string
-  /** "Order 042": the bill number in the customer's and the cafe's bank history. */
-  billNumber: string
-  merchantName: string
-  createdAt: string
-  expiresAt: string
-}
+export type KhqrCharge = v.InferOutput<typeof khqrChargeSchema>
 
 // --- Checking a KHQR with Bakong (step 10.15b, D131) ---
 // The server asks Bakong whether the QR was paid (by its MD5); paid to our account in its currency
@@ -608,27 +474,14 @@ export interface KhqrCharge {
 export const BAKONG_TOKEN_WARNING_DAYS = 14
 
 /** Why the automatic check can't say: no token, Bakong refused the token or this server, the saved token can't be read with this server's key (D148), or anything else. */
-export type KhqrCheckProblem = 'not_set_up' | 'token' | 'key' | 'refused' | 'rate_limited' | 'error'
+export const KHQR_CHECK_PROBLEMS = ['not_set_up', 'token', 'key', 'refused', 'rate_limited', 'error'] as const
+export type KhqrCheckProblem = typeof KHQR_CHECK_PROBLEMS[number]
 
 /** What Bakong says arrived on a QR, in the currency's units (dollars or riel). */
-export interface KhqrReceived {
-  currency: string
-  amount: number
-  toAccountId: string
-}
+export type KhqrReceived = v.InferOutput<typeof khqrReceivedSchema>
 
 /** `POST /api/counter/{branchId}/orders/{id}/khqr/{chargeId}/check`. */
-export type KhqrCheck
-  /** Paid: the payment is recorded (now, or earlier by this QR); the order as it is now. */
-  = | { status: 'paid', order: CounterOrder }
-  /** Not paid yet. */
-    | { status: 'waiting' }
-  /** Something arrived on this QR that isn't its amount, currency or account: nothing recorded. */
-    | { status: 'mismatch', received: KhqrReceived }
-  /** Paid, but the order was already paid another way or cancelled: the money goes back. */
-    | { status: 'refund_needed', received: KhqrReceived, order: CounterOrder }
-    | { status: 'unavailable', problem: Exclude<KhqrCheckProblem, 'rate_limited'> }
-    | { status: 'unavailable', problem: 'rate_limited', retryAt: string }
+export type KhqrCheck = v.InferOutput<typeof khqrCheckSchema>
 
 // --- KHQR recovery (D266): bank payments the order couldn't take ---
 // The server keeps checking each QR with Bakong after the counter stops (a closed tablet, a failed
@@ -702,3 +555,329 @@ export type RecordKhqrReturnInput = v.InferInput<typeof recordKhqrReturnSchema>
 
 /** `POST /api/admin/khqr/test`: whether this server can ask Bakong with its token. */
 export type BakongConnectionTest = { status: 'connected' } | { status: 'unavailable', problem: KhqrCheckProblem, detail: string | null }
+
+/** The checkout's price check: public and read-only (a POST because the lines don't fit a query, D98). */
+export const publicCheckoutContract = {
+  quote: oc
+    .route({ method: 'POST', path: '/c/{slug}/public/checkout/quote', tags: ['Public'], summary: 'Price the lines as the branch sells them now' })
+    .input(withPath({ slug: cafeSlugParam }, checkoutQuoteSchema))
+    .output(checkoutQuoteResultSchema),
+}
+
+// --- Response schemas (D291): the order as its customer and the counter see it ---
+
+const branchRefSchema = v.object({ id: v.string(), name: v.string() })
+const tableRefSchema = v.nullable(v.object({ label: v.string() }))
+
+export const orderLineSchema = v.object({
+  itemId: v.string(),
+  /** The version sold (step 6.5b: Order again adds the same one). */
+  variationId: v.string(),
+  itemName: v.string(),
+  detail: v.string(),
+  modifiers: v.array(quotedModifierSchema),
+  /** What one cost, after the promotion if one applied. */
+  unitPriceMinor: v.number(),
+  quantity: v.number(),
+  totalMinor: v.number(),
+  note: nullableString,
+  /** The unit price before the promotion (M1, D163); `null` without one. */
+  regularUnitPriceMinor: v.nullable(v.number()),
+  /** The promotion as it was when ordered ("Coffee week", "20% off"). */
+  promotion: v.nullable(v.object({ name: v.string(), label: v.string() })),
+})
+
+/** The payment as the customer sees it (no cashier, no reference). */
+export const orderPaymentSchema = v.object({
+  method: v.picklist(PAYMENT_METHODS),
+  amountMinor: v.number(),
+  /** Cash in riel: the riel paid. */
+  amountKhr: v.nullable(v.number()),
+  collectedAt: v.string(),
+  /** Cancelled after paying (before it was ready): how the money went back. */
+  returnMethod: v.nullable(v.picklist(RETURN_METHODS)),
+  returnedAt: nullableString,
+})
+
+/**
+ * Why an order was cancelled: by its customer (while unpaid), by the cafe (with its reason; the
+ * staff's own words stay at the counter), or by the system (not paid within 30 minutes, D104).
+ */
+export const orderCancellationSchema = v.object({
+  by: v.picklist(CANCELLED_BY),
+  /** The cafe's reason; `null` for the customer and the system. */
+  reason: v.nullable(v.picklist(CANCEL_REASONS)),
+})
+
+/**
+ * An order as its customer sees it (`GET /api/shop/orders/{id}`, and the answer to placing it).
+ * Tracking (step 6.5, D106) reads the times each step happened, the payment and the cancellation.
+ */
+export const orderSchema = v.object({
+  id: v.string(),
+  /** Send it back to cancel (`POST /api/shop/orders/{id}/cancel`). */
+  version: v.number(),
+  branch: branchRefSchema,
+  /** 1, 2, 3 … per branch and business day; shown as "042". */
+  pickupNumber: v.number(),
+  /** `YYYY-MM-DD`, the branch's business day. */
+  businessDate: v.string(),
+  status: v.picklist(ORDER_STATUSES),
+  orderType: v.picklist(ORDER_TYPES),
+  table: tableRefSchema,
+  lines: v.array(orderLineSchema),
+  subtotalMinor: v.number(),
+  totalMinor: v.number(),
+  currency: v.literal('USD'),
+  placedAt: v.string(),
+  /** Pay at the counter before this, or the order is cancelled. */
+  paymentDueAt: v.string(),
+  paidAt: nullableString,
+  readyAt: nullableString,
+  completedAt: nullableString,
+  cancelledAt: nullableString,
+  payment: v.nullable(orderPaymentSchema),
+  cancellation: v.nullable(orderCancellationSchema),
+})
+
+/** One order in the customer's list: enough for a row, without the lines. */
+export const orderSummarySchema = v.object({
+  id: v.string(),
+  branch: branchRefSchema,
+  pickupNumber: v.number(),
+  businessDate: v.string(),
+  status: v.picklist(ORDER_STATUSES),
+  orderType: v.picklist(ORDER_TYPES),
+  table: tableRefSchema,
+  /** Units across the lines ("3 items"). */
+  itemCount: v.number(),
+  totalMinor: v.number(),
+  placedAt: v.string(),
+  paymentDueAt: v.string(),
+})
+
+/**
+ * The customer's orders (step 6.5, D106): every one still in play, newest first, and the finished
+ * ones (completed or cancelled) a page at a time, newest first.
+ */
+export const customerOrdersSchema = v.object({
+  inProgress: v.array(orderSummarySchema),
+  past: pageSchema(orderSummarySchema),
+})
+
+/** The payment recorded for an order. */
+export const counterPaymentSchema = v.object({
+  method: v.picklist(PAYMENT_METHODS),
+  /** Always the order's total, in US cents. */
+  amountMinor: v.number(),
+  /** Cash in riel: the riel asked for and the rate used. */
+  amountKhr: v.nullable(v.number()),
+  khrPerUsd: v.nullable(v.number()),
+  reference: nullableString,
+  /** The QR the counter showed for this payment (step 10.15, D130). */
+  khqrChargeId: nullableString,
+  collectedAt: v.string(),
+  collectedBy: v.object({ name: v.string() }),
+  /** A paid order cancelled before it was ready: how the money went back. */
+  returnMethod: v.nullable(v.picklist(RETURN_METHODS)),
+  returnedAt: nullableString,
+})
+
+/** An order as the counter sees it. */
+export const counterOrderSchema = v.object({
+  id: v.string(),
+  version: v.number(),
+  pickupNumber: v.number(),
+  businessDate: v.string(),
+  status: v.picklist(ORDER_STATUSES),
+  orderType: v.picklist(ORDER_TYPES),
+  table: tableRefSchema,
+  customer: v.object({ name: v.string() }),
+  lines: v.array(orderLineSchema),
+  totalMinor: v.number(),
+  placedAt: v.string(),
+  paymentDueAt: v.string(),
+  paidAt: nullableString,
+  readyAt: nullableString,
+  completedAt: nullableString,
+  cancelledAt: nullableString,
+  payment: v.nullable(counterPaymentSchema),
+})
+
+/** The riel rate an admin set (append-only history). */
+export const exchangeRateSchema = v.object({
+  khrPerUsd: v.number(),
+  effectiveFrom: v.string(),
+  setBy: v.object({ name: v.string() }),
+})
+
+/**
+ * `GET /api/counter/{branchId}/orders`: the orders still in play (waiting for payment and not past
+ * their time, preparing, ready), oldest first; the riel rate for payments; and the server's clock,
+ * so countdowns don't depend on the tablet's.
+ */
+export const counterQueueSchema = v.object({
+  orders: v.array(counterOrderSchema),
+  khrRate: v.nullable(exchangeRateSchema),
+  /**
+   * KHQR at the counter (step 10.15): the currencies offered, and whether the server asks Bakong
+   * whether a QR was paid (10.15b, D131); `null` while it isn't set up.
+   */
+  khqr: v.nullable(v.object({ currencies: v.array(v.picklist(KHQR_CURRENCIES)), automaticCheck: v.boolean() })),
+  serverTime: v.string(),
+  /** Orders of today's business day already completed or cancelled ("Finished today (24)", step 10.2). */
+  finishedToday: v.number(),
+})
+
+/** Today's business day's orders that left the queue, the most recently finished first (step 10.2, D117). */
+export const counterFinishedOrdersSchema = v.object({
+  /** `YYYY-MM-DD`: the business day shown (it starts at 4:00 in the branch's time zone). */
+  businessDate: v.string(),
+  orders: v.array(counterOrderSchema),
+})
+
+/** Who took a step: nobody (the system, e.g. the 30-minute expiry), the customer, or a staff member. */
+export const counterStepActorSchema = v.object({
+  kind: v.picklist(['system', 'customer', 'staff']),
+  /** The staff member's name, or the customer's first name; `null` for the system. */
+  name: nullableString,
+})
+
+/** One recorded step of an order: placed, paid, ready, completed or cancelled. */
+export const counterTimelineStepSchema = v.object({
+  at: v.string(),
+  toStatus: v.picklist(ORDER_STATUSES),
+  by: counterStepActorSchema,
+  /** A cancel's reason, and the staff's own note (the counter sees it; customers never do, D106). */
+  reason: v.nullable(v.picklist(CANCEL_REASONS)),
+  note: nullableString,
+})
+
+/** `GET /api/counter/{branchId}/orders/{id}/history`: the order with every step and who took it. */
+export const counterOrderHistorySchema = v.object({
+  order: counterOrderSchema,
+  timeline: v.array(counterTimelineStepSchema),
+  /** Who handed the money back, for a paid order cancelled before it was ready. */
+  returnedBy: nullableString,
+})
+
+export const khqrChargeSchema = v.object({
+  id: v.string(),
+  currency: v.picklist(KHQR_CURRENCIES),
+  /** Cents for USD, riel for KHR. */
+  amount: v.number(),
+  /** For riel: the rate it was made at (rounded up to ៛100, as cash riel). */
+  khrPerUsd: v.nullable(v.number()),
+  /** The QR's text, drawn as the QR code. */
+  qr: v.string(),
+  /** "Order 042": the bill number in the customer's and the cafe's bank history. */
+  billNumber: v.string(),
+  merchantName: v.string(),
+  createdAt: v.string(),
+  expiresAt: v.string(),
+})
+
+/** What Bakong says arrived on a QR, in the currency's units (dollars or riel). */
+export const khqrReceivedSchema = v.object({
+  currency: v.string(),
+  amount: v.number(),
+  toAccountId: v.string(),
+})
+
+/** `POST /api/counter/{branchId}/orders/{id}/khqr/{chargeId}/check`. */
+export const khqrCheckSchema = v.union([
+  /** Paid: the payment is recorded (now, or earlier by this QR); the order as it is now. */
+  v.object({ status: v.literal('paid'), order: counterOrderSchema }),
+  /** Not paid yet. */
+  v.object({ status: v.literal('waiting') }),
+  /** Something arrived on this QR that isn't its amount, currency or account: nothing recorded. */
+  v.object({ status: v.literal('mismatch'), received: khqrReceivedSchema }),
+  /** Paid, but the order was already paid another way or cancelled: the money goes back. */
+  v.object({ status: v.literal('refund_needed'), received: khqrReceivedSchema, order: counterOrderSchema }),
+  v.object({ status: v.literal('unavailable'), problem: v.picklist(['not_set_up', 'token', 'key', 'refused', 'error']) }),
+  v.object({ status: v.literal('unavailable'), problem: v.literal('rate_limited'), retryAt: v.string() }),
+])
+
+// --- Contracts (D291) ---
+
+const SHOP = ['Shop: orders']
+const shopOrderPath = { slug: cafeSlugParam, orderId: pathIdParam }
+
+/** A signed-in customer's or guest's own orders (`/c/{slug}/shop/orders`, D99, D156). */
+export const shopOrdersContract = {
+  list: oc
+    .route({ method: 'GET', path: '/c/{slug}/shop/orders', tags: SHOP, summary: 'The customer\'s orders: in progress, and past a page at a time' })
+    .input(v.object({ slug: cafeSlugParam, ...customerOrdersQuerySchema.entries }))
+    .output(customerOrdersSchema),
+  place: oc
+    .route({ method: 'POST', path: '/c/{slug}/shop/orders', tags: SHOP, summary: 'Place an order', description: '201; 200 when the same `Idempotency-Key` replays it. A different total than `expectedTotalMinor` is 409 `PRICES_CHANGED`.', successStatus: 201, spec: idempotent })
+    .input(withPath({ slug: cafeSlugParam }, placeOrderSchema))
+    .output(orderSchema),
+  get: oc
+    .route({ method: 'GET', path: '/c/{slug}/shop/orders/{orderId}', tags: SHOP, summary: 'One of the customer\'s orders' })
+    .input(v.object(shopOrderPath))
+    .output(orderSchema),
+  cancel: oc
+    .route({ method: 'POST', path: '/c/{slug}/shop/orders/{orderId}/cancel', tags: SHOP, summary: 'Cancel an unpaid order', spec: idempotent })
+    .input(withPath(shopOrderPath, cancelMyOrderSchema))
+    .output(orderSchema),
+  telegram: {
+    status: oc
+      .route({ method: 'GET', path: '/c/{slug}/shop/orders/{orderId}/telegram', tags: SHOP, summary: 'Whether a Telegram message comes when the order is ready (D157)' })
+      .input(v.object(shopOrderPath))
+      .output(orderReadyAlertSchema),
+    link: oc
+      .route({ method: 'POST', path: '/c/{slug}/shop/orders/{orderId}/telegram', tags: SHOP, summary: 'A one-time link to the bot for this order' })
+      .input(v.object(shopOrderPath))
+      .output(orderReadyLinkSchema),
+  },
+}
+
+const COUNTER = ['Counter: orders']
+const counterOrderPath = { ...counterPath, orderId: pathIdParam }
+
+/** A branch's queue at the counter (`/c/{slug}/counter/{branchId}/orders`, D101). */
+export const counterOrdersContract = {
+  queue: oc
+    .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/orders', tags: COUNTER, summary: 'The orders still in play, the riel rate and the server\'s clock' })
+    .input(v.object(counterPath))
+    .output(counterQueueSchema),
+  finished: oc
+    .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/orders/finished', tags: COUNTER, summary: 'Today\'s finished orders' })
+    .input(v.object(counterPath))
+    .output(counterFinishedOrdersSchema),
+  get: oc
+    .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/orders/{orderId}', tags: COUNTER, summary: 'One order' })
+    .input(v.object(counterOrderPath))
+    .output(counterOrderSchema),
+  history: oc
+    .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/history', tags: COUNTER, summary: 'An order with every step and who took it' })
+    .input(v.object(counterOrderPath))
+    .output(counterOrderHistorySchema),
+  ready: oc
+    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/ready', tags: COUNTER, summary: 'Mark ready', spec: idempotent })
+    .input(withPath(counterOrderPath, counterCommandSchema))
+    .output(counterOrderSchema),
+  complete: oc
+    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/complete', tags: COUNTER, summary: 'Mark collected', spec: idempotent })
+    .input(withPath(counterOrderPath, counterCommandSchema))
+    .output(counterOrderSchema),
+  pay: oc
+    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/pay', tags: COUNTER, summary: 'Record the payment', spec: idempotent })
+    .input(payOrderWith(counterOrderPath))
+    .output(counterOrderSchema),
+  cancel: oc
+    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/cancel', tags: COUNTER, summary: 'Cancel, with the reason and how the money went back', spec: idempotent })
+    .input(cancelOrderWith(counterOrderPath))
+    .output(counterOrderSchema),
+  khqr: {
+    create: oc
+      .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/khqr', tags: COUNTER, summary: 'Make a KHQR for the order (D130)' })
+      .input(withPath(counterOrderPath, createKhqrSchema))
+      .output(khqrChargeSchema),
+    check: oc
+      .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/khqr/{chargeId}/check', tags: COUNTER, summary: 'Ask Bakong whether the QR was paid (D131)' })
+      .input(v.object({ ...counterOrderPath, chargeId: pathIdParam }))
+      .output(khqrCheckSchema),
+  },
+}

@@ -58,12 +58,13 @@ export function discountOff(discount: Discount, priceMinor: number): number {
 }
 
 /** A promotion's discount and badge, as the menu, the checkout and an order line show it. */
-export interface PromotionTag {
-  id: string
-  name: string
+export const promotionTagSchema = v.object({
+  id: v.string(),
+  name: v.string(),
   /** "20% off". */
-  label: string
-}
+  label: v.string(),
+})
+export type PromotionTag = v.InferOutput<typeof promotionTagSchema>
 
 export interface PromotionTargetRef {
   id: string
@@ -115,16 +116,17 @@ export interface PromotionResults {
 }
 
 /** On the customer menu: a live promotion with what it applies to now. */
-export interface PublicPromotion {
-  id: string
-  name: string
-  description: string
-  label: string
-  endsOn: string | null
-  posterUrl: string | null
+export const publicPromotionSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  description: v.string(),
+  label: v.string(),
+  endsOn: v.nullable(v.string()),
+  posterUrl: v.nullable(v.string()),
   /** The items on the menu now at its price (each at most once across promotions). */
-  itemIds: string[]
-}
+  itemIds: v.array(v.string()),
+})
+export type PublicPromotion = v.InferOutput<typeof publicPromotionSchema>
 
 const date = v.pipe(v.string(), v.isoDate('A date like 2026-10-15'))
 

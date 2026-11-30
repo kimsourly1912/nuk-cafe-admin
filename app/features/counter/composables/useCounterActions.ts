@@ -1,4 +1,4 @@
-import type { CancelOrderInput, CounterOrder, KhqrCharge, KhqrCheck, KhqrCurrency, PayOrderInput } from '#shared/contracts/orders'
+import type { CancelOrderInput, CounterOrder, KhqrCharge, KhqrCurrency, PayOrderInput } from '#shared/contracts/orders'
 import { orderNumber } from '../utils/counter'
 
 /**
@@ -12,16 +12,15 @@ import { orderNumber } from '../utils/counter'
  *   the same for a retry of the same request: a payment is never recorded twice.
  */
 export function useCounterActions(branchId: MaybeRefOrGetter<string>) {
-  const path = (order: CounterOrder, action: string) =>
-    `/counter/${encodeURIComponent(toValue(branchId))}/orders/${encodeURIComponent(order.id)}/${action}`
-
-  const post = (order: CounterOrder, action: string, body: Record<string, unknown>, key: string = crypto.randomUUID()) =>
-    apiFetch<CounterOrder>(path(order, action), { method: 'POST', body, headers: { 'Idempotency-Key': key } })
+  /** The order at this branch, as the contract's path names it. */
+  const at = (order: CounterOrder) => ({ branchId: toValue(branchId), orderId: order.id })
+  /** The idempotency key goes in the header (`Idempotency-Key`): the same one for a retry. */
+  const once = (key: string = crypto.randomUUID()) => ({ headers: { 'Idempotency-Key': key } })
 
   const lock = (order: CounterOrder) => `counter-order:${order.id}`
 
   const markReady = useMutation(
-    (order: CounterOrder) => post(order, 'ready', { version: order.version }),
+    (order: CounterOrder) => apiClient.counter.orders.ready({ ...at(order), version: order.version }, once()),
     {
       id: 'counter:ready',
       key: order => order.id,
@@ -33,7 +32,7 @@ export function useCounterActions(branchId: MaybeRefOrGetter<string>) {
   )
 
   const complete = useMutation(
-    (order: CounterOrder) => post(order, 'complete', { version: order.version }),
+    (order: CounterOrder) => apiClient.counter.orders.complete({ ...at(order), version: order.version }, once()),
     {
       id: 'counter:complete',
       key: order => order.id,
@@ -45,14 +44,14 @@ export function useCounterActions(branchId: MaybeRefOrGetter<string>) {
   )
 
   async function pay(order: CounterOrder, input: PayOrderInput, key: string) {
-    const paid = await post(order, 'pay', input, key)
+    const paid = await apiClient.counter.orders.pay({ ...input, ...at(order) }, once(key))
     await invalidate('counter')
     return paid
   }
 
   /** The order's KHQR in a currency (step 10.15, D130): the open one, or a new one. Changes no order. */
   function khqr(order: CounterOrder, currency: KhqrCurrency) {
-    return apiFetch<KhqrCharge>(path(order, 'khqr'), { method: 'POST', body: { currency } })
+    return apiClient.counter.orders.khqr.create({ ...at(order), currency })
   }
 
   /**
@@ -61,11 +60,11 @@ export function useCounterActions(branchId: MaybeRefOrGetter<string>) {
    * answer: refreshed first, the paid order leaves the payment form and the answer goes unseen.
    */
   function checkKhqr(order: CounterOrder, charge: KhqrCharge) {
-    return apiFetch<KhqrCheck>(`${path(order, 'khqr')}/${encodeURIComponent(charge.id)}/check`, { method: 'POST' })
+    return apiClient.counter.orders.khqr.check({ ...at(order), chargeId: charge.id })
   }
 
   async function cancel(order: CounterOrder, input: CancelOrderInput, key: string) {
-    const cancelled = await post(order, 'cancel', input, key)
+    const cancelled = await apiClient.counter.orders.cancel({ ...input, ...at(order) }, once(key))
     await invalidate('counter')
     return cancelled
   }

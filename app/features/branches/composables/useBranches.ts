@@ -1,7 +1,5 @@
-import type { BranchPause, BranchSettings, CreateBranchInput, CreateTableInput, DiningTable, UpdateBranchSettingsInput, UpdateTableInput } from '#shared/contracts/branches'
-import type { BranchLayout, CreateItemLookInput, CreateLayoutGroupInput, CreateLookInput, CustomItemLook, CustomLook, LayoutGroup, LayoutHistoryEntry, SaveLayoutInput, ShopLayout, UpdateItemLookInput } from '#shared/contracts/shop-layout'
-
-const base = (branchId: string) => `/admin/branches/${branchId}`
+import type { BranchSettings, CreateBranchInput, CreateTableInput, DiningTable, UpdateBranchSettingsInput, UpdateTableInput } from '#shared/contracts/branches'
+import type { CreateItemLookInput, CreateLayoutGroupInput, CreateLookInput, CustomItemLook, CustomLook, LayoutGroup, SaveLayoutInput, UpdateItemLookInput } from '#shared/contracts/shop-layout'
 
 /** Staff lists show branch names. */
 const AFFECTED = ['branches', 'staff']
@@ -12,7 +10,7 @@ export function useBranchSettings(branchId: string) {
 }
 
 /** Fresh settings (Reload after someone else saved). */
-export const fetchBranchSettings = (branchId: string) => apiFetch<BranchSettings>(base(branchId))
+export const fetchBranchSettings = (branchId: string) => apiClient.admin.branches.get({ branchId })
 
 /**
  * Where tables are managed (D198): the admin's Branch page, or a manager's counter, on its own API
@@ -20,12 +18,12 @@ export const fetchBranchSettings = (branchId: string) => apiFetch<BranchSettings
  */
 export type TablesSurface = 'admin' | 'counter'
 
-const tablesUrl = (branchId: string, surface: TablesSurface) =>
-  surface === 'counter' ? `/counter/${branchId}/tables` : `${base(branchId)}/tables`
+/** The surface's table procedures: the counter's and the admin's take the same inputs. */
+const tablesOf = (surface: TablesSurface) => surface === 'counter' ? apiClient.counter.tables : apiClient.admin.tables
 
 /** Every table of the branch, active and archived: a branch has few, so the page filters them itself. */
 export function useBranchTables(branchId: string, surface: TablesSurface = 'admin') {
-  return useApiQuery(`branches:tables:${branchId}`, () => apiFetch<DiningTable[]>(tablesUrl(branchId, surface), { query: { status: 'all' } }))
+  return useApiQuery(`branches:tables:${branchId}`, () => tablesOf(surface).list({ branchId, status: 'all' }))
 }
 
 export interface BranchSettingsSave {
@@ -35,7 +33,7 @@ export interface BranchSettingsSave {
 
 export function useBranchMutations() {
   const create = useMutation(
-    (input: CreateBranchInput) => apiFetch<BranchSettings>('/admin/branches', { method: 'POST', body: input }),
+    (input: CreateBranchInput) => apiClient.admin.branches.create(input),
     {
       id: 'branches:create',
       key: input => input.name.toLowerCase(),
@@ -46,7 +44,7 @@ export function useBranchMutations() {
   )
 
   const update = useMutation(
-    (input: BranchSettingsSave) => apiFetch<BranchSettings>(base(input.branchId), { method: 'PATCH', body: input.body }),
+    (input: BranchSettingsSave) => apiClient.admin.branches.update({ ...input.body, branchId: input.branchId }),
     {
       id: 'branches:update',
       key: input => input.branchId,
@@ -58,7 +56,7 @@ export function useBranchMutations() {
   )
   // Pausing is the counter's (D199); an owner may end a pause from the Branch page.
   const resume = useMutation(
-    (branchId: string) => apiFetch<BranchPause>(`${base(branchId)}/resume`, { method: 'POST' }),
+    (branchId: string) => apiClient.admin.branches.resume({ branchId }),
     {
       id: 'branches:resume',
       key: branchId => branchId,
@@ -85,9 +83,10 @@ const tableLock = (change: TableChange) => `dining-table:${change.table.id}`
 
 /** Table mutations on the admin's or the counter's API; each resolves to the table as it now is. */
 export function useTableMutations(surface: TablesSurface = 'admin') {
-  const tableUrl = (table: DiningTable, action = '') => `${tablesUrl(table.branchId, surface)}/${table.id}${action}`
+  const tables = tablesOf(surface)
+  const at = (table: DiningTable) => ({ branchId: table.branchId, tableId: table.id, version: table.version })
   const create = useMutation(
-    (input: NewTable) => apiFetch<DiningTable>(tablesUrl(input.branchId, surface), { method: 'POST', body: { label: input.label, area: input.area, seats: input.seats } }),
+    (input: NewTable) => tables.create({ branchId: input.branchId, label: input.label, area: input.area, seats: input.seats }),
     {
       id: `branches:${surface}:table-create`,
       key: input => `${input.branchId}:${input.label.toLowerCase()}`,
@@ -98,7 +97,7 @@ export function useTableMutations(surface: TablesSurface = 'admin') {
   )
 
   const update = useMutation(
-    (input: TableEdit) => apiFetch<DiningTable>(tableUrl(input.table), { method: 'PATCH', body: { version: input.table.version, ...input.body } }),
+    (input: TableEdit) => tables.update({ ...input.body, ...at(input.table) }),
     {
       id: `branches:${surface}:table-update`,
       key: tableLock,
@@ -110,7 +109,7 @@ export function useTableMutations(surface: TablesSurface = 'admin') {
   )
 
   const archive = useMutation(
-    (input: TableChange) => apiFetch<DiningTable>(tableUrl(input.table, '/archive'), { method: 'POST', body: { version: input.table.version } }),
+    (input: TableChange) => tables.archive(at(input.table)),
     {
       id: `branches:${surface}:table-archive`,
       key: tableLock,
@@ -124,7 +123,7 @@ export function useTableMutations(surface: TablesSurface = 'admin') {
   )
 
   const restore = useMutation(
-    (input: TableChange) => apiFetch<DiningTable>(tableUrl(input.table, '/restore'), { method: 'POST', body: { version: input.table.version } }),
+    (input: TableChange) => tables.restore(at(input.table)),
     {
       id: `branches:${surface}:table-restore`,
       key: tableLock,
@@ -136,7 +135,7 @@ export function useTableMutations(surface: TablesSurface = 'admin') {
   )
 
   const rotate = useMutation(
-    (input: TableChange) => apiFetch<DiningTable>(tableUrl(input.table, '/rotate-qr'), { method: 'POST', body: { version: input.table.version } }),
+    (input: TableChange) => tables.rotateQr(at(input.table)),
     {
       id: `branches:${surface}:table-rotate`,
       key: tableLock,
@@ -158,7 +157,7 @@ export function useTableMutations(surface: TablesSurface = 'admin') {
    * API has it, the counter's doesn't. The server refuses a table with orders (409 `TABLE_HAS_ORDERS`).
    */
   const remove = useMutation(
-    (input: TableChange) => apiFetch<null>(tableUrl(input.table), { method: 'DELETE', query: { version: input.table.version } }),
+    (input: TableChange) => apiClient.admin.tables.delete(at(input.table)),
     {
       id: `branches:${surface}:table-delete`,
       key: tableLock,
@@ -192,15 +191,15 @@ export function useBranchLayout(branchId: string, options: { immediate?: boolean
 }
 
 /** The layout as saved now (the stale-save flow reads it without touching the editor's draft). */
-export const fetchBranchLayout = (branchId: string) => apiFetch<BranchLayout>(`${base(branchId)}/layout`)
+export const fetchBranchLayout = (branchId: string) => apiClient.admin.layout.get({ branchId })
 
 /** The layout's version history (ISS-027), newest first; read when the History panel opens. */
 export function useLayoutHistory(branchId: string) {
-  return useApiQuery(`branches:layout-history:${branchId}`, () => apiFetch<LayoutHistoryEntry[]>(`${base(branchId)}/layout/history`), { immediate: false })
+  return useApiQuery(`branches:layout-history:${branchId}`, () => apiClient.admin.layout.history({ branchId }), { immediate: false })
 }
 
 /** One version's layout, to restore in the editor. */
-export const fetchLayoutVersion = (branchId: string, version: number) => apiFetch<ShopLayout>(`${base(branchId)}/layout/history/${version}`)
+export const fetchLayoutVersion = (branchId: string, version: number) => apiClient.admin.layout.version({ branchId, version: String(version) })
 
 export interface LayoutSave {
   branchId: string
@@ -212,7 +211,7 @@ export interface LayoutSave {
 /** Saves the whole layout as one versioned change; resolves to the layout as saved. */
 export function useLayoutMutations() {
   const save = useMutation(
-    (input: LayoutSave) => apiFetch<BranchLayout>(`${base(input.branchId)}/layout`, { method: 'PUT', body: input.body }),
+    (input: LayoutSave) => apiClient.admin.layout.save({ ...input.body, branchId: input.branchId }),
     {
       id: 'branches:layout-save',
       key: input => input.branchId,
@@ -229,14 +228,14 @@ export function useLayoutMutations() {
  * invalidates `branches`, so open layouts and this list follow.
  */
 export function useLooks(options: { immediate?: boolean } = {}) {
-  return useApiQuery('branches:looks', () => apiFetch<CustomLook[]>('/admin/furniture-looks'), options)
+  return useApiQuery('branches:looks', () => apiClient.admin.looks.list(), options)
 }
 
 const lookLock = (input: { look: CustomLook }) => `furniture-look:${input.look.id}`
 
 export function useLookMutations() {
   const create = useMutation(
-    (input: CreateLookInput) => apiFetch<CustomLook>('/admin/furniture-looks', { method: 'POST', body: input }),
+    (input: CreateLookInput) => apiClient.admin.looks.create(input),
     {
       id: 'branches:look-create',
       key: input => input.name.toLowerCase(),
@@ -247,7 +246,7 @@ export function useLookMutations() {
   )
 
   const update = useMutation(
-    (input: { look: CustomLook, body: CreateLookInput }) => apiFetch<CustomLook>(`/admin/furniture-looks/${input.look.id}`, { method: 'PATCH', body: { version: input.look.version, ...input.body } }),
+    (input: { look: CustomLook, body: CreateLookInput }) => apiClient.admin.looks.update({ ...input.body, lookId: input.look.id, version: input.look.version }),
     {
       id: 'branches:look-update',
       key: lookLock,
@@ -260,7 +259,7 @@ export function useLookMutations() {
 
   /** Deletes a look no placed table uses; the server refuses one in use and names its tables (409 `LOOK_IN_USE`). */
   const remove = useMutation(
-    (input: { look: CustomLook }) => apiFetch<null>(`/admin/furniture-looks/${input.look.id}`, { method: 'DELETE', query: { version: input.look.version } }),
+    (input: { look: CustomLook }) => apiClient.admin.looks.delete({ lookId: input.look.id, version: input.look.version }),
     {
       id: 'branches:look-delete',
       key: lookLock,
@@ -285,14 +284,14 @@ export function useLookMutations() {
  * A change invalidates `branches`, so open layouts and this list follow.
  */
 export function useItemLooks(options: { immediate?: boolean } = {}) {
-  return useApiQuery('branches:item-looks', () => apiFetch<CustomItemLook[]>('/admin/item-looks'), options)
+  return useApiQuery('branches:item-looks', () => apiClient.admin.itemLooks.list(), options)
 }
 
 const itemLookLock = (input: { look: CustomItemLook }) => `furniture-item-look:${input.look.id}`
 
 export function useItemLookMutations() {
   const create = useMutation(
-    (input: CreateItemLookInput) => apiFetch<CustomItemLook>('/admin/item-looks', { method: 'POST', body: input }),
+    (input: CreateItemLookInput) => apiClient.admin.itemLooks.create(input),
     {
       id: 'branches:item-look-create',
       key: input => input.name.toLowerCase(),
@@ -304,7 +303,7 @@ export function useItemLookMutations() {
 
   /** The whole look again, without its kind (a look's kind never changes). */
   const update = useMutation(
-    (input: { look: CustomItemLook, body: Omit<UpdateItemLookInput, 'version'> }) => apiFetch<CustomItemLook>(`/admin/item-looks/${input.look.id}`, { method: 'PATCH', body: { version: input.look.version, ...input.body } }),
+    (input: { look: CustomItemLook, body: Omit<UpdateItemLookInput, 'version'> }) => apiClient.admin.itemLooks.update({ ...input.body, lookId: input.look.id, version: input.look.version }),
     {
       id: 'branches:item-look-update',
       key: itemLookLock,
@@ -317,7 +316,7 @@ export function useItemLookMutations() {
 
   /** Deletes a look no placed piece uses; the server refuses one in use and names its floors (409 `LOOK_IN_USE`). */
   const remove = useMutation(
-    (input: { look: CustomItemLook }) => apiFetch<null>(`/admin/item-looks/${input.look.id}`, { method: 'DELETE', query: { version: input.look.version } }),
+    (input: { look: CustomItemLook }) => apiClient.admin.itemLooks.delete({ lookId: input.look.id, version: input.look.version }),
     {
       id: 'branches:item-look-delete',
       key: itemLookLock,
@@ -342,14 +341,14 @@ export function useItemLookMutations() {
  * `layout-groups:list`. Placing one copies it into the layout; nothing else reads them.
  */
 export function useLayoutGroups(options: { immediate?: boolean } = {}) {
-  return useApiQuery('layout-groups:list', () => apiFetch<LayoutGroup[]>('/admin/layout-groups'), options)
+  return useApiQuery('layout-groups:list', () => apiClient.admin.layoutGroups.list(), options)
 }
 
 const groupLock = (input: { group: LayoutGroup }) => `layout-group:${input.group.id}`
 
 export function useLayoutGroupMutations() {
   const create = useMutation(
-    (input: CreateLayoutGroupInput) => apiFetch<LayoutGroup>('/admin/layout-groups', { method: 'POST', body: input }),
+    (input: CreateLayoutGroupInput) => apiClient.admin.layoutGroups.create(input),
     {
       id: 'branches:layout-group-create',
       key: input => input.name.toLowerCase(),
@@ -361,7 +360,7 @@ export function useLayoutGroupMutations() {
 
   /** Deletes a saved group; the layouts holding its copies keep them. */
   const remove = useMutation(
-    (input: { group: LayoutGroup }) => apiFetch<null>(`/admin/layout-groups/${input.group.id}`, { method: 'DELETE', query: { version: input.group.version } }),
+    (input: { group: LayoutGroup }) => apiClient.admin.layoutGroups.delete({ groupId: input.group.id, version: input.group.version }),
     {
       id: 'branches:layout-group-delete',
       key: groupLock,

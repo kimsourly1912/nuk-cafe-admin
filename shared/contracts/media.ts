@@ -27,12 +27,13 @@ export interface MediaAsset {
  * tiny blurred `placeholder` (a data URL) shown while they load. A photo uploaded before D158 has
  * one file: `card` and `detail` are the same, `detailSmall` and `placeholder` `null`.
  */
-export interface MenuImage {
-  card: string
-  detail: string
-  detailSmall: string | null
-  placeholder: string | null
-}
+export const menuImageSchema = v.object({
+  card: v.string(),
+  detail: v.string(),
+  detailSmall: v.nullable(v.string()),
+  placeholder: v.nullable(v.string()),
+})
+export type MenuImage = v.InferOutput<typeof menuImageSchema>
 
 /** The files the photo editor makes, in pixels. The server refuses any other size. */
 export const PHOTO_SIZES = {

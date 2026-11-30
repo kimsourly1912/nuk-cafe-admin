@@ -1,7 +1,7 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { optionalParam, pageQuerySchema } from './common'
-import type { CancelledBy, OrderStatus, OrderType, PaymentMethod, ReturnMethod, CANCEL_REASONS } from './orders'
-import { ORDER_STATUSES, ORDER_TYPES, PAYMENT_METHODS } from './orders'
+import { counterPath, nullableString, optionalParam, pageQuerySchema, pathIdParam } from './common'
+import { CANCEL_REASONS as CANCEL_REASON_VALUES, ORDER_STATUSES, ORDER_TYPES, PAYMENT_METHODS, RETURN_METHODS } from './orders'
 
 /**
  * Reports (step 8.1, docs/plans/reports.md, D110): sales, items and order history for one branch
@@ -51,13 +51,7 @@ export const reportPeriodQuerySchema = v.pipe(reportPeriodEntries, ...validPerio
 export type ReportPeriodQuery = v.InferOutput<typeof reportPeriodQuerySchema>
 
 /** `GET /api/admin/reports/branches`: the branches a report can cover, with today's business date there. */
-export interface ReportBranch {
-  id: string
-  name: string
-  timeZone: string
-  /** The business date now (04:00 to 04:00), for the date presets. */
-  today: string
-}
+export type ReportBranch = v.InferOutput<typeof reportBranchSchema>
 
 /** `GET /api/c/<slug>/admin/reports/today` (D155 amended): one item per active branch, its Summary for the business date now. */
 export interface ReportToday {
@@ -65,55 +59,15 @@ export interface ReportToday {
   summary: ReportSummary
 }
 
-export interface ReportContext {
-  branch: { id: string, name: string, timeZone: string }
-  /** The business dates asked for, and the instants they cover: `[start, end)`. */
-  period: { from: string, to: string, start: string, end: string }
-  /** When the numbers were read: a report is a snapshot as of this time. */
-  asOf: string
-}
+export type ReportContext = v.InferOutput<typeof reportContextSchema>
 
-export interface PaymentMethodTotal {
-  method: PaymentMethod
-  orders: number
-  amountMinor: number
-  /** Cash riel only: the riel taken, each payment at the rate it recorded. */
-  amountKhr: number | null
-}
+export type PaymentMethodTotal = v.InferOutput<typeof paymentMethodTotalSchema>
 
-export interface TrendPoint {
-  /** `07` for an hour of the day, `2026-09-30` for a business date. */
-  key: string
-  salesMinor: number
-  orders: number
-}
+export type TrendPoint = v.InferOutput<typeof trendPointSchema>
 
-export interface ItemSalesRow {
-  itemId: string
-  /** The name and category of the item's latest sale in the period. */
-  name: string
-  categoryId: string | null
-  categoryName: string | null
-  quantity: number
-  salesMinor: number
-  refundedMinor: number
-}
+export type ItemSalesRow = v.InferOutput<typeof itemSalesRowSchema>
 
-export interface ReportSummary extends ReportContext {
-  paid: { salesMinor: number, orders: number, averageMinor: number | null }
-  refunds: { amountMinor: number, orders: number }
-  netSalesMinor: number
-  /** Paid sales of the period before, as long as this one (for "vs yesterday"). */
-  previousPaidSalesMinor: number
-  trend: { unit: 'hour' | 'day', points: TrendPoint[] }
-  payments: PaymentMethodTotal[]
-  bestSellers: ItemSalesRow[]
-  /** Orders placed in the period and cancelled without a payment, by who cancelled. */
-  cancelledUnpaid: Record<CancelledBy, number>
-  ordersPlaced: number
-  /** Live counts, only when the period includes today's business date. */
-  current: { awaitingPayment: number, preparing: number, ready: number } | null
-}
+export type ReportSummary = v.InferOutput<typeof reportSummarySchema>
 
 // --- Sales by item ---
 
@@ -131,17 +85,7 @@ const itemSalesEntries = v.object({
 export const itemSalesQuerySchema = v.pipe(itemSalesEntries, ...validPeriod<v.InferOutput<typeof itemSalesEntries>>())
 export type ItemSalesQuery = v.InferOutput<typeof itemSalesQuerySchema>
 
-export interface ItemSalesReport extends ReportContext {
-  items: ItemSalesRow[]
-  page: number
-  pageSize: number
-  total: number
-  totalPages: number
-  /** Across every row matching the filters, not just this page. */
-  totals: { items: number, quantity: number, salesMinor: number, refundedMinor: number }
-  /** The categories the period's sales fall in, for the filter. */
-  categories: { id: string, name: string }[]
-}
+export type ItemSalesReport = v.InferOutput<typeof itemSalesReportSchema>
 
 // --- Order history ---
 
@@ -166,75 +110,196 @@ const orderHistoryEntries = v.object({
 export const orderHistoryQuerySchema = v.pipe(orderHistoryEntries, ...validPeriod<v.InferOutput<typeof orderHistoryEntries>>())
 export type OrderHistoryQuery = v.InferOutput<typeof orderHistoryQuerySchema>
 
-export interface OrderHistoryRow {
-  id: string
-  pickupNumber: number
-  businessDate: string
-  placedAt: string
-  orderType: OrderType
-  tableLabel: string | null
-  payment: { state: PaymentState, method: PaymentMethod | null }
-  status: OrderStatus
-  totalMinor: number
-}
+export type OrderHistoryRow = v.InferOutput<typeof orderHistoryRowSchema>
 
-export interface OrderHistory extends ReportContext {
-  orders: OrderHistoryRow[]
-  page: number
-  pageSize: number
-  total: number
-  totalPages: number
-}
+export type OrderHistory = v.InferOutput<typeof orderHistorySchema>
 
-export interface OrderHistoryEvent {
-  at: string
-  fromStatus: OrderStatus | null
-  toStatus: OrderStatus
+export type OrderHistoryEvent = v.InferOutput<typeof orderHistoryEventSchema>
+
+export type OrderHistoryDetail = v.InferOutput<typeof orderHistoryDetailSchema>
+
+// --- Response schemas (D291) ---
+
+/** The branches a report can cover, with today's business date there. */
+export const reportBranchSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  timeZone: v.string(),
+  /** The business date now (04:00 to 04:00), for the date presets. */
+  today: v.string(),
+})
+
+export const reportContextSchema = v.object({
+  branch: v.object({ id: v.string(), name: v.string(), timeZone: v.string() }),
+  /** The business dates asked for, and the instants they cover: `[start, end)`. */
+  period: v.object({ from: v.string(), to: v.string(), start: v.string(), end: v.string() }),
+  /** When the numbers were read: a report is a snapshot as of this time. */
+  asOf: v.string(),
+})
+
+export const paymentMethodTotalSchema = v.object({
+  method: v.picklist(PAYMENT_METHODS),
+  orders: v.number(),
+  amountMinor: v.number(),
+  /** Cash riel only: the riel taken, each payment at the rate it recorded. */
+  amountKhr: v.nullable(v.number()),
+})
+
+export const trendPointSchema = v.object({
+  /** `07` for an hour of the day, `2026-09-30` for a business date. */
+  key: v.string(),
+  salesMinor: v.number(),
+  orders: v.number(),
+})
+
+export const itemSalesRowSchema = v.object({
+  itemId: v.string(),
+  /** The name and category of the item's latest sale in the period. */
+  name: v.string(),
+  categoryId: nullableString,
+  categoryName: nullableString,
+  quantity: v.number(),
+  salesMinor: v.number(),
+  refundedMinor: v.number(),
+})
+
+export const reportSummarySchema = v.object({
+  ...reportContextSchema.entries,
+  paid: v.object({ salesMinor: v.number(), orders: v.number(), averageMinor: v.nullable(v.number()) }),
+  refunds: v.object({ amountMinor: v.number(), orders: v.number() }),
+  netSalesMinor: v.number(),
+  /** Paid sales of the period before, as long as this one (for "vs yesterday"). */
+  previousPaidSalesMinor: v.number(),
+  trend: v.object({ unit: v.picklist(['hour', 'day']), points: v.array(trendPointSchema) }),
+  payments: v.array(paymentMethodTotalSchema),
+  bestSellers: v.array(itemSalesRowSchema),
+  /** Orders placed in the period and cancelled without a payment, by who cancelled. */
+  cancelledUnpaid: v.object({ customer: v.number(), cafe: v.number(), system: v.number() }),
+  ordersPlaced: v.number(),
+  /** Live counts, only when the period includes today's business date. */
+  current: v.nullable(v.object({ awaitingPayment: v.number(), preparing: v.number(), ready: v.number() })),
+})
+
+export const itemSalesReportSchema = v.object({
+  ...reportContextSchema.entries,
+  items: v.array(itemSalesRowSchema),
+  page: v.number(),
+  pageSize: v.number(),
+  total: v.number(),
+  totalPages: v.number(),
+  /** Across every row matching the filters, not just this page. */
+  totals: v.object({ items: v.number(), quantity: v.number(), salesMinor: v.number(), refundedMinor: v.number() }),
+  /** The categories the period's sales fall in, for the filter. */
+  categories: v.array(v.object({ id: v.string(), name: v.string() })),
+})
+
+export const orderHistoryRowSchema = v.object({
+  id: v.string(),
+  pickupNumber: v.number(),
+  businessDate: v.string(),
+  placedAt: v.string(),
+  orderType: v.picklist(ORDER_TYPES),
+  tableLabel: nullableString,
+  payment: v.object({ state: v.picklist(PAYMENT_STATES), method: v.nullable(v.picklist(PAYMENT_METHODS)) }),
+  status: v.picklist(ORDER_STATUSES),
+  totalMinor: v.number(),
+})
+
+export const orderHistorySchema = v.object({
+  ...reportContextSchema.entries,
+  orders: v.array(orderHistoryRowSchema),
+  page: v.number(),
+  pageSize: v.number(),
+  total: v.number(),
+  totalPages: v.number(),
+})
+
+export const orderHistoryEventSchema = v.object({
+  at: v.string(),
+  fromStatus: v.nullable(v.picklist(ORDER_STATUSES)),
+  toStatus: v.picklist(ORDER_STATUSES),
   /** Who did it: the customer, a staff member (by name), or the system (expiry). */
-  by: { kind: 'customer' | 'staff' | 'system', name: string | null }
-  reason: (typeof CANCEL_REASONS)[number] | null
-  note: string | null
-}
+  by: v.object({ kind: v.picklist(['customer', 'staff', 'system']), name: nullableString }),
+  reason: v.nullable(v.picklist(CANCEL_REASON_VALUES)),
+  note: nullableString,
+})
 
-export interface OrderHistoryDetail {
-  id: string
-  branch: { id: string, name: string, timeZone: string }
-  pickupNumber: number
-  businessDate: string
-  placedAt: string
-  orderType: OrderType
-  tableLabel: string | null
+export const orderHistoryDetailSchema = v.object({
+  id: v.string(),
+  branch: v.object({ id: v.string(), name: v.string(), timeZone: v.string() }),
+  pickupNumber: v.number(),
+  businessDate: v.string(),
+  placedAt: v.string(),
+  orderType: v.picklist(ORDER_TYPES),
+  tableLabel: nullableString,
   /** The customer's first name only. */
-  customerFirstName: string
-  status: OrderStatus
+  customerFirstName: v.string(),
+  status: v.picklist(ORDER_STATUSES),
   /** The order's version, which a refund sends back (D233). */
-  version: number
-  totalMinor: number
-  lines: {
-    itemName: string
-    categoryName: string | null
-    detail: string
-    modifiers: { name: string, priceDeltaMinor: number }[]
-    unitPriceMinor: number
-    quantity: number
-    totalMinor: number
-    note: string | null
+  version: v.number(),
+  totalMinor: v.number(),
+  lines: v.array(v.object({
+    itemName: v.string(),
+    categoryName: nullableString,
+    detail: v.string(),
+    modifiers: v.array(v.object({ name: v.string(), priceDeltaMinor: v.number() })),
+    unitPriceMinor: v.number(),
+    quantity: v.number(),
+    totalMinor: v.number(),
+    note: nullableString,
     /** The unit price before a promotion (M1, D163); `null` without one. */
-    regularUnitPriceMinor: number | null
-    promotion: { name: string, label: string } | null
-  }[]
-  payment: {
-    state: PaymentState
-    method: PaymentMethod | null
-    amountMinor: number | null
-    amountKhr: number | null
-    khrPerUsd: number | null
-    reference: string | null
-    collectedAt: string | null
-    collectedBy: string | null
-    returnMethod: ReturnMethod | null
-    returnedAt: string | null
-    returnedBy: string | null
-  }
-  timeline: OrderHistoryEvent[]
+    regularUnitPriceMinor: v.nullable(v.number()),
+    promotion: v.nullable(v.object({ name: v.string(), label: v.string() })),
+  })),
+  payment: v.object({
+    state: v.picklist(PAYMENT_STATES),
+    method: v.nullable(v.picklist(PAYMENT_METHODS)),
+    amountMinor: v.nullable(v.number()),
+    amountKhr: v.nullable(v.number()),
+    khrPerUsd: v.nullable(v.number()),
+    reference: nullableString,
+    collectedAt: nullableString,
+    collectedBy: nullableString,
+    returnMethod: v.nullable(v.picklist(RETURN_METHODS)),
+    returnedAt: nullableString,
+    returnedBy: nullableString,
+  }),
+  timeline: v.array(orderHistoryEventSchema),
+})
+
+const REPORTS = ['Counter: reports']
+
+// The counter's report queries: the admin's, with the path's cafe and branch (the path's `branchId`
+// replaces the query's) and the same period checks.
+const counterPeriodEntries = v.object({ ...periodEntries, ...counterPath })
+const counterItemSalesEntries = v.object({ ...itemSalesEntries.entries, ...counterPath })
+const counterOrderHistoryEntries = v.object({ ...orderHistoryEntries.entries, ...counterPath })
+
+/**
+ * A manager's reports at the counter (D198): one branch, the path's. Its `branchId` replaces any
+ * in the query (path parameters win), so a query can never ask for another branch.
+ */
+export const counterReportsContract = {
+  branches: oc
+    .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/reports/branches', tags: REPORTS, summary: 'This branch, with today\'s business date' })
+    .input(v.object(counterPath))
+    .output(v.array(reportBranchSchema)),
+  summary: oc
+    .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/reports/summary', tags: REPORTS, summary: 'Sales summary for a period' })
+    .input(v.pipe(counterPeriodEntries, ...validPeriod<v.InferOutput<typeof counterPeriodEntries>>()))
+    .output(reportSummarySchema),
+  items: oc
+    .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/reports/items', tags: REPORTS, summary: 'Sales by item' })
+    .input(v.pipe(counterItemSalesEntries, ...validPeriod<v.InferOutput<typeof counterItemSalesEntries>>()))
+    .output(itemSalesReportSchema),
+  orders: {
+    list: oc
+      .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/reports/orders', tags: REPORTS, summary: 'Order history' })
+      .input(v.pipe(counterOrderHistoryEntries, ...validPeriod<v.InferOutput<typeof counterOrderHistoryEntries>>()))
+      .output(orderHistorySchema),
+    get: oc
+      .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/reports/orders/{orderId}', tags: REPORTS, summary: 'One order of the history' })
+      .input(v.object({ ...counterPath, orderId: pathIdParam }))
+      .output(orderHistoryDetailSchema),
+  },
 }

@@ -11,12 +11,11 @@ const ADMIN_HELPERS = ['requirePermission(', 'requireSampleData(', 'requireAssis
 // `requireTenant` or a helper that calls it. A route that skipped it would ignore the address.
 const TENANT_HELPERS = ['requireTenant(', 'requirePermission(', 'requireBranchPermission(', 'requireCustomer(', 'requireSignedIn(', 'requireSampleData(', 'requireAssistant(']
 
-// The platform console (D142): every route checks the platform role; none acts in a cafe.
-const PLATFORM_HELPERS = ['requirePlatformPermission(', 'platformSession(']
+// The platform console's routes, the public surface and the account's routes are contract
+// procedures now (D291): their access checks are in server/tests/api-contract.test.ts.
 
 const apiDir = fileURLToPath(new URL('../api', import.meta.url))
 const cafeDir = join(apiDir, 'c', '[slug]')
-const platformDir = join(apiDir, 'platform')
 const adminDir = join(cafeDir, 'admin')
 const routeFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true })
   .flatMap(entry => entry.isDirectory() ? routeFiles(join(dir, entry.name)) : entry.name.endsWith('.ts') ? [join(dir, entry.name)] : [])
@@ -40,8 +39,8 @@ describe('admin routes', () => {
 describe('cafe routes (D140)', () => {
   const files = routeFiles(cafeDir)
 
-  it('are every admin, counter, shop and public route', () => {
-    expect(readdirSync(cafeDir).sort()).toEqual(['admin', 'counter', 'public', 'shop'])
+  it('are every admin route (public, shop and counter are in the contract, D291)', () => {
+    expect(readdirSync(cafeDir).sort()).toEqual(['admin'])
     expect(files.length).toBeGreaterThan(70)
   })
 
@@ -50,19 +49,19 @@ describe('cafe routes (D140)', () => {
   })
 
   it('routes outside a cafe\'s address never act in one', () => {
-    const global = routeFiles(apiDir).filter(file => !file.startsWith(cafeDir) && !file.startsWith(platformDir))
+    const global = routeFiles(apiDir).filter(file => !file.startsWith(cafeDir))
     // Forward slashes on every OS: Windows paths use `\`.
-    expect(global.map(file => file.slice(apiDir.length + 1).replaceAll('\\', '/')).sort()).toEqual(['[...].ts', 'account/providers.get.ts', 'cafes/[slug].get.ts', 'client-errors.post.ts', 'health.get.ts', 'me/cafe-requests/[requestId]/withdraw.post.ts', 'me/cafe-requests/index.get.ts', 'me/cafe-requests/index.post.ts', 'me/cafe-requests/slug-availability.get.ts', 'me/cafes.get.ts', 'me/confirm.post.ts', 'me/delete-account.post.ts', 'me/keep-signed-in.post.ts', 'me/sessions.get.ts', 'password-ranges/[prefix].get.ts', 'tables/[token].get.ts', 'webhooks/telegram.post.ts'])
+    expect(global.map(file => file.slice(apiDir.length + 1).replaceAll('\\', '/')).sort()).toEqual(['[...].ts', 'client-errors.post.ts', 'docs.get.ts', 'health.get.ts', 'openapi.json.get.ts', 'webhooks/telegram.post.ts'])
     expect(global.filter(file => calls(file, TENANT_HELPERS))).toEqual([])
   })
 })
 
-// Session length by role (D243): a workspace's routes (a cafe's admin and counter, the platform
-// console) read the session only through `workspaceSession`, directly or in a helper that calls it,
+// Session length by role (D243): a workspace's routes (a cafe's admin and counter; the platform
+// console's procedures in api-contract.test.ts) read the session only through `workspaceSession`, directly or in a helper that calls it,
 // so a session older than a day from sign-in is refused everywhere there.
 describe('workspace routes keep the day limit (D243)', () => {
   const WORKSPACE_HELPERS = ['requirePermission(', 'requireBranchPermission(', 'requirePlatformPermission(', 'requireSampleData(', 'requireAssistant(', 'workspaceSession(']
-  const files = [...routeFiles(adminDir), ...routeFiles(join(cafeDir, 'counter')), ...routeFiles(platformDir)]
+  const files = [...routeFiles(adminDir)]
   const name = (file: string) => file.slice(apiDir.length + 1).replaceAll('\\', '/')
 
   it.each(files.map(file => [name(file), file]))('%s reads the session through the workspace check', (_name, file) => {
@@ -73,44 +72,7 @@ describe('workspace routes keep the day limit (D243)', () => {
 
 // The counter (D101, D198): a branch's routes check the caller's role at the branch in the path,
 // never a tenant-wide permission (which members don't have, and which would ignore the branch).
-describe('counter routes', () => {
-  const branchDir = join(cafeDir, 'counter', '[branchId]')
-  const files = routeFiles(branchDir)
-  const name = (file: string) => file.slice(branchDir.length + 1).replaceAll('\\', '/')
-
-  it.each(files.map(file => [name(file), file]))('%s checks the role at the path\'s branch', (_name, file) => {
-    expect(calls(file, ['requireBranchPermission('])).toBe(true)
-    expect(calls(file, ['requirePermission('])).toBe(false)
-  })
-
-  it('give managers their tools with their own permissions, and the branch from the path (D198)', () => {
-    const tools = files.filter(file => /^(tables|reports)\//.test(name(file)))
-    expect(tools.map(name).sort()).toEqual([
-      'reports/branches.get.ts', 'reports/items.get.ts', 'reports/orders/[orderId].get.ts', 'reports/orders/index.get.ts', 'reports/summary.get.ts',
-      'tables/[tableId].patch.ts', 'tables/[tableId]/archive.post.ts', 'tables/[tableId]/restore.post.ts', 'tables/[tableId]/rotate-qr.post.ts', 'tables/index.get.ts', 'tables/index.post.ts',
-    ])
-    for (const file of tools) {
-      const source = readFileSync(file, 'utf8')
-      const reports = name(file).startsWith('reports/')
-      expect(source.includes(reports ? '{ report: [\'read\'] }' : '{ table: [')).toBe(true)
-      // A report query's branch is the path's, whatever the query says; a detail is scoped to it.
-      if (reports && name(file) !== 'reports/branches.get.ts') expect(source.includes('{ branchId }')).toBe(true)
-    }
-  })
-})
-
-describe('platform routes (D142)', () => {
-  const files = routeFiles(platformDir)
-
-  it('are found', () => {
-    expect(files.length).toBeGreaterThanOrEqual(7)
-  })
-
-  it.each(files.map(file => [file.slice(platformDir.length + 1), file]))('%s checks the platform role and acts in no cafe', (_name, file) => {
-    expect(calls(file, PLATFORM_HELPERS)).toBe(true)
-    expect(calls(file, TENANT_HELPERS)).toBe(false)
-  })
-})
+// The counter's routes (D101, D198) are contract procedures: api-contract.test.ts checks them.
 
 // Nitro 2 on Cloudflare Workers forwards a request body only for POST, PUT and PATCH
 // (`requestHasBody`), so a DELETE's body is empty on staging and production while Node keeps it:
@@ -139,11 +101,7 @@ describe('dangerous changes need a fresh confirmation (D246)', () => {
     'c/[slug]/admin/khqr/token.delete.ts',
     'c/[slug]/admin/staff/index.post.ts',
     'c/[slug]/admin/staff/[userId].patch.ts',
-    'platform/tenants/[tenantId]/owners/index.post.ts',
-    'platform/tenants/[tenantId]/owners/[userId]/remove.post.ts',
-    'platform/tenants/[tenantId]/owners/[userId]/transfer.post.ts',
-    // Removes a protection from someone's account (QA1, D247).
-    'platform/accounts/[userId]/two-factor-off.post.ts',
+    // The platform's owner changes and two-step turn-off are procedures: api-contract.test.ts.
   ]
 
   it.each(DANGEROUS)('%s asks for it after the permission check', (route) => {
@@ -154,7 +112,7 @@ describe('dangerous changes need a fresh confirmation (D246)', () => {
     expect(confirmation).toBeGreaterThan(permission)
   })
 
-  it('every route that changes KHQR settings or a cafe\'s owners is in the list', () => {
+  it('every route that changes KHQR settings is in the list', () => {
     const name = (file: string) => file.slice(apiDir.length + 1).replaceAll('\\', '/')
     const writes = routeFiles(apiDir).map(name).filter(route => /\/(khqr\/(index\.put|token\.(put|delete))|owners\/.+\.post)\.ts$/.test(route) && !route.includes('/counter/'))
     expect(writes.sort()).toEqual(DANGEROUS.filter(route => /khqr|owners/.test(route)).sort())
@@ -163,7 +121,8 @@ describe('dangerous changes need a fresh confirmation (D246)', () => {
 
 // "Last active here" (D248): each workspace's `/me` records the visit, after letting the person in.
 describe('the workspaces record a visit for the Staff page (D248)', () => {
-  it.each(['c/[slug]/admin/me.get.ts', 'c/[slug]/counter/me.get.ts'])('%s records it after the session check', (route) => {
+  // The counter's `counter.session.get` procedure: api-contract.test.ts.
+  it.each(['c/[slug]/admin/me.get.ts'])('%s records it after the session check', (route) => {
     const source = readFileSync(join(apiDir, route), 'utf8')
     const check = Math.max(source.indexOf('adminSession('), source.indexOf('counterSession('))
     const record = source.indexOf('recordWorkspaceVisit(')

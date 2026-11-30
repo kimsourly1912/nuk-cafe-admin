@@ -1,4 +1,6 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
+import { cafeSlugParam } from './common'
 
 /**
  * `GET /api/admin/me`: the signed-in admin, for the admin app (D52). Only platform admins may use
@@ -50,10 +52,11 @@ export const passwordRangePrefixSchema = v.pipe(
   v.toUpperCase(),
 )
 
-export interface PasswordRange {
+export const passwordRangeSchema = v.object({
   /** The other 35 characters of each leaked password's SHA-1, upper case. */
-  suffixes: string[]
-}
+  suffixes: v.array(v.string()),
+})
+export type PasswordRange = v.InferOutput<typeof passwordRangeSchema>
 
 /**
  * `GET /api/counter/me`: the signed-in staff member, for the counter app (step 6.3b, D102): the
@@ -61,17 +64,27 @@ export interface PasswordRange {
  * password is in place, like `/admin/me`, so the app can ask for a new one. A customer with no
  * branch is 403 `NOT_STAFF`.
  */
-export interface CounterSession {
-  userId: string
-  email: string
-  name: string
-  mustChangePassword: boolean
+export type CounterSession = v.InferOutput<typeof counterSessionSchema>
+
+export const counterSessionSchema = v.object({
+  userId: v.string(),
+  email: v.string(),
+  name: v.string(),
+  mustChangePassword: v.boolean(),
   /** Two-step sign-in is on for this account (D242): the account security page's state. */
-  twoFactorEnabled: boolean
+  twoFactorEnabled: v.boolean(),
   /**
    * `permissions`: what the session may do at that branch, as `resource:action` (`table:manage`); an
    * owner's are all of them (D240). For the app to show only what opens: the server checks every
    * request itself.
    */
-  branches: { id: string, name: string, role: 'admin' | 'manager' | 'staff', permissions: string[] }[]
+  branches: v.array(v.object({ id: v.string(), name: v.string(), role: v.picklist(['admin', 'manager', 'staff']), permissions: v.array(v.string()) })),
+})
+
+/** The counter's session check (`GET /c/{slug}/counter/me`, D102): answers on a temporary password too. */
+export const counterSessionContract = {
+  get: oc
+    .route({ method: 'GET', path: '/c/{slug}/counter/me', tags: ['Counter: session'], summary: 'The signed-in staff member and their branches' })
+    .input(v.object({ slug: cafeSlugParam }))
+    .output(counterSessionSchema),
 }

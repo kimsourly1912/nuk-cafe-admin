@@ -196,13 +196,19 @@ export const ORDER_READY_LINK_MINUTES = 15
 export const ORDER_READY_ALERT_STATUSES = ['off', 'waiting', 'on', 'sent'] as const
 export type OrderReadyAlertStatus = typeof ORDER_READY_ALERT_STATUSES[number]
 
-export interface OrderReadyAlert {
-  /** `false` when this server has no Telegram bot: the order page shows nothing. */
-  available: boolean
-  status: OrderReadyAlertStatus
-}
+export type OrderReadyAlert = v.InferOutput<typeof orderReadyAlertSchema>
 
 /** A new link: `t.me/<bot>?start=o_<code>`, only in this answer. */
-export interface OrderReadyLink extends OrderReadyAlert {
-  url: string
-}
+export type OrderReadyLink = v.InferOutput<typeof orderReadyLinkSchema>
+
+export const orderReadyAlertSchema = v.object({
+  /** `false` when this server has no Telegram bot: the order page shows nothing. */
+  available: v.boolean(),
+  status: v.picklist(ORDER_READY_ALERT_STATUSES),
+})
+
+/** A new link: `t.me/<bot>?start=o_<code>`, only in this answer. */
+export const orderReadyLinkSchema = v.object({
+  ...orderReadyAlertSchema.entries,
+  url: v.string(),
+})

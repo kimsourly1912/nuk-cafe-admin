@@ -94,7 +94,7 @@ async function loadAccount(identity: ReturnType<typeof useSessionIdentity>): Pro
   identity.observe(session?.user.isAnonymous ? null : session?.user.id ?? session?.user.email ?? null, 'account')
   if (!session?.user || session.user.mustChangePassword) return null
   try {
-    return await apiFetch<ShopMe>('/shop/me')
+    return await apiClient.shop.me.get()
   }
   catch (error) {
     // Signed out, or given a temporary password, between the two requests.
@@ -234,7 +234,7 @@ export function useDeleteAccount(onDeleted: () => void) {
   const identity = useSessionIdentity()
   return useMutation(
     async (input: DeleteAccountInput) => {
-      const result = await apiFetch<null>('/me/delete-account', { method: 'POST', body: input })
+      const result = await apiClient.account.deleteAccount(input)
       // Resolve this modal's successful result before the boundary closes remaining overlays.
       onDeleted()
       await identity.change('logout')

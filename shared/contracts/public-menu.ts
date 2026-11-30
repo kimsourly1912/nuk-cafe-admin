@@ -1,8 +1,9 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import type { PublicBranch } from './branches'
-import { idSchema } from './common'
-import type { MenuImage } from './media'
-import type { PromotionTag, PublicPromotion } from './menu-promotions'
+import { publicBranchSchema } from './branches'
+import { cafeSlugParam, idSchema } from './common'
+import { menuImageSchema } from './media'
+import { promotionTagSchema, publicPromotionSchema } from './menu-promotions'
 
 /**
  * The customer menu (`GET /api/public/menu?branchId=…`, D65): what a branch sells **right now**.
@@ -14,58 +15,62 @@ import type { PromotionTag, PublicPromotion } from './menu-promotions'
  * A menu read is never a reservation: checkout checks availability and prices again.
  */
 
-export interface PublicMenuModifier {
-  id: string
-  name: string
+export const publicMenuModifierSchema = v.object({
+  id: v.string(),
+  name: v.string(),
   /** Added to the version's price, in cents: this item's own price if it has one, else the default. */
-  priceDeltaMinor: number
+  priceDeltaMinor: v.number(),
   /** Pre-selected. */
-  isDefault: boolean
-}
+  isDefault: v.boolean(),
+})
+export type PublicMenuModifier = v.InferOutput<typeof publicMenuModifierSchema>
 
-export interface PublicMenuModifierGroup {
-  id: string
-  name: string
+export const publicMenuModifierGroupSchema = v.object({
+  id: v.string(),
+  name: v.string(),
   /** The rules on this item (its own if it overrides them); the minimum never exceeds the add-ons listed. */
-  minSelect: number
-  maxSelect: number | null
-  modifiers: PublicMenuModifier[]
-}
+  minSelect: v.number(),
+  maxSelect: v.nullable(v.number()),
+  modifiers: v.array(publicMenuModifierSchema),
+})
+export type PublicMenuModifierGroup = v.InferOutput<typeof publicMenuModifierGroupSchema>
 
-export interface PublicMenuVariation {
-  id: string
+export const publicMenuVariationSchema = v.object({
+  id: v.string(),
   /** One value per option set, in the item's option-set order (empty without option sets). */
-  valueIds: string[]
+  valueIds: v.array(v.string()),
   /** "Large, Iced" (`''` without option sets). */
-  label: string
+  label: v.string(),
   /** What the customer pays: after a live promotion, if one applies (M1, D163). */
-  priceMinor: number
+  priceMinor: v.number(),
   /** The price before the promotion; `null` without one. */
-  regularPriceMinor: number | null
+  regularPriceMinor: v.nullable(v.number()),
   /** The promotion lowering this version's price (the bigger discount wins). */
-  promotion: PromotionTag | null
+  promotion: v.nullable(promotionTagSchema),
   /** Switched off at this branch (D64): shown, not orderable. */
-  soldOut: boolean
-}
+  soldOut: v.boolean(),
+})
+export type PublicMenuVariation = v.InferOutput<typeof publicMenuVariationSchema>
 
-export interface PublicMenuItem {
-  id: string
-  name: string
-  description: string
+export const publicMenuItemSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  description: v.string(),
   /** The photo's card file (`image.card`), kept for older callers. */
-  imageUrl: string | null
+  imageUrl: v.nullable(v.string()),
   /** The photo's files and placeholder (D158). */
-  image: MenuImage | null
+  image: v.nullable(menuImageSchema),
   /** Only the values some listed version uses. */
-  optionSets: { id: string, name: string, values: { id: string, name: string }[] }[]
+  optionSets: v.array(v.object({ id: v.string(), name: v.string(), values: v.array(v.object({ id: v.string(), name: v.string() })) })),
   /** At least one, in the grid's order. */
-  variations: PublicMenuVariation[]
+  variations: v.array(publicMenuVariationSchema),
   /** Every version is sold out at this branch. */
-  soldOut: boolean
-  modifierGroups: PublicMenuModifierGroup[]
+  soldOut: v.boolean(),
+  modifierGroups: v.array(publicMenuModifierGroupSchema),
   /** The badge: the promotion with the biggest discount on any of its versions. */
-  promotion: PromotionTag | null
-}
+  promotion: v.nullable(promotionTagSchema),
+})
+export type PublicMenuItem = v.InferOutput<typeof publicMenuItemSchema>
 
 export interface PublicMenuCategory {
   id: string
@@ -75,20 +80,35 @@ export interface PublicMenuCategory {
   categories: PublicMenuCategory[]
   items: PublicMenuItem[]
 }
+export const publicMenuCategorySchema: v.GenericSchema<PublicMenuCategory> = v.object({
+  id: v.string(),
+  name: v.string(),
+  description: v.string(),
+  categories: v.array(v.lazy(() => publicMenuCategorySchema)),
+  items: v.array(publicMenuItemSchema),
+})
 
-export interface PublicMenu {
+export const publicMenuSchema = v.object({
   /** The branch and whether it takes orders now (D93). */
-  branch: PublicBranch
-  currency: 'USD'
+  branch: publicBranchSchema,
+  currency: v.literal('USD'),
   /** The moment the menu was computed for (ISO 8601 UTC). */
-  at: string
-  categories: PublicMenuCategory[]
+  at: v.string(),
+  categories: v.array(publicMenuCategorySchema),
   /** Live promotions at this branch that lower a price on this menu now (M1, D163). */
-  promotions: PublicPromotion[]
-}
+  promotions: v.array(publicPromotionSchema),
+})
+export type PublicMenu = v.InferOutput<typeof publicMenuSchema>
 
 export const publicMenuQuerySchema = v.object({
   /** Omitted: the first active branch by name (launch has one, D45), so a page can render without knowing it (D95). */
   branchId: v.optional(idSchema),
 })
 export type PublicMenuQuery = v.InferOutput<typeof publicMenuQuerySchema>
+
+export const publicMenuContract = {
+  get: oc
+    .route({ method: 'GET', path: '/c/{slug}/public/menu', tags: ['Public'], summary: 'What a branch sells right now' })
+    .input(v.object({ slug: cafeSlugParam, ...publicMenuQuerySchema.entries }))
+    .output(publicMenuSchema),
+}

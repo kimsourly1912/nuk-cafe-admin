@@ -1,8 +1,8 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { nameSchema, optionalParam, optionalTextSchema, pageQuerySchema, versionSchema } from './common'
+import { nameSchema, nullableString, optionalParam, optionalTextSchema, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath } from './common'
 import { phoneSchema } from './phone'
-import type { CafeRef, TenantDetail } from './tenants'
-import { slugSchema } from './tenants'
+import { cafeRefSchema, slugAvailabilityQuerySchema, slugAvailabilitySchema, slugSchema, tenantDetailSchema } from './tenants'
 
 /**
  * Cafe requests (D288): an account with a verified email asks for a cafe (`/api/me/cafe-requests`);
@@ -62,69 +62,120 @@ export const cafeRequestListQuerySchema = v.object({
 export type CafeRequestListQuery = v.InferOutput<typeof cafeRequestListQuerySchema>
 
 /** The applicant's own view: never the platform team's reason. */
-export interface MyCafeRequest {
-  id: string
-  cafeName: string
-  slug: string
-  branchName: string
-  timezone: string
-  contactPhone: string | null
-  note: string | null
-  status: CafeRequestStatus
+export const myCafeRequestSchema = v.object({
+  id: v.string(),
+  cafeName: v.string(),
+  slug: v.string(),
+  branchName: v.string(),
+  timezone: v.string(),
+  contactPhone: nullableString,
+  note: nullableString,
+  status: v.picklist(CAFE_REQUEST_STATUSES),
   /** Rejected: the platform team's message to the applicant; `null` for the fixed text. */
-  message: string | null
+  message: nullableString,
   /** Approved: the cafe, at its current address. */
-  cafe: CafeRef | null
-  createdAt: string
-  decidedAt: string | null
+  cafe: v.nullable(cafeRefSchema),
+  createdAt: v.string(),
+  decidedAt: nullableString,
   /** Send it back with Withdraw. */
-  version: number
-}
+  version: v.number(),
+})
+export type MyCafeRequest = v.InferOutput<typeof myCafeRequestSchema>
 
-export interface CafeRequestPerson {
-  id: string
+export const cafeRequestPersonSchema = v.object({
+  id: v.string(),
   /** `null` when the account can't be found any more. */
-  name: string | null
-  email: string | null
-}
+  name: nullableString,
+  email: nullableString,
+})
+export type CafeRequestPerson = v.InferOutput<typeof cafeRequestPersonSchema>
 
-export interface CafeRequestSummary {
-  id: string
-  cafeName: string
-  slug: string
-  branchName: string
-  timezone: string
-  status: CafeRequestStatus
-  applicant: CafeRequestPerson
-  createdAt: string
-  decidedAt: string | null
-  version: number
-}
+export const cafeRequestSummarySchema = v.object({
+  id: v.string(),
+  cafeName: v.string(),
+  slug: v.string(),
+  branchName: v.string(),
+  timezone: v.string(),
+  status: v.picklist(CAFE_REQUEST_STATUSES),
+  applicant: cafeRequestPersonSchema,
+  createdAt: v.string(),
+  decidedAt: nullableString,
+  version: v.number(),
+})
+export type CafeRequestSummary = v.InferOutput<typeof cafeRequestSummarySchema>
 
-export interface CafeRequestDetail extends CafeRequestSummary {
-  contactPhone: string | null
-  note: string | null
+export const cafeRequestDetailSchema = v.object({
+  ...cafeRequestSummarySchema.entries,
+  contactPhone: nullableString,
+  note: nullableString,
   /** The platform team's own reason for a rejection. */
-  decisionReason: string | null
-  applicantMessage: string | null
-  decidedBy: CafeRequestPerson | null
+  decisionReason: nullableString,
+  applicantMessage: nullableString,
+  decidedBy: v.nullable(cafeRequestPersonSchema),
   /** Approved: the cafe made from it. */
-  cafe: CafeRef | null
+  cafe: v.nullable(cafeRefSchema),
   /** Whether the account can still be given a cafe (not banned, not a guest). */
-  applicantEligible: boolean
+  applicantEligible: v.boolean(),
   /** The cafes the applicant owns already. */
-  applicantCafes: CafeRef[]
+  applicantCafes: v.array(cafeRefSchema),
   /** Pending: whether no cafe has or had the address now (approval decides). */
-  slugAvailable: boolean | null
-}
+  slugAvailable: v.nullable(v.boolean()),
+})
+export type CafeRequestDetail = v.InferOutput<typeof cafeRequestDetailSchema>
 
 /** `POST …/{id}/approve`: the request and the cafe made from it. */
-export interface ApprovedCafeRequest {
-  request: CafeRequestDetail
-  tenant: TenantDetail
-}
+export const approvedCafeRequestSchema = v.object({
+  request: cafeRequestDetailSchema,
+  tenant: tenantDetailSchema,
+})
+export type ApprovedCafeRequest = v.InferOutput<typeof approvedCafeRequestSchema>
 
 /** `GET /api/platform/cafe-requests/counts`: for the console's navigation and Overview. */
-export interface CafeRequestCounts {
-  pending: number
+export const cafeRequestCountsSchema = v.object({ pending: v.number() })
+export type CafeRequestCounts = v.InferOutput<typeof cafeRequestCountsSchema>
+
+/** The applicant's side (`/api/me/cafe-requests`): their own requests only, the account from the session. */
+export const cafeRequestsContract = {
+  mine: oc
+    .route({ method: 'GET', path: '/me/cafe-requests', tags: ['Cafe requests'], summary: 'The account\'s own cafe requests, newest first' })
+    .output(v.array(myCafeRequestSchema)),
+  create: oc
+    .route({ method: 'POST', path: '/me/cafe-requests', tags: ['Cafe requests'], summary: 'Ask for a cafe', description: '409 `CAFE_REQUEST_OPEN` while one is waiting.', successStatus: 201 })
+    .input(createCafeRequestSchema)
+    .output(myCafeRequestSchema),
+  withdraw: oc
+    .route({ method: 'POST', path: '/me/cafe-requests/{requestId}/withdraw', tags: ['Cafe requests'], summary: 'Withdraw the account\'s pending request' })
+    .input(withPath({ requestId: pathIdParam }, cafeRequestVersionSchema))
+    .output(myCafeRequestSchema),
+  slugAvailability: oc
+    .route({ method: 'GET', path: '/me/cafe-requests/slug-availability', tags: ['Cafe requests'], summary: 'Whether an address is free (advisory)' })
+    .input(slugAvailabilityQuerySchema)
+    .output(slugAvailabilitySchema),
+}
+
+/** The platform console's Requests (`/api/platform/cafe-requests`, `cafeRequest` grants). */
+export const platformCafeRequestsContract = {
+  list: oc
+    .route({ method: 'GET', path: '/platform/cafe-requests', tags: ['Platform: cafe requests'], summary: 'Cafe requests, pending first' })
+    .input(cafeRequestListQuerySchema)
+    .output(pageSchema(cafeRequestSummarySchema)),
+  counts: oc
+    .route({ method: 'GET', path: '/platform/cafe-requests/counts', tags: ['Platform: cafe requests'], summary: 'How many requests wait' })
+    .output(cafeRequestCountsSchema),
+  get: oc
+    .route({ method: 'GET', path: '/platform/cafe-requests/{requestId}', tags: ['Platform: cafe requests'], summary: 'One request' })
+    .input(v.object({ requestId: pathIdParam }))
+    .output(cafeRequestDetailSchema),
+  update: oc
+    .route({ method: 'PATCH', path: '/platform/cafe-requests/{requestId}', tags: ['Platform: cafe requests'], summary: 'Correct a pending request\'s cafe details' })
+    .input(withPath({ requestId: pathIdParam }, updateCafeRequestSchema))
+    .output(cafeRequestDetailSchema),
+  approve: oc
+    .route({ method: 'POST', path: '/platform/cafe-requests/{requestId}/approve', tags: ['Platform: cafe requests'], summary: 'Approve: the cafe is created with the applicant as its owner' })
+    .input(withPath({ requestId: pathIdParam }, cafeRequestVersionSchema))
+    .output(approvedCafeRequestSchema),
+  reject: oc
+    .route({ method: 'POST', path: '/platform/cafe-requests/{requestId}/reject', tags: ['Platform: cafe requests'], summary: 'Reject with a reason' })
+    .input(withPath({ requestId: pathIdParam }, rejectCafeRequestSchema))
+    .output(cafeRequestDetailSchema),
 }

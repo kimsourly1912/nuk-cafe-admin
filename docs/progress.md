@@ -2,6 +2,42 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### API contract, A4a: the admin's branches (D291, 2026-11-30)
+
+Branch `plan/api-contract`. [Plan](plans/api-contract.md).
+
+- **Built:** 26 admin file routes became procedures (`admin.branches`, `admin.tables`, `admin.layout`, `admin.looks`, `admin.itemLooks`, `admin.layoutGroups` in `branches.procedures.ts`), same URLs, methods, statuses and permissions. Deletes are `inputStructure: 'detailed'` (`deleteAtVersion`, the version from the query); the layout's save keeps its 768 KB body (`LARGE_BODIES`); `withPathPipe` for checked bodies. `useBranches` and `useBranchOptions` use `apiClient` (tables through the admin's or the counter's procedures).
+- **Tests:** `api-contract.test.ts`: each admin procedure's own permission (`ADMIN_PERMISSIONS`), hours needing `settings:manage`, deletes reading the query and answering 204, `withPathPipe`, `bodyLimitOf`; `api-client.test.ts`: a delete's version as the query. Weakening `branch:create` to `branch:read`, removing the hours check and removing the layout's `LARGE_BODIES` entry each failed a test.
+- **Evidence:** lint, typecheck, `pnpm test:unit` (3,091 passed, 1 skipped: `routes.test.ts` has 26 fewer file routes to check); e2e `shop-layout-api` (real server: the layout read and save, its size limit), `branches`, `shop-designer`, `manager-tools`, `pause-orders`, `explore-branches` (85 passed). Not run on the dev server: its serving process had exited (503) and was not restarted; the admin table, look and group deletes have no real-server e2e yet.
+- **Next:** the rest of A4 (reports with the refund, then menu, staff, marketing, KHQR, media, assistant…).
+
+### API contract, A3: the shop and counter surfaces (D291, 2026-11-30)
+
+Branch `plan/api-contract`. [Plan](plans/api-contract.md).
+
+- **Built:** 34 file routes became contract procedures (`/c/<slug>/shop/**`, `/c/<slug>/counter/**`), same URLs, methods, statuses and headers; their responses are schemas. Procedures in `orders` (shop orders, the counter queue, KHQR, reports), `branches` (tables, pause), `menu` (sold out), `identity` (the counter's session check) and `customers` (`shop/me`); `branch()`, `signedIn()`, `customer()` and `idempotencyKey()` middlewares; the `Idempotency-Key` header documented (`spec: idempotent`); a replayed order answers 200 (`answerWithStatus`). The app's counter and shop composables use `apiClient`; `useBranches` and `useReports` (admin and counter in one) wait for A4.
+- **Tests:** `api-contract.test.ts` gained the counter rules from `routes.test.ts` (branch role only, D198 tools, D248 visit), the shop's sign-in check and the idempotency match; removing a `branch(…)`, an `idempotencyKey()` and a `signedIn()` each failed it.
+- **Evidence:** lint, typecheck, `pnpm test:unit` (3,112 passed, 1 skipped); real-server e2e `counter-orders-api`, `shop-orders-api`, `checkout-quote`, `manager-tools`, `pause-orders`, `payments`, `shop-checkout`, `shop-tracking`, `shop-account`, `counter` (102 passed). Full `pnpm test:e2e`: 956 of 1,000 passed; the 44 failures were in `products`, `branches`, `categories`, `session` and `shop-designer` (35 s timeouts and "Target crashed": Chrome ran out of resources) and all passed when those files ran again (183 tests). Dev server as owner, staff and manager: the counter's reads, reports (a query's `branchId` ignored, a reversed period 400), an order placed (201), replayed (200, same order), paid by staff (the owner's own refused, `OWN_ORDER_PAYMENT`), "Other" without a note 400 on `note`, ready (replayed with its key), completed, its history; staff refused tables and reports (403), the manager allowed; another person's order 404. Two orders were placed in the dev database.
+- **Next:** A4, the admin (one feature at a time).
+
+### API contract, A2: the platform, public and account surfaces (D291, 2026-11-30)
+
+Branch `plan/api-contract`. [Plan](plans/api-contract.md).
+
+- **Built:** 50 file routes became contract procedures (`/platform/**`, `/c/<slug>/public/**`, `/me/**`, `/cafes/{slug}`, `/tables/{token}`, `/account/providers`, `/password-ranges/{prefix}`), same URLs, methods, statuses and headers. Their responses are Valibot schemas (same type names; the explore layout typed only). Procedures in `identity`, `tenants`, `support`, `branches`, `menu` and `orders`; `platform()`, `confirmed()` and `publicCafe()` middlewares; input validated after access. The app's 50 calls use `apiClient`; `useSlugAvailability` takes `check`.
+- **Tests:** `api-contract.test.ts` (each procedure's access chain, D243/D246 rules moved from `routes.test.ts`, every procedure implemented once, `withPath`, `intParam`, the OpenAPI document lists every procedure); `api-contract.outputs.test.ts` (the platform services' real answers pass their schemas unchanged). Guards removed one at a time (`confirmed()`, a `platform(…)`, a `publicCafe()`, a schema's `activeOwners`): each failed a test.
+- **Evidence:** lint, typecheck, `pnpm test:unit` (3,153 passed, 1 skipped). Full `pnpm test:e2e`: 990 of 1,000 passed; the 7 failures (`branches`, `categories`, `counter`, `products`, `session`, `shop-checkout`: six 30–40 s timeouts, one form still closing at 300 ms) all passed when their files ran again (185 tests; `session.test.ts` 9 of 9), so they were load, not this change (two earlier interrupted runs had left a test server and its Chrome windows running). Dev server: anonymous, an owner and a throwaway account (signed up, deleted: 204, then 401) over the public, account and cafe endpoints (statuses, headers, 404/401/403, strict body 400, anonymous bad body 401); the customer menu page renders on the server. The platform's signed-in answers are covered by the outputs test, not live: the dev super admin has two-step sign-in with an authenticator that wasn't available (`pnpm dev:accounts` would reset it).
+- **Next:** A3, the shop and counter surfaces.
+
+### API contract, A0 + A1: the foundation and the cafe profile (D291, 2026-11-30)
+
+Branch `plan/api-contract`. [Plan](plans/api-contract.md).
+
+- **Built:** `apiContract` (`shared/contracts/api.ts`) with the cafe profile's GET/PATCH (`cafeContract`; `CafeProfile` and `CafeSettings` are now Valibot output schemas); `server/orpc/` (implementer and `admin(permissions)` middleware, lazy router, `OpenAPIHandler` bridge in `server/api/[...].ts`, OpenAPI generator); `tenants.procedures.ts`; `apiClient` and `contractRequest` in `app/utils/`; `/api/openapi.json` and `/api/docs` in development. The two file routes are deleted.
+- **Tests:** `server/tests/api-contract.test.ts` (unique paths, no file route shadows a procedure, cafe surfaces under `/c/{slug}/`, every admin handler has `.use(admin(`, path parameters, error mapping); `test/unit/api-client.test.ts`; `routes.test.ts` lists the two new platform routes. Removing `.use(admin(…))` from `update` failed the access test.
+- **Evidence:** lint, typecheck, `pnpm test:unit` (3,182 passed, 1 skipped; a first run exited 1 without a failing test in its output, two reruns passed), `cafe-profile.test.ts` e2e (6 passed, browser-mocked API), staging build. Real dev server, signed in as `owner@nuk.test`: the checks listed in D291 (the save bumped the dev cafe's version to 2).
+- **Next:** A2, the platform and public surfaces.
+
 ### Fix: blank optional text sent as `null` was refused (D288 follow-up, 2026-11-30)
 
 Branch `fix/cafe-request-optional-note`. Found on Request a cafe: leaving "Anything else" blank failed with "Invalid type: Expected string but received null".

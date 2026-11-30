@@ -1,0 +1,55 @@
+import { api } from './base'
+
+/**
+ * The implemented API (docs/plans/api-contract.md): each contract group is loaded the first time a
+ * request matches its paths, like Nitro's own lazy route handlers. TypeScript checks the shape
+ * against `apiContract`, so a contract procedure without an implementation fails the build.
+ */
+const identity = () => import('#server/features/identity/identity.procedures')
+const tenants = () => import('#server/features/tenants/tenants.procedures')
+const branches = () => import('#server/features/branches/branches.procedures')
+const orders = () => import('#server/features/orders/orders.procedures')
+const menu = () => import('#server/features/menu/menu.procedures')
+
+export const apiRouter = api.router({
+  account: api.account.lazy(() => identity().then(m => ({ default: m.accountProcedures }))),
+  cafes: api.cafes.lazy(() => tenants().then(m => ({ default: m.cafesProcedures }))),
+  cafeRequests: api.cafeRequests.lazy(() => tenants().then(m => ({ default: m.cafeRequestsProcedures }))),
+  tables: api.tables.lazy(() => branches().then(m => ({ default: m.tablesProcedures }))),
+  platform: {
+    session: api.platform.session.lazy(() => identity().then(m => ({ default: m.platformSessionProcedures }))),
+    overview: api.platform.overview.lazy(() => tenants().then(m => ({ default: m.platformOverviewProcedures }))),
+    activity: api.platform.activity.lazy(() => tenants().then(m => ({ default: m.platformActivityProcedures }))),
+    health: api.platform.health.lazy(() => tenants().then(m => ({ default: m.platformHealthProcedures }))),
+    tenants: api.platform.tenants.lazy(() => tenants().then(m => ({ default: m.platformTenantsProcedures }))),
+    support: api.platform.support.lazy(() => import('#server/features/support/support.procedures').then(m => ({ default: m.platformSupportProcedures }))),
+    accounts: api.platform.accounts.lazy(() => identity().then(m => ({ default: m.platformAccountsProcedures }))),
+    cafeRequests: api.platform.cafeRequests.lazy(() => tenants().then(m => ({ default: m.platformCafeRequestsProcedures }))),
+  },
+  public: {
+    branches: api.public.branches.lazy(() => branches().then(m => ({ default: m.publicBranchesProcedures }))),
+    menu: api.public.menu.lazy(() => menu().then(m => ({ default: m.publicMenuProcedures }))),
+    checkout: api.public.checkout.lazy(() => orders().then(m => ({ default: m.publicCheckoutProcedures }))),
+  },
+  shop: {
+    me: api.shop.me.lazy(() => import('#server/features/customers/customers.procedures').then(m => ({ default: m.shopMeProcedures }))),
+    orders: api.shop.orders.lazy(() => orders().then(m => ({ default: m.shopOrdersProcedures }))),
+  },
+  counter: {
+    session: api.counter.session.lazy(() => identity().then(m => ({ default: m.counterSessionProcedures }))),
+    orders: api.counter.orders.lazy(() => orders().then(m => ({ default: m.counterOrdersProcedures }))),
+    tables: api.counter.tables.lazy(() => branches().then(m => ({ default: m.counterTablesProcedures }))),
+    pause: api.counter.pause.lazy(() => branches().then(m => ({ default: m.counterPauseProcedures }))),
+    soldOut: api.counter.soldOut.lazy(() => menu().then(m => ({ default: m.counterSoldOutProcedures }))),
+    reports: api.counter.reports.lazy(() => orders().then(m => ({ default: m.counterReportsProcedures }))),
+  },
+  admin: {
+    cafe: api.admin.cafe.lazy(() => tenants().then(m => ({ default: m.cafeProcedures }))),
+    branches: api.admin.branches.lazy(() => branches().then(m => ({ default: m.adminBranchesProcedures }))),
+    tables: api.admin.tables.lazy(() => branches().then(m => ({ default: m.adminTablesProcedures }))),
+    layout: api.admin.layout.lazy(() => branches().then(m => ({ default: m.adminLayoutProcedures }))),
+    looks: api.admin.looks.lazy(() => branches().then(m => ({ default: m.adminLooksProcedures }))),
+    itemLooks: api.admin.itemLooks.lazy(() => branches().then(m => ({ default: m.adminItemLooksProcedures }))),
+    layoutGroups: api.admin.layoutGroups.lazy(() => branches().then(m => ({ default: m.adminLayoutGroupsProcedures }))),
+  },
+})

@@ -1,5 +1,4 @@
-import type { AccountListQuery, AccountPasswordInput, AccountTemporaryPassword, BanAccountInput, PlatformAccountDetail, PlatformAccountSummary, TurnOffTwoFactorInput } from '#shared/contracts/accounts'
-import type { Page } from '#shared/contracts/common'
+import type { AccountListQuery, AccountPasswordInput, BanAccountInput, PlatformAccountDetail, TurnOffTwoFactorInput } from '#shared/contracts/accounts'
 
 /** The console's Accounts (step P1, D187). */
 export const ACCOUNTS_PATH = '/platform/accounts'
@@ -10,21 +9,21 @@ const lockOf = (id: string) => `account:${id}`
 
 /** Every registered account, a page at a time. Refetches whenever `query` changes. */
 export function useAccountList(query: MaybeRefOrGetter<Partial<AccountListQuery>>) {
-  return useApiQuery('platform:accounts', () => apiFetch<Page<PlatformAccountSummary>>('/platform/accounts', { query: toValue(query) }), {
+  return useApiQuery('platform:accounts', () => apiClient.platform.accounts.list(toValue(query)), {
     watch: [() => ({ ...toValue(query) })],
   })
 }
 
 /** One account: its cafes, sessions and ban. */
 export function useAccount(id: MaybeRefOrGetter<string>) {
-  return useApiQuery(`platform:account:${toValue(id)}`, () => apiFetch<PlatformAccountDetail>(`/platform/accounts/${toValue(id)}`))
+  return useApiQuery(`platform:account:${toValue(id)}`, () => apiClient.platform.accounts.get({ userId: toValue(id) }))
 }
 
 /** The console's changes to accounts; state is shared app-wide by mutation id. */
 export function useAccountMutations() {
   const ban = useMutation(
     ({ account, body }: { account: PlatformAccountDetail, body: BanAccountInput }) =>
-      apiFetch<PlatformAccountDetail>(`/platform/accounts/${account.id}/ban`, { method: 'POST', body }),
+      apiClient.platform.accounts.ban({ userId: account.id, ...body }),
     {
       id: 'platform:ban-account',
       key: ({ account }) => account.id,
@@ -36,7 +35,7 @@ export function useAccountMutations() {
   )
 
   const unban = useMutation(
-    (account: PlatformAccountDetail) => apiFetch<PlatformAccountDetail>(`/platform/accounts/${account.id}/unban`, { method: 'POST', body: { version: account.version } }),
+    (account: PlatformAccountDetail) => apiClient.platform.accounts.unban({ userId: account.id, version: account.version }),
     {
       id: 'platform:unban-account',
       key: account => account.id,
@@ -53,7 +52,7 @@ export function useAccountMutations() {
   )
 
   const signOut = useMutation(
-    (account: PlatformAccountDetail) => apiFetch<PlatformAccountDetail>(`/platform/accounts/${account.id}/sign-out`, { method: 'POST' }),
+    (account: PlatformAccountDetail) => apiClient.platform.accounts.signOut({ userId: account.id }),
     {
       id: 'platform:sign-out-account',
       key: account => account.id,
@@ -71,7 +70,7 @@ export function useAccountMutations() {
 
   const temporaryPassword = useMutation(
     ({ account, body }: { account: PlatformAccountDetail, body: AccountPasswordInput }) =>
-      apiFetch<AccountTemporaryPassword>(`/platform/accounts/${account.id}/temporary-password`, { method: 'POST', body }),
+      apiClient.platform.accounts.temporaryPassword({ userId: account.id, ...body }),
     {
       id: 'platform:account-temporary-password',
       key: ({ account }) => account.id,
@@ -87,7 +86,7 @@ export function useAccountMutations() {
   // their own password first (D246): `apiFetch` shows "Confirm it's you" and sends it again.
   const turnOffTwoFactor = useMutation(
     ({ account, body }: { account: PlatformAccountDetail, body: TurnOffTwoFactorInput }) =>
-      apiFetch<PlatformAccountDetail>(`/platform/accounts/${account.id}/two-factor-off`, { method: 'POST', body }),
+      apiClient.platform.accounts.turnOffTwoFactor({ userId: account.id, ...body }),
     {
       id: 'platform:account-two-factor-off',
       key: ({ account }) => account.id,

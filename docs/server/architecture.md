@@ -35,7 +35,7 @@ Browser ──► Nuxt app (customer site · /admin · /counter)
 - The server owns every rule: prices, availability, order state, points, voucher use, permissions. A client asks; it never decides.
 - **Rendering (D45, D95):** the public customer pages are server-rendered (fast first load, visible to search engines); the admin and counter workspaces stay single-page apps, set per route with `routeRules` (`ssr: false` for `/admin/**`, `/table/**`, later `/counter/**`). While rendering, the app calls the API in-process (`useRequestFetch`).
 - **Paths (D93):** the admin workspace lives under `/admin`, the counter under `/counter`; every other path is the customer site (`/` is the menu, `/table/<token>` a table's QR code).
-- There is no public API for outside clients. If a native app comes later, it gets its own decision (bearer tokens, a versioned surface).
+- There is no public API for outside clients yet. The API contract (D291) prepares one: endpoints declared once, with an OpenAPI document (development only for now). Who may call from outside, how they authenticate and how the API is versioned are owner decisions in the [API contract plan](../plans/api-contract.md#outside-apps-owner-decisions-needed).
 
 ## Surfaces and routes
 
@@ -63,6 +63,7 @@ Rules:
 - **CRUD maps to methods:** `GET` list/read, `POST` create, `PATCH` partial update, `DELETE` archive-or-delete (see [Archiving](#archiving)).
 - **Business actions are sub-resources with `POST`**, named with a verb: `/orders/{orderId}/ready`, `/complete`, `/cancel`, `/vouchers/{voucherId}/redeem`. Never change state through `PATCH status`.
 - The branch in `/api/counter/{branchId}` comes from the path and is checked against the caller's membership. It is never read from a body field or trusted from the session alone.
+- **Served by the API contract (D291):** `/api/account/providers`, `/api/password-ranges/{prefix}`, `/api/cafes/{slug}`, `/api/tables/{token}`, `/api/me/**`, `/api/platform/**`, `/api/c/<slug>/public/**`, `/api/c/<slug>/shop/**`, `/api/c/<slug>/counter/**` and `/api/c/<slug>/admin/cafe` are contract procedures (`shared/contracts/api.ts`, implemented in `<feature>.procedures.ts`), same URLs and methods; the rest are still file routes until their step of the [plan](../plans/api-contract.md#steps).
 - File layout mirrors the URL: `server/api/c/[slug]/admin/menu/items/[itemId].patch.ts`. `server/tests/routes.test.ts` checks every route under `c/[slug]` resolves the cafe, every admin route checks access, and no route outside it acts in a cafe.
 
 ## Features
@@ -193,7 +194,34 @@ export default defineEventHandler(async (event) => {
 })
 ```
 
-The return value is the response body. The app reads it through `apiFetch<T>` with the shared contract's type. **Don't call Nitro's `$fetch` in app or server code** (D273, step 3a): it types an address against every route, and with this many routes TypeScript gives up on the first call it checks (TS2589, "excessively deep"). Use `apiFetch` for our API and `ofetch` for anything else (an outside address, Better Auth's routes).
+The return value is the response body. The app reads it through `apiFetch<T>` with the shared contract's type.
+
+**A contract procedure (D291, new endpoints and migrated domains).** The endpoint is declared once in `shared/contracts/<domain>.ts` and added to `apiContract` (`shared/contracts/api.ts`); the feature implements it in `server/features/<feature>/<feature>.procedures.ts`, loaded lazily from `server/orpc/router.ts`. The same three steps, with the input already validated against the contract (path parameters override body fields):
+
+```ts
+// shared/contracts/cafe.ts
+export const cafeContract = {
+  update: oc.route({ method: 'PATCH', path: '/c/{slug}/admin/cafe' })
+    .input(v.object({ slug: cafeSlugParam, ...updateCafeSchema.entries }))
+    .output(cafeSettingsSchema),
+}
+
+// server/features/tenants/tenants.procedures.ts
+export default api.admin.cafe.router({
+  update: api.admin.cafe.update
+    .use(admin({ settings: ['manage'] }))                               // 1. who, allowed?
+    .handler(({ context, input }) => {                                  // 2. input validated
+      const { slug: _slug, ...changes } = input
+      return updateCafeSettings(useDb(), context.actor, changes)        // 3. one service call
+    }),
+})
+```
+
+Errors are thrown as today (`apiError`, `notFound`, `versionConflict`) and answered by `server/error-handler.ts` in the usual body. Output is validated against the contract: an unknown key is dropped and a wrong shape answers 500. `server/tests/api-contract.test.ts` checks that no file route shadows a procedure, that a cafe's procedures live under `/c/{slug}/`, and that every admin handler uses `admin(…)` with the permission listed for it in `ADMIN_PERMISSIONS` (add a new admin procedure there).
+
+- **A delete** takes its version as `?version=` (a DELETE has no body on Workers, D200): `inputStructure: 'detailed'`, `.input(deleteAtVersion({ slug: cafeSlugParam, lookId: pathIdParam }))`, `successStatus: 204`, `.output(v.undefined())`; the handler reads `input.query.version`. The app passes it flat: `apiClient.admin.looks.delete({ lookId, version })`.
+- **A body with checks across fields** (`v.pipe(v.strictObject(…), v.check(…))`) gets the path's parameters with `withPathPipe(params, schema)`; a plain object with `withPath`.
+- **A body over 64 KB** (a whole shop layout): add the procedure to `LARGE_BODIES` in `server/orpc/bridge.ts` with its limit (the body is read before oRPC routes the request), and to `workerBodyLimit` if the Worker's own limit is lower. The app calls it with [`apiClient`](../reference/data-fetching.md#apiclient). **Don't call Nitro's `$fetch` in app or server code** (D273, step 3a): it types an address against every route, and with this many routes TypeScript gives up on the first call it checks (TS2589, "excessively deep"). Use `apiFetch` for our API and `ofetch` for anything else (an outside address, Better Auth's routes).
 
 ## Conventions
 

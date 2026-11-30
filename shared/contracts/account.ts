@@ -1,44 +1,30 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { PASSWORD_MAX } from './identity'
+import { cafeSlugParam } from './common'
+import { PASSWORD_MAX, passwordRangePrefixSchema, passwordRangeSchema } from './identity'
 
 /** `GET /api/account/providers`: current configured providers, never credentials. */
-export interface AccountProviders {
-  google: boolean
-}
+export const accountProvidersSchema = v.object({ google: v.boolean() })
+export type AccountProviders = v.InferOutput<typeof accountProvidersSchema>
 
 /** A staff workspace the account may open: the admin app (D52) or the counter (D102). */
-export type Workspace = 'admin' | 'counter'
+export const WORKSPACES = ['admin', 'counter'] as const
+export type Workspace = typeof WORKSPACES[number]
 
 /**
  * `GET /api/shop/me` for an account: its own details, for the customer site's header and account
  * pages (step 5.2, D97). Ordering doesn't wait for the email to be verified (D156).
  */
-export interface CustomerAccount {
-  guest: false
-  name: string
-  email: string
-  emailVerified: boolean
-  /** Shown to staff at the counter (`XXXX-XXXX`). */
-  memberCode: string
-  phone: string | null
-  marketingOptIn: boolean
-  createdAt: string
-  /** Links for the account menu, decided on the server; each workspace still checks access itself. */
-  workspaces: Workspace[]
-}
+export type CustomerAccount = v.InferOutput<typeof customerAccountSchema>
 
 /**
  * A guest (D156): signed in by Place order, with no email, password or member code. Their orders are
  * theirs on this device; signing in or creating an account moves them to it.
  */
-export interface GuestCustomer {
-  guest: true
-  /** The name they gave for the counter ("Guest" until their first order). */
-  name: string
-}
+export type GuestCustomer = v.InferOutput<typeof guestCustomerSchema>
 
 /** `GET /api/shop/me`: an account, or a guest. */
-export type ShopMe = CustomerAccount | GuestCustomer
+export type ShopMe = v.InferOutput<typeof shopMeSchema>
 
 /**
  * `POST /api/me/delete-account` (D237): the signed-in account deletes itself, in every cafe, after
@@ -62,26 +48,92 @@ export type ConfirmIdentityInput = v.InferOutput<typeof confirmIdentitySchema>
 export const CONFIRMATION_MS = 15 * 60_000
 
 /** `POST /api/me/confirm`: until when this session's confirmation lasts. */
-export interface IdentityConfirmed {
-  confirmedUntil: string
-}
+export const identityConfirmedSchema = v.object({ confirmedUntil: v.string() })
+export type IdentityConfirmed = v.InferOutput<typeof identityConfirmedSchema>
 
 /** `POST /api/me/keep-signed-in` (D286): until when this session lasts in the workspaces. */
-export interface SessionKept {
-  keptUntil: string
-}
+export const sessionKeptSchema = v.object({ keptUntil: v.string() })
+export type SessionKept = v.InferOutput<typeof sessionKeptSchema>
 
 /**
  * `GET /api/me/sessions` (D243): where the signed-in account is signed in, newest first, for Your
  * devices on the account security page. No tokens: signing the others out is Better Auth's
  * `/revoke-other-sessions`.
  */
-export interface AccountSession {
-  id: string
+export const accountSessionSchema = v.object({
+  id: v.string(),
   /** From the browser's user agent: "Chrome on Android", "Safari on iPhone"; "Unknown device". */
-  device: string
+  device: v.string(),
   /** When this sign-in happened. */
-  signedInAt: string
+  signedInAt: v.string(),
   /** This browser's own session. */
-  current: boolean
+  current: v.boolean(),
+})
+export type AccountSession = v.InferOutput<typeof accountSessionSchema>
+
+/**
+ * The account's own endpoints (docs/plans/api-contract.md): platform routes, named after no cafe.
+ * `providers` and `passwordRange` answer anyone (sign-up has no session); the rest need one.
+ */
+export const accountContract = {
+  providers: oc
+    .route({ method: 'GET', path: '/account/providers', tags: ['Account'], summary: 'The sign-in providers configured now' })
+    .output(accountProvidersSchema),
+  passwordRange: oc
+    .route({ method: 'GET', path: '/password-ranges/{prefix}', tags: ['Account'], summary: 'Leaked-password hashes for a SHA-1 prefix', description: 'Five hexadecimal characters of a SHA-1; the browser compares the rest (D210).' })
+    .input(v.object({ prefix: passwordRangePrefixSchema }))
+    .output(passwordRangeSchema),
+  sessions: oc
+    .route({ method: 'GET', path: '/me/sessions', tags: ['Account'], summary: 'Where the account is signed in' })
+    .output(v.array(accountSessionSchema)),
+  confirm: oc
+    .route({ method: 'POST', path: '/me/confirm', tags: ['Account'], summary: 'Confirm this session with the password', description: 'Dangerous changes in the next 15 minutes don\'t ask again (D246).' })
+    .input(confirmIdentitySchema)
+    .output(identityConfirmedSchema),
+  keepSignedIn: oc
+    .route({ method: 'POST', path: '/me/keep-signed-in', tags: ['Account'], summary: 'Keep an owner signed in for 30 days (D286)' })
+    .output(sessionKeptSchema),
+  deleteAccount: oc
+    .route({ method: 'POST', path: '/me/delete-account', tags: ['Account'], summary: 'Delete the signed-in account', description: '204: the session is gone (D237).', successStatus: 204 })
+    .input(deleteAccountSchema)
+    .output(v.undefined()),
+}
+
+/**
+ * `GET /api/shop/me` for an account: its own details, for the customer site's header and account
+ * pages (step 5.2, D97). Ordering doesn't wait for the email to be verified (D156).
+ */
+export const customerAccountSchema = v.object({
+  guest: v.literal(false),
+  name: v.string(),
+  email: v.string(),
+  emailVerified: v.boolean(),
+  /** Shown to staff at the counter (`XXXX-XXXX`). */
+  memberCode: v.string(),
+  phone: v.nullable(v.string()),
+  marketingOptIn: v.boolean(),
+  createdAt: v.string(),
+  /** Links for the account menu, decided on the server; each workspace still checks access itself. */
+  workspaces: v.array(v.picklist(WORKSPACES)),
+})
+
+/**
+ * A guest (D156): signed in by Place order, with no email, password or member code. Their orders are
+ * theirs on this device; signing in or creating an account moves them to it.
+ */
+export const guestCustomerSchema = v.object({
+  guest: v.literal(true),
+  /** The name they gave for the counter ("Guest" until their first order). */
+  name: v.string(),
+})
+
+/** `GET /api/shop/me`: an account, or a guest. */
+export const shopMeSchema = v.variant('guest', [customerAccountSchema, guestCustomerSchema])
+
+/** The customer site's own session check (`GET /c/{slug}/shop/me`, D97, D156). */
+export const shopMeContract = {
+  get: oc
+    .route({ method: 'GET', path: '/c/{slug}/shop/me', tags: ['Shop: account'], summary: 'The signed-in customer, or a guest' })
+    .input(v.object({ slug: cafeSlugParam }))
+    .output(shopMeSchema),
 }

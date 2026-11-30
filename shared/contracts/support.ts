@@ -1,4 +1,6 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
+import { pathIdParam, withPath } from './common'
 
 /**
  * Support access (step P5, D193; QP1 answered with the defaults, 2026-10-19): a cafe's owner allows
@@ -50,14 +52,28 @@ export const openSupportSchema = v.object({
 })
 export type OpenSupportInput = v.InferOutput<typeof openSupportSchema>
 
-export interface SupportOpened {
+export const supportOpenedSchema = v.object({
   /** The cafe's admin, to open with a full page load. */
-  path: string
-  expiresAt: string
-}
+  path: v.string(),
+  expiresAt: v.string(),
+})
+export type SupportOpened = v.InferOutput<typeof supportOpenedSchema>
 
 /** On a cafe in the console: whether its owner allows support now. */
-export interface TenantSupport {
-  grantedAt: string
-  expiresAt: string
+export const tenantSupportSchema = v.object({
+  grantedAt: v.string(),
+  expiresAt: v.string(),
+})
+export type TenantSupport = v.InferOutput<typeof tenantSupportSchema>
+
+/** A super admin's support visit to a cafe (P5, D193). */
+export const platformSupportContract = {
+  open: oc
+    .route({ method: 'POST', path: '/platform/tenants/{tenantId}/support/open', tags: ['Platform: support'], summary: 'Open a support visit with a fresh two-step code' })
+    .input(withPath({ tenantId: pathIdParam }, openSupportSchema))
+    .output(supportOpenedSchema),
+  close: oc
+    .route({ method: 'POST', path: '/platform/tenants/{tenantId}/support/close', tags: ['Platform: support'], summary: 'Leave the cafe: close this session\'s visits' })
+    .input(v.object({ tenantId: pathIdParam }))
+    .output(v.object({ closed: v.literal(true) })),
 }

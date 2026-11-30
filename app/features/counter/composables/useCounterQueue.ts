@@ -1,5 +1,5 @@
 import { useDocumentVisibility, useIntervalFn, useLocalStorage } from '@vueuse/core'
-import type { CounterOrder, CounterQueue } from '#shared/contracts/orders'
+import type { CounterOrder } from '#shared/contracts/orders'
 import { NEW_FOR_MS } from '../utils/counter'
 import { useCounterSound } from './useCounterSound'
 
@@ -19,7 +19,7 @@ export const QUEUE_REFRESH_MS = 10_000
 export function useCounterQueue(branchId: MaybeRefOrGetter<string>) {
   const query = useApiQuery(
     () => `counter:queue:${toValue(branchId)}`,
-    () => apiFetch<CounterQueue>(`/counter/${encodeURIComponent(toValue(branchId))}/orders`),
+    () => apiClient.counter.orders.queue({ branchId: toValue(branchId) }),
     { server: false },
   )
 

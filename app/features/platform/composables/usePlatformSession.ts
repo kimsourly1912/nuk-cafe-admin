@@ -71,7 +71,7 @@ export function usePlatformSession() {
   async function finishSignIn() {
     let session: PlatformSession
     try {
-      session = await apiFetch<PlatformSession>('/platform/me')
+      session = await apiClient.platform.session.get()
     }
     catch (error) {
       const apiError = ApiError.from(error)

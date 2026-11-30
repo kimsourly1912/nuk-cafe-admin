@@ -6,7 +6,6 @@
  * password stays beside the field, the dialog open; any other refusal shows above it.
  */
 import type { FormSubmitEvent } from '@nuxt/ui'
-import type { IdentityConfirmed } from '#shared/contracts/account'
 import { confirmIdentitySchema } from '#shared/contracts/account'
 import type * as v from 'valibot'
 
@@ -21,7 +20,7 @@ useFormErrorRecheck(form)
 useSubmitShortcut(() => form.value?.submit())
 
 const confirm = useMutation(
-  (input: v.InferOutput<typeof confirmIdentitySchema>) => apiFetch<IdentityConfirmed>('/me/confirm', { method: 'POST', body: input }),
+  (input: v.InferOutput<typeof confirmIdentitySchema>) => apiClient.account.confirm(input),
   // The change it was asked for reports its own success or failure.
   { id: 'account:confirm-identity', successMessage: false, errorMessage: 'Not confirmed' },
 )

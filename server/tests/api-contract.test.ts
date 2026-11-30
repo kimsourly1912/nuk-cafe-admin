@@ -1,0 +1,303 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { isContractProcedure } from '@orpc/contract'
+import type { AnyContractRouter } from '@orpc/contract'
+import { createError } from 'h3'
+import { ORPCError, ValidationError } from '@orpc/server'
+import { describe, expect, it } from 'vitest'
+import * as v from 'valibot'
+import { apiContract, CAFE_SURFACES } from '#shared/contracts/api'
+import { deleteAtVersion, idempotent, intParam, withPath, withPathPipe } from '#shared/contracts/common'
+import { LAYOUT_MAX_BODY_BYTES } from '#shared/contracts/shop-layout'
+import { bodyLimitOf, LARGE_BODIES, pathParams, toApiError } from '#server/orpc/bridge'
+
+// The API contract (docs/plans/api-contract.md) replaces file routes one domain at a time. These
+// checks keep the two kinds apart and keep the rules routes.test.ts applies to file routes.
+
+interface Entry { name: string, method: string, path: string, idempotent: boolean }
+
+function procedures(router: AnyContractRouter, prefix: string[] = []): Entry[] {
+  if (isContractProcedure(router)) {
+    const route = router['~orpc'].route
+    return [{ name: prefix.join('.'), method: route.method ?? 'POST', path: route.path ?? '', idempotent: route.spec === idempotent }]
+  }
+  return Object.entries(router).flatMap(([key, value]) => procedures(value as AnyContractRouter, [...prefix, key]))
+}
+
+const apiDir = fileURLToPath(new URL('../api', import.meta.url))
+const featuresDir = fileURLToPath(new URL('../features', import.meta.url))
+const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true })
+  .flatMap(entry => entry.isDirectory() ? files(join(dir, entry.name)) : [join(dir, entry.name)])
+
+/** A Nitro file route as `METHOD /path` in the contract's notation (`[slug]` → `{slug}`). */
+function fileRoute(file: string): string | undefined {
+  const match = /^(.*?)(?:\.(get|post|put|patch|delete))?\.ts$/.exec(relative(apiDir, file).replaceAll('\\', '/'))
+  if (!match?.[2]) return undefined
+  const path = `/${match[1]}`.replace(/\/index$/, '').replace(/\[(\w+)\]/g, '{$1}')
+  return `${match[2].toUpperCase()} ${path}`
+}
+
+const all = procedures(apiContract)
+const procedureOf = (name: string) => name.split('.').reduce<unknown>((node, key) => (node as Record<string, unknown>)[key], apiContract) as { '~orpc': { route: { inputStructure?: string, successStatus?: number } } }
+
+describe('the API contract', () => {
+  it('has unique names and unique method + path pairs', () => {
+    const keys = all.map(entry => `${entry.method} ${entry.path}`)
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('no file route shadows a procedure (a file route would win silently)', () => {
+    const routes = new Set(files(apiDir).map(fileRoute).filter(Boolean))
+    expect(all.filter(entry => routes.has(`${entry.method} ${entry.path}`))).toEqual([])
+  })
+
+  it('puts a cafe\'s surfaces under its address, and nothing else there (D140)', () => {
+    for (const entry of all) {
+      const surface = entry.name.split('.')[0]!
+      if ((CAFE_SURFACES as readonly string[]).includes(surface)) expect(entry.path).toMatch(new RegExp(`^/c/\\{slug\\}/${surface}/`))
+      else expect(entry.path).not.toContain('{slug}')
+    }
+  })
+})
+
+/**
+ * Each implemented procedure in the features' `*.procedures.ts`: its contract name (`api.x.y`, the
+ * chain's start) and its source up to the next one, so the middlewares and the handler's body.
+ */
+const procedureFiles = files(featuresDir).filter(file => file.endsWith('.procedures.ts'))
+const implemented = procedureFiles.flatMap((file) => {
+  const source = readFileSync(file, 'utf8')
+  const starts = [...source.matchAll(/(?<![.\w])api\.([\w.]+?)(?=\s*\.(?:use|handler)\()/g)]
+  return starts.map((match, index) => ({
+    file: relative(featuresDir, file).replaceAll('\\', '/'),
+    name: match[1]!,
+    source: source.slice(match.index, starts[index + 1]?.index ?? source.length),
+  }))
+})
+const chain = (name: string) => implemented.find(entry => entry.name === name)!.source
+
+describe('procedure files', () => {
+  it('implement every procedure of the contract once', () => {
+    expect(implemented.map(entry => entry.name).sort()).toEqual(all.map(entry => entry.name).sort())
+  })
+
+  // Deny by default (docs/server/security.md → Checking): the admin checks the role in the cafe.
+  it.each(all.filter(entry => entry.name.startsWith('admin.')).map(entry => [entry.name]))('%s checks the role in the cafe', (name) => {
+    expect(chain(name)).toContain('.use(admin(')
+  })
+
+  // The platform console (D142): the platform role, a workspace session (a day from sign-in, D243),
+  // and no cafe. `platform.session.get` is the console's own session check, answered even on a
+  // temporary password, so it reads the session itself.
+  it.each(all.filter(entry => entry.name.startsWith('platform.')).map(entry => [entry.name]))('%s checks the platform role and acts in no cafe', (name) => {
+    const source = chain(name)
+    if (name === 'platform.session.get') expect(source).toContain('workspaceSession(')
+    else expect(source).toContain('.use(platform(')
+    expect(source).not.toMatch(/getUserSession\(|requireTenant\(|publicCafe\(|\badmin\(/)
+  })
+
+  // A cafe's public surface resolves the cafe from its address (D140).
+  it.each(all.filter(entry => entry.name.startsWith('public.')).map(entry => [entry.name]))('%s resolves the cafe from its address', (name) => {
+    expect(chain(name)).toContain('.use(publicCafe())')
+  })
+
+  it('outside a cafe\'s address, nothing acts in one', () => {
+    const outside = implemented.filter(entry => !(CAFE_SURFACES as readonly string[]).includes(entry.name.split('.')[0]!))
+    expect(outside.filter(entry => /requireTenant\(|publicCafe\(|requirePermission\(|\badmin\(/.test(entry.source)).map(entry => entry.name)).toEqual([])
+  })
+
+  // Dangerous changes ask for the password again (D246), after the permission check.
+  const DANGEROUS = ['platform.tenants.owners.add', 'platform.tenants.owners.remove', 'platform.tenants.owners.transfer', 'platform.accounts.turnOffTwoFactor']
+
+  it.each(DANGEROUS.map(name => [name]))('%s asks for a fresh confirmation after the permission check', (name) => {
+    const source = chain(name)
+    expect(source.indexOf('.use(platform(')).toBeGreaterThan(-1)
+    expect(source.indexOf('.use(confirmed())')).toBeGreaterThan(source.indexOf('.use(platform('))
+  })
+
+  // Each admin procedure's own permission, as its file route had it: a weaker one fails here.
+  const ADMIN_PERMISSIONS: Record<string, string> = {
+    'admin.cafe.get': 'settings: [\'manage\']',
+    'admin.cafe.update': 'settings: [\'manage\']',
+    'admin.branches.options': 'branch: [\'read\']',
+    'admin.branches.counts': 'branch: [\'read\']',
+    'admin.branches.get': 'branch: [\'read\']',
+    'admin.branches.create': 'branch: [\'create\']',
+    'admin.branches.update': 'branch: [\'update\']',
+    'admin.branches.resume': 'branch: [\'update\']',
+    ...Object.fromEntries(['list', 'create', 'update', 'archive', 'restore', 'rotateQr', 'delete'].map(name => [`admin.tables.${name}`, 'branch: [\'update\']'])),
+    ...Object.fromEntries(['get', 'save', 'history', 'version'].map(name => [`admin.layout.${name}`, 'branch: [\'update\']'])),
+    ...Object.fromEntries(['looks', 'itemLooks', 'layoutGroups'].flatMap(group => ['list', 'create', 'update', 'delete'].map(name => [`admin.${group}.${name}`, 'furniture: [\'manage\']']))),
+  }
+
+  it.each(all.filter(entry => entry.name.startsWith('admin.')).map(entry => [entry.name]))('%s checks its own permission', (name) => {
+    expect(ADMIN_PERMISSIONS[name], `add ${name} to ADMIN_PERMISSIONS`).toBeDefined()
+    expect(chain(name)).toContain(`.use(admin({ ${ADMIN_PERMISSIONS[name]} }))`)
+  })
+
+  // Hours are a setting (security.md): a branch's update checks `settings:manage` when it changes them.
+  it('admin.branches.update also checks settings:manage for hours', () => {
+    expect(chain('admin.branches.update')).toMatch(/if \(input\.hours\) await requirePermission\(context\.event, \{ settings: \['manage'\] \}\)/)
+  })
+
+  it('every change to a cafe\'s owners is in the list', () => {
+    const owners = all.filter(entry => entry.name.startsWith('platform.tenants.owners.')).map(entry => entry.name)
+    expect(owners.length).toBe(3)
+    expect(owners.every(name => DANGEROUS.includes(name))).toBe(true)
+  })
+})
+
+describe('withPath', () => {
+  it('keeps a strict body strict, and path parameters win over body fields', () => {
+    const schema = withPath({ id: v.string() }, v.strictObject({ version: v.number() }))
+    expect(v.safeParse(schema, { id: 'a', version: 1, extra: true }).success).toBe(false)
+    expect(v.safeParse(withPath({ id: v.literal('path') }, v.object({ id: v.number() })), { id: 'path' }).success).toBe(true)
+  })
+})
+
+// A DELETE has no body here (Nitro on Workers drops it): its version comes as the query, which only
+// oRPC's detailed input reads for a method other than GET.
+describe('delete procedures', () => {
+  const deletes = all.filter(entry => entry.method === 'DELETE')
+
+  it.each(deletes.map(entry => [entry.name]))('%s reads the version from the query and answers 204', (name) => {
+    const route = procedureOf(name)['~orpc'].route
+    expect(route.inputStructure).toBe('detailed')
+    expect(route.successStatus).toBe(204)
+    expect(chain(name)).toContain('input.query')
+  })
+
+  it('takes the version as query text', () => {
+    const schema = deleteAtVersion({ lookId: v.string() })
+    expect(v.parse(schema, { params: { lookId: 'l1' }, query: { version: '3' } })).toEqual({ params: { lookId: 'l1' }, query: { version: 3 } })
+    expect(v.safeParse(schema, { params: { lookId: 'l1' }, query: {} }).success).toBe(false)
+  })
+})
+
+describe('withPathPipe', () => {
+  it('adds the path to a checked body and keeps its checks', () => {
+    const schema = withPathPipe({ slug: v.string() }, v.pipe(v.strictObject({ a: v.number() }), v.check(input => input.a > 0, 'positive')))
+    expect(v.parse(schema, { slug: 'nuk', a: 1 })).toEqual({ slug: 'nuk', a: 1 })
+    expect(v.safeParse(schema, { slug: 'nuk', a: 0 }).success).toBe(false)
+    expect(v.safeParse(schema, { slug: 'nuk', a: 1, extra: true }).success).toBe(false)
+  })
+})
+
+// The body is read before oRPC routes the request (docs/server/security.md → Request protection).
+describe('bodyLimitOf', () => {
+  it('lets only a shop layout\'s save be larger than the default', () => {
+    expect(bodyLimitOf(LARGE_BODIES, 'PUT', '/c/nuk/admin/branches/b1/layout', 64)).toBe(LAYOUT_MAX_BODY_BYTES)
+    expect(bodyLimitOf(LARGE_BODIES, 'GET', '/c/nuk/admin/branches/b1/layout', 64)).toBe(64)
+    expect(bodyLimitOf(LARGE_BODIES, 'PUT', '/c/nuk/admin/branches/b1/layout/history', 64)).toBe(64)
+    expect(bodyLimitOf(LARGE_BODIES, 'POST', '/c/nuk/admin/branches/b1/tables', 64)).toBe(64)
+    expect(bodyLimitOf(LARGE_BODIES, 'PUT', '/c//admin/branches/b1/layout', 64)).toBe(64)
+  })
+})
+
+describe('intParam', () => {
+  it('takes the query string\'s text and the client\'s numbers alike', () => {
+    expect(v.parse(intParam(1, 10), '3')).toBe(3)
+    expect(v.parse(intParam(1, 10), 3)).toBe(3)
+    expect(v.safeParse(intParam(1, 10), 2.5).success).toBe(false)
+  })
+})
+
+describe('pathParams', () => {
+  it('reads only the path\'s own segments', () => {
+    expect(pathParams('/c/{slug}/admin/cafe', '/c/nuk/admin/cafe')).toEqual({ slug: 'nuk' })
+    expect(pathParams('/c/{slug}/admin/items/{itemId}', '/c/my%20cafe/admin/items/abc')).toEqual({ slug: 'my cafe', itemId: 'abc' })
+    expect(pathParams('/platform/overview', '/platform/overview')).toEqual({})
+  })
+})
+
+describe('toApiError', () => {
+  it('keeps our own errors as they are', () => {
+    const error = createError({ statusCode: 409, data: { code: 'VERSION_CONFLICT', message: 'x' } })
+    expect(toApiError(error)).toBe(error)
+  })
+
+  it('turns a refused input into VALIDATION_FAILED with messages per field path, like readValidBody', () => {
+    const cause = new ValidationError({ message: 'Input validation failed', issues: [
+      { message: 'Required', path: [{ key: 'name' }] },
+      { message: 'Max 80 characters', path: ['variations', 0, 'name'] },
+    ] })
+    const error = toApiError(new ORPCError('BAD_REQUEST', { cause })) as { statusCode: number, data: unknown }
+    expect(error.statusCode).toBe(400)
+    expect(error.data).toEqual({ code: 'VALIDATION_FAILED', message: 'Some of the submitted data is invalid.', fieldErrors: { 'name': ['Required'], 'variations.0.name': ['Max 80 characters'] } })
+  })
+
+  it('leaves a broken output or a bug to answer 500', () => {
+    const bug = new ORPCError('INTERNAL_SERVER_ERROR')
+    expect(toApiError(bug)).toBe(bug)
+  })
+})
+
+describe('the OpenAPI document', () => {
+  it('describes every procedure, at its method and path', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const document = await apiDocument('http://localhost')
+    const operations = Object.entries(document.paths ?? {}).flatMap(([path, item]) =>
+      Object.keys(item as object).filter(key => ['get', 'post', 'put', 'patch', 'delete'].includes(key)).map(method => `${method.toUpperCase()} ${path}`))
+    expect(operations.sort()).toEqual(all.map(entry => `${entry.method} ${entry.path}`).sort())
+  })
+})
+
+// The counter (D101, D198): a branch's procedures check the caller's role at the path's branch,
+// never a cafe-wide permission (which members don't have, and which would ignore the branch), and
+// read the session only through that check (a day from sign-in, D243).
+describe('counter procedures', () => {
+  const counter = all.filter(entry => entry.name.startsWith('counter.') && entry.name !== 'counter.session.get')
+
+  it.each(counter.map(entry => [entry.name]))('%s checks the role at the path\'s branch', (name) => {
+    const source = chain(name)
+    expect(source).toContain('.use(branch(')
+    expect(source).not.toMatch(/requirePermission\(|\badmin\(|getUserSession\(/)
+    expect(all.find(entry => entry.name === name)!.path).toMatch(/^\/c\/\{slug\}\/counter\/\{branchId\}\//)
+  })
+
+  it('give managers their tools with their own permissions, and the branch from the path (D198)', () => {
+    const tools = counter.filter(entry => /^counter\.(tables|reports)\./.test(entry.name))
+    expect(tools.map(entry => entry.name).sort()).toEqual([
+      'counter.reports.branches', 'counter.reports.items', 'counter.reports.orders.get', 'counter.reports.orders.list', 'counter.reports.summary',
+      'counter.tables.archive', 'counter.tables.create', 'counter.tables.list', 'counter.tables.restore', 'counter.tables.rotateQr', 'counter.tables.update',
+    ])
+    for (const { name } of tools) {
+      const source = chain(name)
+      const reports = name.startsWith('counter.reports.')
+      expect(source).toContain(reports ? 'branch({ report: [\'read\'] })' : 'branch({ table: [')
+      // A report's branch is the checked one, whatever the query says; a detail is scoped to it.
+      if (reports && name !== 'counter.reports.branches') expect(source).toContain('branchId: context.actor.branchId')
+    }
+  })
+
+  // "Last active here" (D248): the counter's session check records the visit after letting the person in.
+  it('counter.session.get records the visit after the session check', () => {
+    const source = chain('counter.session.get')
+    expect(source.indexOf('workspaceSession(')).toBeGreaterThan(-1)
+    expect(source.indexOf('recordWorkspaceVisit(')).toBeGreaterThan(source.indexOf('workspaceSession('))
+  })
+})
+
+// The customer site's signed-in surface (D99, D156): a customer or a guest, their own orders only.
+describe('shop procedures', () => {
+  it.each(all.filter(entry => entry.name.startsWith('shop.')).map(entry => [entry.name]))('%s checks who is signed in', (name) => {
+    expect(chain(name)).toMatch(/\.use\((signedIn|customer)\(\)\)/)
+  })
+})
+
+// Actions that must never apply twice (architecture.md → Idempotency): the contract documents the
+// header exactly where the server requires it, after the access check.
+describe('idempotent procedures', () => {
+  const documented = all.filter(entry => entry.idempotent).map(entry => entry.name).sort()
+
+  it('are the ones the server reads a key for, and the documented ones', () => {
+    expect(documented).toEqual(implemented.filter(entry => entry.source.includes('.use(idempotencyKey())')).map(entry => entry.name).sort())
+    expect(documented).toEqual(['counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'shop.orders.cancel', 'shop.orders.place'])
+  })
+
+  it.each(documented.map(name => [name]))('%s reads the key after the access check', (name) => {
+    const source = chain(name)
+    expect(source.indexOf('.use(idempotencyKey())')).toBeGreaterThan(Math.max(source.indexOf('.use(branch('), source.indexOf('.use(customer())')))
+  })
+})

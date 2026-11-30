@@ -2,12 +2,42 @@
 
 ← [API Reference](./README.md)
 
+- [`apiClient`](#apiclient): call an endpoint of the API contract (prefer it once the endpoint is there)
 - [`apiFetch`](#apifetch): call our API
 - [`useApiQuery`](#useapiquery): read data
 - [`usePaginatedQuery`](#usepaginatedquery): filters and pagination for list pages
 - [`ANY` / `toApiQuery`](#any--toapiquery): "All" option in filter selects
 - [`invalidate`](#invalidate): refresh a feature's cached data
 - [`invalidateAll`](#invalidateall): refresh every loaded list (tab focus, reconnect)
+
+---
+
+## `apiClient`
+
+Calls an endpoint declared in the API contract (`apiContract`, `shared/contracts/api.ts`; D291, [plan](../plans/api-contract.md)). The path, method, input and output come from the contract: no path string or type parameter written by hand. Endpoints move to the contract domain by domain; until one has, call it with [`apiFetch`](#apifetch).
+
+Source: `app/utils/api-client.ts` (auto-imported), request mapping `app/utils/contract-request.ts`
+
+```ts
+const settings = await apiClient.admin.cafe.get() // CafeSettings
+await apiClient.admin.cafe.update({ version: settings.version, name: 'NUK Coffee', logoAssetId: null })
+const cafes = await apiClient.platform.tenants.list({ page: 1, status: 'active' }) // Page<TenantSummary>
+await apiClient.platform.tenants.suspend({ tenantId: cafe.id, version: cafe.version, reason })
+const providers = await apiClient.account.providers(undefined, { anyIdentity: true }) // apiFetch options second
+```
+
+- **the cafe is never passed** on a cafe's surfaces (`admin`, `counter`, `shop`, `public`: `CAFE_SURFACES`): their `slug` is left out of the input, and the call goes through `apiFetch`, which adds the page's cafe (and throws on a page without one, D221). Elsewhere `slug` is a real field and is passed (`apiClient.platform.tenants.slugAvailability({ slug })`);
+- numbers are fine for query fields (`{ page: 2, pageSize: 100 }`): `intParam` takes the query string's text and numbers alike;
+- other `{name}` path segments are filled from the input (`{ itemId, version }` → `/admin/items/<itemId>` with `{ version }` as the body), and a missing one throws before any request;
+- `GET` and `DELETE` send the rest of the input as the query, other methods as the JSON body. A delete is passed flat like the rest (`apiClient.admin.tables.delete({ branchId, tableId, version })` → `DELETE …/tables/<tableId>?version=3`), although its contract input is `{ params, query }` (`deleteAtVersion`);
+- the optional second argument takes `apiFetch`'s options (`signal`, `headers`, `timeout`); everything listed under `apiFetch` below (errors, session, "Confirm it's you") applies unchanged;
+- **idempotent actions** (the contract's route says `spec: idempotent`, and the docs page lists the header) take their key in that argument, the same key for every retry of one user action:
+
+  ```ts
+  await apiClient.counter.orders.pay({ branchId, orderId: order.id, version: order.version, method: 'cash_usd' }, { headers: { 'Idempotency-Key': key } })
+  ```
+
+Call it only inside `useApiQuery` (reads) and `useMutation` (writes), like `apiFetch`.
 
 ---
 

@@ -1,6 +1,5 @@
 import type { MaybeRefOrGetter } from 'vue'
 import { refDebounced } from '@vueuse/core'
-import type { PasswordRange } from '#shared/contracts/identity'
 import { PASSWORD_MIN } from '#shared/contracts/identity'
 
 /**
@@ -43,7 +42,7 @@ export function usePasswordLeakCheck(password: MaybeRefOrGetter<string>, generat
     'password:range',
     async () => {
       const asked = prefix.value
-      return asked ? { prefix: asked, ...await apiFetch<PasswordRange>(`/password-ranges/${asked}`) } : null
+      return asked ? { prefix: asked, ...await apiClient.account.passwordRange({ prefix: asked }) } : null
     },
     { server: false, watch: [prefix] },
   )
