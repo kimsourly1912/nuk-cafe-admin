@@ -2,7 +2,8 @@ import * as v from 'valibot'
 import { describe, expect, it } from 'vitest'
 import type { MyCafeRequest } from '#shared/contracts/cafe-requests'
 import { createCafeRequestSchema } from '#shared/contracts/cafe-requests'
-import { canRequest, emptyRequestForm, requestFormSchema, shownRequest, toRequestBody } from '../schemas/request-form'
+import { shownRequest } from '~/utils/cafe-requests'
+import { canRequest, emptyRequestForm, requestFormSchema, toRequestBody } from '../schemas/request-form'
 
 // Request a cafe (D288): the form's rules and what Your cafes shows of the account's requests.
 

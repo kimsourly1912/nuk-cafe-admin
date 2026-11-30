@@ -96,6 +96,49 @@ describe('the platform\'s page (D221)', () => {
     await page.close()
   })
 
+  it('signed in with a cafe request waiting, Your request and the menu lead to its card on Your cafes (D288)', async () => {
+    const page = await signedInHome(seed.customers.applicant)
+    const sent = await page.evaluate(async () => {
+      const response = await fetch('/api/me/cafe-requests', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ cafeName: 'Thida Tea', slug: 'thida-tea', branchName: 'Main branch', timezone: 'Asia/Phnom_Penh', contactPhone: '+85512345678', note: null }),
+      })
+      return { status: response.status, body: await response.json() as { id: string, version: number } }
+    })
+    expect(sent.status).toBe(201)
+
+    await page.goto(url('/'), { waitUntil: 'hydration' })
+    const yourRequest = page.getByRole('link', { name: 'Your request' })
+    await yourRequest.waitFor()
+    expect(await yourRequest.getAttribute('href')).toBe('/cafes')
+    await page.getByRole('button', { name: /account: Thida Nhem/ }).click()
+    await page.getByRole('menuitem', { name: /Your cafes.*Waiting for review/ }).click()
+    await page.waitForURL(u => u.pathname === '/cafes')
+    await page.getByRole('heading', { name: 'Thida Tea' }).waitFor()
+
+    // At a cafe, the customer's account menu leads there too.
+    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    await page.getByRole('button', { name: /account: Thida Nhem/ }).click()
+    const inCafe = page.getByRole('link', { name: 'Your cafe request: Waiting for review' })
+    await inCafe.waitFor()
+    expect(await inCafe.getAttribute('href')).toBe('/cafes')
+    // Nothing cut: the label and the status fit the menu's width.
+    expect(await inCafe.evaluate(link => [...link.querySelectorAll('span')].every(span => span.scrollWidth <= span.clientWidth))).toBe(true)
+
+    // Withdrawn, there's nothing to see: back to only the account menu.
+    expect(await page.evaluate(async ({ id, version }) => (await fetch(`/api/me/cafe-requests/${id}/withdraw`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ version }),
+    })).status, sent.body)).toBe(200)
+    await page.goto(url('/'), { waitUntil: 'hydration' })
+    await page.getByRole('button', { name: /account: Thida Nhem/ }).waitFor()
+    await page.getByRole('button', { name: 'Loading…' }).waitFor({ state: 'detached' })
+    expect(await page.getByRole('link', { name: 'Your request' }).count()).toBe(0)
+    await page.close()
+  })
+
   it('fits a 320px phone: no sideways scrolling, Sign in on screen', async () => {
     const page = await createPage()
     await page.setViewportSize({ width: 320, height: 640 })
@@ -114,6 +157,7 @@ describe('the platform\'s page (D221)', () => {
     // The longest button: a platform team account (the seed has none; the browser's reads are faked).
     await page.route('**/api/auth/get-session', route => route.fulfill({ json: { session: {}, user: { name: 'Ops Team', email: 'ops@example.com', role: 'superadmin', emailVerified: true } } }))
     await page.route('**/api/me/cafes', route => route.fulfill({ json: [] }))
+    await page.route('**/api/me/cafe-requests', route => route.fulfill({ json: [] }))
     await page.goto(url('/'), { waitUntil: 'hydration' })
     const account = page.getByRole('button', { name: /account: Ops Team/ })
     await account.waitFor()

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The open account menu of a signed-in account (D97, D124): name, email, verification, member
- * code, Your orders, the staff workspaces, Appearance below `lg`, Sign out, and Delete account (D237).
+ * code, Your orders, the account's cafe request while it waits or was rejected (D288), the staff workspaces, Appearance below `lg`, Sign out, and Delete account (D237).
  *
  * Rendered only while the menu is open (the popover's content), so the resend-email countdown and
  * its timer exist only then.
@@ -9,6 +9,8 @@
 import { useClipboard } from '@vueuse/core'
 import type { CustomerAccount } from '#shared/contracts/account'
 import { useAccountActions, useResendVerification } from '../composables/useCustomerAccount'
+import { CAFES_PATH } from '~/utils/account-cafes'
+import { MY_REQUEST_STATUS, shownRequest } from '~/utils/cafe-requests'
 import AppearanceChoice from './AppearanceChoice.vue'
 
 const props = defineProps<{ account: CustomerAccount }>()
@@ -19,6 +21,11 @@ const notify = useNotify()
 const { signOut } = useAccountActions()
 const { resend, sending, label: resendLabel, waiting } = useResendVerification()
 const { copy, copied } = useClipboard({ copiedDuring: 2000, legacy: true })
+
+// A cafe request waiting or rejected (D288): its card is on Your cafes, outside this cafe. Read
+// when the menu opens; unreadable, the link just isn't offered.
+const { data: requests } = useMyCafeRequests()
+const request = computed(() => shownRequest(requests.value))
 
 // This cafe's workspaces (D124, D141), in this order, shown only when the server says this account
 // may open them.
@@ -102,6 +109,30 @@ async function signOutNow() {
       class="justify-start"
       @click="emit('close')"
     />
+    <!-- Your cafes is the platform's, not this cafe's: a full page load (D141). -->
+    <UButton
+      v-if="request"
+      icon="i-lucide-hourglass"
+      :to="CAFES_PATH"
+      external
+      color="neutral"
+      variant="ghost"
+      block
+      class="items-start justify-start"
+      :aria-label="`Your cafe request: ${MY_REQUEST_STATUS[request.status].label}`"
+      @click="emit('close')"
+    >
+      <!-- The status on its own line: beside the label, a 288px menu cut both. -->
+      <span class="flex min-w-0 flex-col items-start gap-1 text-start">
+        <span>Your cafe request</span>
+        <UBadge
+          :label="MY_REQUEST_STATUS[request.status].label"
+          :color="MY_REQUEST_STATUS[request.status].color"
+          variant="subtle"
+          size="sm"
+        />
+      </span>
+    </UButton>
     <template v-if="workspaces.length">
       <USeparator />
       <div>

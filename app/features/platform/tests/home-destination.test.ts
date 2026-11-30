@@ -24,4 +24,10 @@ describe('homeDestination', () => {
     expect(homeDestination([], true)).toEqual({ label: 'Platform console', icon: 'i-lucide-layers', to: '/platform', external: true })
     expect(homeDestination([], false)).toBeNull()
   })
+
+  it('sends a customer with a cafe request to see to its card on Your cafes; a cafe or the team still win', () => {
+    expect(homeDestination([], false, true)).toEqual({ label: 'Your request', icon: 'i-lucide-hourglass', to: '/cafes', external: false })
+    expect(homeDestination([cafe('nuk')], false, true)).toMatchObject({ label: 'Open admin' })
+    expect(homeDestination([], true, true)).toMatchObject({ label: 'Platform console' })
+  })
 })

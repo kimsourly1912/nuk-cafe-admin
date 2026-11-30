@@ -13,8 +13,9 @@ import type { Workspace } from '#shared/contracts/account'
 import type { AccountCafe } from '#shared/contracts/cafe'
 import { useAccountActions, useAccountSession } from '~/features/account'
 import { useAccountCafes, usePlatformTeam } from '../composables/useAccountCafes'
-import { REQUEST_CAFE_PATH, useMyCafeRequests } from '../composables/useCafeRequests'
-import { canRequest, shownRequest } from '../schemas/request-form'
+import { shownRequest } from '~/utils/cafe-requests'
+import { REQUEST_CAFE_PATH } from '../composables/useCafeRequests'
+import { canRequest } from '../schemas/request-form'
 import CafeRequestCard from './CafeRequestCard.vue'
 
 const { data: cafes, error, loading: cafesLoading, refresh } = useAccountCafes()

@@ -7,12 +7,13 @@
 import type { MyCafeRequest } from '#shared/contracts/cafe-requests'
 import { formatDate } from '~/utils/date-format'
 import { useCafeRequestMutations } from '../composables/useCafeRequests'
-import { REJECTED_TEXT, REQUEST_STATUS } from '../schemas/request-form'
+import { MY_REQUEST_STATUS } from '~/utils/cafe-requests'
+import { REJECTED_TEXT } from '../schemas/request-form'
 
 const props = defineProps<{ request: MyCafeRequest }>()
 
 const { withdraw } = useCafeRequestMutations()
-const status = computed(() => REQUEST_STATUS[props.request.status])
+const status = computed(() => MY_REQUEST_STATUS[props.request.status])
 </script>
 
 <template>
