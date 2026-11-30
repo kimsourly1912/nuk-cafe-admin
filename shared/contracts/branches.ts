@@ -1,7 +1,8 @@
+import { oc, type } from '@orpc/contract'
 import * as v from 'valibot'
-import type { WeeklyWindow } from './common'
-import { MAX_WEEKLY_WINDOWS, nameSchema, optionalTextSchema, textSchema, versionSchema, weeklyWindowSchema } from './common'
+import { cafeSlugParam, counterPath, deleteAtVersion, MAX_WEEKLY_WINDOWS, nameSchema, optionalTextSchema, pathIdParam, textSchema, versionSchema, weeklyWindowOutputSchema, weeklyWindowSchema, withPath, withPathPipe } from './common'
 import { phoneSchema } from './phone'
+import type { PublicExploreLayout } from './shop-layout'
 
 /**
  * Branches, their settings and dining tables (`/api/admin/branches/{branchId}`, step 5.1, D91).
@@ -26,32 +27,10 @@ export const MAX_BRANCHES = 10
 export const MAX_BRANCH_TABLES = 200
 
 /** `GET /api/c/<slug>/admin/branches/counts`: the cafe's active branches, and how many have opening hours (the Overview's setup step, D155). */
-export interface BranchCounts {
-  active: number
-  withHours: number
-}
+export type BranchCounts = v.InferOutput<typeof branchCountsSchema>
 
-export interface BranchSettings {
-  id: string
-  name: string
-  /** IANA zone of the branch's wall clock ("Asia/Phnom_Penh"): its hours and the menu's rules use it. */
-  timezone: string
-  address: string | null
-  /** E.164 (`+85512345678`, D127); a branch saved before D127 may hold free text until its next save. */
-  phone: string | null
-  latitude: number | null
-  longitude: number | null
-  status: 'active' | 'archived'
-  /** By weekday, then start time. None: never open. */
-  hours: WeeklyWindow[]
-  /** Open at the moment of the request, by its hours in its timezone. */
-  openNow: boolean
-  /** Today's ISO weekday (1 = Monday) in the branch's timezone, for "today's hours". */
-  today: number
-  /** Online orders paused from the counter (D199); `null` fields when not paused. */
-  pause: BranchPause
-  version: number
-}
+/** A branch's settings and weekly hours, and whether it's open now (D91). */
+export type BranchSettings = v.InferOutput<typeof branchSettingsSchema>
 
 const timezoneSchema = v.pipe(v.string(), v.trim(), v.minLength(1, 'Required'), v.maxLength(64, 'Not a time zone'))
 
@@ -94,23 +73,7 @@ export type UpdateBranchSettingsInput = v.InferOutput<typeof updateBranchSetting
 export const DINING_TABLE_STATUSES = ['active', 'archived'] as const
 export type DiningTableStatus = typeof DINING_TABLE_STATUSES[number]
 
-export interface DiningTable {
-  id: string
-  branchId: string
-  label: string
-  /** Where it is ("Main floor", "Patio"); `null`: not set. */
-  area: string | null
-  seats: number
-  status: DiningTableStatus
-  /** The link printed as its QR code; `null` while archived (the QR doesn't work then). */
-  qrUrl: string | null
-  qrRotatedAt: string
-  version: number
-  createdAt: string
-  updatedAt: string
-  /** `ordered` while an order (any status) was placed at it, so it stays archived; else `null` (D200). */
-  deleteBlocker: TableDeleteBlocker | null
-}
+export type DiningTable = v.InferOutput<typeof diningTableSchema>
 
 export const TABLE_DELETE_BLOCKERS = ['ordered'] as const
 export type TableDeleteBlocker = typeof TABLE_DELETE_BLOCKERS[number]
@@ -150,60 +113,67 @@ export const tableVersionSchema = v.strictObject({ version: versionSchema })
 export type TableVersionInput = v.InferOutput<typeof tableVersionSchema>
 
 /** A cafe's table as checkout resolves its QR token (`/api/c/<slug>/…`). */
-export interface PublicTable {
-  branch: { id: string, name: string }
-  table: { id: string, label: string }
-}
+export const publicTableSchema = v.object({
+  branch: v.object({ id: v.string(), name: v.string() }),
+  table: v.object({ id: v.string(), label: v.string() }),
+})
+export type PublicTable = v.InferOutput<typeof publicTableSchema>
 
 /**
  * `GET /api/tables/{token}`: the table a scanned QR code names, and its cafe (D140). Global: a
  * printed code carries no cafe address, so the token finds the cafe.
  */
-export interface ScannedTable extends PublicTable {
-  cafe: { slug: string, name: string }
-}
+export const scannedTableSchema = v.object({
+  ...publicTableSchema.entries,
+  cafe: v.object({ slug: v.string(), name: v.string() }),
+})
+export type ScannedTable = v.InferOutput<typeof scannedTableSchema>
 
 /** When a closed branch opens next, on its own clock. */
-export interface NextOpening {
+export const nextOpeningSchema = v.object({
   /** 0: later today, 1: tomorrow, up to 7 (the same weekday next week). */
-  inDays: number
+  inDays: v.number(),
   /** ISO: 1 = Monday … 7 = Sunday. */
-  weekday: number
+  weekday: v.number(),
   /** Minutes after midnight. */
-  startMinute: number
-}
+  startMinute: v.number(),
+})
+export type NextOpening = v.InferOutput<typeof nextOpeningSchema>
 
 /**
  * A branch as customers see it (`GET /api/public/branches`, and the menu's `branch`, D93): its
  * details and whether it takes orders now. Orders are accepted only while it's open (D45).
  */
-export interface PublicBranch {
-  id: string
-  name: string
-  address: string | null
-  phone: string | null
-  timezone: string
-  openNow: boolean
+export const publicBranchSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  address: v.nullable(v.string()),
+  phone: v.nullable(v.string()),
+  timezone: v.string(),
+  openNow: v.boolean(),
   /**
    * While open: minutes until it closes (through back-to-back windows); `null` while closed. Online
    * orders stop `LAST_ORDERS_MINUTES` before (D99).
    */
-  closesInMinutes: number | null
+  closesInMinutes: v.nullable(v.number()),
   /** While closed: when it opens next; `null` while open, or with no opening hours at all. */
-  nextOpening: NextOpening | null
+  nextOpening: v.nullable(nextOpeningSchema),
   /**
    * While open: online orders paused until then (ISO; D199), `null` when not paused. Who paused and
    * why are staff-only (`BranchPause`).
    */
-  pausedUntil: string | null
-}
+  pausedUntil: v.nullable(v.string()),
+})
+export type PublicBranch = v.InferOutput<typeof publicBranchSchema>
 
 /** The public branch list also describes Explore availability. */
-export interface PublicBranchListEntry extends PublicBranch {
-  latitude: number | null
-  longitude: number | null
-  hasExplore: boolean
-}
+export const publicBranchListEntrySchema = v.object({
+  ...publicBranchSchema.entries,
+  latitude: v.nullable(v.number()),
+  longitude: v.nullable(v.number()),
+  hasExplore: v.boolean(),
+})
+export type PublicBranchListEntry = v.InferOutput<typeof publicBranchListEntrySchema>
 
 // --- Pausing online orders (D199) ---
 
@@ -219,10 +189,198 @@ export const pauseBranchSchema = v.strictObject({
 export type PauseBranchInput = v.InferOutput<typeof pauseBranchSchema>
 
 /** A branch's pause as staff see it: `null` fields when it isn't paused. */
-export interface BranchPause {
-  branchId: string
-  pausedUntil: string | null
-  reason: string | null
+export type BranchPause = v.InferOutput<typeof branchPauseSchema>
+
+/** A scanned table QR (`GET /api/tables/{token}`): global, the token finds the cafe (D140). */
+export const tablesContract = {
+  scan: oc
+    .route({ method: 'GET', path: '/tables/{token}', tags: ['Tables'], summary: 'The table a scanned QR code names' })
+    .input(v.object({ token: pathIdParam }))
+    .output(scannedTableSchema),
+}
+
+/** A cafe's branches as anyone sees them (`/api/c/<slug>/public/…`). */
+export const publicBranchesContract = {
+  list: oc
+    .route({ method: 'GET', path: '/c/{slug}/public/branches', tags: ['Public'], summary: 'Active branches and whether each takes orders now' })
+    .input(v.object({ slug: cafeSlugParam }))
+    .output(v.array(publicBranchListEntrySchema)),
+  /**
+   * The branch's published drawing (Explore). Its output is typed but not yet described or checked:
+   * the floor schema is an editor's input validator (D282), too strict for saved older floors.
+   */
+  explore: oc
+    .route({ method: 'GET', path: '/c/{slug}/public/explore/branches/{branchId}', tags: ['Public'], summary: 'A branch\'s published drawing (Explore)' })
+    .input(v.object({ slug: cafeSlugParam, branchId: pathIdParam }))
+    .output(type<PublicExploreLayout>()),
+}
+
+export const diningTableSchema = v.object({
+  id: v.string(),
+  branchId: v.string(),
+  label: v.string(),
+  /** Where it is ("Main floor", "Patio"); `null`: not set. */
+  area: v.nullable(v.string()),
+  seats: v.number(),
+  status: v.picklist(DINING_TABLE_STATUSES),
+  /** The link printed as its QR code; `null` while archived (the QR doesn't work then). */
+  qrUrl: v.nullable(v.string()),
+  qrRotatedAt: v.string(),
+  version: v.number(),
+  createdAt: v.string(),
+  updatedAt: v.string(),
+  /** `ordered` while an order (any status) was placed at it, so it stays archived; else `null` (D200). */
+  deleteBlocker: v.nullable(v.picklist(TABLE_DELETE_BLOCKERS)),
+})
+
+/** A branch's pause of online orders (D199): until when, why and by whom. */
+export const branchPauseSchema = v.object({
+  branchId: v.string(),
+  pausedUntil: v.nullable(v.string()),
+  reason: v.nullable(v.string()),
   /** `null` when not paused, or when the account is gone. */
-  pausedByName: string | null
+  pausedByName: v.nullable(v.string()),
+})
+
+const TABLES = ['Counter: tables']
+const tablePath = { ...counterPath, tableId: pathIdParam }
+
+/** A branch's dining tables at the counter (D198: `table:manage`, `table:rotateQr`). */
+export const counterTablesContract = {
+  list: oc
+    .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/tables', tags: TABLES, summary: 'The branch\'s tables' })
+    .input(withPath(counterPath, tableListQuerySchema))
+    .output(v.array(diningTableSchema)),
+  create: oc
+    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/tables', tags: TABLES, summary: 'Add a table with its QR' })
+    .input(withPath(counterPath, createTableSchema))
+    .output(diningTableSchema),
+  update: oc
+    .route({ method: 'PATCH', path: '/c/{slug}/counter/{branchId}/tables/{tableId}', tags: TABLES, summary: 'Change a table' })
+    .input(withPath(tablePath, updateTableSchema))
+    .output(diningTableSchema),
+  archive: oc
+    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/tables/{tableId}/archive', tags: TABLES, summary: 'Archive a table (its QR stops working)' })
+    .input(withPath(tablePath, tableVersionSchema))
+    .output(diningTableSchema),
+  restore: oc
+    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/tables/{tableId}/restore', tags: TABLES, summary: 'Restore an archived table' })
+    .input(withPath(tablePath, tableVersionSchema))
+    .output(diningTableSchema),
+  rotateQr: oc
+    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/tables/{tableId}/rotate-qr', tags: TABLES, summary: 'A new QR code (the old one stops working)' })
+    .input(withPath(tablePath, tableVersionSchema))
+    .output(diningTableSchema),
+}
+
+/** Pausing a branch's online orders from the counter (D199). */
+export const counterPauseContract = {
+  get: oc
+    .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/pause', tags: ['Counter: pause'], summary: 'Whether online orders are paused' })
+    .input(v.object(counterPath))
+    .output(branchPauseSchema),
+  pause: oc
+    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/pause', tags: ['Counter: pause'], summary: 'Pause online orders' })
+    .input(withPath(counterPath, pauseBranchSchema))
+    .output(branchPauseSchema),
+  resume: oc
+    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/resume', tags: ['Counter: pause'], summary: 'Take online orders again' })
+    .input(v.object(counterPath))
+    .output(branchPauseSchema),
+}
+
+export const branchCountsSchema = v.object({
+  active: v.number(),
+  withHours: v.number(),
+})
+
+export const branchSettingsSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  /** IANA zone of the branch's wall clock ("Asia/Phnom_Penh"): its hours and the menu's rules use it. */
+  timezone: v.string(),
+  address: v.nullable(v.string()),
+  /** E.164 (`+85512345678`, D127); a branch saved before D127 may hold free text until its next save. */
+  phone: v.nullable(v.string()),
+  latitude: v.nullable(v.number()),
+  longitude: v.nullable(v.number()),
+  status: v.picklist(['active', 'archived']),
+  /** By weekday, then start time. None: never open. */
+  hours: v.array(weeklyWindowOutputSchema),
+  /** Open at the moment of the request, by its hours in its timezone. */
+  openNow: v.boolean(),
+  /** Today's ISO weekday (1 = Monday) in the branch's timezone, for "today's hours". */
+  today: v.number(),
+  /** Online orders paused from the counter (D199); `null` fields when not paused. */
+  pause: branchPauseSchema,
+  version: v.number(),
+})
+
+/** An active branch for pickers (`BranchOption`). */
+export const branchOptionSchema = v.object({ id: v.string(), name: v.string() })
+
+const BRANCHES = ['Admin: branches']
+const adminBranchPath = { slug: cafeSlugParam, branchId: pathIdParam }
+const adminTablePath = { ...adminBranchPath, tableId: pathIdParam }
+
+/** A cafe's branches in its admin (D91, D197): `branch:read` to see, `branch:update` to change. */
+export const adminBranchesContract = {
+  options: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/branches/options', tags: BRANCHES, summary: 'Active branches for pickers, by name' })
+    .input(v.object({ slug: cafeSlugParam }))
+    .output(v.array(branchOptionSchema)),
+  counts: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/branches/counts', tags: BRANCHES, summary: 'Active branches, and how many have opening hours' })
+    .input(v.object({ slug: cafeSlugParam }))
+    .output(branchCountsSchema),
+  create: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/branches', tags: BRANCHES, summary: 'Add a branch (owners)', description: `At most ${MAX_BRANCHES} active branches (D197).`, successStatus: 201 })
+    .input(withPath({ slug: cafeSlugParam }, createBranchSchema))
+    .output(branchSettingsSchema),
+  get: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/branches/{branchId}', tags: BRANCHES, summary: 'A branch\'s settings and hours' })
+    .input(v.object(adminBranchPath))
+    .output(branchSettingsSchema),
+  update: oc
+    .route({ method: 'PATCH', path: '/c/{slug}/admin/branches/{branchId}', tags: BRANCHES, summary: 'Change a branch\'s details or hours', description: 'Only the fields sent change. Changing `hours` also needs `settings:manage`.' })
+    .input(withPathPipe(adminBranchPath, updateBranchSettingsSchema))
+    .output(branchSettingsSchema),
+  resume: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/branches/{branchId}/resume', tags: BRANCHES, summary: 'Take online orders again', description: 'Pausing is the counter\'s (D199).' })
+    .input(v.object(adminBranchPath))
+    .output(branchPauseSchema),
+}
+
+const ADMIN_TABLES = ['Admin: tables']
+
+/** A branch's dining tables in the admin (`branch:update`); deleting one is the admin's only (D200). */
+export const adminTablesContract = {
+  list: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/branches/{branchId}/tables', tags: ADMIN_TABLES, summary: 'The branch\'s tables' })
+    .input(withPath(adminBranchPath, tableListQuerySchema))
+    .output(v.array(diningTableSchema)),
+  create: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/branches/{branchId}/tables', tags: ADMIN_TABLES, summary: 'Add a table with its QR' })
+    .input(withPath(adminBranchPath, createTableSchema))
+    .output(diningTableSchema),
+  update: oc
+    .route({ method: 'PATCH', path: '/c/{slug}/admin/branches/{branchId}/tables/{tableId}', tags: ADMIN_TABLES, summary: 'Change a table' })
+    .input(withPath(adminTablePath, updateTableSchema))
+    .output(diningTableSchema),
+  archive: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/branches/{branchId}/tables/{tableId}/archive', tags: ADMIN_TABLES, summary: 'Archive a table (its QR stops working)' })
+    .input(withPath(adminTablePath, tableVersionSchema))
+    .output(diningTableSchema),
+  restore: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/branches/{branchId}/tables/{tableId}/restore', tags: ADMIN_TABLES, summary: 'Restore an archived table' })
+    .input(withPath(adminTablePath, tableVersionSchema))
+    .output(diningTableSchema),
+  rotateQr: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/branches/{branchId}/tables/{tableId}/rotate-qr', tags: ADMIN_TABLES, summary: 'A new QR code (the old one stops working)' })
+    .input(withPath(adminTablePath, tableVersionSchema))
+    .output(diningTableSchema),
+  delete: oc
+    .route({ method: 'DELETE', path: '/c/{slug}/admin/branches/{branchId}/tables/{tableId}', tags: ADMIN_TABLES, summary: 'Delete an archived table no order was placed at', description: '409 `TABLE_HAS_ORDERS` when one was (D200).', inputStructure: 'detailed', successStatus: 204 })
+    .input(deleteAtVersion(adminTablePath))
+    .output(v.undefined()),
 }

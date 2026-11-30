@@ -2,7 +2,7 @@
 
 Reference for the shared building blocks of the NUK Cafe admin portal: the composables, utilities and components every feature is built from.
 
-> The admin UI calls our own API (`/api`, served by this app) with [`apiFetch`](./data-fetching.md#apifetch). Routes, error format and server structure: the [server standard](../server/README.md). Contracts live in `shared/contracts/`.
+> The admin UI calls our own API (`/api`, served by this app) with [`apiClient`](./data-fetching.md#apiclient), from the API contract (D291). Routes, error format and server structure: the [server standard](../server/README.md). Contracts live in `shared/contracts/`.
 
 > The reference feature `app/features/categories/` uses everything documented here. When in doubt, read how Categories does it.
 
@@ -15,7 +15,7 @@ Reference for the shared building blocks of the NUK Cafe admin portal: the compo
 | [Responsive layout](./responsive-layout.md) | Width classes (compact/medium/expanded), shell and navigation, page anatomy, sticky bars, the responsive behavior matrix |
 | [Page patterns](./page-patterns.md) | Resource index, settings, detail/editor and task-flow blueprints; editing surfaces; bottom sheets; gestures; the states every page handles |
 | [UI review checklist](./ui-review-checklist.md) | Run before merging UI work: widths, keyboard, touch, focus, states, tests |
-| [Data fetching](./data-fetching.md) | `apiFetch`, `useApiQuery`, `usePaginatedQuery` (URL sync), `ANY` / `toApiQuery`, `invalidate` (also other tabs), `invalidateInThisTab`, `invalidateAll` |
+| [Data fetching](./data-fetching.md) | `apiClient`, `apiFetch`, `useApiQuery`, `usePaginatedQuery` (URL sync), `ANY` / `toApiQuery`, `invalidate` (also other tabs), `invalidateInThisTab`, `invalidateAll` |
 | [Mutations](./mutations.md) | `useMutation` (create/update/delete, single and batch), `usePendingMutationCount` |
 | [Errors](./errors.md) | `ApiError`, `getErrorMessage`, `isSilentError`, error codes, `<ApiErrorAlert>`, `useNotify` |
 | [UI helpers](./ui-helpers.md) | `useConfirm`, `useTableSelection`, `<TaskFrame>`, `<PasswordRequirements>`, `<GeneratePasswordButton>`, `<BottomActionBar>`, `<BulkActionsBar>`, `useLayoutContext`, `previewList`, `pluralize`, `<SearchInput>`, `<ListEmptyState>`, `<StatusTabs>`, money (`toMinor`, `formatMinor`, `formatRiel`, …), `<ListSkeleton>`, `<StatCard>`, `<RecordSelect>`, `<AppDrawer>`, `<TimeInput>`, `useReorderTransition`, `useListTransition`, `<ToolbarTabs>`, `useUrlTab`, `useCenteredTab`, `<ListPagination>`, `<QuantityStepper>` |
@@ -31,7 +31,8 @@ Reference for the shared building blocks of the NUK Cafe admin portal: the compo
 | `useApiQuery` | composable | [Data fetching](./data-fetching.md#useapiquery) | Read data. `useAsyncData` + boolean states + `ApiError` |
 | `usePaginatedQuery` | composable | [Data fetching](./data-fetching.md#usepaginatedquery) | Filters + 1-based page → API query |
 | `ANY`, `toApiQuery` | util | [Data fetching](./data-fetching.md#any--toapiquery) | "All" option for filter selects |
-| `apiFetch` | util | [Data fetching](./data-fetching.md#apifetch) | Call our API (`/api`); throws `ApiError` |
+| `apiClient` | util | [Data fetching](./data-fetching.md#apiclient) | Call our API from its contract; throws `ApiError` |
+| `apiFetch` | util | [Data fetching](./data-fetching.md#apifetch) | `apiClient`'s engine; call it for the few file routes outside the contract |
 | `invalidate` | util | [Data fetching](./data-fetching.md#invalidate) | Refresh a feature's cached data |
 | `invalidateAll` | util | [Data fetching](./data-fetching.md#invalidateall) | Refresh loaded (or only stale) queries in this tab |
 | `invalidateInThisTab` | util | [Data fetching](./data-fetching.md#invalidateinthistab) | `invalidate` without telling other tabs |
@@ -103,18 +104,17 @@ The minimal shape of a feature list page, with filters, pagination, load errors,
 
 ```ts
 // features/rewards/composables/useRewards.ts
-import type { Page } from '#shared/contracts/common'
-import type { Reward, RewardListQuery } from '#shared/contracts/rewards' // written with the route
+import type { Reward, RewardListQuery } from '#shared/contracts/rewards' // with `adminRewardsContract`, in `apiContract`
 
 export function useRewardList(query: MaybeRefOrGetter<RewardListQuery>) {
-  return useApiQuery('rewards:list', () => apiFetch<Page<Reward>>('/admin/rewards', { query: toValue(query) }), {
+  return useApiQuery('rewards:list', () => apiClient.admin.rewards.list(toValue(query)), {
     watch: [() => ({ ...toValue(query) })],
   })
 }
 
 export function useRewardMutations() {
   const remove = useMutation(
-    (reward: Reward) => apiFetch<null>(`/admin/rewards/${reward.id}`, { method: 'DELETE', query: { version: reward.version } }),
+    (reward: Reward) => apiClient.admin.rewards.delete({ rewardId: reward.id, version: reward.version }),
     {
       id: 'rewards:remove',
       key: reward => reward.id,

@@ -12,6 +12,8 @@ import { counterPayments, orderEvents, orders } from '#server/features/orders/or
 import { placeOrder } from '#server/features/orders/orders.service'
 import { refundOrder } from '#server/features/orders/refund.service'
 import { reportSummary } from '#server/features/orders/reports.service'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
@@ -114,6 +116,7 @@ describe('a completed order', () => {
     expect(await refundAudits()).toMatchObject([{ actorId: owner.userId, targetId: id, branchId, metadata: { from: 'completed', to: 'completed', returnMethod: 'khqr', amountMinor: 875 } }])
 
     expect(detail).toMatchObject({ id, status: 'completed', version: 5, payment: { state: 'refunded', returnMethod: 'khqr', returnedBy: 'Kim Owner', returnedAt: at(TUE, '09:00').toISOString() } })
+    expectOutput(apiContract.admin.reports.orders.refund, detail)
   })
 
   it('counts in reports on the day the money went back; the day it was paid keeps its sales', async () => {

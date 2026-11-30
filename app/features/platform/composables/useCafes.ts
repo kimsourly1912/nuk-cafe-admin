@@ -1,8 +1,7 @@
 import { refDebounced } from '@vueuse/core'
-import type { Page } from '#shared/contracts/common'
-import type { AddOwnerInput, ChangeTenantSlugInput, CreatedTenant, CreateTenantInput, OwnerChange, PlatformOwner, RemoveOwnerInput, SuspendTenantInput, TenantCounts, TenantDetail, TenantListQuery, TenantOwner, TenantSummary, TransferOwnerInput, UpdateTenantNotesInput } from '#shared/contracts/tenants'
+import type { AddOwnerInput, ChangeTenantSlugInput, CreateTenantInput, PlatformOwner, RemoveOwnerInput, SuspendTenantInput, TenantDetail, TenantListQuery, TenantOwner, TransferOwnerInput, UpdateTenantNotesInput } from '#shared/contracts/tenants'
 import { OWNER_SEARCH_MIN } from '#shared/contracts/tenants'
-import type { OpenSupportInput, SupportOpened } from '#shared/contracts/support'
+import type { OpenSupportInput } from '#shared/contracts/support'
 import type { CafeForm } from '../schemas/cafe-form'
 
 /** Pausing, resuming, moving one cafe and changing its owners must never overlap: all take this record lock. */
@@ -19,14 +18,14 @@ const LOOKUP_DELAY_MS = 300
 
 /** The cafes, a page at a time. Refetches whenever `query` changes. */
 export function useCafeList(query: MaybeRefOrGetter<Partial<TenantListQuery>>) {
-  return useApiQuery('platform:cafes', () => apiFetch<Page<TenantSummary>>('/platform/tenants', { query: toValue(query) }), {
+  return useApiQuery('platform:cafes', () => apiClient.platform.tenants.list(toValue(query)), {
     watch: [() => ({ ...toValue(query) })],
   })
 }
 
 /** One cafe: its usage, owners and former addresses. */
 export function useCafe(id: MaybeRefOrGetter<string>) {
-  return useApiQuery(`platform:cafe:${toValue(id)}`, () => apiFetch<TenantDetail>(`/platform/tenants/${toValue(id)}`))
+  return useApiQuery(`platform:cafe:${toValue(id)}`, () => apiClient.platform.tenants.get({ tenantId: toValue(id) }))
 }
 
 /**
@@ -40,7 +39,7 @@ export function useOwnerAccountSearch(term: MaybeRefOrGetter<string>) {
   const query = useApiQuery('platform:owner-search', async () => {
     const search = settled.value
     if (search.length < OWNER_SEARCH_MIN) return { search, items: [] as PlatformOwner[] }
-    return { search, items: await apiFetch<PlatformOwner[]>('/platform/owner-candidates', { query: { search } }) }
+    return { search, items: await apiClient.platform.tenants.ownerCandidates.search({ search }) }
   }, { watch: [settled] })
 
   const current = computed(() => query.data.value?.search === typed.value)
@@ -54,12 +53,12 @@ export function useOwnerAccountSearch(term: MaybeRefOrGetter<string>) {
 
 /** One account the page opens with chosen (`?owner=<id>`); `null` without one, a 404 when it can't be chosen. */
 export function useOwnerAccount(id: string | undefined) {
-  return useApiQuery(`platform:owner-account:${id ?? 'none'}`, async () => (id ? apiFetch<PlatformOwner>(`/platform/owner-candidates/${id}`) : null))
+  return useApiQuery(`platform:owner-account:${id ?? 'none'}`, async () => (id ? apiClient.platform.tenants.ownerCandidates.get({ userId: id }) : null))
 }
 
 /** Whether New cafe's address is free (D185): the console's own check. */
 export function useNewCafeSlugAvailability(slug: MaybeRefOrGetter<string>) {
-  return useSlugAvailability(slug, { key: 'platform:slug-availability', path: '/platform/slug-availability' })
+  return useSlugAvailability(slug, { key: 'platform:slug-availability', check: address => apiClient.platform.tenants.slugAvailability({ slug: address }) })
 }
 
 /**
@@ -86,7 +85,7 @@ export function takeReopenedCafeForm(): CafeForm | null {
  */
 export function useCafeMutations() {
   const create = useMutation(
-    (body: CreateTenantInput) => apiFetch<CreatedTenant>('/platform/tenants', { method: 'POST', body }),
+    (body: CreateTenantInput) => apiClient.platform.tenants.create(body),
     {
       id: 'platform:create-cafe',
       // The address identifies the submission: a double submit is skipped.
@@ -99,7 +98,7 @@ export function useCafeMutations() {
 
   const suspend = useMutation(
     ({ cafe, body }: { cafe: TenantDetail, body: SuspendTenantInput }) =>
-      apiFetch<TenantDetail>(`/platform/tenants/${cafe.id}/suspend`, { method: 'POST', body }),
+      apiClient.platform.tenants.suspend({ tenantId: cafe.id, ...body }),
     {
       id: 'platform:suspend-cafe',
       key: ({ cafe }) => cafe.id,
@@ -111,7 +110,7 @@ export function useCafeMutations() {
   )
 
   const resume = useMutation(
-    (cafe: TenantDetail) => apiFetch<TenantDetail>(`/platform/tenants/${cafe.id}/resume`, { method: 'POST', body: { version: cafe.version } }),
+    (cafe: TenantDetail) => apiClient.platform.tenants.resume({ tenantId: cafe.id, version: cafe.version }),
     {
       id: 'platform:resume-cafe',
       key: cafe => cafe.id,
@@ -129,7 +128,7 @@ export function useCafeMutations() {
 
   const changeSlug = useMutation(
     ({ cafe, body }: { cafe: TenantDetail, body: ChangeTenantSlugInput }) =>
-      apiFetch<TenantDetail>(`/platform/tenants/${cafe.id}/slug`, { method: 'POST', body }),
+      apiClient.platform.tenants.changeSlug({ tenantId: cafe.id, ...body }),
     {
       id: 'platform:change-cafe-address',
       key: ({ cafe }) => cafe.id,
@@ -144,7 +143,7 @@ export function useCafeMutations() {
 
   const addOwner = useMutation(
     ({ cafe, body }: { cafe: TenantDetail, body: AddOwnerInput }) =>
-      apiFetch<OwnerChange>(`/platform/tenants/${cafe.id}/owners`, { method: 'POST', body }),
+      apiClient.platform.tenants.owners.add({ tenantId: cafe.id, ...body }),
     {
       id: 'platform:add-cafe-owner',
       key: ({ cafe }) => cafe.id,
@@ -157,7 +156,7 @@ export function useCafeMutations() {
 
   const removeOwner = useMutation(
     ({ cafe, owner, body }: { cafe: TenantDetail, owner: TenantOwner, body: RemoveOwnerInput }) =>
-      apiFetch<OwnerChange>(`/platform/tenants/${cafe.id}/owners/${owner.id}/remove`, { method: 'POST', body }),
+      apiClient.platform.tenants.owners.remove({ tenantId: cafe.id, userId: owner.id, ...body }),
     {
       id: 'platform:remove-cafe-owner',
       key: ({ cafe }) => cafe.id,
@@ -170,7 +169,7 @@ export function useCafeMutations() {
 
   const transferOwner = useMutation(
     ({ cafe, owner, body }: { cafe: TenantDetail, owner: TenantOwner, body: TransferOwnerInput }) =>
-      apiFetch<OwnerChange>(`/platform/tenants/${cafe.id}/owners/${owner.id}/transfer`, { method: 'POST', body }),
+      apiClient.platform.tenants.owners.transfer({ tenantId: cafe.id, userId: owner.id, ...body }),
     {
       id: 'platform:transfer-cafe-owner',
       key: ({ cafe }) => cafe.id,
@@ -184,7 +183,7 @@ export function useCafeMutations() {
   // Notes have their own version: they don't wait for the cafe's other changes.
   const updateNotes = useMutation(
     ({ cafe, body }: { cafe: TenantDetail, body: UpdateTenantNotesInput }) =>
-      apiFetch<TenantDetail>(`/platform/tenants/${cafe.id}/notes`, { method: 'PUT', body }),
+      apiClient.platform.tenants.updateNotes({ tenantId: cafe.id, ...body }),
     {
       id: 'platform:cafe-notes',
       key: ({ cafe }) => cafe.id,
@@ -197,7 +196,7 @@ export function useCafeMutations() {
   // Opening a cafe as support (P5, D193): the dialog leaves for the cafe's admin, so no toast.
   const openSupport = useMutation(
     ({ cafe, body }: { cafe: TenantDetail, body: OpenSupportInput }) =>
-      apiFetch<SupportOpened>(`/platform/tenants/${cafe.id}/support/open`, { method: 'POST', body }),
+      apiClient.platform.support.open({ tenantId: cafe.id, ...body }),
     {
       id: 'platform:open-support',
       key: ({ cafe }) => cafe.id,
@@ -224,7 +223,7 @@ export function useCafeMutations() {
 /** How many cafes each status tab holds, in one read. */
 export function useCafeCounts() {
   return useApiQuery('platform:cafe-counts', async () => {
-    const { active, suspended } = await apiFetch<TenantCounts>('/platform/tenants/counts')
+    const { active, suspended } = await apiClient.platform.tenants.counts()
     return { all: active + suspended, active, suspended }
   })
 }

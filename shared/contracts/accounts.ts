@@ -1,5 +1,6 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { nameSchema, optionalParam, pageQuerySchema, versionSchema } from './common'
+import { nameSchema, nullableString, optionalParam, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath } from './common'
 
 /**
  * The platform console's Accounts (step P1, D187): super admins see every registered account and
@@ -51,49 +52,90 @@ export type TurnOffTwoFactorInput = v.InferOutput<typeof turnOffTwoFactorSchema>
 export type AccountCafeRole = 'owner' | 'staff'
 
 /** A cafe the account works in. */
-export interface AccountCafeAccess {
-  id: string
-  name: string
-  slug: string
-  role: AccountCafeRole
+export const accountCafeAccessSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  slug: v.string(),
+  role: v.picklist(['owner', 'staff']),
   /** An owner who is the cafe's only owner able to sign in: banning them leaves it without one. */
-  onlyActiveOwner: boolean
-}
+  onlyActiveOwner: v.boolean(),
+})
+export type AccountCafeAccess = v.InferOutput<typeof accountCafeAccessSchema>
 
-export interface AccountBan {
-  reason: string | null
+export const accountBanSchema = v.object({
+  reason: nullableString,
   /** `null`: until unbanned. */
-  until: string | null
-}
+  until: nullableString,
+})
+export type AccountBan = v.InferOutput<typeof accountBanSchema>
 
-export interface PlatformAccountSummary {
-  id: string
-  name: string
-  email: string
-  emailVerified: boolean
-  isSuperadmin: boolean
+export const platformAccountSummarySchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  email: v.string(),
+  emailVerified: v.boolean(),
+  isSuperadmin: v.boolean(),
   /** How many cafes it owns, and works in as staff. */
-  ownerOf: number
-  staffOf: number
-  ban: AccountBan | null
-  createdAt: string
-}
+  ownerOf: v.number(),
+  staffOf: v.number(),
+  ban: v.nullable(accountBanSchema),
+  createdAt: v.string(),
+})
+export type PlatformAccountSummary = v.InferOutput<typeof platformAccountSummarySchema>
 
-export interface PlatformAccountDetail extends PlatformAccountSummary {
-  cafes: AccountCafeAccess[]
+export const platformAccountDetailSchema = v.object({
+  ...platformAccountSummarySchema.entries,
+  cafes: v.array(accountCafeAccessSchema),
   /** Must choose a new password at the next sign-in (a temporary one is set). */
-  mustChangePassword: boolean
+  mustChangePassword: v.boolean(),
   /** Signs in with a code from an authenticator app too (D188, D242). */
-  twoFactorEnabled: boolean
+  twoFactorEnabled: v.boolean(),
   /** Sessions still open, and the latest activity among them. */
-  activeSessions: number
-  lastActiveAt: string | null
+  activeSessions: v.number(),
+  lastActiveAt: nullableString,
   /** Send it back with every change (409 when someone changed the account meanwhile). */
-  version: number
-}
+  version: v.number(),
+})
+export type PlatformAccountDetail = v.InferOutput<typeof platformAccountDetailSchema>
 
-export interface AccountTemporaryPassword {
-  account: PlatformAccountDetail
+export const accountTemporaryPasswordSchema = v.object({
+  account: platformAccountDetailSchema,
   /** Shown once; only its hash is kept. */
-  temporaryPassword: string
+  temporaryPassword: v.string(),
+})
+export type AccountTemporaryPassword = v.InferOutput<typeof accountTemporaryPasswordSchema>
+
+const accountPath = { userId: pathIdParam }
+const ACCOUNTS = ['Platform: accounts']
+
+/** The platform console's Accounts (`/api/platform/accounts`, D187). */
+export const platformAccountsContract = {
+  list: oc
+    .route({ method: 'GET', path: '/platform/accounts', tags: ACCOUNTS, summary: 'Registered accounts, newest first' })
+    .input(accountListQuerySchema)
+    .output(pageSchema(platformAccountSummarySchema)),
+  get: oc
+    .route({ method: 'GET', path: '/platform/accounts/{userId}', tags: ACCOUNTS, summary: 'One account' })
+    .input(v.object(accountPath))
+    .output(platformAccountDetailSchema),
+  ban: oc
+    .route({ method: 'POST', path: '/platform/accounts/{userId}/ban', tags: ACCOUNTS, summary: 'Ban an account' })
+    .input(withPath(accountPath, banAccountSchema))
+    .output(platformAccountDetailSchema),
+  unban: oc
+    .route({ method: 'POST', path: '/platform/accounts/{userId}/unban', tags: ACCOUNTS, summary: 'Lift a ban' })
+    .input(withPath(accountPath, unbanAccountSchema))
+    .output(platformAccountDetailSchema),
+  signOut: oc
+    .route({ method: 'POST', path: '/platform/accounts/{userId}/sign-out', tags: ACCOUNTS, summary: 'End every session the account has' })
+    .input(v.object(accountPath))
+    .output(platformAccountDetailSchema),
+  temporaryPassword: oc
+    .route({ method: 'POST', path: '/platform/accounts/{userId}/temporary-password', tags: ACCOUNTS, summary: 'Set a temporary password, returned once' })
+    .input(withPath(accountPath, accountPasswordSchema))
+    .output(accountTemporaryPasswordSchema),
+  turnOffTwoFactor: oc
+    .route({ method: 'POST', path: '/platform/accounts/{userId}/two-factor-off', tags: ACCOUNTS, summary: 'Turn off two-step sign-in', description: 'Needs a fresh password confirmation (D246).' })
+    .input(withPath(accountPath, turnOffTwoFactorSchema))
+    .output(platformAccountDetailSchema),
 }

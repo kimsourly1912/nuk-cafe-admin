@@ -1,11 +1,12 @@
 import type { LocationQuery } from 'vue-router'
-import type { ItemSalesReport, OrderHistory, OrderHistoryDetail, ReportBranch, ReportPeriodQuery, ReportSummary } from '#shared/contracts/reports'
+import type { ItemSalesQueryInput, OrderHistoryDetail, OrderHistoryQueryInput, ReportBranch, ReportPeriodQuery } from '#shared/contracts/reports'
 import { csvFilename } from '#shared/contracts/reports'
-import type { ReportMessageInput, ReportMessagePreview, ReportSent, SendReportInput, TelegramDestination } from '#shared/contracts/notifications'
+import type { ReportMessageInput, SendReportInput } from '#shared/contracts/notifications'
 import type { RefundOrderInput } from '#shared/contracts/orders'
 import { orderNumber } from '../utils/display'
 import type { Period } from '../utils/period'
 import { validPeriod } from '../utils/period'
+import type { ReportApi } from './useReportSurface'
 import { useReportSurface } from './useReportSurface'
 
 /**
@@ -13,12 +14,12 @@ import { useReportSurface } from './useReportSurface'
  * URL (`?from=2026-09-24&to=2026-09-30`, `&branch=` only when there are several branches) and
  * remembered in this tab, so moving between Summary, Sales by item and Order history keeps them.
  * No dates in the URL means today, in the branch's zone (the server says which date that is).
- * Each reads the surface's API (the admin's, or a counter branch's, D198: `useReportSurface`).
+ * Each reads the surface's procedures (the admin's, or a counter branch's, D198: `useReportSurface`).
  */
 
 export function useReportBranches() {
   const { api, key } = useReportSurface()
-  return useApiQuery(`${key}:branches`, () => apiFetch<ReportBranch[]>(`${api}/branches`))
+  return useApiQuery(`${key}:branches`, () => api.branches())
 }
 
 const text = (query: LocationQuery, key: string) => {
@@ -81,26 +82,26 @@ export function useReportScope() {
  * A report's query: it waits for the scope (the branches load first), then refetches when the
  * scope or filters change, cancelling the older request (D30).
  */
-function useReportQuery<T>(report: string, query: MaybeRefOrGetter<Record<string, unknown> | undefined>) {
+function useReportQuery<Q extends object, T>(report: string, query: MaybeRefOrGetter<Q | undefined>, read: (api: ReportApi, query: Q) => Promise<T>) {
   const { api, key } = useReportSurface()
   return useApiQuery(
     `${key}:${report}`,
     async () => {
       const current = toValue(query)
-      return current ? apiFetch<T>(`${api}/${report}`, { query: current }) : null
+      return current ? read(api, current) : null
     },
     { watch: [() => JSON.stringify(toValue(query))], immediate: Boolean(toValue(query)) },
   )
 }
 
 export const useReportSummary = (scope: MaybeRefOrGetter<ReportPeriodQuery | undefined>) =>
-  useReportQuery<ReportSummary>('summary', scope)
+  useReportQuery('summary', scope, (api, query) => api.summary(query))
 
-export const useItemSales = (query: MaybeRefOrGetter<Record<string, unknown> | undefined>) =>
-  useReportQuery<ItemSalesReport>('items', query)
+export const useItemSales = (query: MaybeRefOrGetter<ItemSalesQueryInput | undefined>) =>
+  useReportQuery('items', query, (api, current) => api.items(current))
 
-export const useOrderHistory = (query: MaybeRefOrGetter<Record<string, unknown> | undefined>) =>
-  useReportQuery<OrderHistory>('orders', query)
+export const useOrderHistory = (query: MaybeRefOrGetter<OrderHistoryQueryInput | undefined>) =>
+  useReportQuery('orders', query, (api, current) => api.orders(current))
 
 export function useOrderHistoryDetail(id: MaybeRefOrGetter<string | undefined>) {
   const { api, key } = useReportSurface()
@@ -108,7 +109,7 @@ export function useOrderHistoryDetail(id: MaybeRefOrGetter<string | undefined>) 
     () => `${key}:order:${toValue(id) ?? ''}`,
     async () => {
       const current = toValue(id)
-      return current ? apiFetch<OrderHistoryDetail>(`${api}/orders/${current}`) : null
+      return current ? api.order(current) : null
     },
   )
 }
@@ -128,9 +129,9 @@ export interface RefundRequest {
 export function useRefundOrder() {
   const { key } = useReportSurface()
   return useMutation(
-    (input: RefundRequest) => apiFetch<OrderHistoryDetail>(
-      `/admin/branches/${encodeURIComponent(input.order.branch.id)}/orders/${encodeURIComponent(input.order.id)}/refund`,
-      { method: 'POST', body: input.body, headers: { 'Idempotency-Key': input.idempotencyKey } },
+    (input: RefundRequest) => apiClient.admin.reports.orders.refund(
+      { branchId: input.order.branch.id, orderId: input.order.id, ...input.body },
+      { headers: { 'Idempotency-Key': input.idempotencyKey } },
     ),
     {
       id: 'reports:refund',
@@ -144,23 +145,35 @@ export function useRefundOrder() {
 
 export type ReportKind = 'summary' | 'items' | 'orders'
 
-export interface DownloadInput {
-  kind: ReportKind
-  branchName: string
-  /** The page's period and filters: the file holds every matching row, in the page's order. */
-  query: ReportPeriodQuery & Record<string, unknown>
+/** The page's period and filters: the file holds every matching row, in the page's order. */
+export type DownloadInput = { branchName: string } & (
+  | { kind: 'summary', query: ReportPeriodQuery }
+  | { kind: 'items', query: ItemSalesQueryInput }
+  | { kind: 'orders', query: OrderHistoryQueryInput }
+)
+
+/** The file of the page's report: every matching row, so without the page. */
+function downloadCsv(input: DownloadInput): Promise<string> {
+  const csv = apiClient.admin.reports.csv
+  if (input.kind === 'summary') return csv.summary(input.query)
+  if (input.kind === 'items') return csv.items(withoutPage(input.query))
+  return csv.orders(withoutPage(input.query))
+}
+
+function withoutPage<T extends { page?: unknown, pageSize?: unknown }>(query: T): Omit<T, 'page' | 'pageSize'> {
+  const { page: _, pageSize: __, ...rest } = query
+  return rest
 }
 
 /**
- * Download CSV: fetched through `apiFetch` (the session and `ApiError` apply, so a refusal shows its
+ * Download CSV: fetched through `apiClient` (the session and `ApiError` apply, so a refusal shows its
  * reason), then saved as a file. The browser's text decoding drops the byte-order mark the server
  * sent, so it's put back: Excel needs it to read Khmer and ៛ as UTF-8.
  */
 export function useReportDownload() {
   return useMutation(
     async (input: DownloadInput) => {
-      const { page: _, pageSize: __, ...query } = input.query
-      const csv = await apiFetch<string>(`/admin/reports/${input.kind}.csv`, { query })
+      const csv = await downloadCsv(input)
       const text = csv.startsWith('\uFEFF') ? csv : `\uFEFF${csv}`
       const filename = csvFilename(input.branchName, input.query, input.kind)
       saveFile(new Blob([text], { type: 'text/csv;charset=utf-8' }), filename)
@@ -194,7 +207,7 @@ function saveFile(blob: Blob, filename: string) {
  */
 export function useReportDestinations() {
   const { exports } = useReportSurface()
-  return useApiQuery('reports:destinations', () => apiFetch<{ enabled: boolean, destinations: TelegramDestination[] }>('/admin/reports/destinations'), { immediate: exports })
+  return useApiQuery('reports:destinations', () => apiClient.admin.reports.destinations(), { immediate: exports })
 }
 
 /** The page's query as the URL has it: the server checks it with the report's own schema. */
@@ -206,7 +219,7 @@ export function queryText(query: Record<string, unknown>): Record<string, string
 export function useTelegramPreview(report: MaybeRefOrGetter<ReportMessageInput>) {
   return useApiQuery(
     () => `reports:telegram-preview:${toValue(report).kind}`,
-    () => apiFetch<ReportMessagePreview>('/admin/reports/telegram-preview', { method: 'POST', body: toValue(report) }),
+    () => apiClient.admin.reports.telegramPreview(toValue(report)),
     { watch: [() => JSON.stringify(toValue(report))] },
   )
 }
@@ -218,7 +231,7 @@ export interface SendInput extends SendReportInput {
 
 export function useSendReport() {
   return useMutation(
-    ({ key, ...body }: SendInput) => apiFetch<ReportSent>('/admin/reports/send', { method: 'POST', body, headers: { 'Idempotency-Key': key } }),
+    ({ key, ...body }: SendInput) => apiClient.admin.reports.send(body, { headers: { 'Idempotency-Key': key } }),
     {
       id: 'reports:send',
       key: input => input.destinationId,

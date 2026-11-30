@@ -1,4 +1,7 @@
-import type { CafeRef } from './tenants'
+import { oc } from '@orpc/contract'
+import * as v from 'valibot'
+import { nullableString } from './common'
+import { cafeRefSchema } from './tenants'
 
 /**
  * The platform console's System health (`GET /api/platform/health`, step P4, D192): read-only
@@ -6,70 +9,85 @@ import type { CafeRef } from './tenants'
  * address or an error's text: a token's expiry date, not the token.
  */
 
-export interface OutboxHealthGroup {
+export const outboxHealthGroupSchema = v.object({
   /** `orders.event`, `identity.reset-password`… */
-  kind: string
+  kind: v.string(),
   /** `null`: the platform's own (account emails). */
-  cafe: CafeRef | null
+  cafe: v.nullable(cafeRefSchema),
   /** Not tried yet. */
-  waiting: number
+  waiting: v.number(),
   /** Failed a try, will be retried. */
-  failing: number
+  failing: v.number(),
   /** Given up on after the last try. */
-  dead: number
+  dead: v.number(),
   /** When the oldest unsent message of the group was made. */
-  oldestAt: string | null
-}
+  oldestAt: nullableString,
+})
+export type OutboxHealthGroup = v.InferOutput<typeof outboxHealthGroupSchema>
 
-export interface OutboxHealth {
-  waiting: number
-  failing: number
-  dead: number
-  groups: OutboxHealthGroup[]
-}
+export const outboxHealthSchema = v.object({
+  waiting: v.number(),
+  failing: v.number(),
+  dead: v.number(),
+  groups: v.array(outboxHealthGroupSchema),
+})
+export type OutboxHealth = v.InferOutput<typeof outboxHealthSchema>
 
-export type JobState = 'ok' | 'failing' | 'never'
+export const JOB_STATES = ['ok', 'failing', 'never'] as const
+export type JobState = typeof JOB_STATES[number]
 
-export interface JobHealth {
-  job: string
+export const jobHealthSchema = v.object({
+  job: v.string(),
   /** Cron, in UTC. */
-  schedule: string
-  state: JobState
+  schedule: v.string(),
+  state: v.picklist(JOB_STATES),
   /** Within 5 minutes while it keeps succeeding (D192). */
-  lastRunAt: string | null
-  lastSuccessAt: string | null
-  lastFailureAt: string | null
-  failuresInARow: number
-}
+  lastRunAt: nullableString,
+  lastSuccessAt: nullableString,
+  lastFailureAt: nullableString,
+  failuresInARow: v.number(),
+})
+export type JobHealth = v.InferOutput<typeof jobHealthSchema>
 
-export interface TelegramHealth {
-  cafe: CafeRef
+export const telegramHealthSchema = v.object({
+  cafe: cafeRefSchema,
   /** Given up on, among the deliveries of the last 7 days. */
-  failed: number
+  failed: v.number(),
   /** Failed a try, will be retried. */
-  retrying: number
+  retrying: v.number(),
   /** When the newest failing delivery was made. */
-  newestFailingAt: string | null
-}
+  newestFailingAt: nullableString,
+})
+export type TelegramHealth = v.InferOutput<typeof telegramHealthSchema>
 
-export type BakongTokenState = 'expired' | 'soon' | 'ok' | 'unknown'
+export const BAKONG_TOKEN_STATES = ['expired', 'soon', 'ok', 'unknown'] as const
+export type BakongTokenState = typeof BAKONG_TOKEN_STATES[number]
 
-export interface BakongTokenHealth {
-  cafe: CafeRef
+export const bakongTokenHealthSchema = v.object({
+  cafe: cafeRefSchema,
   /** The token's expiry date, never the token; `null` when the token carries none. */
-  expiresAt: string | null
+  expiresAt: nullableString,
   /** `soon`: within `BAKONG_TOKEN_WARNING_DAYS`; `unknown`: no expiry in the token. */
-  state: BakongTokenState
-}
+  state: v.picklist(BAKONG_TOKEN_STATES),
+})
+export type BakongTokenHealth = v.InferOutput<typeof bakongTokenHealthSchema>
 
-export interface PlatformHealth {
-  checkedAt: string
-  outbox: OutboxHealth
-  jobs: JobHealth[]
+export const platformHealthSchema = v.object({
+  checkedAt: v.string(),
+  outbox: outboxHealthSchema,
+  jobs: v.array(jobHealthSchema),
   /** Cafes with failing Telegram deliveries in the last `TELEGRAM_HEALTH_DAYS` days, most failed first. */
-  telegram: TelegramHealth[]
+  telegram: v.array(telegramHealthSchema),
   /** Every cafe with a saved Bakong token, soonest expiry first. */
-  bakong: BakongTokenHealth[]
-}
+  bakong: v.array(bakongTokenHealthSchema),
+})
+export type PlatformHealth = v.InferOutput<typeof platformHealthSchema>
 
 export const TELEGRAM_HEALTH_DAYS = 7
+
+/** The console's System health (D192): counts and dates, never a secret. */
+export const platformHealthContract = {
+  get: oc
+    .route({ method: 'GET', path: '/platform/health', tags: ['Platform: health'], summary: 'The platform\'s machinery' })
+    .output(platformHealthSchema),
+}

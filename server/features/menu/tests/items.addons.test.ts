@@ -9,6 +9,8 @@ import { createCategory } from '#server/features/menu/categories.service'
 import { archiveItem, createItem, getItem, updateItem } from '#server/features/menu/items.service'
 import { menuModifierGroups, menuModifiers } from '#server/features/menu/menu.schema'
 import { archiveModifier, archiveModifierGroup, createModifierGroup, getModifierGroup, listModifierGroups, restoreModifier, updateModifier } from '#server/features/menu/modifiers.service'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, ensureTenant, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
@@ -157,6 +159,7 @@ describe('changing an item\'s add-ons', () => {
     const now = await getItem(db, TEST_TENANT, item.id)
     // Soy (archived, no price of its own) is gone; Oat (archived, priced) stays last.
     expect(groupOf(now, 'Milk').modifiers.map(x => [x.name, x.status])).toEqual([['Whole', 'active'], ['Oat', 'archived']])
+    expectOutput(apiContract.admin.items.get, now)
     await expect(updateItem(db, actor, item.id, { version: now.version, modifierGroups: [{ groupId: milk.id, rules: null, prices: [{ modifierId: m(milk, 'Oat'), priceDeltaMinor: 80 }] }] })).resolves.toMatchObject({ version: 2 })
     const group = await getModifierGroup(db, TEST_TENANT, milk.id)
     await restoreModifier(db, actor, milk.id, m(milk, 'Oat'), { version: group.version })

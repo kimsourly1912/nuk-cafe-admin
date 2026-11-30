@@ -6,13 +6,12 @@
  * the reason is never told (the server answers 404 for all of them). Its cafe is unknown then, so
  * there's no link to any cafe's menu (D221): the staff help, or the cafe's own link.
  */
-import type { ScannedTable } from '#shared/contracts/branches'
 import { useTableContext } from '../composables/useShopMenu'
 
 const route = useRoute()
 const { setTable } = useTableContext()
 const token = computed(() => String(route.params.token ?? ''))
-const { data, error, refresh } = useApiQuery('menu:table', () => apiFetch<ScannedTable>(`/tables/${encodeURIComponent(token.value)}`))
+const { data, error, refresh } = useApiQuery('menu:table', () => apiClient.tables.scan({ token: token.value }))
 
 watch(data, (scanned) => {
   if (!scanned) return

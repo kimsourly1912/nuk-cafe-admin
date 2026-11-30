@@ -1,4 +1,3 @@
-import type { PublicMenu } from '#shared/contracts/public-menu'
 import type { PastLine } from '../utils/cart'
 import { reorderLines } from '../utils/cart'
 import { menuItems, menuSections } from '../utils/menu'
@@ -17,7 +16,7 @@ export function useOrderAgain() {
   const { choose } = useShopBranch()
 
   async function orderAgain(order: { branchId: string, lines: PastLine[] }) {
-    const menu = await apiFetch<PublicMenu>('/public/menu', { query: { branchId: order.branchId } })
+    const menu = await apiClient.public.menu.get({ branchId: order.branchId })
     const result = reorderLines(order.lines, menuItems(menuSections(menu)))
     branchId.value = order.branchId
     for (const line of result.lines) cart.add(line)

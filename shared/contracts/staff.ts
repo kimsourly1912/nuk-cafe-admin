@@ -1,5 +1,6 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { idSchema, nameSchema, optionalParam, pageQuerySchema, versionSchema } from './common'
+import { cafeSlugParam, idSchema, nameSchema, optionalParam, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath, withPathPipe } from './common'
 
 /**
  * Staff management (`/api/admin/staff`, D49). A staff member is an account with access: the
@@ -70,52 +71,96 @@ export const staffListQuerySchema = v.object({
 })
 export type StaffListQuery = v.InferOutput<typeof staffListQuerySchema>
 
-export interface StaffMembership {
-  branchId: string
-  branchName: string
-  role: BranchRoleName
-}
+export type StaffMembership = v.InferOutput<typeof staffMembershipSchema>
 
-export interface StaffMember {
-  id: string
-  name: string
-  email: string
-  admin: boolean
-  memberships: StaffMembership[]
-  /** Still on the temporary password. */
-  mustChangePassword: boolean
-  /** Signs in with a code from an authenticator app too (two-step sign-in, D242). Shown, never changed here. */
-  twoFactorEnabled: boolean
-  /**
-   * When they last opened **this cafe's** admin or counter, to the hour (D248); `null`: not since it
-   * was recorded. Never their sign-in at another cafe or as a customer.
-   */
-  lastActiveAt: string | null
-  /** Send back on update/disable; changes whenever the account changes. */
-  version: number
-  createdAt: string
-}
+export type StaffMember = v.InferOutput<typeof staffMemberSchema>
 
-export interface CreatedStaff {
-  staff: StaffMember
-  /**
-   * Shown to the admin **once**, to hand over; never stored in plain text. `null` when the email
-   * already had an account: that person keeps their own password.
-   */
-  temporaryPassword: string | null
-}
+export type CreatedStaff = v.InferOutput<typeof createdStaffSchema>
 
 /**
  * A staff member's new temporary password (step 10.1): shown to the admin **once**, like a new
  * account's. The person chooses their own at their next sign-in; every session they had ended.
  */
-export interface StaffPasswordReset {
-  staff: StaffMember
-  temporaryPassword: string
-}
+export type StaffPasswordReset = v.InferOutput<typeof staffPasswordResetSchema>
 
-/** `GET /api/admin/branches/options`: active branches for pickers. */
-export interface BranchOption {
-  id: string
-  name: string
+// --- Response schemas (D291) ---
+
+export const staffMembershipSchema = v.object({
+  branchId: v.string(),
+  branchName: v.string(),
+  role: v.picklist(BRANCH_ROLES),
+})
+
+export const staffMemberSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  email: v.string(),
+  admin: v.boolean(),
+  memberships: v.array(staffMembershipSchema),
+  /** Still on the temporary password. */
+  mustChangePassword: v.boolean(),
+  /** Signs in with a code from an authenticator app too (two-step sign-in, D242). Shown, never changed here. */
+  twoFactorEnabled: v.boolean(),
+  /**
+   * When they last opened **this cafe's** admin or counter, to the hour (D248); `null`: not since it
+   * was recorded. Never their sign-in at another cafe or as a customer.
+   */
+  lastActiveAt: v.nullable(v.string()),
+  /** Send back on update/disable; changes whenever the account changes. */
+  version: v.number(),
+  createdAt: v.string(),
+})
+
+export const createdStaffSchema = v.object({
+  staff: staffMemberSchema,
+  /**
+   * Shown to the admin **once**, to hand over; never stored in plain text. `null` when the email
+   * already had an account: that person keeps their own password.
+   */
+  temporaryPassword: v.nullable(v.string()),
+})
+
+/**
+ * A staff member's new temporary password (step 10.1): shown to the admin **once**, like a new
+ * account's. The person chooses their own at their next sign-in; every session they had ended.
+ */
+export const staffPasswordResetSchema = v.object({
+  staff: staffMemberSchema,
+  temporaryPassword: v.string(),
+})
+
+const STAFF = ['Admin: staff']
+const cafePath = { slug: cafeSlugParam }
+const memberPath = { ...cafePath, userId: pathIdParam }
+
+/**
+ * The cafe's staff (D49): `staff:read`, `staff:create`, `staff:update`, `staff:disable`,
+ * `staff:reset-password`. Giving someone admin access asks for the password again (D246, 403
+ * `CONFIRMATION_REQUIRED`).
+ */
+export const adminStaffContract = {
+  list: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/staff', tags: STAFF, summary: 'The cafe\'s staff, filtered, a page' })
+    .input(withPath(cafePath, staffListQuerySchema))
+    .output(pageSchema(staffMemberSchema)),
+  get: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/staff/{userId}', tags: STAFF, summary: 'One staff member' })
+    .input(v.object(memberPath))
+    .output(staffMemberSchema),
+  create: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/staff', tags: STAFF, summary: 'Give an account access (a new one gets a temporary password)', description: 'Admin access asks for the password again (403 `CONFIRMATION_REQUIRED`).', successStatus: 201 })
+    .input(withPathPipe(cafePath, createStaffSchema))
+    .output(createdStaffSchema),
+  update: oc
+    .route({ method: 'PATCH', path: '/c/{slug}/admin/staff/{userId}', tags: STAFF, summary: 'Replace a person\'s access', description: 'Making someone an admin who isn\'t one asks for the password again (403 `CONFIRMATION_REQUIRED`).' })
+    .input(withPathPipe(memberPath, updateStaffAccessSchema))
+    .output(staffMemberSchema),
+  disable: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/staff/{userId}/disable', tags: STAFF, summary: 'Take all of a person\'s access (a plain customer account is left)', successStatus: 204 })
+    .input(withPath(memberPath, disableStaffSchema))
+    .output(v.undefined()),
+  resetPassword: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/staff/{userId}/reset-password', tags: STAFF, summary: 'A new temporary password, shown once; their sessions end' })
+    .input(withPath(memberPath, resetStaffPasswordSchema))
+    .output(staffPasswordResetSchema),
 }

@@ -1,19 +1,19 @@
-import type { CreateTelegramLinkInput, DeliverySnapshot, NewTelegramLink, NotificationDeliveries, NotificationDelivery, NotificationRule, SetNotificationRuleInput, TelegramDestination, TelegramLink, TelegramOverview } from '#shared/contracts/notifications'
+import type { CreateTelegramLinkInput, NotificationDelivery, SetNotificationRuleInput, TelegramDestination, TelegramLink } from '#shared/contracts/notifications'
 
 /** The Telegram page's data (`/api/admin/telegram`, D112): whether it's set up, and the chats. */
 export function useTelegramOverview() {
-  return useApiQuery('telegram:overview', () => apiFetch<TelegramOverview>('/admin/telegram'))
+  return useApiQuery('telegram:overview', () => apiClient.admin.telegram.overview())
 }
 
-export const fetchLink = (id: string) => apiFetch<TelegramLink>(`/admin/telegram/links/${id}`)
+export const fetchLink = (id: string) => apiClient.admin.telegram.links.get({ id })
 
 export function useTelegramMutations() {
   const createLink = useMutation(
-    (input: CreateTelegramLinkInput) => apiFetch<NewTelegramLink>('/admin/telegram/links', { method: 'POST', body: input }),
+    (input: CreateTelegramLinkInput) => apiClient.admin.telegram.links.create(input),
     { id: 'telegram:create-link', key: input => input.kind, successMessage: false, errorMessage: 'Could not make a Telegram link' },
   )
   const confirmLink = useMutation(
-    (link: Pick<TelegramLink, 'id'>) => apiFetch<TelegramDestination>(`/admin/telegram/links/${link.id}/confirm`, { method: 'POST' }),
+    (link: Pick<TelegramLink, 'id'>) => apiClient.admin.telegram.links.confirm({ id: link.id }),
     {
       id: 'telegram:confirm-link',
       key: link => link.id,
@@ -24,11 +24,11 @@ export function useTelegramMutations() {
     },
   )
   const cancelLink = useMutation(
-    (link: Pick<TelegramLink, 'id'>) => apiFetch<TelegramLink>(`/admin/telegram/links/${link.id}/cancel`, { method: 'POST' }),
+    (link: Pick<TelegramLink, 'id'>) => apiClient.admin.telegram.links.cancel({ id: link.id }),
     { id: 'telegram:cancel-link', key: link => link.id, successMessage: false, errorMessage: 'Could not cancel the link' },
   )
   const sendTest = useMutation(
-    (destination: TelegramDestination) => apiFetch<TelegramDestination>(`/admin/telegram/destinations/${destination.id}/test`, { method: 'POST' }),
+    (destination: TelegramDestination) => apiClient.admin.telegram.destinations.test({ id: destination.id }),
     {
       id: 'telegram:test',
       key: d => d.id,
@@ -39,7 +39,7 @@ export function useTelegramMutations() {
     },
   )
   const disconnect = useMutation(
-    (destination: TelegramDestination) => apiFetch<null>(`/admin/telegram/destinations/${destination.id}/disconnect`, { method: 'POST', body: { version: destination.version } }),
+    (destination: TelegramDestination) => apiClient.admin.telegram.destinations.disconnect({ id: destination.id, version: destination.version }),
     {
       id: 'telegram:disconnect',
       key: d => d.id,
@@ -66,14 +66,14 @@ export function useTelegramMutations() {
 
 /** The delivery history: the latest 50 messages. Refreshed every 30 seconds while shown. */
 export function useDeliveries() {
-  return useApiQuery('telegram:deliveries', () => apiFetch<NotificationDeliveries>('/admin/telegram/deliveries'))
+  return useApiQuery('telegram:deliveries', () => apiClient.admin.telegram.deliveries.list())
 }
 
-export const fetchSnapshot = (id: string) => apiFetch<DeliverySnapshot>(`/admin/telegram/deliveries/${id}`)
+export const fetchSnapshot = (id: string) => apiClient.admin.telegram.deliveries.get({ id })
 
 export function useNotificationMutations() {
   const setRule = useMutation(
-    (input: SetNotificationRuleInput) => apiFetch<NotificationRule[]>('/admin/telegram/rules', { method: 'PUT', body: input }),
+    (input: SetNotificationRuleInput) => apiClient.admin.telegram.setRule(input),
     {
       id: 'telegram:set-rule',
       // One switch at a time per chat and notification; different ones in parallel.
@@ -84,7 +84,7 @@ export function useNotificationMutations() {
     },
   )
   const retry = useMutation(
-    (delivery: NotificationDelivery) => apiFetch<NotificationDelivery>(`/admin/telegram/deliveries/${delivery.id}/retry`, { method: 'POST' }),
+    (delivery: NotificationDelivery) => apiClient.admin.telegram.deliveries.retry({ id: delivery.id }),
     {
       id: 'telegram:retry',
       key: d => d.id,

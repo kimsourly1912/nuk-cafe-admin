@@ -1,5 +1,3 @@
-import type { AssistantStatus } from '#shared/contracts/assistant'
-
 /**
  * The assistant in the admin shell (step 9.1, D109): whether it exists here (its status route
  * answers 404 without an AI key, so the Ask button stays hidden), whether its panel is open, and
@@ -7,7 +5,7 @@ import type { AssistantStatus } from '#shared/contracts/assistant'
  * SDK), only from then on (D254).
  */
 export function useAssistant() {
-  const status = useApiQuery('assistant:status', () => apiFetch<AssistantStatus>('/admin/assistant'))
+  const status = useApiQuery('assistant:status', () => apiClient.admin.assistant.status())
   const enabled = computed(() => Boolean(status.data.value))
   const open = useState('assistant-panel:open', () => false)
   const opened = useState('assistant-panel:opened', () => false)

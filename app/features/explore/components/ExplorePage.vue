@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { until, useMediaQuery, useTimeoutFn } from '@vueuse/core'
-import type { PublicExploreLayout } from '#shared/contracts/shop-layout'
 import { useBranchOrderCount, useMenuHandoff } from '~/features/menu'
 import type { ExploreBranch } from '../composables/useExploreBranches'
 import { useExploreBranches } from '../composables/useExploreBranches'
@@ -156,7 +155,7 @@ async function copyReport() {
 
 /** A published branch's district, from its public drawing (step E3). */
 async function loadBranch(branch: ExploreBranch): Promise<DistrictInput> {
-  const published = await apiFetch<PublicExploreLayout>(`/public/explore/branches/${encodeURIComponent(branch.id)}`)
+  const published = await apiClient.public.branches.explore({ branchId: branch.id })
   return publicDistrictInput(branch, published)
 }
 

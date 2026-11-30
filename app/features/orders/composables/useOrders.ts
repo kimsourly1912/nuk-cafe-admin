@@ -1,5 +1,4 @@
 import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
-import type { OrderReadyAlert, OrderReadyLink } from '#shared/contracts/notifications'
 import type { CustomerOrders, Order } from '#shared/contracts/orders'
 import { isInProgress } from '../utils/order'
 
@@ -28,7 +27,7 @@ function usePolling(active: () => boolean, pending: () => boolean, refresh: () =
 export function useOrderTracking(id: MaybeRefOrGetter<string>) {
   const query = useApiQuery(
     () => `orders:order:${toValue(id)}`,
-    () => apiFetch<Order>(`/shop/orders/${encodeURIComponent(toValue(id))}`),
+    () => apiClient.shop.orders.get({ orderId: toValue(id) }),
     { server: false },
   )
   const updatedAt = ref<number | null>(null)
@@ -58,7 +57,7 @@ export function useCustomerOrders(options: { poll?: boolean, pages?: Ref<number>
 
 async function loadPages(count: number): Promise<CustomerOrders> {
   const answers = await Promise.all(Array.from({ length: count }, (_, index) =>
-    apiFetch<CustomerOrders>('/shop/orders', { query: { page: index + 1, pageSize: PAST_PAGE_SIZE } })))
+    apiClient.shop.orders.list({ page: index + 1, pageSize: PAST_PAGE_SIZE })))
   const first = answers[0]!
   const seen = new Set<string>()
   const items = answers.flatMap(answer => answer.past.items).filter((order) => {
@@ -75,11 +74,7 @@ async function loadPages(count: number): Promise<CustomerOrders> {
  * same for Try again, so a lost answer never cancels twice.
  */
 export async function cancelOrder(order: Pick<Order, 'id' | 'version'>, key: string) {
-  const cancelled = await apiFetch<Order>(`/shop/orders/${encodeURIComponent(order.id)}/cancel`, {
-    method: 'POST',
-    body: { version: order.version },
-    headers: { 'Idempotency-Key': key },
-  })
+  const cancelled = await apiClient.shop.orders.cancel({ orderId: order.id, version: order.version }, { headers: { 'Idempotency-Key': key } })
   await invalidate('orders')
   return cancelled
 }
@@ -95,7 +90,7 @@ export const READY_ALERT_WAITING_MS = 3_000
 export function useOrderReadyAlert(id: MaybeRefOrGetter<string>) {
   const query = useApiQuery(
     () => `orders:telegram:${toValue(id)}`,
-    () => apiFetch<OrderReadyAlert>(`/shop/orders/${encodeURIComponent(toValue(id))}/telegram`),
+    () => apiClient.shop.orders.telegram.status({ orderId: toValue(id) }),
     { server: false },
   )
   const visibility = useDocumentVisibility()
@@ -104,7 +99,7 @@ export function useOrderReadyAlert(id: MaybeRefOrGetter<string>) {
   }, READY_ALERT_WAITING_MS)
 
   const createLink = useMutation(
-    (orderId: string) => apiFetch<OrderReadyLink>(`/shop/orders/${encodeURIComponent(orderId)}/telegram`, { method: 'POST' }),
+    (orderId: string) => apiClient.shop.orders.telegram.link({ orderId }),
     { id: 'orders:telegram-link', key: orderId => orderId, successMessage: false, errorMessage: 'Couldn\'t make the Telegram link' },
   )
   return { query, createLink }

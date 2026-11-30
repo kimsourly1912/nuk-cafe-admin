@@ -55,7 +55,7 @@ export function useCheckout() {
   const quote = useApiQuery(
     'menu:checkout-quote',
     () => (quoteBody.value
-      ? apiFetch<CheckoutQuote>('/public/checkout/quote', { method: 'POST', body: quoteBody.value })
+      ? apiClient.public.checkout.quote(quoteBody.value)
       : Promise.resolve(null)),
     { server: false, watch: [settledKey] },
   )
@@ -118,7 +118,7 @@ export function useCheckout() {
       if (!account.value && !guest.value) await signInAsGuest()
       const source = orderSource.current()
       const named = { ...(account.value ? body : { ...body, guestName: options.guestName }), ...(source ? { source } : {}) }
-      const order = await apiFetch<Order>('/shop/orders', { method: 'POST', body: named, headers: { 'Idempotency-Key': idempotencyKey.value } })
+      const order = await apiClient.shop.orders.place(named, { headers: { 'Idempotency-Key': idempotencyKey.value } })
       failure.value = null
       // Before the cart empties, so the page shows the hand-off, not "Your order is empty".
       placed.value = true

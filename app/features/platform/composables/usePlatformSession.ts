@@ -36,7 +36,7 @@ export function usePlatformSession() {
   const authFetch = useAuthRequest()
   // Captured now: the hooks below run after an `await`, where the Nuxt context is gone.
   const identity = useSessionIdentity()
-  const { user, checked, error: sessionError, generation, signingOut, setUser, reset, fetchSession, supersede, leaveSignedOut } = useWorkspaceSession<PlatformSession>('platform', '/platform/me')
+  const { user, checked, error: sessionError, generation, signingOut, setUser, reset, fetchSession, supersede, leaveSignedOut } = useWorkspaceSession('platform')
   const isSignedIn = computed(() => user.value !== null)
   const mustChangePassword = computed(() => user.value?.mustChangePassword ?? false)
   const twoFactorEnabled = computed(() => user.value?.twoFactorEnabled ?? false)
@@ -71,7 +71,7 @@ export function usePlatformSession() {
   async function finishSignIn() {
     let session: PlatformSession
     try {
-      session = await apiFetch<PlatformSession>('/platform/me')
+      session = await apiClient.platform.session.get()
     }
     catch (error) {
       const apiError = ApiError.from(error)

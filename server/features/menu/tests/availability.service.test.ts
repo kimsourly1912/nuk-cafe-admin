@@ -9,6 +9,8 @@ import { archiveCategory, createCategory, listCategories, updateCategory } from 
 import { archiveItem, createItem, deleteItem, getItem, restoreItem, updateItem } from '#server/features/menu/items.service'
 import { deleteRuleStatement } from '#server/features/menu/availability.repository'
 import { menuAvailabilityRules, menuAvailabilityWindows, menuCategoryAvailability, menuItemAvailability } from '#server/features/menu/menu.schema'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, ensureTenant, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
@@ -72,6 +74,7 @@ describe('availability rules', () => {
     expect((await listAvailabilityRules(db, TEST_TENANT, { status: 'active' })).map(r => r.name)).toEqual(['afternoon', 'Late night'])
     expect((await listAvailabilityRules(db, TEST_TENANT, { status: 'archived' })).map(r => r.name)).toEqual(['Breakfast'])
     expect(await listAvailabilityRules(db, TEST_TENANT, { status: 'all' })).toHaveLength(3)
+    expectOutput(apiContract.admin.availabilityRules.list, await listAvailabilityRules(db, TEST_TENANT, { status: 'all' }))
   })
 
   it('keeps active rule names unique, ignoring case, even when two creates race', async () => {
@@ -208,6 +211,7 @@ describe('rules on items', () => {
     await archiveAvailabilityRule(db, actor, b.id, { version: 1 })
     const restored = await restoreItem(db, actor, item.id, { version: archivedItem.version })
     expect(restored.availabilityRules).toEqual([{ id: b.id, name: 'Breakfast', status: 'archived' }])
+    expectOutput(apiContract.admin.items.restore, restored)
     const updated = await updateItem(db, actor, item.id, { version: restored.version, availabilityRuleIds: [b.id, n.id] })
     expect(updated.availabilityRules.map(r => [r.name, r.status])).toEqual([['Breakfast', 'archived'], ['Late night', 'active']])
   })
@@ -220,6 +224,7 @@ describe('rules on categories', () => {
     expect(ruleNames(food)).toEqual(['Breakfast'])
     const tree = await listCategories(db, TEST_TENANT, { status: 'active' })
     expect(tree.map(c => [c.name, ruleNames(c)])).toEqual([['Drinks', []], ['Hot drinks', []], ['Food', ['Breakfast']]])
+    expectOutput(apiContract.admin.categories.list, tree)
     const renamed = await updateCategory(db, actor, food.id, { version: food.version, name: 'Kitchen' })
     expect(ruleNames(renamed)).toEqual(['Breakfast'])
     const none = await updateCategory(db, actor, food.id, { version: renamed.version, availabilityRuleIds: [] })

@@ -20,7 +20,7 @@ export function usePhotoUpload() {
 }
 
 /** A photo to edit again: how it was made (`null` before D158) and its files. */
-export const fetchPhotoForEdit = (id: string) => apiFetch<PhotoForEdit>(`/admin/media/photos/${encodeURIComponent(id)}`)
+export const fetchPhotoForEdit = (id: string) => apiClient.admin.media.photo({ id })
 
 /**
  * The photo itself to edit: its private source, or for a photo from before D158 its one public

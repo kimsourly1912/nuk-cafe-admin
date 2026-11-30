@@ -44,7 +44,7 @@ export function useAuth() {
   // Captured now: login/logout call hooks after an `await`, where the Nuxt context is gone.
   const nuxtApp = useNuxtApp()
   const identity = useSessionIdentity()
-  const { user, checked, error: sessionError, generation, signingOut, setUser, reset, fetchSession, supersede, leaveSignedOut } = useWorkspaceSession<AdminSession>('admin', '/admin/me')
+  const { user, checked, error: sessionError, generation, signingOut, setUser, reset, fetchSession, supersede, leaveSignedOut } = useWorkspaceSession('admin')
   const isLoggedIn = computed(() => user.value !== null)
   const mustChangePassword = computed(() => user.value?.mustChangePassword ?? false)
 
@@ -77,7 +77,7 @@ export function useAuth() {
   async function finishLogin() {
     let session: AdminSession
     try {
-      session = await apiFetch<AdminSession>('/admin/me')
+      session = await apiClient.admin.session.get()
     }
     catch (error) {
       const apiError = ApiError.from(error)

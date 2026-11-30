@@ -34,7 +34,7 @@ export function resetMutationOutcomes() {
  *
  * @example
  * const remove = useMutation(
- *   (c: Category) => apiFetch(`/admin/categories/${c.id}`, { method: 'DELETE', query: { version: c.version } }),
+ *   (c: MenuCategory) => apiClient.admin.categories.delete({ categoryId: c.id, version: c.version }),
  *   { id: 'categories:remove', key: c => c.id, confirm: c => ({ title: `Delete "${c.name}"?`, danger: true }), ... },
  * )
  * await remove.execute(category)            // → { ok, status, data | error }

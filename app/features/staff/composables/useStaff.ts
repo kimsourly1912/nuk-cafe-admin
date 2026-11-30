@@ -1,5 +1,4 @@
-import type { Page } from '#shared/contracts/common'
-import type { CreatedStaff, CreateStaffInput, StaffListQuery, StaffMember, StaffPasswordReset, UpdateStaffAccessInput } from '#shared/contracts/staff'
+import type { CreateStaffInput, StaffListQuery, StaffMember, UpdateStaffAccessInput } from '#shared/contracts/staff'
 
 export type { StaffListQuery }
 
@@ -8,7 +7,7 @@ const lockOf = (id: string) => `staff:${id}`
 
 /** Paginated staff list (people with access). Refetches whenever `query` changes. */
 export function useStaffList(query: MaybeRefOrGetter<Partial<StaffListQuery>>) {
-  return useApiQuery('staff:list', () => apiFetch<Page<StaffMember>>('/admin/staff', { query: toValue(query) }), {
+  return useApiQuery('staff:list', () => apiClient.admin.staff.list(toValue(query)), {
     watch: [() => ({ ...toValue(query) })],
   })
 }
@@ -19,7 +18,7 @@ export function useStaffList(query: MaybeRefOrGetter<Partial<StaffListQuery>>) {
  */
 export function useStaffMutations() {
   const create = useMutation(
-    (body: CreateStaffInput) => apiFetch<CreatedStaff>('/admin/staff', { method: 'POST', body }),
+    (body: CreateStaffInput) => apiClient.admin.staff.create(body),
     {
       id: 'staff:create',
       // Same email in flight = the same submission (double submit).
@@ -34,7 +33,7 @@ export function useStaffMutations() {
 
   const updateAccess = useMutation(
     ({ member, body }: { member: StaffMember, body: UpdateStaffAccessInput }) =>
-      apiFetch<StaffMember>(`/admin/staff/${member.id}`, { method: 'PATCH', body }),
+      apiClient.admin.staff.update({ userId: member.id, ...body }),
     {
       id: 'staff:update-access',
       key: ({ member }) => member.id,
@@ -46,7 +45,7 @@ export function useStaffMutations() {
   )
 
   const disable = useMutation(
-    (member: StaffMember) => apiFetch<null>(`/admin/staff/${member.id}/disable`, { method: 'POST', body: { version: member.version } }),
+    (member: StaffMember) => apiClient.admin.staff.disable({ userId: member.id, version: member.version }),
     {
       id: 'staff:disable',
       key: member => member.id,
@@ -69,7 +68,7 @@ export function useStaffMutations() {
    * once, like a new account's; they're signed out everywhere and choose their own at sign-in.
    */
   const resetPassword = useMutation(
-    (member: StaffMember) => apiFetch<StaffPasswordReset>(`/admin/staff/${member.id}/reset-password`, { method: 'POST', body: { version: member.version } }),
+    (member: StaffMember) => apiClient.admin.staff.resetPassword({ userId: member.id, version: member.version }),
     {
       id: 'staff:reset-password',
       key: member => member.id,

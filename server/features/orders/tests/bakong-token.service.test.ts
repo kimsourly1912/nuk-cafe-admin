@@ -7,6 +7,8 @@ import { bakongTokenExpiries, hasBakongToken, removeBakongToken, saveBakongToken
 import type { BakongSetup } from '#server/features/orders/bakong-token.service'
 import { getKhqrSettings } from '#server/features/orders/khqr.service'
 import { bakongTokens } from '#server/features/orders/orders.schema'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createAdmin, createTestDb, ensureTenant, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
@@ -74,6 +76,7 @@ describe('saving a cafe\'s token', () => {
   it('stores it sealed, answers only its expiry and who set it, audits without it', async () => {
     const value = token(IN_90_DAYS)
     const settings = await saveBakongToken(db, owner, { version: 0, token: value }, setup, NOW)
+    expectOutput(apiContract.admin.khqr.saveToken, settings)
     expect(settings).toMatchObject({
       automaticCheck: true,
       tokenStorage: true,

@@ -9,6 +9,8 @@ import { createCategory } from '#server/features/menu/categories.service'
 import { archiveItem, createItem, deleteItem } from '#server/features/menu/items.service'
 import { addModifier, archiveModifier, archiveModifierGroup, createModifierGroup, deleteModifier, deleteModifierGroup, getModifierGroup, listModifierGroups, reorderModifiers, restoreModifier, restoreModifierGroup, updateModifier, updateModifierGroup } from '#server/features/menu/modifiers.service'
 import { selectionProblem } from '#server/features/menu/modifiers.rules'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, ensureTenant, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
@@ -266,9 +268,12 @@ describe('deleting permanently (D200)', () => {
       await itemWith(group)
       const gone = await archiveModifier(db, actor, group.id, addOn(group, 'Soy').id, { version: group.version })
       expect(addOn(gone, 'Soy').deleteBlocker).toBeNull()
+      expectOutput(apiContract.admin.modifierGroups.get, gone)
       const after = await deleteModifier(db, actor, group.id, addOn(group, 'Soy').id, { version: gone.version })
       expect(after.version).toBe(gone.version + 1)
       expect(after.modifiers.map(m => m.name)).toEqual(['Whole', 'Oat'])
+      expectOutput(apiContract.admin.modifierGroups.modifiers.delete, after)
+      expectOutput(apiContract.admin.modifierGroups.list, await listModifierGroups(db, TEST_TENANT, { status: 'all' }))
       const [audit] = await db.select().from(auditEvents).where(eq(auditEvents.action, 'menu.modifier_group.modifier.delete'))
       expect(audit).toMatchObject({ targetId: group.id, metadata: { modifierId: addOn(group, 'Soy').id, name: 'Soy' } })
     })

@@ -1,14 +1,14 @@
-import type { BakongConnectionTest, BakongTokenInput, ExchangeRates, KhqrReview, KhqrReviews, KhqrSettings, KhqrSettingsInput, RecordKhqrReturnInput, RemoveBakongTokenInput, SetExchangeRateInput } from '#shared/contracts/orders'
+import type { BakongTokenInput, KhqrReview, KhqrSettings, KhqrSettingsInput, RecordKhqrReturnInput, RemoveBakongTokenInput, SetExchangeRateInput } from '#shared/contracts/orders'
 import { reviewOrderNumber } from '../utils/khqr-review'
 
 /** The riel rate in force and its history (`/api/admin/exchange-rates`, D101). */
 export function useExchangeRates() {
-  return useApiQuery('exchange-rates:all', () => apiFetch<ExchangeRates>('/admin/exchange-rates'))
+  return useApiQuery('exchange-rates:all', () => apiClient.admin.exchangeRates.get())
 }
 
 export function useExchangeRateMutations() {
   const set = useMutation(
-    (input: SetExchangeRateInput) => apiFetch<ExchangeRates>('/admin/exchange-rates', { method: 'POST', body: input }),
+    (input: SetExchangeRateInput) => apiClient.admin.exchangeRates.set(input),
     {
       id: 'exchange-rates:set',
       lock: () => 'exchange-rate',
@@ -23,12 +23,12 @@ export function useExchangeRateMutations() {
 
 /** KHQR at the counter (`/api/admin/khqr`, step 10.15, D130): the receiving Bakong account. */
 export function useKhqrSettings() {
-  return useApiQuery('exchange-rates:khqr', () => apiFetch<KhqrSettings>('/admin/khqr'))
+  return useApiQuery('exchange-rates:khqr', () => apiClient.admin.khqr.get())
 }
 
 export function useKhqrSettingsMutations() {
   const save = useMutation(
-    (input: KhqrSettingsInput) => apiFetch<KhqrSettings>('/admin/khqr', { method: 'PUT', body: input }),
+    (input: KhqrSettingsInput) => apiClient.admin.khqr.save(input),
     {
       id: 'exchange-rates:khqr',
       lock: () => 'khqr-settings',
@@ -40,7 +40,7 @@ export function useKhqrSettingsMutations() {
   )
   // The cafe's Bakong token (T2d, D148): sent once, never answered back.
   const saveToken = useMutation(
-    (input: BakongTokenInput) => apiFetch<KhqrSettings>('/admin/khqr/token', { method: 'PUT', body: input }),
+    (input: BakongTokenInput) => apiClient.admin.khqr.saveToken(input),
     {
       id: 'exchange-rates:bakong-token',
       lock: () => 'bakong-token',
@@ -51,7 +51,7 @@ export function useKhqrSettingsMutations() {
     },
   )
   const removeToken = useMutation(
-    (input: RemoveBakongTokenInput) => apiFetch<KhqrSettings>('/admin/khqr/token', { method: 'DELETE', query: { version: input.version } }),
+    (input: RemoveBakongTokenInput) => apiClient.admin.khqr.removeToken({ version: input.version }),
     {
       id: 'exchange-rates:bakong-token-remove',
       lock: () => 'bakong-token',
@@ -71,7 +71,7 @@ export function useKhqrSettingsMutations() {
 
 /** Whether this cafe's token gets an answer from Bakong (10.15b D131, D148). Changes nothing. */
 export function testBakongConnection() {
-  return apiFetch<BakongConnectionTest>('/admin/khqr/test', { method: 'POST' })
+  return apiClient.admin.khqr.test()
 }
 
 /**
@@ -79,7 +79,7 @@ export function testBakongConnection() {
  * call it when `can('payment:review')`, the server refuses everyone else.
  */
 export function useKhqrReviews() {
-  return useApiQuery('exchange-rates:khqr-reviews', () => apiFetch<KhqrReviews>('/admin/khqr/reviews'))
+  return useApiQuery('exchange-rates:khqr-reviews', () => apiClient.admin.khqr.reviews.list())
 }
 
 export interface RecordKhqrReturnRequest {
@@ -92,9 +92,9 @@ export interface RecordKhqrReturnRequest {
 /** The owner records how a case's money went back (D266). Records only: nothing is sent. */
 export function useRecordKhqrReturn() {
   return useMutation(
-    (input: RecordKhqrReturnRequest) => apiFetch<KhqrReview>(
-      `/admin/khqr/reviews/${encodeURIComponent(input.review.id)}/return`,
-      { method: 'POST', body: input.body, headers: { 'Idempotency-Key': input.idempotencyKey } },
+    (input: RecordKhqrReturnRequest) => apiClient.admin.khqr.reviews.recordReturn(
+      { reviewId: input.review.id, ...input.body },
+      { headers: { 'Idempotency-Key': input.idempotencyKey } },
     ),
     {
       id: 'exchange-rates:khqr-return',

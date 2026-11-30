@@ -2,7 +2,8 @@
 
 ← [API Reference](./README.md)
 
-- [`apiFetch`](#apifetch): call our API
+- [`apiClient`](#apiclient): call an endpoint of the API contract (prefer it once the endpoint is there)
+- [`apiFetch`](#apifetch): `apiClient`'s engine, and the call for the few file routes outside the contract
 - [`useApiQuery`](#useapiquery): read data
 - [`usePaginatedQuery`](#usepaginatedquery): filters and pagination for list pages
 - [`ANY` / `toApiQuery`](#any--toapiquery): "All" option in filter selects
@@ -11,19 +12,48 @@
 
 ---
 
+## `apiClient`
+
+Calls an endpoint declared in the API contract (`apiContract`, `shared/contracts/api.ts`; D291, [plan](../plans/api-contract.md)). The path, method, input and output come from the contract: no path string or type parameter written by hand. Endpoints move to the contract domain by domain; until one has, call it with [`apiFetch`](#apifetch).
+
+Source: `app/utils/api-client.ts` (auto-imported), request mapping `app/utils/contract-request.ts`
+
+```ts
+const settings = await apiClient.admin.cafe.get() // CafeSettings
+await apiClient.admin.cafe.update({ version: settings.version, name: 'NUK Coffee', logoAssetId: null })
+const cafes = await apiClient.platform.tenants.list({ page: 1, status: 'active' }) // Page<TenantSummary>
+await apiClient.platform.tenants.suspend({ tenantId: cafe.id, version: cafe.version, reason })
+const providers = await apiClient.account.providers(undefined, { anyIdentity: true }) // apiFetch options second
+```
+
+- **the cafe is never passed** on a cafe's surfaces (`admin`, `counter`, `shop`, `public`: `CAFE_SURFACES`): their `slug` is left out of the input, and the call goes through `apiFetch`, which adds the page's cafe (and throws on a page without one, D221). Elsewhere `slug` is a real field and is passed (`apiClient.platform.tenants.slugAvailability({ slug })`);
+- numbers are fine for query fields (`{ page: 2, pageSize: 100 }`): `intParam` takes the query string's text and numbers alike;
+- other `{name}` path segments are filled from the input (`{ itemId, version }` → `/admin/items/<itemId>` with `{ version }` as the body), and a missing one throws before any request;
+- `GET` and `DELETE` send the rest of the input as the query, other methods as the JSON body. A delete is passed flat like the rest (`apiClient.admin.tables.delete({ branchId, tableId, version })` → `DELETE …/tables/<tableId>?version=3`), although its contract input is `{ params, query }` (`deleteAtVersion`);
+- **a text file** (a contract output of `textFileDownload`, the reports' CSV) arrives as its text, typed `string`: `const csv = await apiClient.admin.reports.csv.summary({ branchId, from, to })`. A refusal still throws `ApiError` with the server's reason; the browser's decoding drops a byte-order mark, so `useReportDownload` puts it back before saving;
+- the optional second argument takes `apiFetch`'s options (`signal`, `headers`, `timeout`); everything listed under `apiFetch` below (errors, session, "Confirm it's you") applies unchanged;
+- **idempotent actions** (the contract's route says `spec: idempotent`, and the docs page lists the header) take their key in that argument, the same key for every retry of one user action:
+
+  ```ts
+  await apiClient.counter.orders.pay({ branchId, orderId: order.id, version: order.version, method: 'cash_usd' }, { headers: { 'Idempotency-Key': key } })
+  ```
+
+Call it only inside `useApiQuery` (reads) and `useMutation` (writes), like `apiFetch`.
+
+---
+
 ## `apiFetch`
 
-Calls our API (`/api` + path, served by this app). Routes and error format: the [server standard](../server/architecture.md#surfaces-and-routes) ([errors](../server/architecture.md#errors)); request and response types: `shared/contracts/`.
+Calls our API by path (`/api` + path, served by this app). Feature code calls [`apiClient`](#apiclient), which goes through it; call `apiFetch` yourself only for the file routes the [contract plan](../plans/api-contract.md) keeps (the uploads, a photo's source, the assistant's stream) and Better Auth's `/auth/…`. Everything below applies to both.
 
 Source: `app/utils/api.ts` (auto-imported), engine `app/utils/api-fetch.ts`
 
 ```ts
-import type { Page } from '#shared/contracts/common'
-import type { MenuCategory, UpdateCategoryInput } from '#shared/contracts/menu-categories'
+import type { MediaAsset } from '#shared/contracts/media'
 
-const categories = await apiFetch<MenuCategory[]>('/admin/menu/categories', { query: { status: 'all' } })
-const body: UpdateCategoryInput = { version: 3, name: 'Tea' }
-await apiFetch<MenuCategory>(`/admin/menu/categories/${id}`, { method: 'PATCH', body })
+const form = new FormData()
+form.append('file', file)
+const asset = await apiFetch<MediaAsset>('/admin/media', { method: 'POST', body: form, timeout: 120_000 }) // uploads get 120 s
 ```
 
 - **the cafe's address is added for you** (D140, `apiPath` in `app/utils/api-path.ts`): `/admin/…`, `/counter/…`, `/public/…` and `/shop/…` go to `/api/c/<slug>/…`, the cafe of the page on screen (its address, `/c/<slug>/…`, D141); called from the platform's pages, which have no cafe, it throws instead of guessing one (D221); `/auth/…`, `/tables/{token}` and `/health` are the platform's and go as they are. Never write `/c/<slug>` in feature code;
@@ -49,7 +79,7 @@ Source: `app/composables/useApiQuery.ts`
 ```ts
 const { data, loading, refreshing, error, refresh } = useApiQuery(
   'products:list',
-  () => apiFetch<Page<MenuItemSummary>>('/admin/menu/items', { query: toValue(query) }),
+  () => apiClient.admin.items.list(toValue(query)),
   { watch: [() => ({ ...toValue(query) })] },
 )
 ```
@@ -69,7 +99,7 @@ function useApiQuery<T, DefaultT = undefined>(
 | Parameter | Description |
 |---|---|
 | `key` | **`'<feature>:<name>'`**, e.g. `'categories:list'`. Can be a getter for parameterized queries: `` () => `categories:options:${type}` ``. [`invalidate`](#invalidate) finds queries by the feature prefix. In dev, a key without a prefix logs a warning. |
-| `handler` | Fetches the data, normally `() => apiFetch<T>('/admin/…', { query })`. Read reactive inputs with `toValue()` inside it. |
+| `handler` | Fetches the data, normally `() => apiClient.admin.<group>.<action>(query)`. Read reactive inputs with `toValue()` inside it. |
 | `options` | Any [`useAsyncData` option](https://nuxt.com/docs/api/composables/use-async-data#params). Common ones: `watch` (refetch when sources change), `default` (initial value), `immediate`, `lazy`. Plus [`staleTime`](#kept-between-visits-staletime-d173) (reference data only). |
 
 ### Returns
@@ -91,7 +121,7 @@ function useApiQuery<T, DefaultT = undefined>(
 
 ```ts
 export function useItemList(query: MaybeRefOrGetter<ItemListFilters>) {
-  return useApiQuery('products:list', () => apiFetch<Page<MenuItemSummary>>('/admin/menu/items', { query: toValue(query) }), {
+  return useApiQuery('products:list', () => apiClient.admin.items.list(toValue(query)), {
     watch: [() => ({ ...toValue(query) })],
   })
 }
@@ -139,7 +169,7 @@ Nuxt forgets a key's data when the last component using it unmounts, so every vi
 
 ```ts
 export function useOptionSetList() {
-  return useApiQuery('option-sets:list', () => apiFetch<OptionSet[]>(BASE, { query: { status: 'all' } }), { staleTime: REFERENCE_STALE_TIME })
+  return useApiQuery('option-sets:list', () => apiClient.admin.optionSets.list({ status: 'all' }), { staleTime: REFERENCE_STALE_TIME })
 }
 ```
 

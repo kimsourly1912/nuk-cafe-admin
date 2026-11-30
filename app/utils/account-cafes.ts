@@ -18,7 +18,7 @@ export const SITE_HOME_PATH = '/'
 
 /** `GET /api/me/cafes`: the signed-in account's cafes, by name. Throws `ApiError` (401 signed out). */
 export function fetchAccountCafes() {
-  return apiFetch<AccountCafe[]>('/me/cafes')
+  return apiClient.cafes.mine()
 }
 
 /**

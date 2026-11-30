@@ -1,8 +1,6 @@
 import type { CreateModifierGroupInput, Modifier, ModifierGroup } from '#shared/contracts/menu-modifiers'
 import type { ConfirmOptions } from '~/utils/mutation'
 
-const BASE = '/admin/menu/modifier-groups'
-
 /** Features whose data shows add-on names or prices (the menu-item form). */
 const AFFECTED = ['modifier-groups', 'products']
 
@@ -14,11 +12,11 @@ const groupKey = (groupId: string) => `modifier-group:${groupId}`
 
 /** Every group, active and archived: the library is small, so the page filters and counts itself. */
 export function useModifierGroupList() {
-  return useApiQuery('modifier-groups:list', () => apiFetch<ModifierGroup[]>(BASE, { query: { status: 'all' } }), { staleTime: REFERENCE_STALE_TIME })
+  return useApiQuery('modifier-groups:list', () => apiClient.admin.modifierGroups.list({ status: 'all' }), { staleTime: REFERENCE_STALE_TIME })
 }
 
 /** One group, fresh from the server (the page's Reload after someone else changed it). */
-export const fetchModifierGroup = (id: string) => apiFetch<ModifierGroup>(`${BASE}/${id}`)
+export const fetchModifierGroup = (id: string) => apiClient.admin.modifierGroups.get({ groupId: id })
 
 /** One group, for its page. Refreshed with the feature (`modifier-groups:*`). */
 export function useModifierGroup(id: string) {
@@ -53,7 +51,7 @@ export type ModifierFields = Partial<Pick<Modifier, 'name' | 'priceDeltaMinor' |
  */
 export function useModifierGroupMutations() {
   const create = useMutation(
-    (body: CreateModifierGroupInput) => apiFetch<ModifierGroup>(BASE, { method: 'POST', body }),
+    (body: CreateModifierGroupInput) => apiClient.admin.modifierGroups.create(body),
     {
       id: 'modifier-groups:create',
       key: body => body.name.toLowerCase(),
@@ -79,12 +77,12 @@ export function useModifierGroupMutations() {
   const update = change(
     'update',
     ({ group, changes }: GroupChange & { changes: { name?: string, minSelect?: number, maxSelect?: number | null } }) =>
-      apiFetch<ModifierGroup>(`${BASE}/${group.id}`, { method: 'PATCH', body: { version: group.version, ...changes } }),
+      apiClient.admin.modifierGroups.update({ groupId: group.id, version: group.version, ...changes }),
     { success: ({ group, changes }) => `"${changes.name ?? group.name}" saved`, error: ({ group }) => `Could not save "${group.name}"` },
   )
 
   const archive = useMutation(
-    ({ group }: GroupChange) => apiFetch<ModifierGroup>(`${BASE}/${group.id}/archive`, { method: 'POST', body: { version: group.version } }),
+    ({ group }: GroupChange) => apiClient.admin.modifierGroups.archive({ groupId: group.id, version: group.version }),
     {
       id: 'modifier-groups:archive',
       key: ({ group }) => groupKey(group.id),
@@ -99,21 +97,21 @@ export function useModifierGroupMutations() {
 
   const restore = change(
     'restore',
-    ({ group }: GroupChange) => apiFetch<ModifierGroup>(`${BASE}/${group.id}/restore`, { method: 'POST', body: { version: group.version } }),
+    ({ group }: GroupChange) => apiClient.admin.modifierGroups.restore({ groupId: group.id, version: group.version }),
     { success: ({ group }) => `Add-on group "${group.name}" restored`, error: ({ group }) => `Could not restore "${group.name}"` },
   )
 
   const addModifier = change(
     'modifier-add',
     ({ group, fields }: GroupChange & { fields: Required<Pick<ModifierFields, 'name' | 'priceDeltaMinor'>> }) =>
-      apiFetch<ModifierGroup>(`${BASE}/${group.id}/modifiers`, { method: 'POST', body: { version: group.version, ...fields } }),
+      apiClient.admin.modifierGroups.modifiers.add({ groupId: group.id, version: group.version, ...fields }),
     { success: ({ fields }) => `"${fields.name}" added`, error: ({ fields }) => `Could not add "${fields.name}"` },
   )
 
   const updateModifier = change(
     'modifier-update',
     ({ group, modifier, fields }: ModifierChange & { fields: ModifierFields }) =>
-      apiFetch<ModifierGroup>(`${BASE}/${group.id}/modifiers/${modifier.id}`, { method: 'PATCH', body: { version: group.version, ...fields } }),
+      apiClient.admin.modifierGroups.modifiers.update({ groupId: group.id, modifierId: modifier.id, version: group.version, ...fields }),
     { success: ({ modifier, fields }) => `"${fields.name ?? modifier.name}" saved`, error: ({ modifier }) => `Could not save "${modifier.name}"` },
   )
 
@@ -121,13 +119,13 @@ export function useModifierGroupMutations() {
   const setDefault = change(
     'modifier-default',
     ({ group, modifier, isDefault }: ModifierChange & { isDefault: boolean }) =>
-      apiFetch<ModifierGroup>(`${BASE}/${group.id}/modifiers/${modifier.id}`, { method: 'PATCH', body: { version: group.version, isDefault } }),
+      apiClient.admin.modifierGroups.modifiers.update({ groupId: group.id, modifierId: modifier.id, version: group.version, isDefault }),
     { error: ({ modifier }) => `Could not change "${modifier.name}"` },
   )
 
   const archiveModifier = change(
     'modifier-archive',
-    ({ group, modifier }: ModifierChange) => apiFetch<ModifierGroup>(`${BASE}/${group.id}/modifiers/${modifier.id}/archive`, { method: 'POST', body: { version: group.version } }),
+    ({ group, modifier }: ModifierChange) => apiClient.admin.modifierGroups.modifiers.archive({ groupId: group.id, modifierId: modifier.id, version: group.version }),
     {
       success: ({ modifier }) => `"${modifier.name}" archived`,
       error: ({ modifier }) => `Could not archive "${modifier.name}"`,
@@ -143,14 +141,14 @@ export function useModifierGroupMutations() {
 
   const restoreModifier = change(
     'modifier-restore',
-    ({ group, modifier }: ModifierChange) => apiFetch<ModifierGroup>(`${BASE}/${group.id}/modifiers/${modifier.id}/restore`, { method: 'POST', body: { version: group.version } }),
+    ({ group, modifier }: ModifierChange) => apiClient.admin.modifierGroups.modifiers.restore({ groupId: group.id, modifierId: modifier.id, version: group.version }),
     { success: ({ modifier }) => `"${modifier.name}" restored`, error: ({ modifier }) => `Could not restore "${modifier.name}"` },
   )
 
   /** Deletes an archived add-on no item prices for good (D200): asks first, it can't be restored. */
   const deleteModifier = change(
     'modifier-delete',
-    ({ group, modifier }: ModifierChange) => apiFetch<ModifierGroup>(`${BASE}/${group.id}/modifiers/${modifier.id}`, { method: 'DELETE', query: { version: group.version } }),
+    ({ group, modifier }: ModifierChange) => apiClient.admin.modifierGroups.modifiers.delete({ groupId: group.id, modifierId: modifier.id, version: group.version }),
     {
       success: ({ modifier }) => `"${modifier.name}" deleted`,
       error: ({ modifier }) => `Could not delete "${modifier.name}"`,
@@ -168,7 +166,7 @@ export function useModifierGroupMutations() {
    * The server refuses one items still use (409 `MODIFIER_IN_USE`).
    */
   const remove = useMutation(
-    ({ group }: GroupChange) => apiFetch<null>(`${BASE}/${group.id}`, { method: 'DELETE', query: { version: group.version } }),
+    ({ group }: GroupChange) => apiClient.admin.modifierGroups.delete({ groupId: group.id, version: group.version }),
     {
       id: 'modifier-groups:delete',
       key: ({ group }) => groupKey(group.id),
@@ -189,7 +187,7 @@ export function useModifierGroupMutations() {
   const reorderModifiers = change(
     'modifier-reorder',
     ({ group, modifierIds }: GroupChange & { modifierIds: string[] }) =>
-      apiFetch<ModifierGroup>(`${BASE}/${group.id}/modifiers/order`, { method: 'PUT', body: { version: group.version, modifierIds } }),
+      apiClient.admin.modifierGroups.modifiers.reorder({ groupId: group.id, version: group.version, modifierIds }),
     { success: () => 'Order saved', error: () => 'Could not save the order' },
   )
 

@@ -21,7 +21,7 @@ export function useRefusedSession(workspace: WorkspaceDoor) {
   const checked = ref(false)
   const error = shallowRef<ApiError>()
   const surface = workspace === 'console' ? 'platform' : workspace
-  const session = useWorkspaceSession<{ userId: string }>(surface, `/${surface}/me`)
+  const session = useWorkspaceSession(surface)
   const identity = useSessionIdentity()
   const admitted = computed(() => !!session.user.value)
   let read = 0

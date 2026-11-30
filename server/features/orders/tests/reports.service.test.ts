@@ -13,6 +13,8 @@ import { csvCell, csvFilename, moneyText } from '#server/features/orders/reports
 import { itemsMessage, periodText } from '#server/features/orders/reports.message'
 import { itemSalesExport, itemSalesReport, orderHistory, orderHistoryDetail, orderHistoryExport, reportBranches, reportMessage, reportSummary, reportToday, summaryExport } from '#server/features/orders/reports.service'
 import { businessDateAt, paymentWindows, periodInstants } from '#server/features/orders/reports.rules'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
@@ -240,6 +242,7 @@ describe('today in every branch (the Overview, D155)', () => {
     expect(riverside.summary).toEqual(await reportSummary(db, TEST_TENANT, period(MON), now))
     expect(riverside.summary.paid.salesMinor).toBe(4100)
     expect(today.find(entry => entry.branch.id === airport)!.summary.paid).toEqual({ salesMinor: 0, orders: 0, averageMinor: null })
+    expectOutput(apiContract.admin.reports.today, today)
   })
 
   it('reads only the asking cafe\'s branches', async () => {

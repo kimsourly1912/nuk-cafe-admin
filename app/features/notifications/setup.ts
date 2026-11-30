@@ -1,4 +1,3 @@
-import type { TelegramOverview } from '#shared/contracts/notifications'
 import type { AdminSetupStep } from '~/types/admin-setup'
 
 /** The home page's setup step (D155): new orders on Telegram. Not offered where the bot isn't set up. */
@@ -9,7 +8,7 @@ export const telegramSetup: AdminSetupStep = {
   page: '/admin/telegram',
   optional: true,
   async check(read) {
-    const overview = await read<TelegramOverview>('/admin/telegram')
+    const overview = await read('telegram:overview', () => apiClient.admin.telegram.overview())
     if (!overview.enabled) return null
     return overview.destinations.some(destination => destination.status === 'connected')
   },

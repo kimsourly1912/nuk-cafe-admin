@@ -7,12 +7,11 @@ import type { BranchPause, PauseBranchInput } from '#shared/contracts/branches'
  * seconds.
  */
 export function useBranchPause(branchId: MaybeRefOrGetter<string>) {
-  const url = () => `/counter/${encodeURIComponent(toValue(branchId))}`
-  const query = useApiQuery(() => `counter:pause:${toValue(branchId)}`, () => apiFetch<BranchPause>(`${url()}/pause`), { server: false })
+  const query = useApiQuery(() => `counter:pause:${toValue(branchId)}`, () => apiClient.counter.pause.get({ branchId: toValue(branchId) }), { server: false })
   const pausedUntil = computed(() => query.data.value?.pausedUntil ?? null)
 
   const pause = useMutation(
-    (input: PauseBranchInput) => apiFetch<BranchPause>(`${url()}/pause`, { method: 'POST', body: input }),
+    (input: PauseBranchInput) => apiClient.counter.pause.pause({ ...input, branchId: toValue(branchId) }),
     {
       id: 'counter:pause',
       key: () => toValue(branchId),
@@ -28,7 +27,7 @@ export function useBranchPause(branchId: MaybeRefOrGetter<string>) {
 
   // Takes the branch, so its pending state can be read per branch (`isPending(branchId)`).
   const resume = useMutation(
-    (id: string) => apiFetch<BranchPause>(`/counter/${encodeURIComponent(id)}/resume`, { method: 'POST' }),
+    (id: string) => apiClient.counter.pause.resume({ branchId: id }),
     {
       id: 'counter:resume',
       key: id => id,

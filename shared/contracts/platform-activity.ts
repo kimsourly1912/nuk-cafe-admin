@@ -1,6 +1,7 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { optionalParam, pageQuerySchema } from './common'
-import type { CafeRef, TenantCounts } from './tenants'
+import { nullableString, optionalParam, pageQuerySchema, pageSchema } from './common'
+import { cafeRefSchema, tenantCountsSchema } from './tenants'
 
 /**
  * The platform console's Overview and Activity (step P3, D191). The Overview is counts only (D186:
@@ -50,55 +51,73 @@ export const activityQuerySchema = v.pipe(v.object({
 }), v.check(query => !query.from || !query.to || query.from <= query.to, 'The start must not be after the end'))
 export type ActivityQuery = v.InferOutput<typeof activityQuerySchema>
 
-export interface ActivityPerson {
-  id: string
+export const activityPersonSchema = v.object({
+  id: v.string(),
   /** `null` when the account can't be found any more. */
-  name: string | null
-  email: string | null
-}
+  name: nullableString,
+  email: nullableString,
+})
+export type ActivityPerson = v.InferOutput<typeof activityPersonSchema>
 
 /** The facts of an entry the console shows; only these keys of the audit row's metadata. */
-export interface ActivityDetails {
-  reason?: string | null
+export const activityDetailsSchema = v.object({
+  reason: v.optional(nullableString),
   /** An address change. */
-  from?: string
-  to?: string
+  from: v.optional(v.string()),
+  to: v.optional(v.string()),
   /** A ban's end; `null`: until unbanned. */
-  until?: string | null
+  until: v.optional(nullableString),
   /** Notes fields changed (never their values). */
-  fields?: string[]
+  fields: v.optional(v.array(v.string())),
   /** The owner added was a new account. */
-  newAccount?: boolean
+  newAccount: v.optional(v.boolean()),
   /** The owner removed kept their branch roles. */
-  staysStaff?: boolean
-}
+  staysStaff: v.optional(v.boolean()),
+})
+export type ActivityDetails = v.InferOutput<typeof activityDetailsSchema>
 
-export interface ActivityEntry {
-  id: string
-  at: string
-  action: PlatformAction
+export const activityEntrySchema = v.object({
+  id: v.string(),
+  at: v.string(),
+  action: v.picklist(PLATFORM_ACTIONS),
   /** `null`: the system (the seed task). */
-  actor: ActivityPerson | null
+  actor: v.nullable(activityPersonSchema),
   /** The cafe acted on, for `tenant.*`. */
-  cafe: CafeRef | null
+  cafe: v.nullable(cafeRefSchema),
   /** The account acted on: the banned account, the owner added or removed, the new owner of a transfer. */
-  account: ActivityPerson | null
+  account: v.nullable(activityPersonSchema),
   /** A transfer's previous owner. */
-  previousOwner: ActivityPerson | null
-  details: ActivityDetails
-}
+  previousOwner: v.nullable(activityPersonSchema),
+  details: activityDetailsSchema,
+})
+export type ActivityEntry = v.InferOutput<typeof activityEntrySchema>
 
 /** `GET /api/platform/overview`: counts only. */
-export interface PlatformOverview {
-  cafes: TenantCounts
+export const platformOverviewSchema = v.object({
+  cafes: tenantCountsSchema,
   /** Created since the first of this month, in the platform's time zone. */
-  newCafesThisMonth: number
+  newCafesThisMonth: v.number(),
   /** Active cafes with no order placed in the last 7 days. */
-  quietCafes: number
+  quietCafes: v.number(),
   /** Cafes with no owner who can sign in (D189). */
-  noActiveOwner: number
+  noActiveOwner: v.number(),
   /** Registered accounts banned now. */
-  bannedAccounts: number
+  bannedAccounts: v.number(),
   /** The platform's time zone the month starts in. */
-  timeZone: string
+  timeZone: v.string(),
+})
+export type PlatformOverview = v.InferOutput<typeof platformOverviewSchema>
+
+/** The console's Overview (counts only) and Activity (D191). */
+export const platformOverviewContract = {
+  get: oc
+    .route({ method: 'GET', path: '/platform/overview', tags: ['Platform: overview'], summary: 'Counts across the platform' })
+    .output(platformOverviewSchema),
+}
+
+export const platformActivityContract = {
+  list: oc
+    .route({ method: 'GET', path: '/platform/activity', tags: ['Platform: activity'], summary: 'What the platform team did, newest first' })
+    .input(activityQuerySchema)
+    .output(pageSchema(activityEntrySchema)),
 }

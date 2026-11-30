@@ -1,4 +1,6 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
+import { cafeSlugParam, pathIdParam } from './common'
 
 /**
  * Uploads (`POST /api/admin/media`, D57). An upload is temporary until a record references it, and
@@ -27,12 +29,13 @@ export interface MediaAsset {
  * tiny blurred `placeholder` (a data URL) shown while they load. A photo uploaded before D158 has
  * one file: `card` and `detail` are the same, `detailSmall` and `placeholder` `null`.
  */
-export interface MenuImage {
-  card: string
-  detail: string
-  detailSmall: string | null
-  placeholder: string | null
-}
+export const menuImageSchema = v.object({
+  card: v.string(),
+  detail: v.string(),
+  detailSmall: v.nullable(v.string()),
+  placeholder: v.nullable(v.string()),
+})
+export type MenuImage = v.InferOutput<typeof menuImageSchema>
 
 /** The files the photo editor makes, in pixels. The server refuses any other size. */
 export const PHOTO_SIZES = {
@@ -83,12 +86,26 @@ export interface UploadedPhoto {
 }
 
 /** `GET /api/admin/media/photos/{id}`: what the editor needs to open a photo again. */
-export interface PhotoForEdit {
-  id: string
+export type PhotoForEdit = v.InferOutput<typeof photoForEditSchema>
+
+/** What the editor needs to open a photo again. */
+export const photoForEditSchema = v.object({
+  id: v.string(),
   /**
    * `null` for a photo from before D158 (one public file, at `image.card`): the editor starts from
-   * that file. Otherwise the private source is at `GET /api/admin/media/photos/{id}/source`.
+   * that file. Otherwise the private source is at `GET …/media/photos/{id}/source` (a file route).
    */
-  edit: PhotoEdit | null
-  image: MenuImage
+  edit: v.nullable(photoEditSchema),
+  image: menuImageSchema,
+})
+
+/**
+ * Menu photos (D158): `media:upload`. The uploads (multipart) and the private source (a stored
+ * file, streamed) stay file routes (D291 A4j); this is the editor's JSON read.
+ */
+export const adminMediaContract = {
+  photo: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/media/photos/{id}', tags: ['Admin: media'], summary: 'A photo for the photo editor: how it was made and its files' })
+    .input(v.object({ slug: cafeSlugParam, id: pathIdParam }))
+    .output(photoForEditSchema),
 }

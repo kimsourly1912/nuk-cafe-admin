@@ -1,14 +1,14 @@
-import type { CafeSupport, SupportVisit } from '#shared/contracts/support'
+import type { SupportVisit } from '#shared/contracts/support'
 
 /** Support access in the cafe's admin (P5, D193): the owner's grant and who looked. */
 
 export function useCafeSupport() {
-  return useApiQuery('support:cafe', () => apiFetch<CafeSupport>('/admin/support'))
+  return useApiQuery('support:cafe', () => apiClient.admin.support.get())
 }
 
 export function useCafeSupportMutations() {
   const allow = useMutation(
-    (_input: Record<string, never>) => apiFetch<CafeSupport>('/admin/support', { method: 'POST' }),
+    (_input: Record<string, never>) => apiClient.admin.support.allow(),
     {
       id: 'support:allow',
       key: () => 'support',
@@ -24,7 +24,7 @@ export function useCafeSupportMutations() {
   )
 
   const end = useMutation(
-    (grantId: string) => apiFetch<CafeSupport>(`/admin/support/${grantId}/end`, { method: 'POST' }),
+    (grantId: string) => apiClient.admin.support.end({ grantId }),
     {
       id: 'support:end',
       key: () => 'support',
@@ -40,7 +40,7 @@ export function useCafeSupportMutations() {
   )
 
   const endVisit = useMutation(
-    (visit: SupportVisit) => apiFetch<CafeSupport>(`/admin/support/visits/${visit.id}/end`, { method: 'POST' }),
+    (visit: SupportVisit) => apiClient.admin.support.endVisit({ visitId: visit.id }),
     {
       id: 'support:end-visit',
       key: visit => visit.id,

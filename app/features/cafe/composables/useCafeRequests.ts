@@ -1,16 +1,16 @@
-import type { CafeRequestVersionInput, CreateCafeRequestInput, MyCafeRequest } from '#shared/contracts/cafe-requests'
+import type { CreateCafeRequestInput, MyCafeRequest } from '#shared/contracts/cafe-requests'
 
 /** Request a cafe (`/cafes/request`, D288). */
 export const REQUEST_CAFE_PATH = '/cafes/request'
 
 /** Whether the address typed is free for a request: advisory, approval decides. */
 export function useRequestSlugAvailability(slug: MaybeRefOrGetter<string>) {
-  return useSlugAvailability(slug, { key: 'cafe:request-slug', path: '/me/cafe-requests/slug-availability' })
+  return useSlugAvailability(slug, { key: 'cafe:request-slug', check: address => apiClient.cafeRequests.slugAvailability({ slug: address }) })
 }
 
 export function useCafeRequestMutations() {
   const create = useMutation(
-    (body: CreateCafeRequestInput) => apiFetch<MyCafeRequest>('/me/cafe-requests', { method: 'POST', body }),
+    (body: CreateCafeRequestInput) => apiClient.cafeRequests.create(body),
     {
       id: 'cafe:request',
       // One request at a time: a double submit is skipped.
@@ -22,7 +22,7 @@ export function useCafeRequestMutations() {
   )
 
   const withdraw = useMutation(
-    (request: MyCafeRequest) => apiFetch<MyCafeRequest>(`/me/cafe-requests/${request.id}/withdraw`, { method: 'POST', body: { version: request.version } satisfies CafeRequestVersionInput }),
+    (request: MyCafeRequest) => apiClient.cafeRequests.withdraw({ requestId: request.id, version: request.version }),
     {
       id: 'cafe:request-withdraw',
       key: request => request.id,

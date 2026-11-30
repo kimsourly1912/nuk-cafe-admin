@@ -1,6 +1,7 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
 import type { WeeklyWindow } from './common'
-import { idSchema, MAX_WEEKLY_WINDOWS, nameSchema, versionSchema, weeklyWindowSchema } from './common'
+import { cafeSlugParam, deleteAtVersion, idSchema, MAX_WEEKLY_WINDOWS, nameSchema, pathIdParam, versionSchema, weeklyWindowOutputSchema, weeklyWindowSchema, withPath } from './common'
 
 export { MINUTES_PER_DAY } from './common'
 
@@ -24,35 +25,13 @@ export const MAX_TARGET_RULES = 5
 /** One weekly window of a rule (the same shape as branch hours: `WeeklyWindow`). */
 export type AvailabilityWindow = WeeklyWindow
 
-export interface AvailabilityRule {
-  id: string
-  name: string
-  status: AvailabilityStatus
-  /** By weekday, then start time. */
-  windows: AvailabilityWindow[]
-  /** Menu items (drafts and active ones) that use this rule. */
-  itemCount: number
-  /** Active categories that use this rule. */
-  categoryCount: number
-  version: number
-  createdAt: string
-  updatedAt: string
-  /**
-   * What keeps an archived rule from being deleted permanently (D200): menu items or categories,
-   * archived ones too, that still name it. `null` when nothing does (an active rule is archived first).
-   */
-  deleteBlocker: RuleDeleteBlocker | null
-}
+export type AvailabilityRule = v.InferOutput<typeof availabilityRuleSchema>
 
 export const RULE_DELETE_BLOCKERS = ['items', 'categories'] as const
 export type RuleDeleteBlocker = typeof RULE_DELETE_BLOCKERS[number]
 
 /** A rule as an item or category shows it. An archived rule never matches (D63). */
-export interface AvailabilityRuleRef {
-  id: string
-  name: string
-  status: AvailabilityStatus
-}
+export type AvailabilityRuleRef = v.InferOutput<typeof availabilityRuleRefSchema>
 
 /** Overlaps between windows are checked by the server, which names the window. */
 const windowsSchema = v.pipe(
@@ -92,3 +71,69 @@ export type UpdateAvailabilityRuleInput = v.InferOutput<typeof updateAvailabilit
 /** Archive or restore: the version read. */
 export const availabilityRuleVersionSchema = v.strictObject({ version: versionSchema })
 export type AvailabilityRuleVersionInput = v.InferOutput<typeof availabilityRuleVersionSchema>
+
+// --- Response schemas (D291) ---
+
+/** A rule as an item or category names it; an archived one stays until removed, and never matches. */
+export const availabilityRuleRefSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  status: v.picklist(AVAILABILITY_STATUSES),
+})
+
+export const availabilityRuleSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  status: v.picklist(AVAILABILITY_STATUSES),
+  /** By weekday, then start time. */
+  windows: v.array(weeklyWindowOutputSchema),
+  /** Menu items (drafts and active ones) that use this rule. */
+  itemCount: v.number(),
+  /** Active categories that use this rule. */
+  categoryCount: v.number(),
+  version: v.number(),
+  createdAt: v.string(),
+  updatedAt: v.string(),
+  /**
+   * What keeps an archived rule from being deleted permanently (D200): menu items or categories,
+   * archived ones too, that still name it. `null` when nothing does (an active rule is archived first).
+   */
+  deleteBlocker: v.nullable(v.picklist(RULE_DELETE_BLOCKERS)),
+})
+
+const RULES = ['Admin: availability rules']
+const cafePath = { slug: cafeSlugParam }
+const rulePath = { ...cafePath, ruleId: pathIdParam }
+const RULE = '/c/{slug}/admin/menu/availability-rules/{ruleId}'
+
+/** When items and categories are sold (D63): reading is `menu:read`, changes `menu:write`. */
+export const adminAvailabilityRulesContract = {
+  list: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/menu/availability-rules', tags: RULES, summary: 'The availability rules' })
+    .input(withPath(cafePath, availabilityRuleListQuerySchema))
+    .output(v.array(availabilityRuleSchema)),
+  get: oc
+    .route({ method: 'GET', path: RULE, tags: RULES, summary: 'One availability rule' })
+    .input(v.object(rulePath))
+    .output(availabilityRuleSchema),
+  create: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/menu/availability-rules', tags: RULES, summary: 'Add an availability rule', successStatus: 201 })
+    .input(withPath(cafePath, createAvailabilityRuleSchema))
+    .output(availabilityRuleSchema),
+  update: oc
+    .route({ method: 'PATCH', path: RULE, tags: RULES, summary: 'Change a rule\'s name or windows' })
+    .input(withPath(rulePath, updateAvailabilityRuleSchema))
+    .output(availabilityRuleSchema),
+  archive: oc
+    .route({ method: 'POST', path: `${RULE}/archive`, tags: RULES, summary: 'Archive a rule (it stops matching)' })
+    .input(withPath(rulePath, availabilityRuleVersionSchema))
+    .output(availabilityRuleSchema),
+  restore: oc
+    .route({ method: 'POST', path: `${RULE}/restore`, tags: RULES, summary: 'Restore an archived rule' })
+    .input(withPath(rulePath, availabilityRuleVersionSchema))
+    .output(availabilityRuleSchema),
+  delete: oc
+    .route({ method: 'DELETE', path: RULE, tags: RULES, summary: 'Delete an archived rule nothing names', description: '409 otherwise (D200).', inputStructure: 'detailed', successStatus: 204 })
+    .input(deleteAtVersion(rulePath))
+    .output(v.undefined()),
+}

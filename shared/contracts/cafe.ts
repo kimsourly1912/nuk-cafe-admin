@@ -1,6 +1,8 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { idSchema, nameSchema, versionSchema } from './common'
+import { cafeSlugParam, idSchema, nameSchema, pathIdParam, versionSchema } from './common'
 import type { Workspace } from './account'
+import { WORKSPACES } from './account'
 
 /**
  * A cafe's profile (step T2b, D143): its name and logo, shown on its menu, admin and counter.
@@ -10,21 +12,24 @@ import type { Workspace } from './account'
 
 export const CAFE_NAME_MAX = 80
 
-export interface CafeProfile {
-  slug: string
-  name: string
+export const cafeProfileSchema = v.object({
+  slug: v.string(),
+  name: v.string(),
   /** `/media/…`, or `null` without a logo (the app shows its coffee icon). */
-  logoUrl: string | null
+  logoUrl: v.nullable(v.string()),
   /** A paused cafe still has a profile: its pages say it's paused, by name. */
-  status: 'active' | 'suspended'
-}
+  status: v.picklist(['active', 'suspended']),
+})
+export type CafeProfile = v.InferOutput<typeof cafeProfileSchema>
 
 /** The owner's view: the profile plus what a save needs. */
-export interface CafeSettings extends CafeProfile {
-  logoAssetId: string | null
+export const cafeSettingsSchema = v.object({
+  ...cafeProfileSchema.entries,
+  logoAssetId: v.nullable(v.string()),
   /** Send it back with the save (409 when someone changed the cafe meanwhile). */
-  version: number
-}
+  version: v.number(),
+})
+export type CafeSettings = v.InferOutput<typeof cafeSettingsSchema>
 
 /** `PATCH /api/c/<slug>/admin/cafe`: the name, and the logo (an upload's id, or `null` for none). */
 export const updateCafeSchema = v.object({
@@ -33,6 +38,18 @@ export const updateCafeSchema = v.object({
   logoAssetId: v.nullable(idSchema),
 })
 export type UpdateCafeInput = v.InferOutput<typeof updateCafeSchema>
+
+/** The owner's settings page (`settings:manage`), in the API contract (docs/plans/api-contract.md). */
+export const cafeContract = {
+  get: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/cafe', tags: ['Admin: cafe'], summary: 'Read the cafe profile' })
+    .input(v.object({ slug: cafeSlugParam }))
+    .output(cafeSettingsSchema),
+  update: oc
+    .route({ method: 'PATCH', path: '/c/{slug}/admin/cafe', tags: ['Admin: cafe'], summary: 'Change the cafe name and logo', description: 'Send the `version` you read: 409 `VERSION_CONFLICT` when someone changed the cafe meanwhile.' })
+    .input(v.object({ slug: cafeSlugParam, ...updateCafeSchema.entries }))
+    .output(cafeSettingsSchema),
+}
 
 /**
  * The error code of a cafe page whose address names no cafe (D143), so the error page says "Cafe not
@@ -48,9 +65,11 @@ export const TENANT_SUSPENDED = 'TENANT_SUSPENDED'
  * workspaces it may open there (`admin` for an owner, `counter` for an owner or branch staff). A
  * paused cafe is listed too, so its people see why it's gone; its workspaces don't open.
  */
-export interface AccountCafe extends CafeProfile {
-  workspaces: Workspace[]
-}
+export const accountCafeSchema = v.object({
+  ...cafeProfileSchema.entries,
+  workspaces: v.array(v.picklist(WORKSPACES)),
+})
+export type AccountCafe = v.InferOutput<typeof accountCafeSchema>
 
 /**
  * Where a cafe's installable app is described (D202): one web app manifest per workspace,
@@ -59,4 +78,15 @@ export interface AccountCafe extends CafeProfile {
  */
 export function webManifestPath(slug: string, workspace: Workspace): string {
   return `/c/${slug}/${workspace}.webmanifest`
+}
+
+/** A cafe's public profile, and the cafes the signed-in account works in (platform routes). */
+export const cafesContract = {
+  profile: oc
+    .route({ method: 'GET', path: '/cafes/{cafeSlug}', tags: ['Cafes'], summary: 'A cafe\'s name, logo and status, by its address' })
+    .input(v.object({ cafeSlug: pathIdParam }))
+    .output(cafeProfileSchema),
+  mine: oc
+    .route({ method: 'GET', path: '/me/cafes', tags: ['Cafes'], summary: 'The cafes the account works in, with the workspaces it may open' })
+    .output(v.array(accountCafeSchema)),
 }

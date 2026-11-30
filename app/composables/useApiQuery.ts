@@ -22,8 +22,8 @@ export interface ApiQueryOptions<T, DefaultT> extends AsyncDataOptions<T, T, nev
  *
  * @example
  * const { data, pending, refreshing, error, refresh } = useApiQuery(
- *   'schedules:list',
- *   () => apiFetch<Page<Schedule>>('/admin/schedules', { query: toValue(query) }),
+ *   'staff:list',
+ *   () => apiClient.admin.staff.list(toValue(query)),
  *   { watch: [() => ({ ...toValue(query) })] },
  * )
  */

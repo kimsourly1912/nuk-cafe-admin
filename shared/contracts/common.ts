@@ -33,6 +33,50 @@ export interface Page<T> {
   totalPages: number
 }
 
+/** A `Page<T>` response's schema, for a contract's output. */
+export const pageSchema = <T extends v.GenericSchema>(item: T) => v.object({
+  items: v.array(item),
+  page: v.number(),
+  pageSize: v.number(),
+  total: v.number(),
+  totalPages: v.number(),
+})
+
+/**
+ * A contract input: the path's parameters plus a body or query schema, keeping the schema's
+ * strictness (a strict body still refuses unknown keys). Path parameters arrive as strings and
+ * override body fields of the same name (docs/plans/api-contract.md).
+ */
+export function withPath<P extends v.ObjectEntries, S extends v.ObjectSchema<v.ObjectEntries, undefined> | v.StrictObjectSchema<v.ObjectEntries, undefined>>(params: P, schema: S) {
+  const entries = { ...schema.entries, ...params } as S['entries'] & P
+  return (schema.type === 'strict_object' ? v.strictObject(entries) : v.object(entries)) as S extends v.StrictObjectSchema<v.ObjectEntries, undefined> ? v.StrictObjectSchema<S['entries'] & P, undefined> : v.ObjectSchema<S['entries'] & P, undefined>
+}
+
+/**
+ * A contract route's `spec` for an action that must never apply twice (architecture.md →
+ * Idempotency): documents the required `Idempotency-Key` header, a UUID the client makes once per
+ * user action and resends on every retry. The server reads it after the access check
+ * (`idempotencyKey()` in server/orpc/base.ts).
+ */
+export function idempotent<T extends { parameters?: unknown[] }>(operation: T): T {
+  return {
+    ...operation,
+    parameters: [...(operation.parameters ?? []), {
+      name: 'Idempotency-Key',
+      in: 'header',
+      required: true,
+      description: 'A UUID made once per user action and sent again on every retry: a retry answers the first result instead of acting twice.',
+      schema: { type: 'string', format: 'uuid' },
+    }],
+  }
+}
+
+/** A path id: the handler reads it with `readIdParam`, so a malformed one is 404, never 400. */
+export const pathIdParam = v.pipe(v.string(), v.minLength(1))
+
+/** Output fields: a string or `null` (nullable fields are always present, never missing). */
+export const nullableString = v.nullable(v.string())
+
 export const MAX_PAGE_SIZE = 100
 
 export const idSchema = v.pipe(v.string(), v.uuid('Must be a valid id'))
@@ -49,9 +93,23 @@ export const textSchema = (max = 500) => v.pipe(v.string(), v.trim(), v.maxLengt
  */
 export const optionalTextSchema = (max = 500) => v.nullable(v.pipe(textSchema(max), v.transform(text => text || null)))
 
+/**
+ * The cafe in a contract path (`/c/{slug}/…`, D140). Only a string here: the server resolves it
+ * (`requireTenant`, unknown 404), and the app's client fills it from the page's address.
+ */
+export const cafeSlugParam = v.pipe(v.string(), v.minLength(1))
+
+/**
+ * A branch of the cafe's counter, from the path (`/c/{slug}/counter/{branchId}/…`, D198). The
+ * branch is always the path's: path parameters override a query's or body's field of the same name.
+ */
+export const counterPath = { slug: cafeSlugParam, branchId: v.pipe(v.string(), v.minLength(1)) }
+
 /** A query-string integer (query values arrive as strings). */
 export const intParam = (min: number, max: number) => v.pipe(
-  v.string(),
+  // A number too: the app's typed client passes `page: 2`; the query string still sends text.
+  v.union([v.string(), v.number()]),
+  v.transform(String),
   v.regex(/^\d+$/, 'Must be a whole number'),
   v.transform(Number),
   v.minValue(min),
@@ -116,3 +174,45 @@ export const weeklyWindowSchema = v.pipe(
   }),
   v.forward(v.check(w => w.startMinute !== w.endMinute, 'Must end at a different time than it starts'), ['endMinute']),
 )
+
+/** A weekly window as saved (branch hours, availability rules): an output, so without the input's checks. */
+export const weeklyWindowOutputSchema = v.object({ weekday: v.number(), startMinute: v.number(), endMinute: v.number() })
+
+/**
+ * A delete's input (`DELETE …?version=`, D200), for a route with `inputStructure: 'detailed'`: in
+ * oRPC's compact input every method but GET reads its fields from the body, which a DELETE doesn't
+ * have here. The app's client still passes it flat (`{ tableId, version }`); `contractRequest`
+ * sends the rest of a DELETE's input as the query.
+ */
+export function deleteAtVersion<P extends v.ObjectEntries>(params: P) {
+  return v.object({ params: v.object(params), query: deleteVersionQuerySchema })
+}
+
+type PathValues<P extends v.ObjectEntries> = { [K in keyof P]: v.InferOutput<P[K]> }
+type PathInputs<P extends v.ObjectEntries> = { [K in keyof P]: v.InferInput<P[K]> }
+type ObjectPipe = v.GenericSchema & { pipe: readonly [v.ObjectSchema<v.ObjectEntries, undefined> | v.StrictObjectSchema<v.ObjectEntries, undefined>, ...unknown[]] }
+
+/**
+ * `withPath` for a body schema with checks across its fields (`v.pipe(v.strictObject(…), v.check(…))`):
+ * the path's parameters join the object, and the checks run after it as before.
+ */
+export function withPathPipe<P extends v.ObjectEntries, S extends ObjectPipe>(params: P, schema: S) {
+  const [object, ...actions] = schema.pipe
+  const pipe = v.pipe as unknown as (...items: unknown[]) => unknown
+  return pipe(withPath(params, object), ...actions) as v.GenericSchema<v.InferInput<S> & PathInputs<P>, v.InferOutput<S> & PathValues<P>>
+}
+
+/**
+ * A text file the browser saves (a report's CSV, D111), for a route with `outputStructure:
+ * 'detailed'`: the handler answers `{ headers, body: new File([text], name, { type })}`. oRPC sends
+ * the file as it is, with its type and the `content-disposition` given here (else `inline`), and
+ * the document lists the answer under `mediaType` (the `metadata` is what the JSON Schema shows).
+ * The app's client receives the file's text (`apiClient` types it `string`), and an error as our
+ * usual body: a binary file would need another client type, and none is served this way.
+ */
+export function textFileDownload(mediaType: string) {
+  return v.object({
+    headers: v.object({ 'content-disposition': v.string(), 'cache-control': v.string() }),
+    body: v.pipe(v.blob(), v.metadata({ type: 'string', contentMediaType: mediaType })),
+  })
+}

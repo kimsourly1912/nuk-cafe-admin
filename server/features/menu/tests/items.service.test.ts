@@ -12,6 +12,8 @@ import { deleteItemStatement } from '#server/features/menu/items.repository'
 import { menuCategories, menuItems, menuItemVariations, menuOptionSets, menuOptionValues, menuPromotionItems } from '#server/features/menu/menu.schema'
 import { createPromotion } from '#server/features/menu/promotions.service'
 import { addOptionValue, archiveOptionSet, archiveOptionValue, createOptionSet, getOptionSet, restoreOptionValue } from '#server/features/menu/options.service'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, ensureTenant, insertSoldLine, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
@@ -176,6 +178,9 @@ describe('updating', () => {
     const archived = await archiveOptionValue(db, actor, size.id, v(size, 'Large'), { version: size.version })
     const hidden = await getItem(db, TEST_TENANT, item.id)
     expect(hidden.variations.map(x => [x.label, x.sellable])).toEqual([['Small, Hot', true], ['Small, Iced', true], ['Large, Hot', false], ['Large, Iced', false]])
+    expectOutput(apiContract.admin.items.get, hidden)
+    expectOutput(apiContract.admin.items.list, await listItems(db, TEST_TENANT, { page: 1, pageSize: 20, status: 'all' }))
+    expectOutput(apiContract.admin.items.counts, await countItems(db, TEST_TENANT, {}))
     // Saving the grid without the archived value keeps those versions for later.
     const saved = await updateItem(db, actor, item.id, { version: 1, variations: grid([{ ...size, values: size.values.filter(x => x.name !== 'Large') }, temp], 700) })
     expect(saved.variations).toHaveLength(4)

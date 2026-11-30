@@ -2,7 +2,7 @@ import type { CreatePostsInput, MarketingPost } from '#shared/contracts/marketin
 
 /** A promotion's posts to channels (M2a, D164), latest first. */
 export function usePromotionPosts(promotionId: string) {
-  return useApiQuery(`promotions:posts:${promotionId}`, () => apiFetch<MarketingPost[]>(`/admin/menu/promotions/${promotionId}/posts`))
+  return useApiQuery(`promotions:posts:${promotionId}`, () => apiClient.admin.promotions.posts.list({ promotionId }))
 }
 
 function sentText(posts: MarketingPost[]): string {
@@ -19,7 +19,7 @@ function sentText(posts: MarketingPost[]): string {
 export function usePostMutations() {
   const create = useMutation(
     ({ promotionId, body, key }: { promotionId: string, body: CreatePostsInput, key: string }) =>
-      apiFetch<MarketingPost[]>(`/admin/menu/promotions/${promotionId}/posts`, { method: 'POST', body, headers: { 'Idempotency-Key': key } }),
+      apiClient.admin.promotions.posts.create({ promotionId, ...body }, { headers: { 'Idempotency-Key': key } }),
     {
       id: 'promotions:post',
       key: ({ promotionId }) => `posts:${promotionId}`,
@@ -29,7 +29,7 @@ export function usePostMutations() {
     },
   )
   const cancel = useMutation(
-    (post: MarketingPost) => apiFetch<MarketingPost>(`/admin/marketing/posts/${post.id}/cancel`, { method: 'POST', body: { version: post.version } }),
+    (post: MarketingPost) => apiClient.admin.marketing.posts.cancel({ postId: post.id, version: post.version }),
     {
       id: 'promotions:post-cancel',
       key: p => p.id,
@@ -41,7 +41,7 @@ export function usePostMutations() {
     },
   )
   const retry = useMutation(
-    (post: MarketingPost) => apiFetch<MarketingPost>(`/admin/marketing/posts/${post.id}/retry`, { method: 'POST', body: { version: post.version } }),
+    (post: MarketingPost) => apiClient.admin.marketing.posts.retry({ postId: post.id, version: post.version }),
     {
       id: 'promotions:post-retry',
       key: p => p.id,

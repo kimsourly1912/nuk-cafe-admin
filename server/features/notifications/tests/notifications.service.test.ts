@@ -6,10 +6,12 @@ import type { Actor } from '#server/features/identity'
 import { deliverDue, listDeliveries, retryDelivery, telegramDeliveryHealth } from '#server/features/notifications/notifications.delivery'
 import { sendReport } from '#server/features/notifications/notifications.reports'
 import { notificationDeliveries, telegramDestinations, telegramLinks } from '#server/features/notifications/notifications.schema'
-import { cancelLink, confirmLink, createLink, disconnectDestination, getLink, handleUpdate, sendTestMessage, telegramOverview } from '#server/features/notifications/notifications.service'
+import { cancelLink, confirmLink, createLink, disconnectDestination, getLink, handleUpdate, listDestinations, sendTestMessage, telegramOverview } from '#server/features/notifications/notifications.service'
 import { chatTitle, hashLinkCode, secretMatches, startCode } from '#server/features/notifications/notifications.rules'
 import type { TelegramSettings } from '#server/features/notifications/notifications.settings'
 import { telegramSettingsFrom } from '#server/features/notifications/notifications.settings'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createAdmin, createTestDb, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
@@ -93,6 +95,7 @@ describe('connecting a private chat', () => {
   it('connects the chat that opened the link; the code works once and is never stored', async () => {
     const link = await createLink(db, admin, SETTINGS, { kind: 'private' }, now)
     expect(link.url).toMatch(/^https:\/\/t\.me\/NukCafeBot\?start=[\w-]{43}$/)
+    expectOutput(apiContract.admin.telegram.links.create, link)
     const code = codeOf(link.url)
     const [row] = await db.select().from(telegramLinks)
     expect(row!.codeHash).toBe(await hashLinkCode(code))
@@ -155,6 +158,7 @@ describe('connecting a group', () => {
     await expectApiError(() => confirmLink(db, otherAdmin, link.id, later(3)), 404, 'NOT_FOUND')
     const destination = await confirmLink(db, admin, link.id, later(3))
     expect(destination).toMatchObject({ kind: 'group', title: 'NUK Riverside Staff', status: 'connected' })
+    expectOutput(apiContract.admin.telegram.links.confirm, destination)
     await expectApiError(() => confirmLink(db, admin, link.id, later(3)), 409, 'TELEGRAM_LINK_UNUSABLE')
   })
 
@@ -194,6 +198,7 @@ describe('chats', () => {
     } as Update, later(4))
     const overview = await telegramOverview(db, TEST_TENANT, SETTINGS)
     expect(overview.destinations).toMatchObject([{ id: destination.id, status: 'blocked' }])
+    expectOutput(apiContract.admin.telegram.overview, overview)
     await expectApiError(() => sendTestMessage(db, telegram.api, admin, destination.id, later(5)), 409, 'TELEGRAM_BLOCKED')
   })
 
@@ -231,8 +236,10 @@ describe('sending a report', () => {
     const request = { destinationId: destination.id, report: { kind: 'summary' }, attachCsv: true }
     const key = crypto.randomUUID()
     const before = telegram.sent().length // the bot's replies while connecting
+    expectOutput(apiContract.admin.reports.destinations, { enabled: true, destinations: await listDestinations(db, TEST_TENANT) })
     const first = await sendReport(db, telegram.api, admin, key, request, build(true), later(3))
     expect(first).toEqual({ destination: { id: destination.id, title: 'NUK Riverside Staff' }, sentAt: later(3).toISOString() })
+    expectOutput(apiContract.admin.reports.send, first)
     expect(telegram.sent()).toHaveLength(before + 1)
     expect(telegram.sent('sendDocument')).toHaveLength(1)
 
@@ -304,6 +311,7 @@ describe('sending a report', () => {
     await expectApiError(() => sendReport(db, telegram.api, admin, key, request, build(), later(6)), 409, 'REPORT_DELIVERY_UNCERTAIN')
     const [history] = await listDeliveries(db, TEST_TENANT)
     expect(history).toMatchObject({ status: 'uncertain', kind: 'report', nextAttemptAt: null })
+    expectOutput(apiContract.admin.telegram.deliveries.list, { deliveries: await listDeliveries(db, TEST_TENANT) })
     await expectApiError(() => retryDelivery(db, telegram.api, admin, history!.id, later(6), async () => undefined), 409, 'REPORT_DELIVERY_UNCERTAIN')
     expect(await deliverDue(db, telegram.api, new Date('9999-01-02'))).toEqual({ sent: 0, retried: 0, failed: 0 })
     expect(await telegramDeliveryHealth(db, now)).toEqual([])

@@ -26,18 +26,18 @@ export function setupRows(steps: readonly AdminSetupStep[], answers: readonly Pr
 export const requiredLeft = (rows: readonly SetupRow[]) => rows.some(row => row.state !== 'done' && !row.step.optional)
 
 /**
- * A `SetupRead` for one run of the checklist: each address (with its query) is fetched once and the
- * steps asking for it share the answer, or the failure. Made per run, so nothing outlives the query.
+ * A `SetupRead` for one run of the checklist: each key is fetched once and the steps naming it share
+ * the answer, or the failure. Made per run, so nothing outlives the query.
  */
-export function readOnce(fetch: (path: string, options: { query?: Record<string, string | number> }) => Promise<unknown>): SetupRead {
+export function readOnce(): SetupRead {
   const reads = new Map<string, Promise<unknown>>()
-  return <T>(path: string, options: { query?: Record<string, string | number> } = {}) => {
-    const key = JSON.stringify([path, options.query ?? null])
+  return <T>(key: string, fetch: () => Promise<T>) => {
     let read = reads.get(key)
     if (!read) {
-      read = fetch(path, options)
+      read = fetch()
       reads.set(key, read)
     }
+    // A key names one read, so it always holds that read's answer.
     return read as Promise<T>
   }
 }

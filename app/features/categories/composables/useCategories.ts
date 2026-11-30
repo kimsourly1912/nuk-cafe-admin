@@ -1,6 +1,5 @@
 import type { CategoryDeleteBlocker, CreateCategoryInput, MenuCategory, ReorderCategoriesInput, UpdateCategoryInput } from '#shared/contracts/menu-categories'
 
-const BASE = '/admin/menu/categories'
 const NOUN: [string, string] = ['category', 'categories']
 
 /**
@@ -21,7 +20,7 @@ export type RestoreRequest = MenuCategory & { withSubcategories?: boolean }
 
 export function useCategoryMutations() {
   const create = useMutation(
-    (body: CreateCategoryInput) => apiFetch<MenuCategory>(BASE, { method: 'POST', body }),
+    (body: CreateCategoryInput) => apiClient.admin.categories.create(body),
     {
       id: 'categories:create',
       // Same name in flight = same submission (double submit); different names run in parallel.
@@ -34,7 +33,7 @@ export function useCategoryMutations() {
 
   const update = useMutation(
     ({ id, body }: { id: string, name: string, body: UpdateCategoryInput }) =>
-      apiFetch<MenuCategory>(`${BASE}/${id}`, { method: 'PATCH', body }),
+      apiClient.admin.categories.update({ categoryId: id, ...body }),
     {
       id: 'categories:update',
       key: ({ id }) => id,
@@ -47,7 +46,7 @@ export function useCategoryMutations() {
 
   /** Archiving a top-level category archives its active subcategories too (the server does it, D55). */
   const archive = useMutation(
-    (category: MenuCategory) => apiFetch<MenuCategory>(`${BASE}/${category.id}/archive`, { method: 'POST', body: { version: category.version } }),
+    (category: MenuCategory) => apiClient.admin.categories.archive({ categoryId: category.id, version: category.version }),
     {
       id: 'categories:archive',
       key: category => category.id,
@@ -87,9 +86,10 @@ export function useCategoryMutations() {
    * can be restored only under an active parent, so a batch restores parents first.
    */
   const restore = useMutation(
-    (category: RestoreRequest) => apiFetch<MenuCategory>(`${BASE}/${category.id}/restore`, {
-      method: 'POST',
-      body: { version: category.version, ...(category.withSubcategories && { withSubcategories: true }) },
+    (category: RestoreRequest) => apiClient.admin.categories.restore({
+      categoryId: category.id,
+      version: category.version,
+      ...(category.withSubcategories && { withSubcategories: true }),
     }),
     {
       id: 'categories:restore',
@@ -118,7 +118,7 @@ export function useCategoryMutations() {
 
   /** Saves one level's order (a parent's active children, each with its version). */
   const reorder = useMutation(
-    (body: ReorderCategoriesInput) => apiFetch<MenuCategory[]>(`${BASE}/order`, { method: 'PUT', body }),
+    (body: ReorderCategoriesInput) => apiClient.admin.categories.reorder(body),
     {
       id: 'categories:sort',
       key: body => body.parentId ?? 'top',
@@ -132,7 +132,7 @@ export function useCategoryMutations() {
    * restored. The server refuses one that isn't empty or has history (409 `CATEGORY_HAS_HISTORY`).
    */
   const remove = useMutation(
-    (category: MenuCategory) => apiFetch<null>(`${BASE}/${category.id}`, { method: 'DELETE', query: { version: category.version } }),
+    (category: MenuCategory) => apiClient.admin.categories.delete({ categoryId: category.id, version: category.version }),
     {
       id: 'categories:delete',
       key: category => category.id,

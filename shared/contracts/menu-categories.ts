@@ -1,7 +1,7 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { idSchema, nameSchema, textSchema, versionSchema } from './common'
-import type { AvailabilityRuleRef } from './menu-availability'
-import { availabilityRuleIdsSchema } from './menu-availability'
+import { cafeSlugParam, deleteAtVersion, idSchema, nameSchema, pathIdParam, textSchema, versionSchema, withPath } from './common'
+import { availabilityRuleIdsSchema, availabilityRuleRefSchema } from './menu-availability'
 
 /**
  * Menu categories (`/api/admin/menu/categories`, D44, D55): a two-level tree of top-level categories
@@ -17,35 +17,7 @@ export const CATEGORY_DESCRIPTION_MAX = 500
 /** More siblings than a menu should ever need; bounds the reorder request. */
 export const MAX_SIBLINGS = 200
 
-export interface MenuCategory {
-  id: string
-  /** `null`: a top-level category. */
-  parentId: string | null
-  name: string
-  description: string
-  /** Position among its siblings, ascending (gaps are normal after archiving; ties sort by name). */
-  sortOrder: number
-  status: CategoryStatus
-  /** Active sub-categories (always 0 for a sub-category). */
-  childCount: number
-  /** Menu items in it that aren't archived (drafts and published): a category holding items can't get sub-categories. */
-  itemCount: number
-  /**
-   * When its items are sold (by name): none = no limit of its own, several = when any matches. A
-   * sub-category's items follow its parent's rules too. An archived rule stays until removed, and
-   * never matches.
-   */
-  availabilityRules: AvailabilityRuleRef[]
-  version: number
-  createdAt: string
-  updatedAt: string
-  /**
-   * What keeps an archived category from being deleted permanently (D200): menu items or
-   * sub-categories in it (of any status: delete or move them first), an order line sold under it,
-   * or a promotion naming it. `null` when nothing does (an active category is archived first).
-   */
-  deleteBlocker: CategoryDeleteBlocker | null
-}
+export type MenuCategory = v.InferOutput<typeof menuCategorySchema>
 
 export const CATEGORY_DELETE_BLOCKERS = ['items', 'subcategories', 'ordered', 'promotion'] as const
 export type CategoryDeleteBlocker = typeof CATEGORY_DELETE_BLOCKERS[number]
@@ -110,3 +82,75 @@ export const reorderCategoriesSchema = v.strictObject({
   ),
 })
 export type ReorderCategoriesInput = v.InferOutput<typeof reorderCategoriesSchema>
+
+// --- Response schemas (D291) ---
+
+export const menuCategorySchema = v.object({
+  id: v.string(),
+  /** `null`: a top-level category. */
+  parentId: v.nullable(v.string()),
+  name: v.string(),
+  description: v.string(),
+  /** Position among its siblings, ascending (gaps are normal after archiving; ties sort by name). */
+  sortOrder: v.number(),
+  status: v.picklist(CATEGORY_STATUSES),
+  /** Active sub-categories (always 0 for a sub-category). */
+  childCount: v.number(),
+  /** Menu items in it that aren't archived (drafts and published): a category holding items can't get sub-categories. */
+  itemCount: v.number(),
+  /**
+   * When its items are sold (by name): none = no limit of its own, several = when any matches. A
+   * sub-category's items follow its parent's rules too. An archived rule stays until removed, and
+   * never matches.
+   */
+  availabilityRules: v.array(availabilityRuleRefSchema),
+  version: v.number(),
+  createdAt: v.string(),
+  updatedAt: v.string(),
+  /**
+   * What keeps an archived category from being deleted permanently (D200): menu items or
+   * sub-categories in it (of any status: delete or move them first), an order line sold under it,
+   * or a promotion naming it. `null` when nothing does (an active category is archived first).
+   */
+  deleteBlocker: v.nullable(v.picklist(CATEGORY_DELETE_BLOCKERS)),
+})
+
+const CATEGORIES = ['Admin: categories']
+const cafePath = { slug: cafeSlugParam }
+const categoryPath = { ...cafePath, categoryId: pathIdParam }
+
+/** The menu's categories (D44, D55): reading is `menu:read`, every change `menu:write`. */
+export const adminCategoriesContract = {
+  list: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/menu/categories', tags: CATEGORIES, summary: 'The categories, as a flat list (parents and sub-categories)' })
+    .input(withPath(cafePath, categoryListQuerySchema))
+    .output(v.array(menuCategorySchema)),
+  get: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/menu/categories/{categoryId}', tags: CATEGORIES, summary: 'One category' })
+    .input(v.object(categoryPath))
+    .output(menuCategorySchema),
+  create: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/menu/categories', tags: CATEGORIES, summary: 'Add a category at the end of its level', successStatus: 201 })
+    .input(withPath(cafePath, createCategorySchema))
+    .output(menuCategorySchema),
+  update: oc
+    .route({ method: 'PATCH', path: '/c/{slug}/admin/menu/categories/{categoryId}', tags: CATEGORIES, summary: 'Change or move a category' })
+    .input(withPath(categoryPath, updateCategorySchema))
+    .output(menuCategorySchema),
+  archive: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/menu/categories/{categoryId}/archive', tags: CATEGORIES, summary: 'Archive a category (a top-level one with its sub-categories)' })
+    .input(withPath(categoryPath, categoryStatusChangeSchema))
+    .output(menuCategorySchema),
+  restore: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/menu/categories/{categoryId}/restore', tags: CATEGORIES, summary: 'Restore an archived category at the end of its level' })
+    .input(withPath(categoryPath, restoreCategorySchema))
+    .output(menuCategorySchema),
+  reorder: oc
+    .route({ method: 'PUT', path: '/c/{slug}/admin/menu/categories/order', tags: CATEGORIES, summary: 'Save one level\'s order', description: 'Every active child of the parent, each at the version read, or 409.' })
+    .input(withPath(cafePath, reorderCategoriesSchema))
+    .output(v.array(menuCategorySchema)),
+  delete: oc
+    .route({ method: 'DELETE', path: '/c/{slug}/admin/menu/categories/{categoryId}', tags: CATEGORIES, summary: 'Delete an empty archived category with no history', description: '409 `CATEGORY_HAS_HISTORY` otherwise (D200).', inputStructure: 'detailed', successStatus: 204 })
+    .input(deleteAtVersion(categoryPath))
+    .output(v.undefined()),
+}
