@@ -2,6 +2,15 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### API contract, A4f: staff and the admin's session (D291, 2026-11-30)
+
+Branch `plan/api-contract`. [Plan](plans/api-contract.md).
+
+- **Built:** 7 admin file routes became procedures (`admin.staff`, `admin.session` in `identity.procedures.ts`), same URLs, methods, statuses and permissions; their response interfaces are schemas. `useStaff` uses `apiClient`; `useWorkspaceSession(surface)` reads each workspace's session through its procedure (no path), and `useAuth`'s sign-in check calls `apiClient.admin.session.get`.
+- **Tests:** `routes.test.ts`'s staff D246 and admin `/me` D248 rules moved to `api-contract.test.ts`, with the session's own D243 check; staff permissions in `ADMIN_PERMISSIONS`; output schemas on real answers. Removing staff create's or update's confirmation, recording the visit before the session check, reading Better Auth's session instead of `workspaceSession`, weakening `resetPassword` to `staff:read`, and dropping `lastActiveAt` from the staff schema each failed.
+- **Evidence:** lint, typecheck, `pnpm test:unit` (3,017 passed, 1 skipped). **Full `pnpm test:e2e`** (the workspace session is shared): 996 of 1,000 passed, 68 of 71 files; the failures were `explore`'s walk-through timeouts, a `shop-designer` photo test waiting on a disabled Delete, and `google-account`'s popup closing under load; the three files passed 113/113 alone. **Real server** (dev server on :3100), 20 checks: the owner's session (with `supportAllowedUntil`), a manager and another cafe's owner 403 `NOT_ADMIN`, signed out 401; staff list, a bad role filter 400, a manager's list 403, admin access without a fresh confirmation 403 `CONFIRMATION_REQUIRED`, no access at all 400 on `memberships`, create 201 with a temporary password, get, unknown id 404, a branch role change without confirmation, making an admin 403 until `/me/confirm` then 200, reset password, stale disable 409, disable 204, then 404. Not checked on the server: a temporary password's and a support visit's `/me` (unit tests cover their answers).
+- **Next:** A4g, exchange rates and KHQR.
+
 ### API contract, A4e: availability rules and promotions (D291, 2026-11-30)
 
 Branch `plan/api-contract`. [Plan](plans/api-contract.md).

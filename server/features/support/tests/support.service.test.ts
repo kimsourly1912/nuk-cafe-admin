@@ -2,6 +2,8 @@ import { and, eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '#server/utils/batch'
 import { auditEvents, session, user } from '#server/db/tables'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createAdmin, createTestDb, ensureTenant, TEST_TENANT } from '#server/tests/support/db'
 import { createTestAuth, sessionHeaders, signIn } from '#server/tests/support/auth'
 import { expectApiError } from '#server/tests/support/failure'
@@ -198,6 +200,7 @@ describe('the cafe\'s admin during a visit', () => {
     const admin = await supportSession(db, request({ path: '/api/c/nuk/admin/me' }), minutes(2))
     expect(admin).toMatchObject({ userId: SUPER, role: 'support', mustChangePassword: false, support: { visitExpiresAt: minutes(61).toISOString(), grantExpiresAt: minutes(24 * 60).toISOString() } })
     expect(admin!.permissions).toContain('menu:read')
+    expectOutput(apiContract.admin.session.get, admin)
     expect(admin!.permissions.some(permission => /write|create|update:|disable|export|publish|upload|grant|use$/.test(permission) && permission !== 'branch:update')).toBe(false)
     expect(await supportSession(db, request({ tenantId: OTHER }), minutes(2))).toBeUndefined()
   })

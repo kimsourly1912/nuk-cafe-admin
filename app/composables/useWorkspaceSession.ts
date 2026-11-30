@@ -1,4 +1,5 @@
 import type { RouteLocationRaw } from 'vue-router'
+import type { ApiFetchOptions } from '~/utils/api-fetch'
 import type { SessionSurface } from './useSessionIdentity'
 
 type WorkspaceSurface = Exclude<SessionSurface, 'account'>
@@ -7,8 +8,19 @@ const SESSION_KEYS = { admin: 'staff-session', counter: 'counter-session', platf
 /** Longest wait for the sign-in page to replace the page being left, before clearing anyway. */
 const PAGE_SWAP_TIMEOUT = 2000
 
+/** Each workspace's session check, a procedure of the API contract (D291): `GET …/me`. */
+const SESSION_READS = {
+  admin: (options: ApiFetchOptions) => apiClient.admin.session.get(undefined, options),
+  counter: (options: ApiFetchOptions) => apiClient.counter.session.get(undefined, options),
+  platform: (options: ApiFetchOptions) => apiClient.platform.session.get(undefined, options),
+} satisfies Record<WorkspaceSurface, (options: ApiFetchOptions) => Promise<{ userId: string }>>
+
+/** The session a workspace's check answers: `AdminSession`, `CounterSession`, `PlatformSession`. */
+export type WorkspaceSessionOf<S extends WorkspaceSurface> = Awaited<ReturnType<typeof SESSION_READS[S]>>
+
 /** Shared lifecycle only; each feature still owns its authorization and sign-in rules. */
-export function useWorkspaceSession<T extends { userId: string }>(surface: WorkspaceSurface, path: string) {
+export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
+  type T = WorkspaceSessionOf<S>
   const key = SESSION_KEYS[surface]
   // Captured now: `leaveSignedOut` runs after an `await`, where the Nuxt context is gone.
   const nuxtApp = useNuxtApp()
@@ -37,7 +49,8 @@ export function useWorkspaceSession<T extends { userId: string }>(surface: Works
     const read = ++revision.value
     const startedIn = identity.generation.value
     try {
-      const next = await apiFetch<T>(path, { isCurrent: () => read === revision.value })
+      // TypeScript calls `SESSION_READS[surface]` as the union of the three, not the one `S` names.
+      const next = await SESSION_READS[surface]({ isCurrent: () => read === revision.value }) as T
       if (read === revision.value && startedIn === identity.generation.value) setUser(next)
     }
     catch (cause) {

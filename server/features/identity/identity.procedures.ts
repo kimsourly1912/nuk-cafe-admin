@@ -1,8 +1,9 @@
 import type { H3Event } from 'h3'
-import { api, confirmed, platform } from '#server/orpc/base'
+import { admin, api, confirmed, platform } from '#server/orpc/base'
 import type { SessionStamp, SessionUser } from '#server/features/identity'
-import { accountProviders, banAccount, confirmIdentity, counterSession, deleteAccount, getPlatformAccount, keepSignedIn, listAccountSessions, listPlatformAccounts, passwordRange, platformSession, recordWorkspaceVisit, setTemporaryPassword, signOutAccount, turnOffTwoFactor, unbanAccount } from '#server/features/identity'
+import { accountProviders, adminSession, banAccount, confirmIdentity, counterSession, createStaff, deleteAccount, disableStaff, getPlatformAccount, getStaffMember, listStaff, resetStaffPassword, updateStaffAccess, keepSignedIn, listAccountSessions, listPlatformAccounts, passwordRange, platformSession, recordWorkspaceVisit, setTemporaryPassword, signOutAccount, turnOffTwoFactor, unbanAccount } from '#server/features/identity'
 import { hasOrderInProgress, requireNoOrderInProgress } from '#server/features/orders'
+import { supportSession, tenantSupport } from '#server/features/support'
 import { eraseApplicantStatements } from '#server/features/tenants'
 
 /** Better Auth checks the password against this request's session. */
@@ -129,4 +130,68 @@ export const counterSessionProcedures = api.counter.session.router({
     await recordWorkspaceVisit(db, tenant.id, user!.id).catch(error => log('warn', 'Workspace visit not recorded', { error: String(error) }, event))
     return session
   }),
+})
+
+/**
+ * The admin app's session check (D52): who is signed in, what they may do, and whether they must
+ * change a temporary password first; the only admin procedure that answers while one is in place.
+ * A super admin on a support visit gets a read-only session (P5, D193); an owner sees until when
+ * platform support is allowed. A day from sign-in at most (D243). Records the owner's visit for the
+ * Staff page's "Last active here" (D248); a support visit isn't one.
+ */
+export const adminSessionProcedures = api.admin.session.router({
+  get: api.admin.session.get.handler(async ({ context }) => {
+    const event = context.event
+    const tenant = await requireTenant(event)
+    const { user } = await workspaceSession(event)
+    const db = useDb()
+    try {
+      const session = await adminSession(db, user, tenant.id)
+      await recordWorkspaceVisit(db, tenant.id, user!.id).catch(error => log('warn', 'Workspace visit not recorded', { error: String(error) }, event))
+      return { ...session, supportAllowedUntil: (await tenantSupport(db, tenant.id))?.expiresAt ?? null }
+    }
+    catch (error) {
+      if ((error as { statusCode?: number }).statusCode !== 403) throw error
+      const support = await supportSession(db, await supportRequestOf(event, tenant.id))
+      if (!support) throw error
+      return support
+    }
+  }),
+})
+
+const userIdOf = (event: H3Event) => readIdParam(event, 'userId', 'This staff member')
+
+/** The cafe's staff (D49). Giving someone admin access asks for the password again (D246). */
+export const adminStaffProcedures = api.admin.staff.router({
+  list: api.admin.staff.list
+    .use(admin({ staff: ['read'] }))
+    .handler(({ context, input: { slug: _slug, ...query } }) => listStaff(useDb(), context.actor, query)),
+
+  get: api.admin.staff.get
+    .use(admin({ staff: ['read'] }))
+    .handler(({ context }) => getStaffMember(useDb(), context.actor, userIdOf(context.event))),
+
+  /** Admin access asks first (D246); a branch role alone doesn't. */
+  create: api.admin.staff.create
+    .use(admin({ staff: ['create'] }))
+    .handler(async ({ context, input: { slug: _slug, ...input } }) => {
+      if (input.admin) await requireConfirmation(context.event)
+      return createStaff(useDb(), context.actor, input)
+    }),
+
+  /** Asks only when it makes someone an admin who isn't one: the service knows who is (D246). */
+  update: api.admin.staff.update
+    .use(admin({ staff: ['update'] }))
+    .handler(({ context, input: { slug: _s, userId: _u, ...input } }) =>
+      updateStaffAccess(useDb(), context.actor, userIdOf(context.event), input, { confirmAdminGrant: () => requireConfirmation(context.event) })),
+
+  disable: api.admin.staff.disable
+    .use(admin({ staff: ['disable'] }))
+    .handler(async ({ context, input: { slug: _s, userId: _u, ...input } }) => {
+      await disableStaff(useDb(), context.actor, userIdOf(context.event), input)
+    }),
+
+  resetPassword: api.admin.staff.resetPassword
+    .use(admin({ staff: ['reset-password'] }))
+    .handler(({ context, input: { slug: _s, userId: _u, ...input } }) => resetStaffPassword(useDb(), context.actor, userIdOf(context.event), input)),
 })

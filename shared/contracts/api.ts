@@ -3,7 +3,8 @@ import { platformAccountsContract } from './accounts'
 import { adminBranchesContract, adminTablesContract, counterPauseContract, counterTablesContract, publicBranchesContract, tablesContract } from './branches'
 import { cafeContract, cafesContract } from './cafe'
 import { cafeRequestsContract, platformCafeRequestsContract } from './cafe-requests'
-import { counterSessionContract } from './identity'
+import { adminSessionContract, counterSessionContract } from './identity'
+import { adminStaffContract } from './staff'
 import { adminAvailabilityRulesContract } from './menu-availability'
 import { adminCategoriesContract } from './menu-categories'
 import { adminItemsContract } from './menu-items'
@@ -65,6 +66,7 @@ export const apiContract = {
     reports: counterReportsContract,
   },
   admin: {
+    session: adminSessionContract,
     cafe: cafeContract,
     branches: adminBranchesContract,
     tables: adminTablesContract,
@@ -79,6 +81,7 @@ export const apiContract = {
     modifierGroups: adminModifierGroupsContract,
     availabilityRules: adminAvailabilityRulesContract,
     promotions: adminPromotionsContract,
+    staff: adminStaffContract,
   },
 }
 

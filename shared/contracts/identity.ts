@@ -3,32 +3,10 @@ import * as v from 'valibot'
 import { cafeSlugParam } from './common'
 
 /**
- * `GET /api/admin/me`: the signed-in admin, for the admin app (D52). Only platform admins may use
- * the admin app for now; branch managers and staff get 403 (their screens come with the counter).
+ * `GET /c/<slug>/admin/me`: the signed-in admin, for the admin app (D52). The cafe's owners use the
+ * admin app; branch managers and staff get 403 (their screens are the counter's).
  */
-export interface AdminSession {
-  userId: string
-  email: string
-  name: string
-  /** `support`: a super admin's read-only visit, allowed by the cafe's owner (P5, D193). */
-  role: 'admin' | 'support'
-  /**
-   * The platform actions this account may take, as `resource:action` (`menu:write`,
-   * `staff:create`). For hiding UI only: the server checks every request itself.
-   */
-  permissions: string[]
-  /**
-   * Still on a temporary password: every other admin route answers 403
-   * `PASSWORD_CHANGE_REQUIRED` until it's changed, and the app shows the change-password page.
-   */
-  mustChangePassword: boolean
-  /** Two-step sign-in is on for this account (D188, D242): the account security page's state. */
-  twoFactorEnabled: boolean
-  /** During a support visit: when the visit and the owner's permission end. */
-  support?: { tenantId: string, visitExpiresAt: string, grantExpiresAt: string }
-  /** Platform support is allowed until then (the owners' banner); `null` when it isn't. */
-  supportAllowedUntil: string | null
-}
+export type AdminSession = v.InferOutput<typeof adminSessionSchema>
 
 /** Better Auth's limits (`minPasswordLength` / `maxPasswordLength` defaults). */
 export const PASSWORD_MIN = 8
@@ -87,4 +65,39 @@ export const counterSessionContract = {
     .route({ method: 'GET', path: '/c/{slug}/counter/me', tags: ['Counter: session'], summary: 'The signed-in staff member and their branches' })
     .input(v.object({ slug: cafeSlugParam }))
     .output(counterSessionSchema),
+}
+
+export const adminSessionSchema = v.object({
+  userId: v.string(),
+  email: v.string(),
+  name: v.string(),
+  /** `support`: a super admin's read-only visit, allowed by the cafe's owner (P5, D193). */
+  role: v.picklist(['admin', 'support']),
+  /**
+   * The actions this account may take, as `resource:action` (`menu:write`, `staff:create`). For
+   * hiding UI only: the server checks every request itself.
+   */
+  permissions: v.array(v.string()),
+  /**
+   * Still on a temporary password: every other admin route answers 403
+   * `PASSWORD_CHANGE_REQUIRED` until it's changed, and the app shows the change-password page.
+   */
+  mustChangePassword: v.boolean(),
+  /** Two-step sign-in is on for this account (D188, D242): the account security page's state. */
+  twoFactorEnabled: v.boolean(),
+  /** During a support visit: when the visit and the owner's permission end. */
+  support: v.optional(v.object({ tenantId: v.string(), visitExpiresAt: v.string(), grantExpiresAt: v.string() })),
+  /** Platform support is allowed until then (the owners' banner); `null` when it isn't. */
+  supportAllowedUntil: v.nullable(v.string()),
+})
+
+/**
+ * The admin's session check (`GET /c/{slug}/admin/me`, D52): answers on a temporary password too,
+ * a day from sign-in at most (D243), and a support visit's read-only session (D193).
+ */
+export const adminSessionContract = {
+  get: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/me', tags: ['Admin: session'], summary: 'The signed-in owner, or a support visit' })
+    .input(v.object({ slug: cafeSlugParam }))
+    .output(adminSessionSchema),
 }

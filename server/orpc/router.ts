@@ -44,6 +44,7 @@ export const apiRouter = api.router({
     reports: api.counter.reports.lazy(() => orders().then(m => ({ default: m.counterReportsProcedures }))),
   },
   admin: {
+    session: api.admin.session.lazy(() => identity().then(m => ({ default: m.adminSessionProcedures }))),
     cafe: api.admin.cafe.lazy(() => tenants().then(m => ({ default: m.cafeProcedures }))),
     branches: api.admin.branches.lazy(() => branches().then(m => ({ default: m.adminBranchesProcedures }))),
     tables: api.admin.tables.lazy(() => branches().then(m => ({ default: m.adminTablesProcedures }))),
@@ -58,5 +59,6 @@ export const apiRouter = api.router({
     modifierGroups: api.admin.modifierGroups.lazy(() => menu().then(m => ({ default: m.adminModifierGroupsProcedures }))),
     availabilityRules: api.admin.availabilityRules.lazy(() => menu().then(m => ({ default: m.adminAvailabilityRulesProcedures }))),
     promotions: api.admin.promotions.lazy(() => menu().then(m => ({ default: m.adminPromotionsProcedures }))),
+    staff: api.admin.staff.lazy(() => identity().then(m => ({ default: m.adminStaffProcedures }))),
   },
 })

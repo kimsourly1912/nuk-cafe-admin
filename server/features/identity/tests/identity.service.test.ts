@@ -4,6 +4,8 @@ import { eq } from 'drizzle-orm'
 import { newId } from '#server/utils/ids'
 import { adminSession, authorizeBranch, authorizeCustomer, authorizePlatform, authorizeSignedIn, authorizeTenant, counterSession, platformSession, tenantBySlug, workspacesOf } from '#server/features/identity/identity.service'
 import type { SessionUser } from '#server/features/identity/identity.types'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { addBranchStaff, createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
@@ -279,6 +281,8 @@ describe('admin app session', () => {
     expect(session).toMatchObject({ userId: owner.id, email: owner.email, role: 'admin', mustChangePassword: false })
     expect(session.permissions).toEqual(expect.arrayContaining(['menu:write', 'staff:create', 'branch:read']))
     expect(session.permissions).not.toContain('member:create')
+    // The procedure adds when platform support is allowed (the owners' banner).
+    expectOutput(apiContract.admin.session.get, { ...session, supportAllowedUntil: null })
   })
 
   it('answers an owner on a temporary password, so the app can ask for a new one', async () => {

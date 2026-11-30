@@ -9,6 +9,8 @@ import { newId } from '#server/utils/ids'
 import type { Db } from '#server/utils/batch'
 import { createTestAuth, signIn } from '#server/tests/support/auth'
 import type { TestAuth } from '#server/tests/support/auth'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { addBranchStaff, createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError, failure } from '#server/tests/support/failure'
 import { createStaff, disableStaff, getStaffMember, listStaff, resetStaffPassword, seedFirstOwner, updateStaffAccess } from '#server/features/identity/staff.service'
@@ -51,6 +53,7 @@ describe('create', () => {
   it('creates an account with a temporary password it can sign in with, then must change', async () => {
     const created = await createStaff(db, actor, staffInput())
     expect(created.temporaryPassword).toMatch(/^[A-Za-z2-9]{4}(-[A-Za-z2-9]{4}){3}$/)
+    expectOutput(apiContract.admin.staff.create, created)
     expect(created.staff).toMatchObject({
       name: 'Sophea',
       email: 'sophea@example.com',
@@ -222,6 +225,8 @@ describe('reset password (step 10.1, D115)', { tags: ['slow'] }, () => {
     const headers = await signIn(auth, 'sophea@example.com', created.temporaryPassword!)
 
     const reset = await resetStaffPassword(db, actor, created.staff.id, { version: created.staff.version })
+    expectOutput(apiContract.admin.staff.resetPassword, reset)
+    expectOutput(apiContract.admin.staff.list, await listStaff(db, actor, { page: 1, pageSize: 20 }))
 
     expect(reset.temporaryPassword).toMatch(/^[A-Za-z2-9]{4}(-[A-Za-z2-9]{4}){3}$/)
     expect(reset.temporaryPassword).not.toBe(created.temporaryPassword)

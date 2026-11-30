@@ -84,8 +84,35 @@ describe('procedure files', () => {
   })
 
   // Deny by default (docs/server/security.md → Checking): the admin checks the role in the cafe.
-  it.each(all.filter(entry => entry.name.startsWith('admin.')).map(entry => [entry.name]))('%s checks the role in the cafe', (name) => {
+  // `admin.session.get` is the admin's own session check, answered on a temporary password and
+  // for a support visit (D52, D193), so it reads the session itself (D243).
+  const ADMIN_SESSION = 'admin.session.get'
+
+  it.each(all.filter(entry => entry.name.startsWith('admin.') && entry.name !== ADMIN_SESSION).map(entry => [entry.name]))('%s checks the role in the cafe', (name) => {
     expect(chain(name)).toContain('.use(admin(')
+  })
+
+  it('admin.session.get reads the cafe and a workspace session (a day from sign-in, D243)', () => {
+    const source = chain(ADMIN_SESSION)
+    expect(source).toContain('requireTenant(event)')
+    expect(source).toContain('workspaceSession(event)')
+    expect(source).not.toContain('getUserSession(')
+  })
+
+  // "Last active here" (D248): recorded after letting the owner in; a support visit isn't the cafe's staff.
+  it('admin.session.get records the visit after the session check, and never for a support visit', () => {
+    const source = chain(ADMIN_SESSION)
+    expect(source.indexOf('recordWorkspaceVisit(')).toBeGreaterThan(source.indexOf('adminSession('))
+    expect(source.indexOf('adminSession(')).toBeGreaterThan(-1)
+    expect(source.indexOf('recordWorkspaceVisit(')).toBeLessThan(source.indexOf('supportSession('))
+  })
+
+  // Giving admin access asks for the password again (D246), after the permission check: staff
+  // create when it gives admin, an access change through the service when it makes a new admin.
+  it.each([['admin.staff.create', 'if (input.admin) await requireConfirmation(context.event)'], ['admin.staff.update', 'confirmAdminGrant: () => requireConfirmation(context.event)']])('%s asks for a fresh confirmation after the permission check', (name, check) => {
+    const source = chain(name)
+    expect(source.indexOf(check)).toBeGreaterThan(source.indexOf('.use(admin('))
+    expect(source.indexOf('.use(admin(')).toBeGreaterThan(-1)
   })
 
   // The platform console (D142): the platform role, a workspace session (a day from sign-in, D243),
@@ -140,11 +167,17 @@ describe('procedure files', () => {
     ...Object.fromEntries(['availabilityRules.list', 'availabilityRules.get', 'promotions.list', 'promotions.get', 'promotions.results', 'promotions.posts.list'].map(name => [`admin.${name}`, 'menu: [\'read\']'])),
     ...Object.fromEntries(['create', 'update', 'archive', 'restore', 'delete'].map(name => [`admin.availabilityRules.${name}`, 'menu: [\'write\']'])),
     ...Object.fromEntries(['create', 'update', 'publish', 'end', 'delete', 'posts.create'].map(name => [`admin.promotions.${name}`, 'menu: [\'write\']'])),
+    'admin.staff.list': 'staff: [\'read\']',
+    'admin.staff.get': 'staff: [\'read\']',
+    'admin.staff.create': 'staff: [\'create\']',
+    'admin.staff.update': 'staff: [\'update\']',
+    'admin.staff.disable': 'staff: [\'disable\']',
+    'admin.staff.resetPassword': 'staff: [\'reset-password\']',
     'admin.items.publish': 'menu: [\'publish\']',
     'admin.items.unpublish': 'menu: [\'publish\']',
   }
 
-  it.each(all.filter(entry => entry.name.startsWith('admin.')).map(entry => [entry.name]))('%s checks its own permission', (name) => {
+  it.each(all.filter(entry => entry.name.startsWith('admin.') && entry.name !== 'admin.session.get').map(entry => [entry.name]))('%s checks its own permission', (name) => {
     expect(ADMIN_PERMISSIONS[name], `add ${name} to ADMIN_PERMISSIONS`).toBeDefined()
     expect(chain(name)).toContain(`.use(admin({ ${ADMIN_PERMISSIONS[name]} }))`)
   })

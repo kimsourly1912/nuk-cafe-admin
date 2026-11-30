@@ -95,15 +95,12 @@ describe('DELETE routes (D200)', () => {
 })
 
 // Dangerous changes ask for the password again (D246): each of these routes calls the check after
-// its permission check. Staff create asks only when it gives admin; the access change, in the
-// service, only when it gives admin to someone who isn't one (staff.service.test.ts).
+// its permission check. Staff create and access changes are procedures: api-contract.test.ts.
 describe('dangerous changes need a fresh confirmation (D246)', () => {
   const DANGEROUS = [
     'c/[slug]/admin/khqr/index.put.ts',
     'c/[slug]/admin/khqr/token.put.ts',
     'c/[slug]/admin/khqr/token.delete.ts',
-    'c/[slug]/admin/staff/index.post.ts',
-    'c/[slug]/admin/staff/[userId].patch.ts',
     // The platform's owner changes and two-step turn-off are procedures: api-contract.test.ts.
   ]
 
@@ -122,19 +119,4 @@ describe('dangerous changes need a fresh confirmation (D246)', () => {
   })
 })
 
-// "Last active here" (D248): each workspace's `/me` records the visit, after letting the person in.
-describe('the workspaces record a visit for the Staff page (D248)', () => {
-  // The counter's `counter.session.get` procedure: api-contract.test.ts.
-  it.each(['c/[slug]/admin/me.get.ts'])('%s records it after the session check', (route) => {
-    const source = readFileSync(join(apiDir, route), 'utf8')
-    const check = Math.max(source.indexOf('adminSession('), source.indexOf('counterSession('))
-    const record = source.indexOf('recordWorkspaceVisit(')
-    expect(check).toBeGreaterThan(-1)
-    expect(record).toBeGreaterThan(check)
-  })
-
-  it('a platform support visit to the admin isn\'t recorded as the cafe\'s staff', () => {
-    const source = readFileSync(join(apiDir, 'c/[slug]/admin/me.get.ts'), 'utf8')
-    expect(source.indexOf('recordWorkspaceVisit(')).toBeLessThan(source.indexOf('supportSession('))
-  })
-})
+// "Last active here" (D248): the workspaces' `/me` checks are procedures: api-contract.test.ts.
