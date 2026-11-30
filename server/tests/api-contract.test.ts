@@ -134,6 +134,9 @@ describe('procedure files', () => {
     ...Object.fromEntries(['csv.summary', 'csv.items', 'csv.orders', 'destinations', 'telegramPreview', 'send'].map(name => [`admin.reports.${name}`, 'report: [\'export\']'])),
     ...Object.fromEntries(['categories', 'items'].flatMap(group => ['list', 'get', ...(group === 'items' ? ['counts'] : [])].map(name => [`admin.${group}.${name}`, 'menu: [\'read\']']))),
     ...Object.fromEntries(['create', 'update', 'archive', 'restore', 'reorder', 'delete'].flatMap(name => [[`admin.categories.${name}`, 'menu: [\'write\']'], [`admin.items.${name}`, 'menu: [\'write\']']])),
+    ...Object.fromEntries(['optionSets', 'modifierGroups'].flatMap(group => ['list', 'get'].map(name => [`admin.${group}.${name}`, 'menu: [\'read\']']))),
+    ...Object.fromEntries(['create', 'rename', 'archive', 'restore', 'delete', 'values.add', 'values.rename', 'values.archive', 'values.restore', 'values.reorder', 'values.delete'].map(name => [`admin.optionSets.${name}`, 'menu: [\'write\']'])),
+    ...Object.fromEntries(['create', 'update', 'archive', 'restore', 'delete', 'modifiers.add', 'modifiers.update', 'modifiers.archive', 'modifiers.restore', 'modifiers.reorder', 'modifiers.delete'].map(name => [`admin.modifierGroups.${name}`, 'menu: [\'write\']'])),
     'admin.items.publish': 'menu: [\'publish\']',
     'admin.items.unpublish': 'menu: [\'publish\']',
   }
@@ -182,10 +185,14 @@ describe('withPath', () => {
 describe('delete procedures', () => {
   const deletes = all.filter(entry => entry.method === 'DELETE')
 
-  it.each(deletes.map(entry => [entry.name]))('%s reads the version from the query and answers 204', (name) => {
+  // Deleting one value of a set or one add-on of a group changes the parent's version, so it answers
+  // the parent (200), as its file route did; every other delete answers 204.
+  const ANSWERS_PARENT = ['admin.optionSets.values.delete', 'admin.modifierGroups.modifiers.delete']
+
+  it.each(deletes.map(entry => [entry.name]))('%s reads the version from the query', (name) => {
     const route = procedureOf(name)['~orpc'].route
     expect(route.inputStructure).toBe('detailed')
-    expect(route.successStatus).toBe(204)
+    expect(route.successStatus).toBe(ANSWERS_PARENT.includes(name) ? undefined : 204)
     expect(chain(name)).toContain('input.query')
   })
 

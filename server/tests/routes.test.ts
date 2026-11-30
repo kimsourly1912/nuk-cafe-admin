@@ -28,7 +28,8 @@ describe('admin routes', () => {
   const files = routeFiles(adminDir)
 
   it('are found', () => {
-    expect(files.length).toBeGreaterThan(50)
+    // The scan finds files; how many shrinks as the admin moves to the contract (D291).
+    expect(files.length).toBeGreaterThan(0)
   })
 
   it.each(files.map(file => [file.slice(adminDir.length + 1), file]))('%s checks access', (_name, file) => {
@@ -41,7 +42,8 @@ describe('cafe routes (D140)', () => {
 
   it('are every admin route (public, shop and counter are in the contract, D291)', () => {
     expect(readdirSync(cafeDir).sort()).toEqual(['admin'])
-    expect(files.length).toBeGreaterThan(70)
+    // The scan finds files; how many shrinks as the admin moves to the contract (D291).
+    expect(files.length).toBeGreaterThan(0)
   })
 
   it.each(files.map(file => [file.slice(cafeDir.length + 1), file]))('%s resolves the cafe from its address', (_name, file) => {
@@ -82,7 +84,8 @@ describe('DELETE routes (D200)', () => {
   const deletes = routeFiles(apiDir).filter(file => file.endsWith('.delete.ts'))
 
   it('are found', () => {
-    expect(deletes.length).toBeGreaterThan(5)
+    // Fewer as deletes move to the contract (D291), where api-contract.test.ts checks them.
+    expect(deletes.length).toBeGreaterThan(0)
   })
 
   it.each(deletes.map(file => [file.slice(apiDir.length + 1), file]))('%s reads no body', (_name, file) => {

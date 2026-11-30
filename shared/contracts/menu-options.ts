@@ -1,5 +1,6 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { idSchema, nameSchema, versionSchema } from './common'
+import { cafeSlugParam, deleteAtVersion, idSchema, nameSchema, pathIdParam, versionSchema, withPath } from './common'
 
 /**
  * The Options library (`/api/admin/menu/option-sets`, D44, D58): reusable option sets ("Size",
@@ -20,30 +21,9 @@ export const MAX_OPTION_VALUES = 20
 export const OPTION_DELETE_BLOCKERS = ['items'] as const
 export type OptionDeleteBlocker = typeof OPTION_DELETE_BLOCKERS[number]
 
-export interface OptionValue {
-  id: string
-  name: string
-  /** Position within the set, ascending (gaps are normal after archiving). */
-  sortOrder: number
-  status: OptionStatus
-  /** `items` while an item version (any item, retired versions too) uses it; else `null` (D200). */
-  deleteBlocker: OptionDeleteBlocker | null
-}
+export type OptionValue = v.InferOutput<typeof optionValueSchema>
 
-export interface OptionSet {
-  id: string
-  name: string
-  status: OptionStatus
-  /** Active values first in order, then archived ones. */
-  values: OptionValue[]
-  /** Menu items (drafts and active ones) that use this set. */
-  itemCount: number
-  version: number
-  createdAt: string
-  updatedAt: string
-  /** `items` while an item (archived ones too) uses the set or one of its values; else `null` (D200). */
-  deleteBlocker: OptionDeleteBlocker | null
-}
+export type OptionSet = v.InferOutput<typeof optionSetSchema>
 
 const setName = nameSchema(OPTION_SET_NAME_MAX)
 const valueName = nameSchema(OPTION_VALUE_NAME_MAX)
@@ -89,3 +69,98 @@ export const reorderOptionValuesSchema = v.strictObject({
   ),
 })
 export type ReorderOptionValuesInput = v.InferOutput<typeof reorderOptionValuesSchema>
+
+// --- Response schemas (D291) ---
+
+export const optionValueSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  /** Position within the set, ascending (gaps are normal after archiving). */
+  sortOrder: v.number(),
+  status: v.picklist(OPTION_STATUSES),
+  /** `items` while an item version (any item, retired versions too) uses it; else `null` (D200). */
+  deleteBlocker: v.nullable(v.picklist(OPTION_DELETE_BLOCKERS)),
+})
+
+export const optionSetSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  status: v.picklist(OPTION_STATUSES),
+  /** Active values first in order, then archived ones. */
+  values: v.array(optionValueSchema),
+  /** Menu items (drafts and active ones) that use this set. */
+  itemCount: v.number(),
+  version: v.number(),
+  createdAt: v.string(),
+  updatedAt: v.string(),
+  /** `items` while an item (archived ones too) uses the set or one of its values; else `null` (D200). */
+  deleteBlocker: v.nullable(v.picklist(OPTION_DELETE_BLOCKERS)),
+})
+
+const OPTIONS = ['Admin: option sets']
+const cafePath = { slug: cafeSlugParam }
+const setPath = { ...cafePath, setId: pathIdParam }
+const valuePath = { ...setPath, valueId: pathIdParam }
+const SET = '/c/{slug}/admin/menu/option-sets/{setId}'
+
+/**
+ * The Options library (D44, D58): reading is `menu:read`, changes `menu:write`. Every change to a
+ * set or one of its values sends the set's version and answers the whole set.
+ */
+export const adminOptionSetsContract = {
+  list: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/menu/option-sets', tags: OPTIONS, summary: 'The option sets with their values' })
+    .input(withPath(cafePath, optionSetListQuerySchema))
+    .output(v.array(optionSetSchema)),
+  get: oc
+    .route({ method: 'GET', path: SET, tags: OPTIONS, summary: 'One option set' })
+    .input(v.object(setPath))
+    .output(optionSetSchema),
+  create: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/menu/option-sets', tags: OPTIONS, summary: 'Add an option set with its first values', successStatus: 201 })
+    .input(withPath(cafePath, createOptionSetSchema))
+    .output(optionSetSchema),
+  rename: oc
+    .route({ method: 'PATCH', path: SET, tags: OPTIONS, summary: 'Rename an option set' })
+    .input(withPath(setPath, renameOptionSetSchema))
+    .output(optionSetSchema),
+  archive: oc
+    .route({ method: 'POST', path: `${SET}/archive`, tags: OPTIONS, summary: 'Archive an option set (it stays on items using it)' })
+    .input(withPath(setPath, optionVersionSchema))
+    .output(optionSetSchema),
+  restore: oc
+    .route({ method: 'POST', path: `${SET}/restore`, tags: OPTIONS, summary: 'Restore an archived option set' })
+    .input(withPath(setPath, optionVersionSchema))
+    .output(optionSetSchema),
+  delete: oc
+    .route({ method: 'DELETE', path: SET, tags: OPTIONS, summary: 'Delete an archived option set no item uses', description: '409 otherwise (D200).', inputStructure: 'detailed', successStatus: 204 })
+    .input(deleteAtVersion(setPath))
+    .output(v.undefined()),
+  values: {
+    add: oc
+      .route({ method: 'POST', path: `${SET}/values`, tags: OPTIONS, summary: 'Add a value at the end', successStatus: 201 })
+      .input(withPath(setPath, addOptionValueSchema))
+      .output(optionSetSchema),
+    rename: oc
+      .route({ method: 'PATCH', path: `${SET}/values/{valueId}`, tags: OPTIONS, summary: 'Rename a value' })
+      .input(withPath(valuePath, renameOptionValueSchema))
+      .output(optionSetSchema),
+    archive: oc
+      .route({ method: 'POST', path: `${SET}/values/{valueId}/archive`, tags: OPTIONS, summary: 'Archive a value (item versions using it stop selling)' })
+      .input(withPath(valuePath, optionVersionSchema))
+      .output(optionSetSchema),
+    restore: oc
+      .route({ method: 'POST', path: `${SET}/values/{valueId}/restore`, tags: OPTIONS, summary: 'Restore an archived value' })
+      .input(withPath(valuePath, optionVersionSchema))
+      .output(optionSetSchema),
+    reorder: oc
+      .route({ method: 'PUT', path: `${SET}/values/order`, tags: OPTIONS, summary: 'Save the order of the set\'s active values' })
+      .input(withPath(setPath, reorderOptionValuesSchema))
+      .output(optionSetSchema),
+    /** Answers the set (200), not 204: the set's version moved. */
+    delete: oc
+      .route({ method: 'DELETE', path: `${SET}/values/{valueId}`, tags: OPTIONS, summary: 'Delete an archived value no item version uses', description: 'Answers the set at its new version. 409 when an item version uses the value (D200).', inputStructure: 'detailed' })
+      .input(deleteAtVersion(valuePath))
+      .output(optionSetSchema),
+  },
+}

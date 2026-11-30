@@ -1,5 +1,5 @@
 import { admin, api, branch, publicCafe } from '#server/orpc/base'
-import { archiveCategory, archiveItem, countItems, createCategory, createItem, deleteCategory, deleteItem, getCategory, getItem, getPublicMenu, listCategories, listItems, listSoldOut, publishItem, reorderCategories, reorderItems, restoreCategory, restoreItem, setSoldOut, unpublishItem, updateCategory, updateItem } from '#server/features/menu'
+import { addModifier, addOptionValue, archiveCategory, archiveItem, archiveModifier, archiveModifierGroup, archiveOptionSet, archiveOptionValue, countItems, createCategory, createItem, createModifierGroup, createOptionSet, deleteCategory, deleteItem, deleteModifier, deleteModifierGroup, deleteOptionSet, deleteOptionValue, getCategory, getItem, getModifierGroup, getOptionSet, getPublicMenu, listCategories, listItems, listModifierGroups, listOptionSets, listSoldOut, publishItem, renameOptionSet, renameOptionValue, reorderCategories, reorderItems, reorderModifiers, reorderOptionValues, restoreCategory, restoreItem, restoreModifier, restoreModifierGroup, restoreOptionSet, restoreOptionValue, setSoldOut, unpublishItem, updateCategory, updateItem, updateModifier, updateModifierGroup } from '#server/features/menu'
 
 /**
  * What a branch sells right now, for anyone (D65). Not cached: it reads the database every time,
@@ -25,6 +25,10 @@ export const counterSoldOutProcedures = api.counter.soldOut.router({
 type Event = Parameters<typeof readIdParam>[0]
 const categoryIdOf = (event: Event) => readIdParam(event, 'categoryId', 'This category')
 const itemIdOf = (event: Event) => readIdParam(event, 'itemId', 'This menu item')
+const setIdOf = (event: Event) => readIdParam(event, 'setId', 'This option set')
+const valueIdOf = (event: Event) => readIdParam(event, 'valueId', 'This option value')
+const groupIdOf = (event: Event) => readIdParam(event, 'groupId', 'This add-on group')
+const modifierIdOf = (event: Event) => readIdParam(event, 'modifierId', 'This add-on')
 
 /** The menu's categories (D44, D55): `menu:read` to read, `menu:write` for every change. */
 export const adminCategoriesProcedures = api.admin.categories.router({
@@ -115,4 +119,130 @@ export const adminItemsProcedures = api.admin.items.router({
     .handler(async ({ context, input }) => {
       await deleteItem(useDb(), context.actor, itemIdOf(context.event), input.query)
     }),
+})
+
+/**
+ * The Options library (D44, D58): `menu:read` to read, `menu:write` for every change. A change to
+ * a set or one of its values answers the whole set at its new version.
+ */
+export const adminOptionSetsProcedures = api.admin.optionSets.router({
+  list: api.admin.optionSets.list
+    .use(admin({ menu: ['read'] }))
+    .handler(({ context, input: { slug: _slug, ...query } }) => listOptionSets(useDb(), context.actor.tenantId, query)),
+
+  get: api.admin.optionSets.get
+    .use(admin({ menu: ['read'] }))
+    .handler(({ context }) => getOptionSet(useDb(), context.actor.tenantId, setIdOf(context.event))),
+
+  create: api.admin.optionSets.create
+    .use(admin({ menu: ['write'] }))
+    .handler(({ context, input: { slug: _slug, ...input } }) => createOptionSet(useDb(), context.actor, input)),
+
+  rename: api.admin.optionSets.rename
+    .use(admin({ menu: ['write'] }))
+    .handler(({ context, input: { slug: _s, setId: _i, ...input } }) => renameOptionSet(useDb(), context.actor, setIdOf(context.event), input)),
+
+  archive: api.admin.optionSets.archive
+    .use(admin({ menu: ['write'] }))
+    .handler(({ context, input: { slug: _s, setId: _i, ...input } }) => archiveOptionSet(useDb(), context.actor, setIdOf(context.event), input)),
+
+  restore: api.admin.optionSets.restore
+    .use(admin({ menu: ['write'] }))
+    .handler(({ context, input: { slug: _s, setId: _i, ...input } }) => restoreOptionSet(useDb(), context.actor, setIdOf(context.event), input)),
+
+  delete: api.admin.optionSets.delete
+    .use(admin({ menu: ['write'] }))
+    .handler(async ({ context, input }) => {
+      await deleteOptionSet(useDb(), context.actor, setIdOf(context.event), input.query)
+    }),
+
+  values: {
+    add: api.admin.optionSets.values.add
+      .use(admin({ menu: ['write'] }))
+      .handler(({ context, input: { slug: _s, setId: _i, ...input } }) => addOptionValue(useDb(), context.actor, setIdOf(context.event), input)),
+
+    rename: api.admin.optionSets.values.rename
+      .use(admin({ menu: ['write'] }))
+      .handler(({ context, input: { slug: _s, setId: _i, valueId: _v, ...input } }) => renameOptionValue(useDb(), context.actor, setIdOf(context.event), valueIdOf(context.event), input)),
+
+    archive: api.admin.optionSets.values.archive
+      .use(admin({ menu: ['write'] }))
+      .handler(({ context, input: { slug: _s, setId: _i, valueId: _v, ...input } }) => archiveOptionValue(useDb(), context.actor, setIdOf(context.event), valueIdOf(context.event), input)),
+
+    restore: api.admin.optionSets.values.restore
+      .use(admin({ menu: ['write'] }))
+      .handler(({ context, input: { slug: _s, setId: _i, valueId: _v, ...input } }) => restoreOptionValue(useDb(), context.actor, setIdOf(context.event), valueIdOf(context.event), input)),
+
+    reorder: api.admin.optionSets.values.reorder
+      .use(admin({ menu: ['write'] }))
+      .handler(({ context, input: { slug: _s, setId: _i, ...input } }) => reorderOptionValues(useDb(), context.actor, setIdOf(context.event), input)),
+
+    /** Answers the set at its new version (200). */
+    delete: api.admin.optionSets.values.delete
+      .use(admin({ menu: ['write'] }))
+      .handler(({ context, input }) => deleteOptionValue(useDb(), context.actor, setIdOf(context.event), valueIdOf(context.event), input.query)),
+  },
+})
+
+/**
+ * The Add-ons library (D44, D59): `menu:read` to read, `menu:write` for every change. A change to a
+ * group or one of its add-ons answers the whole group at its new version.
+ */
+export const adminModifierGroupsProcedures = api.admin.modifierGroups.router({
+  list: api.admin.modifierGroups.list
+    .use(admin({ menu: ['read'] }))
+    .handler(({ context, input: { slug: _slug, ...query } }) => listModifierGroups(useDb(), context.actor.tenantId, query)),
+
+  get: api.admin.modifierGroups.get
+    .use(admin({ menu: ['read'] }))
+    .handler(({ context }) => getModifierGroup(useDb(), context.actor.tenantId, groupIdOf(context.event))),
+
+  create: api.admin.modifierGroups.create
+    .use(admin({ menu: ['write'] }))
+    .handler(({ context, input: { slug: _slug, ...input } }) => createModifierGroup(useDb(), context.actor, input)),
+
+  update: api.admin.modifierGroups.update
+    .use(admin({ menu: ['write'] }))
+    .handler(({ context, input: { slug: _s, groupId: _g, ...input } }) => updateModifierGroup(useDb(), context.actor, groupIdOf(context.event), input)),
+
+  archive: api.admin.modifierGroups.archive
+    .use(admin({ menu: ['write'] }))
+    .handler(({ context, input: { slug: _s, groupId: _g, ...input } }) => archiveModifierGroup(useDb(), context.actor, groupIdOf(context.event), input)),
+
+  restore: api.admin.modifierGroups.restore
+    .use(admin({ menu: ['write'] }))
+    .handler(({ context, input: { slug: _s, groupId: _g, ...input } }) => restoreModifierGroup(useDb(), context.actor, groupIdOf(context.event), input)),
+
+  delete: api.admin.modifierGroups.delete
+    .use(admin({ menu: ['write'] }))
+    .handler(async ({ context, input }) => {
+      await deleteModifierGroup(useDb(), context.actor, groupIdOf(context.event), input.query)
+    }),
+
+  modifiers: {
+    add: api.admin.modifierGroups.modifiers.add
+      .use(admin({ menu: ['write'] }))
+      .handler(({ context, input: { slug: _s, groupId: _g, ...input } }) => addModifier(useDb(), context.actor, groupIdOf(context.event), input)),
+
+    update: api.admin.modifierGroups.modifiers.update
+      .use(admin({ menu: ['write'] }))
+      .handler(({ context, input: { slug: _s, groupId: _g, modifierId: _m, ...input } }) => updateModifier(useDb(), context.actor, groupIdOf(context.event), modifierIdOf(context.event), input)),
+
+    archive: api.admin.modifierGroups.modifiers.archive
+      .use(admin({ menu: ['write'] }))
+      .handler(({ context, input: { slug: _s, groupId: _g, modifierId: _m, ...input } }) => archiveModifier(useDb(), context.actor, groupIdOf(context.event), modifierIdOf(context.event), input)),
+
+    restore: api.admin.modifierGroups.modifiers.restore
+      .use(admin({ menu: ['write'] }))
+      .handler(({ context, input: { slug: _s, groupId: _g, modifierId: _m, ...input } }) => restoreModifier(useDb(), context.actor, groupIdOf(context.event), modifierIdOf(context.event), input)),
+
+    reorder: api.admin.modifierGroups.modifiers.reorder
+      .use(admin({ menu: ['write'] }))
+      .handler(({ context, input: { slug: _s, groupId: _g, ...input } }) => reorderModifiers(useDb(), context.actor, groupIdOf(context.event), input)),
+
+    /** Answers the group at its new version (200). */
+    delete: api.admin.modifierGroups.modifiers.delete
+      .use(admin({ menu: ['write'] }))
+      .handler(({ context, input }) => deleteModifier(useDb(), context.actor, groupIdOf(context.event), modifierIdOf(context.event), input.query)),
+  },
 })

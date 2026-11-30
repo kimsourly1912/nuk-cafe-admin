@@ -9,6 +9,8 @@ import { deleteSetStatements, deleteValueStatement } from '#server/features/menu
 import { createCategory } from '#server/features/menu/categories.service'
 import { archiveItem, createItem, deleteItem, updateItem } from '#server/features/menu/items.service'
 import { addOptionValue, archiveOptionSet, archiveOptionValue, createOptionSet, deleteOptionSet, deleteOptionValue, getOptionSet, listOptionSets, renameOptionSet, renameOptionValue, reorderOptionValues, restoreOptionSet, restoreOptionValue } from '#server/features/menu/options.service'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, ensureTenant, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
@@ -250,9 +252,12 @@ describe('deleting permanently (D200)', () => {
       const set = await size()
       const gone = await archiveOptionValue(db, actor, set.id, valueId(set, 'Large'), { version: set.version })
       expect(gone.values.find(v => v.name === 'Large')?.deleteBlocker).toBeNull()
+      expectOutput(apiContract.admin.optionSets.get, gone)
       const after = await deleteOptionValue(db, actor, set.id, valueId(set, 'Large'), { version: gone.version })
       expect(after.version).toBe(gone.version + 1)
       expect(after.values.map(v => v.name)).toEqual(['Small', 'Regular'])
+      expectOutput(apiContract.admin.optionSets.values.delete, after)
+      expectOutput(apiContract.admin.optionSets.list, await listOptionSets(db, TEST_TENANT, { status: 'all' }))
       const [audit] = await db.select().from(auditEvents).where(eq(auditEvents.action, 'menu.option_set.value.delete'))
       expect(audit).toMatchObject({ targetId: set.id, metadata: { valueId: valueId(set, 'Large'), name: 'Large' } })
     })

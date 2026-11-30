@@ -2,6 +2,15 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### API contract, A4d: the Options and Add-ons libraries (D291, 2026-11-30)
+
+Branch `plan/api-contract`. [Plan](plans/api-contract.md).
+
+- **Built:** 26 admin file routes became procedures (`admin.optionSets` with `values`, `admin.modifierGroups` with `modifiers`, in `menu.procedures.ts`), same URLs, methods, statuses and permissions; `OptionSet`, `OptionValue`, `ModifierGroup`, `Modifier` are schemas. `useOptionSets`, `useModifierGroups` and their admin-search sources use `apiClient`. Deleting a value or an add-on answers its parent at 200, as before (D291 A4d).
+- **Tests:** permissions in `ADMIN_PERMISSIONS`; `ANSWERS_PARENT` in the delete checks; output schemas on real answers (a set and a group with deletable archived children, after a child's delete, the lists). Weakening `optionSets.values.delete` and `modifierGroups.create` to `menu:read`, giving `modifierGroups.modifiers.delete` a 204, and dropping `itemCount` from the set schema each failed. `routes.test.ts`'s "found" minimums (70 cafe, 50 admin, 5 DELETE file routes) became "at least one": they only check that the scan finds files, and the file routes keep leaving.
+- **Evidence:** lint, typecheck, `pnpm test:unit` (3,040 passed, 1 skipped); e2e `modifier-groups`, `option-sets`, `products`, `request-budget`, `admin-search`, `pickers` (144 passed). **Full `pnpm test:e2e` at A4c** (with nothing else running): 998 of 1,000 passed, 70 of 71 files; the two failures were `explore`'s 3D walk-through timing out (250 s), and `explore` passed 6/6 alone. **Real server** (dev server on :3100), 34 checks: set create 201, duplicate values 400, list, get, malformed id 404, rename, value add 201, stale value rename 409, value rename, values reorder, value archive, value delete as staff 403, without a version 400, at its version 200 with the set at the next version, set archive, restore, delete 204; group create 201, unmet selection rules 422 `SELECTION_RULES` on `minSelect`, list, update, add-on add 201, update, reorder, archive, restore, delete 200 with the group, group archive, restore, an active group's delete 409, delete 204, then 404; staff 403; another cafe 403.
+- **Next:** A4e, availability rules and promotions (17 routes).
+
 ### API contract, A4c: the menu's categories and items (D291, 2026-11-30)
 
 Branch `plan/api-contract`. [Plan](plans/api-contract.md).

@@ -1,8 +1,6 @@
 import type { ConfirmOptions } from '~/utils/mutation'
 import type { CreateOptionSetInput, OptionSet, OptionValue } from '#shared/contracts/menu-options'
 
-const BASE = '/admin/menu/option-sets'
-
 /** Features whose data shows option set or value names (the menu-item form and grid). */
 const AFFECTED = ['option-sets', 'products']
 
@@ -15,11 +13,11 @@ const setKey = (setId: string) => `option-set:${setId}`
 
 /** Every set, active and archived: the library is small, so the page filters and counts itself. */
 export function useOptionSetList() {
-  return useApiQuery('option-sets:list', () => apiFetch<OptionSet[]>(BASE, { query: { status: 'all' } }), { staleTime: REFERENCE_STALE_TIME })
+  return useApiQuery('option-sets:list', () => apiClient.admin.optionSets.list({ status: 'all' }), { staleTime: REFERENCE_STALE_TIME })
 }
 
 /** One set, fresh from the server (the editor's Reload after someone else changed it). */
-export const fetchOptionSet = (id: string) => apiFetch<OptionSet>(`${BASE}/${id}`)
+export const fetchOptionSet = (id: string) => apiClient.admin.optionSets.get({ setId: id })
 
 export const activeValues = (set: OptionSet) => set.values.filter(v => v.status === 'active')
 export const archivedValues = (set: OptionSet) => set.values.filter(v => v.status === 'archived')
@@ -37,7 +35,7 @@ interface ValueChange extends SetChange {
  */
 export function useOptionSetMutations() {
   const create = useMutation(
-    (body: CreateOptionSetInput) => apiFetch<OptionSet>(BASE, { method: 'POST', body }),
+    (body: CreateOptionSetInput) => apiClient.admin.optionSets.create(body),
     {
       id: 'option-sets:create',
       // Same name in flight = same submission (double submit); different names run in parallel.
@@ -64,12 +62,12 @@ export function useOptionSetMutations() {
 
   const rename = change(
     'rename',
-    ({ set, name }: SetChange & { name: string }) => apiFetch<OptionSet>(`${BASE}/${set.id}`, { method: 'PATCH', body: { version: set.version, name } }),
+    ({ set, name }: SetChange & { name: string }) => apiClient.admin.optionSets.rename({ setId: set.id, version: set.version, name }),
     { success: ({ name }) => `Renamed to "${name}"`, error: ({ set }) => `Could not rename "${set.name}"` },
   )
 
   const archive = useMutation(
-    ({ set }: SetChange) => apiFetch<OptionSet>(`${BASE}/${set.id}/archive`, { method: 'POST', body: { version: set.version } }),
+    ({ set }: SetChange) => apiClient.admin.optionSets.archive({ setId: set.id, version: set.version }),
     {
       id: 'option-sets:archive',
       key: ({ set }) => setKey(set.id),
@@ -84,25 +82,25 @@ export function useOptionSetMutations() {
 
   const restore = change(
     'restore',
-    ({ set }: SetChange) => apiFetch<OptionSet>(`${BASE}/${set.id}/restore`, { method: 'POST', body: { version: set.version } }),
+    ({ set }: SetChange) => apiClient.admin.optionSets.restore({ setId: set.id, version: set.version }),
     { success: ({ set }) => `Option set "${set.name}" restored`, error: ({ set }) => `Could not restore "${set.name}"` },
   )
 
   const addValue = change(
     'value-add',
-    ({ set, name }: SetChange & { name: string }) => apiFetch<OptionSet>(`${BASE}/${set.id}/values`, { method: 'POST', body: { version: set.version, name } }),
+    ({ set, name }: SetChange & { name: string }) => apiClient.admin.optionSets.values.add({ setId: set.id, version: set.version, name }),
     { success: ({ name }) => `"${name}" added`, error: ({ name }) => `Could not add "${name}"` },
   )
 
   const renameValue = change(
     'value-rename',
-    ({ set, value, name }: ValueChange & { name: string }) => apiFetch<OptionSet>(`${BASE}/${set.id}/values/${value.id}`, { method: 'PATCH', body: { version: set.version, name } }),
+    ({ set, value, name }: ValueChange & { name: string }) => apiClient.admin.optionSets.values.rename({ setId: set.id, valueId: value.id, version: set.version, name }),
     { success: ({ name }) => `Renamed to "${name}"`, error: ({ value }) => `Could not rename "${value.name}"` },
   )
 
   const archiveValue = change(
     'value-archive',
-    ({ set, value }: ValueChange) => apiFetch<OptionSet>(`${BASE}/${set.id}/values/${value.id}/archive`, { method: 'POST', body: { version: set.version } }),
+    ({ set, value }: ValueChange) => apiClient.admin.optionSets.values.archive({ setId: set.id, valueId: value.id, version: set.version }),
     {
       success: ({ value }) => `"${value.name}" archived`,
       error: ({ value }) => `Could not archive "${value.name}"`,
@@ -116,14 +114,14 @@ export function useOptionSetMutations() {
 
   const restoreValue = change(
     'value-restore',
-    ({ set, value }: ValueChange) => apiFetch<OptionSet>(`${BASE}/${set.id}/values/${value.id}/restore`, { method: 'POST', body: { version: set.version } }),
+    ({ set, value }: ValueChange) => apiClient.admin.optionSets.values.restore({ setId: set.id, valueId: value.id, version: set.version }),
     { success: ({ value }) => `"${value.name}" restored`, error: ({ value }) => `Could not restore "${value.name}"` },
   )
 
   /** Deletes an archived value no item version uses for good (D200): asks first, it can't be restored. */
   const deleteValue = change(
     'value-delete',
-    ({ set, value }: ValueChange) => apiFetch<OptionSet>(`${BASE}/${set.id}/values/${value.id}`, { method: 'DELETE', query: { version: set.version } }),
+    ({ set, value }: ValueChange) => apiClient.admin.optionSets.values.delete({ setId: set.id, valueId: value.id, version: set.version }),
     {
       success: ({ value }) => `"${value.name}" deleted`,
       error: ({ value }) => `Could not delete "${value.name}"`,
@@ -141,7 +139,7 @@ export function useOptionSetMutations() {
    * server refuses one items still use (409 `OPTION_IN_USE`).
    */
   const remove = useMutation(
-    ({ set }: SetChange) => apiFetch<null>(`${BASE}/${set.id}`, { method: 'DELETE', query: { version: set.version } }),
+    ({ set }: SetChange) => apiClient.admin.optionSets.delete({ setId: set.id, version: set.version }),
     {
       id: 'option-sets:delete',
       key: ({ set }) => setKey(set.id),
@@ -161,7 +159,7 @@ export function useOptionSetMutations() {
 
   const reorderValues = change(
     'value-reorder',
-    ({ set, valueIds }: SetChange & { valueIds: string[] }) => apiFetch<OptionSet>(`${BASE}/${set.id}/values/order`, { method: 'PUT', body: { version: set.version, valueIds } }),
+    ({ set, valueIds }: SetChange & { valueIds: string[] }) => apiClient.admin.optionSets.values.reorder({ setId: set.id, version: set.version, valueIds }),
     // No toast per save: the editor's header says "Saving…" / "Saved" (reorder saves after each pause).
     { success: false, error: () => 'Could not save the order' },
   )

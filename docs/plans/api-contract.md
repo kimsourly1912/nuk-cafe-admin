@@ -1,7 +1,7 @@
 # API contract plan (phase API)
 
 _Status: direction approved by the owner, 2026-11-30 (D291). A0 to A3, A4a (the admin's
-branches) A4b (reports, refund) and A4c (menu categories and items) done on `plan/api-contract`; next the rest of the menu (A4d). oRPC is pinned to 1.16.7 (1.17.0 was newer than pnpm's minimum release age)._
+branches) A4b (reports, refund), A4c (menu categories and items) and A4d (Options and Add-ons) done on `plan/api-contract`; next availability rules and promotions (A4e). oRPC is pinned to 1.16.7 (1.17.0 was newer than pnpm's minimum release age)._
 
 ## Problem
 
@@ -139,7 +139,7 @@ Each step is one PR; small steps can be grouped per the owner's rule (2026-11-11
 | **A1 Foundation** | Packages, `shared/contracts/index.ts`, the handler in `server/api/[...].ts` (file routes still win, so both styles run side by side), procedure helpers `publicProc`, `shop`, `counter(branch)`, `admin(perms)`, `platform(perms)` that wrap today's access helpers, `api` client next to `apiFetch`, `/api/openapi.json` + Scalar page in dev. Contract checks in `routes.test.ts`. | One domain (cafe) migrated end to end; both styles pass the same tests |
 | **A2 Platform + public** ✅ | `platform/**`, `public/**`, `tables`, `cafes`, `me`, `account/providers`, `password-ranges` (50 routes) | Done 2026-11-30 (D291 A2): file routes deleted, outputs as schemas (explore layout typed only), access rules moved to `api-contract.test.ts` |
 | **A3 Shop + counter** ✅ | 34 routes. Idempotency keys are a declared header in the contract (`spec: idempotent`). | Done 2026-11-30 (D291 A3) |
-| **A4 Admin** | ~154 routes, one feature per PR (menu, branches, staff, orders, reports, marketing, KHQR, media, assistant…) | Same. **A4a branches** ✅ 2026-11-30 (26 routes: settings, tables, layout, looks, saved groups; D291 A4a). **A4b reports** ✅ 2026-11-30 (13 routes: reports, CSV exports, Send to Telegram, the refund; D291 A4b). **A4c menu categories and items** ✅ 2026-11-30 (16 routes; D291 A4c) |
+| **A4 Admin** | ~154 routes, one feature per PR (menu, branches, staff, orders, reports, marketing, KHQR, media, assistant…) | Same. **A4a branches** ✅ 2026-11-30 (26 routes: settings, tables, layout, looks, saved groups; D291 A4a). **A4b reports** ✅ 2026-11-30 (13 routes: reports, CSV exports, Send to Telegram, the refund; D291 A4b). **A4c menu categories and items** ✅ 2026-11-30 (16 routes; D291 A4c). **A4d Options and Add-ons** ✅ 2026-11-30 (26 routes; D291 A4d) |
 | **A5 Clean-up** | Remove `apiFetch` for our API (keep `ofetch` for outside URLs), drop response interfaces, add an ESLint rule against new file routes under `server/api` except webhooks, auth and streaming. Update architecture, data-fetching and mutations docs. | No file route left except the exceptions |
 | **A6 Outside access** | After the owner answers the questions above: auth for outside callers, the external tag, CI spec diff, production docs access, Better Auth's OpenAPI document (its own plugin) linked from ours. | Two-cafe isolation test for keys; key without permission → 403 |
 

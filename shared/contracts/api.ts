@@ -6,6 +6,8 @@ import { cafeRequestsContract, platformCafeRequestsContract } from './cafe-reque
 import { counterSessionContract } from './identity'
 import { adminCategoriesContract } from './menu-categories'
 import { adminItemsContract } from './menu-items'
+import { adminModifierGroupsContract } from './menu-modifiers'
+import { adminOptionSetsContract } from './menu-options'
 import { counterSoldOutContract } from './menu-sold-out'
 import { counterOrdersContract, publicCheckoutContract, shopOrdersContract } from './orders'
 import { platformActivityContract, platformOverviewContract } from './platform-activity'
@@ -71,6 +73,8 @@ export const apiContract = {
     reports: adminReportsContract,
     categories: adminCategoriesContract,
     items: adminItemsContract,
+    optionSets: adminOptionSetsContract,
+    modifierGroups: adminModifierGroupsContract,
   },
 }
 

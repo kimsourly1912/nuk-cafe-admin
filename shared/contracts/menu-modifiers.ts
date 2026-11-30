@@ -1,5 +1,6 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { idSchema, nameSchema, versionSchema } from './common'
+import { cafeSlugParam, deleteAtVersion, idSchema, nameSchema, pathIdParam, versionSchema, withPath } from './common'
 
 /**
  * The Add-ons library (`/api/admin/menu/modifier-groups`, D44, D59): reusable groups of extras
@@ -21,36 +22,9 @@ export const MAX_MODIFIER_PRICE_MINOR = 10_000
 export const MODIFIER_DELETE_BLOCKERS = ['items'] as const
 export type ModifierDeleteBlocker = typeof MODIFIER_DELETE_BLOCKERS[number]
 
-export interface Modifier {
-  id: string
-  name: string
-  /** Added to the item's price, in cents. */
-  priceDeltaMinor: number
-  isDefault: boolean
-  sortOrder: number
-  status: ModifierStatus
-  /** `items` while an item (archived ones too) has its own price for it; else `null` (D200). */
-  deleteBlocker: ModifierDeleteBlocker | null
-}
+export type Modifier = v.InferOutput<typeof modifierSchema>
 
-export interface ModifierGroup {
-  id: string
-  name: string
-  /** How many the customer must choose (0 = optional). */
-  minSelect: number
-  /** How many they may choose; `null` = no limit. */
-  maxSelect: number | null
-  status: ModifierStatus
-  /** Active modifiers first in order, then archived ones. */
-  modifiers: Modifier[]
-  /** Menu items (drafts and active ones) that offer this group. */
-  itemCount: number
-  version: number
-  createdAt: string
-  updatedAt: string
-  /** `items` while an item (archived ones too) offers the group or prices one of its add-ons; else `null` (D200). */
-  deleteBlocker: ModifierDeleteBlocker | null
-}
+export type ModifierGroup = v.InferOutput<typeof modifierGroupSchema>
 
 // --- Selection rules: checked by the server before every write (and again in the batch), and by
 // the admin forms before sending, with the same messages. ---
@@ -148,3 +122,104 @@ export const reorderModifiersSchema = v.strictObject({
   ),
 })
 export type ReorderModifiersInput = v.InferOutput<typeof reorderModifiersSchema>
+
+// --- Response schemas (D291) ---
+
+export const modifierSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  /** Added to the item's price, in cents. */
+  priceDeltaMinor: v.number(),
+  isDefault: v.boolean(),
+  sortOrder: v.number(),
+  status: v.picklist(MODIFIER_STATUSES),
+  /** `items` while an item (archived ones too) has its own price for it; else `null` (D200). */
+  deleteBlocker: v.nullable(v.picklist(MODIFIER_DELETE_BLOCKERS)),
+})
+
+export const modifierGroupSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  /** How many the customer must choose (0 = optional). */
+  minSelect: v.number(),
+  /** How many they may choose; `null` = no limit. */
+  maxSelect: v.nullable(v.number()),
+  status: v.picklist(MODIFIER_STATUSES),
+  /** Active modifiers first in order, then archived ones. */
+  modifiers: v.array(modifierSchema),
+  /** Menu items (drafts and active ones) that offer this group. */
+  itemCount: v.number(),
+  version: v.number(),
+  createdAt: v.string(),
+  updatedAt: v.string(),
+  /** `items` while an item (archived ones too) offers the group or prices one of its add-ons; else `null` (D200). */
+  deleteBlocker: v.nullable(v.picklist(MODIFIER_DELETE_BLOCKERS)),
+})
+
+const ADD_ONS = ['Admin: add-on groups']
+const cafePath = { slug: cafeSlugParam }
+const groupPath = { ...cafePath, groupId: pathIdParam }
+const modifierPath = { ...groupPath, modifierId: pathIdParam }
+const GROUP = '/c/{slug}/admin/menu/modifier-groups/{groupId}'
+
+/**
+ * The Add-ons library (D44, D59): reading is `menu:read`, changes `menu:write`. Every change to a
+ * group or one of its add-ons sends the group's version and answers the whole group.
+ */
+export const adminModifierGroupsContract = {
+  list: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/menu/modifier-groups', tags: ADD_ONS, summary: 'The add-on groups with their add-ons' })
+    .input(withPath(cafePath, modifierGroupListQuerySchema))
+    .output(v.array(modifierGroupSchema)),
+  get: oc
+    .route({ method: 'GET', path: GROUP, tags: ADD_ONS, summary: 'One add-on group' })
+    .input(v.object(groupPath))
+    .output(modifierGroupSchema),
+  create: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/menu/modifier-groups', tags: ADD_ONS, summary: 'Add a group with its first add-ons', successStatus: 201 })
+    .input(withPath(cafePath, createModifierGroupSchema))
+    .output(modifierGroupSchema),
+  update: oc
+    .route({ method: 'PATCH', path: GROUP, tags: ADD_ONS, summary: 'Change a group\'s name or selection rules' })
+    .input(withPath(groupPath, updateModifierGroupSchema))
+    .output(modifierGroupSchema),
+  archive: oc
+    .route({ method: 'POST', path: `${GROUP}/archive`, tags: ADD_ONS, summary: 'Archive a group (it stays on items offering it)' })
+    .input(withPath(groupPath, modifierVersionSchema))
+    .output(modifierGroupSchema),
+  restore: oc
+    .route({ method: 'POST', path: `${GROUP}/restore`, tags: ADD_ONS, summary: 'Restore an archived group' })
+    .input(withPath(groupPath, modifierVersionSchema))
+    .output(modifierGroupSchema),
+  delete: oc
+    .route({ method: 'DELETE', path: GROUP, tags: ADD_ONS, summary: 'Delete an archived group no item offers', description: '409 otherwise (D200).', inputStructure: 'detailed', successStatus: 204 })
+    .input(deleteAtVersion(groupPath))
+    .output(v.undefined()),
+  modifiers: {
+    add: oc
+      .route({ method: 'POST', path: `${GROUP}/modifiers`, tags: ADD_ONS, summary: 'Add an add-on at the end', successStatus: 201 })
+      .input(withPath(groupPath, addModifierSchema))
+      .output(modifierGroupSchema),
+    update: oc
+      .route({ method: 'PATCH', path: `${GROUP}/modifiers/{modifierId}`, tags: ADD_ONS, summary: 'Change an add-on' })
+      .input(withPath(modifierPath, updateModifierSchema))
+      .output(modifierGroupSchema),
+    archive: oc
+      .route({ method: 'POST', path: `${GROUP}/modifiers/{modifierId}/archive`, tags: ADD_ONS, summary: 'Archive an add-on' })
+      .input(withPath(modifierPath, modifierVersionSchema))
+      .output(modifierGroupSchema),
+    restore: oc
+      .route({ method: 'POST', path: `${GROUP}/modifiers/{modifierId}/restore`, tags: ADD_ONS, summary: 'Restore an archived add-on' })
+      .input(withPath(modifierPath, modifierVersionSchema))
+      .output(modifierGroupSchema),
+    reorder: oc
+      .route({ method: 'PUT', path: `${GROUP}/modifiers/order`, tags: ADD_ONS, summary: 'Save the order of the group\'s active add-ons' })
+      .input(withPath(groupPath, reorderModifiersSchema))
+      .output(modifierGroupSchema),
+    /** Answers the group (200), not 204: the group's version moved. */
+    delete: oc
+      .route({ method: 'DELETE', path: `${GROUP}/modifiers/{modifierId}`, tags: ADD_ONS, summary: 'Delete an archived add-on no item prices', description: 'Answers the group at its new version. 409 when an item has its own price for it (D200).', inputStructure: 'detailed' })
+      .input(deleteAtVersion(modifierPath))
+      .output(modifierGroupSchema),
+  },
+}
