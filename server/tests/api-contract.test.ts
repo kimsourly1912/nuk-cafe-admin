@@ -135,13 +135,20 @@ describe('procedure files', () => {
     expect(outside.filter(entry => /requireTenant\(|publicCafe\(|requirePermission\(|\badmin\(/.test(entry.source)).map(entry => entry.name)).toEqual([])
   })
 
-  // Dangerous changes ask for the password again (D246), after the permission check.
-  const DANGEROUS = ['platform.tenants.owners.add', 'platform.tenants.owners.remove', 'platform.tenants.owners.transfer', 'platform.accounts.turnOffTwoFactor']
+  // Dangerous changes ask for the password again (D246), after the permission check: a cafe's owners,
+  // turning off someone's two-step sign-in, and where a cafe's payments go (KHQR).
+  const DANGEROUS = ['platform.tenants.owners.add', 'platform.tenants.owners.remove', 'platform.tenants.owners.transfer', 'platform.accounts.turnOffTwoFactor', 'admin.khqr.save', 'admin.khqr.saveToken', 'admin.khqr.removeToken']
 
   it.each(DANGEROUS.map(name => [name]))('%s asks for a fresh confirmation after the permission check', (name) => {
     const source = chain(name)
-    expect(source.indexOf('.use(platform(')).toBeGreaterThan(-1)
-    expect(source.indexOf('.use(confirmed())')).toBeGreaterThan(source.indexOf('.use(platform('))
+    const permission = Math.max(source.indexOf('.use(platform('), source.indexOf('.use(admin('))
+    expect(permission).toBeGreaterThan(-1)
+    expect(source.indexOf('.use(confirmed())')).toBeGreaterThan(permission)
+  })
+
+  it('every change to the KHQR settings or token is in the list', () => {
+    const khqr = all.filter(entry => entry.name.startsWith('admin.khqr.') && entry.method !== 'GET' && !['admin.khqr.test', 'admin.khqr.reviews.recordReturn'].includes(entry.name)).map(entry => entry.name)
+    expect(khqr.sort()).toEqual(DANGEROUS.filter(name => name.startsWith('admin.khqr.')).sort())
   })
 
   // Each admin procedure's own permission, as its file route had it: a weaker one fails here.
@@ -173,6 +180,18 @@ describe('procedure files', () => {
     'admin.staff.update': 'staff: [\'update\']',
     'admin.staff.disable': 'staff: [\'disable\']',
     'admin.staff.resetPassword': 'staff: [\'reset-password\']',
+    ...Object.fromEntries(['exchangeRates.get', 'exchangeRates.set', 'khqr.get', 'khqr.save', 'khqr.saveToken', 'khqr.removeToken', 'khqr.test'].map(name => [`admin.${name}`, 'settings: [\'manage\']'])),
+    'admin.khqr.reviews.list': 'payment: [\'review\']',
+    'admin.khqr.reviews.recordReturn': 'payment: [\'review\']',
+    ...Object.fromEntries(['overview', 'links.create', 'links.get', 'links.cancel', 'links.confirm', 'destinations.disconnect', 'destinations.test', 'setRule', 'deliveries.list', 'deliveries.get', 'deliveries.retry'].map(name => [`admin.telegram.${name}`, 'settings: [\'manage\']'])),
+    'admin.marketing.channels.list': 'menu: [\'read\']',
+    ...Object.fromEntries(['channels.disconnect', 'channels.links.create', 'channels.links.get', 'channels.links.cancel', 'channels.links.confirm'].map(name => [`admin.marketing.${name}`, 'settings: [\'manage\']'])),
+    'admin.marketing.posts.cancel': 'menu: [\'write\']',
+    'admin.marketing.posts.retry': 'menu: [\'write\']',
+    ...Object.fromEntries(['get', 'allow', 'end', 'endVisit'].map(name => [`admin.support.${name}`, 'support: [\'grant\']'])),
+    ...Object.fromEntries(['get', 'loadMenu', 'loadBranch', 'reset'].map(name => [`admin.sampleData.${name}`, 'menu: [\'write\', \'publish\'], branch: [\'update\'], settings: [\'manage\']'])),
+    'admin.media.photo': 'media: [\'upload\']',
+    'admin.assistant.status': 'assistant: [\'use\']',
     'admin.items.publish': 'menu: [\'publish\']',
     'admin.items.unpublish': 'menu: [\'publish\']',
   }
@@ -193,18 +212,34 @@ describe('procedure files', () => {
     expect(source.indexOf('.use(branch({ payment: [\'refund\'] }))')).toBeGreaterThan(source.indexOf('.use(admin('))
   })
 
-  // Without a bot on this server, Telegram's report actions don't exist (404) for any signed-in
-  // caller (D112); a signed-out one is refused first by the `/api/c/*/admin/**` route rule.
-  it.each([['admin.reports.telegramPreview'], ['admin.reports.send']])('%s is 404 without Telegram, before the cafe\'s access check', (name) => {
+  // Without a bot on this server, Telegram's actions are 404 (D112). Where the check stands is the
+  // file route's: before the cafe's access check for reports and the Telegram page, after it for
+  // marketing (a signed-out caller is refused first anyway, by the `/api/c/*/admin/**` route rule).
+  const TELEGRAM_FIRST = ['admin.reports.telegramPreview', 'admin.reports.send', ...['links.create', 'links.get', 'links.cancel', 'links.confirm', 'destinations.disconnect', 'destinations.test', 'setRule', 'deliveries.list', 'deliveries.get', 'deliveries.retry'].map(name => `admin.telegram.${name}`)]
+  const TELEGRAM_AFTER = ['admin.promotions.posts.create', 'admin.marketing.channels.disconnect', 'admin.marketing.channels.links.create', 'admin.marketing.channels.links.get', 'admin.marketing.channels.links.cancel', 'admin.marketing.channels.links.confirm', 'admin.marketing.posts.retry']
+
+  it.each(TELEGRAM_FIRST.map(name => [name]))('%s is 404 without Telegram, before the cafe\'s access check', (name) => {
     const source = chain(name)
     expect(source.indexOf('.use(telegram())')).toBeGreaterThan(-1)
     expect(source.indexOf('.use(telegram())')).toBeLessThan(source.indexOf('.use(admin('))
   })
 
-  // A promotion's posts (M2a, D164): Telegram is checked after the permission, as its file route did.
-  it('admin.promotions.posts.create checks Telegram after menu:write', () => {
-    const source = chain('admin.promotions.posts.create')
-    expect(source.indexOf('.use(telegram())')).toBeGreaterThan(source.indexOf('.use(admin({ menu: [\'write\'] }))'))
+  it.each(TELEGRAM_AFTER.map(name => [name]))('%s checks Telegram after the permission', (name) => {
+    const source = chain(name)
+    expect(source.indexOf('.use(admin(')).toBeGreaterThan(-1)
+    expect(source.indexOf('.use(telegram())')).toBeGreaterThan(source.indexOf('.use(admin('))
+  })
+
+  // Sample data (D94) and the assistant (D107) don't exist where this server turns them off: 404,
+  // before the cafe's access check, as `requireSampleData` and `requireAssistant` did.
+  it.each([...['get', 'loadMenu', 'loadBranch', 'reset'].map(name => [`admin.sampleData.${name}`, 'sampleDataOn()']), ['admin.assistant.status', 'assistantOn()']])('%s is 404 when off here, before the cafe\'s access check', (name, check) => {
+    const source = chain(name)
+    expect(source.indexOf(`.use(${check})`)).toBeGreaterThan(-1)
+    expect(source.indexOf(`.use(${check})`)).toBeLessThan(source.indexOf('.use(admin('))
+  })
+
+  it('every procedure that needs Telegram is in one of the lists', () => {
+    expect(implemented.filter(entry => entry.source.includes('.use(telegram())')).map(entry => entry.name).sort()).toEqual([...TELEGRAM_FIRST, ...TELEGRAM_AFTER].sort())
   })
 
   // A promotion's results: another cafe's promotion is 404, like a missing one.
@@ -234,9 +269,10 @@ describe('withPath', () => {
 describe('delete procedures', () => {
   const deletes = all.filter(entry => entry.method === 'DELETE')
 
-  // Deleting one value of a set or one add-on of a group changes the parent's version, so it answers
-  // the parent (200), as its file route did; every other delete answers 204.
-  const ANSWERS_PARENT = ['admin.optionSets.values.delete', 'admin.modifierGroups.modifiers.delete']
+  // A delete that changes what the page shows answers it (200), as its file route did: one value of a
+  // set or one add-on of a group (the parent at its new version), and the Bakong token (the KHQR
+  // settings). Every other delete answers 204.
+  const ANSWERS_PARENT = ['admin.optionSets.values.delete', 'admin.modifierGroups.modifiers.delete', 'admin.khqr.removeToken']
 
   it.each(deletes.map(entry => [entry.name]))('%s reads the version from the query', (name) => {
     const route = procedureOf(name)['~orpc'].route
@@ -370,7 +406,7 @@ describe('idempotent procedures', () => {
 
   it('are the ones the server reads a key for, and the documented ones', () => {
     expect(documented).toEqual(implemented.filter(entry => entry.source.includes('.use(idempotencyKey())')).map(entry => entry.name).sort())
-    expect(documented).toEqual(['admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'shop.orders.cancel', 'shop.orders.place'])
+    expect(documented).toEqual(['admin.khqr.reviews.recordReturn', 'admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'shop.orders.cancel', 'shop.orders.place'])
   })
 
   it.each(documented.map(name => [name]))('%s reads the key after the access check', (name) => {

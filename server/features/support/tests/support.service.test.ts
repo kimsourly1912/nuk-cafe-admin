@@ -85,6 +85,7 @@ describe('the owner shuts out one visit', () => {
     await openSupportVisit(db, visitor, TEST_TENANT, right, minutes(1))
     await openSupportVisit(db, second, TEST_TENANT, right, minutes(1))
     const before = await getCafeSupport(db, TEST_TENANT, minutes(2))
+    expectOutput(apiContract.admin.support.get, before)
     expect(before.active!.visits.map(visit => visit.active)).toEqual([true, true])
     const first = before.active!.visits.find(visit => visit.by.id === SUPER)!
 

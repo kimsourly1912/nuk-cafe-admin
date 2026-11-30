@@ -155,6 +155,7 @@ describe('connecting a channel', () => {
     const link = await createChannelLink(db, telegram.api, admin, SETTINGS, NOW)
     expect(link).toMatchObject({ status: 'waiting', botUsername: 'NukCafeBot', addBotUrl: 'https://t.me/NukCafeBot?startchannel&admin=post_messages+delete_messages' })
     expect(link.command).toMatch(/^\/connect [A-Z2-7]{10}$/)
+    expectOutput(apiContract.admin.marketing.channels.links.create, link)
     // Only the code's hash is kept.
     const [row] = await db.select().from(marketingChannelLinks)
     expect(row!.codeHash).not.toContain(link.command.slice(9))

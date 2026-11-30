@@ -1,4 +1,4 @@
-import type { SampleBranchResult, SampleDataState, SampleMenuSize } from '#shared/contracts/sample-data'
+import type { SampleDataState, SampleMenuSize } from '#shared/contracts/sample-data'
 
 /**
  * The Sample data page's data and actions (D94). Every action is a loop of small server steps (a
@@ -15,18 +15,18 @@ import type { SampleBranchResult, SampleDataState, SampleMenuSize } from '#share
 const TOUCHED = ['sample-data', 'categories', 'products', 'option-sets', 'modifier-groups', 'availability-rules', 'branches', 'menu']
 
 export function useSampleData() {
-  const query = useApiQuery('sample-data:state', () => apiFetch<SampleDataState>('/admin/sample-data'))
+  const query = useApiQuery('sample-data:state', () => apiClient.admin.sampleData.get())
 
   const menuStep = useMutation(
-    (size: SampleMenuSize) => apiFetch<SampleDataState>('/admin/sample-data/menu', { method: 'POST', body: { size } }),
+    (size: SampleMenuSize) => apiClient.admin.sampleData.loadMenu({ size }),
     { id: 'sample-data:menu', lock: () => 'sample-data', successMessage: false, errorMessage: 'The sample menu stopped loading' },
   )
   const branchStep = useMutation(
-    (input: { branchId: string, tablesOnly: boolean }) => apiFetch<SampleBranchResult>('/admin/sample-data/branch', { method: 'POST', body: input }),
+    (input: { branchId: string, tablesOnly: boolean }) => apiClient.admin.sampleData.loadBranch(input),
     { id: 'sample-data:branch', lock: () => 'sample-data', successMessage: false, errorMessage: 'Sample hours and tables stopped loading' },
   )
   const resetStep = useMutation(
-    () => apiFetch<SampleDataState>('/admin/sample-data/reset', { method: 'POST', body: { confirm: 'RESET' } }),
+    () => apiClient.admin.sampleData.reset({ confirm: 'RESET' }),
     { id: 'sample-data:reset', lock: () => 'sample-data', successMessage: false, errorMessage: 'The reset stopped' },
   )
 

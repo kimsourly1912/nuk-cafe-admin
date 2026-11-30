@@ -6,6 +6,8 @@ import { mediaAssets } from '#server/features/media/media.schema'
 import { assetUrls, attachStatements, deleteUploads, imageSets, photoForEdit, photoSourceKey, purgeExpiredUploads, uploadImage, uploadPhoto } from '#server/features/media/media.service'
 import type { ObjectStore, PhotoUpload } from '#server/features/media/media.service'
 import { imageSize } from '#server/features/media/media.rules'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, ensureTenant, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
@@ -167,12 +169,14 @@ describe('editing a photo again', () => {
   it('gives the editor how it was made and the files; the source only through the admin route', async () => {
     const result = await upload()
     expect(await photoForEdit(db, TEST_TENANT, result.id)).toEqual({ id: result.id, edit: EDIT, image: result.image })
+    expectOutput(apiContract.admin.media.photo, await photoForEdit(db, TEST_TENANT, result.id))
     expect((await photoSourceKey(db, TEST_TENANT, result.id)).objectKey).toMatch(/\/source\//)
   })
 
   it('a photo from before D158 opens with no edit, and has no private source', async () => {
     const old = await uploadImage(db, store, actor, png(800, 600) as never)
     expect(await photoForEdit(db, TEST_TENANT, old.id)).toEqual({ id: old.id, edit: null, image: { card: old.url, detail: old.url, detailSmall: null, placeholder: null } })
+    expectOutput(apiContract.admin.media.photo, await photoForEdit(db, TEST_TENANT, old.id))
     await expectApiError(() => photoSourceKey(db, TEST_TENANT, old.id), 404, 'NOT_FOUND')
   })
 

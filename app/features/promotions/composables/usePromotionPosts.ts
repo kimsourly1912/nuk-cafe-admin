@@ -29,7 +29,7 @@ export function usePostMutations() {
     },
   )
   const cancel = useMutation(
-    (post: MarketingPost) => apiFetch<MarketingPost>(`/admin/marketing/posts/${post.id}/cancel`, { method: 'POST', body: { version: post.version } }),
+    (post: MarketingPost) => apiClient.admin.marketing.posts.cancel({ postId: post.id, version: post.version }),
     {
       id: 'promotions:post-cancel',
       key: p => p.id,
@@ -41,7 +41,7 @@ export function usePostMutations() {
     },
   )
   const retry = useMutation(
-    (post: MarketingPost) => apiFetch<MarketingPost>(`/admin/marketing/posts/${post.id}/retry`, { method: 'POST', body: { version: post.version } }),
+    (post: MarketingPost) => apiClient.admin.marketing.posts.retry({ postId: post.id, version: post.version }),
     {
       id: 'promotions:post-retry',
       key: p => p.id,

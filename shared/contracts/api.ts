@@ -4,6 +4,11 @@ import { adminBranchesContract, adminTablesContract, counterPauseContract, count
 import { cafeContract, cafesContract } from './cafe'
 import { cafeRequestsContract, platformCafeRequestsContract } from './cafe-requests'
 import { adminSessionContract, counterSessionContract } from './identity'
+import { adminAssistantContract } from './assistant'
+import { adminMarketingContract } from './marketing'
+import { adminMediaContract } from './media'
+import { adminSampleDataContract } from './sample-data'
+import { adminTelegramContract } from './notifications'
 import { adminStaffContract } from './staff'
 import { adminAvailabilityRulesContract } from './menu-availability'
 import { adminCategoriesContract } from './menu-categories'
@@ -12,12 +17,12 @@ import { adminModifierGroupsContract } from './menu-modifiers'
 import { adminOptionSetsContract } from './menu-options'
 import { adminPromotionsContract } from './menu-promotions'
 import { counterSoldOutContract } from './menu-sold-out'
-import { counterOrdersContract, publicCheckoutContract, shopOrdersContract } from './orders'
+import { adminExchangeRatesContract, adminKhqrContract, counterOrdersContract, publicCheckoutContract, shopOrdersContract } from './orders'
 import { platformActivityContract, platformOverviewContract } from './platform-activity'
 import { platformHealthContract } from './platform-health'
 import { publicMenuContract } from './public-menu'
 import { adminReportsContract, counterReportsContract } from './reports'
-import { platformSupportContract } from './support'
+import { adminSupportContract, platformSupportContract } from './support'
 import { adminItemLooksContract, adminLayoutContract, adminLayoutGroupsContract, adminLooksContract } from './shop-layout'
 import { platformSessionContract, platformTenantsContract } from './tenants'
 
@@ -82,6 +87,14 @@ export const apiContract = {
     availabilityRules: adminAvailabilityRulesContract,
     promotions: adminPromotionsContract,
     staff: adminStaffContract,
+    exchangeRates: adminExchangeRatesContract,
+    khqr: adminKhqrContract,
+    telegram: adminTelegramContract,
+    marketing: adminMarketingContract,
+    support: adminSupportContract,
+    sampleData: adminSampleDataContract,
+    media: adminMediaContract,
+    assistant: adminAssistantContract,
   },
 }
 

@@ -1,7 +1,7 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
 import { publicBranchSchema } from './branches'
-import { cafeSlugParam, counterPath, idempotent, idSchema, nullableString, pageQuerySchema, pageSchema, pathIdParam, withPath } from './common'
+import { cafeSlugParam, counterPath, deleteAtVersion, idempotent, idSchema, nullableString, pageQuerySchema, pageSchema, pathIdParam, withPath } from './common'
 import { ORDER_SOURCES } from './marketing'
 import { orderReadyAlertSchema, orderReadyLinkSchema } from './notifications'
 import { promotionTagSchema } from './menu-promotions'
@@ -362,10 +362,7 @@ export const setExchangeRateSchema = v.strictObject({
 export type SetExchangeRateInput = v.InferOutput<typeof setExchangeRateSchema>
 
 /** `GET /api/admin/exchange-rates`: the current rate and the latest changes, newest first. */
-export interface ExchangeRates {
-  current: ExchangeRate | null
-  history: ExchangeRate[]
-}
+export type ExchangeRates = v.InferOutput<typeof exchangeRatesSchema>
 
 // --- KHQR at the counter (step 10.15, D130) ---
 // A dynamic KHQR (the National Bank of Cambodia's payment QR) made for one order: the customer scans
@@ -413,32 +410,10 @@ export const khqrSettingsSchema = v.strictObject({
 export type KhqrSettingsInput = v.InferOutput<typeof khqrSettingsSchema>
 
 /** `GET /api/admin/khqr`: version 0 until it's first saved. */
-export interface KhqrSettings {
-  version: number
-  enabled: boolean
-  accountId: string | null
-  merchantName: string | null
-  merchantCity: string | null
-  currencies: KhqrCurrency[]
-  updatedAt: string | null
-  updatedBy: { name: string } | null
-  /** Whether this cafe has a Bakong token: the counter then records a QR's payment by itself (10.15b D131, T2d D148). */
-  automaticCheck: boolean
-  /** The cafe's token, never itself (T2d, D148); `null` without one. */
-  token: BakongTokenInfo | null
-  /** Whether this server can store a token (its `NUXT_BAKONG_ENCRYPTION_KEY` is set). */
-  tokenStorage: boolean
-}
+export type KhqrSettings = v.InferOutput<typeof khqrSettingsOutputSchema>
 
 /** What Payments shows of a cafe's Bakong token: never the token (T2d, D148). */
-export interface BakongTokenInfo {
-  /** Send it back to replace or remove the token (409 when someone changed it meanwhile). */
-  version: number
-  /** When it stops working (read from it, 10.16, D132); `null` when it carries no date. */
-  expiresAt: string | null
-  setAt: string
-  setBy: { name: string }
-}
+export type BakongTokenInfo = v.InferOutput<typeof bakongTokenInfoSchema>
 
 export const BAKONG_TOKEN_MAX = 4096
 
@@ -503,44 +478,9 @@ export const KHQR_RETURN_NOTE_MAX = 500
 export const KHQR_RETURN_REFERENCE_MAX = 100
 
 /** One bank payment for the owner to review (`GET /api/admin/khqr/reviews`). */
-export interface KhqrReview {
-  id: string
-  version: number
-  status: KhqrReviewStatus
-  reason: KhqrReviewReason
-  branch: { id: string, name: string }
-  order: { id: string, pickupNumber: number, businessDate: string, status: OrderStatus, totalMinor: number }
-  /** What the QR asked for. */
-  expected: { currency: KhqrCurrency, amount: number }
-  /** What Bakong says arrived, in minor units (cents or riel). */
-  received: { currency: KhqrCurrency, amount: number }
-  bankReference: string | null
-  foundAt: string
-  /** `null`: the server's own check found it. */
-  foundBy: { name: string } | null
-  returned: {
-    method: ReturnMethod
-    currency: KhqrCurrency
-    amount: number
-    at: string
-    reference: string | null
-    note: string
-    by: { name: string }
-    recordedAt: string
-  } | null
-}
+export type KhqrReview = v.InferOutput<typeof khqrReviewSchema>
 
-export interface KhqrReviews {
-  open: KhqrReview[]
-  /** The latest returned ones, newest first. */
-  returned: KhqrReview[]
-  /** QRs whose automatic check ended in the last 30 days without an answer from Bakong (no token, refused, errors). */
-  unchecked: number
-  /** Open checks that have waited more than the grace period after they became eligible. */
-  overdue: { count: number, oldestAt: string } | null
-  /** When automatic checks can resume after a Bakong rate limit. */
-  bakongRetryAt: string | null
-}
+export type KhqrReviews = v.InferOutput<typeof khqrReviewsSchema>
 
 export const recordKhqrReturnSchema = v.strictObject({
   version: v.pipe(v.number(), v.integer(), v.minValue(1)),
@@ -554,7 +494,7 @@ export const recordKhqrReturnSchema = v.strictObject({
 export type RecordKhqrReturnInput = v.InferInput<typeof recordKhqrReturnSchema>
 
 /** `POST /api/admin/khqr/test`: whether this server can ask Bakong with its token. */
-export type BakongConnectionTest = { status: 'connected' } | { status: 'unavailable', problem: KhqrCheckProblem, detail: string | null }
+export type BakongConnectionTest = v.InferOutput<typeof bakongConnectionTestSchema>
 
 /** The checkout's price check: public and read-only (a POST because the lines don't fit a query, D98). */
 export const publicCheckoutContract = {
@@ -879,5 +819,143 @@ export const counterOrdersContract = {
       .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/khqr/{chargeId}/check', tags: COUNTER, summary: 'Ask Bakong whether the QR was paid (D131)' })
       .input(v.object({ ...counterOrderPath, chargeId: pathIdParam }))
       .output(khqrCheckSchema),
+  },
+}
+
+// --- The admin's money settings: riel rate and KHQR (D291 A4g) ---
+
+export const exchangeRatesSchema = v.object({
+  current: v.nullable(exchangeRateSchema),
+  history: v.array(exchangeRateSchema),
+})
+
+/** What Payments shows of a cafe's Bakong token: never the token (T2d, D148). */
+export const bakongTokenInfoSchema = v.object({
+  /** Send it back to replace or remove the token (409 when someone changed it meanwhile). */
+  version: v.number(),
+  /** When it stops working (read from it, 10.16, D132); `null` when it carries no date. */
+  expiresAt: nullableString,
+  setAt: v.string(),
+  setBy: v.object({ name: v.string() }),
+})
+
+/** The KHQR settings as Payments shows them: version 0 until first saved. */
+export const khqrSettingsOutputSchema = v.object({
+  version: v.number(),
+  enabled: v.boolean(),
+  accountId: nullableString,
+  merchantName: nullableString,
+  merchantCity: nullableString,
+  currencies: v.array(v.picklist(KHQR_CURRENCIES)),
+  updatedAt: nullableString,
+  updatedBy: v.nullable(v.object({ name: v.string() })),
+  /** Whether this cafe has a Bakong token: the counter then records a QR's payment by itself (10.15b D131, T2d D148). */
+  automaticCheck: v.boolean(),
+  /** The cafe's token, never itself (T2d, D148); `null` without one. */
+  token: v.nullable(bakongTokenInfoSchema),
+  /** Whether this server can store a token (its `NUXT_BAKONG_ENCRYPTION_KEY` is set). */
+  tokenStorage: v.boolean(),
+})
+
+const khqrAmount = v.object({ currency: v.picklist(KHQR_CURRENCIES), amount: v.number() })
+
+/** One bank payment for the owner to review (D266). */
+export const khqrReviewSchema = v.object({
+  id: v.string(),
+  version: v.number(),
+  status: v.picklist(KHQR_REVIEW_STATUSES),
+  reason: v.picklist(KHQR_REVIEW_REASONS),
+  branch: v.object({ id: v.string(), name: v.string() }),
+  order: v.object({ id: v.string(), pickupNumber: v.number(), businessDate: v.string(), status: v.picklist(ORDER_STATUSES), totalMinor: v.number() }),
+  /** What the QR asked for. */
+  expected: khqrAmount,
+  /** What Bakong says arrived, in minor units (cents or riel). */
+  received: khqrAmount,
+  bankReference: nullableString,
+  foundAt: v.string(),
+  /** `null`: the server's own check found it. */
+  foundBy: v.nullable(v.object({ name: v.string() })),
+  returned: v.nullable(v.object({
+    method: v.picklist(RETURN_METHODS),
+    currency: v.picklist(KHQR_CURRENCIES),
+    amount: v.number(),
+    at: v.string(),
+    reference: nullableString,
+    note: v.string(),
+    by: v.object({ name: v.string() }),
+    recordedAt: v.string(),
+  })),
+})
+
+export const khqrReviewsSchema = v.object({
+  open: v.array(khqrReviewSchema),
+  /** The latest returned ones, newest first. */
+  returned: v.array(khqrReviewSchema),
+  /** QRs whose automatic check ended in the last 30 days without an answer from Bakong (no token, refused, errors). */
+  unchecked: v.number(),
+  /** Open checks that have waited more than the grace period after they became eligible. */
+  overdue: v.nullable(v.object({ count: v.number(), oldestAt: v.string() })),
+  /** When automatic checks can resume after a Bakong rate limit. */
+  bakongRetryAt: nullableString,
+})
+
+/** Whether this server can ask Bakong with the cafe's token. */
+export const bakongConnectionTestSchema = v.variant('status', [
+  v.object({ status: v.literal('connected') }),
+  v.object({ status: v.literal('unavailable'), problem: v.picklist(KHQR_CHECK_PROBLEMS), detail: nullableString }),
+])
+
+const ADMIN_PAYMENTS = ['Admin: payments']
+const adminCafePath = { slug: cafeSlugParam }
+
+/** The riel rate (D101): `settings:manage`. */
+export const adminExchangeRatesContract = {
+  get: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/exchange-rates', tags: ADMIN_PAYMENTS, summary: 'The riel rate in force and the latest changes' })
+    .input(v.object(adminCafePath))
+    .output(exchangeRatesSchema),
+  set: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/exchange-rates', tags: ADMIN_PAYMENTS, summary: 'A new riel rate from now on (earlier ones stay in the history)' })
+    .input(withPath(adminCafePath, setExchangeRateSchema))
+    .output(exchangeRatesSchema),
+}
+
+/**
+ * KHQR (D130, D131, D148, D266): settings and the Bakong token are `settings:manage`, and changing
+ * where the cafe's payments go asks for the password again (D246, 403 `CONFIRMATION_REQUIRED`).
+ * Reviews are `payment:review` (owners only; a support visit is refused).
+ */
+export const adminKhqrContract = {
+  get: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/khqr', tags: ADMIN_PAYMENTS, summary: 'The KHQR settings, and the Bakong token as Payments shows it' })
+    .input(v.object(adminCafePath))
+    .output(khqrSettingsOutputSchema),
+  save: oc
+    .route({ method: 'PUT', path: '/c/{slug}/admin/khqr', tags: ADMIN_PAYMENTS, summary: 'Save the receiving account and what customers see', description: 'Asks for the password again (403 `CONFIRMATION_REQUIRED`).' })
+    .input(withPath(adminCafePath, khqrSettingsSchema))
+    .output(khqrSettingsOutputSchema),
+  saveToken: oc
+    .route({ method: 'PUT', path: '/c/{slug}/admin/khqr/token', tags: ADMIN_PAYMENTS, summary: 'Save or replace the Bakong token (sealed; never answered)', description: 'Asks for the password again (403 `CONFIRMATION_REQUIRED`).' })
+    .input(withPath(adminCafePath, bakongTokenSchema))
+    .output(khqrSettingsOutputSchema),
+  /** Answers the settings (200), not 204: the page shows them at once. */
+  removeToken: oc
+    .route({ method: 'DELETE', path: '/c/{slug}/admin/khqr/token', tags: ADMIN_PAYMENTS, summary: 'Remove the Bakong token (the counter\'s check turns off)', description: 'Answers the settings. Asks for the password again (403 `CONFIRMATION_REQUIRED`).', inputStructure: 'detailed' })
+    .input(deleteAtVersion(adminCafePath))
+    .output(khqrSettingsOutputSchema),
+  test: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/khqr/test', tags: ADMIN_PAYMENTS, summary: 'Whether the cafe\'s token gets an answer from Bakong' })
+    .input(v.object(adminCafePath))
+    .output(bakongConnectionTestSchema),
+  reviews: {
+    list: oc
+      .route({ method: 'GET', path: '/c/{slug}/admin/khqr/reviews', tags: ADMIN_PAYMENTS, summary: 'KHQR payments an order couldn\'t take' })
+      .input(v.object(adminCafePath))
+      .output(khqrReviewsSchema),
+    /** Records only: nothing is sent to the customer's bank. */
+    recordReturn: oc
+      .route({ method: 'POST', path: '/c/{slug}/admin/khqr/reviews/{reviewId}/return', tags: ADMIN_PAYMENTS, summary: 'Record how a review case\'s money went back', spec: idempotent })
+      .input(withPath({ ...adminCafePath, reviewId: pathIdParam }, recordKhqrReturnSchema))
+      .output(khqrReviewSchema),
   },
 }

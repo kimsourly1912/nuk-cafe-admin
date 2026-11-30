@@ -13,6 +13,8 @@ import type { AssistantSettings } from '#server/features/assistant/assistant.set
 import { HELP_PAGES, helpGuide } from '#server/features/assistant/help'
 import { ASSISTANT_PAGES, pageAt } from '#server/features/assistant/pages'
 import { assistantSettingsFrom } from '#server/features/assistant/assistant.settings'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, createUser, ensureTenant, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
@@ -112,6 +114,7 @@ describe('the daily limit (D108)', () => {
     await startUsage(db, elsewhere, settings, 'chat', at('09:03'))
     expect(await assistantStatus(db, elsewhere, settings, at('09:04'))).toEqual({ dailyLimit: 2, usedToday: 1 })
     expect(await assistantStatus(db, sokha, settings, at('09:04'))).toEqual({ dailyLimit: 2, usedToday: 2 })
+    expectOutput(apiContract.admin.assistant.status, await assistantStatus(db, sokha, settings, at('09:04')))
     expect((await rows()).map(r => r.tenantId).sort()).toEqual([TEST_TENANT, TEST_TENANT, 'tenant-2'])
   })
 })

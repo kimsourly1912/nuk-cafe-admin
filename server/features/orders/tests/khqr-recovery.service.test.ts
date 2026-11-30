@@ -16,6 +16,8 @@ import { listKhqrReviews, nextRecoveryCheck, openReviewCase, recordKhqrReturn, r
 import { createKhqrCharge, saveKhqrSettings } from '#server/features/orders/khqr.service'
 import { counterPayments, khqrCharges, khqrReviewCases, orderEvents, orders } from '#server/features/orders/orders.schema'
 import { placeOrder } from '#server/features/orders/orders.service'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, createUser, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
@@ -422,6 +424,7 @@ describe('the owner\'s review', () => {
   it('lists the open case with its order, branch, QR and what arrived', async () => {
     const { orderId } = await openCase()
     const reviews = await listKhqrReviews(db, cafe.tenantId, monday('12:05'))
+    expectOutput(apiContract.admin.khqr.reviews.list, reviews)
     expect(reviews).toMatchObject({
       open: [{ reason: 'paid_otherwise', status: 'open', version: 1, order: { id: orderId, status: 'preparing', totalMinor: 875 }, expected: { currency: 'USD', amount: 875 }, received: { currency: 'USD', amount: 875 }, foundBy: null, returned: null }],
       returned: [],
@@ -433,6 +436,7 @@ describe('the owner\'s review', () => {
     const { id } = await openCase()
     const key = crypto.randomUUID()
     const review = await recordKhqrReturn(db, cafe.owner, id, returned(), key, monday('12:20'))
+    expectOutput(apiContract.admin.khqr.reviews.recordReturn, review)
     expect(review).toMatchObject({ status: 'returned', version: 2, returned: { method: 'cash', currency: 'USD', amount: 875, at: monday('12:10').toISOString(), by: { name: 'Kim' }, recordedAt: monday('12:20').toISOString() } })
     expect(await recordKhqrReturn(db, cafe.owner, id, returned(), key, monday('12:21'))).toMatchObject({ version: 2 })
     expect(await db.select().from(auditEvents).where(eq(auditEvents.action, 'orders.khqr_review.return'))).toHaveLength(1)

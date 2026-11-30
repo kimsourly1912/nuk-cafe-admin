@@ -1,5 +1,5 @@
-import { api, platform } from '#server/orpc/base'
-import { closeSupportVisits, openSupportVisit } from '#server/features/support'
+import { admin, api, platform } from '#server/orpc/base'
+import { allowSupport, closeSupportVisits, endSupport, endSupportVisit, getCafeSupport, openSupportVisit } from '#server/features/support'
 
 /** A super admin's support visit to a cafe (P5, D193), bound to the session that opened it. */
 export const platformSupportProcedures = api.platform.support.router({
@@ -27,4 +27,24 @@ export const platformSupportProcedures = api.platform.support.router({
       if (sessionId) await closeSupportVisits(useDb(), { ...context.actor, sessionId }, tenantId)
       return { closed: true as const }
     }),
+})
+
+/** The owner allows, sees and ends platform support (P5, D193): `support:grant`, never a support visit's. */
+export const adminSupportProcedures = api.admin.support.router({
+  get: api.admin.support.get
+    .use(admin({ support: ['grant'] }))
+    .handler(({ context }) => getCafeSupport(useDb(), context.actor.tenantId)),
+
+  allow: api.admin.support.allow
+    .use(admin({ support: ['grant'] }))
+    .handler(({ context }) => allowSupport(useDb(), context.actor)),
+
+  end: api.admin.support.end
+    .use(admin({ support: ['grant'] }))
+    .handler(({ context }) => endSupport(useDb(), context.actor, readIdParam(context.event, 'grantId', 'This support access'))),
+
+  /** One platform visit shut out now; the access and other visits stay. */
+  endVisit: api.admin.support.endVisit
+    .use(admin({ support: ['grant'] }))
+    .handler(({ context }) => endSupportVisit(useDb(), context.actor, readIdParam(context.event, 'visitId', 'This visit'))),
 })

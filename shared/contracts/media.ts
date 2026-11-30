@@ -1,4 +1,6 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
+import { cafeSlugParam, pathIdParam } from './common'
 
 /**
  * Uploads (`POST /api/admin/media`, D57). An upload is temporary until a record references it, and
@@ -84,12 +86,26 @@ export interface UploadedPhoto {
 }
 
 /** `GET /api/admin/media/photos/{id}`: what the editor needs to open a photo again. */
-export interface PhotoForEdit {
-  id: string
+export type PhotoForEdit = v.InferOutput<typeof photoForEditSchema>
+
+/** What the editor needs to open a photo again. */
+export const photoForEditSchema = v.object({
+  id: v.string(),
   /**
    * `null` for a photo from before D158 (one public file, at `image.card`): the editor starts from
-   * that file. Otherwise the private source is at `GET /api/admin/media/photos/{id}/source`.
+   * that file. Otherwise the private source is at `GET …/media/photos/{id}/source` (a file route).
    */
-  edit: PhotoEdit | null
-  image: MenuImage
+  edit: v.nullable(photoEditSchema),
+  image: menuImageSchema,
+})
+
+/**
+ * Menu photos (D158): `media:upload`. The uploads (multipart) and the private source (a stored
+ * file, streamed) stay file routes (D291 A4j); this is the editor's JSON read.
+ */
+export const adminMediaContract = {
+  photo: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/media/photos/{id}', tags: ['Admin: media'], summary: 'A photo for the photo editor: how it was made and its files' })
+    .input(v.object({ slug: cafeSlugParam, id: pathIdParam }))
+    .output(photoForEditSchema),
 }

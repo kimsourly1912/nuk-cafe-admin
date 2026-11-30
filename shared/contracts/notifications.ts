@@ -1,4 +1,6 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
+import { cafeSlugParam, pathIdParam, withPath } from './common'
 
 /**
  * Telegram (step 8.1c, docs/plans/reports.md, D112): the chats the cafe's messages go to, how an
@@ -20,15 +22,7 @@ export type DestinationStatus = typeof DESTINATION_STATUSES[number]
 export type TelegramDestination = v.InferOutput<typeof telegramDestinationSchema>
 
 /** `GET /api/admin/telegram`. */
-export interface TelegramOverview {
-  /** Off until the bot's token, name and webhook secret are set in this environment. */
-  enabled: boolean
-  botUsername: string | null
-  /** Connected and blocked ones; disconnected ones aren't listed. */
-  destinations: TelegramDestination[]
-  /** Which chat gets which notification (8.1d, D113). */
-  rules: NotificationRule[]
-}
+export type TelegramOverview = v.InferOutput<typeof telegramOverviewSchema>
 
 /** How long a connect link works (and a group waits for its confirmation). */
 export const TELEGRAM_LINK_MINUTES = 10
@@ -45,20 +39,10 @@ export type CreateTelegramLinkInput = v.InferOutput<typeof createTelegramLinkSch
 export const TELEGRAM_LINK_STATUSES = ['waiting', 'confirm', 'connected', 'cancelled', 'expired'] as const
 export type TelegramLinkStatus = typeof TELEGRAM_LINK_STATUSES[number]
 
-export interface TelegramLink {
-  id: string
-  kind: DestinationKind
-  status: TelegramLinkStatus
-  expiresAt: string
-  /** The group waiting for confirmation (`confirm`), or the chat connected. */
-  chat: { title: string, memberCount: number | null } | null
-  destinationId: string | null
-}
+export type TelegramLink = v.InferOutput<typeof telegramLinkSchema>
 
 /** `POST /api/admin/telegram/links`: the link to open in Telegram, only in this answer. */
-export interface NewTelegramLink extends TelegramLink {
-  url: string
-}
+export type NewTelegramLink = v.InferOutput<typeof newTelegramLinkSchema>
 
 export const destinationVersionSchema = v.object({ version: v.pipe(v.number(), v.integer(), v.minValue(1)) })
 
@@ -111,12 +95,7 @@ export type NotificationKind = typeof NOTIFICATION_KINDS[number]
 export const SERVER_ERROR_ALERT_WINDOW_MINUTES = 15
 
 /** One chat receiving one kind of notification. */
-export interface NotificationRule {
-  kind: NotificationKind
-  destinationId: string
-  /** Closing summary only: the day's CSV as a second message. */
-  attachCsv: boolean
-}
+export type NotificationRule = v.InferOutput<typeof notificationRuleSchema>
 
 export const setNotificationRuleSchema = v.object({
   kind: v.picklist(NOTIFICATION_KINDS),
@@ -138,33 +117,12 @@ export type DeliveryStatus = typeof DELIVERY_STATUSES[number]
 /** The most tries before a delivery is `failed` (1, 2, 4 … minutes apart, at most 6 h). */
 export const DELIVERY_MAX_ATTEMPTS = 8
 
-export interface NotificationDelivery {
-  id: string
-  kind: NotificationKind | 'report'
-  /** "New order #042", "Closing summary · Tue 30 Sep 2026". */
-  subject: string
-  destination: { id: string, title: string }
-  status: DeliveryStatus | 'uncertain'
-  attempts: number
-  /** When the next try is due (`pending` after a failed try). */
-  nextAttemptAt: string | null
-  /** Why the last try failed, in the admin's words. */
-  lastError: string | null
-  createdAt: string
-  sentAt: string | null
-}
+export type NotificationDelivery = v.InferOutput<typeof notificationDeliverySchema>
 
-export interface NotificationDeliveries {
-  deliveries: NotificationDelivery[]
-}
+export type NotificationDeliveries = v.InferOutput<typeof notificationDeliveriesSchema>
 
 /** A delivery's message as it was saved (the closing summary's snapshot), as plain text. */
-export interface DeliverySnapshot {
-  id: string
-  subject: string
-  text: string
-  attachment: string | null
-}
+export type DeliverySnapshot = v.InferOutput<typeof deliverySnapshotSchema>
 
 // --- "Your order is ready" on Telegram, for customers (D157) ---
 
@@ -220,3 +178,122 @@ export const reportSentSchema = v.object({
   destination: v.object({ id: v.string(), title: v.string() }),
   sentAt: v.string(),
 })
+
+/** One chat receiving one kind of notification. */
+export const notificationRuleSchema = v.object({
+  kind: v.picklist(NOTIFICATION_KINDS),
+  destinationId: v.string(),
+  /** Closing summary only: the day's CSV as a second message. */
+  attachCsv: v.boolean(),
+})
+
+export const telegramOverviewSchema = v.object({
+  /** Off until the bot's token, name and webhook secret are set in this environment. */
+  enabled: v.boolean(),
+  botUsername: v.nullable(v.string()),
+  /** Connected and blocked ones; disconnected ones aren't listed. */
+  destinations: v.array(telegramDestinationSchema),
+  /** Which chat gets which notification (8.1d, D113). */
+  rules: v.array(notificationRuleSchema),
+})
+
+export const telegramLinkSchema = v.object({
+  id: v.string(),
+  kind: v.picklist(DESTINATION_KINDS),
+  status: v.picklist(TELEGRAM_LINK_STATUSES),
+  expiresAt: v.string(),
+  /** The group waiting for confirmation (`confirm`), or the chat connected. */
+  chat: v.nullable(v.object({ title: v.string(), memberCount: v.nullable(v.number()) })),
+  destinationId: v.nullable(v.string()),
+})
+
+/** A new link: the address to open in Telegram, only in this answer. */
+export const newTelegramLinkSchema = v.object({ ...telegramLinkSchema.entries, url: v.string() })
+
+export const notificationDeliverySchema = v.object({
+  id: v.string(),
+  kind: v.picklist([...NOTIFICATION_KINDS, 'report']),
+  /** "New order #042", "Closing summary · Tue 30 Sep 2026". */
+  subject: v.string(),
+  destination: v.object({ id: v.string(), title: v.string() }),
+  status: v.picklist([...DELIVERY_STATUSES, 'uncertain']),
+  attempts: v.number(),
+  /** When the next try is due (`pending` after a failed try). */
+  nextAttemptAt: v.nullable(v.string()),
+  /** Why the last try failed, in the admin's words. */
+  lastError: v.nullable(v.string()),
+  createdAt: v.string(),
+  sentAt: v.nullable(v.string()),
+})
+
+export const notificationDeliveriesSchema = v.object({ deliveries: v.array(notificationDeliverySchema) })
+
+/** A delivery's message as it was saved (the closing summary's snapshot), as plain text. */
+export const deliverySnapshotSchema = v.object({
+  id: v.string(),
+  subject: v.string(),
+  text: v.string(),
+  attachment: v.nullable(v.string()),
+})
+
+const TELEGRAM = ['Admin: Telegram']
+const cafePath = { slug: cafeSlugParam }
+const idPath = { ...cafePath, id: pathIdParam }
+
+/**
+ * Telegram (8.1c, 8.1d, D112, D113): `settings:manage`. Without a bot on this server, everything
+ * but the overview is 404, before the cafe's access check, as the file routes did.
+ */
+export const adminTelegramContract = {
+  overview: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/telegram', tags: TELEGRAM, summary: 'Whether Telegram is set up here, the chats and the notifications' })
+    .input(v.object(cafePath))
+    .output(telegramOverviewSchema),
+  links: {
+    create: oc
+      .route({ method: 'POST', path: '/c/{slug}/admin/telegram/links', tags: TELEGRAM, summary: 'A one-time link to connect a private chat or a group (10 minutes)' })
+      .input(withPath(cafePath, createTelegramLinkSchema))
+      .output(newTelegramLinkSchema),
+    get: oc
+      .route({ method: 'GET', path: '/c/{slug}/admin/telegram/links/{id}', tags: TELEGRAM, summary: 'A link\'s progress' })
+      .input(v.object(idPath))
+      .output(telegramLinkSchema),
+    cancel: oc
+      .route({ method: 'POST', path: '/c/{slug}/admin/telegram/links/{id}/cancel', tags: TELEGRAM, summary: 'End a link (a group waiting isn\'t connected)' })
+      .input(v.object(idPath))
+      .output(telegramLinkSchema),
+    confirm: oc
+      .route({ method: 'POST', path: '/c/{slug}/admin/telegram/links/{id}/confirm', tags: TELEGRAM, summary: 'Connect the group a link brought' })
+      .input(v.object(idPath))
+      .output(telegramDestinationSchema),
+  },
+  destinations: {
+    disconnect: oc
+      .route({ method: 'POST', path: '/c/{slug}/admin/telegram/destinations/{id}/disconnect', tags: TELEGRAM, summary: 'Stop sending to a chat (the bot leaves a group)', successStatus: 204 })
+      .input(withPath(idPath, destinationVersionSchema))
+      .output(v.undefined()),
+    test: oc
+      .route({ method: 'POST', path: '/c/{slug}/admin/telegram/destinations/{id}/test', tags: TELEGRAM, summary: 'Send a short test message' })
+      .input(v.object(idPath))
+      .output(telegramDestinationSchema),
+  },
+  setRule: oc
+    .route({ method: 'PUT', path: '/c/{slug}/admin/telegram/rules', tags: TELEGRAM, summary: 'One notification on or off for one chat' })
+    .input(withPath(cafePath, setNotificationRuleSchema))
+    .output(v.array(notificationRuleSchema)),
+  deliveries: {
+    list: oc
+      .route({ method: 'GET', path: '/c/{slug}/admin/telegram/deliveries', tags: TELEGRAM, summary: 'The latest 50 messages, newest first' })
+      .input(v.object(cafePath))
+      .output(notificationDeliveriesSchema),
+    get: oc
+      .route({ method: 'GET', path: '/c/{slug}/admin/telegram/deliveries/{id}', tags: TELEGRAM, summary: 'A delivery\'s saved message, as text' })
+      .input(v.object(idPath))
+      .output(deliverySnapshotSchema),
+    /** A report's message also needs `report:export`, checked by the service. */
+    retry: oc
+      .route({ method: 'POST', path: '/c/{slug}/admin/telegram/deliveries/{id}/retry', tags: TELEGRAM, summary: 'Send a failed message again now' })
+      .input(v.object(idPath))
+      .output(notificationDeliverySchema),
+  },
+}

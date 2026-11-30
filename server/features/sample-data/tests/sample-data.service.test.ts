@@ -10,6 +10,8 @@ import { auditEvents } from '#server/features/platform/platform.schema'
 import { getSampleDataState, loadSampleBranch, loadSampleMenuStep, resetSampleMenu } from '#server/features/sample-data/sample-data.service'
 import { claimRun } from '#server/features/sample-data/sample-data.repository'
 import { itemsForSize, SAMPLE_TABLES } from '#server/features/sample-data/sample-data.catalog'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
@@ -84,6 +86,7 @@ describe('the sample menu', () => {
     await expectApiError(() => loadSampleMenuStep(db, admin, { size: 'large' }, ENV), 409, 'SAMPLE_MENU_OTHER_SIZE')
     const state = await loadSampleMenuStep(db, admin, { size: 'small' }, ENV)
     expect(state.menu.run!.stages[0]).toMatchObject({ key: 'categories', done: 4, total: 8 })
+    expectOutput(apiContract.admin.sampleData.loadMenu, state)
   })
 
   it('finishes an item a failed step left as a draft, and never duplicates one', { tags: ['slow'] }, async () => {

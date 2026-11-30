@@ -95,6 +95,7 @@ describe('connecting a private chat', () => {
   it('connects the chat that opened the link; the code works once and is never stored', async () => {
     const link = await createLink(db, admin, SETTINGS, { kind: 'private' }, now)
     expect(link.url).toMatch(/^https:\/\/t\.me\/NukCafeBot\?start=[\w-]{43}$/)
+    expectOutput(apiContract.admin.telegram.links.create, link)
     const code = codeOf(link.url)
     const [row] = await db.select().from(telegramLinks)
     expect(row!.codeHash).toBe(await hashLinkCode(code))
@@ -157,6 +158,7 @@ describe('connecting a group', () => {
     await expectApiError(() => confirmLink(db, otherAdmin, link.id, later(3)), 404, 'NOT_FOUND')
     const destination = await confirmLink(db, admin, link.id, later(3))
     expect(destination).toMatchObject({ kind: 'group', title: 'NUK Riverside Staff', status: 'connected' })
+    expectOutput(apiContract.admin.telegram.links.confirm, destination)
     await expectApiError(() => confirmLink(db, admin, link.id, later(3)), 409, 'TELEGRAM_LINK_UNUSABLE')
   })
 
@@ -196,6 +198,7 @@ describe('chats', () => {
     } as Update, later(4))
     const overview = await telegramOverview(db, TEST_TENANT, SETTINGS)
     expect(overview.destinations).toMatchObject([{ id: destination.id, status: 'blocked' }])
+    expectOutput(apiContract.admin.telegram.overview, overview)
     await expectApiError(() => sendTestMessage(db, telegram.api, admin, destination.id, later(5)), 409, 'TELEGRAM_BLOCKED')
   })
 
@@ -308,6 +311,7 @@ describe('sending a report', () => {
     await expectApiError(() => sendReport(db, telegram.api, admin, key, request, build(), later(6)), 409, 'REPORT_DELIVERY_UNCERTAIN')
     const [history] = await listDeliveries(db, TEST_TENANT)
     expect(history).toMatchObject({ status: 'uncertain', kind: 'report', nextAttemptAt: null })
+    expectOutput(apiContract.admin.telegram.deliveries.list, { deliveries: await listDeliveries(db, TEST_TENANT) })
     await expectApiError(() => retryDelivery(db, telegram.api, admin, history!.id, later(6), async () => undefined), 409, 'REPORT_DELIVERY_UNCERTAIN')
     expect(await deliverDue(db, telegram.api, new Date('9999-01-02'))).toEqual({ sent: 0, retried: 0, failed: 0 })
     expect(await telegramDeliveryHealth(db, now)).toEqual([])

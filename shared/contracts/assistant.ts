@@ -1,4 +1,6 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
+import { cafeSlugParam } from './common'
 
 /**
  * The AI assistant (phase 9, docs/plans/ai-assistant.md, D107): admins only, any supported AI
@@ -25,10 +27,7 @@ export const ASSISTANT_TIME_ZONE = 'Asia/Phnom_Penh'
 export const ASSISTANT_USAGE_RETENTION_DAYS = 90
 
 /** `GET /api/admin/assistant` (9.1, D109): the assistant is on here, and today's use. 404 when off. */
-export interface AssistantStatus {
-  dailyLimit: number
-  usedToday: number
-}
+export type AssistantStatus = v.InferOutput<typeof assistantStatusSchema>
 
 /** The conversation the model sees: the latest messages only (the browser keeps the rest on screen). */
 export const ASSISTANT_CHAT_MAX_MESSAGES = 20
@@ -67,4 +66,21 @@ export type AssistantChatInput = v.InferOutput<typeof assistantChatSchema>
 export interface AssistantPageLink {
   title: string
   path: string
+}
+
+export const assistantStatusSchema = v.object({
+  dailyLimit: v.number(),
+  usedToday: v.number(),
+})
+
+/**
+ * The help assistant (9.1, D109): `assistant:use`, and 404 without an AI key on this server, before
+ * the cafe's access check. The chat (`POST …/assistant/chat`) stays a file route: it answers the
+ * AI SDK's own message stream (D291 A4j).
+ */
+export const adminAssistantContract = {
+  status: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/assistant', tags: ['Admin: assistant'], summary: 'Whether the assistant is on here, and today\'s use' })
+    .input(v.object({ slug: cafeSlugParam }))
+    .output(assistantStatusSchema),
 }

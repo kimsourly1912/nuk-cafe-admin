@@ -81,42 +81,14 @@ describe('workspace routes keep the day limit (D243)', () => {
 // a delete read its version from the body and failed only when deployed (D200). Deletes name
 // their version in the query.
 describe('DELETE routes (D200)', () => {
-  const deletes = routeFiles(apiDir).filter(file => file.endsWith('.delete.ts'))
-
-  it('are found', () => {
-    // Fewer as deletes move to the contract (D291), where api-contract.test.ts checks them.
-    expect(deletes.length).toBeGreaterThan(0)
-  })
-
-  it.each(deletes.map(file => [file.slice(apiDir.length + 1), file]))('%s reads no body', (_name, file) => {
-    const source = readFileSync(file, 'utf8')
-    expect(source).not.toMatch(/readValidBody|readBody|readRawBody|readLimitedBody|readMultipart/)
+  // None is left (the contract's deletes are checked in api-contract.test.ts); a new one reads no body.
+  it('read no body', () => {
+    const deletes = routeFiles(apiDir).filter(file => file.endsWith('.delete.ts'))
+    expect(deletes.filter(file => /readValidBody|readBody|readRawBody|readLimitedBody|readMultipart/.test(readFileSync(file, 'utf8')))).toEqual([])
   })
 })
 
-// Dangerous changes ask for the password again (D246): each of these routes calls the check after
-// its permission check. Staff create and access changes are procedures: api-contract.test.ts.
-describe('dangerous changes need a fresh confirmation (D246)', () => {
-  const DANGEROUS = [
-    'c/[slug]/admin/khqr/index.put.ts',
-    'c/[slug]/admin/khqr/token.put.ts',
-    'c/[slug]/admin/khqr/token.delete.ts',
-    // The platform's owner changes and two-step turn-off are procedures: api-contract.test.ts.
-  ]
-
-  it.each(DANGEROUS)('%s asks for it after the permission check', (route) => {
-    const source = readFileSync(join(apiDir, route), 'utf8')
-    const permission = Math.max(source.indexOf('requirePermission('), source.indexOf('requirePlatformPermission('))
-    const confirmation = source.indexOf('requireConfirmation(event)')
-    expect(permission).toBeGreaterThan(-1)
-    expect(confirmation).toBeGreaterThan(permission)
-  })
-
-  it('every route that changes KHQR settings is in the list', () => {
-    const name = (file: string) => file.slice(apiDir.length + 1).replaceAll('\\', '/')
-    const writes = routeFiles(apiDir).map(name).filter(route => /\/(khqr\/(index\.put|token\.(put|delete))|owners\/.+\.post)\.ts$/.test(route) && !route.includes('/counter/'))
-    expect(writes.sort()).toEqual(DANGEROUS.filter(route => /khqr|owners/.test(route)).sort())
-  })
-})
+// Dangerous changes ask for the password again (D246): every one is a procedure now
+// (api-contract.test.ts, `DANGEROUS`).
 
 // "Last active here" (D248): the workspaces' `/me` checks are procedures: api-contract.test.ts.

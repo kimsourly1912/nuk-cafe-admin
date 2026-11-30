@@ -1,17 +1,15 @@
-import type { ChannelLink, MarketingChannel, NewChannelLink } from '#shared/contracts/marketing'
+import type { ChannelLink, MarketingChannel } from '#shared/contracts/marketing'
 
-const BASE = '/admin/marketing/channels'
-
-export const fetchChannelLink = (id: string) => apiFetch<ChannelLink>(`${BASE}/links/${id}`)
+export const fetchChannelLink = (id: string) => apiClient.admin.marketing.channels.links.get({ id })
 
 /** Connecting and disconnecting channels; promotions' dialogs list them, so they refresh too. */
 export function useChannelMutations() {
   const createLink = useMutation(
-    () => apiFetch<NewChannelLink>(`${BASE}/links`, { method: 'POST' }),
+    () => apiClient.admin.marketing.channels.links.create(),
     { id: 'marketing:create-link', successMessage: false, errorMessage: 'Could not make a connect code' },
   )
   const confirmLink = useMutation(
-    (link: Pick<ChannelLink, 'id'>) => apiFetch<MarketingChannel>(`${BASE}/links/${link.id}/confirm`, { method: 'POST' }),
+    (link: Pick<ChannelLink, 'id'>) => apiClient.admin.marketing.channels.links.confirm({ id: link.id }),
     {
       id: 'marketing:confirm-link',
       key: link => link.id,
@@ -21,11 +19,11 @@ export function useChannelMutations() {
     },
   )
   const cancelLink = useMutation(
-    (link: Pick<ChannelLink, 'id'>) => apiFetch<ChannelLink>(`${BASE}/links/${link.id}/cancel`, { method: 'POST' }),
+    (link: Pick<ChannelLink, 'id'>) => apiClient.admin.marketing.channels.links.cancel({ id: link.id }),
     { id: 'marketing:cancel-link', key: link => link.id, successMessage: false, errorMessage: 'Could not cancel the code' },
   )
   const disconnect = useMutation(
-    (channel: MarketingChannel) => apiFetch<null>(`${BASE}/${channel.id}/disconnect`, { method: 'POST', body: { version: channel.version } }),
+    (channel: MarketingChannel) => apiClient.admin.marketing.channels.disconnect({ channelId: channel.id, version: channel.version }),
     {
       id: 'marketing:disconnect',
       key: c => c.id,

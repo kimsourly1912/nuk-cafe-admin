@@ -14,6 +14,8 @@ import { claimBakongCheck } from '#server/features/orders/khqr.repository'
 import { createKhqrCharge, getKhqrSettings, saveKhqrSettings } from '#server/features/orders/khqr.service'
 import { counterPayments, khqrCharges, khqrReviewCases, orders } from '#server/features/orders/orders.schema'
 import { placeOrder } from '#server/features/orders/orders.service'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, createUser, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
@@ -389,6 +391,7 @@ describe('whether the counter checks automatically', () => {
 
   it('Test connection: connected when Bakong answers "not found"; otherwise why not', async () => {
     expect(await testBakongConnection(null)).toEqual({ status: 'unavailable', problem: 'not_set_up', detail: null })
+    expectOutput(apiContract.admin.khqr.test, await testBakongConnection(null))
     expect(await testBakongConnection(fakeBakong({ kind: 'not_found' }).client)).toEqual({ status: 'connected' })
     expect(await testBakongConnection(fakeBakong({ kind: 'unavailable', problem: 'refused', detail: 'Bakong refused this server (403)' }).client)).toEqual({ status: 'unavailable', problem: 'refused', detail: 'Bakong refused this server (403)' })
   })

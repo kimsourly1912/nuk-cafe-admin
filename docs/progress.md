@@ -2,6 +2,15 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### API contract, A4g–A4j: the rest of the admin (D291, 2026-11-30)
+
+Branch `plan/api-contract`. [Plan](plans/api-contract.md).
+
+- **Built:** 38 admin file routes became procedures in one batch: `admin.exchangeRates`, `admin.khqr` (with `reviews`), `admin.telegram`, `admin.marketing`, `admin.support`, `admin.sampleData`, `admin.media.photo`, `admin.assistant.status`; same URLs, methods, statuses and permissions; their response interfaces are schemas. The app's Payments, Telegram, marketing, support, sample data, photo editor and assistant composables use `apiClient`. **A4 is done:** the admin's only file routes are the assistant's chat stream, the two multipart uploads and a photo's private source (the plan's table says why).
+- **Tests:** permissions in `ADMIN_PERMISSIONS`; KHQR's three changes in `DANGEROUS` (moved from `routes.test.ts`); Telegram's place per procedure (before or after the permission), with every `telegram()` procedure listed; sample data and the assistant 404 when off, first; the token's removal in `ANSWERS_PARENT`; a KHQR return in the idempotency list; output schemas on real answers. Removing `confirmed()` from the token's save, the return's `idempotencyKey()`, `sampleDataOn()` or `assistantOn()`, putting Telegram after the permission on a Telegram rule or dropping it from a channel link, and giving support access `settings:manage`, each failed.
+- **Evidence:** lint, typecheck, `pnpm test:unit` (3,002 passed, 1 skipped). **Full `pnpm test:e2e`:** 991 of 1,000 passed, 67 of 71 files; the failures (`explore`'s six 3D tests, one `shop-designer`, one `option-sets` and `counter`'s sign-out, under load) passed 89/89 alone. **Real server** (dev server on :3100), 32 checks: rates read, set, out of range 400, a manager 403; KHQR read, save 403 `CONFIRMATION_REQUIRED` (a bad body too, before its field errors), then 400 on `accountId` and saved after `/me/confirm`, removing a missing token 409, the Bakong test (`not_set_up`), reviews, a return without a key 400, a manager's reviews 403; Telegram (off here): the overview `enabled: false`, a link 404, staff's deliveries 404 (Telegram first); marketing: channels `enabled: false`, staff's connect code 403 and the owner's 404 (permission first), an unknown post 404; support read, allow, end, a manager 403; sample data read, a reset without `RESET` 400, a manager 403; an unknown photo 404; the assistant 404 (no AI key here); the photo source still a file route.
+- **Next:** A5, the clean-up (`apiFetch` only for the file routes left, response interfaces gone, the lint rule against new file routes).
+
 ### API contract, A4f: staff and the admin's session (D291, 2026-11-30)
 
 Branch `plan/api-contract`. [Plan](plans/api-contract.md).

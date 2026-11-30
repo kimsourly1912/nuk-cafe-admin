@@ -60,5 +60,13 @@ export const apiRouter = api.router({
     availabilityRules: api.admin.availabilityRules.lazy(() => menu().then(m => ({ default: m.adminAvailabilityRulesProcedures }))),
     promotions: api.admin.promotions.lazy(() => menu().then(m => ({ default: m.adminPromotionsProcedures }))),
     staff: api.admin.staff.lazy(() => identity().then(m => ({ default: m.adminStaffProcedures }))),
+    exchangeRates: api.admin.exchangeRates.lazy(() => orders().then(m => ({ default: m.adminExchangeRatesProcedures }))),
+    khqr: api.admin.khqr.lazy(() => orders().then(m => ({ default: m.adminKhqrProcedures }))),
+    telegram: api.admin.telegram.lazy(() => import('#server/features/notifications/notifications.procedures').then(m => ({ default: m.adminTelegramProcedures }))),
+    marketing: api.admin.marketing.lazy(() => import('#server/features/marketing/marketing.procedures').then(m => ({ default: m.adminMarketingProcedures }))),
+    support: api.admin.support.lazy(() => import('#server/features/support/support.procedures').then(m => ({ default: m.adminSupportProcedures }))),
+    sampleData: api.admin.sampleData.lazy(() => import('#server/features/sample-data/sample-data.procedures').then(m => ({ default: m.adminSampleDataProcedures }))),
+    media: api.admin.media.lazy(() => import('#server/features/media/media.procedures').then(m => ({ default: m.adminMediaProcedures }))),
+    assistant: api.admin.assistant.lazy(() => import('#server/features/assistant/assistant.procedures').then(m => ({ default: m.adminAssistantProcedures }))),
   },
 })

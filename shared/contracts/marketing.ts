@@ -1,5 +1,6 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { idSchema, versionSchema } from './common'
+import { cafeSlugParam, idSchema, pathIdParam, versionSchema, withPath } from './common'
 
 /**
  * Marketing channels and posts (step M2a, D164): the cafe's own Telegram channel, connected once,
@@ -14,19 +15,7 @@ export type ChannelKind = typeof CHANNEL_KINDS[number]
 export const CHANNEL_STATUSES = ['connected', 'removed', 'disconnected'] as const
 export type ChannelStatus = typeof CHANNEL_STATUSES[number]
 
-export interface MarketingChannel {
-  id: string
-  kind: ChannelKind
-  title: string
-  /** `@name` of a public channel; `null` for a private one. */
-  username: string | null
-  /** Subscribers when it was connected. */
-  subscriberCount: number | null
-  status: Exclude<ChannelStatus, 'disconnected'>
-  connectedBy: string | null
-  connectedAt: string
-  version: number
-}
+export type MarketingChannel = v.InferOutput<typeof marketingChannelSchema>
 
 /** How long a channel's connect code works. */
 export const CHANNEL_LINK_MINUTES = 15
@@ -35,22 +24,9 @@ export const CHANNEL_LINK_STATUSES = ['waiting', 'confirm', 'connected', 'cancel
 export type ChannelLinkStatus = typeof CHANNEL_LINK_STATUSES[number]
 
 /** Connecting a channel: add the bot as its admin, post the code there, confirm here. */
-export interface ChannelLink {
-  id: string
-  status: ChannelLinkStatus
-  expiresAt: string
-  /** The channel the code was posted in (`confirm` onwards). */
-  channel: { title: string, username: string | null, subscriberCount: number | null } | null
-  channelId: string | null
-}
+export type ChannelLink = v.InferOutput<typeof channelLinkSchema>
 
-export interface NewChannelLink extends ChannelLink {
-  /** What to post in the channel: `/connect ABCD2345EF`. Only in this answer. */
-  command: string
-  /** Opens Telegram to add the bot to a channel as an admin that can post. */
-  addBotUrl: string
-  botUsername: string
-}
+export type NewChannelLink = v.InferOutput<typeof newChannelLinkSchema>
 
 /** The `/connect` code: 10 characters of base32, easy to copy and impossible to guess in 15 minutes. */
 export const CHANNEL_CODE_PATTERN = /^[A-Z2-7]{10}$/
@@ -108,10 +84,7 @@ export function defaultCaption(promotion: { name: string, label: string, descrip
 }
 
 /** `GET /api/admin/marketing/channels`: whether this server has a Telegram bot, and the cafe's channels. */
-export interface MarketingChannels {
-  telegram: { enabled: boolean, botUsername: string | null }
-  channels: MarketingChannel[]
-}
+export type MarketingChannels = v.InferOutput<typeof marketingChannelsSchema>
 
 // --- Response schemas (D291) ---
 
@@ -137,3 +110,91 @@ export const marketingPostSchema = v.object({
   createdAt: v.string(),
   version: v.number(),
 })
+
+export const marketingChannelSchema = v.object({
+  id: v.string(),
+  kind: v.picklist(CHANNEL_KINDS),
+  title: v.string(),
+  /** `@name` of a public channel; `null` for a private one. */
+  username: v.nullable(v.string()),
+  /** Subscribers when it was connected. */
+  subscriberCount: v.nullable(v.number()),
+  status: v.picklist(['connected', 'removed'] satisfies Exclude<ChannelStatus, 'disconnected'>[]),
+  connectedBy: v.nullable(v.string()),
+  connectedAt: v.string(),
+  version: v.number(),
+})
+
+/** Connecting a channel: add the bot as its admin, post the code there, confirm here. */
+export const channelLinkSchema = v.object({
+  id: v.string(),
+  status: v.picklist(CHANNEL_LINK_STATUSES),
+  expiresAt: v.string(),
+  /** The channel the code was posted in (`confirm` onwards). */
+  channel: v.nullable(v.object({ title: v.string(), username: v.nullable(v.string()), subscriberCount: v.nullable(v.number()) })),
+  channelId: v.nullable(v.string()),
+})
+
+export const newChannelLinkSchema = v.object({
+  ...channelLinkSchema.entries,
+  /** What to post in the channel: `/connect ABCD2345EF`. Only in this answer. */
+  command: v.string(),
+  /** Opens Telegram to add the bot to a channel as an admin that can post. */
+  addBotUrl: v.string(),
+  botUsername: v.string(),
+})
+
+/** Whether this server has a Telegram bot, and the cafe's channels. */
+export const marketingChannelsSchema = v.object({
+  telegram: v.object({ enabled: v.boolean(), botUsername: v.nullable(v.string()) }),
+  channels: v.array(marketingChannelSchema),
+})
+
+const MARKETING = ['Admin: marketing']
+const cafePath = { slug: cafeSlugParam }
+
+/**
+ * The cafe's marketing channels and posts (M2a, D164): channels are `settings:manage` (listing
+ * them `menu:read`, for posting), posts `menu:write`. Telegram's actions are 404 without a bot on
+ * this server, checked after the permission, as the file routes did.
+ */
+export const adminMarketingContract = {
+  channels: {
+    list: oc
+      .route({ method: 'GET', path: '/c/{slug}/admin/marketing/channels', tags: MARKETING, summary: 'The cafe\'s channels, and whether this server has a bot' })
+      .input(v.object(cafePath))
+      .output(marketingChannelsSchema),
+    disconnect: oc
+      .route({ method: 'POST', path: '/c/{slug}/admin/marketing/channels/{channelId}/disconnect', tags: MARKETING, summary: 'Post nothing more there (the bot leaves; posts stay)', successStatus: 204 })
+      .input(withPath({ ...cafePath, channelId: pathIdParam }, channelVersionSchema))
+      .output(v.undefined()),
+    links: {
+      create: oc
+        .route({ method: 'POST', path: '/c/{slug}/admin/marketing/channels/links', tags: MARKETING, summary: 'A one-time /connect code to post in the channel (15 minutes)' })
+        .input(v.object(cafePath))
+        .output(newChannelLinkSchema),
+      get: oc
+        .route({ method: 'GET', path: '/c/{slug}/admin/marketing/channels/links/{id}', tags: MARKETING, summary: 'A connect code\'s progress' })
+        .input(v.object({ ...cafePath, id: pathIdParam }))
+        .output(channelLinkSchema),
+      cancel: oc
+        .route({ method: 'POST', path: '/c/{slug}/admin/marketing/channels/links/{id}/cancel', tags: MARKETING, summary: 'Not that channel: the code ends and the bot leaves' })
+        .input(v.object({ ...cafePath, id: pathIdParam }))
+        .output(channelLinkSchema),
+      confirm: oc
+        .route({ method: 'POST', path: '/c/{slug}/admin/marketing/channels/links/{id}/confirm', tags: MARKETING, summary: 'Connect the channel the code was posted in' })
+        .input(v.object({ ...cafePath, id: pathIdParam }))
+        .output(marketingChannelSchema),
+    },
+  },
+  posts: {
+    cancel: oc
+      .route({ method: 'POST', path: '/c/{slug}/admin/marketing/posts/{postId}/cancel', tags: MARKETING, summary: 'A scheduled post won\'t go out' })
+      .input(withPath({ ...cafePath, postId: pathIdParam }, postVersionSchema))
+      .output(marketingPostSchema),
+    retry: oc
+      .route({ method: 'POST', path: '/c/{slug}/admin/marketing/posts/{postId}/retry', tags: MARKETING, summary: 'Send a failed post again now; the answer says how it went' })
+      .input(withPath({ ...cafePath, postId: pathIdParam }, postVersionSchema))
+      .output(marketingPostSchema),
+  },
+}

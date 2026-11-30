@@ -10,6 +10,8 @@ import { cancelOrderAtCounter, completeOrder, getCounterOrder, getCounterOrderHi
 import { expireUnpaidOrders } from '#server/features/orders/expiry.service'
 import { counterPayments, orderEvents, orders } from '#server/features/orders/orders.schema'
 import { cancelMyOrder, placeOrder } from '#server/features/orders/orders.service'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, createUser, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
@@ -395,6 +397,7 @@ describe('the riel rate', () => {
     const rates = await setExchangeRate(db, rateSetter, { khrPerUsd: 4120 }, monday('10:00'))
     expect(rates.current).toMatchObject({ khrPerUsd: 4120, setBy: { name: 'Kim' } })
     expect(rates.history.map(rate => rate.khrPerUsd)).toEqual([4120, 4100])
+    expectOutput(apiContract.admin.exchangeRates.set, rates)
     expect((await db.select().from(auditEvents).where(eq(auditEvents.action, 'orders.exchange_rate.set')))).toHaveLength(2)
   })
 })

@@ -1,6 +1,6 @@
-import { admin, answerWithStatus, api, branch, customer, idempotencyKey, publicCafe, signedIn, telegram } from '#server/orpc/base'
+import { admin, answerWithStatus, api, branch, confirmed, customer, idempotencyKey, publicCafe, signedIn, telegram } from '#server/orpc/base'
 import { createOrderReadyLink, listDestinations, orderReadyAlert, sendReport } from '#server/features/notifications'
-import { cancelMyOrder, cancelOrderAtCounter, checkKhqrCharge, completeOrder, createKhqrCharge, getCheckoutQuote, getCounterOrder, getCounterOrderHistory, getOrder, itemSalesExport, itemSalesReport, listCounterQueue, listFinishedToday, listMyOrders, markOrderReady, orderHistory, orderHistoryDetail, orderHistoryExport, payOrder, placeOrder, refundOrder, reportBranches, reportMessage, reportSummary, reportToday, summaryExport } from '#server/features/orders'
+import { getExchangeRates, getKhqrSettings, listKhqrReviews, recordKhqrReturn, removeBakongToken, saveBakongToken, saveKhqrSettings, setExchangeRate, testBakongConnection, cancelMyOrder, cancelOrderAtCounter, checkKhqrCharge, completeOrder, createKhqrCharge, getCheckoutQuote, getCounterOrder, getCounterOrderHistory, getOrder, itemSalesExport, itemSalesReport, listCounterQueue, listFinishedToday, listMyOrders, markOrderReady, orderHistory, orderHistoryDetail, orderHistoryExport, payOrder, placeOrder, refundOrder, reportBranches, reportMessage, reportSummary, reportToday, summaryExport } from '#server/features/orders'
 
 const orderIdOf = (event: Parameters<typeof readIdParam>[0]) => readIdParam(event, 'orderId', 'This order')
 
@@ -252,4 +252,56 @@ export const adminReportsProcedures = api.admin.reports.router({
         }
       })
     }),
+})
+
+/** The riel rate (D101): a setting. */
+export const adminExchangeRatesProcedures = api.admin.exchangeRates.router({
+  get: api.admin.exchangeRates.get
+    .use(admin({ settings: ['manage'] }))
+    .handler(({ context }) => getExchangeRates(useDb(), context.actor.tenantId)),
+
+  set: api.admin.exchangeRates.set
+    .use(admin({ settings: ['manage'] }))
+    .handler(({ context, input: { slug: _slug, ...input } }) => setExchangeRate(useDb(), context.actor, input)),
+})
+
+/**
+ * KHQR (D130, D148, D266). Where the cafe's payments go asks for the password again (D246), after
+ * the permission and before the body. The token is sealed and never answered.
+ */
+export const adminKhqrProcedures = api.admin.khqr.router({
+  get: api.admin.khqr.get
+    .use(admin({ settings: ['manage'] }))
+    .handler(({ context }) => getKhqrSettings(useDb(), context.actor.tenantId, bakongTokenStorage(context.event))),
+
+  save: api.admin.khqr.save
+    .use(admin({ settings: ['manage'] }))
+    .use(confirmed())
+    .handler(({ context, input: { slug: _slug, ...input } }) => saveKhqrSettings(useDb(), context.actor, input, new Date(), bakongTokenStorage(context.event))),
+
+  saveToken: api.admin.khqr.saveToken
+    .use(admin({ settings: ['manage'] }))
+    .use(confirmed())
+    .handler(({ context, input: { slug: _slug, ...input } }) => saveBakongToken(useDb(), context.actor, input, bakongSetup(context.event))),
+
+  removeToken: api.admin.khqr.removeToken
+    .use(admin({ settings: ['manage'] }))
+    .use(confirmed())
+    .handler(({ context, input }) => removeBakongToken(useDb(), context.actor, input.query, bakongSetup(context.event))),
+
+  test: api.admin.khqr.test
+    .use(admin({ settings: ['manage'] }))
+    .handler(async ({ context }) => testBakongConnection(await useBakong(context.event, context.actor.tenantId))),
+
+  reviews: {
+    /** Owners only: not a support permission, so a platform support visit is refused. */
+    list: api.admin.khqr.reviews.list
+      .use(admin({ payment: ['review'] }))
+      .handler(({ context }) => listKhqrReviews(useDb(), context.actor.tenantId)),
+
+    recordReturn: api.admin.khqr.reviews.recordReturn
+      .use(admin({ payment: ['review'] }))
+      .use(idempotencyKey())
+      .handler(({ context, input: { slug: _s, reviewId: _r, ...input } }) => recordKhqrReturn(useDb(), context.actor, readIdParam(context.event, 'reviewId', 'This payment to review'), input, context.idempotencyKey)),
+  },
 })
