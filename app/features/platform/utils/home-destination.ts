@@ -15,13 +15,17 @@ export interface HomeDestination {
 
 /** Your cafes: also where to go when the cafes can't be read here (that page shows why and retries). */
 export const YOUR_CAFES: HomeDestination = { label: 'Your cafes', icon: 'i-lucide-store', to: CAFES_PATH, external: false }
+/** An account without a cafe whose request waits or was rejected: its card on Your cafes. */
+const YOUR_REQUEST: HomeDestination = { label: 'Your request', icon: 'i-lucide-hourglass', to: CAFES_PATH, external: false }
 
 /**
  * Exactly one workspace at one active cafe opens it directly; several, or a platform team account
  * that also works at a cafe, go to Your cafes (it lists the console too); the team alone, the
- * console. `null` for a customer: nothing to open. Only for what to show: each place checks access.
+ * console. A customer with a cafe request to see (waiting or rejected, D288) goes to Your cafes,
+ * where its card is; `null` for any other customer: nothing to open. Only for what to show: each
+ * place checks access.
  */
-export function homeDestination(cafes: readonly AccountCafe[], platform: boolean): HomeDestination | null {
+export function homeDestination(cafes: readonly AccountCafe[], platform: boolean, request = false): HomeDestination | null {
   const doors = cafes
     .filter(cafe => cafe.status === 'active')
     .flatMap(cafe => cafe.workspaces.map(workspace => ({ cafe, workspace })))
@@ -39,5 +43,6 @@ export function homeDestination(cafes: readonly AccountCafe[], platform: boolean
   // A paused cafe opens nothing, but Your cafes says why.
   if (cafes.length) return YOUR_CAFES
   if (platform) return { label: 'Platform console', icon: 'i-lucide-layers', to: PLATFORM_CONSOLE_PATH, external: true }
+  if (request) return YOUR_REQUEST
   return null
 }

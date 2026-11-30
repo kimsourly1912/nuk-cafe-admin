@@ -1,6 +1,7 @@
 import * as v from 'valibot'
 import { describe, expect, it } from 'vitest'
 import type { TenantNotes, TenantOwner } from '#shared/contracts/tenants'
+import { updateTenantNotesSchema } from '#shared/contracts/tenants'
 import { notesFormSchema, othersCanSignIn, removalLine, toNotesBody, toNotesForm } from '../schemas/owner-form'
 
 const owner = (id: string, banned = false): TenantOwner => ({ id, name: id, email: `${id}@example.com`, banned, staffAccess: false })
@@ -26,6 +27,8 @@ describe('internal notes', () => {
     expect(form).toEqual({ contactName: 'Bea', contactPhone: '12 345 678', contactPhoneCountry: 'KH', notes: '' })
     expect(toNotesBody(form, 3)).toEqual({ version: 3, contactName: 'Bea', contactPhone: '+85512345678', notes: null })
     expect(toNotesBody({ ...form, contactName: '  ', contactPhone: ' ' }, 3)).toMatchObject({ contactName: null, contactPhone: null })
+    // What the browser sends, blanks as `null`, is what the server takes.
+    expect(v.safeParse(updateTenantNotesSchema, toNotesBody({ ...form, contactName: '  ', contactPhone: ' ' }, 3)).success).toBe(true)
   })
 
   it('refuse a phone that isn\'t one, on the phone field; blank is fine', () => {

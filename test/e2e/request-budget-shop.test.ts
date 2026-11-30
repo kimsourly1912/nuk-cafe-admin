@@ -164,7 +164,8 @@ describe('request budget: customer site', () => {
         'GET /public/menu': 1,
         'GET /shop/orders': 1,
       },
-      'Your orders': {},
+      // Opening the account menu reads the account's cafe request once (D288), kept afterwards.
+      'Your orders': { 'GET /me/cafe-requests': 1 },
       'back to the menu': {},
       // A full load starts from nothing: the session (Better Auth, the account and the sign-in
       // check), the cafe and the branches again.

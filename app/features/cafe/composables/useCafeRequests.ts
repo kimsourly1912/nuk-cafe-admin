@@ -3,14 +3,6 @@ import type { CafeRequestVersionInput, CreateCafeRequestInput, MyCafeRequest } f
 /** Request a cafe (`/cafes/request`, D288). */
 export const REQUEST_CAFE_PATH = '/cafes/request'
 
-/**
- * The signed-in account's own cafe requests, newest first (`GET /api/me/cafe-requests`, D288). The
- * session boundary clears it with the identity.
- */
-export function useMyCafeRequests() {
-  return useApiQuery('cafe:requests', () => apiFetch<MyCafeRequest[]>('/me/cafe-requests'))
-}
-
 /** Whether the address typed is free for a request: advisory, approval decides. */
 export function useRequestSlugAvailability(slug: MaybeRefOrGetter<string>) {
   return useSlugAvailability(slug, { key: 'cafe:request-slug', path: '/me/cafe-requests/slug-availability' })

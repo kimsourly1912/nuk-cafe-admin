@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * A signed-in account in the site root's header (D221 follow-up): the one place it works
- * (`homeDestination`: the workspace, Your cafes or the console; nothing for a customer) and its
+ * (`homeDestination`: the workspace, Your cafes or the console; Your request for a customer whose
+ * cafe request waits or was rejected, D288; otherwise nothing for a customer) and its
  * initials, opening a menu with those places, Appearance on a phone, and Sign out. Below `sm` the
  * button is hidden and the menu alone opens them, so the header fits a phone.
  *
@@ -13,6 +14,7 @@ import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
 import { type AccountIdentity, initialsOf, useAccountActions } from '~/features/account'
 import { useAccountCafes, usePlatformTeam } from '~/features/cafe'
 import { CAFES_PATH, PLATFORM_CONSOLE_PATH } from '~/utils/account-cafes'
+import { MY_REQUEST_STATUS, shownRequest } from '~/utils/cafe-requests'
 import { homeDestination, YOUR_CAFES } from '../utils/home-destination'
 
 const props = defineProps<{ account: AccountIdentity }>()
@@ -22,9 +24,14 @@ const { signOut } = useAccountActions()
 const { data: cafes, error, loading } = useAccountCafes()
 const { data: platformTeam, known: teamKnown, error: teamError } = usePlatformTeam()
 
-const checking = computed(() => loading.value || (!teamKnown.value && !teamError.value))
+// A cafe request waiting or rejected (D288): its card is on Your cafes. Unreadable here, none:
+// Your cafes reads it again.
+const { data: requests, loading: requestsLoading } = useMyCafeRequests()
+const request = computed(() => shownRequest(requests.value))
+
+const checking = computed(() => loading.value || requestsLoading.value || (!teamKnown.value && !teamError.value))
 // Not readable here: Your cafes reads them again and offers Try again.
-const destination = computed(() => (error.value || teamError.value ? YOUR_CAFES : homeDestination(cafes.value ?? [], platformTeam.value)))
+const destination = computed(() => (error.value || teamError.value ? YOUR_CAFES : homeDestination(cafes.value ?? [], platformTeam.value, Boolean(request.value))))
 const initials = computed(() => initialsOf(props.account.name, props.account.email))
 
 // Below `sm` the header hides its light/dark button (`HomeAccount`): Light or Dark here instead, no
@@ -49,7 +56,10 @@ const items = computed<DropdownMenuItem[][]>(() => [
   [
     // The workspace the header's button opens: that button is hidden below `sm`, so it's here too.
     ...(destination.value?.cafeName ? [{ label: destination.value.label, description: destination.value.cafeName, icon: destination.value.icon, to: destination.value.to, external: true }] : []),
-    ...(cafes.value?.length || error.value || teamError.value ? [{ label: 'Your cafes', icon: 'i-lucide-store', to: CAFES_PATH }] : []),
+    // With a request to see, its status under Your cafes, where its card is.
+    ...(cafes.value?.length || request.value || error.value || teamError.value
+      ? [{ label: 'Your cafes', icon: 'i-lucide-store', to: CAFES_PATH, description: request.value ? MY_REQUEST_STATUS[request.value.status].label : undefined }]
+      : []),
     ...(platformTeam.value ? [{ label: 'Platform console', icon: 'i-lucide-layers', to: PLATFORM_CONSOLE_PATH, external: true }] : []),
   ],
   phone.value ? appearance.value : [],

@@ -11,7 +11,7 @@ import type { FormSubmitEvent } from '@nuxt/ui'
 import { slugFromName } from '#shared/contracts/tenants'
 import { useAccountSession } from '~/features/account'
 import { usePlatformTeam } from '../composables/useAccountCafes'
-import { REQUEST_CAFE_PATH, useCafeRequestMutations, useMyCafeRequests, useRequestSlugAvailability } from '../composables/useCafeRequests'
+import { REQUEST_CAFE_PATH, useCafeRequestMutations, useRequestSlugAvailability } from '../composables/useCafeRequests'
 import { canRequest, emptyRequestForm, requestFormSchema, toRequestBody } from '../schemas/request-form'
 import type { CafeRequestForm } from '../schemas/request-form'
 

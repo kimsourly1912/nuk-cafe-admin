@@ -2,7 +2,7 @@ import { and, count, eq } from 'drizzle-orm'
 import * as v from 'valibot'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CreateCafeRequestInput } from '#shared/contracts/cafe-requests'
-import { createCafeRequestSchema } from '#shared/contracts/cafe-requests'
+import { createCafeRequestSchema, rejectCafeRequestSchema } from '#shared/contracts/cafe-requests'
 import type { Db } from '#server/utils/batch'
 import { auditEvents, branches, member, organization, user } from '#server/db/tables'
 import type { SessionUser } from '#server/features/identity'
@@ -119,7 +119,13 @@ describe('asking for a cafe', () => {
   })
 
   it('a phone is required', () => {
-    expect(v.safeParse(createCafeRequestSchema, { cafeName: 'A', slug: 'abc', branchName: 'B', timezone: 'Asia/Phnom_Penh', contactPhone: '', note: null }).success).toBe(false)
+    expect(v.safeParse(createCafeRequestSchema, { cafeName: 'A', slug: 'abc', branchName: 'B', timezone: 'Asia/Phnom_Penh', contactPhone: '', note: '' }).success).toBe(false)
+  })
+
+  it('takes a blank note or rejection message as `null`, as the browser sends it', () => {
+    expect(v.parse(createCafeRequestSchema, { cafeName: 'A', slug: 'abc', branchName: 'B', timezone: 'Asia/Phnom_Penh', contactPhone: '+85512345678', note: null }).note).toBeNull()
+    expect(v.parse(rejectCafeRequestSchema, { version: 1, reason: 'Duplicate', message: null }).message).toBeNull()
+    expect(v.parse(rejectCafeRequestSchema, { version: 1, reason: 'Duplicate', message: '  ' }).message).toBeNull()
   })
 })
 

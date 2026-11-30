@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import type { CafeRequestStatus, CreateCafeRequestInput, MyCafeRequest } from '#shared/contracts/cafe-requests'
+import type { CreateCafeRequestInput, MyCafeRequest } from '#shared/contracts/cafe-requests'
 import { CAFE_REQUEST_NOTE_MAX } from '#shared/contracts/cafe-requests'
 import { DEFAULT_PHONE_COUNTRY, parsePhone, PHONE_COUNTRIES } from '#shared/contracts/phone'
 import type { PhoneCountry } from '#shared/contracts/phone'
@@ -59,21 +59,8 @@ export function toRequestBody(form: CafeRequestForm): CreateCafeRequestInput {
   }
 }
 
-/** The request Your cafes shows: the newest, while it waits or after it was rejected. */
-export function shownRequest(requests: readonly MyCafeRequest[] | null | undefined): MyCafeRequest | undefined {
-  const latest = requests?.[0]
-  return latest && (latest.status === 'pending' || latest.status === 'rejected') ? latest : undefined
-}
-
 /** Whether a new request may be made now: none is waiting. */
 export const canRequest = (requests: readonly MyCafeRequest[] | null | undefined) => !requests?.some(request => request.status === 'pending')
-
-export const REQUEST_STATUS: Record<CafeRequestStatus, { label: string, color: 'neutral' | 'warning' | 'success' | 'error' }> = {
-  pending: { label: 'Waiting for review', color: 'warning' },
-  approved: { label: 'Approved', color: 'success' },
-  rejected: { label: 'Not approved', color: 'error' },
-  withdrawn: { label: 'Withdrawn', color: 'neutral' },
-}
 
 /** What a rejected request says without a message from the platform team. */
 export const REJECTED_TEXT = 'The platform team didn\'t approve this request. You can ask again with more details about your cafe.'

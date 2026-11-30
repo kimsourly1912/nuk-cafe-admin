@@ -1,7 +1,9 @@
 import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
+import * as v from 'valibot'
 import type { CafeRequestDetail, CafeRequestSummary, MyCafeRequest } from '../../shared/contracts/cafe-requests'
+import { createCafeRequestSchema } from '../../shared/contracts/cafe-requests'
 import type { PlatformSession, TenantDetail } from '../../shared/contracts/tenants'
 import type { MockHandler } from './support/mock-api'
 import { failures, mockApi, setupE2e } from './support/mock-api'
@@ -57,6 +59,8 @@ describe('asking for a cafe', () => {
 
     await expect.poll(() => new URL(page.url()).pathname).toBe('/cafes')
     expect(sent).toEqual({ cafeName: 'Brown Bean', slug: 'brown-bean', branchName: 'Main branch', timezone: 'Asia/Phnom_Penh', contactPhone: '+85512345678', note: null })
+    // The real server takes it: a blank note goes as `null`.
+    expect(v.safeParse(createCafeRequestSchema, sent).success).toBe(true)
     await page.getByText('Waiting for review').waitFor()
     await page.getByRole('heading', { name: 'Brown Bean' }).waitFor()
     // One at a time: no second request while this one waits.
