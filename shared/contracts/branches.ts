@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 import type { WeeklyWindow } from './common'
-import { MAX_WEEKLY_WINDOWS, nameSchema, textSchema, versionSchema, weeklyWindowSchema } from './common'
+import { MAX_WEEKLY_WINDOWS, nameSchema, optionalTextSchema, textSchema, versionSchema, weeklyWindowSchema } from './common'
 import { phoneSchema } from './phone'
 
 /**
@@ -62,8 +62,6 @@ export const createBranchSchema = v.strictObject({
 })
 export type CreateBranchInput = v.InferOutput<typeof createBranchSchema>
 
-const optionalText = (max: number) => v.nullable(v.pipe(textSchema(max), v.transform(text => text || null)))
-
 export function branchPinIsPaired(latitude: number | null | undefined, longitude: number | null | undefined): boolean {
   return (latitude === undefined) === (longitude === undefined)
     && (latitude === null) === (longitude === null)
@@ -77,7 +75,7 @@ export const updateBranchSettingsSchema = v.pipe(v.strictObject({
   version: versionSchema,
   name: v.optional(nameSchema(BRANCH_NAME_MAX)),
   timezone: v.optional(timezoneSchema),
-  address: v.optional(optionalText(BRANCH_ADDRESS_MAX)),
+  address: v.optional(optionalTextSchema(BRANCH_ADDRESS_MAX)),
   phone: v.optional(phoneSchema),
   latitude: v.optional(v.nullable(latitudeSchema)),
   longitude: v.optional(v.nullable(longitudeSchema)),
@@ -123,7 +121,7 @@ export const tableListQuerySchema = v.object({
 export type TableListQuery = v.InferOutput<typeof tableListQuerySchema>
 
 const tableLabel = nameSchema(TABLE_LABEL_MAX)
-const tableArea = optionalText(TABLE_AREA_MAX)
+const tableArea = optionalTextSchema(TABLE_AREA_MAX)
 const tableSeats = v.pipe(
   v.number(),
   v.integer('Whole people only'),

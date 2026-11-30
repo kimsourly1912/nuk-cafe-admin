@@ -43,6 +43,11 @@ export const versionSchema = v.pipe(v.number(), v.integer(), v.minValue(1))
 export const nameSchema = (max = 100, label?: string) =>
   v.pipe(v.string(), v.trim(), v.minLength(1, label ? `${label} is required` : 'Required'), v.maxLength(max, `Max ${max} characters`))
 export const textSchema = (max = 500) => v.pipe(v.string(), v.trim(), v.maxLength(max, `Max ${max} characters`))
+/**
+ * Optional free text in a body: blank is no value (`null`). Takes `null` as well as a string,
+ * because the body types are the schema's output and clients send a blank field as `null`.
+ */
+export const optionalTextSchema = (max = 500) => v.nullable(v.pipe(textSchema(max), v.transform(text => text || null)))
 
 /** A query-string integer (query values arrive as strings). */
 export const intParam = (min: number, max: number) => v.pipe(

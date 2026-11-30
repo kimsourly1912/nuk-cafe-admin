@@ -1,6 +1,7 @@
 import * as v from 'valibot'
 import { describe, expect, it } from 'vitest'
 import type { MyCafeRequest } from '#shared/contracts/cafe-requests'
+import { createCafeRequestSchema } from '#shared/contracts/cafe-requests'
 import { canRequest, emptyRequestForm, requestFormSchema, shownRequest, toRequestBody } from '../schemas/request-form'
 
 // Request a cafe (D288): the form's rules and what Your cafes shows of the account's requests.
@@ -15,6 +16,8 @@ describe('the request form', () => {
     const form = { ...emptyRequestForm(), cafeName: ' Brown Bean ', slug: 'Brown-Bean' }
     expect(v.safeParse(requestFormSchema, form).issues?.map(issue => issue.message)).toEqual(['Phone is required'])
     const filled = { ...form, contactPhone: '012 345 678', note: '  ' }
+    // What the browser sends, a blank note as `null`, is what the server takes.
+    expect(v.parse(createCafeRequestSchema, toRequestBody(filled)).note).toBeNull()
     expect(v.safeParse(requestFormSchema, filled).success).toBe(true)
     expect(toRequestBody(filled)).toEqual({ cafeName: 'Brown Bean', slug: 'brown-bean', branchName: 'Main branch', timezone: 'Asia/Phnom_Penh', contactPhone: '+85512345678', note: null })
   })

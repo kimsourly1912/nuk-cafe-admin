@@ -2,6 +2,14 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Fix: blank optional text sent as `null` was refused (D288 follow-up, 2026-11-30)
+
+Branch `fix/cafe-request-optional-note`. Found on Request a cafe: leaving "Anything else" blank failed with "Invalid type: Expected string but received null".
+
+- **Cause:** the body types are the schemas' output (`InferOutput`), where blank optional text is `null`, so the browser sends `null`; the `optionalText` helpers in `cafe-requests.ts` and `tenants.ts` took only a string. Also broken: rejecting a request without a message to the applicant, and saving a cafe's internal notes with a blank contact name or notes. Branches already used a nullable helper.
+- **Fix:** one shared `optionalTextSchema(max)` in `shared/contracts/common.ts` (a string or `null`, blank → `null`), used by cafe requests, tenant notes and branches.
+- **Tests:** the client's request and notes bodies parsed by the server schemas (`request-form.test.ts`, `owner-form.test.ts`); `null` note and rejection message (`cafe-requests.service.test.ts`); the e2e request body checked against `createCafeRequestSchema`, because the e2e API is mocked. Reverting the contracts failed the two client tests.
+
 ### Nuxt 4.7 and Nuxt UI 4.13 (D290, 2026-11-29)
 
 - **Versions:** Nuxt 4.6.2 → 4.7.0, Nuxt UI 4.12.0 → 4.13.1, Vue 3.5.44 → 3.5.46 and Vue Router 5.4.0 → 5.5.3. Nuxt resolves Nitro 2.14.0.

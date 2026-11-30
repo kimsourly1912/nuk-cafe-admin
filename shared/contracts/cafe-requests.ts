@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { nameSchema, optionalParam, pageQuerySchema, textSchema, versionSchema } from './common'
+import { nameSchema, optionalParam, optionalTextSchema, pageQuerySchema, versionSchema } from './common'
 import { phoneSchema } from './phone'
 import type { CafeRef, TenantDetail } from './tenants'
 import { slugSchema } from './tenants'
@@ -28,15 +28,12 @@ const cafeFields = {
   timezone: v.pipe(v.string(), v.trim(), v.minLength(1, 'Time zone is required'), v.maxLength(64)),
 }
 
-/** Blank is no value. */
-const optionalText = (max: number) => v.pipe(textSchema(max), v.transform(text => text || null))
-
 /** `POST /api/me/cafe-requests`. The account comes from the session, never from the body. */
 export const createCafeRequestSchema = v.object({
   ...cafeFields,
   /** E.164: the platform team calls back on it. */
   contactPhone: v.pipe(phoneSchema, v.check(phone => phone !== null, 'Phone is required')),
-  note: optionalText(CAFE_REQUEST_NOTE_MAX),
+  note: optionalTextSchema(CAFE_REQUEST_NOTE_MAX),
 })
 export type CreateCafeRequestInput = v.InferOutput<typeof createCafeRequestSchema>
 
@@ -52,7 +49,7 @@ export type UpdateCafeRequestInput = v.InferOutput<typeof updateCafeRequestSchem
 export const rejectCafeRequestSchema = v.object({
   version: versionSchema,
   reason: nameSchema(CAFE_REQUEST_REASON_MAX, 'Reason'),
-  message: optionalText(CAFE_REQUEST_MESSAGE_MAX),
+  message: optionalTextSchema(CAFE_REQUEST_MESSAGE_MAX),
 })
 export type RejectCafeRequestInput = v.InferOutput<typeof rejectCafeRequestSchema>
 

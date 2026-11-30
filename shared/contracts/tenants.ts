@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { nameSchema, optionalParam, pageQuerySchema, textSchema, versionSchema } from './common'
+import { nameSchema, optionalParam, optionalTextSchema, pageQuerySchema, versionSchema } from './common'
 import { phoneSchema } from './phone'
 import type { TenantSupport } from './support'
 
@@ -168,18 +168,15 @@ export interface OwnerChange {
 export const NOTES_CONTACT_MAX = 100
 export const NOTES_TEXT_MAX = 2000
 
-/** Blank is no value. */
-const optionalText = (max: number) => v.pipe(textSchema(max), v.transform(text => text || null))
-
 /**
  * `PUT …/{id}/notes`: replaces the notes. `version` is the notes' own (0 before they were ever
  * saved), not the cafe's: a pause meanwhile doesn't conflict with them.
  */
 export const updateTenantNotesSchema = v.object({
   version: v.pipe(v.number(), v.integer(), v.minValue(0)),
-  contactName: optionalText(NOTES_CONTACT_MAX),
+  contactName: optionalTextSchema(NOTES_CONTACT_MAX),
   contactPhone: phoneSchema,
-  notes: optionalText(NOTES_TEXT_MAX),
+  notes: optionalTextSchema(NOTES_TEXT_MAX),
 })
 export type UpdateTenantNotesInput = v.InferOutput<typeof updateTenantNotesSchema>
 
