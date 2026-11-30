@@ -132,6 +132,10 @@ describe('procedure files', () => {
     ...Object.fromEntries(['looks', 'itemLooks', 'layoutGroups'].flatMap(group => ['list', 'create', 'update', 'delete'].map(name => [`admin.${group}.${name}`, 'furniture: [\'manage\']']))),
     ...Object.fromEntries(['branches', 'today', 'summary', 'items', 'orders.list', 'orders.get', 'orders.refund'].map(name => [`admin.reports.${name}`, 'report: [\'read\']'])),
     ...Object.fromEntries(['csv.summary', 'csv.items', 'csv.orders', 'destinations', 'telegramPreview', 'send'].map(name => [`admin.reports.${name}`, 'report: [\'export\']'])),
+    ...Object.fromEntries(['categories', 'items'].flatMap(group => ['list', 'get', ...(group === 'items' ? ['counts'] : [])].map(name => [`admin.${group}.${name}`, 'menu: [\'read\']']))),
+    ...Object.fromEntries(['create', 'update', 'archive', 'restore', 'reorder', 'delete'].flatMap(name => [[`admin.categories.${name}`, 'menu: [\'write\']'], [`admin.items.${name}`, 'menu: [\'write\']']])),
+    'admin.items.publish': 'menu: [\'publish\']',
+    'admin.items.unpublish': 'menu: [\'publish\']',
   }
 
   it.each(all.filter(entry => entry.name.startsWith('admin.')).map(entry => [entry.name]))('%s checks its own permission', (name) => {

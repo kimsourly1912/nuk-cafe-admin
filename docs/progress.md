@@ -2,6 +2,16 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### API contract, A4c: the menu's categories and items (D291, 2026-11-30)
+
+Branch `plan/api-contract`. [Plan](plans/api-contract.md).
+
+- **Built:** 16 admin file routes became procedures (`admin.categories`, `admin.items` in `menu.procedures.ts`), same URLs, methods, statuses and permissions; their response interfaces are schemas. The categories, items, admin search and promotions' item picker use `apiClient`.
+- **Tests:** permissions in `ADMIN_PERMISSIONS`; output schemas checked on real menu answers (items, list, counts, category tree). Weakening `items.publish` to `menu:write` and `categories.delete` to `menu:read` each failed; dropping `rulesOverridden` from the item schema failed the output check.
+- **Evidence:** lint, typecheck, `pnpm test:unit` (3,066 passed, 1 skipped: 16 fewer file routes in `routes.test.ts`); the 18 e2e files that use these endpoints (261 tests: 260 passed; `categories` "archives a category … and restores it" failed once and passed 43/43 twice alone: it reads the actions menu right after the click without waiting). **Real server** (a dev server on :3100, signed in as the dev accounts), 38 checks: categories list, bad `status` 400, create 201 (and a sub-category), unknown body key 400, get, malformed id 404, stale update 409, update, staff update and list 403, reorder 200, an incomplete reorder 409, archive with its sub-category, delete while it has one 409 `CATEGORY_HAS_HISTORY`, restore with sub-categories; item create 201 as a draft, list, `pageSize` 500 refused, counts, get, malformed id 404, option sets without a grid 400 on `variations`, update, manager and staff publish 403, owner publish, delete while published 409, unpublish, reorder 204, archive, restore with `undo`, delete without a version 400, delete 204, then 404; the empty categories deleted 204; another cafe 403.
+- **The A4b full e2e run** was stopped unfinished: it ran beside a typecheck and ran out of memory (Chrome crashes and 35 s timeouts in `categories`, `counter`, `products`, `shop-designer`). A full run on this commit, with nothing else running, replaces it.
+- **Next:** A4d, modifier groups and option sets.
+
 ### API contract, A4b: the admin's reports and the refund (D291, 2026-11-30)
 
 Branch `plan/api-contract`. [Plan](plans/api-contract.md).

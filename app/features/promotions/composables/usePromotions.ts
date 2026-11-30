@@ -1,4 +1,3 @@
-import type { Page } from '#shared/contracts/common'
 import type { MenuItemSummary } from '#shared/contracts/menu-items'
 import type { CreatePromotionInput, Promotion, PromotionResults, UpdatePromotionInput } from '#shared/contracts/menu-promotions'
 import { MAX_PAGE_SIZE } from '#shared/contracts/common'
@@ -32,7 +31,7 @@ export function usePromotionMenuItems() {
   return useApiQuery('promotions:menu-items', async () => {
     const items: MenuItemSummary[] = []
     for (let page = 1; ; page++) {
-      const result = await apiFetch<Page<MenuItemSummary>>('/admin/menu/items', { query: { page, pageSize: MAX_PAGE_SIZE, status: 'all' } })
+      const result = await apiClient.admin.items.list({ page, pageSize: MAX_PAGE_SIZE, status: 'all' })
       items.push(...result.items)
       if (page >= result.totalPages) break
     }

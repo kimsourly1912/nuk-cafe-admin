@@ -48,11 +48,7 @@ export const RULE_DELETE_BLOCKERS = ['items', 'categories'] as const
 export type RuleDeleteBlocker = typeof RULE_DELETE_BLOCKERS[number]
 
 /** A rule as an item or category shows it. An archived rule never matches (D63). */
-export interface AvailabilityRuleRef {
-  id: string
-  name: string
-  status: AvailabilityStatus
-}
+export type AvailabilityRuleRef = v.InferOutput<typeof availabilityRuleRefSchema>
 
 /** Overlaps between windows are checked by the server, which names the window. */
 const windowsSchema = v.pipe(
@@ -92,3 +88,12 @@ export type UpdateAvailabilityRuleInput = v.InferOutput<typeof updateAvailabilit
 /** Archive or restore: the version read. */
 export const availabilityRuleVersionSchema = v.strictObject({ version: versionSchema })
 export type AvailabilityRuleVersionInput = v.InferOutput<typeof availabilityRuleVersionSchema>
+
+// --- Response schemas (D291) ---
+
+/** A rule as an item or category names it; an archived one stays until removed, and never matches. */
+export const availabilityRuleRefSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  status: v.picklist(AVAILABILITY_STATUSES),
+})

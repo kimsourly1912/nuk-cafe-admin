@@ -4,6 +4,8 @@ import { adminBranchesContract, adminTablesContract, counterPauseContract, count
 import { cafeContract, cafesContract } from './cafe'
 import { cafeRequestsContract, platformCafeRequestsContract } from './cafe-requests'
 import { counterSessionContract } from './identity'
+import { adminCategoriesContract } from './menu-categories'
+import { adminItemsContract } from './menu-items'
 import { counterSoldOutContract } from './menu-sold-out'
 import { counterOrdersContract, publicCheckoutContract, shopOrdersContract } from './orders'
 import { platformActivityContract, platformOverviewContract } from './platform-activity'
@@ -67,6 +69,8 @@ export const apiContract = {
     itemLooks: adminItemLooksContract,
     layoutGroups: adminLayoutGroupsContract,
     reports: adminReportsContract,
+    categories: adminCategoriesContract,
+    items: adminItemsContract,
   },
 }
 

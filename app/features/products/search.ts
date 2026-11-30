@@ -1,5 +1,3 @@
-import type { Page } from '#shared/contracts/common'
-import type { MenuItemSummary } from '#shared/contracts/menu-items'
 import type { AdminSearchSource } from '~/types/admin-search'
 import { ADMIN_SEARCH_LIMIT } from '~/types/admin-search'
 import { ITEM_STATUS_LABELS } from './utils/item-display'
@@ -9,7 +7,7 @@ export const menuItemsSearch: AdminSearchSource = {
   id: 'products',
   label: 'Menu items',
   async search(term) {
-    const page = await apiFetch<Page<MenuItemSummary>>('/admin/menu/items', { query: { search: term, status: 'all', pageSize: ADMIN_SEARCH_LIMIT } })
+    const page = await apiClient.admin.items.list({ search: term, status: 'all', pageSize: ADMIN_SEARCH_LIMIT })
     return page.items.map(item => ({
       id: item.id,
       label: item.name,

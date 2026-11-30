@@ -1,8 +1,6 @@
-import type { Page } from '#shared/contracts/common'
-import type { CreateItemInput, ItemCounts, ItemCountsQuery, ItemDeleteBlocker, ItemListQuery, ItemStatus, MenuItem, MenuItemSummary, UpdateItemInput } from '#shared/contracts/menu-items'
+import type { CreateItemInput, ItemCountsQuery, ItemDeleteBlocker, ItemListQuery, ItemStatus, MenuItem, MenuItemSummary, UpdateItemInput } from '#shared/contracts/menu-items'
 import type { MutationOptions } from '~/utils/mutation'
 
-const BASE = '/admin/menu/items'
 const NOUN: [string, string] = ['menu item', 'menu items']
 
 /** Every write to one item moves its one `version`, so they never overlap: they share this lock. */
@@ -24,7 +22,7 @@ const withStatus = (query: ItemListFilters) => ({ ...query, status: query.status
 export function useItemList(query: MaybeRefOrGetter<ItemListFilters>) {
   return useApiQuery(
     'products:list',
-    () => apiFetch<Page<MenuItemSummary>>(BASE, { query: withStatus(toValue(query)) }),
+    () => apiClient.admin.items.list(withStatus(toValue(query))),
     { watch: [() => ({ ...toValue(query) })] },
   )
 }
@@ -42,7 +40,7 @@ export function useItemCounts(filters: () => ItemListFilters) {
   }
   const { data } = useApiQuery(
     'products:counts',
-    () => apiFetch<ItemCounts>(`${BASE}/counts`, { query: counted() }),
+    () => apiClient.admin.items.counts(counted()),
     { watch: [() => JSON.stringify(counted())] },
   )
   const statusCounts = computed(() => {
@@ -62,7 +60,7 @@ export function useItemCounts(filters: () => ItemListFilters) {
 }
 
 /** The whole item, as saved now. */
-export const fetchItem = (id: string) => apiFetch<MenuItem>(`${BASE}/${id}`)
+export const fetchItem = (id: string) => apiClient.admin.items.get({ itemId: id })
 
 /** One item with its grid, add-ons and rules: what the form edits (the list has summaries only). */
 export function useItem(id: string) {
@@ -80,9 +78,9 @@ interface ItemRef {
 }
 
 /** A state change: publish, unpublish, archive or restore, from the version read. */
-function action(name: string, past: string, options: Partial<MutationOptions<ItemRef, MenuItem>> = {}) {
+function action(name: 'publish' | 'unpublish' | 'archive', past: string, options: Partial<MutationOptions<ItemRef, MenuItem>> = {}) {
   return useMutation(
-    (item: ItemRef) => apiFetch<MenuItem>(`${BASE}/${item.id}/${name}`, { method: 'POST', body: { version: item.version } }),
+    (item: ItemRef) => apiClient.admin.items[name]({ itemId: item.id, version: item.version }),
     {
       id: `products:${name}`,
       key: item => item.id,
@@ -102,7 +100,7 @@ function action(name: string, past: string, options: Partial<MutationOptions<Ite
 export function useItemMutations() {
   // `publishing`: the form publishes right after (D125), and that toast says what happened.
   const create = useMutation(
-    ({ body }: { body: CreateItemInput, publishing?: boolean }) => apiFetch<MenuItem>(BASE, { method: 'POST', body }),
+    ({ body }: { body: CreateItemInput, publishing?: boolean }) => apiClient.admin.items.create(body),
     {
       id: 'products:create',
       // Same name in the same category in flight = the same submission (a double submit).
@@ -115,7 +113,7 @@ export function useItemMutations() {
 
   const update = useMutation(
     ({ id, body }: { id: string, name: string, body: UpdateItemInput, publishing?: boolean }) =>
-      apiFetch<MenuItem>(`${BASE}/${id}`, { method: 'PATCH', body }),
+      apiClient.admin.items.update({ itemId: id, ...body }),
     {
       id: 'products:update',
       key: ({ id }) => id,
@@ -144,7 +142,7 @@ export function useItemMutations() {
    */
   const restore = useMutation(
     (item: ItemRef & { undo?: { status: 'draft' | 'active' } }) =>
-      apiFetch<MenuItem>(`${BASE}/${item.id}/restore`, { method: 'POST', body: { version: item.version, ...(item.undo && { undo: item.undo }) } }),
+      apiClient.admin.items.restore({ itemId: item.id, version: item.version, ...(item.undo && { undo: item.undo }) }),
     {
       id: 'products:restore',
       key: item => item.id,
@@ -174,7 +172,7 @@ export function useItemMutations() {
    * there's no Undo. The server refuses an item with history (409 `ITEM_HAS_HISTORY`).
    */
   const remove = useMutation(
-    (item: ItemRef & { status: ItemStatus }) => apiFetch<null>(`${BASE}/${item.id}`, { method: 'DELETE', query: { version: item.version } }),
+    (item: ItemRef & { status: ItemStatus }) => apiClient.admin.items.delete({ itemId: item.id, version: item.version }),
     {
       id: 'products:delete',
       key: item => item.id,
@@ -224,7 +222,7 @@ export function useCategoryItems(categoryId: MaybeRefOrGetter<string | undefined
       if (!id) return { categoryId: id, items: [] as MenuItemSummary[] }
       const items: MenuItemSummary[] = []
       for (let page = 1; ; page++) {
-        const answer = await apiFetch<Page<MenuItemSummary>>(BASE, { query: { categoryId: id, page, pageSize: 100 } })
+        const answer = await apiClient.admin.items.list({ categoryId: id, page, pageSize: 100 })
         items.push(...answer.items)
         if (page >= answer.totalPages) break
       }
@@ -241,6 +239,6 @@ export function useCategoryItems(categoryId: MaybeRefOrGetter<string | undefined
  * The dialog keeps its own saving state and shows a refusal in place (Reload).
  */
 export async function saveItemOrder(categoryId: string, items: Pick<MenuItemSummary, 'id' | 'version'>[]) {
-  await apiFetch<null>(`${BASE}/order`, { method: 'PUT', body: { categoryId, items: items.map(item => ({ id: item.id, version: item.version })) } })
+  await apiClient.admin.items.reorder({ categoryId, items: items.map(item => ({ id: item.id, version: item.version })) })
   await invalidate(...AFFECTED)
 }
