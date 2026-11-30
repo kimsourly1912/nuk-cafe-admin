@@ -14,10 +14,13 @@ export interface AdminSetupStep {
   optional?: boolean
   /**
    * Done (`true`), still to do (`false`), or doesn't apply on this server (`null`). Read from the API
-   * with `read`, not `apiFetch`: steps reading the same address share one request.
+   * through `read`: steps naming the same read share one request.
    */
   check: (read: SetupRead) => Promise<boolean | null>
 }
 
-/** A GET for one checklist run: the same address and query are requested once, whichever steps ask. */
-export type SetupRead = <T>(path: string, options?: { query?: Record<string, string | number> }) => Promise<T>
+/**
+ * A read for one checklist run, named by `key` (`'items:counts'`): the first step asking for it
+ * calls `fetch` (an `apiClient` call), and every step naming the same key shares its answer.
+ */
+export type SetupRead = <T>(key: string, fetch: () => Promise<T>) => Promise<T>

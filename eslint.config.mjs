@@ -196,4 +196,28 @@ export default withNuxt(
       ] }],
     },
   },
+  // The API is the contract (D291, docs/plans/api-contract.md): a new endpoint is a procedure, not a
+  // file under server/api. These stay files, each for its reason in the plan's table. Last, so no
+  // later block replaces it; a file it reports is refused whatever else applies.
+  {
+    files: ['server/api/**/*.ts'],
+    ignores: [
+      'server/api/[[]...].ts',
+      'server/api/health.get.ts',
+      'server/api/client-errors.post.ts',
+      'server/api/openapi.json.get.ts',
+      'server/api/docs.get.ts',
+      'server/api/webhooks/**',
+      'server/api/c/[[]slug]/admin/assistant/chat.post.ts',
+      'server/api/c/[[]slug]/admin/media/index.post.ts',
+      'server/api/c/[[]slug]/admin/media/photos/index.post.ts',
+      'server/api/c/[[]slug]/admin/media/photos/[[]id]/source.get.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: 'Program',
+        message: 'A new endpoint goes in the API contract (shared/contracts + <feature>.procedures.ts, D291), not in server/api. A route that cannot be a procedure joins the list in eslint.config.mjs and the plan with its reason.',
+      }],
+    },
+  },
 )

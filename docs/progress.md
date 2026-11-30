@@ -2,6 +2,15 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### API contract, A5: the clean-up (D291, 2026-11-30)
+
+Branch `plan/api-contract`. [Plan](plans/api-contract.md).
+
+- **Built:** the setup steps read through `read(key, () => apiClient…)` (no API path left in feature code); a lint rule refuses any new file under `server/api` outside the plan's list; the unused `BranchOption` interface went; AGENTS.md and the data-fetching, mutations, architecture, reference-index, project-map and development docs teach `apiClient`; the `categories` e2e test's menu reads wait (`expect.poll`).
+- **Tests:** `setup.test.ts` checks that steps naming one key share one request and a failure, and that a new run asks again. A new file under `server/api/c/[slug]/admin` was reported by `eslint` and removed; the listed files pass.
+- **Evidence:** lint, typecheck, `pnpm test:unit` (3,002 passed, 1 skipped). **Full `pnpm test:e2e`:** 998 of 1,000 passed, 70 of 71 files; the two failures were `explore`'s walk-through timeouts, and `explore` passed 6/6 alone. `categories` passed in the full run.
+- **Next:** A6 (outside access) waits for the owner's answers in the plan's "Outside apps"; then the PR's review and merge.
+
 ### API contract, A4g–A4j: the rest of the admin (D291, 2026-11-30)
 
 Branch `plan/api-contract`. [Plan](plans/api-contract.md).

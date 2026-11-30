@@ -132,10 +132,10 @@ describe('categories tree', () => {
   it('offers Edit, Add subcategory and Archive on a top-level category, Edit and Archive on a subcategory; never Delete', async () => {
     const { page } = await open()
     await page.getByRole('button', { name: 'Actions for Drinks' }).click()
-    expect(await page.getByRole('menuitem').allInnerTexts()).toEqual(['Edit', 'Add subcategory', 'Archive'])
+    await expect.poll(() => page.getByRole('menuitem').allInnerTexts()).toEqual(['Edit', 'Add subcategory', 'Archive'])
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Actions for Coffee' }).click()
-    expect(await page.getByRole('menuitem').allInnerTexts()).toEqual(['Edit', 'Archive'])
+    await expect.poll(() => page.getByRole('menuitem').allInnerTexts()).toEqual(['Edit', 'Archive'])
   })
 
   it('adds a subcategory from the inline action, with the parent filled in, a description and a rule', async () => {
@@ -232,7 +232,7 @@ describe('categories tree', () => {
 
     await tab(page, /Archived/).click()
     await page.getByRole('button', { name: 'Actions for Food' }).click()
-    expect(await page.getByRole('menuitem').allInnerTexts()).toEqual(['Restore', 'Delete permanently (it has subcategories)'])
+    await expect.poll(() => page.getByRole('menuitem').allInnerTexts()).toEqual(['Restore', 'Delete permanently (it has subcategories)'])
     await page.getByRole('menuitem', { name: 'Restore' }).click()
     // Toast was archived with Food: the dialog asks whether it comes back too.
     const dialog = page.getByRole('dialog', { name: 'Restore "Food"?' })

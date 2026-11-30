@@ -1,5 +1,3 @@
-import type { Page } from '#shared/contracts/common'
-import type { StaffMember } from '#shared/contracts/staff'
 import type { AdminSetupStep } from '~/types/admin-setup'
 
 /** The home page's setup step (D155): someone besides the owner, for the counter. */
@@ -10,7 +8,7 @@ export const staffSetup: AdminSetupStep = {
   page: '/admin/staff',
   optional: true,
   async check(read) {
-    const page = await read<Page<StaffMember>>('/admin/staff', { query: { pageSize: 1 } })
+    const page = await read('staff:first', () => apiClient.admin.staff.list({ pageSize: 1 }))
     return page.total > 1
   },
 }

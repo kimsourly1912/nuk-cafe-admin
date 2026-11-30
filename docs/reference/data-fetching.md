@@ -3,7 +3,7 @@
 ← [API Reference](./README.md)
 
 - [`apiClient`](#apiclient): call an endpoint of the API contract (prefer it once the endpoint is there)
-- [`apiFetch`](#apifetch): call our API
+- [`apiFetch`](#apifetch): `apiClient`'s engine, and the call for the few file routes outside the contract
 - [`useApiQuery`](#useapiquery): read data
 - [`usePaginatedQuery`](#usepaginatedquery): filters and pagination for list pages
 - [`ANY` / `toApiQuery`](#any--toapiquery): "All" option in filter selects
@@ -44,17 +44,16 @@ Call it only inside `useApiQuery` (reads) and `useMutation` (writes), like `apiF
 
 ## `apiFetch`
 
-Calls our API (`/api` + path, served by this app). Routes and error format: the [server standard](../server/architecture.md#surfaces-and-routes) ([errors](../server/architecture.md#errors)); request and response types: `shared/contracts/`.
+Calls our API by path (`/api` + path, served by this app). Feature code calls [`apiClient`](#apiclient), which goes through it; call `apiFetch` yourself only for the file routes the [contract plan](../plans/api-contract.md) keeps (the uploads, a photo's source, the assistant's stream) and Better Auth's `/auth/…`. Everything below applies to both.
 
 Source: `app/utils/api.ts` (auto-imported), engine `app/utils/api-fetch.ts`
 
 ```ts
-import type { Page } from '#shared/contracts/common'
-import type { MenuCategory, UpdateCategoryInput } from '#shared/contracts/menu-categories'
+import type { MediaAsset } from '#shared/contracts/media'
 
-const categories = await apiFetch<MenuCategory[]>('/admin/menu/categories', { query: { status: 'all' } })
-const body: UpdateCategoryInput = { version: 3, name: 'Tea' }
-await apiFetch<MenuCategory>(`/admin/menu/categories/${id}`, { method: 'PATCH', body })
+const form = new FormData()
+form.append('file', file)
+const asset = await apiFetch<MediaAsset>('/admin/media', { method: 'POST', body: form, timeout: 120_000 }) // uploads get 120 s
 ```
 
 - **the cafe's address is added for you** (D140, `apiPath` in `app/utils/api-path.ts`): `/admin/…`, `/counter/…`, `/public/…` and `/shop/…` go to `/api/c/<slug>/…`, the cafe of the page on screen (its address, `/c/<slug>/…`, D141); called from the platform's pages, which have no cafe, it throws instead of guessing one (D221); `/auth/…`, `/tables/{token}` and `/health` are the platform's and go as they are. Never write `/c/<slug>` in feature code;
@@ -80,7 +79,7 @@ Source: `app/composables/useApiQuery.ts`
 ```ts
 const { data, loading, refreshing, error, refresh } = useApiQuery(
   'products:list',
-  () => apiFetch<Page<MenuItemSummary>>('/admin/menu/items', { query: toValue(query) }),
+  () => apiClient.admin.items.list(toValue(query)),
   { watch: [() => ({ ...toValue(query) })] },
 )
 ```
@@ -100,7 +99,7 @@ function useApiQuery<T, DefaultT = undefined>(
 | Parameter | Description |
 |---|---|
 | `key` | **`'<feature>:<name>'`**, e.g. `'categories:list'`. Can be a getter for parameterized queries: `` () => `categories:options:${type}` ``. [`invalidate`](#invalidate) finds queries by the feature prefix. In dev, a key without a prefix logs a warning. |
-| `handler` | Fetches the data, normally `() => apiFetch<T>('/admin/…', { query })`. Read reactive inputs with `toValue()` inside it. |
+| `handler` | Fetches the data, normally `() => apiClient.admin.<group>.<action>(query)`. Read reactive inputs with `toValue()` inside it. |
 | `options` | Any [`useAsyncData` option](https://nuxt.com/docs/api/composables/use-async-data#params). Common ones: `watch` (refetch when sources change), `default` (initial value), `immediate`, `lazy`. Plus [`staleTime`](#kept-between-visits-staletime-d173) (reference data only). |
 
 ### Returns
@@ -122,7 +121,7 @@ function useApiQuery<T, DefaultT = undefined>(
 
 ```ts
 export function useItemList(query: MaybeRefOrGetter<ItemListFilters>) {
-  return useApiQuery('products:list', () => apiFetch<Page<MenuItemSummary>>('/admin/menu/items', { query: toValue(query) }), {
+  return useApiQuery('products:list', () => apiClient.admin.items.list(toValue(query)), {
     watch: [() => ({ ...toValue(query) })],
   })
 }
@@ -170,7 +169,7 @@ Nuxt forgets a key's data when the last component using it unmounts, so every vi
 
 ```ts
 export function useOptionSetList() {
-  return useApiQuery('option-sets:list', () => apiFetch<OptionSet[]>(BASE, { query: { status: 'all' } }), { staleTime: REFERENCE_STALE_TIME })
+  return useApiQuery('option-sets:list', () => apiClient.admin.optionSets.list({ status: 'all' }), { staleTime: REFERENCE_STALE_TIME })
 }
 ```
 

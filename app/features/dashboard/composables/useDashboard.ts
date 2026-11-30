@@ -19,7 +19,7 @@ export function useSetupChecklist(options: SetupChecklistOptions) {
   const steps = adminSetupSteps()
 
   async function check(): Promise<SetupRow[]> {
-    const read = readOnce((path, fetchOptions) => apiFetch(path, fetchOptions))
+    const read = readOnce()
     const run = async (list: AdminSetupStep[]) => setupRows(list, await Promise.allSettled(list.map(step => step.check(read))))
     if (toValue(hidden)) {
       const required = await run(steps.filter(step => !step.optional))

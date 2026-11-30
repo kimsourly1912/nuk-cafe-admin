@@ -1,4 +1,3 @@
-import type { ExchangeRates, KhqrSettings } from '#shared/contracts/orders'
 import type { AdminSetupStep } from '~/types/admin-setup'
 
 /** The home page's setup steps (D155): the riel rate for cash in riel, and KHQR at the counter. */
@@ -8,7 +7,7 @@ export const rielRateSetup: AdminSetupStep = {
   description: 'The counter needs it to take cash in riel.',
   page: '/admin/payments',
   async check(read) {
-    const rates = await read<ExchangeRates>('/admin/exchange-rates')
+    const rates = await read('exchange-rates', () => apiClient.admin.exchangeRates.get())
     return rates.current !== null
   },
 }
@@ -20,7 +19,7 @@ export const khqrSetup: AdminSetupStep = {
   page: '/admin/payments',
   optional: true,
   async check(read) {
-    const settings = await read<KhqrSettings>('/admin/khqr')
+    const settings = await read('khqr:settings', () => apiClient.admin.khqr.get())
     return settings.enabled
   },
 }

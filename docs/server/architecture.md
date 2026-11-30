@@ -39,7 +39,7 @@ Browser ──► Nuxt app (customer site · /admin · /counter)
 
 ## Surfaces and routes
 
-Routes are Nuxt file routes, **unversioned** (the apps deploy together with the server). **A cafe's routes live under its address** (D140): `/api/c/<slug>/<surface>/…`, files in `server/api/c/[slug]/`. The path names the tenant; `requireTenant` (or an access helper, which calls it) loads it from the slug (unknown 404, paused 403 `TENANT_SUSPENDED`) and the helper checks the caller may act there. No route takes a tenant from a body or query. The segment after the address is the **surface**: who calls it and what they may do. Shorthand in these docs and the app: `/api/admin/…` means `/api/c/<slug>/admin/…` (`apiFetch` adds the address).
+Endpoints are procedures of the API contract (D291, below; the few that stay file routes are listed in the [plan](../plans/api-contract.md), and lint refuses any other file under `server/api`), **unversioned** (the apps deploy together with the server). **A cafe's endpoints live under its address** (D140): `/api/c/<slug>/<surface>/…` (`/c/{slug}/…` in a contract path). The path names the tenant; `requireTenant` (or an access helper, which calls it) loads it from the slug (unknown 404, paused 403 `TENANT_SUSPENDED`) and the helper checks the caller may act there. No route takes a tenant from a body or query. The segment after the address is the **surface**: who calls it and what they may do. Shorthand in these docs and the app: `/api/admin/…` means `/api/c/<slug>/admin/…` (the app's client adds the address).
 
 | Surface | Caller | Auth | Examples |
 |---|---|---|---|
@@ -194,7 +194,7 @@ export default defineEventHandler(async (event) => {
 })
 ```
 
-The return value is the response body. The app reads it through `apiFetch<T>` with the shared contract's type.
+The return value is the response body. That's the shape of the file routes that remain (uploads, a photo's source, the assistant's stream); every other endpoint is a contract procedure:
 
 **A contract procedure (D291, new endpoints and migrated domains).** The endpoint is declared once in `shared/contracts/<domain>.ts` and added to `apiContract` (`shared/contracts/api.ts`); the feature implements it in `server/features/<feature>/<feature>.procedures.ts`, loaded lazily from `server/orpc/router.ts`. The same three steps, with the input already validated against the contract (path parameters override body fields):
 

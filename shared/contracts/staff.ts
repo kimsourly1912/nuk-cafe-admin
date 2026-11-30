@@ -83,12 +83,6 @@ export type CreatedStaff = v.InferOutput<typeof createdStaffSchema>
  */
 export type StaffPasswordReset = v.InferOutput<typeof staffPasswordResetSchema>
 
-/** `GET /api/admin/branches/options`: active branches for pickers. */
-export interface BranchOption {
-  id: string
-  name: string
-}
-
 // --- Response schemas (D291) ---
 
 export const staffMembershipSchema = v.object({

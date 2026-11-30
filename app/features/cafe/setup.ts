@@ -1,4 +1,3 @@
-import type { CafeSettings } from '#shared/contracts/cafe'
 import type { AdminSetupStep } from '~/types/admin-setup'
 
 /** The home page's setup step (D155): the cafe's logo, on its menu and receipts. */
@@ -9,7 +8,7 @@ export const cafeSetup: AdminSetupStep = {
   page: '/admin/cafe',
   optional: true,
   async check(read) {
-    const cafe = await read<CafeSettings>('/admin/cafe')
+    const cafe = await read('cafe:settings', () => apiClient.admin.cafe.get())
     return cafe.logoUrl !== null
   },
 }

@@ -57,7 +57,7 @@ Commit messages: say what changed in the subject (`Add cross-tab logout`, `Fix o
 1. Start from the user journeys in [the system blueprint](../plans/system-blueprint.md) and write a plan with [docs/feature-standard.md](../feature-standard.md). Settle any unresolved business or permission rule first, or defer that behavior; never encode a guess.
 2. The server side per the [server standard](../server/README.md): contracts in `shared/contracts/<domain>.ts`; the feature in `server/features/<feature>/` (schema + migration, repository, service, errors, types); thin routes under the right surface; permissions in the identity feature.
 3. Server tests in the feature's `tests/` against SQLite built from the migrations: rules, each error code, permission cases, and a stale-version / race / replay case for every guarded or idempotent write (check that it fails with the guard removed).
-4. The feature folder in `app/features/<feature>/` (copy Categories for composables/forms, Menu items for paginated lists), calling `apiFetch` through `useApiQuery` / `useMutation`.
+4. The feature folder in `app/features/<feature>/` (copy Categories for composables/forms, Menu items for paginated lists), calling `apiClient` through `useApiQuery` / `useMutation`.
 5. Browser tests in `test/e2e/<feature>.test.ts` with `mockApi` and the typed fixtures in `test/e2e/support/mock-api.ts`.
 6. Update the server standard where it changed, the feature's reference page, progress.md and decisions.md.
 

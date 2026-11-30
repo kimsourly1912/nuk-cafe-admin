@@ -33,7 +33,7 @@ Define mutations **once per feature**, inside `use<Feature>Mutations()`, and cal
 // features/categories/composables/useCategories.ts
 export function useCategoryMutations() {
   const remove = useMutation(
-    (category: Category) => apiFetch<null>(`/admin/categories/${category.id}`, { method: 'DELETE', query: { version: category.version } }),
+    (category: MenuCategory) => apiClient.admin.categories.delete({ categoryId: category.id, version: category.version }),
     {
       id: 'categories:remove',
       key: category => category.id,
@@ -71,7 +71,7 @@ function useMutation<TInput, TResult>(
 ): Mutation<TInput, TResult> // reactive
 ```
 
-- **`fn`** does the API call. It receives exactly what you pass to `execute(input)`, and its resolved value becomes `data`. Call the API with [`apiFetch`](./data-fetching.md#apifetch). Let it throw: errors are caught and normalized to [`ApiError`](./errors.md#apierror).
+- **`fn`** does the API call. It receives exactly what you pass to `execute(input)`, and its resolved value becomes `data`. Call the API with [`apiClient`](./data-fetching.md#apiclient). Let it throw: errors are caught and normalized to [`ApiError`](./errors.md#apierror).
 - **`TInput`** is whatever the call needs. Use an object when there's more than one value, e.g. `{ id: string, name: string, body: UpdateCategoryBody }` (the name for the toasts).
 
 ### Options
@@ -213,7 +213,7 @@ async function onSubmit({ data }: FormSubmitEvent<CategoryForm>) {
 Definitions:
 
 ```ts
-const create = useMutation((body: CreateCategoryBody) => apiFetch<Category>('/admin/categories', { method: 'POST', body }), {
+const create = useMutation((body: CreateCategoryInput) => apiClient.admin.categories.create(body), {
   id: 'categories:create',
   // Identifies the submission: a double submit is skipped, different creates run in parallel.
   key: body => body.name.trim().toLowerCase(),
@@ -224,8 +224,8 @@ const create = useMutation((body: CreateCategoryBody) => apiFetch<Category>('/ad
 
 const update = useMutation(
   // `body.version` is the version the form opened with: a stale save gets 409 VERSION_CONFLICT.
-  ({ id, body }: { id: string, name: string, body: UpdateCategoryBody }) =>
-    apiFetch<Category>(`/admin/categories/${id}`, { method: 'PATCH', body }),
+  ({ id, body }: { id: string, name: string, body: UpdateCategoryInput }) =>
+    apiClient.admin.categories.update({ categoryId: id, ...body }),
   { id: 'categories:update', key: ({ id }) => id, lock: ({ id }) => `category:${id}`, successMessage: 'Category updated', invalidate: ['categories', 'products'] },
 )
 ```
@@ -292,7 +292,7 @@ batch: {
 ```ts
 const setStatus = useMutation(
   ({ id, version, status }: { id: string, version: number, title?: string, status: Status }) =>
-    apiFetch<Reward>(`/admin/rewards/${id}`, { method: 'PATCH', body: { version, status } }),
+    apiClient.admin.rewards.update({ rewardId: id, version, status }),
   {
     id: 'rewards:status',
     key: ({ id }) => id,

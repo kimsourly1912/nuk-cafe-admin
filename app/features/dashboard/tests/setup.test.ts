@@ -24,19 +24,20 @@ describe('Set up your cafe (D155)', () => {
   })
 })
 
-describe('a checklist run reads each address once', () => {
-  it('shares one request between steps asking for the same address and query', async () => {
+describe('a checklist run reads each key once', () => {
+  it('shares one request between steps naming the same read', async () => {
     const asked: string[] = []
-    const read = readOnce(async (path, options) => {
-      asked.push(`${path} ${JSON.stringify(options.query ?? {})}`)
-      return { path }
-    })
-    const [a, b] = await Promise.all([read('/admin/menu/items/counts'), read('/admin/menu/items/counts')])
+    const fetcher = (name: string) => async () => {
+      asked.push(name)
+      return { name }
+    }
+    const read = readOnce()
+    const [a, b] = await Promise.all([read('items:counts', fetcher('counts')), read('items:counts', fetcher('counts again'))])
     expect(a).toBe(b)
-    await read('/admin/staff', { query: { pageSize: 1 } })
-    await read('/admin/staff', { query: { pageSize: 1 } })
-    await read('/admin/staff', { query: { pageSize: 2 } })
-    expect(asked).toEqual(['/admin/menu/items/counts {}', '/admin/staff {"pageSize":1}', '/admin/staff {"pageSize":2}'])
+    await read('staff:first', fetcher('staff'))
+    await read('staff:first', fetcher('staff'))
+    await read('khqr:settings', fetcher('khqr'))
+    expect(asked).toEqual(['counts', 'staff', 'khqr'])
   })
 
   it('shares a failure too, and a new run asks again', async () => {
@@ -45,11 +46,11 @@ describe('a checklist run reads each address once', () => {
       calls++
       throw new Error('offline')
     }
-    const read = readOnce(fetch)
-    const results = await Promise.allSettled([read('/admin/khqr'), read('/admin/khqr')])
+    const read = readOnce()
+    const results = await Promise.allSettled([read('khqr:settings', fetch), read('khqr:settings', fetch)])
     expect(results.map(result => result.status)).toEqual(['rejected', 'rejected'])
     expect(calls).toBe(1)
-    await expect(readOnce(fetch)('/admin/khqr')).rejects.toThrow('offline')
+    await expect(readOnce()('khqr:settings', fetch)).rejects.toThrow('offline')
     expect(calls).toBe(2)
   })
 })

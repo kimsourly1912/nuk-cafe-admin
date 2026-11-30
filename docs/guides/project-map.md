@@ -20,7 +20,8 @@ Summary only. Full signatures, options and examples are in **[docs/reference/](.
 
 | What | Where | Use for |
 |---|---|---|
-| `apiFetch<T>(path, opts)` | `utils/api.ts`, engine `utils/api-fetch.ts` | Every call to our API (`/api` + path; a cafe's surfaces under the page's cafe, `apiPath`): `ApiError` on failure, no retries, session loss and required password change handled |
+| `apiClient` | `utils/api-client.ts`, request mapping `utils/contract-request.ts` | Every call to our API, from its contract (D291): `apiClient.admin.items.list(query)`, no path or type written by hand |
+| `apiFetch<T>(path, opts)` | `utils/api.ts`, engine `utils/api-fetch.ts` | `apiClient`'s engine (`/api` + path; a cafe's surfaces under the page's cafe, `apiPath`): `ApiError` on failure, no retries, session loss and required password change handled. Called directly only for the file routes outside the contract |
 | `useTenantPath()`, `useTenantSlug()`, `useOptionalTenantSlug()`, `tenantUrl`, `splitTenantUrl` | `composables/`, `utils/tenant-path.ts` | A cafe page's address: `tenantPath('/admin/products')` → `/c/nuk/admin/products` (D141); no cafe guessed on the platform's pages (D221) |
 | `useApiQuery(key, handler, opts)` | `composables/` | Every read (see "CRUD state") |
 | `useMutation(fn, opts)` | `composables/`, engine in `utils/mutation.ts` | Every create/update/delete, single or batch |
@@ -61,7 +62,7 @@ Summary only. Full signatures, options and examples are in **[docs/reference/](.
 | `ApiErrorAlert` | `components/` | Load-error alert with Retry |
 | `StatCard` | `components/` | One number on a page, in a soft card (never a number styled by hand) |
 | `RecordSelect` | `components/` | A dropdown of records: `USelectMenu` with search and virtual scroll, `pinned` "All"/"None"; a combobox, like `USelect` (D152) |
-| `adminSetupSteps()`, `AdminSetupStep`, `SetupRead` | `utils/admin-setup.ts`, `types/admin-setup.ts` | The home page's "Set up your cafe": each feature exports its step from its index.ts, listed here in order; a step's `check(read)` reads through `read`, shared by the run (D155) |
+| `adminSetupSteps()`, `AdminSetupStep`, `SetupRead` | `utils/admin-setup.ts`, `types/admin-setup.ts` | The home page's "Set up your cafe": each feature exports its step from its index.ts, listed here in order; a step's `check(read)` reads through `read(key, () => apiClient…)`, shared by key for the run (D155, D291 A5) |
 | `adminSearchSources()`, `AdminSearch`, `AdminSearchSource` | `utils/admin-search.ts`, `components/`, `types/admin-search.ts` | Ctrl/⌘+K search in the admin: each feature exports a source from its index.ts, listed here like the sidebar (D152) |
 | `AppDrawer` | `components/` | Every drawer and bottom sheet: `UDrawer` without a handle or dragging (`UDrawer` is a lint error elsewhere) |
 | `AppModal`, `AppSlideover` | `components/` | Every modal and slide-over: Back closes the one on top (D201; `UModal`/`USlideover` are lint errors elsewhere) |

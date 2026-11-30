@@ -1,5 +1,7 @@
-import type { ItemCounts } from '#shared/contracts/menu-items'
 import type { AdminSetupStep } from '~/types/admin-setup'
+
+/** The two menu steps read the same counts: one request. */
+const itemCounts = () => apiClient.admin.items.counts()
 
 /** The home page's setup step (D155): something on the customer menu. */
 export const menuItemsSetup: AdminSetupStep = {
@@ -8,7 +10,7 @@ export const menuItemsSetup: AdminSetupStep = {
   description: 'Only published items are on the customer menu.',
   page: '/admin/products',
   async check(read) {
-    const counts = await read<ItemCounts>('/admin/menu/items/counts')
+    const counts = await read('items:counts', itemCounts)
     return counts.active.items > 0
   },
 }
@@ -24,7 +26,7 @@ export const menuPhotosSetup: AdminSetupStep = {
   page: '/admin/products?status=active&photo=missing',
   optional: true,
   async check(read) {
-    const { active } = await read<ItemCounts>('/admin/menu/items/counts')
+    const { active } = await read('items:counts', itemCounts)
     return active.items > 0 && active.withoutPhoto === 0
   },
 }
