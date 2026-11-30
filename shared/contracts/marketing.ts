@@ -67,28 +67,7 @@ export const POST_SCHEDULE_MAX_DAYS = 30
 /** Tries before a post is given up on (Telegram's "wait" doesn't count). */
 export const POST_MAX_ATTEMPTS = 5
 
-export interface MarketingPost {
-  id: string
-  promotionId: string
-  channel: { id: string, title: string, kind: ChannelKind }
-  /**
-   * `pending`: waiting for its time (`scheduledAt`), or being sent / retried (`attempts` > 0).
-   * `cancelled`: by an admin before it went out, or because the promotion ended first.
-   */
-  status: PostStatus
-  caption: string
-  withPoster: boolean
-  scheduledAt: string
-  attempts: number
-  sentAt: string | null
-  /** The post in the channel (`t.me/<channel>/<id>`), once sent. */
-  url: string | null
-  /** Why it failed or was cancelled, safe to show. */
-  reason: string | null
-  createdBy: string | null
-  createdAt: string
-  version: number
-}
+export type MarketingPost = v.InferOutput<typeof marketingPostSchema>
 
 /**
  * `POST …/promotions/{id}/posts` (header `Idempotency-Key`): one post per channel. `at`: when
@@ -133,3 +112,28 @@ export interface MarketingChannels {
   telegram: { enabled: boolean, botUsername: string | null }
   channels: MarketingChannel[]
 }
+
+// --- Response schemas (D291) ---
+
+export const marketingPostSchema = v.object({
+  id: v.string(),
+  promotionId: v.string(),
+  channel: v.object({ id: v.string(), title: v.string(), kind: v.picklist(CHANNEL_KINDS) }),
+  /**
+   * `pending`: waiting for its time (`scheduledAt`), or being sent / retried (`attempts` > 0).
+   * `cancelled`: by an admin before it went out, or because the promotion ended first.
+   */
+  status: v.picklist(POST_STATUSES),
+  caption: v.string(),
+  withPoster: v.boolean(),
+  scheduledAt: v.string(),
+  attempts: v.number(),
+  sentAt: v.nullable(v.string()),
+  /** The post in the channel (`t.me/<channel>/<id>`), once sent. */
+  url: v.nullable(v.string()),
+  /** Why it failed or was cancelled, safe to show. */
+  reason: v.nullable(v.string()),
+  createdBy: v.nullable(v.string()),
+  createdAt: v.string(),
+  version: v.number(),
+})

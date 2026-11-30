@@ -1,6 +1,8 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
+import { cafeSlugParam, deleteAtVersion, idempotent, idSchema, nameSchema, pathIdParam, textSchema, versionSchema, withPath, withPathPipe } from './common'
 import type { OrderSource } from './marketing'
-import { idSchema, nameSchema, textSchema, versionSchema } from './common'
+import { createPostsSchema, marketingPostSchema } from './marketing'
 
 /**
  * Promotions (`/api/admin/menu/promotions`, step M1, D163): a discount on part of the menu, or all
@@ -66,54 +68,13 @@ export const promotionTagSchema = v.object({
 })
 export type PromotionTag = v.InferOutput<typeof promotionTagSchema>
 
-export interface PromotionTargetRef {
-  id: string
-  name: string
-  /** An archived item or category stays named, but sells nothing. */
-  status: string
-}
+export type PromotionTargetRef = v.InferOutput<typeof promotionTargetRefSchema>
 
-export interface Promotion {
-  id: string
-  name: string
-  /** For customers, beside the poster on the menu; `''` without one. */
-  description: string
-  status: PromotionStatus
-  /** Today, in the first branch's time zone. */
-  phase: PromotionPhase
-  discount: Discount
-  label: string
-  scope: PromotionScope
-  /** `scope: 'selected'`: by name. */
-  items: PromotionTargetRef[]
-  categories: PromotionTargetRef[]
-  /** `[]`: every branch. */
-  branches: { id: string, name: string }[]
-  /** `YYYY-MM-DD`, the first day it runs. */
-  startsOn: string
-  /** `YYYY-MM-DD`, the last day it runs; `null`: until it's ended. */
-  endsOn: string | null
-  poster: { id: string, url: string } | null
-  /** Stopped by hand (`status: 'ended'`). */
-  endedAt: string | null
-  version: number
-  createdAt: string
-  updatedAt: string
-}
+export type Promotion = v.InferOutput<typeof promotionSchema>
 
 /** How a promotion did (`GET …/promotions/{id}/results`): orders paid and not cancelled. */
-export interface PromotionResults {
-  /** Orders with at least one line at this promotion's price. */
-  orders: number
-  /** Units sold at its price. */
-  units: number
-  /** Taken off those lines, in cents. */
-  discountMinor: number
-  /** What those lines sold for, after the discount. */
-  salesMinor: number
-  /** Of `orders`, those placed from a channel post's link (M2a, D164). */
-  bySource: Record<OrderSource, number>
-}
+/** How a promotion did (`GET …/promotions/{id}/results`): orders paid and not cancelled. */
+export type PromotionResults = v.InferOutput<typeof promotionResultsSchema>
 
 /** On the customer menu: a live promotion with what it applies to now. */
 export const publicPromotionSchema = v.object({
@@ -184,3 +145,112 @@ export type UpdatePromotionInput = v.InferOutput<typeof updateObject>
 
 export const promotionVersionSchema = v.strictObject({ version: versionSchema })
 export type PromotionVersionInput = v.InferOutput<typeof promotionVersionSchema>
+
+// --- Response schemas (D291) ---
+
+export const promotionTargetRefSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  /** An archived item or category stays named, but sells nothing. */
+  status: v.string(),
+})
+
+export const promotionSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  /** For customers, beside the poster on the menu; `''` without one. */
+  description: v.string(),
+  status: v.picklist(PROMOTION_STATUSES),
+  /** Today, in the first branch's time zone. */
+  phase: v.picklist(PROMOTION_PHASES),
+  discount: v.variant('kind', [
+    v.object({ kind: v.literal('percent'), percent: v.number() }),
+    v.object({ kind: v.literal('amount'), amountMinor: v.number() }),
+  ]),
+  label: v.string(),
+  scope: v.picklist(PROMOTION_SCOPES),
+  /** `scope: 'selected'`: by name. */
+  items: v.array(promotionTargetRefSchema),
+  categories: v.array(promotionTargetRefSchema),
+  /** `[]`: every branch. */
+  branches: v.array(v.object({ id: v.string(), name: v.string() })),
+  /** `YYYY-MM-DD`, the first day it runs. */
+  startsOn: v.string(),
+  /** `YYYY-MM-DD`, the last day it runs; `null`: until it's ended. */
+  endsOn: v.nullable(v.string()),
+  poster: v.nullable(v.object({ id: v.string(), url: v.string() })),
+  /** Stopped by hand (`status: 'ended'`). */
+  endedAt: v.nullable(v.string()),
+  version: v.number(),
+  createdAt: v.string(),
+  updatedAt: v.string(),
+})
+
+export const promotionResultsSchema = v.object({
+  /** Orders with at least one line at this promotion's price. */
+  orders: v.number(),
+  /** Units sold at its price. */
+  units: v.number(),
+  /** Taken off those lines, in cents. */
+  discountMinor: v.number(),
+  /** What those lines sold for, after the discount. */
+  salesMinor: v.number(),
+  /** Of `orders`, those placed from a channel post's link (M2a, D164), per source. */
+  // Every source, or the type check fails: a new one must be added here too.
+  bySource: v.object({ telegram: v.number(), facebook: v.number() } satisfies Record<OrderSource, v.NumberSchema<undefined>>),
+})
+
+const PROMOTIONS = ['Admin: promotions']
+const cafePath = { slug: cafeSlugParam }
+const promotionPath = { ...cafePath, promotionId: pathIdParam }
+const PROMOTION = '/c/{slug}/admin/menu/promotions/{promotionId}'
+
+/**
+ * Promotions (M1, D163) and their channel posts (M2a, D164): reading is `menu:read`, changes
+ * `menu:write`. Posting needs Telegram on this server (else 404) and an `Idempotency-Key`.
+ */
+export const adminPromotionsContract = {
+  list: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/menu/promotions', tags: PROMOTIONS, summary: 'The promotions, with today\'s phase' })
+    .input(v.object(cafePath))
+    .output(v.array(promotionSchema)),
+  get: oc
+    .route({ method: 'GET', path: PROMOTION, tags: PROMOTIONS, summary: 'One promotion' })
+    .input(v.object(promotionPath))
+    .output(promotionSchema),
+  create: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/menu/promotions', tags: PROMOTIONS, summary: 'Add a promotion (a draft, or published with `publish`)', successStatus: 201 })
+    .input(withPathPipe(cafePath, createPromotionSchema))
+    .output(promotionSchema),
+  update: oc
+    .route({ method: 'PUT', path: PROMOTION, tags: PROMOTIONS, summary: 'Replace a promotion (an ended one can\'t change)' })
+    .input(withPathPipe(promotionPath, updatePromotionSchema))
+    .output(promotionSchema),
+  publish: oc
+    .route({ method: 'POST', path: `${PROMOTION}/publish`, tags: PROMOTIONS, summary: 'Publish a draft' })
+    .input(withPath(promotionPath, promotionVersionSchema))
+    .output(promotionSchema),
+  end: oc
+    .route({ method: 'POST', path: `${PROMOTION}/end`, tags: PROMOTIONS, summary: 'End a promotion now' })
+    .input(withPath(promotionPath, promotionVersionSchema))
+    .output(promotionSchema),
+  delete: oc
+    .route({ method: 'DELETE', path: PROMOTION, tags: PROMOTIONS, summary: 'Delete a draft (no customer saw it)', description: 'A published or ended one is 409; end it instead.', inputStructure: 'detailed', successStatus: 204 })
+    .input(deleteAtVersion(promotionPath))
+    .output(v.undefined()),
+  results: oc
+    .route({ method: 'GET', path: `${PROMOTION}/results`, tags: PROMOTIONS, summary: 'How a promotion did' })
+    .input(v.object(promotionPath))
+    .output(promotionResultsSchema),
+  posts: {
+    list: oc
+      .route({ method: 'GET', path: `${PROMOTION}/posts`, tags: PROMOTIONS, summary: 'The promotion\'s channel posts' })
+      .input(v.object(promotionPath))
+      .output(v.array(marketingPostSchema)),
+    /** One post per channel, now (sent before answering) or at `at`. */
+    create: oc
+      .route({ method: 'POST', path: `${PROMOTION}/posts`, tags: PROMOTIONS, summary: 'Post the promotion to channels, now or later', description: '404 without Telegram on this server.', successStatus: 201, spec: idempotent })
+      .input(withPath(promotionPath, createPostsSchema))
+      .output(v.array(marketingPostSchema)),
+  },
+}

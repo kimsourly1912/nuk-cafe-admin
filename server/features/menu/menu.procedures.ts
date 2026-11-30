@@ -1,5 +1,7 @@
-import { admin, api, branch, publicCafe } from '#server/orpc/base'
-import { addModifier, addOptionValue, archiveCategory, archiveItem, archiveModifier, archiveModifierGroup, archiveOptionSet, archiveOptionValue, countItems, createCategory, createItem, createModifierGroup, createOptionSet, deleteCategory, deleteItem, deleteModifier, deleteModifierGroup, deleteOptionSet, deleteOptionValue, getCategory, getItem, getModifierGroup, getOptionSet, getPublicMenu, listCategories, listItems, listModifierGroups, listOptionSets, listSoldOut, publishItem, renameOptionSet, renameOptionValue, reorderCategories, reorderItems, reorderModifiers, reorderOptionValues, restoreCategory, restoreItem, restoreModifier, restoreModifierGroup, restoreOptionSet, restoreOptionValue, setSoldOut, unpublishItem, updateCategory, updateItem, updateModifier, updateModifierGroup } from '#server/features/menu'
+import { admin, api, branch, idempotencyKey, publicCafe, telegram } from '#server/orpc/base'
+import { createPosts, deliverDuePosts, listPosts } from '#server/features/marketing'
+import { promotionResults } from '#server/features/orders'
+import { addModifier, addOptionValue, archiveAvailabilityRule, archiveCategory, archiveItem, archiveModifier, archiveModifierGroup, archiveOptionSet, archiveOptionValue, countItems, createAvailabilityRule, createCategory, createItem, createModifierGroup, createOptionSet, createPromotion, deleteAvailabilityRule, deletePromotion, endPromotion, getAvailabilityRule, getPromotion, listAvailabilityRules, listPromotions, publishPromotion, restoreAvailabilityRule, updateAvailabilityRule, updatePromotion, deleteCategory, deleteItem, deleteModifier, deleteModifierGroup, deleteOptionSet, deleteOptionValue, getCategory, getItem, getModifierGroup, getOptionSet, getPublicMenu, listCategories, listItems, listModifierGroups, listOptionSets, listSoldOut, publishItem, renameOptionSet, renameOptionValue, reorderCategories, reorderItems, reorderModifiers, reorderOptionValues, restoreCategory, restoreItem, restoreModifier, restoreModifierGroup, restoreOptionSet, restoreOptionValue, setSoldOut, unpublishItem, updateCategory, updateItem, updateModifier, updateModifierGroup } from '#server/features/menu'
 
 /**
  * What a branch sells right now, for anyone (D65). Not cached: it reads the database every time,
@@ -29,6 +31,8 @@ const setIdOf = (event: Event) => readIdParam(event, 'setId', 'This option set')
 const valueIdOf = (event: Event) => readIdParam(event, 'valueId', 'This option value')
 const groupIdOf = (event: Event) => readIdParam(event, 'groupId', 'This add-on group')
 const modifierIdOf = (event: Event) => readIdParam(event, 'modifierId', 'This add-on')
+const ruleIdOf = (event: Event) => readIdParam(event, 'ruleId', 'This availability rule')
+const promotionIdOf = (event: Event) => readIdParam(event, 'promotionId', 'This promotion')
 
 /** The menu's categories (D44, D55): `menu:read` to read, `menu:write` for every change. */
 export const adminCategoriesProcedures = api.admin.categories.router({
@@ -244,5 +248,104 @@ export const adminModifierGroupsProcedures = api.admin.modifierGroups.router({
     delete: api.admin.modifierGroups.modifiers.delete
       .use(admin({ menu: ['write'] }))
       .handler(({ context, input }) => deleteModifier(useDb(), context.actor, groupIdOf(context.event), modifierIdOf(context.event), input.query)),
+  },
+})
+
+/** When items and categories are sold (D63): `menu:read` to read, `menu:write` for every change. */
+export const adminAvailabilityRulesProcedures = api.admin.availabilityRules.router({
+  list: api.admin.availabilityRules.list
+    .use(admin({ menu: ['read'] }))
+    .handler(({ context, input: { slug: _slug, ...query } }) => listAvailabilityRules(useDb(), context.actor.tenantId, query)),
+
+  get: api.admin.availabilityRules.get
+    .use(admin({ menu: ['read'] }))
+    .handler(({ context }) => getAvailabilityRule(useDb(), context.actor.tenantId, ruleIdOf(context.event))),
+
+  create: api.admin.availabilityRules.create
+    .use(admin({ menu: ['write'] }))
+    .handler(({ context, input: { slug: _slug, ...input } }) => createAvailabilityRule(useDb(), context.actor, input)),
+
+  update: api.admin.availabilityRules.update
+    .use(admin({ menu: ['write'] }))
+    .handler(({ context, input: { slug: _s, ruleId: _r, ...input } }) => updateAvailabilityRule(useDb(), context.actor, ruleIdOf(context.event), input)),
+
+  archive: api.admin.availabilityRules.archive
+    .use(admin({ menu: ['write'] }))
+    .handler(({ context, input: { slug: _s, ruleId: _r, ...input } }) => archiveAvailabilityRule(useDb(), context.actor, ruleIdOf(context.event), input)),
+
+  restore: api.admin.availabilityRules.restore
+    .use(admin({ menu: ['write'] }))
+    .handler(({ context, input: { slug: _s, ruleId: _r, ...input } }) => restoreAvailabilityRule(useDb(), context.actor, ruleIdOf(context.event), input)),
+
+  delete: api.admin.availabilityRules.delete
+    .use(admin({ menu: ['write'] }))
+    .handler(async ({ context, input }) => {
+      await deleteAvailabilityRule(useDb(), context.actor, ruleIdOf(context.event), input.query)
+    }),
+})
+
+/** Promotions (M1, D163) and their channel posts (M2a, D164): `menu:read` to read, `menu:write` to change or post. */
+export const adminPromotionsProcedures = api.admin.promotions.router({
+  list: api.admin.promotions.list
+    .use(admin({ menu: ['read'] }))
+    .handler(({ context }) => listPromotions(useDb(), context.actor.tenantId)),
+
+  get: api.admin.promotions.get
+    .use(admin({ menu: ['read'] }))
+    .handler(({ context }) => getPromotion(useDb(), context.actor.tenantId, promotionIdOf(context.event))),
+
+  create: api.admin.promotions.create
+    .use(admin({ menu: ['write'] }))
+    .handler(({ context, input: { slug: _slug, ...input } }) => createPromotion(useDb(), context.actor, input)),
+
+  update: api.admin.promotions.update
+    .use(admin({ menu: ['write'] }))
+    .handler(({ context, input: { slug: _s, promotionId: _p, ...input } }) => updatePromotion(useDb(), context.actor, promotionIdOf(context.event), input)),
+
+  publish: api.admin.promotions.publish
+    .use(admin({ menu: ['write'] }))
+    .handler(({ context, input: { slug: _s, promotionId: _p, ...input } }) => publishPromotion(useDb(), context.actor, promotionIdOf(context.event), input)),
+
+  end: api.admin.promotions.end
+    .use(admin({ menu: ['write'] }))
+    .handler(({ context, input: { slug: _s, promotionId: _p, ...input } }) => endPromotion(useDb(), context.actor, promotionIdOf(context.event), input)),
+
+  delete: api.admin.promotions.delete
+    .use(admin({ menu: ['write'] }))
+    .handler(async ({ context, input }) => {
+      await deletePromotion(useDb(), context.actor, promotionIdOf(context.event), input.query)
+    }),
+
+  /** Another cafe's promotion is 404, like a missing one: read it first. */
+  results: api.admin.promotions.results
+    .use(admin({ menu: ['read'] }))
+    .handler(async ({ context }) => {
+      const id = promotionIdOf(context.event)
+      await getPromotion(useDb(), context.actor.tenantId, id)
+      return promotionResults(useDb(), context.actor.tenantId, id)
+    }),
+
+  posts: {
+    list: api.admin.promotions.posts.list
+      .use(admin({ menu: ['read'] }))
+      .handler(({ context }) => listPosts(useDb(), context.actor.tenantId, promotionIdOf(context.event))),
+
+    /**
+     * One post per channel (M2a, D164), after the permission: Telegram on this server, then the key.
+     * Posted now: sent before answering, so the answer says whether each went out.
+     */
+    create: api.admin.promotions.posts.create
+      .use(admin({ menu: ['write'] }))
+      .use(telegram())
+      .use(idempotencyKey())
+      .handler(async ({ context, input: { slug: _s, promotionId: _p, ...input } }) => {
+        const db = useDb()
+        const promotionId = promotionIdOf(context.event)
+        const posts = await createPosts(db, context.actor, promotionId, input, context.idempotencyKey, requestCafeUrl(context.event))
+        if (input.at) return posts
+        await deliverDuePosts(db, context.telegram.api, readStoredObject, new Date(), { ids: posts.map(post => post.id) })
+        const ids = new Set(posts.map(post => post.id))
+        return (await listPosts(db, context.actor.tenantId, promotionId)).filter(post => ids.has(post.id))
+      }),
   },
 })

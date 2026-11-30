@@ -1,25 +1,23 @@
 import type { MenuItemSummary } from '#shared/contracts/menu-items'
-import type { CreatePromotionInput, Promotion, PromotionResults, UpdatePromotionInput } from '#shared/contracts/menu-promotions'
+import type { CreatePromotionInput, Promotion, UpdatePromotionInput } from '#shared/contracts/menu-promotions'
 import { MAX_PAGE_SIZE } from '#shared/contracts/common'
-
-const BASE = '/admin/menu/promotions'
 
 /** Promotions change menu prices; nothing else in the admin shows them. */
 const AFFECTED = ['promotions']
 
 /** Every promotion: the library is small, so the page filters by phase and counts itself. */
 export function usePromotionList() {
-  return useApiQuery('promotions:list', () => apiFetch<Promotion[]>(BASE))
+  return useApiQuery('promotions:list', () => apiClient.admin.promotions.list())
 }
 
-export const fetchPromotion = (id: string) => apiFetch<Promotion>(`${BASE}/${id}`)
+export const fetchPromotion = (id: string) => apiClient.admin.promotions.get({ promotionId: id })
 
 export function usePromotion(id: string) {
   return useApiQuery(`promotions:promotion:${id}`, () => fetchPromotion(id))
 }
 
 export function usePromotionResults(id: string) {
-  return useApiQuery(`promotions:results:${id}`, () => apiFetch<PromotionResults>(`${BASE}/${id}/results`))
+  return useApiQuery(`promotions:results:${id}`, () => apiClient.admin.promotions.results({ promotionId: id }))
 }
 
 /**
@@ -47,7 +45,7 @@ const promotionKey = (id: string) => `promotion:${id}`
  */
 export function usePromotionMutations() {
   const create = useMutation(
-    (body: CreatePromotionInput) => apiFetch<Promotion>(BASE, { method: 'POST', body }),
+    (body: CreatePromotionInput) => apiClient.admin.promotions.create(body),
     {
       id: 'promotions:create',
       key: body => body.name.toLowerCase(),
@@ -58,7 +56,7 @@ export function usePromotionMutations() {
   )
 
   const update = useMutation(
-    ({ id, body }: { id: string, body: UpdatePromotionInput, wasDraft: boolean }) => apiFetch<Promotion>(`${BASE}/${id}`, { method: 'PUT', body }),
+    ({ id, body }: { id: string, body: UpdatePromotionInput, wasDraft: boolean }) => apiClient.admin.promotions.update({ promotionId: id, ...body }),
     {
       id: 'promotions:update',
       key: ({ id }) => promotionKey(id),
@@ -70,7 +68,7 @@ export function usePromotionMutations() {
   )
 
   const publish = useMutation(
-    (promotion: Promotion) => apiFetch<Promotion>(`${BASE}/${promotion.id}/publish`, { method: 'POST', body: { version: promotion.version } }),
+    (promotion: Promotion) => apiClient.admin.promotions.publish({ promotionId: promotion.id, version: promotion.version }),
     {
       id: 'promotions:publish',
       key: p => promotionKey(p.id),
@@ -82,7 +80,7 @@ export function usePromotionMutations() {
   )
 
   const end = useMutation(
-    (promotion: Promotion) => apiFetch<Promotion>(`${BASE}/${promotion.id}/end`, { method: 'POST', body: { version: promotion.version } }),
+    (promotion: Promotion) => apiClient.admin.promotions.end({ promotionId: promotion.id, version: promotion.version }),
     {
       id: 'promotions:end',
       key: p => promotionKey(p.id),
@@ -102,7 +100,7 @@ export function usePromotionMutations() {
   )
 
   const remove = useMutation(
-    (promotion: Promotion) => apiFetch<null>(`${BASE}/${promotion.id}`, { method: 'DELETE', query: { version: promotion.version } }),
+    (promotion: Promotion) => apiClient.admin.promotions.delete({ promotionId: promotion.id, version: promotion.version }),
     {
       id: 'promotions:delete',
       key: p => promotionKey(p.id),

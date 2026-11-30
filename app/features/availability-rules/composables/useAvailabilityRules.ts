@@ -1,7 +1,5 @@
 import type { AvailabilityRule, CreateAvailabilityRuleInput, RuleDeleteBlocker, UpdateAvailabilityRuleInput } from '#shared/contracts/menu-availability'
 
-const BASE = '/admin/menu/availability-rules'
-
 /** Archive and restore of one rule never overlap with its edit: all take this record lock. */
 const lockOf = (id: string) => `availability-rule:${id}`
 
@@ -25,7 +23,7 @@ export function usageLabel(rule: AvailabilityRule): string {
 
 /** Every rule, active and archived: the library is small, so the page filters and counts itself. */
 export function useAvailabilityRuleList() {
-  return useApiQuery('availability-rules:list', () => apiFetch<AvailabilityRule[]>(BASE, { query: { status: 'all' } }), { staleTime: REFERENCE_STALE_TIME })
+  return useApiQuery('availability-rules:list', () => apiClient.admin.availabilityRules.list({ status: 'all' }), { staleTime: REFERENCE_STALE_TIME })
 }
 
 /**
@@ -34,7 +32,7 @@ export function useAvailabilityRuleList() {
  */
 export function useAvailabilityRuleMutations() {
   const create = useMutation(
-    (body: CreateAvailabilityRuleInput) => apiFetch<AvailabilityRule>(BASE, { method: 'POST', body }),
+    (body: CreateAvailabilityRuleInput) => apiClient.admin.availabilityRules.create(body),
     {
       id: 'availability-rules:create',
       // Same name in flight = same submission (double submit); different names run in parallel.
@@ -47,7 +45,7 @@ export function useAvailabilityRuleMutations() {
 
   const update = useMutation(
     ({ id, body }: { id: string, name: string, body: UpdateAvailabilityRuleInput }) =>
-      apiFetch<AvailabilityRule>(`${BASE}/${id}`, { method: 'PATCH', body }),
+      apiClient.admin.availabilityRules.update({ ruleId: id, ...body }),
     {
       id: 'availability-rules:update',
       key: ({ id }) => id,
@@ -59,7 +57,7 @@ export function useAvailabilityRuleMutations() {
   )
 
   const archive = useMutation(
-    (rule: AvailabilityRule) => apiFetch<AvailabilityRule>(`${BASE}/${rule.id}/archive`, { method: 'POST', body: { version: rule.version } }),
+    (rule: AvailabilityRule) => apiClient.admin.availabilityRules.archive({ ruleId: rule.id, version: rule.version }),
     {
       id: 'availability-rules:archive',
       key: rule => rule.id,
@@ -73,7 +71,7 @@ export function useAvailabilityRuleMutations() {
   )
 
   const restore = useMutation(
-    (rule: AvailabilityRule) => apiFetch<AvailabilityRule>(`${BASE}/${rule.id}/restore`, { method: 'POST', body: { version: rule.version } }),
+    (rule: AvailabilityRule) => apiClient.admin.availabilityRules.restore({ ruleId: rule.id, version: rule.version }),
     {
       id: 'availability-rules:restore',
       key: rule => rule.id,
@@ -89,7 +87,7 @@ export function useAvailabilityRuleMutations() {
    * server refuses one items or categories still name (409 `AVAILABILITY_RULE_HAS_USES`).
    */
   const remove = useMutation(
-    (rule: AvailabilityRule) => apiFetch<null>(`${BASE}/${rule.id}`, { method: 'DELETE', query: { version: rule.version } }),
+    (rule: AvailabilityRule) => apiClient.admin.availabilityRules.delete({ ruleId: rule.id, version: rule.version }),
     {
       id: 'availability-rules:delete',
       key: rule => rule.id,

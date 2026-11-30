@@ -137,6 +137,9 @@ describe('procedure files', () => {
     ...Object.fromEntries(['optionSets', 'modifierGroups'].flatMap(group => ['list', 'get'].map(name => [`admin.${group}.${name}`, 'menu: [\'read\']']))),
     ...Object.fromEntries(['create', 'rename', 'archive', 'restore', 'delete', 'values.add', 'values.rename', 'values.archive', 'values.restore', 'values.reorder', 'values.delete'].map(name => [`admin.optionSets.${name}`, 'menu: [\'write\']'])),
     ...Object.fromEntries(['create', 'update', 'archive', 'restore', 'delete', 'modifiers.add', 'modifiers.update', 'modifiers.archive', 'modifiers.restore', 'modifiers.reorder', 'modifiers.delete'].map(name => [`admin.modifierGroups.${name}`, 'menu: [\'write\']'])),
+    ...Object.fromEntries(['availabilityRules.list', 'availabilityRules.get', 'promotions.list', 'promotions.get', 'promotions.results', 'promotions.posts.list'].map(name => [`admin.${name}`, 'menu: [\'read\']'])),
+    ...Object.fromEntries(['create', 'update', 'archive', 'restore', 'delete'].map(name => [`admin.availabilityRules.${name}`, 'menu: [\'write\']'])),
+    ...Object.fromEntries(['create', 'update', 'publish', 'end', 'delete', 'posts.create'].map(name => [`admin.promotions.${name}`, 'menu: [\'write\']'])),
     'admin.items.publish': 'menu: [\'publish\']',
     'admin.items.unpublish': 'menu: [\'publish\']',
   }
@@ -163,6 +166,19 @@ describe('procedure files', () => {
     const source = chain(name)
     expect(source.indexOf('.use(telegram())')).toBeGreaterThan(-1)
     expect(source.indexOf('.use(telegram())')).toBeLessThan(source.indexOf('.use(admin('))
+  })
+
+  // A promotion's posts (M2a, D164): Telegram is checked after the permission, as its file route did.
+  it('admin.promotions.posts.create checks Telegram after menu:write', () => {
+    const source = chain('admin.promotions.posts.create')
+    expect(source.indexOf('.use(telegram())')).toBeGreaterThan(source.indexOf('.use(admin({ menu: [\'write\'] }))'))
+  })
+
+  // A promotion's results: another cafe's promotion is 404, like a missing one.
+  it('admin.promotions.results reads the promotion in the cafe first', () => {
+    const source = chain('admin.promotions.results')
+    expect(source.indexOf('getPromotion(')).toBeGreaterThan(-1)
+    expect(source.indexOf('getPromotion(')).toBeLessThan(source.indexOf('promotionResults('))
   })
 
   it('every change to a cafe\'s owners is in the list', () => {
@@ -321,7 +337,7 @@ describe('idempotent procedures', () => {
 
   it('are the ones the server reads a key for, and the documented ones', () => {
     expect(documented).toEqual(implemented.filter(entry => entry.source.includes('.use(idempotencyKey())')).map(entry => entry.name).sort())
-    expect(documented).toEqual(['admin.reports.orders.refund', 'admin.reports.send', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'shop.orders.cancel', 'shop.orders.place'])
+    expect(documented).toEqual(['admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'shop.orders.cancel', 'shop.orders.place'])
   })
 
   it.each(documented.map(name => [name]))('%s reads the key after the access check', (name) => {

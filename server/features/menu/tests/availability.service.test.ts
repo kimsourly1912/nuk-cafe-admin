@@ -74,6 +74,7 @@ describe('availability rules', () => {
     expect((await listAvailabilityRules(db, TEST_TENANT, { status: 'active' })).map(r => r.name)).toEqual(['afternoon', 'Late night'])
     expect((await listAvailabilityRules(db, TEST_TENANT, { status: 'archived' })).map(r => r.name)).toEqual(['Breakfast'])
     expect(await listAvailabilityRules(db, TEST_TENANT, { status: 'all' })).toHaveLength(3)
+    expectOutput(apiContract.admin.availabilityRules.list, await listAvailabilityRules(db, TEST_TENANT, { status: 'all' }))
   })
 
   it('keeps active rule names unique, ignoring case, even when two creates race', async () => {

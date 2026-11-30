@@ -17,6 +17,8 @@ import { orders } from '#server/features/orders/orders.schema'
 import { getOrder, placeOrder } from '#server/features/orders/orders.service'
 import { getCheckoutQuote } from '#server/features/orders/quote.service'
 import { promotionResults } from '#server/features/orders/reports.service'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db, Statement } from '#server/utils/batch'
@@ -106,6 +108,8 @@ describe('promotions', () => {
 
     const live = await publishPromotion(db, admin, draft.id, { version: draft.version }, NOW)
     expect(live).toMatchObject({ status: 'published', phase: 'live', version: 2 })
+    expectOutput(apiContract.admin.promotions.create, draft)
+    expectOutput(apiContract.admin.promotions.publish, live)
     expect(await priceOf(latte)).toEqual({ priceMinor: 280, regularPriceMinor: 350, label: '20% off' })
     // Not in the promotion.
     expect(await priceOf(bread)).toEqual({ priceMinor: 250, regularPriceMinor: null, label: null })

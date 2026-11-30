@@ -19,6 +19,8 @@ import * as postRepo from '#server/features/marketing/marketing.posts.repository
 import { marketingChannelLinks, marketingPosts } from '#server/features/marketing/marketing.schema'
 import { connectCode, postUrl } from '#server/features/marketing/marketing.rules'
 import { cancelChannelLink, cancelPost, confirmChannelLink, createChannelLink, createPosts, deliverDuePosts, disconnectChannel, getChannelLink, handleChannelUpdate, listChannels, listPosts, retryPost } from '#server/features/marketing/marketing.service'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createAdmin, createTestDb, createUser, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
@@ -251,6 +253,7 @@ describe('posts', () => {
     expect(photo[0]!.multipart).toBe(true)
     const [sent] = await listPosts(db, TEST_TENANT, withPoster.id)
     expect(sent).toMatchObject({ status: 'sent', url: 'https://t.me/nukcafe/101', attempts: 1 })
+    expectOutput(apiContract.admin.promotions.posts.list, [sent])
     const [row] = await db.select().from(marketingPosts).where(eq(marketingPosts.id, post!.id))
     expect(row!.message).toEqual({ html: 'Coffee week: 20% off &lt;3', photoKey: expect.stringMatching(/\.(png|webp)$/), button: { text: 'Order now', url: `${CAFE_URL}?promo=${withPoster.id}&src=telegram` } })
   })
@@ -423,6 +426,8 @@ describe('where orders came from', () => {
       { id: fromTelegram.orderId, source: 'telegram' },
       { id: direct.orderId, source: null },
     ].sort((a, b) => a.id.localeCompare(b.id)))
-    expect(await promotionResults(db, TEST_TENANT, promotion.id)).toMatchObject({ orders: 2, bySource: { telegram: 1, facebook: 0 } })
+    const results = await promotionResults(db, TEST_TENANT, promotion.id)
+    expect(results).toMatchObject({ orders: 2, bySource: { telegram: 1, facebook: 0 } })
+    expectOutput(apiContract.admin.promotions.results, results)
   })
 })

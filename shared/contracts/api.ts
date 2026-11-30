@@ -4,10 +4,12 @@ import { adminBranchesContract, adminTablesContract, counterPauseContract, count
 import { cafeContract, cafesContract } from './cafe'
 import { cafeRequestsContract, platformCafeRequestsContract } from './cafe-requests'
 import { counterSessionContract } from './identity'
+import { adminAvailabilityRulesContract } from './menu-availability'
 import { adminCategoriesContract } from './menu-categories'
 import { adminItemsContract } from './menu-items'
 import { adminModifierGroupsContract } from './menu-modifiers'
 import { adminOptionSetsContract } from './menu-options'
+import { adminPromotionsContract } from './menu-promotions'
 import { counterSoldOutContract } from './menu-sold-out'
 import { counterOrdersContract, publicCheckoutContract, shopOrdersContract } from './orders'
 import { platformActivityContract, platformOverviewContract } from './platform-activity'
@@ -75,6 +77,8 @@ export const apiContract = {
     items: adminItemsContract,
     optionSets: adminOptionSetsContract,
     modifierGroups: adminModifierGroupsContract,
+    availabilityRules: adminAvailabilityRulesContract,
+    promotions: adminPromotionsContract,
   },
 }
 

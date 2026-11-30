@@ -1,6 +1,6 @@
 import { oc, type } from '@orpc/contract'
 import * as v from 'valibot'
-import { cafeSlugParam, counterPath, deleteAtVersion, MAX_WEEKLY_WINDOWS, nameSchema, optionalTextSchema, pathIdParam, textSchema, versionSchema, weeklyWindowSchema, withPath, withPathPipe } from './common'
+import { cafeSlugParam, counterPath, deleteAtVersion, MAX_WEEKLY_WINDOWS, nameSchema, optionalTextSchema, pathIdParam, textSchema, versionSchema, weeklyWindowOutputSchema, weeklyWindowSchema, withPath, withPathPipe } from './common'
 import { phoneSchema } from './phone'
 import type { PublicExploreLayout } from './shop-layout'
 
@@ -294,9 +294,6 @@ export const branchCountsSchema = v.object({
   withHours: v.number(),
 })
 
-/** One opening window as saved: `WeeklyWindow` (an output, so without the input's checks). */
-const weeklyWindowOutput = v.object({ weekday: v.number(), startMinute: v.number(), endMinute: v.number() })
-
 export const branchSettingsSchema = v.object({
   id: v.string(),
   name: v.string(),
@@ -309,7 +306,7 @@ export const branchSettingsSchema = v.object({
   longitude: v.nullable(v.number()),
   status: v.picklist(['active', 'archived']),
   /** By weekday, then start time. None: never open. */
-  hours: v.array(weeklyWindowOutput),
+  hours: v.array(weeklyWindowOutputSchema),
   /** Open at the moment of the request, by its hours in its timezone. */
   openNow: v.boolean(),
   /** Today's ISO weekday (1 = Monday) in the branch's timezone, for "today's hours". */

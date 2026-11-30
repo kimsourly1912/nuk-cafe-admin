@@ -2,6 +2,15 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### API contract, A4e: availability rules and promotions (D291, 2026-11-30)
+
+Branch `plan/api-contract`. [Plan](plans/api-contract.md).
+
+- **Built:** 17 admin file routes became procedures (`admin.availabilityRules`, `admin.promotions` with `results` and `posts`, in `menu.procedures.ts`); the menu has no file route left. `useAvailabilityRules`, `usePromotions` and the promotion's posts use `apiClient` (the posts' cancel and retry stay `apiFetch` until marketing moves). `weeklyWindowOutputSchema` is shared by branch hours and rules.
+- **Tests:** permissions in `ADMIN_PERMISSIONS`; `posts.create` in the idempotency list, with Telegram after `menu:write`; results reading the promotion first; output schemas on real answers. Removing the posts' `telegram()` or `idempotencyKey()`, the results' promotion read, weakening a rule's delete to `menu:read`, and dropping `endedAt` from the promotion schema, each failed.
+- **Evidence:** lint, typecheck, `pnpm test:unit` (3,026 passed, 1 skipped); e2e `admin-search`, `availability-rules`, `categories`, `products`, `promotions`, `request-budget` (145 passed), `branches`, `channels`, `shop-marketing` (43 passed). **Real server** (dev server on :3100): rule create 201, weekday 8 400 on `windows.0.weekday`, list, get, update, an active rule's delete 409, archive, restore, delete as staff 403, delete 204; a promotion without targets 400 on `itemIds`, create a draft 201, list, get, replace (PUT), publish, results, another cafe's promotion's results 404, posts list, posting without Telegram 404 for the owner and 403 for staff (the permission first), end, stale delete 409, an ended promotion's delete 409 `PROMOTION_ENDED` (only drafts are deleted; the contract's summary was corrected to say so), a draft's delete 204 then 404, malformed id 404.
+- **Next:** A4f, staff and `me`.
+
 ### API contract, A4d: the Options and Add-ons libraries (D291, 2026-11-30)
 
 Branch `plan/api-contract`. [Plan](plans/api-contract.md).

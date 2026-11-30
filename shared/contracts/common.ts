@@ -175,6 +175,9 @@ export const weeklyWindowSchema = v.pipe(
   v.forward(v.check(w => w.startMinute !== w.endMinute, 'Must end at a different time than it starts'), ['endMinute']),
 )
 
+/** A weekly window as saved (branch hours, availability rules): an output, so without the input's checks. */
+export const weeklyWindowOutputSchema = v.object({ weekday: v.number(), startMinute: v.number(), endMinute: v.number() })
+
 /**
  * A delete's input (`DELETE …?version=`, D200), for a route with `inputStructure: 'detailed'`: in
  * oRPC's compact input every method but GET reads its fields from the body, which a DELETE doesn't
