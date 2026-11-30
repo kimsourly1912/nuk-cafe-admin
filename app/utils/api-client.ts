@@ -19,6 +19,12 @@ type ClientInput<T, TInCafe extends boolean> = TInCafe extends true ? Omit<Flat<
  */
 type Flat<T> = T extends { params: infer P, query: infer Q } ? ([keyof T] extends ['params' | 'query'] ? P & Q : T) : T
 
+/**
+ * A text file (`textFileDownload`, a detailed output `{ headers, body: Blob }`) arrives as its
+ * text: `apiFetch` reads a `text/*` answer as text, and a refusal as our usual error body.
+ */
+type ClientOutput<T> = T extends { headers: object, body: Blob } ? string : T
+
 /** No input at all (`undefined`), or only optional fields: the argument may be left out. */
 type ProcedureCall<TInput, TOutput> = undefined extends TInput
   ? (input?: TInput, options?: ApiFetchOptions) => Promise<TOutput>
@@ -27,7 +33,7 @@ type ProcedureCall<TInput, TOutput> = undefined extends TInput
     : (input: TInput, options?: ApiFetchOptions) => Promise<TOutput>
 
 type ClientOf<T, TInCafe extends boolean> = T extends ContractProcedure<infer TIn extends AnySchema, infer TOut extends AnySchema, infer _TErrors extends ErrorMap, infer _TMeta extends Meta>
-  ? ProcedureCall<ClientInput<InferSchemaInput<TIn>, TInCafe>, InferSchemaOutput<TOut>>
+  ? ProcedureCall<ClientInput<InferSchemaInput<TIn>, TInCafe>, ClientOutput<InferSchemaOutput<TOut>>>
   : { [K in keyof T]: ClientOf<T[K], TInCafe> }
 
 export type ApiClient<T> = { [K in keyof T]: ClientOf<T[K], K extends typeof CAFE_SURFACES[number] ? true : false> }

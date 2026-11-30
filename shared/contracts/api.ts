@@ -9,7 +9,7 @@ import { counterOrdersContract, publicCheckoutContract, shopOrdersContract } fro
 import { platformActivityContract, platformOverviewContract } from './platform-activity'
 import { platformHealthContract } from './platform-health'
 import { publicMenuContract } from './public-menu'
-import { counterReportsContract } from './reports'
+import { adminReportsContract, counterReportsContract } from './reports'
 import { platformSupportContract } from './support'
 import { adminItemLooksContract, adminLayoutContract, adminLayoutGroupsContract, adminLooksContract } from './shop-layout'
 import { platformSessionContract, platformTenantsContract } from './tenants'
@@ -66,6 +66,7 @@ export const apiContract = {
     looks: adminLooksContract,
     itemLooks: adminItemLooksContract,
     layoutGroups: adminLayoutGroupsContract,
+    reports: adminReportsContract,
   },
 }
 

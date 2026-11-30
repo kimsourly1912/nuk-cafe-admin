@@ -1,6 +1,6 @@
-import { answerWithStatus, api, branch, customer, idempotencyKey, publicCafe, signedIn } from '#server/orpc/base'
-import { createOrderReadyLink, orderReadyAlert } from '#server/features/notifications'
-import { cancelMyOrder, cancelOrderAtCounter, checkKhqrCharge, completeOrder, createKhqrCharge, getCheckoutQuote, getCounterOrder, getCounterOrderHistory, getOrder, itemSalesReport, listCounterQueue, listFinishedToday, listMyOrders, markOrderReady, orderHistory, orderHistoryDetail, payOrder, placeOrder, reportBranches, reportSummary } from '#server/features/orders'
+import { admin, answerWithStatus, api, branch, customer, idempotencyKey, publicCafe, signedIn, telegram } from '#server/orpc/base'
+import { createOrderReadyLink, listDestinations, orderReadyAlert, sendReport } from '#server/features/notifications'
+import { cancelMyOrder, cancelOrderAtCounter, checkKhqrCharge, completeOrder, createKhqrCharge, getCheckoutQuote, getCounterOrder, getCounterOrderHistory, getOrder, itemSalesExport, itemSalesReport, listCounterQueue, listFinishedToday, listMyOrders, markOrderReady, orderHistory, orderHistoryDetail, orderHistoryExport, payOrder, placeOrder, refundOrder, reportBranches, reportMessage, reportSummary, reportToday, summaryExport } from '#server/features/orders'
 
 const orderIdOf = (event: Parameters<typeof readIdParam>[0]) => readIdParam(event, 'orderId', 'This order')
 
@@ -154,4 +154,102 @@ export const counterReportsProcedures = api.counter.reports.router({
       .use(branch({ report: ['read'] }))
       .handler(({ context }) => orderHistoryDetail(useDb(), context.actor.tenantId, orderIdOf(context.event), { branchId: context.actor.branchId })),
   },
+})
+
+/** A CSV export as the file the browser saves (`textFileDownload`), never kept by a cache. */
+function csvDownload(file: { filename: string, csv: string }) {
+  return {
+    headers: { 'content-disposition': `attachment; filename="${file.filename}"`, 'cache-control': 'no-store' },
+    body: new File([file.csv], file.filename, { type: 'text/csv; charset=utf-8' }),
+  }
+}
+
+/**
+ * The admin's reports (step 8.1, D110, D111): any active branch of the cafe, named in the query.
+ * `report:read` to read, `report:export` (owners) for CSV and Telegram (D112).
+ */
+export const adminReportsProcedures = api.admin.reports.router({
+  branches: api.admin.reports.branches
+    .use(admin({ report: ['read'] }))
+    .handler(({ context }) => reportBranches(useDb(), context.actor.tenantId)),
+
+  today: api.admin.reports.today
+    .use(admin({ report: ['read'] }))
+    .handler(({ context }) => reportToday(useDb(), context.actor.tenantId)),
+
+  summary: api.admin.reports.summary
+    .use(admin({ report: ['read'] }))
+    .handler(({ context, input: { slug: _slug, ...query } }) => reportSummary(useDb(), context.actor.tenantId, query)),
+
+  items: api.admin.reports.items
+    .use(admin({ report: ['read'] }))
+    .handler(({ context, input: { slug: _slug, ...query } }) => itemSalesReport(useDb(), context.actor.tenantId, query)),
+
+  orders: {
+    list: api.admin.reports.orders.list
+      .use(admin({ report: ['read'] }))
+      .handler(({ context, input: { slug: _slug, ...query } }) => orderHistory(useDb(), context.actor.tenantId, query)),
+
+    get: api.admin.reports.orders.get
+      .use(admin({ report: ['read'] }))
+      .handler(({ context }) => orderHistoryDetail(useDb(), context.actor.tenantId, readIdParam(context.event, 'id', 'This order'))),
+
+    /**
+     * Two checks (D233): the admin's own (the detail's `report:read`, which also refuses a support
+     * visit), then `payment:refund`, a branch permission only owners hold (D45), on the path's branch.
+     */
+    refund: api.admin.reports.orders.refund
+      .use(admin({ report: ['read'] }))
+      .use(branch({ payment: ['refund'] }))
+      .use(idempotencyKey())
+      .handler(({ context, input: { slug: _s, branchId: _b, orderId: _o, ...input } }) => refundOrder(useDb(), context.actor, orderIdOf(context.event), input, context.idempotencyKey)),
+  },
+
+  csv: {
+    summary: api.admin.reports.csv.summary
+      .use(admin({ report: ['export'] }))
+      .handler(async ({ context, input: { slug: _slug, ...query } }) => csvDownload(await summaryExport(useDb(), context.actor.tenantId, query))),
+
+    items: api.admin.reports.csv.items
+      .use(admin({ report: ['export'] }))
+      .handler(async ({ context, input: { slug: _slug, ...query } }) => csvDownload(await itemSalesExport(useDb(), context.actor.tenantId, query))),
+
+    orders: api.admin.reports.csv.orders
+      .use(admin({ report: ['export'] }))
+      .handler(async ({ context, input: { slug: _slug, ...query } }) => csvDownload(await orderHistoryExport(useDb(), context.actor.tenantId, query))),
+  },
+
+  /** Not the Telegram page's settings permission: whoever may export may choose a chat. */
+  destinations: api.admin.reports.destinations
+    .use(admin({ report: ['export'] }))
+    .handler(async ({ context }) => {
+      if (!useTelegram(context.event)) return { enabled: false, destinations: [] }
+      return { enabled: true, destinations: await listDestinations(useDb(), context.actor.tenantId) }
+    }),
+
+  telegramPreview: api.admin.reports.telegramPreview
+    .use(telegram())
+    .use(admin({ report: ['export'] }))
+    .handler(async ({ context, input: { slug: _slug, ...report } }) => {
+      const { text } = await reportMessage(useDb(), context.actor.tenantId, report, { attachCsv: false })
+      return { text }
+    }),
+
+  /** The server builds the message from the report's query, never the page (D112). */
+  send: api.admin.reports.send
+    .use(telegram())
+    .use(admin({ report: ['export'] }))
+    .use(idempotencyKey())
+    .handler(({ context, input: { slug: _slug, ...input } }) => {
+      const db = useDb()
+      return sendReport(db, context.telegram.api, context.actor, context.idempotencyKey, input, async () => {
+        const message = await reportMessage(db, context.actor.tenantId, input.report, { attachCsv: input.attachCsv })
+        return {
+          subject: message.subject,
+          html: message.html,
+          document: message.csv ? { filename: message.csv.filename, content: message.csv.csv } : undefined,
+          audit: message.audit,
+        }
+      })
+    }),
 })

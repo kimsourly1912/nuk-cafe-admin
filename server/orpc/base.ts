@@ -4,6 +4,7 @@ import { apiContract } from '#shared/contracts/api'
 import type { BranchPermission, PlatformPermission, TenantPermission } from '#server/features/identity'
 import { requireBranchPermission, requireConfirmation, requireCustomer, requirePermission, requirePlatformPermission, requireSignedIn, requireTenant } from '#server/utils/access'
 import { readIdempotencyKey } from '#server/utils/idempotency'
+import { requireTelegram } from '#server/utils/telegram'
 import { readIdParam } from '#server/utils/validation'
 
 /**
@@ -77,6 +78,18 @@ export function publicCafe() {
 export function branch(permissions: BranchPermission) {
   return api.middleware(async ({ context, next }) => next({
     context: { actor: await requireBranchPermission(context.event, readIdParam(context.event, 'branchId', 'The branch'), permissions) },
+  }))
+}
+
+/**
+ * Telegram on this server (D112): its settings and bot API in the context, else 404 as if the
+ * endpoint didn't exist (`requireTelegram`). It comes before the cafe's access check, as in the
+ * file routes it replaced (whether this server has a bot is no cafe's data); a signed-out caller is
+ * still refused first, by the admin API's route rule (`auth: 'user'` in nuxt.config.ts).
+ */
+export function telegram() {
+  return api.middleware(async ({ context, next }) => next({
+    context: { telegram: requireTelegram(context.event) },
   }))
 }
 

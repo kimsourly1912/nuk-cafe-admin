@@ -17,19 +17,7 @@ export type DestinationKind = typeof DESTINATION_KINDS[number]
 export const DESTINATION_STATUSES = ['connected', 'blocked', 'disconnected'] as const
 export type DestinationStatus = typeof DESTINATION_STATUSES[number]
 
-export interface TelegramDestination {
-  id: string
-  kind: DestinationKind
-  /** The group's title, or the person's name in Telegram. */
-  title: string
-  status: Exclude<DestinationStatus, 'disconnected'>
-  connectedBy: string | null
-  connectedAt: string
-  lastSentAt: string | null
-  /** When it became blocked. */
-  blockedAt: string | null
-  version: number
-}
+export type TelegramDestination = v.InferOutput<typeof telegramDestinationSchema>
 
 /** `GET /api/admin/telegram`. */
 export interface TelegramOverview {
@@ -99,14 +87,9 @@ export const sendReportSchema = v.object({
 export type SendReportInput = v.InferOutput<typeof sendReportSchema>
 
 /** The message as Telegram shows it, as plain text for the preview (the server sends it formatted). */
-export interface ReportMessagePreview {
-  text: string
-}
+export type ReportMessagePreview = v.InferOutput<typeof reportMessagePreviewSchema>
 
-export interface ReportSent {
-  destination: { id: string, title: string }
-  sentAt: string
-}
+export type ReportSent = v.InferOutput<typeof reportSentSchema>
 
 export const REPORT_DELIVERY_IN_PROGRESS = 'REPORT_DELIVERY_IN_PROGRESS'
 export const REPORT_DELIVERY_UNCERTAIN = 'REPORT_DELIVERY_UNCERTAIN'
@@ -211,4 +194,29 @@ export const orderReadyAlertSchema = v.object({
 export const orderReadyLinkSchema = v.object({
   ...orderReadyAlertSchema.entries,
   url: v.string(),
+})
+
+// --- Response schemas (D291) ---
+
+/** A chat the cafe's messages can go to; disconnected ones aren't listed. */
+export const telegramDestinationSchema = v.object({
+  id: v.string(),
+  kind: v.picklist(DESTINATION_KINDS),
+  /** The group's title, or the person's name in Telegram. */
+  title: v.string(),
+  status: v.picklist(['connected', 'blocked'] satisfies Exclude<DestinationStatus, 'disconnected'>[]),
+  connectedBy: v.nullable(v.string()),
+  connectedAt: v.string(),
+  lastSentAt: v.nullable(v.string()),
+  /** When it became blocked. */
+  blockedAt: v.nullable(v.string()),
+  version: v.number(),
+})
+
+/** The message as Telegram shows it, as plain text for the preview (the server sends it formatted). */
+export const reportMessagePreviewSchema = v.object({ text: v.string() })
+
+export const reportSentSchema = v.object({
+  destination: v.object({ id: v.string(), title: v.string() }),
+  sentAt: v.string(),
 })

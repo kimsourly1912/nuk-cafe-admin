@@ -6,10 +6,12 @@ import type { Actor } from '#server/features/identity'
 import { deliverDue, listDeliveries, retryDelivery, telegramDeliveryHealth } from '#server/features/notifications/notifications.delivery'
 import { sendReport } from '#server/features/notifications/notifications.reports'
 import { notificationDeliveries, telegramDestinations, telegramLinks } from '#server/features/notifications/notifications.schema'
-import { cancelLink, confirmLink, createLink, disconnectDestination, getLink, handleUpdate, sendTestMessage, telegramOverview } from '#server/features/notifications/notifications.service'
+import { cancelLink, confirmLink, createLink, disconnectDestination, getLink, handleUpdate, listDestinations, sendTestMessage, telegramOverview } from '#server/features/notifications/notifications.service'
 import { chatTitle, hashLinkCode, secretMatches, startCode } from '#server/features/notifications/notifications.rules'
 import type { TelegramSettings } from '#server/features/notifications/notifications.settings'
 import { telegramSettingsFrom } from '#server/features/notifications/notifications.settings'
+import { apiContract } from '#shared/contracts/api'
+import { expectOutput } from '#server/tests/support/contract'
 import { createAdmin, createTestDb, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
@@ -231,8 +233,10 @@ describe('sending a report', () => {
     const request = { destinationId: destination.id, report: { kind: 'summary' }, attachCsv: true }
     const key = crypto.randomUUID()
     const before = telegram.sent().length // the bot's replies while connecting
+    expectOutput(apiContract.admin.reports.destinations, { enabled: true, destinations: await listDestinations(db, TEST_TENANT) })
     const first = await sendReport(db, telegram.api, admin, key, request, build(true), later(3))
     expect(first).toEqual({ destination: { id: destination.id, title: 'NUK Riverside Staff' }, sentAt: later(3).toISOString() })
+    expectOutput(apiContract.admin.reports.send, first)
     expect(telegram.sent()).toHaveLength(before + 1)
     expect(telegram.sent('sendDocument')).toHaveLength(1)
 

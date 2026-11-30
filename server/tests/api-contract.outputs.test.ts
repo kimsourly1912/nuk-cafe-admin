@@ -1,6 +1,5 @@
 import * as v from 'valibot'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { AnyContractProcedure } from '@orpc/contract'
 import { apiContract } from '#shared/contracts/api'
 import { createCafeRequestSchema } from '#shared/contracts/cafe-requests'
 import type { Db } from '#server/utils/batch'
@@ -8,23 +7,18 @@ import { user } from '#server/db/tables'
 import type { SessionUser } from '#server/features/identity'
 import { getPlatformAccount, listPlatformAccounts, platformSession } from '#server/features/identity'
 import { approveCafeRequest, checkSlug, countCafeRequests, countTenants, createCafeRequest, createTenant, getCafeProfile, getCafeRequest, getOwnerAccount, getPlatformHealth, getPlatformOverview, getTenant, listAccountCafes, listCafeRequests, listMyCafeRequests, listPlatformActivity, listTenants, rejectCafeRequest, searchOwnerAccounts, suspendTenant, updateTenantNotes } from '#server/features/tenants'
+import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, ensureTenant, TEST_TENANT } from '#server/tests/support/db'
 
 // The contract's output schemas (D291) checked against what the services really return, on a
 // database built from the migrations. A procedure's output is validated on every response: a schema
 // that refused a real answer would turn it into a 500, and one missing a field would drop it
-// silently (unknown keys are stripped). So each answer must pass AND come out unchanged.
+// silently (unknown keys are stripped). So each answer must pass AND come out unchanged. Feature
+// tests check their own answers the same way, where their data is (`expectOutput`).
 
 let db: Db
 const admin = { userId: 'superadmin-1', requestId: 'req-1' }
 const page = { page: 1, pageSize: 20 }
-
-function expectOutput(procedure: AnyContractProcedure, value: unknown) {
-  const schema = procedure['~orpc'].outputSchema as v.GenericSchema
-  const result = v.safeParse(schema, value)
-  if (!result.success) throw new Error(`Refused: ${result.issues.map(issue => `${v.getDotPath(issue)}: ${issue.message}`).join('; ')}`)
-  expect(result.output).toEqual(value)
-}
 
 async function account(email: string): Promise<SessionUser> {
   const id = crypto.randomUUID()

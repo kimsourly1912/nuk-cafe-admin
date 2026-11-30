@@ -1,4 +1,3 @@
-import type { ReportToday } from '#shared/contracts/reports'
 import type { AdminSetupStep } from '~/types/admin-setup'
 import type { SetupRow } from '../utils/setup'
 import { readOnce, requiredLeft, setupRows } from '../utils/setup'
@@ -37,5 +36,5 @@ export function useSetupChecklist(options: SetupChecklistOptions) {
  * (`/admin/reports/today`) whatever the number of branches.
  */
 export function useToday() {
-  return useApiQuery('dashboard:today', () => apiFetch<ReportToday[]>('/admin/reports/today'))
+  return useApiQuery('dashboard:today', () => apiClient.admin.reports.today())
 }

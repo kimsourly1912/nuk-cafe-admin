@@ -198,3 +198,18 @@ export function withPathPipe<P extends v.ObjectEntries, S extends ObjectPipe>(pa
   const pipe = v.pipe as unknown as (...items: unknown[]) => unknown
   return pipe(withPath(params, object), ...actions) as v.GenericSchema<v.InferInput<S> & PathInputs<P>, v.InferOutput<S> & PathValues<P>>
 }
+
+/**
+ * A text file the browser saves (a report's CSV, D111), for a route with `outputStructure:
+ * 'detailed'`: the handler answers `{ headers, body: new File([text], name, { type })}`. oRPC sends
+ * the file as it is, with its type and the `content-disposition` given here (else `inline`), and
+ * the document lists the answer under `mediaType` (the `metadata` is what the JSON Schema shows).
+ * The app's client receives the file's text (`apiClient` types it `string`), and an error as our
+ * usual body: a binary file would need another client type, and none is served this way.
+ */
+export function textFileDownload(mediaType: string) {
+  return v.object({
+    headers: v.object({ 'content-disposition': v.string(), 'cache-control': v.string() }),
+    body: v.pipe(v.blob(), v.metadata({ type: 'string', contentMediaType: mediaType })),
+  })
+}

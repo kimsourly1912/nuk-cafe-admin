@@ -1,7 +1,8 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { counterPath, nullableString, optionalParam, pageQuerySchema, pathIdParam } from './common'
-import { CANCEL_REASONS as CANCEL_REASON_VALUES, ORDER_STATUSES, ORDER_TYPES, PAYMENT_METHODS, RETURN_METHODS } from './orders'
+import { cafeSlugParam, counterPath, idempotent, nullableString, optionalParam, pageQuerySchema, pathIdParam, textFileDownload, withPath, withPathPipe } from './common'
+import { reportMessagePreviewSchema, reportMessageSchema, reportSentSchema, sendReportSchema, telegramDestinationSchema } from './notifications'
+import { CANCEL_REASONS as CANCEL_REASON_VALUES, ORDER_STATUSES, ORDER_TYPES, PAYMENT_METHODS, refundOrderSchema, RETURN_METHODS } from './orders'
 
 /**
  * Reports (step 8.1, docs/plans/reports.md, D110): sales, items and order history for one branch
@@ -54,10 +55,7 @@ export type ReportPeriodQuery = v.InferOutput<typeof reportPeriodQuerySchema>
 export type ReportBranch = v.InferOutput<typeof reportBranchSchema>
 
 /** `GET /api/c/<slug>/admin/reports/today` (D155 amended): one item per active branch, its Summary for the business date now. */
-export interface ReportToday {
-  branch: ReportBranch
-  summary: ReportSummary
-}
+export type ReportToday = v.InferOutput<typeof reportTodaySchema>
 
 export type ReportContext = v.InferOutput<typeof reportContextSchema>
 
@@ -303,3 +301,88 @@ export const counterReportsContract = {
       .output(orderHistoryDetailSchema),
   },
 }
+
+/** One active branch's Summary for its business date now (the Overview, D155 amended). */
+export const reportTodaySchema = v.object({ branch: reportBranchSchema, summary: reportSummarySchema })
+
+const ADMIN_REPORTS = ['Admin: reports']
+const adminPath = { slug: cafeSlugParam }
+
+/** Where Send to Telegram can send; `enabled: false` (and no chats) where Telegram isn't set up. */
+export const reportDestinationsSchema = v.object({ enabled: v.boolean(), destinations: v.array(telegramDestinationSchema) })
+
+const CSV = 'text/csv; charset=utf-8'
+
+/**
+ * The admin's reports (step 8.1, D110, D111): any active branch of the cafe, named in the query.
+ * Reading is `report:read`; CSV and Telegram are `report:export` (owners). Without Telegram set up
+ * on this server, its preview and send are 404 as if they didn't exist, before the cafe's access check.
+ */
+export const adminReportsContract = {
+  branches: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/reports/branches', tags: ADMIN_REPORTS, summary: 'Active branches, with today\'s business date there' })
+    .input(v.object(adminPath))
+    .output(v.array(reportBranchSchema)),
+  today: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/reports/today', tags: ADMIN_REPORTS, summary: 'Each active branch\'s Summary for today' })
+    .input(v.object(adminPath))
+    .output(v.array(reportTodaySchema)),
+  summary: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/reports/summary', tags: ADMIN_REPORTS, summary: 'Sales summary for a period' })
+    .input(withPathPipe(adminPath, reportPeriodQuerySchema))
+    .output(reportSummarySchema),
+  items: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/reports/items', tags: ADMIN_REPORTS, summary: 'Sales by item' })
+    .input(withPathPipe(adminPath, itemSalesQuerySchema))
+    .output(itemSalesReportSchema),
+  orders: {
+    list: oc
+      .route({ method: 'GET', path: '/c/{slug}/admin/reports/orders', tags: ADMIN_REPORTS, summary: 'Order history' })
+      .input(withPathPipe(adminPath, orderHistoryQuerySchema))
+      .output(orderHistorySchema),
+    get: oc
+      .route({ method: 'GET', path: '/c/{slug}/admin/reports/orders/{id}', tags: ADMIN_REPORTS, summary: 'One order of the history' })
+      .input(v.object({ ...adminPath, id: pathIdParam }))
+      .output(orderHistoryDetailSchema),
+    /**
+     * An owner records that a ready or completed order's money went back (D233). Under the order's
+     * branch: `report:read` in the cafe, then `payment:refund` at that branch.
+     */
+    refund: oc
+      .route({ method: 'POST', path: '/c/{slug}/admin/branches/{branchId}/orders/{orderId}/refund', tags: ADMIN_REPORTS, summary: 'Record a refund of a ready or completed order', spec: idempotent })
+      .input(withPath({ ...adminPath, branchId: pathIdParam, orderId: pathIdParam }, refundOrderSchema))
+      .output(orderHistoryDetailSchema),
+  },
+  /** Every matching row as CSV, with a byte-order mark (Excel reads Khmer and ៛ as UTF-8). */
+  csv: {
+    summary: oc
+      .route({ method: 'GET', path: '/c/{slug}/admin/reports/summary.csv', tags: ADMIN_REPORTS, summary: 'The Summary as CSV', outputStructure: 'detailed' })
+      .input(withPathPipe(adminPath, reportPeriodQuerySchema))
+      .output(textFileDownload(CSV)),
+    items: oc
+      .route({ method: 'GET', path: '/c/{slug}/admin/reports/items.csv', tags: ADMIN_REPORTS, summary: 'Sales by item as CSV', outputStructure: 'detailed' })
+      .input(withPathPipe(adminPath, itemSalesQuerySchema))
+      .output(textFileDownload(CSV)),
+    orders: oc
+      .route({ method: 'GET', path: '/c/{slug}/admin/reports/orders.csv', tags: ADMIN_REPORTS, summary: 'Order history as CSV', description: '422 when more orders match than one file holds.', outputStructure: 'detailed' })
+      .input(withPathPipe(adminPath, orderHistoryQuerySchema))
+      .output(textFileDownload(CSV)),
+  },
+  destinations: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/reports/destinations', tags: ADMIN_REPORTS, summary: 'Where Send to Telegram can send' })
+    .input(v.object(adminPath))
+    .output(reportDestinationsSchema),
+  /** A read, as a POST because the page's query travels in the body (8.1c, D112). */
+  telegramPreview: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/reports/telegram-preview', tags: ADMIN_REPORTS, summary: 'The message Send to Telegram would send, as text' })
+    .input(withPath(adminPath, reportMessageSchema))
+    .output(reportMessagePreviewSchema),
+  send: oc
+    .route({ method: 'POST', path: '/c/{slug}/admin/reports/send', tags: ADMIN_REPORTS, summary: 'Send a report to a connected chat', spec: idempotent })
+    .input(withPath(adminPath, sendReportSchema))
+    .output(reportSentSchema),
+}
+
+/** The queries as the app sends them (text or numbers, defaults left out). */
+export type ItemSalesQueryInput = v.InferInput<typeof itemSalesQuerySchema>
+export type OrderHistoryQueryInput = v.InferInput<typeof orderHistoryQuerySchema>

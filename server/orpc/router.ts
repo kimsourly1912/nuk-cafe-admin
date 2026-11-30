@@ -51,5 +51,6 @@ export const apiRouter = api.router({
     looks: api.admin.looks.lazy(() => branches().then(m => ({ default: m.adminLooksProcedures }))),
     itemLooks: api.admin.itemLooks.lazy(() => branches().then(m => ({ default: m.adminItemLooksProcedures }))),
     layoutGroups: api.admin.layoutGroups.lazy(() => branches().then(m => ({ default: m.adminLayoutGroupsProcedures }))),
+    reports: api.admin.reports.lazy(() => orders().then(m => ({ default: m.adminReportsProcedures }))),
   },
 })

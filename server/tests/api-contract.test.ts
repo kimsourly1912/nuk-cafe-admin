@@ -1,14 +1,15 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isContractProcedure } from '@orpc/contract'
+import { isContractProcedure, oc } from '@orpc/contract'
 import type { AnyContractRouter } from '@orpc/contract'
 import { createError } from 'h3'
-import { ORPCError, ValidationError } from '@orpc/server'
+import { implement, ORPCError, ValidationError } from '@orpc/server'
+import { OpenAPIHandler } from '@orpc/openapi/fetch'
 import { describe, expect, it } from 'vitest'
 import * as v from 'valibot'
 import { apiContract, CAFE_SURFACES } from '#shared/contracts/api'
-import { deleteAtVersion, idempotent, intParam, withPath, withPathPipe } from '#shared/contracts/common'
+import { deleteAtVersion, idempotent, intParam, textFileDownload, withPath, withPathPipe } from '#shared/contracts/common'
 import { LAYOUT_MAX_BODY_BYTES } from '#shared/contracts/shop-layout'
 import { bodyLimitOf, LARGE_BODIES, pathParams, toApiError } from '#server/orpc/bridge'
 
@@ -129,6 +130,8 @@ describe('procedure files', () => {
     ...Object.fromEntries(['list', 'create', 'update', 'archive', 'restore', 'rotateQr', 'delete'].map(name => [`admin.tables.${name}`, 'branch: [\'update\']'])),
     ...Object.fromEntries(['get', 'save', 'history', 'version'].map(name => [`admin.layout.${name}`, 'branch: [\'update\']'])),
     ...Object.fromEntries(['looks', 'itemLooks', 'layoutGroups'].flatMap(group => ['list', 'create', 'update', 'delete'].map(name => [`admin.${group}.${name}`, 'furniture: [\'manage\']']))),
+    ...Object.fromEntries(['branches', 'today', 'summary', 'items', 'orders.list', 'orders.get', 'orders.refund'].map(name => [`admin.reports.${name}`, 'report: [\'read\']'])),
+    ...Object.fromEntries(['csv.summary', 'csv.items', 'csv.orders', 'destinations', 'telegramPreview', 'send'].map(name => [`admin.reports.${name}`, 'report: [\'export\']'])),
   }
 
   it.each(all.filter(entry => entry.name.startsWith('admin.')).map(entry => [entry.name]))('%s checks its own permission', (name) => {
@@ -139,6 +142,20 @@ describe('procedure files', () => {
   // Hours are a setting (security.md): a branch's update checks `settings:manage` when it changes them.
   it('admin.branches.update also checks settings:manage for hours', () => {
     expect(chain('admin.branches.update')).toMatch(/if \(input\.hours\) await requirePermission\(context\.event, \{ settings: \['manage'\] \}\)/)
+  })
+
+  // A refund (D233): the admin's own check, then `payment:refund` at the path's branch (owners only, D45).
+  it('admin.reports.orders.refund also checks payment:refund at the order\'s branch', () => {
+    const source = chain('admin.reports.orders.refund')
+    expect(source.indexOf('.use(branch({ payment: [\'refund\'] }))')).toBeGreaterThan(source.indexOf('.use(admin('))
+  })
+
+  // Without a bot on this server, Telegram's report actions don't exist (404) for any signed-in
+  // caller (D112); a signed-out one is refused first by the `/api/c/*/admin/**` route rule.
+  it.each([['admin.reports.telegramPreview'], ['admin.reports.send']])('%s is 404 without Telegram, before the cafe\'s access check', (name) => {
+    const source = chain(name)
+    expect(source.indexOf('.use(telegram())')).toBeGreaterThan(-1)
+    expect(source.indexOf('.use(telegram())')).toBeLessThan(source.indexOf('.use(admin('))
   })
 
   it('every change to a cafe\'s owners is in the list', () => {
@@ -293,11 +310,43 @@ describe('idempotent procedures', () => {
 
   it('are the ones the server reads a key for, and the documented ones', () => {
     expect(documented).toEqual(implemented.filter(entry => entry.source.includes('.use(idempotencyKey())')).map(entry => entry.name).sort())
-    expect(documented).toEqual(['counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'shop.orders.cancel', 'shop.orders.place'])
+    expect(documented).toEqual(['admin.reports.orders.refund', 'admin.reports.send', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'shop.orders.cancel', 'shop.orders.place'])
   })
 
   it.each(documented.map(name => [name]))('%s reads the key after the access check', (name) => {
     const source = chain(name)
-    expect(source.indexOf('.use(idempotencyKey())')).toBeGreaterThan(Math.max(source.indexOf('.use(branch('), source.indexOf('.use(customer())')))
+    expect(source.indexOf('.use(idempotencyKey())')).toBeGreaterThan(Math.max(source.indexOf('.use(branch('), source.indexOf('.use(customer())'), source.indexOf('.use(admin(')))
+  })
+})
+
+// A report's CSV (D111): the file as the browser saves it, with the headers the file routes sent.
+describe('textFileDownload', () => {
+  const contract = {
+    csv: oc.route({ method: 'GET', path: '/report.csv', outputStructure: 'detailed' }).output(textFileDownload('text/csv; charset=utf-8')),
+  }
+  const os = implement(contract)
+  const router = os.router({
+    csv: os.csv.handler(() => ({
+      headers: { 'content-disposition': 'attachment; filename="riverside-2026-11-30-summary.csv"', 'cache-control': 'no-store' },
+      body: new File(['\uFEFFSection,Measure\r\n'], 'riverside-2026-11-30-summary.csv', { type: 'text/csv; charset=utf-8' }),
+    })),
+  })
+
+  it('answers the file\'s bytes with its type, as an attachment, never cached', async () => {
+    const { response } = await new OpenAPIHandler(router).handle(new Request('http://localhost/report.csv'))
+    expect(response!.status).toBe(200)
+    expect(response!.headers.get('content-type')).toBe('text/csv; charset=utf-8')
+    expect(response!.headers.get('content-disposition')).toBe('attachment; filename="riverside-2026-11-30-summary.csv"')
+    expect(response!.headers.get('cache-control')).toBe('no-store')
+    const bytes = new Uint8Array(await response!.arrayBuffer())
+    expect([...bytes.subarray(0, 3)]).toEqual([0xEF, 0xBB, 0xBF])
+  })
+
+  it('is documented as the file\'s media type', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const document = await apiDocument('http://localhost')
+    const content = (document.paths?.['/c/{slug}/admin/reports/summary.csv'] as { get: { responses: Record<string, { content: Record<string, unknown>, headers?: Record<string, unknown> }> } }).get.responses['200']!
+    expect(Object.keys(content.content)).toEqual(['text/csv; charset=utf-8'])
+    expect(Object.keys(content.headers ?? {})).toEqual(expect.arrayContaining(['content-disposition', 'cache-control']))
   })
 })
