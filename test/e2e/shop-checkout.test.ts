@@ -1,10 +1,12 @@
 import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
+import type { Order } from '#shared/contracts/orders'
 import type { SeedCustomer } from './support/seed'
 import { e2eDatabase } from './support/database'
 import { setupE2e } from './support/mock-api'
 import { asNewVisitor } from './support/client-address'
+import { allowBrowserProblems } from './support/browser-problems'
 
 await setupE2e()
 
@@ -73,7 +75,115 @@ async function sql(statement: string, args: (string | number)[] = []) {
   }
 }
 
+const setMuffinPrice = (price: number) => sql(
+  'update menu_item_variations set price_minor = ? where item_id in (select id from menu_items where name = ?)',
+  [price, 'Blueberry Muffin'],
+)
+
 describe('placing an order', () => {
+  it.each(['guest', 'customer'] as const)('recovers a %s order after a lost reply and reload', async (buyer) => {
+    const { page } = buyer === 'guest' ? await open('/c/nuk') : await signedIn(seed.customers.applicant)
+    await addToOrder(page, buyer === 'guest' ? 'Banana Bread' : 'Blueberry Muffin')
+    await reviewOrder(page)
+    if (buyer === 'guest') await page.getByLabel('Your name').fill('Lost reply guest')
+
+    allowBrowserProblems(/POST \/api\/c\/nuk\/shop\/orders → 503/)
+    let first: Order | undefined
+    let firstKey: string | undefined
+    await page.route('**/api/c/nuk/shop/orders', async (route) => {
+      firstKey = route.request().headers()['idempotency-key']
+      const response = await route.fetch()
+      expect(response.status()).toBe(201)
+      first = await response.json() as Order
+      await route.fulfill({ status: 503, json: { statusCode: 503, message: 'Service unavailable' } })
+    }, { times: 1 })
+    const place = button(page, buyer === 'guest' ? 'Place order · $2.25' : 'Place order · $2.00')
+    await place.click()
+    await page.getByText(/couldn't confirm your order/i).waitFor()
+    expect(first?.id).toBeTruthy()
+
+    // Also verify replay after a fresh quote reads a price changed since the real commit.
+    if (buyer === 'customer') await setMuffinPrice(250)
+    try {
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      const retryPlace = buyer === 'guest' ? place : button(page, 'Place order · $2.50')
+      await retryPlace.waitFor()
+      if (buyer === 'guest') await expect.poll(() => page.getByLabel('Your name').inputValue()).toBe('Lost reply guest')
+      const retry = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/c/nuk/shop/orders')
+      await retryPlace.click()
+      const response = await retry
+      await page.waitForURL(onOrderPage)
+
+      const client = e2eDatabase(seed.dbFile)
+      try {
+        const { rows } = await client.execute({
+          sql: 'select id from orders where (tenant_id, customer_id) = (select tenant_id, customer_id from orders where id = ?)',
+          args: [first!.id],
+        })
+        expect({ status: response.status(), path: new URL(page.url()).pathname, ids: rows.map(row => row.id) }).toEqual({
+          status: 200, path: `/c/nuk/orders/${first!.id}`, ids: [first!.id],
+        })
+        expect(response.request().headers()['idempotency-key']).toBe(firstKey)
+        expect((await response.json() as Order).totalMinor).toBe(first!.totalMinor)
+      }
+      finally {
+        client.close()
+      }
+    }
+    finally {
+      if (buyer === 'customer') await setMuffinPrice(200)
+    }
+
+    if (buyer === 'guest') {
+      await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+      await addToOrder(page, 'Banana Bread')
+      await reviewOrder(page)
+      const newOrder = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/c/nuk/shop/orders')
+      await place.click()
+      const created = await newOrder
+      expect(created.status()).toBe(201)
+      expect(created.request().headers()['idempotency-key']).not.toBe(firstKey)
+      expect((await created.json() as Order).id).not.toBe(first!.id)
+      await page.waitForURL(onOrderPage)
+    }
+  })
+
+  it('gives changed guest input a new key and removes recovery state when the buyer signs in', async () => {
+    const { page } = await open('/c/nuk')
+    await addToOrder(page, 'Banana Bread')
+    await reviewOrder(page)
+    const place = button(page, 'Place order · $2.25')
+    const name = page.getByLabel('Your name')
+    const stored = () => page.evaluate(() => sessionStorage.getItem('nuk-cafe:checkout-attempt'))
+    const keys: string[] = []
+    allowBrowserProblems(/POST \/api\/c\/nuk\/shop\/orders → 503/)
+    await page.route('**/api/c/nuk/shop/orders', async (route) => {
+      keys.push(route.request().headers()['idempotency-key']!)
+      await route.fulfill({ status: 503, json: { statusCode: 503, message: 'Service unavailable' } })
+    })
+
+    await name.fill('Retry original name')
+    await button(page, 'Add a note').click()
+    await page.getByLabel('Note for Banana Bread').fill('Keep this note out of recovery storage')
+    await place.click()
+    await page.getByText(/couldn't confirm your order/i).waitFor()
+    expect(await stored()).not.toMatch(/Retry original name|Keep this note/)
+
+    await name.fill('Retry changed name')
+    await place.click()
+    await expect.poll(() => keys.length).toBe(2)
+    await expect.poll(() => place.isEnabled()).toBe(true)
+    expect(keys[1]).not.toBe(keys[0])
+    expect(await stored()).toContain(keys[1])
+
+    await page.getByRole('link', { name: 'Have an account? Sign in' }).click()
+    await page.waitForURL(at('/sign-in'))
+    await signIn(page, seed.customers.applicant)
+    await page.waitForURL(at('/c/nuk/checkout'))
+    await place.waitFor()
+    expect(await stored()).toBeNull()
+  })
+
   it('signed out: Review order asks only for a name; Place order places it as a guest with a note, and the order page shows the number (D156)', async () => {
     const { page, problems } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')
@@ -233,8 +343,7 @@ describe('placing an order', () => {
     await reviewOrder(page)
     await button(page, 'Place order · $2.00').waitFor()
 
-    const muffin = 'select v.id from menu_item_variations v join menu_items i on i.id = v.item_id where i.name = \'Blueberry Muffin\''
-    await sql(`update menu_item_variations set price_minor = 250 where id in (${muffin})`)
+    await setMuffinPrice(250)
     try {
       await button(page, 'Place order · $2.00').click()
       await page.getByText('Prices have changed', { exact: true }).waitFor()
@@ -249,7 +358,7 @@ describe('placing an order', () => {
       await page.getByRole('list', { name: 'Order summary' }).getByText('$2.50').waitFor()
     }
     finally {
-      await sql(`update menu_item_variations set price_minor = 200 where id in (${muffin})`)
+      await setMuffinPrice(200)
     }
     // The server's refusal is an answer the page shows, not an error.
     expect(problems.filter(p => !/409/.test(p))).toEqual([])

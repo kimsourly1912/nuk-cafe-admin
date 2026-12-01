@@ -3,6 +3,7 @@ import type { PublicTable } from '#shared/contracts/branches'
 import { ORDER_MAX_LINES } from '#shared/contracts/orders'
 import type { CartLine } from '../utils/cart'
 import { addLine, canAddLine, parseLines, setLineNote, setLineQuantity } from '../utils/cart'
+import { useCheckoutAttempt } from './useCheckoutAttempt'
 
 /**
  * The customer site's state (D93): which branch's menu, the table a QR code named, the menu, and the
@@ -130,9 +131,11 @@ const useStoredCarts = createSharedComposable(() => useLocalStorage<Record<strin
 /** The order for one branch: add, change a quantity (0 removes), empty. */
 export function useCart(branchId: Ref<string | undefined>) {
   const carts = useStoredCarts()
+  const attempt = useCheckoutAttempt()
   const lines = computed(() => (branchId.value ? carts.value[branchId.value] ?? [] : []))
   function update(next: CartLine[]) {
     if (!branchId.value) return
+    if (!next.length) attempt.clearCart(branchId.value)
     carts.value = { ...carts.value, [branchId.value]: next }
   }
   const toast = useToast()

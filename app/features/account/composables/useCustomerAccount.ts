@@ -21,12 +21,13 @@ export function useCustomerAccount() {
   const identity = useSessionIdentity()
   // Kept between pages (D173): back from a workspace without the header, it shows the account at
   // once instead of "Sign in" until a reload answers. Its own changes refresh it (`invalidate`).
-  const query = useApiQuery('account:me', async () => ({ account: await loadAccount(identity) }), { server: false, default: () => null, staleTime: REFERENCE_STALE_TIME })
+  const query = useApiQuery('account:me', () => loadAccount(identity), { server: false, default: () => null, staleTime: REFERENCE_STALE_TIME })
   const account = computed<CustomerAccount | null>(() => (query.data.value?.account && !query.data.value.account.guest ? query.data.value.account : null))
   const guest = computed<GuestCustomer | null>(() => (query.data.value?.account?.guest ? query.data.value.account : null))
+  const userId = computed(() => query.data.value?.userId ?? null)
   /** The first answer arrived (signed in or not); stays true while it's refetched. */
   const known = computed(() => query.data.value != null)
-  return { account, guest, known, error: query.error, refresh: query.refresh }
+  return { account, guest, userId, known, error: query.error, refresh: query.refresh }
 }
 
 /** Who is signed in, without any cafe's profile: what the platform's account pages show. */
@@ -89,17 +90,17 @@ interface AuthUser {
  * password. It isn't signed out, since the same session may be on the change-password page in
  * another tab (one sign-in per browser, D97).
  */
-async function loadAccount(identity: ReturnType<typeof useSessionIdentity>): Promise<ShopMe | null> {
+async function loadAccount(identity: ReturnType<typeof useSessionIdentity>): Promise<{ account: ShopMe | null, userId: string | null }> {
   const session = await fetchSession()
   identity.observe(session?.user.isAnonymous ? null : session?.user.id ?? session?.user.email ?? null, 'account')
-  if (!session?.user || session.user.mustChangePassword) return null
+  if (!session?.user || session.user.mustChangePassword) return { account: null, userId: null }
   try {
-    return await apiClient.shop.me.get()
+    return { account: await apiClient.shop.me.get(), userId: session.user.id ?? null }
   }
   catch (error) {
     // Signed out, or given a temporary password, between the two requests.
     const apiError = ApiError.from(error)
-    if (apiError.kind === 'unauthorized' || apiError.code === PASSWORD_CHANGE_REQUIRED) return null
+    if (apiError.kind === 'unauthorized' || apiError.code === PASSWORD_CHANGE_REQUIRED) return { account: null, userId: null }
     throw error
   }
 }

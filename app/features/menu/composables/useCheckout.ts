@@ -3,6 +3,7 @@ import type { CheckoutQuote, Order } from '#shared/contracts/orders'
 import { useAccountActions, useCustomerAccount } from '~/features/account'
 import type { PlaceFailure, PriceChange } from '../utils/checkout'
 import { orderLines, placeFailure, priceChange } from '../utils/checkout'
+import { useCheckoutAttempt } from './useCheckoutAttempt'
 import { useOrderSource } from './useOrderSource'
 import { useCart, useShopBranch, useTableContext } from './useShopMenu'
 
@@ -20,8 +21,8 @@ const QUOTE_SETTLE_MS = 400
  *   and the order can't be placed.
  * - **Price changes** the customer didn't cause (a new quote with other unit prices) are kept
  *   until the order is placed, so the page can show the old prices struck through.
- * - **Placing** sends the total the page shows and an `Idempotency-Key` that stays the same until
- *   the order changes: a retry after a lost answer returns the order already placed.
+ * - **Placing** keeps a pending key and the accepted total across reloads. A retry of the same
+ *   input in the same cafe and session sends the original request.
  * - **Without an account** (D156): placing signs this browser in as a guest first and sends the
  *   name the customer gave; an account sends none (it has its name).
  *
@@ -79,58 +80,86 @@ export function useCheckout() {
         expectedTotalMinor: quote.data.value.totalMinor,
       }
     : null))
-  /** One key per order as sent: a retry of the same order reuses it; any change makes a new one. */
-  const idempotencyKey = ref(crypto.randomUUID())
-  watch(() => JSON.stringify(placeBody.value), () => {
-    idempotencyKey.value = crypto.randomUUID()
-  })
-
+  const nuxtApp = useNuxtApp()
+  const slug = useTenantSlug()
+  const identity = useSessionIdentity()
+  const assertMounted = useAuthCompletion()
+  const attempt = useCheckoutAttempt()
   const placing = ref(false)
   /** The order was placed and the page is moving on to it. */
   const placed = ref(false)
   const failure = ref<{ kind: PlaceFailure, message: string } | null>(null)
-  const { account, guest } = useCustomerAccount()
+  const { account, guest, userId, known } = useCustomerAccount()
   const { signInAsGuest } = useAccountActions()
   const orderSource = useOrderSource()
+  watch([known, userId], ([ready, id]) => {
+    if (ready && !id) attempt.clear()
+  }, { immediate: true })
+  watch(identity.generation, () => {
+    failure.value = null
+    placed.value = false
+  })
 
   /** Places the order; resolves to it, or `null` with `failure` set. `guestName`: without an account. */
   async function place(options: { guestName?: string } = {}): Promise<Order | null> {
     // The total on screen is for the order before the last change: wait for its quote.
-    if (placing.value || quoteSettling.value) return null
+    if (placing.value || !known.value || quoteSettling.value) return null
     // The last refusal stays on screen while placing again: clearing it here would collapse the
     // banner and shift the page, then bring it back when the server refuses again. It is replaced
     // by the next refusal, or dropped on success or when the page's state moves on.
-    const current = quote.data.value
-    if (current && Date.now() > Date.parse(current.expiresAt)) {
-      const before = change.value
-      await quote.refresh()
-      // New prices since: shown, and the customer places again.
-      if (change.value !== before || !quote.data.value?.orderable) {
-        failure.value = null
-        return null
-      }
-    }
-    const body = placeBody.value
-    if (!body || !quote.data.value?.orderable) return null
     placing.value = true
+    const startedIn = identity.generation.value
+    const assertCurrent = () => {
+      assertMounted()
+      identity.assertCurrent(startedIn)
+    }
+    let sentKey: string | undefined
     try {
+      const current = quote.data.value
+      if (current && Date.now() > Date.parse(current.expiresAt)) {
+        const before = change.value
+        await quote.refresh()
+        assertCurrent()
+        // New prices since: shown, and the customer places again.
+        if (change.value !== before || !quote.data.value?.orderable) {
+          failure.value = null
+          return null
+        }
+      }
+      const body = placeBody.value
+      if (!body || !quote.data.value?.orderable || quoteSettling.value) return null
       // No account and no guest yet: this browser becomes a guest (one per browser, kept for its orders).
       if (!account.value && !guest.value) await signInAsGuest()
+      assertCurrent()
+      const user = userId.value
+      if (!user) throw new ApiError('Sign in to continue.', { kind: 'unauthorized', status: 401 })
+      const assertBuyer = () => {
+        assertCurrent()
+        if (userId.value !== user) throw new ApiError('This checkout is no longer current.', { kind: 'aborted', status: 0 })
+      }
       const source = orderSource.current()
       const named = { ...(account.value ? body : { ...body, guestName: options.guestName }), ...(source ? { source } : {}) }
-      const order = await apiClient.shop.orders.place(named, { headers: { 'Idempotency-Key': idempotencyKey.value } })
+      const pending = await attempt.prepare(named, slug.value, user, assertBuyer)
+      sentKey = pending.key
+      const order = await apiClient.shop.orders.place(pending.body, { headers: { 'Idempotency-Key': sentKey } })
+      assertBuyer()
+      attempt.clear(sentKey)
       failure.value = null
       // Before the cart empties, so the page shows the hand-off, not "Your order is empty".
       placed.value = true
-      cart.clear()
+      // Another tab may have edited the cart while the request was in flight.
+      if (branchId.value === body.branchId && JSON.stringify(orderLines(cart.lines.value, { withNotes: true })) === JSON.stringify(body.lines)) cart.clear()
       orderSource.clear()
       return order
     }
     catch (error) {
+      if (identity.generation.value !== startedIn || ApiError.from(error).kind === 'aborted') return null
       failure.value = placeFailure(error)
+      // These refusals resolve the attempt. Transport errors and rate limits leave it pending.
+      if (sentKey && failure.value.kind !== 'retry') attempt.clear(sentKey)
       if (failure.value.kind === 'requote') await quote.refresh()
       // The session ended: read it again, so placing again starts a new one.
-      if (failure.value.kind === 'signIn') await invalidate('account')
+      if (failure.value?.kind === 'signIn') await nuxtApp.runWithContext(() => invalidate('account'))
       return null
     }
     finally {
