@@ -47,7 +47,7 @@ export async function withIdempotency<T>(
   scope: IdempotencyScope,
   request: unknown,
   work: () => Promise<IdempotentWork<T>>,
-  options: { onStale?: () => Error, now?: Date } = {},
+  options: { onStale?: () => Error, now?: Date, replayOnly?: () => Error } = {},
 ): Promise<{ response: T, replayed: boolean }> {
   const requestHash = await hashRequest(request)
   const replay = async () => {
@@ -59,6 +59,7 @@ export async function withIdempotency<T>(
 
   const earlier = await replay()
   if (earlier) return earlier
+  if (options.replayOnly) throw options.replayOnly()
 
   const { statements, response } = await work()
   const expiresAt = new Date((options.now ?? new Date()).getTime() + IDEMPOTENCY_TTL_MS)

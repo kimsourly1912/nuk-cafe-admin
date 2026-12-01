@@ -19,6 +19,7 @@ import { useAuth } from '~/features/auth'
 import { useCounterSession } from '~/features/counter'
 import { useCheckoutAttempt } from '~/features/menu'
 import { usePlatformSession } from '~/features/platform'
+import { useReportAttempts } from '~/features/reports'
 
 export default defineNuxtPlugin((nuxtApp) => {
   const overlay = useOverlay()
@@ -27,9 +28,11 @@ export default defineNuxtPlugin((nuxtApp) => {
   const counter = useCounterSession()
   const platform = usePlatformSession()
   const checkoutAttempt = useCheckoutAttempt()
+  const reportAttempts = useReportAttempts()
 
   nuxtApp.hook('app:session-changed', ({ signedIn, source }) => nuxtApp.runWithContext(() => {
     checkoutAttempt.clear()
+    reportAttempts.clear()
     if (source !== 'admin') auth.resetSession(!signedIn)
     if (source !== 'counter') counter.resetSession(!signedIn)
     if (source !== 'platform') platform.resetSession(!signedIn)

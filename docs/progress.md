@@ -2,6 +2,13 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Recover manual Telegram report delivery (D287 follow-up, 2026-12-01)
+
+- The report dialog restores the saved attempt after close or reload in the same tab. Check delivery and Try again use the original key, destination and CSV setting. The server resumes the saved snapshot. A missing or expired key leaves delivery unconfirmed. A confirmed send can be followed by an explicitly reviewed separate copy.
+- **How to verify:** run `telegram.test.ts` and `notifications.service.test.ts`. The browser verifies the same key after reload and close. Fake Telegram covers in-progress and uncertain attempts, resuming a refused CSV, and recovery with missing or expired keys.
+- **Evidence:** lint and typecheck passed. Unit/server checks passed 3,011 tests with one opt-in benchmark skipped. All 25 targeted Telegram, manager tools and session browser checks passed. Removing the replay-only guard in a temporary copy made the test for a missing recovery key fail because recovery could start a send.
+- **Full browser run:** 982 passed and 26 failed in Explore and Shop Designer. The Explore walkthrough and phone tests timed out. The Shop Designer starter test timed out before saving the layout, and later tests timed out looking for its saved table or layout. Both complete files passed on single-worker reruns (6 Explore and 33 Shop Designer tests).
+
 ### Recorded KHQR amounts on payment returns (D233 follow-up, 2026-12-01)
 
 - The counter, report detail and customer order read the issued charge’s currency and amount from the recorded payment. A later exchange-rate change leaves the displayed payment and return amounts as recorded. USD totals remain the basis for sales and refunds in reports.
@@ -2197,6 +2204,7 @@ Business decisions the build still needs, with the step each blocks. Answered on
 
 | # | Question | Blocks | Suggested default |
 |---|---|---|---|
+| Unconfirmed Telegram report copies | Should an owner be able to send an additional copy of a report while its earlier delivery is still unconfirmed? | A send-anyway action for an unresolved attempt | Leave the existing attempt available for checking and keep additional copies available after confirmation. |
 | Manual KHQR returns | A legacy or manual KHQR payment without a recorded charge has a USD order total but cannot establish the customer’s tendered currency or amount. Should the return flow require checking the bank record before recording a return? | A new display or return policy for payments without a charge | Keep the existing USD display for these records until the owner decides. |
 | Checkout recovery | After an uncertain Place order response, should changing or emptying the cart require resolving the previous attempt, or should the customer be able to intentionally submit a separate order right away? | Checkout editing and abandonment UX after an uncertain result | Preserve the current edit flow until the owner chooses. Retrying the original request and placing changed input use different keys. |
 | QT2 | The commercial plan: prices, trial, what a plan limits (D134). **Deferred by the owner (2026-10-30):** cafes are onboarded by hand, free, for now | T3 | Decide once cafes show what they value |
