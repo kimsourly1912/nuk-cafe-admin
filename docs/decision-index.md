@@ -129,7 +129,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D97](decisions.md#d97-the-customers-account-pages-step-52-2026-09-29) | The customer's account pages (step 5.2), 2026-09-29 |
 | [D98](decisions.md#d98-pricing-and-the-checkout-quote-step-61-2026-09-29) | Pricing and the checkout quote (step 6.1), 2026-09-29 |
 | [D99](decisions.md#d99-placing-an-order-step-62a-server-2026-09-29) | Placing an order (step 6.2a, server), 2026-09-29 |
-| [D100](decisions.md#d100-review-order-and-the-order-placed-step-62b-the-pages-2026-09-29) | Review order and the order placed (step 6.2b, the pages), 2026-09-29. Lost-reply recovery across reloads, scoped to cafe and buyer, and a fresh quote before new orders (2026-12-01). |
+| [D100](decisions.md#d100-review-order-and-the-order-placed-step-62b-the-pages-2026-09-29) | Review order and the order placed (step 6.2b, the pages), 2026-09-29. Lost-reply recovery across reloads, scoped to cafe and buyer, a fresh quote before new orders, and rate-limit and key-conflict recovery (2026-12-01). |
 | [D101](decisions.md#d101-the-counter-on-the-server-queue-payment-and-actions-step-63a-2026-09-29) | The counter on the server: queue, payment and actions (step 6.3a), 2026-09-29 |
 | [D102](decisions.md#d102-the-counter-app-and-the-payments-page-step-63b-2026-09-29) | The counter app and the Payments page (step 6.3b), 2026-09-29 |
 | [D103](decisions.md#d103-rate-limits-per-real-client-address-and-sqlite-waits-for-a-lock-found-in-ci-on-step-63b-2026-09-29) | Rate limits per real client address, and SQLite waits for a lock (found in CI on step 6.3b), 2026-09-29 |

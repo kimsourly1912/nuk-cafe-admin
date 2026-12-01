@@ -386,6 +386,22 @@ describe('the OpenAPI document', () => {
     expect(responses?.['409']).toBeDefined()
   })
 
+  it('documents checkout limits by operation, including Retry-After', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const { paths } = await apiDocument('http://localhost')
+    const placement = paths?.['/c/{slug}/shop/orders']
+    const quote = paths?.['/c/{slug}/public/checkout/quote']?.post
+    for (const operation of [placement?.post, quote]) {
+      expect(operation?.responses['429']).toMatchObject({
+        headers: { 'Retry-After': { schema: { type: 'integer' } } },
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } },
+      })
+    }
+    expect(placement?.post?.responses['422']).toBeDefined()
+    expect(placement?.get?.responses['429']).toBeUndefined()
+    expect(paths?.['/c/{slug}/shop/orders/{orderId}']?.get?.responses['429']).toBeUndefined()
+  })
+
   it('describes stored layout responses while leaving older drawings unchanged', async () => {
     const { apiDocument } = await import('#server/orpc/openapi')
     const document = await apiDocument('http://localhost')

@@ -25,6 +25,7 @@ import { tableName } from '~/features/orders'
 import { useCheckout } from '../composables/useCheckout'
 import type { CartLine } from '../utils/cart'
 import { lineKey } from '../utils/cart'
+import { checkoutWaitMessage } from '../utils/checkout'
 import { openingText } from '../utils/opening'
 import CheckoutLine from './CheckoutLine.vue'
 
@@ -33,7 +34,7 @@ const { name: cafeName, logoUrl } = useCafe()
 
 const mounted = useMounted()
 const checkout = useCheckout()
-const { cart, quote, quoteSettling, change, placing, placed, failure } = checkout
+const { cart, quote, quoteSettling, change, placing, placed, failure, waitSeconds, quoteWaitSeconds } = checkout
 const { account, guest, known } = useCustomerAccount()
 const route = useRoute()
 
@@ -87,7 +88,7 @@ const action = computed(() => {
   const repricing = !retryWithoutQuote.value && (quoteSettling.value || quote.pending.value)
   return {
     label: placing.value ? 'Placing order…' : retryWithoutQuote.value ? 'Retry order' : `Place order${total}`,
-    disabled: (!quoted.value?.orderable && !retryWithoutQuote.value) || placing.value,
+    disabled: (!quoted.value?.orderable && !retryWithoutQuote.value) || placing.value || waitSeconds.value > 0 || failure.value?.kind === 'keyConflict',
     loading: placing.value || repricing,
   }
 })
@@ -237,12 +238,14 @@ useSeoMeta({ robots: 'noindex' })
               color="error"
               variant="subtle"
               icon="i-lucide-circle-alert"
-              :title="failure.message"
+              :title="failure.kind === 'rateLimit' ? checkoutWaitMessage(waitSeconds) : failure.message"
               :actions="failure.kind === 'table'
                 ? [{ label: 'Switch to pickup', color: 'neutral', variant: 'outline', disabled: placing, onClick: switchToPickup }]
-                : failure.kind === 'retry'
-                  ? [{ label: 'Try again', color: 'neutral', variant: 'outline', disabled: placing, onClick: submit }]
-                  : undefined"
+                : failure.kind === 'keyConflict'
+                  ? [{ label: 'Your orders', color: 'neutral', variant: 'outline', to: tenantPath('/orders') }]
+                  : failure.kind === 'retry' || failure.kind === 'rateLimit'
+                    ? [{ label: 'Try again', color: 'neutral', variant: 'outline', disabled: placing || waitSeconds > 0, onClick: submit }]
+                    : undefined"
             />
           </div>
           <UAlert
@@ -253,8 +256,15 @@ useSeoMeta({ robots: 'noindex' })
             :title="orderProblem.message"
             :description="closedNote"
           />
+          <UAlert
+            v-if="quote.error.value?.kind === 'rate_limited'"
+            color="warning"
+            variant="subtle"
+            :title="checkoutWaitMessage(quoteWaitSeconds)"
+            :actions="[{ label: 'Retry prices', color: 'neutral', variant: 'outline', disabled: quoteWaitSeconds > 0, onClick: checkout.retryQuote }]"
+          />
           <ApiErrorAlert
-            v-if="quote.error.value"
+            v-else-if="quote.error.value"
             :error="quote.error.value"
             title="Couldn't check the prices"
             @retry="quote.refresh()"

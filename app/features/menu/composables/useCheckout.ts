@@ -1,8 +1,8 @@
-import { refDebounced } from '@vueuse/core'
+import { refDebounced, useIntervalFn } from '@vueuse/core'
 import type { CheckoutQuote, Order } from '#shared/contracts/orders'
 import { useAccountActions, useCustomerAccount } from '~/features/account'
 import type { PlaceFailure, PriceChange } from '../utils/checkout'
-import { orderLines, placeFailure, priceChange } from '../utils/checkout'
+import { checkoutRetrySeconds, orderLines, placeFailure, priceChange } from '../utils/checkout'
 import { checkoutFingerprint, useCheckoutAttempt } from './useCheckoutAttempt'
 import { useOrderSource } from './useOrderSource'
 import { useCart, useShopBranch, useTableContext } from './useShopMenu'
@@ -92,6 +92,23 @@ export function useCheckout() {
   /** The order was placed and the page is moving on to it. */
   const placed = ref(false)
   const failure = ref<{ kind: PlaceFailure, message: string } | null>(null)
+  const waitUntil = ref(0)
+  const quoteWaitUntil = ref(0)
+  const now = ref(0)
+  const waitSeconds = computed(() => Math.max(0, Math.ceil((waitUntil.value - now.value) / 1000)))
+  const quoteWaitSeconds = computed(() => Math.max(0, Math.ceil((quoteWaitUntil.value - now.value) / 1000)))
+  const { pause, resume } = useIntervalFn(() => {
+    now.value = Date.now()
+    if (!waitSeconds.value && !quoteWaitSeconds.value) pause()
+  }, 1000, { immediate: false })
+
+  watch(quote.error, (error) => {
+    if (error?.kind !== 'rate_limited') return
+    now.value = Date.now()
+    quoteWaitUntil.value = now.value + checkoutRetrySeconds(error, now.value) * 1000
+    if (quoteWaitSeconds.value) resume()
+  })
+
   const { account, guest, userId, known } = useCustomerAccount()
   const { signInAsGuest } = useAccountActions()
   const orderSource = useOrderSource()
@@ -100,6 +117,9 @@ export function useCheckout() {
   }, { immediate: true })
   watch(identity.generation, () => {
     failure.value = null
+    waitUntil.value = 0
+    quoteWaitUntil.value = 0
+    pause()
     placed.value = false
   })
 
@@ -113,7 +133,7 @@ export function useCheckout() {
 
   /** Places the order; resolves to it, or `null` with `failure` set. `guestName`: without an account. */
   async function place(options: { guestName?: string } = {}): Promise<Order | null> {
-    if (placing.value || placed.value || !known.value) return null
+    if (placing.value || placed.value || !known.value || Date.now() < waitUntil.value || failure.value?.kind === 'keyConflict') return null
     // The last refusal stays on screen while placing again: clearing it here would collapse the
     // banner and shift the page, then bring it back when the server refuses again. It is replaced
     // by the next refusal, or dropped on success or when the page's state moves on.
@@ -137,7 +157,7 @@ export function useCheckout() {
       let total = previous?.expectedTotalMinor
       let priced: typeof quoteQuery.data.value
       if (!previous) {
-        if (!quote.data.value?.orderable || quote.pending.value || quoteSettling.value) return null
+        if (!quote.data.value?.orderable || quote.pending.value || quoteSettling.value || Date.now() < quoteWaitUntil.value) return null
         if (!freshQuote(pricingKey)) {
           const before = change.value
           await quote.refresh()
@@ -184,8 +204,13 @@ export function useCheckout() {
     catch (error) {
       if (identity.generation.value !== startedIn || ApiError.from(error).kind === 'aborted') return null
       failure.value = placeFailure(error)
-      // These refusals resolve the attempt. Transport errors and rate limits leave it pending.
-      if (sentKey && failure.value.kind !== 'retry') attempt.clear(sentKey)
+      if (failure.value.kind === 'rateLimit') {
+        now.value = Date.now()
+        waitUntil.value = now.value + checkoutRetrySeconds(error, now.value) * 1000
+        if (waitSeconds.value) resume()
+      }
+      // A limit or conflict can happen when checking an earlier placement.
+      if (sentKey && !['retry', 'rateLimit', 'keyConflict'].includes(failure.value.kind)) attempt.clear(sentKey)
       if (failure.value.kind === 'requote') await quote.refresh()
       // The session ended: read it again, so placing again starts a new one.
       if (failure.value?.kind === 'signIn') await nuxtApp.runWithContext(() => invalidate('account'))
@@ -205,6 +230,11 @@ export function useCheckout() {
     clearTable,
     quote,
     quoteSettling,
+    waitSeconds,
+    quoteWaitSeconds,
+    retryQuote: () => {
+      if (Date.now() >= quoteWaitUntil.value) return quote.refresh()
+    },
     canRetryPlacement: computed(() => Boolean(userId.value && attempt.hasPending(branchId.value))),
     change,
     placing,

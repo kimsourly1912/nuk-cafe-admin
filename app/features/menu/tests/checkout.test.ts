@@ -3,7 +3,7 @@ import type { CheckoutQuote, QuoteLine } from '#shared/contracts/orders'
 import { ApiError } from '~/utils/api-error'
 import { addLine, canAddLine, lineKey, parseLines, setLineNote } from '../utils/cart'
 import type { CartLine } from '../utils/cart'
-import { orderLines, placeFailure, priceChange } from '../utils/checkout'
+import { checkoutRetrySeconds, orderLines, placeFailure, priceChange } from '../utils/checkout'
 
 const cartLine = (variationId: string, over: Partial<CartLine> = {}): CartLine =>
   ({ key: lineKey(variationId, []), itemId: `item-${variationId}`, variationId, modifierIds: [], quantity: 1, name: variationId, note: null, ...over })
@@ -73,4 +73,14 @@ describe('a refused order', () => {
     expect(placeFailure(new TypeError('Failed to fetch'))).toEqual({ kind: 'retry', message: 'We couldn\'t confirm your order. Try again: you won\'t get a second order.' })
     expect(placeFailure(ApiError.fromResponse(500, {})).kind).toBe('retry')
   })
+})
+
+it('reads checkout Retry-After as seconds or a date and falls back when missing', () => {
+  const now = Date.UTC(2026, 11, 1)
+  const limited = (header: string) => ApiError.fromResponse(429, {}, { response: { headers: new Headers({ 'Retry-After': header }) } })
+  expect(checkoutRetrySeconds(limited('7'), now)).toBe(7)
+  expect(checkoutRetrySeconds(limited(new Date(now + 9000).toUTCString()), now)).toBe(9)
+  expect(checkoutRetrySeconds(limited(new Date(now - 1000).toUTCString()), now)).toBe(0)
+  expect(checkoutRetrySeconds(limited('invalid'), now)).toBe(60)
+  expect(checkoutRetrySeconds(ApiError.fromResponse(429, {}), now)).toBe(60)
 })

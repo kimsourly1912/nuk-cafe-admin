@@ -2,6 +2,12 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Checkout rate limits and key conflicts (D100 follow-up, 2026-12-01)
+
+- Checkout shows the `Retry-After` wait and keeps retries explicit. A conflicting key preserves the pending attempt and links to Your orders. Lost replies keep their existing retry action. OpenAPI uses the checkout limiter rules to document 429 and the header.
+- **How to verify:** run `shop-checkout.test.ts` and `api-contract.test.ts` for a simulated placement limit, conflict recovery, and the checkout operation responses.
+- **Evidence:** lint and typecheck passed. Unit/server tests passed 3,007 checks with one opt-in benchmark skipped. All 30 affected Chromium tests passed, including simulated quote and placement limits, key conflicts and lost-reply recovery.
+
 ### Fresh quotes before new checkout orders (D100 follow-up, 2026-12-01)
 
 - A failed refresh leaves the cart and last prices visible and sends no new order. A fresh answer must match the current pricing input. The existing price-change acknowledgement still applies. A matching pending placement can be replayed when quote refresh fails.

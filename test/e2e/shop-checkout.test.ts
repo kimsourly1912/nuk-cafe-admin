@@ -208,6 +208,63 @@ describe('placing an order', () => {
     }
   })
 
+  it('shows the quote rate-limit wait and lets the customer retry prices when it ends', async () => {
+    const { page } = await open('/c/nuk')
+    await addToOrder(page, 'Banana Bread')
+    await page.route('**/api/c/nuk/public/checkout/quote', route => route.fulfill({
+      status: 429,
+      headers: { 'Retry-After': '3' },
+      json: { statusCode: 429, data: { code: 'RATE_LIMITED' } },
+    }), { times: 1 })
+    await reviewOrder(page)
+    await page.getByText(/try again in [123] seconds?\./i).waitFor()
+    const retry = button(page, 'Retry prices')
+    expect(await retry.isDisabled()).toBe(true)
+    await page.getByText('You can try again now.').waitFor()
+    await retry.click()
+    await button(page, 'Place order · $2.25').waitFor()
+  })
+
+  it.each([429, 422] as const)('gives a %s placement a distinct recovery action without resubmitting', async (status) => {
+    const { page } = await open('/c/nuk')
+    await addToOrder(page, 'Banana Bread')
+    await reviewOrder(page)
+    await page.getByLabel('Your name').fill('Recovery guest')
+    const keys: string[] = []
+    await page.route('**/api/c/nuk/shop/orders', async (route) => {
+      keys.push(route.request().headers()['idempotency-key']!)
+      if (keys.length > 1) return route.continue()
+      await route.fulfill({
+        status,
+        headers: status === 429 ? { 'Retry-After': '3' } : {},
+        json: { statusCode: status, data: { code: status === 429 ? 'RATE_LIMITED' : 'IDEMPOTENCY_MISMATCH' } },
+      })
+    })
+    const place = button(page, 'Place order · $2.25')
+    await place.click()
+
+    if (status === 429) {
+      await page.getByText(/try again in [123] seconds?\./i).waitFor()
+      expect(await button(page, 'Try again').isDisabled()).toBe(true)
+      await page.getByText('You can try again now.').waitFor()
+      expect(keys).toHaveLength(1)
+      await button(page, 'Try again').click()
+      await page.waitForURL(onOrderPage)
+      expect(keys).toEqual([keys[0], keys[0]])
+    }
+    else {
+      const alert = page.getByRole('alert').filter({ hasText: 'Check Your orders' })
+      await alert.getByRole('link', { name: 'Your orders' }).waitFor()
+      expect(await place.isDisabled()).toBe(true)
+      expect(keys).toHaveLength(1)
+      const stored = await page.evaluate(() => sessionStorage.getItem('nuk-cafe:checkout-attempt'))
+      expect(stored).toContain(keys[0])
+      await alert.getByRole('link', { name: 'Your orders' }).click()
+      await page.waitForURL(at('/c/nuk/orders'))
+      expect(keys).toHaveLength(1)
+    }
+  })
+
   it('gives changed guest input a new key and removes recovery state when the buyer signs in', async () => {
     const { page } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')

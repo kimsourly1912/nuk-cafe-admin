@@ -897,6 +897,8 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 
 **Fresh quote follow-up (2026-12-01).** A new placement requires a successful, unexpired quote for the pricing input still on screen. The cart and last prices remain visible on refresh failure, with the existing quote retry action. A matching pending placement is found before the quote check and sends its original request. Only a new placement needs a new quote.
 
+**Checkout recovery messages (2026-12-01).** A rate limit shows the remaining `Retry-After` wait and leaves placement retries manual. A key conflict preserves the attempt and directs the buyer to Your orders. A lost reply still offers the original retry. The OpenAPI checkout responses use the runtime method and path limiter rules.
+
 ### D101: The counter on the server: queue, payment and actions (step 6.3a), 2026-09-29
 
 - **Context:** after an order is placed (D99), the counter takes the payment, which starts preparation (D45: no accept step), then marks it ready and completed, or cancels it. The plan had the queue (6.3) and the payment (6.4) as two steps, but without the payment nothing leaves "To pay", so the owner agreed to fold 6.4 into 6.3 (server 6.3a, pages 6.3b). The owner's answers (2026-09-29, the defaults offered): **Q36**, staff and managers may cancel a paid order before it's ready, recording how the money went back, and after that only an admin refund; riel is **rounded up to ៛100**; **KHQR** without a Bakong connection (the cashier checks the merchant app, then confirms, with an optional reference); the riel rate on an admin **Payments** page; the queue refreshes every 10 seconds (6.3b); the counter is for branch staff, managers and admins.

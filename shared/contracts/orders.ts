@@ -768,7 +768,7 @@ export const shopOrdersContract = {
     .input(withPath({ slug: cafeSlugParam }, placeOrderSchema))
     .errors({
       PRICES_CHANGED: { status: 409, message: 'The order total changed. Review it before placing the order.' },
-      IDEMPOTENCY_MISMATCH: { status: 409, message: 'This idempotency key was already used for a different request.' },
+      IDEMPOTENCY_MISMATCH: { status: 422, message: 'This idempotency key was already used for a different request.' },
     })
     .output(orderSchema),
   get: oc
