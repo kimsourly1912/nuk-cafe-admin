@@ -39,6 +39,7 @@ const route = useRoute()
 
 const lines = computed(() => cart.lines.value)
 const quoted = computed(() => quote.data.value ?? null)
+const retryWithoutQuote = computed(() => checkout.canRetryPlacement.value && !quoted.value?.orderable)
 // By key, not position: removing a line keeps the others' prices while the new quote comes.
 const quotedLine = (cartLine: CartLine) =>
   quoted.value?.lines.find(line => lineKey(line.variationId, line.modifierIds) === cartLine.key)
@@ -55,7 +56,7 @@ const hasLineProblem = computed(() => quoted.value?.lines.some(line => line.prob
  * table are kept per branch) and the order's first prices.
  */
 const loading = computed(() => !mounted.value || !known.value || checkout.shop.loading.value
-  || (lines.value.length > 0 && !quoted.value && !quote.error.value))
+  || (lines.value.length > 0 && !quoted.value && !quote.error.value && !retryWithoutQuote.value))
 /** Without the branches the order can't be read: not "Your order is empty". */
 const shopError = computed(() => (checkout.shop.branches.value.length ? undefined : checkout.shop.error.value))
 
@@ -83,10 +84,10 @@ const action = computed(() => {
   if (loading.value) return { label: 'Place order', disabled: true, loading: true }
   const total = quoted.value ? ` · ${formatMinor(quoted.value.totalMinor)}` : ''
   // Pricing a changed order again: a spinner (which also blocks it), not greyed out as if refused.
-  const repricing = quoteSettling.value || quote.pending.value
+  const repricing = !retryWithoutQuote.value && (quoteSettling.value || quote.pending.value)
   return {
-    label: placing.value ? 'Placing order…' : `Place order${total}`,
-    disabled: !quoted.value?.orderable || placing.value,
+    label: placing.value ? 'Placing order…' : retryWithoutQuote.value ? 'Retry order' : `Place order${total}`,
+    disabled: (!quoted.value?.orderable && !retryWithoutQuote.value) || placing.value,
     loading: placing.value || repricing,
   }
 })

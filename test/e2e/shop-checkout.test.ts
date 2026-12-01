@@ -104,9 +104,15 @@ describe('placing an order', () => {
 
     // Also verify replay after a fresh quote reads a price changed since the real commit.
     if (buyer === 'customer') await setMuffinPrice(250)
+    else {
+      allowBrowserProblems(/POST \/api\/c\/nuk\/public\/checkout\/quote → 503/)
+      await page.route('**/api/c/nuk/public/checkout/quote', route => route.fulfill({
+        status: 503, json: { statusCode: 503, message: 'Service unavailable' },
+      }), { times: 1 })
+    }
     try {
       await page.reload({ waitUntil: 'domcontentloaded' })
-      const retryPlace = buyer === 'guest' ? place : button(page, 'Place order · $2.50')
+      const retryPlace = button(page, buyer === 'guest' ? 'Retry order' : 'Place order · $2.50')
       await retryPlace.waitFor()
       if (buyer === 'guest') await expect.poll(() => page.getByLabel('Your name').inputValue()).toBe('Lost reply guest')
       const retry = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/c/nuk/shop/orders')
@@ -145,6 +151,60 @@ describe('placing an order', () => {
       expect(created.request().headers()['idempotency-key']).not.toBe(firstKey)
       expect((await created.json() as Order).id).not.toBe(first!.id)
       await page.waitForURL(onOrderPage)
+    }
+  })
+
+  it.each(['same price', 'changed price'] as const)('blocks placement after an expired quote fails to refresh (%s)', async (price) => {
+    const { page } = await open('/c/nuk')
+    await addToOrder(page, 'Blueberry Muffin')
+    const quotePath = '**/api/c/nuk/public/checkout/quote'
+    let quotes = 0
+    await page.route(quotePath, async (route) => {
+      quotes++
+      if (quotes === 1) {
+        const response = await route.fetch()
+        const quote = await response.json()
+        await route.fulfill({ response, json: { ...quote, expiresAt: '2000-01-01T00:00:00Z' } })
+      }
+      else if (quotes === 2) {
+        await route.fulfill({ status: 503, json: { statusCode: 503, message: 'Service unavailable' } })
+      }
+      else {
+        await route.continue()
+      }
+    })
+    allowBrowserProblems(/POST \/api\/c\/nuk\/public\/checkout\/quote → 503/)
+    const placements: string[] = []
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/c/nuk/shop/orders') placements.push(request.url())
+    })
+
+    await reviewOrder(page)
+    await page.getByLabel('Your name').fill('Fresh quote guest')
+    const place = button(page, 'Place order · $2.00')
+    await place.click()
+    await page.getByText(/couldn't check the prices/i).waitFor()
+    expect(placements).toHaveLength(0)
+    await page.getByRole('listitem', { name: 'Blueberry Muffin' }).waitFor()
+
+    if (price === 'changed price') await setMuffinPrice(250)
+    try {
+      await place.evaluate((element) => {
+        const button = element as HTMLButtonElement
+        button.click()
+        button.click()
+      })
+      if (price === 'changed price') {
+        await page.getByText('Prices have changed', { exact: true }).waitFor()
+        expect(placements).toHaveLength(0)
+        await button(page, 'Place order · $2.50').click()
+      }
+      await page.waitForURL(onOrderPage)
+      expect(quotes).toBe(3)
+      expect(placements).toHaveLength(1)
+    }
+    finally {
+      if (price === 'changed price') await setMuffinPrice(200)
     }
   })
 

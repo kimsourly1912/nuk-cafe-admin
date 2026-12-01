@@ -3,7 +3,7 @@ import type { CheckoutQuote, Order } from '#shared/contracts/orders'
 import { useAccountActions, useCustomerAccount } from '~/features/account'
 import type { PlaceFailure, PriceChange } from '../utils/checkout'
 import { orderLines, placeFailure, priceChange } from '../utils/checkout'
-import { useCheckoutAttempt } from './useCheckoutAttempt'
+import { checkoutFingerprint, useCheckoutAttempt } from './useCheckoutAttempt'
 import { useOrderSource } from './useOrderSource'
 import { useCart, useShopBranch, useTableContext } from './useShopMenu'
 
@@ -53,13 +53,17 @@ export function useCheckout() {
   })
   /** The order changed and its new quote hasn't been asked for yet. */
   const quoteSettling = computed(() => quoteKey.value !== settledKey.value)
-  const quote = useApiQuery(
+  const quoteQuery = useApiQuery(
     'menu:checkout-quote',
-    () => (quoteBody.value
-      ? apiClient.public.checkout.quote(quoteBody.value)
-      : Promise.resolve(null)),
+    async () => {
+      const body = quoteBody.value
+      if (!body) return null
+      const key = quoteKey.value
+      return { key, quote: await apiClient.public.checkout.quote(body) }
+    },
     { server: false, watch: [settledKey] },
   )
+  const quote = { ...quoteQuery, data: computed(() => quoteQuery.data.value?.quote ?? null) }
 
   /** The quote the customer has seen, and what changed since (not by them). */
   const seen = shallowRef<CheckoutQuote | null>(null)
@@ -72,12 +76,11 @@ export function useCheckout() {
   })
 
   // --- Placing ---
-  const placeBody = computed(() => (branchId.value && quote.data.value
+  const placeBody = computed(() => (branchId.value && cart.lines.value.length
     ? {
         branchId: branchId.value,
         tableToken: tableHere.value?.token ?? null,
         lines: orderLines(cart.lines.value, { withNotes: true }),
-        expectedTotalMinor: quote.data.value.totalMinor,
       }
     : null))
   const nuxtApp = useNuxtApp()
@@ -100,10 +103,17 @@ export function useCheckout() {
     placed.value = false
   })
 
+  // A failed refresh may retain data for display. Submission requires a successful,
+  // unexpired answer for the exact pricing input still on the page.
+  function freshQuote(key: string) {
+    const result = quoteQuery.data.value
+    if (quote.status.value === 'success' && result?.key === key && quoteKey.value === key
+      && Date.parse(result.quote.expiresAt) > Date.now()) return result
+  }
+
   /** Places the order; resolves to it, or `null` with `failure` set. `guestName`: without an account. */
   async function place(options: { guestName?: string } = {}): Promise<Order | null> {
-    // The total on screen is for the order before the last change: wait for its quote.
-    if (placing.value || !known.value || quoteSettling.value) return null
+    if (placing.value || placed.value || !known.value) return null
     // The last refusal stays on screen while placing again: clearing it here would collapse the
     // banner and shift the page, then bring it back when the server refuses again. It is replaced
     // by the next refusal, or dropped on success or when the page's state moves on.
@@ -115,33 +125,52 @@ export function useCheckout() {
     }
     let sentKey: string | undefined
     try {
-      const current = quote.data.value
-      if (current && Date.now() > Date.parse(current.expiresAt)) {
-        const before = change.value
-        await quote.refresh()
+      const body = placeBody.value
+      if (!body) return null
+      const pricingKey = quoteKey.value
+      const source = orderSource.current()
+      const input = { ...(account.value ? body : { ...body, guestName: options.guestName }), ...(source ? { source } : {}) }
+      let user = userId.value
+      let fingerprint = user ? await checkoutFingerprint(input, slug.value, user) : undefined
+      assertCurrent()
+      const previous = fingerprint ? attempt.match(fingerprint) : undefined
+      let total = previous?.expectedTotalMinor
+      let priced: typeof quoteQuery.data.value
+      if (!previous) {
+        if (!quote.data.value?.orderable || quote.pending.value || quoteSettling.value) return null
+        if (!freshQuote(pricingKey)) {
+          const before = change.value
+          await quote.refresh()
+          assertCurrent()
+          if (change.value !== before) {
+            failure.value = null
+            return null
+          }
+        }
+        priced = freshQuote(pricingKey)
+        if (!priced?.quote.orderable) return null
+        total = priced.quote.totalMinor
+
+        // Start a guest session only after the new order has a usable quote.
+        if (!account.value && !guest.value) await signInAsGuest()
         assertCurrent()
-        // New prices since: shown, and the customer places again.
-        if (change.value !== before || !quote.data.value?.orderable) {
-          failure.value = null
-          return null
+        if (!user) {
+          user = userId.value
+          if (user) fingerprint = await checkoutFingerprint(input, slug.value, user)
         }
       }
-      const body = placeBody.value
-      if (!body || !quote.data.value?.orderable || quoteSettling.value) return null
-      // No account and no guest yet: this browser becomes a guest (one per browser, kept for its orders).
-      if (!account.value && !guest.value) await signInAsGuest()
-      assertCurrent()
-      const user = userId.value
-      if (!user) throw new ApiError('Sign in to continue.', { kind: 'unauthorized', status: 401 })
+
       const assertBuyer = () => {
         assertCurrent()
         if (userId.value !== user) throw new ApiError('This checkout is no longer current.', { kind: 'aborted', status: 0 })
       }
-      const source = orderSource.current()
-      const named = { ...(account.value ? body : { ...body, guestName: options.guestName }), ...(source ? { source } : {}) }
-      const pending = await attempt.prepare(named, slug.value, user, assertBuyer)
-      sentKey = pending.key
-      const order = await apiClient.shop.orders.place(pending.body, { headers: { 'Idempotency-Key': sentKey } })
+      assertBuyer()
+      if (!user || !fingerprint) throw new ApiError('Sign in to continue.', { kind: 'unauthorized', status: 401 })
+      if (total === undefined || JSON.stringify(placeBody.value) !== JSON.stringify(body)) return null
+      if (!previous && (!priced || freshQuote(pricingKey) !== priced)) return null
+      const pendingBody = { ...input, expectedTotalMinor: total }
+      sentKey = previous?.key ?? attempt.start(pendingBody, fingerprint)
+      const order = await apiClient.shop.orders.place(pendingBody, { headers: { 'Idempotency-Key': sentKey } })
       assertBuyer()
       attempt.clear(sentKey)
       failure.value = null
@@ -176,6 +205,7 @@ export function useCheckout() {
     clearTable,
     quote,
     quoteSettling,
+    canRetryPlacement: computed(() => Boolean(userId.value && attempt.hasPending(branchId.value))),
     change,
     placing,
     placed,

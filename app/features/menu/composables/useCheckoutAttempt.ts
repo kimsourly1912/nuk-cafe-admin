@@ -14,16 +14,17 @@ interface CheckoutAttempt {
 
 /** Pending placement in this tab, including across reloads. The body and identity stay in memory. */
 export function useCheckoutAttempt() {
-  const memory = useState<CheckoutAttempt | null>(STORAGE_KEY, () => null)
+  const memory = useState<CheckoutAttempt | null>(STORAGE_KEY)
 
   function read(): CheckoutAttempt | null {
-    if (import.meta.server) return null
+    const current = memory.value
+    if (current !== undefined || import.meta.server) return current ?? null
     try {
       const raw = sessionStorage.getItem(STORAGE_KEY)
-      return raw ? JSON.parse(raw) as CheckoutAttempt : memory.value
+      return raw ? JSON.parse(raw) as CheckoutAttempt : null
     }
     catch {
-      return memory.value
+      return null
     }
   }
 
@@ -47,25 +48,26 @@ export function useCheckoutAttempt() {
     if (read()?.branchId === branchId) clear()
   }
 
-  async function prepare(body: PlaceOrderInput, slug: string, userId: string, assertCurrent: () => void) {
-    const { expectedTotalMinor, ...input } = body
-    const fingerprint = await checkoutFingerprint(input, slug, userId)
-    assertCurrent()
+  function match(fingerprint: string) {
     const previous = read()
-    // Replay the accepted total if only the shop's price changed. If the first request never
-    // committed, the server's normal price guard refuses this old total before writing.
-    if (previous && previous.expiresAt > Date.now() && previous.fingerprint === fingerprint) {
-      return { body: { ...body, expectedTotalMinor: previous.expectedTotalMinor }, key: previous.key }
-    }
-    const key = crypto.randomUUID()
-    write({ key, fingerprint, branchId: body.branchId, expectedTotalMinor, expiresAt: Date.now() + ATTEMPT_MS })
-    return { body, key }
+    if (previous && previous.expiresAt > Date.now() && previous.fingerprint === fingerprint) return previous
   }
 
-  return { prepare, clear, clearCart }
+  function start(body: PlaceOrderInput, fingerprint: string) {
+    const key = crypto.randomUUID()
+    write({ key, fingerprint, branchId: body.branchId, expectedTotalMinor: body.expectedTotalMinor, expiresAt: Date.now() + ATTEMPT_MS })
+    return key
+  }
+
+  function hasPending(branchId: string | undefined) {
+    const previous = read()
+    return Boolean(previous && previous.branchId === branchId && previous.expiresAt > Date.now())
+  }
+
+  return { match, start, hasPending, clear, clearCart }
 }
 
-async function checkoutFingerprint(body: Omit<PlaceOrderInput, 'expectedTotalMinor'>, slug: string, userId: string): Promise<string> {
+export async function checkoutFingerprint(body: Omit<PlaceOrderInput, 'expectedTotalMinor'>, slug: string, userId: string): Promise<string> {
   const bytes = new TextEncoder().encode(JSON.stringify([slug, userId, body]))
   const digest = await crypto.subtle.digest('SHA-256', bytes)
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')

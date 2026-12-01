@@ -2,6 +2,12 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Fresh quotes before new checkout orders (D100 follow-up, 2026-12-01)
+
+- A failed refresh leaves the cart and last prices visible and sends no new order. A fresh answer must match the current pricing input. The existing price-change acknowledgement still applies. A matching pending placement can be replayed when quote refresh fails.
+- **How to verify:** run `shop-checkout.test.ts`. The tests expire a quote, fail its refresh, check that no order was submitted, then successfully refresh and double-click to verify one placement. The lost-reply guest test also replays with the quote unavailable.
+- **Evidence:** lint and typecheck passed. Unit/server checks passed 3,005 tests with one opt-in benchmark skipped. All 27 checkout, orders API, quote and shop request-budget browser checks passed, including the fresh quote price-change acknowledgement.
+
 ### Checkout recovery after a lost reply (D100 follow-up, 2026-12-01)
 
 - Pending order placement survives reload in the same tab, cafe and buyer. An unchanged cart can replay its original request after a price change. Edited requests and new orders use new keys. The owner decision on editing an unresolved checkout is recorded under Open questions.
