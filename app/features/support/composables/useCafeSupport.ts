@@ -57,3 +57,13 @@ export function useCafeSupportMutations() {
 
   return { allow, end, endVisit, busy: computed(() => allow.isPending() || end.isPending()) }
 }
+
+/** A platform user ends their own support visit before leaving the cafe workspace. */
+export function useLeaveSupportVisit() {
+  return useMutation(apiClient.platform.support.close, {
+    id: 'support:leave',
+    scope: 'platform',
+    successMessage: false,
+    errorMessage: 'Could not leave the support visit',
+  })
+}

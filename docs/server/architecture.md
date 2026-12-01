@@ -63,7 +63,7 @@ Rules:
 - **CRUD maps to methods:** `GET` list/read, `POST` create, `PATCH` partial update, `DELETE` archive-or-delete (see [Archiving](#archiving)).
 - **Business actions are sub-resources with `POST`**, named with a verb: `/orders/{orderId}/ready`, `/complete`, `/cancel`, `/vouchers/{voucherId}/redeem`. Never change state through `PATCH status`.
 - The branch in `/api/counter/{branchId}` comes from the path and is checked against the caller's membership. It is never read from a body field or trusted from the session alone.
-- **Served by the API contract (D291):** `/api/account/providers`, `/api/password-ranges/{prefix}`, `/api/cafes/{slug}`, `/api/tables/{token}`, `/api/me/**`, `/api/platform/**`, `/api/c/<slug>/public/**`, `/api/c/<slug>/shop/**`, `/api/c/<slug>/counter/**` and `/api/c/<slug>/admin/cafe` are contract procedures (`shared/contracts/api.ts`, implemented in `<feature>.procedures.ts`), same URLs and methods; the rest are still file routes until their step of the [plan](../plans/api-contract.md#steps).
+- **Served by the API contract (D291):** account, platform and cafe feature APIs are declared in `shared/contracts/api.ts` and implemented in `<feature>.procedures.ts`. See the [file-route exceptions](../plans/api-contract.md#steps) for auth, webhooks, streaming, uploads and infrastructure.
 - File layout mirrors the URL: `server/api/c/[slug]/admin/menu/items/[itemId].patch.ts`. `server/tests/routes.test.ts` checks every route under `c/[slug]` resolves the cafe, every admin route checks access, and no route outside it acts in a cafe.
 
 ## Features
@@ -223,7 +223,11 @@ Errors are thrown as today (`apiError`, `notFound`, `versionConflict`) and answe
 - **A body with checks across fields** (`v.pipe(v.strictObject(…), v.check(…))`) gets the path's parameters with `withPathPipe(params, schema)`; a plain object with `withPath`.
 - **A text file the browser saves** (a report's CSV): `outputStructure: 'detailed'` and `.output(textFileDownload('text/csv; charset=utf-8'))`; the handler answers `{ headers: { 'content-disposition': 'attachment; filename="…"', 'cache-control': 'no-store' }, body: new File([text], filename, { type }) }`. oRPC sends the file's bytes with its type and keeps that `content-disposition` (D291 A4b). The app's client gets the text.
 - **Telegram's actions** (`requireTelegram`): `.use(telegram())` before `.use(admin(…))`, so without a bot on the server they are 404 for every signed-in caller.
-- **A body over 64 KB** (a whole shop layout): add the procedure to `LARGE_BODIES` in `server/orpc/bridge.ts` with its limit (the body is read before oRPC routes the request), and to `workerBodyLimit` if the Worker's own limit is lower. The app calls it with [`apiClient`](../reference/data-fetching.md#apiclient). **Don't call Nitro's `$fetch` in app or server code** (D273, step 3a): it types an address against every route, and with this many routes TypeScript gives up on the first call it checks (TS2589, "excessively deep"). Use `apiFetch` for our API and `ofetch` for anything else (an outside address, Better Auth's routes).
+- **A body over 64 KB** (a whole shop layout): add the procedure to `LARGE_BODIES` in `server/orpc/bridge.ts` with its limit (the body is read before oRPC routes the request), and to `workerBodyLimit` if the Worker's own limit is lower.
+
+App code calls contract operations through [`apiClient`](../reference/data-fetching.md#apiclient) and the allowed direct file routes through [`apiFetch`](../reference/data-fetching.md#apifetch). Use `ofetch` for external services and Better Auth calls that use its own response handling. Nitro's `$fetch` types its address against the full route tree and hits TS2589 at this app's size (D273, step 3a).
+
+In development, `/api/docs` renders Scalar from `/api/openapi.json`. The generator documents the session gates from `shared/api-session-rules.ts`. Protected requests made from Scalar use the browser's same-origin Better Auth session and pass the normal server permissions. Every operation describes the shared error envelope as its default response. Add known operation-specific errors with `.errors()` and test any extra success responses described with the route's `spec`. For saved layouts, `documentedOutput` describes the response shape while passing stored output through unchanged.
 
 ## Conventions
 

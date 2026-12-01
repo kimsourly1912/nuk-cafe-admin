@@ -750,8 +750,26 @@ export const shopOrdersContract = {
     .input(v.object({ slug: cafeSlugParam, ...customerOrdersQuerySchema.entries }))
     .output(customerOrdersSchema),
   place: oc
-    .route({ method: 'POST', path: '/c/{slug}/shop/orders', tags: SHOP, summary: 'Place an order', description: '201; 200 when the same `Idempotency-Key` replays it. A different total than `expectedTotalMinor` is 409 `PRICES_CHANGED`.', successStatus: 201, spec: idempotent })
+    .route({
+      method: 'POST',
+      path: '/c/{slug}/shop/orders',
+      tags: SHOP,
+      summary: 'Place an order',
+      description: 'A different total than `expectedTotalMinor` is 409 `PRICES_CHANGED`.',
+      successStatus: 201,
+      spec: operation => ({
+        ...idempotent(operation),
+        responses: {
+          ...operation.responses,
+          200: { ...operation.responses?.['201'], description: 'The original order, replayed with the same Idempotency-Key.' },
+        },
+      }),
+    })
     .input(withPath({ slug: cafeSlugParam }, placeOrderSchema))
+    .errors({
+      PRICES_CHANGED: { status: 409, message: 'The order total changed. Review it before placing the order.' },
+      IDEMPOTENCY_MISMATCH: { status: 409, message: 'This idempotency key was already used for a different request.' },
+    })
     .output(orderSchema),
   get: oc
     .route({ method: 'GET', path: '/c/{slug}/shop/orders/{orderId}', tags: SHOP, summary: 'One of the customer\'s orders' })

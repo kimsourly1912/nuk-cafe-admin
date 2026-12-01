@@ -1,8 +1,21 @@
+import type { OpenAPI } from '@orpc/contract'
 import { OpenAPIGenerator } from '@orpc/openapi'
 import { experimental_ValibotToJsonSchemaConverter as ValibotToJsonSchemaConverter } from '@orpc/valibot'
+import { getCookies } from 'better-auth/cookies'
+import { apiRouteNeedsSession } from '#shared/api-session-rules'
 import { apiContract } from '#shared/contracts/api'
+import { documentedOutputShape } from '#shared/contracts/common'
 
-const generator = new OpenAPIGenerator({ schemaConverters: [new ValibotToJsonSchemaConverter()] })
+const valibotConverter = new ValibotToJsonSchemaConverter()
+const generator = new OpenAPIGenerator({
+  schemaConverters: [
+    {
+      condition: (schema, options) => options.strategy === 'output' && Boolean(documentedOutputShape(schema)),
+      convert: (schema, options) => valibotConverter.convert(documentedOutputShape(schema)!, options),
+    },
+    valibotConverter,
+  ],
+})
 
 /** Our error body (`ApiErrorBody` in shared/contracts/common.ts), the same for every failure. */
 const errorBody = {
@@ -22,20 +35,41 @@ const errorBody = {
       },
     },
   },
-} as const
+} satisfies OpenAPI.SchemaObject
 
 /**
  * The OpenAPI document of the API contract (docs/plans/api-contract.md), served at
  * `/api/openapi.json` and shown at `/api/docs`. Built from the same schemas that validate requests.
  */
-export function apiDocument(serverUrl: string) {
-  return generator.generate(apiContract, {
+export async function apiDocument(serverUrl: string) {
+  const document = await generator.generate(apiContract, {
     info: {
       title: 'NUK Cafe API',
       version: '0',
-      description: 'A cafe\'s endpoints live under its address, `/c/{slug}/`. Failures answer an HTTP status with the error body below; writes send back the `version` they read (409 when stale).',
+      description: 'A cafe\'s endpoints live under its address, `/c/{slug}/`. For protected requests, sign into the app on this origin first. Workspace and cafe permissions still apply. Versioned writes send back the version they read.',
     },
     servers: [{ url: `${serverUrl}/api` }],
+    components: {
+      schemas: { ApiError: errorBody },
+      securitySchemes: {
+        session: { type: 'apiKey', in: 'cookie', name: getCookies({ advanced: { useSecureCookies: false } }).sessionToken.name },
+        secureSession: { type: 'apiKey', in: 'cookie', name: getCookies({ advanced: { useSecureCookies: true } }).sessionToken.name },
+      },
+    },
     customErrorResponseBodySchema: () => errorBody,
   })
+
+  const errorContent = { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } }
+  for (const [path, item] of Object.entries(document.paths ?? {})) {
+    const requiresSession = apiRouteNeedsSession(`/api${path}`)
+    for (const operation of [item?.get, item?.post, item?.patch, item?.put, item?.delete]) {
+      if (!operation) continue
+      operation.responses.default ??= { description: 'Request failed. See data.code for the reason.', content: errorContent }
+      if (requiresSession) {
+        operation.security = [{ session: [] }, { secureSession: [] }]
+        operation.responses['401'] ??= { description: 'A valid session is required.', content: errorContent }
+      }
+    }
+  }
+  return document
 }

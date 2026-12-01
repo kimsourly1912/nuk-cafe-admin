@@ -47,8 +47,8 @@ oRPC fits our stack without replacing it:
 - **Output schemas and typed errors** are part of the contract (`.output()`, `.errors()`).
 - **Nuxt integration** goes through its Fetch adapter in a Nitro route. Nitro middleware (request
   id, origin check, rate limit) keeps running in front of it.
-- **The client is inferred** from the contract (`OpenAPILink`): `api.admin.cafe.update({ slug, version, name })`.
-  No generated files are committed and no build step can drift.
+- **The app client is inferred** from the contract: `apiClient.admin.cafe.update({ version, name, logoAssetId })`.
+  The transport fills in the cafe from the page's URL. There is no client generation step.
 - **Outside apps** read `/api/openapi.json` and generate their own client.
 
 Why not build it ourselves (`defineApiRoute` + `@valibot/to-json-schema` + our own client types)?
@@ -62,10 +62,10 @@ the same contract shape, so the migration work is not lost.
 
 ```text
 shared/contracts/<domain>.ts      schemas (input AND output) + the domain's contract (oc.route…)
-shared/contracts/index.ts         the API contract: { platform, public, shop, counter, admin }
+shared/contracts/api.ts           the API contract: { platform, public, shop, counter, admin, … }
 server/api/[...].ts               OpenAPIHandler(implement(contract)); unmatched → 404 as today
 server/features/<f>/<f>.procedures.ts   thin implementations: auth → one service call
-app/utils/api.ts                  `api` client from the contract; apiFetch kept until A5
+app/utils/api-client.ts            `apiClient` from the contract, using apiFetch as its transport
 ```
 
 ```ts
@@ -139,7 +139,7 @@ Each step is one PR; small steps can be grouped per the owner's rule (2026-11-11
 | **A2 Platform + public** ✅ | `platform/**`, `public/**`, `tables`, `cafes`, `me`, `account/providers`, `password-ranges` (50 routes) | Done 2026-11-30 (D291 A2): file routes deleted, outputs as schemas (explore layout typed only), access rules moved to `api-contract.test.ts` |
 | **A3 Shop + counter** ✅ | 34 routes. Idempotency keys are a declared header in the contract (`spec: idempotent`). | Done 2026-11-30 (D291 A3) |
 | **A4 Admin** | ~154 routes, one feature per PR (menu, branches, staff, orders, reports, marketing, KHQR, media, assistant…) | Same. **A4a branches** ✅ 2026-11-30 (26 routes: settings, tables, layout, looks, saved groups; D291 A4a). **A4b reports** ✅ 2026-11-30 (13 routes: reports, CSV exports, Send to Telegram, the refund; D291 A4b). **A4c menu categories and items** ✅ 2026-11-30 (16 routes; D291 A4c). **A4d Options and Add-ons** ✅ 2026-11-30 (26 routes; D291 A4d). **A4e availability rules and promotions** ✅ 2026-11-30 (17 routes; D291 A4e). **A4f staff and `/me`** ✅ 2026-11-30 (7 routes; D291 A4f). **A4g–A4j the rest** ✅ 2026-11-30 (38 routes: exchange rates, KHQR, Telegram, marketing, support, sample data, the photo editor's read, the assistant's status; D291 A4g–A4j). A4 done |
-| **A5 Clean-up** | Remove `apiFetch` for our API (keep `ofetch` for outside URLs), drop response interfaces, add an ESLint rule against new file routes under `server/api` except webhooks, auth and streaming. Update architecture, data-fetching and mutations docs. | No file route left except the exceptions. ✅ 2026-11-30 (D291 A5) |
+| **A5 Clean-up** | Use `apiClient` for contracted endpoints, drop redundant response interfaces, and add an ESLint rule against new file routes under `server/api` outside the documented exceptions. Update architecture, data-fetching and mutations docs. | No file route left except the exceptions. ✅ 2026-11-30 (D291 A5) |
 | **A6 Outside access** | After the owner answers the questions above: auth for outside callers, the external tag, CI spec diff, production docs access, Better Auth's OpenAPI document (its own plugin) linked from ours. | Two-cafe isolation test for keys; key without permission → 403 |
 
 Routes that stay file routes (decided in A4, D291 A4b and A4j), so A5's lint rule allows them:

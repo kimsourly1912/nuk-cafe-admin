@@ -18,6 +18,8 @@ Press **End now** on Platform support (or **Manage** in the strip). Anyone looki
 
 In **History**, a visit that is still open shows **Looking now** with **End visit**. It shuts that person out at once; support stays allowed, so they can open the cafe again with a fresh code. To stop that too, press **End now** on the whole thing.
 
+The platform team can press **Leave** in the read-only strip to close their own visit and return to the console. If closing the visit fails, they can retry from the strip.
+
 ## Who looked
 
 Each time the platform team opens your cafe, the chats with **Server errors and reminders** on (Telegram) get a message saying who opened it and until when.

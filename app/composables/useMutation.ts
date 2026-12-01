@@ -45,6 +45,8 @@ export function useMutation<TInput, TResult>(
   options: MutationOptions<TInput, TResult> & {
     /** Unique `<feature>:<action>`, e.g. `categories:remove`. Components sharing it share state. */
     id: string
+    /** A platform action remains available to a platform user inside a read-only support visit. */
+    scope?: 'platform'
   },
 ) {
   const nuxtApp = useNuxtApp()
@@ -105,8 +107,8 @@ export function useMutation<TInput, TResult>(
     onPendingChange: (delta) => {
       pendingCount.value += delta
     },
-    // A platform support visit only looks (D193): the server refuses every write anyway.
-    readOnly: () => (user.value?.support ? 'Platform support can only look at this cafe. Nothing can be changed.' : undefined),
+    // The visit only permits cafe reads. Platform actions still require their own server permissions.
+    readOnly: () => (user.value?.support && options.scope !== 'platform' ? 'Platform support can only look at this cafe. Nothing can be changed.' : undefined),
   })
 
   return reactive({

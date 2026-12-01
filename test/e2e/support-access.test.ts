@@ -145,10 +145,15 @@ describe('the owner', () => {
 })
 
 describe('a super admin on a support visit', () => {
-  it('sees the admin with a read-only strip, and Leave goes back to the console', async () => {
+  it('retries a failed Leave before going back to the console', async () => {
+    let attempts = 0
+    allowBrowserProblems(/POST \/api\/platform\/tenants\/cafe-1\/support\/close → 503/)
     const { page, api } = await open('/c/nuk/admin', {
       'GET /admin/me': () => SUPPORT_SESSION,
-      'POST /platform/tenants/{id}/support/close': () => ({ closed: true }),
+      'POST /platform/tenants/{id}/support/close': () => {
+        if (++attempts === 1) throw new MockFailure(503, 'INTERNAL', 'Try again.')
+        return { closed: true }
+      },
       'GET /platform/me': () => SUPERADMIN,
       'GET /platform/tenants/{id}': () => CAFE,
       'GET /platform/activity': () => ({ items: [], page: 1, pageSize: 5, total: 0, totalPages: 1 }),
@@ -156,8 +161,11 @@ describe('a super admin on a support visit', () => {
     const strip = page.getByTestId('support-banner')
     await strip.getByText(/Platform support view: read-only until/).waitFor()
     await strip.getByRole('button', { name: 'Leave' }).click()
+    await toast(page, 'Could not leave the support visit').waitFor()
+    expect(new URL(page.url()).pathname).toBe('/c/nuk/admin')
+    await strip.getByRole('button', { name: 'Leave' }).click()
     await page.waitForURL(address => address.pathname === '/platform/cafes/cafe-1')
-    expect(api.calls).toContain('POST /platform/tenants/cafe-1/support/close')
+    expect(api.calls.filter(call => call === 'POST /platform/tenants/cafe-1/support/close')).toHaveLength(2)
   })
 
   it('sees only the pages a visit opens; Platform support\'s address says so before any request (D240)', async () => {

@@ -2,6 +2,14 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### OpenAPI coverage and support exit (D291, 2026-12-01)
+
+Branch `fix/orpc-openapi-coverage`.
+
+- OpenAPI documents the shared failure envelope, the same session gates as Nitro, concrete saved-layout responses, and order creation and replay. The support banner closes visits through `apiClient` and lets the platform user retry a failed close.
+- Lint, typecheck, and the high-severity advisory gate passed. The full unit and server suite passed 3,005 tests with one skipped.
+- To verify, run the `api-contract.test.ts` server tests and `support-access.test.ts` browser tests. In `pnpm dev`, open `/api/docs` and check the session requirement on `GET /api/platform/me`, the `201` and `200` responses on order placement, and the public Explore response fields.
+
 ### API contract, A5: the clean-up (D291, 2026-11-30)
 
 Branch `plan/api-contract`. [Plan](plans/api-contract.md).

@@ -48,6 +48,7 @@ export const cafeContract = {
   update: oc
     .route({ method: 'PATCH', path: '/c/{slug}/admin/cafe', tags: ['Admin: cafe'], summary: 'Change the cafe name and logo', description: 'Send the `version` you read: 409 `VERSION_CONFLICT` when someone changed the cafe meanwhile.' })
     .input(v.object({ slug: cafeSlugParam, ...updateCafeSchema.entries }))
+    .errors({ VERSION_CONFLICT: { status: 409, message: 'The cafe was changed by someone else. Reload it and try again.' } })
     .output(cafeSettingsSchema),
 }
 

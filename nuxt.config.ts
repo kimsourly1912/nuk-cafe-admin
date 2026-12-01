@@ -2,6 +2,7 @@ import { cpSync, existsSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { apiSessionRouteRules } from './shared/api-session-rules'
 // Scheduled jobs, cron in UTC (docs/server/operations.md → Scheduled jobs): shared with System health (D192).
 import { SCHEDULED_TASKS } from './shared/scheduled-tasks'
 
@@ -374,13 +375,7 @@ export default defineNuxtConfig({
     // requirePermission / requireBranchPermission / requireCustomer (docs/server/security.md). A
     // session only: who may use the admin is a role in the tenant (D135), which the gate can't see.
     // Each cafe's API lives under its address, `/api/c/<slug>/…` (D140).
-    '/api/c/*/admin/**': { auth: 'user' },
-    '/api/c/*/counter/**': { auth: 'user' },
-    '/api/c/*/shop/**': { auth: 'user' },
-    // The platform console's API (D142): super admins only, checked by requirePlatformPermission.
-    '/api/platform/**': { auth: 'user' },
-    // The signed-in account's own cafes (T2c, D144): a session; the route lists only its own.
-    '/api/me/**': { auth: 'user' },
+    ...apiSessionRouteRules,
     // API responses are personal or change often; a public route opts in to caching explicitly.
     '/api/**': { headers: { 'cache-control': 'no-store' } },
   },

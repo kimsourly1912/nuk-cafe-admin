@@ -4,21 +4,19 @@
  * are looking at this cafe as platform support, read-only, until when, with Leave (back to the
  * console). For the cafe's owners while support is allowed: until when, with a link to end it.
  */
-import { ofetch } from 'ofetch'
 import { useAuth } from '~/features/auth'
+import { useLeaveSupportVisit } from '../composables/useCafeSupport'
 
 const { user } = useAuth()
 const tenantPath = useTenantPath()
-const leaving = ref(false)
+const leaveVisit = useLeaveSupportVisit()
 
 /** Closes the visit, then a full page load to the cafe's page in the console (another workspace). */
 async function leave() {
   const support = user.value?.support
-  if (!support || leaving.value) return
-  leaving.value = true
-  // `ofetch`, like the API plugin: `$fetch` types an address against every route of ours.
-  await ofetch(`/api/platform/tenants/${support.tenantId}/support/close`, { method: 'POST' }).catch(() => {})
-  window.location.assign(`/platform/cafes/${support.tenantId}`)
+  if (!support) return
+  const result = await leaveVisit.execute({ tenantId: support.tenantId })
+  if (result.ok) window.location.assign(`/platform/cafes/${support.tenantId}`)
 }
 </script>
 
@@ -35,7 +33,7 @@ async function leave() {
       size="xs"
       color="neutral"
       variant="solid"
-      :loading="leaving"
+      :loading="leaveVisit.pending"
       @click="leave()"
     />
   </div>
