@@ -1,8 +1,10 @@
-import { oc, type } from '@orpc/contract'
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
 import { cafeSlugParam, counterPath, deleteAtVersion, MAX_WEEKLY_WINDOWS, nameSchema, optionalTextSchema, pathIdParam, textSchema, versionSchema, weeklyWindowOutputSchema, weeklyWindowSchema, withPath, withPathPipe } from './common'
 import { phoneSchema } from './phone'
-import type { PublicExploreLayout } from './shop-layout'
+import { publicExploreLayoutOutput } from './shop-layout'
+
+export { MAX_BRANCH_TABLES } from './common'
 
 /**
  * Branches, their settings and dining tables (`/api/admin/branches/{branchId}`, step 5.1, D91).
@@ -24,7 +26,6 @@ export const TABLE_SEATS_DEFAULT = 2
 /** Active branches per cafe (D197; later the cafe's subscription sets it). */
 export const MAX_BRANCHES = 10
 /** Tables per branch, archived ones included. */
-export const MAX_BRANCH_TABLES = 200
 
 /** `GET /api/c/<slug>/admin/branches/counts`: the cafe's active branches, and how many have opening hours (the Overview's setup step, D155). */
 export type BranchCounts = v.InferOutput<typeof branchCountsSchema>
@@ -212,7 +213,7 @@ export const publicBranchesContract = {
   explore: oc
     .route({ method: 'GET', path: '/c/{slug}/public/explore/branches/{branchId}', tags: ['Public'], summary: 'A branch\'s published drawing (Explore)' })
     .input(v.object({ slug: cafeSlugParam, branchId: pathIdParam }))
-    .output(type<PublicExploreLayout>()),
+    .output(publicExploreLayoutOutput),
 }
 
 export const diningTableSchema = v.object({

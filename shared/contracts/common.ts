@@ -1,3 +1,4 @@
+import type { AnySchema } from '@orpc/contract'
 import * as v from 'valibot'
 
 /**
@@ -9,6 +10,20 @@ import * as v from 'valibot'
 
 export const STATUSES = ['ACTIVE', 'INACTIVE'] as const
 export type Status = typeof STATUSES[number]
+
+export const MAX_BRANCH_TABLES = 200
+
+const outputDocumentation = new WeakMap<AnySchema, v.GenericSchema>()
+
+/** Describe a stored response while preserving the bytes and types of historical records. */
+export function documentedOutput<S extends AnySchema>(output: S, shape: v.GenericSchema): S {
+  outputDocumentation.set(output, shape)
+  return output
+}
+
+export function documentedOutputShape(schema: AnySchema | undefined) {
+  return schema && outputDocumentation.get(schema)
+}
 
 /**
  * The error body of every failed API request (the `data` of h3's JSON error response;

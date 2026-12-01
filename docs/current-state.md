@@ -4,6 +4,8 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 ## In review
 
+- **OpenAPI coverage (D291), branch `fix/orpc-openapi-coverage`:** document session requirements, errors, saved layout responses and order replays. The support banner uses the contract and lets the platform user retry a failed close. [Progress](progress.md#openapi-coverage-and-support-exit-d291-2026-12-01).
+
 - **Nuxt and Nuxt UI upgrade (D290), branch `chore/upgrade-nuxt-4-7-ui-4-13`:** Nuxt 4.7.0 and Nuxt UI 4.13.1, including the SSR fetch type update, the form-error animation patch, and the platform account picker fix. [Progress](progress.md#nuxt-47-and-nuxt-ui-413-d290-2026-11-29).
 
 - **Cafe requests (D288), PR #323:** a verified account asks for a cafe on Your cafes; a super admin approves (New cafe's plan in one batch with the request's guard) or rejects in the console's Requests. Migration `0069` (renumbered after main took `0068`). Owner check on staging: ask, approve, open the new cafe. [Progress](progress.md#cafe-requests-a-verified-account-asks-a-super-admin-approves-d288-2026-11-28).

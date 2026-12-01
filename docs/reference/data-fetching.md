@@ -2,7 +2,7 @@
 
 ← [API Reference](./README.md)
 
-- [`apiClient`](#apiclient): call an endpoint of the API contract (prefer it once the endpoint is there)
+- [`apiClient`](#apiclient): call an endpoint of the API contract
 - [`apiFetch`](#apifetch): `apiClient`'s engine, and the call for the few file routes outside the contract
 - [`useApiQuery`](#useapiquery): read data
 - [`usePaginatedQuery`](#usepaginatedquery): filters and pagination for list pages
@@ -14,7 +14,7 @@
 
 ## `apiClient`
 
-Calls an endpoint declared in the API contract (`apiContract`, `shared/contracts/api.ts`; D291, [plan](../plans/api-contract.md)). The path, method, input and output come from the contract: no path string or type parameter written by hand. Endpoints move to the contract domain by domain; until one has, call it with [`apiFetch`](#apifetch).
+Calls an endpoint declared in the API contract (`apiContract`, `shared/contracts/api.ts`; D291, [plan](../plans/api-contract.md)). The client takes the path, method, input and output from the contract. Use [`apiFetch`](#apifetch) directly for the file-route exceptions in the plan.
 
 Source: `app/utils/api-client.ts` (auto-imported), request mapping `app/utils/contract-request.ts`
 

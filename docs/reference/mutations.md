@@ -72,6 +72,7 @@ function useMutation<TInput, TResult>(
 ```
 
 - **`fn`** does the API call. It receives exactly what you pass to `execute(input)`, and its resolved value becomes `data`. Call the API with [`apiClient`](./data-fetching.md#apiclient). Let it throw: errors are caught and normalized to [`ApiError`](./errors.md#apierror).
+- **`scope: 'platform'`** is for a platform operation that a platform user can invoke from a read-only cafe support visit, such as closing their own visit. The platform endpoint checks the user's permissions. Cafe mutations keep the support-visit guard.
 - **`TInput`** is whatever the call needs. Use an object when there's more than one value, e.g. `{ id: string, name: string, body: UpdateCategoryBody }` (the name for the toasts).
 
 ### Options

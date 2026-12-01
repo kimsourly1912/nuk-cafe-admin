@@ -9,19 +9,19 @@ import { OpenAPIHandler } from '@orpc/openapi/fetch'
 import { describe, expect, it } from 'vitest'
 import * as v from 'valibot'
 import { apiContract, CAFE_SURFACES } from '#shared/contracts/api'
-import { deleteAtVersion, idempotent, intParam, textFileDownload, withPath, withPathPipe } from '#shared/contracts/common'
-import { LAYOUT_MAX_BODY_BYTES } from '#shared/contracts/shop-layout'
+import { deleteAtVersion, intParam, textFileDownload, withPath, withPathPipe } from '#shared/contracts/common'
+import { LAYOUT_MAX_BODY_BYTES, publicExploreLayoutOutput } from '#shared/contracts/shop-layout'
 import { bodyLimitOf, LARGE_BODIES, pathParams, toApiError } from '#server/orpc/bridge'
 
 // The API contract (docs/plans/api-contract.md) replaces file routes one domain at a time. These
 // checks keep the two kinds apart and keep the rules routes.test.ts applies to file routes.
 
-interface Entry { name: string, method: string, path: string, idempotent: boolean }
+interface Entry { name: string, method: string, path: string }
 
 function procedures(router: AnyContractRouter, prefix: string[] = []): Entry[] {
   if (isContractProcedure(router)) {
     const route = router['~orpc'].route
-    return [{ name: prefix.join('.'), method: route.method ?? 'POST', path: route.path ?? '', idempotent: route.spec === idempotent }]
+    return [{ name: prefix.join('.'), method: route.method ?? 'POST', path: route.path ?? '' }]
   }
   return Object.entries(router).flatMap(([key, value]) => procedures(value as AnyContractRouter, [...prefix, key]))
 }
@@ -354,6 +354,60 @@ describe('the OpenAPI document', () => {
       Object.keys(item as object).filter(key => ['get', 'post', 'put', 'patch', 'delete'].includes(key)).map(method => `${method.toUpperCase()} ${path}`))
     expect(operations.sort()).toEqual(all.map(entry => `${entry.method} ${entry.path}`).sort())
   })
+
+  it('describes the error envelope and applies session authentication only to protected surfaces', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const document = await apiDocument('http://localhost')
+    expect(document.components?.securitySchemes).toMatchObject({
+      session: { type: 'apiKey', in: 'cookie', name: 'better-auth.session_token' },
+      secureSession: { type: 'apiKey', in: 'cookie', name: '__Secure-better-auth.session_token' },
+    })
+    for (const [path, item] of Object.entries(document.paths ?? {})) {
+      const protectedRoute = /^\/(?:c\/\{slug\}\/(?:admin|counter|shop)|platform|me)\//.test(path)
+      for (const operation of [item?.get, item?.post, item?.patch, item?.put, item?.delete]) {
+        if (!operation) continue
+        expect(operation.responses.default).toMatchObject({
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } },
+        })
+        expect(operation.security).toEqual(protectedRoute ? [{ session: [] }, { secureSession: [] }] : undefined)
+        expect(Boolean(operation.responses['401'])).toBe(protectedRoute)
+      }
+    }
+    expect(document.paths?.['/c/{slug}/admin/cafe']?.patch?.responses['409']).toBeDefined()
+  })
+
+  it('describes order creation and replay with the same response body', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const document = await apiDocument('http://localhost')
+    const responses = document.paths?.['/c/{slug}/shop/orders']?.post?.responses
+    expect(responses?.['200']).toMatchObject({ description: expect.stringContaining('replayed') })
+    expect(responses?.['201']).toMatchObject({ content: { 'application/json': { schema: { type: 'object' } } } })
+    expect(responses?.['200']).toMatchObject({ content: (responses?.['201'] as { content: unknown }).content })
+    expect(responses?.['409']).toBeDefined()
+  })
+
+  it('describes stored layout responses while leaving older drawings unchanged', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const document = await apiDocument('http://localhost')
+    for (const [path, methods] of Object.entries({
+      '/c/{slug}/public/explore/branches/{branchId}': ['get'],
+      '/c/{slug}/admin/branches/{branchId}/layout': ['get', 'put'],
+      '/c/{slug}/admin/branches/{branchId}/layout/history/{version}': ['get'],
+      '/c/{slug}/admin/furniture-looks': ['get', 'post'],
+      '/c/{slug}/admin/furniture-looks/{lookId}': ['patch'],
+      '/c/{slug}/admin/item-looks': ['get', 'post'],
+      '/c/{slug}/admin/item-looks/{lookId}': ['patch'],
+      '/c/{slug}/admin/layout-groups': ['get', 'post'],
+    } as const)) {
+      for (const method of methods) {
+        expect(document.paths?.[path]?.[method]?.responses['200'], `${method} ${path}`).toMatchObject({
+          content: { 'application/json': { schema: { type: expect.stringMatching(/^(array|object)$/) } } },
+        })
+      }
+    }
+    const olderDrawing = { floors: [{ id: 'legacy', name: 'Older floor', height: 500 }], placements: [] }
+    expect(await publicExploreLayoutOutput['~standard'].validate(olderDrawing)).toEqual({ value: olderDrawing })
+  })
 })
 
 // The counter (D101, D198): a branch's procedures check the caller's role at the path's branch,
@@ -402,14 +456,21 @@ describe('shop procedures', () => {
 // Actions that must never apply twice (architecture.md → Idempotency): the contract documents the
 // header exactly where the server requires it, after the access check.
 describe('idempotent procedures', () => {
-  const documented = all.filter(entry => entry.idempotent).map(entry => entry.name).sort()
+  const requiringKey = implemented.filter(entry => entry.source.includes('.use(idempotencyKey())')).map(entry => entry.name).sort()
 
-  it('are the ones the server reads a key for, and the documented ones', () => {
-    expect(documented).toEqual(implemented.filter(entry => entry.source.includes('.use(idempotencyKey())')).map(entry => entry.name).sort())
-    expect(documented).toEqual(['admin.khqr.reviews.recordReturn', 'admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'shop.orders.cancel', 'shop.orders.place'])
+  it('are the ones the server reads a key for, and the documented ones', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const document = await apiDocument('http://localhost')
+    const documented = Object.values(document.paths ?? {}).flatMap(item =>
+      [item?.get, item?.post, item?.patch, item?.put, item?.delete]
+        .filter(operation => operation?.parameters?.some(parameter => 'name' in parameter && parameter.name === 'Idempotency-Key' && parameter.in === 'header' && parameter.required))
+        .map(operation => operation?.operationId),
+    ).sort()
+    expect(documented).toEqual(requiringKey)
+    expect(requiringKey).toEqual(['admin.khqr.reviews.recordReturn', 'admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'shop.orders.cancel', 'shop.orders.place'])
   })
 
-  it.each(documented.map(name => [name]))('%s reads the key after the access check', (name) => {
+  it.each(requiringKey.map(name => [name]))('%s reads the key after the access check', (name) => {
     const source = chain(name)
     expect(source.indexOf('.use(idempotencyKey())')).toBeGreaterThan(Math.max(source.indexOf('.use(branch('), source.indexOf('.use(customer())'), source.indexOf('.use(admin(')))
   })
