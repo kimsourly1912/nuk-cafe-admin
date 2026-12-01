@@ -2,6 +2,12 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Recorded KHQR amounts on payment returns (D233 follow-up, 2026-12-01)
+
+- The counter, report detail and customer order read the issued charge’s currency and amount from the recorded payment. A later exchange-rate change leaves the displayed payment and return amounts as recorded. USD totals remain the basis for sales and refunds in reports.
+- **How to verify:** run the counter, reports and customer tracking browser checks and the KHQR and refund service tests. The counter test records a 9,300 riel QR payment, changes the rate and records the return. The refund service test checks the original riel amount, completed status and audit entry after the rate changes.
+- **Evidence:** lint and typecheck passed. Unit/server tests passed 3,010 checks with one opt-in benchmark skipped. All 57 affected Chromium and HTTP checks passed. The full browser run passed 1,007 of 1,008 checks. The Explore walkthrough timed out in that run and passed on a one-worker rerun.
+
 ### KHQR confirmation follows the selected currency (D130 follow-up, 2026-12-01)
 
 - Switching currencies clears the displayed QR and the confirmation charge before the replacement request resolves. Only the active panel, order and selection may accept a response. The server keeps its existing checks and recovery for issued QRs.
@@ -2191,6 +2197,7 @@ Business decisions the build still needs, with the step each blocks. Answered on
 
 | # | Question | Blocks | Suggested default |
 |---|---|---|---|
+| Manual KHQR returns | A legacy or manual KHQR payment without a recorded charge has a USD order total but cannot establish the customer’s tendered currency or amount. Should the return flow require checking the bank record before recording a return? | A new display or return policy for payments without a charge | Keep the existing USD display for these records until the owner decides. |
 | Checkout recovery | After an uncertain Place order response, should changing or emptying the cart require resolving the previous attempt, or should the customer be able to intentionally submit a separate order right away? | Checkout editing and abandonment UX after an uncertain result | Preserve the current edit flow until the owner chooses. Retrying the original request and placing changed input use different keys. |
 | QT2 | The commercial plan: prices, trial, what a plan limits (D134). **Deferred by the owner (2026-10-30):** cafes are onboarded by hand, free, for now | T3 | Decide once cafes show what they value |
 | QT3 | **One Bakong token for every cafe, managed by the platform** instead of each cafe's own (the owner, 2026-10-09: cafe owners aren't technical; one token renewed once, on one day). Idea: a Platform → Bakong page (one sealed token, its expiry, Test connection, Replace; reminders to the super admins), Payments shows "Automatic check: On (managed by the platform team)", the per-cafe token UI of D148 removed. The server already checks a payment went to the cafe's own account and amount, so a shared token can't confirm another cafe's payment. **To verify first:** (1) can one token look up payments to any Bakong account (test: give Brown Bean another Bakong account, pay a small order, see whether NUK's token confirms it); (2) Bakong's rate limits with many cafes on one token | Changing D148 | If (1) holds: one platform token. If tokens are tied to one account: keep a token per cafe, but the platform team pastes it from the cafe's page in the console and the reminders go to the platform **Test deferred by the owner (2026-10-30):** a token per cafe stays until several cafes use Bakong |

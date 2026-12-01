@@ -5,6 +5,7 @@
  * payment, shown as text (the server always returns all of it, Q36). A dialog; a bottom sheet on
  * phones. A refusal (changed meanwhile, no answer) is shown here, with Reload or Try again.
  */
+import { formatRecordedPayment } from '~/utils/money'
 import type { CancelOrderInput, CancelReason, CounterOrder, ReturnMethod } from '#shared/contracts/orders'
 import { CANCEL_NOTE_MAX } from '#shared/contracts/orders'
 import { useCounterActions } from '../composables/useCounterActions'
@@ -51,7 +52,7 @@ const paid = computed(() => props.order?.status === 'preparing')
 const refund = computed(() => {
   const payment = props.order?.payment
   if (!payment) return ''
-  return payment.method === 'cash_khr' && payment.amountKhr !== null ? formatRiel(payment.amountKhr) : formatMinor(payment.amountMinor)
+  return formatRecordedPayment(payment)
 })
 
 const body = computed<CancelOrderInput | null>(() => (props.order

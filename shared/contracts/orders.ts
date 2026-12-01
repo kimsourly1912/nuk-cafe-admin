@@ -528,11 +528,19 @@ export const orderLineSchema = v.object({
 })
 
 /** The payment as the customer sees it (no cashier, no reference). */
+/** Currency and amount recorded by the QR, in cents for USD and whole riel for KHR. */
+export const recordedKhqrAmountSchema = v.object({
+  currency: v.picklist(KHQR_CURRENCIES),
+  amount: v.number(),
+})
+
 export const orderPaymentSchema = v.object({
   method: v.picklist(PAYMENT_METHODS),
   amountMinor: v.number(),
   /** Cash in riel: the riel paid. */
   amountKhr: v.nullable(v.number()),
+  /** Null for manual KHQR or another payment method. */
+  khqrPaid: v.optional(v.nullable(recordedKhqrAmountSchema)),
   collectedAt: v.string(),
   /** Cancelled after paying (before it was ready): how the money went back. */
   returnMethod: v.nullable(v.picklist(RETURN_METHODS)),
@@ -612,6 +620,8 @@ export const counterPaymentSchema = v.object({
   amountMinor: v.number(),
   /** Cash in riel: the riel asked for and the rate used. */
   amountKhr: v.nullable(v.number()),
+  /** Null for manual KHQR or another payment method. */
+  khqrPaid: v.optional(v.nullable(recordedKhqrAmountSchema)),
   khrPerUsd: v.nullable(v.number()),
   reference: nullableString,
   /** The QR the counter showed for this payment (step 10.15, D130). */

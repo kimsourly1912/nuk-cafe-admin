@@ -28,7 +28,7 @@ Every order placed in the period. Search by **order number** (numbers restart ev
 
 Press an order's number to open it: its items with options, add-ons and notes, the payment (method, amount, reference, who took it and when, and any money returned), and a timeline of every step with who did it.
 
-**Refund order** (cafe owners): for a **ready or completed** order paid in the last **30 days**, record that you gave the money back. First give it back yourself (cash, or a KHQR/bank transfer: the app doesn't send money), then press **Refund order**, choose **Cash** or **KHQR**, write **why**, and press **Refund**. Always the full amount. A ready order is also cancelled and leaves the counter; a completed one stays completed and its payment shows **Refunded**. The refund counts in Reports on the day you record it. An order still being prepared is cancelled at the counter instead, saying how the money went back. Once refunded, it can't be refunded again.
+**Refund order** (cafe owners): for a **ready or completed** order paid in the last **30 days**, record that you gave the money back. First give it back yourself (cash, or a KHQR/bank transfer: the app doesn't send money), then press **Refund order**, choose **Cash** or **KHQR**, write **why**, and press **Refund**. Always the full amount. The dialog shows the recorded currency and amount for an issued KHQR. A ready order is also cancelled and leaves the counter; a completed one stays completed and its payment shows **Refunded**. The refund counts in Reports on the day you record it. An order still being prepared is cancelled at the counter instead, saying how the money went back. Once refunded, it can't be refunded again.
 
 ## Download CSV and Print
 

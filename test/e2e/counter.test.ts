@@ -372,6 +372,25 @@ describe('the counter', () => {
       finally {
         client.close()
       }
+      await sql(`update exchange_rates set per_usd = 5000 where tenant_id = ${NUK}`)
+      await column(page, 'Preparing').getByRole('button', { name: `Open order ${number(order)}` }).click()
+      await panel(page).getByText(/by Sophea · KHQR ៛9,300/).waitFor()
+      await panel(page).getByRole('button', { name: 'Cancel order' }).click()
+      const cancellation = page.getByRole('dialog', { name: `Cancel order ${number(order)}?` })
+      await cancellation.getByText(/Give back ៛9,300/).waitFor()
+      await cancellation.getByText('An item isn\'t available').click()
+      await cancellation.getByRole('button', { name: 'Cancel and return ៛9,300' }).click()
+      await toast(page, `Order ${number(order)} cancelled`).waitFor()
+
+      const customer = seed.customers.counterShopperA
+      const cookie = await signInOverHttp(customer)
+      const returned = await fetch(url(`/api/c/nuk/shop/orders/${order.id}`), { headers: { cookie } })
+      expect(returned.status).toBe(200)
+      expect(await returned.json()).toMatchObject({
+        status: 'cancelled',
+        totalMinor: 225,
+        payment: { method: 'khqr', amountMinor: 225, khqrPaid: { currency: 'KHR', amount: 9300 }, returnMethod: 'khqr' },
+      })
       expect(problems).toEqual([])
     }
     finally {

@@ -2,7 +2,7 @@ import { oc } from '@orpc/contract'
 import * as v from 'valibot'
 import { cafeSlugParam, counterPath, idempotent, nullableString, optionalParam, pageQuerySchema, pathIdParam, textFileDownload, withPath, withPathPipe } from './common'
 import { reportMessagePreviewSchema, reportMessageSchema, reportSentSchema, sendReportSchema, telegramDestinationSchema } from './notifications'
-import { CANCEL_REASONS as CANCEL_REASON_VALUES, ORDER_STATUSES, ORDER_TYPES, PAYMENT_METHODS, refundOrderSchema, RETURN_METHODS } from './orders'
+import { CANCEL_REASONS as CANCEL_REASON_VALUES, ORDER_STATUSES, ORDER_TYPES, PAYMENT_METHODS, recordedKhqrAmountSchema, refundOrderSchema, RETURN_METHODS } from './orders'
 
 /**
  * Reports (step 8.1, docs/plans/reports.md, D110): sales, items and order history for one branch
@@ -254,6 +254,7 @@ export const orderHistoryDetailSchema = v.object({
     method: v.nullable(v.picklist(PAYMENT_METHODS)),
     amountMinor: v.nullable(v.number()),
     amountKhr: v.nullable(v.number()),
+    khqrPaid: v.optional(v.nullable(recordedKhqrAmountSchema)),
     khrPerUsd: v.nullable(v.number()),
     reference: nullableString,
     collectedAt: nullableString,

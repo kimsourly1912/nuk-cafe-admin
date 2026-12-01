@@ -2,14 +2,14 @@ import { and, asc, count, desc, eq, exists, gt, gte, inArray, isNull, lte, ne, o
 import type { AnyColumn, SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import type { OrderSource } from '#shared/contracts/marketing'
-import type { CancelReason, OrderStatus, OrderType, PaymentMethod, QuotedModifier, ReturnMethod } from '#shared/contracts/orders'
+import type { CancelReason, KhqrCurrency, OrderStatus, OrderType, PaymentMethod, QuotedModifier, ReturnMethod } from '#shared/contracts/orders'
 import { IN_PROGRESS_STATUSES } from '#shared/contracts/orders'
 import { branches, user } from '#server/db/tables'
 import type { Db, Statement } from '#server/utils/batch'
 import { insertAll, readInChunks, requireAtMost, requireCount } from '#server/utils/batch'
 import type { PageQuery } from '#server/utils/query'
 import { byId, captureSnapshotGuard, firstRow, inTenant, readPage } from '#server/utils/query'
-import { bakongTokens, counterPayments, exchangeRates, khqrSettings, orderEvents, orderLines, orders } from './orders.schema'
+import { bakongTokens, counterPayments, exchangeRates, khqrCharges, khqrSettings, orderEvents, orderLines, orders } from './orders.schema'
 
 /**
  * Whether an order line of the cafe sold this menu item, correlated to the outer query's item
@@ -376,6 +376,7 @@ export interface PaymentRow {
   amountKhr: number | null
   khrPerUsd: number | null
   reference: string | null
+  khqrPaid: { currency: KhqrCurrency, amount: number } | null
   khqrChargeId: string | null
   collectedAt: Date
   collectedByName: string
@@ -392,11 +393,17 @@ function selectPayments(db: Db) {
     khrPerUsd: counterPayments.khrPerUsd,
     reference: counterPayments.reference,
     khqrChargeId: counterPayments.khqrChargeId,
+    khqrPaid: { currency: khqrCharges.currency, amount: khqrCharges.amount },
     collectedAt: counterPayments.collectedAt,
     collectedByName: user.name,
     returnMethod: counterPayments.returnMethod,
     returnedAt: counterPayments.returnedAt,
   }).from(counterPayments).innerJoin(user, eq(user.id, counterPayments.collectedBy))
+    .leftJoin(khqrCharges, and(
+      eq(khqrCharges.tenantId, counterPayments.tenantId),
+      eq(khqrCharges.id, counterPayments.khqrChargeId),
+      eq(khqrCharges.orderId, counterPayments.orderId),
+    ))
 }
 
 /** The payments of these orders of the cafe (one at most per order). */

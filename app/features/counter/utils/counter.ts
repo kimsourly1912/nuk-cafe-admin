@@ -1,7 +1,7 @@
+import { formatRecordedPayment } from '~/utils/money'
 import type { CounterOrder, CounterPayment, OrderStatus, PaymentMethod } from '#shared/contracts/orders'
 import { ApiError } from '~/utils/api-error'
 import { formatTime } from '~/utils/date-format'
-import { formatMinor, formatRiel } from '~/utils/money'
 
 /**
  * The counter's pure rules (step 6.3b, D102): the board's columns, what a card says, the change
@@ -123,7 +123,7 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
 
 /** "Paid 10:20 AM by Sophea · Cash riel ៛29,800". */
 export function paymentText(payment: CounterPayment): string {
-  const amount = payment.method === 'cash_khr' && payment.amountKhr !== null ? formatRiel(payment.amountKhr) : formatMinor(payment.amountMinor)
+  const amount = formatRecordedPayment(payment)
   return `Paid ${formatTime(payment.collectedAt)} by ${firstName(payment.collectedBy.name)} · ${PAYMENT_METHOD_LABELS[payment.method]} ${amount}`
 }
 

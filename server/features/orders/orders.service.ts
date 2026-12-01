@@ -174,6 +174,7 @@ export async function getOrder(db: Db, actor: Actor, id: string): Promise<Order>
           method: payment.method,
           amountMinor: payment.amountMinor,
           amountKhr: payment.amountKhr,
+          khqrPaid: payment.khqrPaid,
           collectedAt: toIso(payment.collectedAt),
           returnMethod: payment.returnMethod,
           returnedAt: payment.returnedAt ? toIso(payment.returnedAt) : null,

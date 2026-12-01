@@ -7,6 +7,7 @@
  * as it is now, or `close()`. A refusal stays here, with Reload when the order changed meanwhile.
  * One idempotency key per request: a retry of the same one never records the refund twice.
  */
+import { formatRecordedPayment } from '~/utils/money'
 import type { FormSubmitEvent } from '@nuxt/ui'
 import * as v from 'valibot'
 import type { ReturnMethod } from '#shared/contracts/orders'
@@ -38,7 +39,7 @@ const returnItems: { value: ReturnMethod, label: string }[] = [
 
 const amount = computed(() => {
   const payment = props.order.payment
-  return payment.method === 'cash_khr' && payment.amountKhr !== null ? formatRiel(payment.amountKhr) : formatMinor(payment.amountMinor ?? props.order.totalMinor)
+  return formatRecordedPayment({ ...payment, amountMinor: payment.amountMinor ?? props.order.totalMinor })
 })
 const ready = computed(() => props.order.status === 'ready')
 

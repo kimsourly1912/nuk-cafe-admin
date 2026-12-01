@@ -1,7 +1,7 @@
+import { formatRecordedPayment } from '~/utils/money'
 import type { CancelReason, Order, OrderStatus, OrderSummary, PaymentMethod } from '#shared/contracts/orders'
 import { IN_PROGRESS_STATUSES } from '#shared/contracts/orders'
 import { formatDate, formatShortDate, formatShortDateTime, formatTime } from '~/utils/date-format'
-import { formatMinor, formatRiel } from '~/utils/money'
 import { pluralize } from '~/utils/text'
 
 /** The customer's orders (step 6.2b, D100; tracking, step 6.5b, D114). */
@@ -116,7 +116,7 @@ export function cancellationText(order: Pick<Order, 'cancellation' | 'payment' |
       : `Cancelled by the cafe: ${REASON_TEXT[order.cancellation?.reason ?? 'other']}.`
   const payment = order.payment
   const returned = payment?.returnMethod
-    ? `${formatMinor(payment.amountMinor)} returned ${payment.returnMethod === 'cash' ? 'in cash' : 'by KHQR'}.`
+    ? `${formatRecordedPayment(payment)} returned ${payment.returnMethod === 'cash' ? 'in cash' : 'by KHQR'}.`
     : null
   return { title, detail: returned }
 }
@@ -130,9 +130,7 @@ export function cancellationText(order: Pick<Order, 'cancellation' | 'payment' |
 export function refundText(order: Pick<Order, 'status' | 'payment'>): { title: string, detail: string } | null {
   const payment = order.payment
   if (order.status !== 'completed' || !payment?.returnMethod || !payment.returnedAt) return null
-  const amount = payment.method === 'cash_khr' && payment.amountKhr !== null
-    ? formatRiel(payment.amountKhr)
-    : formatMinor(payment.amountMinor)
+  const amount = formatRecordedPayment(payment)
   return {
     title: `${amount} refunded ${payment.returnMethod === 'cash' ? 'in cash' : 'by KHQR'}`,
     detail: `The cafe returned your payment on ${formatShortDateTime(payment.returnedAt)}.`,
@@ -143,9 +141,7 @@ export function refundText(order: Pick<Order, 'status' | 'payment'>): { title: s
 export function paymentText(order: Pick<Order, 'payment'>): string | null {
   const payment = order.payment
   if (!payment) return null
-  const amount = payment.method === 'cash_khr' && payment.amountKhr !== null
-    ? formatRiel(payment.amountKhr)
-    : formatMinor(payment.amountMinor)
+  const amount = formatRecordedPayment(payment)
   return `Paid ${amount} · ${PAYMENT_METHOD_LABELS[payment.method]} · ${formatTime(payment.collectedAt)}`
 }
 

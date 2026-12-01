@@ -6,6 +6,7 @@
  * it. A side panel from `sm`, full screen on phones. Read-only, except an owner's refund of a ready
  * or completed order on the admin's surface (D233, `RefundOrderModal`); the server checks it again.
  */
+import { formatRecordedPayment } from '~/utils/money'
 import { REFUND_DAYS } from '#shared/contracts/orders'
 import type { OrderHistoryDetail } from '#shared/contracts/reports'
 import { useOrderHistoryDetail } from '../composables/useReports'
@@ -168,7 +169,7 @@ const timeline = computed(() => (order.value?.timeline ?? []).map((event, index)
                   <span class="font-normal text-muted">({{ formatMinor(order.payment.amountMinor) }} at {{ formatRiel(order.payment.khrPerUsd ?? 0) }} per $1)</span>
                 </template>
                 <template v-else>
-                  {{ formatMinor(order.payment.amountMinor) }}
+                  {{ formatRecordedPayment(order.payment) }}
                 </template>
               </p>
               <p
