@@ -27,6 +27,7 @@ const props = defineProps<{
   /** The server checks QRs with Bakong (10.15b, D131). */
   automaticCheck?: boolean
   disabled?: boolean
+  active: boolean
 }>()
 const charge = defineModel<KhqrCharge | null>('charge', { required: true })
 const emit = defineEmits<{
@@ -45,22 +46,49 @@ useIntervalFn(() => {
   nowMs.value = Date.now()
 }, 1000)
 
+// Each load owns its result only while the panel, order and selection are still current.
+let revision = 0
+onScopeDispose(() => {
+  revision++
+})
+
+// The queue may replace the order object during polling with the same order.
+const selected = computed(() => JSON.stringify([props.active, props.branchId, props.order.id, currency.value]))
+
 async function load() {
-  loading.value = true
+  const request = ++revision
+  const selection = selected.value
+  const requestedCurrency = currency.value
+  const isCurrent = () => request === revision && selection === selected.value
+  charge.value = null
   failure.value = null
+  loading.value = props.active
+  if (!props.active) return
+
   try {
-    charge.value = await actions.khqr(props.order, currency.value)
+    const next = await actions.khqr(props.order, requestedCurrency)
+    if (!isCurrent()) return
+    if (next.currency !== requestedCurrency) {
+      failure.value = 'The QR currency did not match. Try again.'
+      return
+    }
+    charge.value = next
   }
   catch (error) {
-    charge.value = null
-    failure.value = getErrorMessage(error)
+    if (isCurrent()) failure.value = getErrorMessage(error)
   }
   finally {
-    loading.value = false
+    if (isCurrent()) loading.value = false
   }
 }
 
-watch([() => props.order.id, currency], load, { immediate: true })
+function selectCurrency(value: KhqrCurrency) {
+  if (currency.value === value) return
+  charge.value = null
+  currency.value = value
+}
+
+watch(selected, load, { immediate: true })
 
 // --- The automatic check with Bakong (10.15b, D131) ---
 const check = ref<KhqrCheck | null>(null)
@@ -75,7 +103,9 @@ let checking = false
 
 async function runCheck() {
   const current = charge.value
-  if (!props.automaticCheck || !current || checking || stopped.value || props.disabled) return
+  if (!props.active || !props.automaticCheck || loading.value || !current || checking || stopped.value || props.disabled) return
+  const request = revision
+  const selection = selected.value
   const now = Date.now()
   if (!khqrKeepChecking(current.expiresAt, now, props.serverOffset)) return
   if (check.value?.status === 'unavailable' && check.value.problem === 'rate_limited'
@@ -83,7 +113,7 @@ async function runCheck() {
   checking = true
   try {
     const result = await actions.checkKhqr(props.order, current)
-    if (charge.value?.id !== current.id) return
+    if (request !== revision || selected.value !== selection || charge.value?.id !== current.id) return
     check.value = result
     if (result.status === 'paid') emit('paid', result.order)
     if (result.status === 'refund_needed') emit('refund', result)
@@ -125,12 +155,12 @@ const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US d
         :aria-pressed="currency === value"
         :disabled="disabled || loading"
         class="flex-1 justify-center"
-        @click="currency = value"
+        @click="selectCurrency(value)"
       />
     </UFieldGroup>
 
     <!-- The automatic check's status above the QR: below it, a tablet's panel hides it under the fold. -->
-    <template v-if="automaticCheck && charge">
+    <template v-if="automaticCheck && !loading && charge">
       <UAlert
         v-if="check?.status === 'mismatch'"
         color="warning"
@@ -173,7 +203,7 @@ const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US d
       class="flex flex-col items-center gap-2 rounded-lg border border-default p-4 text-center"
     >
       <USkeleton
-        v-if="loading && !charge"
+        v-if="loading"
         class="size-56 max-w-full"
       />
       <template v-else-if="charge">

@@ -2,6 +2,12 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### KHQR confirmation follows the selected currency (D130 follow-up, 2026-12-01)
+
+- Switching currencies clears the displayed QR and the confirmation charge before the replacement request resolves. Only the active panel, order and selection may accept a response. The server keeps its existing checks and recovery for issued QRs.
+- **How to verify:** run `counter.test.ts`. The browser holds a failed replacement and a successful one, closes and reopens the panel while another response is pending, and checks that the payment records the KHR charge and 9,300 riel.
+- **Evidence:** lint and typecheck passed. Unit/server checks passed 3,007 tests with one opt-in benchmark skipped. All 26 counter browser and HTTP checks passed, including the Bakong cooldown across same-order queue refreshes.
+
 ### Checkout rate limits and key conflicts (D100 follow-up, 2026-12-01)
 
 - Checkout shows the `Retry-After` wait and keeps retries explicit. A conflicting key preserves the pending attempt and links to Your orders. Lost replies keep their existing retry action. OpenAPI uses the checkout limiter rules to document 429 and the header.
