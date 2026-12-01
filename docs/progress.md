@@ -2,6 +2,10 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### API reliability audit handoff (2026-12-01)
+
+Branch `docs/api-reliability-handoff`, based on remote `main` at `b1806efb`. The [implementation handoff](reviews/api-reliability-handoff-2026-12-01.md) records confirmed checkout, KHQR, Telegram, query and OpenAPI findings, along with reproduction steps and acceptance checks. Start with checkout recovery after a lost reply and the two KHQR issues. The report lists local verification and open policy questions. Implementation is pending.
+
 ### OpenAPI coverage and support exit (D291, 2026-12-01)
 
 Branch `fix/orpc-openapi-coverage`.
