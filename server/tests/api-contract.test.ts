@@ -16,12 +16,12 @@ import { bodyLimitOf, LARGE_BODIES, pathParams, toApiError } from '#server/orpc/
 // The API contract (docs/plans/api-contract.md) replaces file routes one domain at a time. These
 // checks keep the two kinds apart and keep the rules routes.test.ts applies to file routes.
 
-interface Entry { name: string, method: string, path: string }
+interface Entry { name: string, method: string, path: string, requiresIdempotencyKey: boolean }
 
 function procedures(router: AnyContractRouter, prefix: string[] = []): Entry[] {
   if (isContractProcedure(router)) {
-    const route = router['~orpc'].route
-    return [{ name: prefix.join('.'), method: route.method ?? 'POST', path: route.path ?? '' }]
+    const { route, meta } = router['~orpc']
+    return [{ name: prefix.join('.'), method: route.method ?? 'POST', path: route.path ?? '', requiresIdempotencyKey: meta.requiresIdempotencyKey === true }]
   }
   return Object.entries(router).flatMap(([key, value]) => procedures(value as AnyContractRouter, [...prefix, key]))
 }
@@ -474,7 +474,7 @@ describe('shop procedures', () => {
 describe('idempotent procedures', () => {
   const requiringKey = implemented.filter(entry => entry.source.includes('.use(idempotencyKey())')).map(entry => entry.name).sort()
 
-  it('are the ones the server reads a key for, and the documented ones', async () => {
+  it('requires a key in the client and OpenAPI exactly where the server reads it', async () => {
     const { apiDocument } = await import('#server/orpc/openapi')
     const document = await apiDocument('http://localhost')
     const documented = Object.values(document.paths ?? {}).flatMap(item =>
@@ -482,6 +482,7 @@ describe('idempotent procedures', () => {
         .filter(operation => operation?.parameters?.some(parameter => 'name' in parameter && parameter.name === 'Idempotency-Key' && parameter.in === 'header' && parameter.required))
         .map(operation => operation?.operationId),
     ).sort()
+    expect(all.filter(entry => entry.requiresIdempotencyKey).map(entry => entry.name).sort()).toEqual(requiringKey)
     expect(documented).toEqual(requiringKey)
     expect(requiringKey).toEqual(['admin.khqr.reviews.recordReturn', 'admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'shop.orders.cancel', 'shop.orders.place'])
   })

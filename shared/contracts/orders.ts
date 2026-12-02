@@ -759,22 +759,21 @@ export const shopOrdersContract = {
     .route({ method: 'GET', path: '/c/{slug}/shop/orders', tags: SHOP, summary: 'The customer\'s orders: in progress, and past a page at a time' })
     .input(v.object({ slug: cafeSlugParam, ...customerOrdersQuerySchema.entries }))
     .output(customerOrdersSchema),
-  place: oc
-    .route({
-      method: 'POST',
-      path: '/c/{slug}/shop/orders',
-      tags: SHOP,
-      summary: 'Place an order',
-      description: 'A different total than `expectedTotalMinor` is 409 `PRICES_CHANGED`.',
-      successStatus: 201,
-      spec: operation => ({
-        ...idempotent(operation),
-        responses: {
-          ...operation.responses,
-          200: { ...operation.responses?.['201'], description: 'The original order, replayed with the same Idempotency-Key.' },
-        },
-      }),
-    })
+  place: idempotent({
+    method: 'POST',
+    path: '/c/{slug}/shop/orders',
+    tags: SHOP,
+    summary: 'Place an order',
+    description: 'A different total than `expectedTotalMinor` is 409 `PRICES_CHANGED`.',
+    successStatus: 201,
+    spec: operation => ({
+      ...operation,
+      responses: {
+        ...operation.responses,
+        200: { ...operation.responses?.['201'], description: 'The original order, replayed with the same Idempotency-Key.' },
+      },
+    }),
+  })
     .input(withPath({ slug: cafeSlugParam }, placeOrderSchema))
     .errors({
       PRICES_CHANGED: { status: 409, message: 'The order total changed. Review it before placing the order.' },
@@ -785,8 +784,7 @@ export const shopOrdersContract = {
     .route({ method: 'GET', path: '/c/{slug}/shop/orders/{orderId}', tags: SHOP, summary: 'One of the customer\'s orders' })
     .input(v.object(shopOrderPath))
     .output(orderSchema),
-  cancel: oc
-    .route({ method: 'POST', path: '/c/{slug}/shop/orders/{orderId}/cancel', tags: SHOP, summary: 'Cancel an unpaid order', spec: idempotent })
+  cancel: idempotent({ method: 'POST', path: '/c/{slug}/shop/orders/{orderId}/cancel', tags: SHOP, summary: 'Cancel an unpaid order' })
     .input(withPath(shopOrderPath, cancelMyOrderSchema))
     .output(orderSchema),
   telegram: {
@@ -822,20 +820,16 @@ export const counterOrdersContract = {
     .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/history', tags: COUNTER, summary: 'An order with every step and who took it' })
     .input(v.object(counterOrderPath))
     .output(counterOrderHistorySchema),
-  ready: oc
-    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/ready', tags: COUNTER, summary: 'Mark ready', spec: idempotent })
+  ready: idempotent({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/ready', tags: COUNTER, summary: 'Mark ready' })
     .input(withPath(counterOrderPath, counterCommandSchema))
     .output(counterOrderSchema),
-  complete: oc
-    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/complete', tags: COUNTER, summary: 'Mark collected', spec: idempotent })
+  complete: idempotent({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/complete', tags: COUNTER, summary: 'Mark collected' })
     .input(withPath(counterOrderPath, counterCommandSchema))
     .output(counterOrderSchema),
-  pay: oc
-    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/pay', tags: COUNTER, summary: 'Record the payment', spec: idempotent })
+  pay: idempotent({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/pay', tags: COUNTER, summary: 'Record the payment' })
     .input(payOrderWith(counterOrderPath))
     .output(counterOrderSchema),
-  cancel: oc
-    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/cancel', tags: COUNTER, summary: 'Cancel, with the reason and how the money went back', spec: idempotent })
+  cancel: idempotent({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/cancel', tags: COUNTER, summary: 'Cancel, with the reason and how the money went back' })
     .input(cancelOrderWith(counterOrderPath))
     .output(counterOrderSchema),
   khqr: {
@@ -981,8 +975,7 @@ export const adminKhqrContract = {
       .input(v.object(adminCafePath))
       .output(khqrReviewsSchema),
     /** Records only: nothing is sent to the customer's bank. */
-    recordReturn: oc
-      .route({ method: 'POST', path: '/c/{slug}/admin/khqr/reviews/{reviewId}/return', tags: ADMIN_PAYMENTS, summary: 'Record how a review case\'s money went back', spec: idempotent })
+    recordReturn: idempotent({ method: 'POST', path: '/c/{slug}/admin/khqr/reviews/{reviewId}/return', tags: ADMIN_PAYMENTS, summary: 'Record how a review case\'s money went back' })
       .input(withPath({ ...adminCafePath, reviewId: pathIdParam }, recordKhqrReturnSchema))
       .output(khqrReviewSchema),
   },

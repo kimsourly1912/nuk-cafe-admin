@@ -2,6 +2,14 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Typed idempotency keys (D291 follow-up, 2026-12-02)
+
+- All ten idempotent procedures require the caller's key in the typed API client. The contract also declares the OpenAPI header. The client forwards the key and the other transport options. The server retains its access checks, UUID handling, write guards and response bodies.
+- **How to verify** `pnpm typecheck` checks the required argument for all ten calls and the checkout return type. Run `idempotency-client.test.ts` for header forwarding, `api-contract.test.ts` for contract alignment, and `shop-orders-api.test.ts` for real HTTP access, key validation, creation and replay.
+- **Evidence** Lint and typecheck passed. Unit and server tests passed 3,026 checks, with one opt-in benchmark skipped. Removing the required option in an isolated compiler probe let a missing-key call compile and failed the type regression.
+- **Browser and HTTP evidence** All 125 targeted checks passed. The seeded checkout rejects signed-out callers before validation, rejects missing or malformed keys with HTTP 400, and returns HTTP 200 with the same order ID when an HTTP 201 creation is replayed with a differently cased UUID.
+- **Full browser run** All 1,009 tests across 71 files passed with two Chromium workers.
+
 ### Frontend request IDs (D46 follow-up, 2026-12-02)
 
 - `ApiError` preserves the request ID across fetch and Nuxt error wrapping. A failed load with HTTP 5xx shows the ID alongside safe copy when available. Support can use it to find the request in the server logs.

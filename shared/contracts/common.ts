@@ -1,4 +1,5 @@
-import type { AnySchema } from '@orpc/contract'
+import type { AnySchema, Route } from '@orpc/contract'
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
 
 /**
@@ -68,22 +69,26 @@ export function withPath<P extends v.ObjectEntries, S extends v.ObjectSchema<v.O
 }
 
 /**
- * A contract route's `spec` for an action that must never apply twice (architecture.md →
- * Idempotency): documents the required `Idempotency-Key` header, a UUID the client makes once per
- * user action and resends on every retry. The server reads it after the access check
- * (`idempotencyKey()` in server/orpc/base.ts).
+ * Declares the required key in the typed client and OpenAPI. The server still reads and validates
+ * the header after the access check (`idempotencyKey()` in server/orpc/base.ts).
  */
-export function idempotent<T extends { parameters?: unknown[] }>(operation: T): T {
-  return {
-    ...operation,
-    parameters: [...(operation.parameters ?? []), {
-      name: 'Idempotency-Key',
-      in: 'header',
-      required: true,
-      description: 'A UUID made once per user action and sent again on every retry: a retry answers the first result instead of acting twice.',
-      schema: { type: 'string', format: 'uuid' },
-    }],
-  }
+export function idempotent({ spec, ...route }: Route) {
+  return oc.$meta({ requiresIdempotencyKey: true as const }).route({
+    ...route,
+    spec: (operation) => {
+      const documented = typeof spec === 'function' ? spec(operation) : spec ?? operation
+      return {
+        ...documented,
+        parameters: [...(documented.parameters ?? []), {
+          name: 'Idempotency-Key',
+          in: 'header',
+          required: true,
+          description: 'A UUID made once per user action and sent again on every retry: a retry answers the first result instead of acting twice.',
+          schema: { type: 'string', format: 'uuid' },
+        }],
+      }
+    },
+  })
 }
 
 /** A path id: the handler reads it with `readIdParam`, so a malformed one is 404, never 400. */

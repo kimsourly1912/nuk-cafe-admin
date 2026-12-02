@@ -349,8 +349,7 @@ export const adminReportsContract = {
      * An owner records that a ready or completed order's money went back (D233). Under the order's
      * branch: `report:read` in the cafe, then `payment:refund` at that branch.
      */
-    refund: oc
-      .route({ method: 'POST', path: '/c/{slug}/admin/branches/{branchId}/orders/{orderId}/refund', tags: ADMIN_REPORTS, summary: 'Record a refund of a ready or completed order', spec: idempotent })
+    refund: idempotent({ method: 'POST', path: '/c/{slug}/admin/branches/{branchId}/orders/{orderId}/refund', tags: ADMIN_REPORTS, summary: 'Record a refund of a ready or completed order' })
       .input(withPath({ ...adminPath, branchId: pathIdParam, orderId: pathIdParam }, refundOrderSchema))
       .output(orderHistoryDetailSchema),
   },
@@ -378,8 +377,7 @@ export const adminReportsContract = {
     .route({ method: 'POST', path: '/c/{slug}/admin/reports/telegram-preview', tags: ADMIN_REPORTS, summary: 'The message Send to Telegram would send, as text' })
     .input(withPath(adminPath, reportMessageSchema))
     .output(reportMessagePreviewSchema),
-  send: oc
-    .route({ method: 'POST', path: '/c/{slug}/admin/reports/send', tags: ADMIN_REPORTS, summary: 'Send a report to a connected chat', spec: idempotent })
+  send: idempotent({ method: 'POST', path: '/c/{slug}/admin/reports/send', tags: ADMIN_REPORTS, summary: 'Send a report to a connected chat' })
     .input(withPath(adminPath, sendReportSchema))
     .output(reportSentSchema),
 }

@@ -94,7 +94,7 @@ export function useRecordKhqrReturn() {
   return useMutation(
     (input: RecordKhqrReturnRequest) => apiClient.admin.khqr.reviews.recordReturn(
       { reviewId: input.review.id, ...input.body },
-      { headers: { 'Idempotency-Key': input.idempotencyKey } },
+      { idempotencyKey: input.idempotencyKey },
     ),
     {
       id: 'exchange-rates:khqr-return',

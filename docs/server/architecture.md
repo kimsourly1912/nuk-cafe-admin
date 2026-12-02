@@ -275,6 +275,8 @@ Actions where a retry must never apply twice (placing an order, recording a paym
 - Keys expire after 24 hours (a scheduled task removes them).
 - A key belongs to its tenant, actor and operation (`IdempotencyScope`, D139): the same key in another cafe is another action.
 
+Declare the contract route with `idempotent(...)` to require the key in the typed client and OpenAPI. Keep `.use(idempotencyKey())` after the access check. That middleware checks the UUID and normalizes it before input validation and the service call.
+
 How (the `platform` feature, D50):
 
 ```ts

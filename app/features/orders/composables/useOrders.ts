@@ -75,7 +75,7 @@ async function loadPages(count: number, request: ApiFetchOptions): Promise<Custo
  * same for Try again, so a lost answer never cancels twice.
  */
 export async function cancelOrder(order: Pick<Order, 'id' | 'version'>, key: string) {
-  const cancelled = await apiClient.shop.orders.cancel({ orderId: order.id, version: order.version }, { headers: { 'Idempotency-Key': key } })
+  const cancelled = await apiClient.shop.orders.cancel({ orderId: order.id, version: order.version }, { idempotencyKey: key })
   await invalidate('orders')
   return cancelled
 }

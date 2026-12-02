@@ -132,7 +132,7 @@ export function useRefundOrder() {
   return useMutation(
     (input: RefundRequest) => apiClient.admin.reports.orders.refund(
       { branchId: input.order.branch.id, orderId: input.order.id, ...input.body },
-      { headers: { 'Idempotency-Key': input.idempotencyKey } },
+      { idempotencyKey: input.idempotencyKey },
     ),
     {
       id: 'reports:refund',
@@ -232,7 +232,7 @@ export interface SendInput extends SendReportInput {
 
 export function useSendReport() {
   return useMutation(
-    ({ key, ...body }: SendInput) => apiClient.admin.reports.send(body, { headers: { 'Idempotency-Key': key } }),
+    ({ key, ...body }: SendInput) => apiClient.admin.reports.send(body, { idempotencyKey: key }),
     {
       id: 'reports:send',
       key: input => input.destinationId,

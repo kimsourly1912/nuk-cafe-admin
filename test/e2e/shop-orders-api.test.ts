@@ -36,7 +36,7 @@ describe('placing an order over HTTP', () => {
     const cookie = await signIn(seed.customers.verified)
     const body = await anOrder()
     const key = crypto.randomUUID()
-    const first = await post(body, { cookie, 'idempotency-key': key })
+    const first = await post(body, { cookie, 'idempotency-key': key.toUpperCase() })
     expect(first.status).toBe(201)
     const order = await first.json() as Order
     expect(order).toMatchObject({ status: 'awaiting_payment', orderType: 'pickup', branch: { name: 'Riverside' }, totalMinor: body.expectedTotalMinor })
@@ -51,13 +51,21 @@ describe('placing an order over HTTP', () => {
     expect((await read.json() as Order).pickupNumber).toBe(order.pickupNumber)
   })
 
-  it('refuses: signed out 401, no key 400, a changed total 409; an unverified email orders (D156)', async () => {
+  it('checks access, then the key, then the order and price; an unverified email orders (D156)', async () => {
     const body = await anOrder()
-    expect((await post(body, { 'idempotency-key': crypto.randomUUID() })).status).toBe(401)
+    const signedOut = await post({}, { 'idempotency-key': 'invalid' })
+    expect([signedOut.status, (await signedOut.json()).data.code]).toEqual([401, 'UNAUTHENTICATED'])
     const unverified = await signIn(seed.customers.apiUnverified)
     expect((await post(body, { 'cookie': unverified, 'idempotency-key': crypto.randomUUID() })).status).toBe(201)
     const cookie = await signIn(seed.customers.reset)
-    expect((await post(body, { cookie })).status).toBe(400)
+    const invalidHeaders: Record<string, string>[] = [{ cookie }, { 'cookie': cookie, 'idempotency-key': 'invalid' }]
+    for (const headers of invalidHeaders) {
+      const missingOrInvalid = await post({}, headers)
+      expect(missingOrInvalid.status).toBe(400)
+      expect((await missingOrInvalid.json()).data).toMatchObject({
+        code: 'VALIDATION_FAILED', message: 'The Idempotency-Key header is required and must be a UUID.',
+      })
+    }
     const changed = await post({ ...body, expectedTotalMinor: body.expectedTotalMinor + 1 }, { 'cookie': cookie, 'idempotency-key': crypto.randomUUID() })
     expect([changed.status, (await changed.json()).data.code]).toEqual([409, 'PRICES_CHANGED'])
   })

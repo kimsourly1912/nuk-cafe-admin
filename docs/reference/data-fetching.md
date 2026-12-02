@@ -31,11 +31,11 @@ const providers = await apiClient.account.providers(undefined, { anyIdentity: tr
 - other `{name}` path segments are filled from the input (`{ itemId, version }` → `/admin/items/<itemId>` with `{ version }` as the body), and a missing one throws before any request;
 - `GET` and `DELETE` send the rest of the input as the query, other methods as the JSON body. A delete is passed flat like the rest (`apiClient.admin.tables.delete({ branchId, tableId, version })` → `DELETE …/tables/<tableId>?version=3`), although its contract input is `{ params, query }` (`deleteAtVersion`);
 - **a text file** (a contract output of `textFileDownload`, the reports' CSV) arrives as its text, typed `string`: `const csv = await apiClient.admin.reports.csv.summary({ branchId, from, to })`. A refusal still throws `ApiError` with the server's reason; the browser's decoding drops a byte-order mark, so `useReportDownload` puts it back before saving;
-- the optional second argument takes `apiFetch`'s options (`signal`, `headers`, `timeout`); everything listed under `apiFetch` below (errors, session, "Confirm it's you") applies unchanged;
-- **idempotent actions** (the contract's route says `spec: idempotent`, and the docs page lists the header) take their key in that argument, the same key for every retry of one user action:
+- the second argument takes `apiFetch`'s options (`signal`, `headers`, `timeout`). Errors, session handling and "Confirm it's you" work as described under `apiFetch`;
+- **idempotent actions** declared with `idempotent(...)` require `idempotencyKey` in the second argument. The client sends it as `Idempotency-Key`. Generate the UUID once per action and reuse it for every retry.
 
   ```ts
-  await apiClient.counter.orders.pay({ branchId, orderId: order.id, version: order.version, method: 'cash_usd' }, { headers: { 'Idempotency-Key': key } })
+  await apiClient.counter.orders.pay({ branchId, orderId: order.id, version: order.version, method: 'cash_usd' }, { idempotencyKey: key })
   ```
 
 Call it only inside `useApiQuery` (reads) and `useMutation` (writes), like `apiFetch`.

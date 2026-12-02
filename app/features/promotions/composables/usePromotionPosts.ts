@@ -19,7 +19,7 @@ function sentText(posts: MarketingPost[]): string {
 export function usePostMutations() {
   const create = useMutation(
     ({ promotionId, body, key }: { promotionId: string, body: CreatePostsInput, key: string }) =>
-      apiClient.admin.promotions.posts.create({ promotionId, ...body }, { headers: { 'Idempotency-Key': key } }),
+      apiClient.admin.promotions.posts.create({ promotionId, ...body }, { idempotencyKey: key }),
     {
       id: 'promotions:post',
       key: ({ promotionId }) => `posts:${promotionId}`,

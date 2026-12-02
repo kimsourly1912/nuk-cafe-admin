@@ -190,7 +190,7 @@ export function useCheckout() {
       if (!previous && (!priced || freshQuote(pricingKey) !== priced)) return null
       const pendingBody = { ...input, expectedTotalMinor: total }
       sentKey = previous?.key ?? attempt.start(pendingBody, fingerprint)
-      const order = await apiClient.shop.orders.place(pendingBody, { headers: { 'Idempotency-Key': sentKey } })
+      const order = await apiClient.shop.orders.place(pendingBody, { idempotencyKey: sentKey })
       assertBuyer()
       attempt.clear(sentKey)
       failure.value = null
