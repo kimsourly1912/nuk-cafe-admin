@@ -2,6 +2,13 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Frontend request IDs (D46 follow-up, 2026-12-02)
+
+- `ApiError` preserves the request ID across fetch and Nuxt error wrapping. A failed load with HTTP 5xx shows the ID alongside safe copy when available. Support can use it to find the request in the server logs.
+- **How to verify** Run `api-error.test.ts` for body and header IDs, the Nuxt error wrapper, field errors, Better Auth, network errors and cancellation. `reliability.test.ts` checks that an inline alert shows the ID and safe copy, and clears after Retry succeeds.
+- **Evidence** Lint and typecheck passed. Unit and server tests passed 3,024 checks with one opt-in benchmark skipped. All 17 targeted reliability and session browser tests passed.
+- **Full browser run** 1,008 of 1,009 passed with two Chromium workers. The admin request-budget tour counted the Menu items reads under Categories, with the combined count matching expectations. Both tests in the request-budget file passed with one worker.
+
 ### Overlapping query refreshes (D30 and D173 follow-up, 2026-12-02)
 
 - Only the newest eligible load sets query freshness. A replacement, invalidation or session change excludes the older result. The API transport cancels replaced reads and checks their eligibility before applying session effects. Retryable failures still keep the same identity's previous data.

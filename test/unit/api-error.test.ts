@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import { FetchError } from 'ofetch'
 import { describe, expect, it } from 'vitest'
 import { API_ERROR_MESSAGES, ApiError, getErrorMessage } from '../../app/utils/api-error'
@@ -7,9 +8,10 @@ const body = (statusCode: number, code: string, message: string, fieldErrors?: R
   ({ error: true, statusCode, message, data: { code, message, ...(fieldErrors ? { fieldErrors } : {}) } })
 
 describe('ApiError.fromResponse', () => {
-  it('a validation error shows the server message and keeps the field errors', () => {
-    const error = ApiError.fromResponse(400, body(400, 'VALIDATION_FAILED', 'Some of the submitted data is invalid.', { name: ['Required'] }))
-    expect(error).toMatchObject({ kind: 'validation', status: 400, code: 'VALIDATION_FAILED', fieldErrors: { name: ['Required'] } })
+  it('a validation error keeps the server message, field errors and request ID', () => {
+    const response = body(400, 'VALIDATION_FAILED', 'Some of the submitted data is invalid.', { name: ['Required'] })
+    const error = ApiError.fromResponse(400, { ...response, data: { ...response.data, requestId: 'req-123' } })
+    expect(error).toMatchObject({ kind: 'validation', status: 400, code: 'VALIDATION_FAILED', fieldErrors: { name: ['Required'] }, requestId: 'req-123' })
     expect(error.message).toBe('Some of the submitted data is invalid.')
   })
 
@@ -28,8 +30,9 @@ describe('ApiError.fromResponse', () => {
   })
 
   it('reads Better Auth errors ({ code, message } at the top level)', () => {
-    expect(ApiError.fromResponse(401, { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' }))
-      .toMatchObject({ kind: 'unauthorized', code: 'INVALID_EMAIL_OR_PASSWORD' })
+    const error = ApiError.fromResponse(401, { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' })
+    expect(error).toMatchObject({ kind: 'unauthorized', code: 'INVALID_EMAIL_OR_PASSWORD' })
+    expect(error.requestId).toBeUndefined()
     expect(ApiError.fromResponse(429, { message: 'Too many requests' })).toMatchObject({ kind: 'rate_limited', message: 'Too many requests' })
   })
 
@@ -50,6 +53,7 @@ describe('ApiError.from', () => {
     const error = ApiError.from(new TypeError('Failed to fetch'))
     expect(error).toMatchObject({ kind: 'network', status: 0, message: API_ERROR_MESSAGES.network })
     expect(error.retryable).toBe(true)
+    expect(error.requestId).toBeUndefined()
   })
 
   it('maps ofetch errors without a response by their cause', () => {
@@ -59,7 +63,29 @@ describe('ApiError.from', () => {
 
     const aborted = new FetchError('[GET] "/x": <no response> aborted')
     Object.assign(aborted, { cause: new DOMException('aborted', 'AbortError') })
-    expect(ApiError.from(aborted).kind).toBe('aborted')
+    const error = ApiError.from(aborted)
+    expect(error.kind).toBe('aborted')
+    expect(error.requestId).toBeUndefined()
+  })
+
+  it('keeps the envelope ID and safe copy after Nuxt wraps a failed load', () => {
+    const response = body(500, 'INTERNAL', 'D1_ERROR: no such table')
+    const failure = Object.assign(new FetchError('Unexpected failure'), {
+      response: new Response(null, { status: 500, headers: { 'X-Request-Id': 'header-id' } }),
+      data: { ...response, data: { ...response.data, requestId: 'body-id' } },
+    })
+    const wrapped = createError(ApiError.from(failure))
+    expect(wrapped.cause).toBe(failure)
+    expect(ApiError.from(wrapped)).toMatchObject({ kind: 'server', requestId: 'body-id', message: API_ERROR_MESSAGES.server })
+  })
+
+  it('uses the response header for an error without a usable body ID', () => {
+    const response = body(502, 'INTERNAL', 'Upstream failure')
+    const failure = Object.assign(new FetchError('Bad gateway'), {
+      response: new Response(null, { status: 502, headers: { 'X-Request-Id': 'header-id' } }),
+      data: { ...response, data: { ...response.data, requestId: 123 } },
+    })
+    expect(ApiError.from(failure)).toMatchObject({ kind: 'server', requestId: 'header-id', message: API_ERROR_MESSAGES.server })
   })
 
   it('unwraps an ApiError wrapped by NuxtError (useAsyncData) via cause', () => {

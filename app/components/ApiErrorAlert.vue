@@ -21,7 +21,16 @@ const apiError = computed(() => ApiError.from(props.error))
     variant="subtle"
     icon="i-lucide-circle-alert"
     :title="title ?? 'Could not load data'"
-    :description="apiError.message"
     :actions="[{ label: 'Retry', icon: 'i-lucide-refresh-cw', onClick: () => emit('retry') }]"
-  />
+  >
+    <template #description>
+      <p>{{ apiError.message }}</p>
+      <p
+        v-if="apiError.status >= 500 && apiError.requestId"
+        class="mt-1 text-xs select-text"
+      >
+        Request ID <span class="break-all">{{ apiError.requestId }}</span>
+      </p>
+    </template>
+  </UAlert>
 </template>

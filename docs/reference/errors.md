@@ -21,7 +21,7 @@ Failures reach the app in a few shapes:
 
 | Failure | How it arrives |
 |---|---|
-| Our API (`/api`) rejects a request | HTTP 4xx + `{ statusCode, message, data: { code, message, fieldErrors? } }` ([server standard → Errors](../server/architecture.md#errors)) |
+| Our API (`/api`) rejects a request | HTTP 4xx + `{ statusCode, message, data: { code, message, fieldErrors?, requestId? } }` ([server standard → Errors](../server/architecture.md#errors)) |
 | Better Auth rejects a sign-in | HTTP 4xx + `{ code, message }` (`INVALID_EMAIL_OR_PASSWORD`, rate limiting) |
 | Crash, gateway, proxy | HTTP 5xx, possibly plain text or HTML |
 | Offline, DNS, timeout | No response at all |
@@ -37,6 +37,7 @@ class ApiError extends Error {
   readonly kind: ApiErrorKind
   readonly status: number       // HTTP status; 0 = no response
   readonly code?: string        // server code, e.g. 'VERSION_CONFLICT'
+  readonly requestId?: string   // server log correlation ID
   readonly fieldErrors?: Record<string, string[]> // per request field, for validation
   readonly message: string      // ALWAYS safe to show to users
   readonly detail?: string      // raw technical text, for logs only
@@ -78,6 +79,7 @@ catch (e) {
 ```
 
 - It walks the whole `cause` chain. NuxtError wrappers drop the original `ApiError`, so the chain is the only way to recover it.
+- `requestId` comes from the error body when present, with `X-Request-Id` as a fallback for fetch responses. Support can use it to find the corresponding server log entry.
 - A programming error (`TypeError: Cannot read properties of undefined`) becomes `unknown` with a generic message. It's never shown as-is and never mistaken for a network error.
 
 ### `ApiError.fromResponse(status, body)`
@@ -127,7 +129,7 @@ The server's shared codes are `ErrorCodes` (`server/utils/errors.ts`); each feat
 
 ## `<ApiErrorAlert>`
 
-Inline alert for a **failed load**, with a Retry button.
+Inline alert for a **failed load**, with a Retry button. For HTTP 5xx responses, it shows a request ID when available so the user can share it with support.
 
 Source: `app/components/ApiErrorAlert.vue`
 

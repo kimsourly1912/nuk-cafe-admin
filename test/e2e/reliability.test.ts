@@ -3,7 +3,7 @@ import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import type { ClientErrorReport } from '#shared/contracts/client-errors'
 import { allowBrowserProblems } from './support/browser-problems'
-import { mockApi, setupE2e } from './support/mock-api'
+import { categoryItem, mockApi, setupE2e } from './support/mock-api'
 
 // The reliability pack (D149): a new build deployed while a tab is open, and browser errors reported
 // to the server. The counter's parts (the screen kept on, the tab's count, the queue's last update)
@@ -11,6 +11,31 @@ import { mockApi, setupE2e } from './support/mock-api'
 await setupE2e()
 
 const origin = new URL(url('/')).origin
+
+it('shows a support request ID with safe copy when an API read fails', async () => {
+  allowBrowserProblems(/GET \/api\/c\/nuk\/admin\/menu\/categories\?status=all → 500/)
+  const page = await createPage()
+  await mockApi(page)
+  const categoriesUrl = url('/api/c/nuk/admin/menu/categories?status=all')
+  const requestId = '0193bfe0-36ec-7000-8000-c90852ed9b65'
+  const detail = 'D1_ERROR: no such table'
+  await page.route(categoriesUrl, route => route.fulfill({
+    status: 500,
+    headers: { 'X-Request-Id': requestId },
+    json: { statusCode: 500, message: detail, data: { code: 'INTERNAL', message: detail, requestId } },
+  }))
+
+  await page.goto(url('/c/nuk/admin/categories'), { waitUntil: 'hydration' })
+  const reference = page.getByText(`Request ID ${requestId}`, { exact: true })
+  await reference.waitFor()
+  expect(await page.getByText('Something went wrong on the server. Please try again.', { exact: true }).isVisible()).toBe(true)
+  expect(await page.getByText(detail).count()).toBe(0)
+
+  await page.unroute(categoriesUrl)
+  await page.getByRole('button', { name: 'Retry', exact: true }).click()
+  await categoryItem(page, 'Tea').waitFor()
+  expect(await reference.count()).toBe(0)
+})
 
 /**
  * What Nuxt does when its check finds a newer deployed build (`app:manifest:update`). The check

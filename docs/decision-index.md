@@ -75,7 +75,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D43](decisions.md#d43-server-standard-rebuilt-from-scratch-2026-09-27) | Server standard, rebuilt from scratch, 2026-09-27 |
 | [D44](decisions.md#d44-menu-model-option-sets-add-on-groups-two-level-categories-2026-09-27) | Menu model: option sets, add-on groups, two-level categories, 2026-09-27 |
 | [D45](decisions.md#d45-business-rules-for-launch-2026-09-27) | Business rules for launch, 2026-09-27 |
-| [D46](decisions.md#d46-server-skeleton-step-11-2026-09-27) | Server skeleton (step 1.1), 2026-09-27 |
+| [D46](decisions.md#d46-server-skeleton-step-11-2026-09-27) | Server skeleton (step 1.1) and frontend request ID correlation (2026-12-02 follow-up) |
 | [D47](decisions.md#d47-identity-configuration-step-12-2026-09-27) | Identity configuration (step 1.2), 2026-09-27 |
 | [D48](decisions.md#d48-access-helpers-and-security-headers-step-13-2026-09-27) | Access helpers and security headers (step 1.3), 2026-09-27 |
 | [D49](decisions.md#d49-staff-management-and-the-seed-task-step-14-2026-09-27) | Staff management and the seed task (step 1.4), 2026-09-27 |
