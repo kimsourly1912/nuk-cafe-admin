@@ -386,6 +386,41 @@ describe('the OpenAPI document', () => {
     expect(responses?.['409']).toBeDefined()
   })
 
+  it('documents checkout, counter payment and refund errors with examples in our HTTP envelope', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const { paths } = await apiDocument('http://localhost')
+    const cases = {
+      '/c/{slug}/shop/orders': { 400: ['VALIDATION_FAILED'], 409: ['PRICES_CHANGED'], 422: ['IDEMPOTENCY_MISMATCH'] },
+      '/c/{slug}/counter/{branchId}/orders/{orderId}/pay': { 400: ['VALIDATION_FAILED'], 403: ['OWN_ORDER_PAYMENT'], 409: ['ORDER_CHANGED', 'PAYMENT_EXPIRED', 'NO_EXCHANGE_RATE', 'EXCHANGE_RATE_CHANGED', 'KHQR_CHARGE_INVALID'], 422: ['IDEMPOTENCY_MISMATCH'] },
+      '/c/{slug}/admin/branches/{branchId}/orders/{orderId}/refund': { 400: ['VALIDATION_FAILED'], 409: ['ORDER_CHANGED', 'ORDER_NOT_REFUNDABLE', 'REFUND_TOO_LATE'], 422: ['IDEMPOTENCY_MISMATCH'] },
+    }
+
+    for (const [path, statuses] of Object.entries(cases)) {
+      const responses = paths?.[path]?.post?.responses
+      expect(responses?.default).toMatchObject({ content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } } })
+      for (const [status, codes] of Object.entries(statuses)) {
+        const statusCode = Number(status)
+        const response = responses?.[status]
+        const schema = response && 'content' in response ? response.content?.['application/json']?.schema : undefined
+        expect(schema, `${path} ${status}`).toMatchObject({
+          required: ['statusCode', 'message', 'data'],
+          properties: {
+            statusCode: { type: 'integer', const: statusCode },
+            message: { type: 'string' },
+            data: { required: ['code', 'message'], properties: { code: { type: 'string' }, message: { type: 'string' }, fieldErrors: { type: 'object' }, requestId: { type: 'string' } } },
+          },
+          examples: expect.arrayContaining(codes.map(code => expect.objectContaining({
+            statusCode, message: expect.any(String), data: { code, message: expect.any(String) },
+          }))),
+        })
+        expect(schema).not.toHaveProperty('properties.data.properties.code.enum')
+        expect(schema).not.toHaveProperty('properties.data.properties.code.const')
+      }
+    }
+    expect(paths?.['/c/{slug}/shop/orders']?.post?.responses['409']).not.toHaveProperty(['content', 'application/json', 'schema', 'examples'],
+      expect.arrayContaining([expect.objectContaining({ data: expect.objectContaining({ code: 'IDEMPOTENCY_MISMATCH' }) })]))
+  })
+
   it('documents checkout limits by operation, including Retry-After', async () => {
     const { apiDocument } = await import('#server/orpc/openapi')
     const { paths } = await apiDocument('http://localhost')

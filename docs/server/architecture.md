@@ -316,13 +316,14 @@ HTTP 409
 {
   "statusCode": 409,
   "message": "This item was changed by someone else. Reload it and try again.",
-  "data": { "code": "VERSION_CONFLICT", "requestId": "…" }
+  "data": { "code": "VERSION_CONFLICT", "message": "This item was changed by someone else. Reload it and try again.", "requestId": "…" }
 }
 ```
 
 - Throw `apiError(status, code, message, { fieldErrors })`. `fieldErrors` maps a field path (`variations.0.priceMinor`) to messages.
 - **4xx messages are written for the user** and are shown as they are. **5xx never carry details**: the error handler replaces the message and logs the cause with the request id.
 - Codes are `UPPER_SNAKE`, defined in the feature's `*.errors.ts` (shared codes in `server/utils/errors.ts`), and documented with their status.
+- Declare recoverable errors in the contract with `.errors({ CODE: { status, message } })`. The OpenAPI generator uses these as examples of the HTTP body and accepts other codes that share a status. Use `apiError` for the actual business failure so the existing error handler preserves its code and redacts 5xx details.
 
 | Status | When | Shared codes |
 |---|---|---|

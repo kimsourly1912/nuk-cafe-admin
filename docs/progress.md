@@ -2,6 +2,14 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### OpenAPI error examples (D291 follow-up, 2026-12-02)
+
+- Checkout already declared `409 PRICES_CHANGED` and `422 IDEMPOTENCY_MISMATCH`. The generator now includes examples of declared codes in the standard API envelope, along with recovery errors for counter payment and refund. The default response and the schema's open set of codes still cover other failures. The runtime continues to throw `apiError`.
+- **How to verify** `api-contract.test.ts` checks the generated statuses, examples, fields and fallback. The new check failed against the previous generator. `shop-orders-api.test.ts` and `counter-orders-api.test.ts` exercise the seeded server and check code, message, HTTP status and request ID in the reply, plus refund validation field errors.
+- **Evidence** Lint and typecheck passed. Unit and server tests passed 3,027 checks, with one opt-in benchmark skipped. The dependency audit failed with 18 high and one critical advisory. The previous commit's lockfile produced the same advisory IDs.
+- **Browser and HTTP evidence** All 71 targeted checks passed. The seeded HTTP tests exercised checkout price and key conflicts, an additional `409` code, counter payment validation and conflicts, and refund validation, refusal and default `404`.
+- **Full browser run** All 1,009 tests across 71 files passed with two Chromium workers.
+
 ### Typed idempotency keys (D291 follow-up, 2026-12-02)
 
 - All ten idempotent procedures require the caller's key in the typed API client. The contract also declares the OpenAPI header. The client forwards the key and the other transport options. The server retains its access checks, UUID handling, write guards and response bodies.

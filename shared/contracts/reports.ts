@@ -1,8 +1,8 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { cafeSlugParam, counterPath, idempotent, nullableString, optionalParam, pageQuerySchema, pathIdParam, textFileDownload, withPath, withPathPipe } from './common'
+import { cafeSlugParam, counterPath, idempotencyErrors, idempotent, nullableString, optionalParam, pageQuerySchema, pathIdParam, textFileDownload, withPath, withPathPipe } from './common'
 import { reportMessagePreviewSchema, reportMessageSchema, reportSentSchema, sendReportSchema, telegramDestinationSchema } from './notifications'
-import { CANCEL_REASONS as CANCEL_REASON_VALUES, ORDER_STATUSES, ORDER_TYPES, PAYMENT_METHODS, recordedKhqrAmountSchema, refundOrderSchema, RETURN_METHODS } from './orders'
+import { CANCEL_REASONS as CANCEL_REASON_VALUES, ORDER_STATUSES, ORDER_TYPES, PAYMENT_METHODS, recordedKhqrAmountSchema, REFUND_DAYS, refundOrderSchema, RETURN_METHODS } from './orders'
 
 /**
  * Reports (step 8.1, docs/plans/reports.md, D110): sales, items and order history for one branch
@@ -351,6 +351,12 @@ export const adminReportsContract = {
      */
     refund: idempotent({ method: 'POST', path: '/c/{slug}/admin/branches/{branchId}/orders/{orderId}/refund', tags: ADMIN_REPORTS, summary: 'Record a refund of a ready or completed order' })
       .input(withPath({ ...adminPath, branchId: pathIdParam, orderId: pathIdParam }, refundOrderSchema))
+      .errors({
+        ...idempotencyErrors,
+        ORDER_CHANGED: { status: 409, message: 'Order 042 changed meanwhile: it\'s completed now.' },
+        ORDER_NOT_REFUNDABLE: { status: 409, message: 'Order 042 isn\'t paid: there\'s nothing to refund.' },
+        REFUND_TOO_LATE: { status: 409, message: `This order was paid more than ${REFUND_DAYS} days ago, so it can't be refunded here.` },
+      })
       .output(orderHistoryDetailSchema),
   },
   /** Every matching row as CSV, with a byte-order mark (Excel reads Khmer and ៛ as UTF-8). */

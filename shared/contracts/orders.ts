@@ -1,7 +1,7 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
 import { publicBranchSchema } from './branches'
-import { cafeSlugParam, counterPath, deleteAtVersion, idempotent, idSchema, nullableString, pageQuerySchema, pageSchema, pathIdParam, withPath } from './common'
+import { cafeSlugParam, counterPath, deleteAtVersion, idempotencyErrors, idempotent, idSchema, nullableString, pageQuerySchema, pageSchema, pathIdParam, withPath } from './common'
 import { ORDER_SOURCES } from './marketing'
 import { orderReadyAlertSchema, orderReadyLinkSchema } from './notifications'
 import { promotionTagSchema } from './menu-promotions'
@@ -776,8 +776,8 @@ export const shopOrdersContract = {
   })
     .input(withPath({ slug: cafeSlugParam }, placeOrderSchema))
     .errors({
-      PRICES_CHANGED: { status: 409, message: 'The order total changed. Review it before placing the order.' },
-      IDEMPOTENCY_MISMATCH: { status: 422, message: 'This idempotency key was already used for a different request.' },
+      ...idempotencyErrors,
+      PRICES_CHANGED: { status: 409, message: 'Prices have changed since you checked. Check the new total and place your order again.' },
     })
     .output(orderSchema),
   get: oc
@@ -828,6 +828,15 @@ export const counterOrdersContract = {
     .output(counterOrderSchema),
   pay: idempotent({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/pay', tags: COUNTER, summary: 'Record the payment' })
     .input(payOrderWith(counterOrderPath))
+    .errors({
+      ...idempotencyErrors,
+      OWN_ORDER_PAYMENT: { status: 403, message: 'You can\'t take the payment of your own order. Ask a colleague to take it.' },
+      ORDER_CHANGED: { status: 409, message: 'Order 042 changed meanwhile: it\'s paid and being prepared now.' },
+      PAYMENT_EXPIRED: { status: 409, message: `The ${PAYMENT_WINDOW_MINUTES} minutes to pay are over, so this order is cancelled. The customer can place a new one.` },
+      NO_EXCHANGE_RATE: { status: 409, message: 'No riel rate is set yet. An admin sets it on the Payments page; take dollars or KHQR meanwhile.' },
+      EXCHANGE_RATE_CHANGED: { status: 409, message: 'The riel rate changed to ៛4,100 per dollar. Check the new amount and confirm again.' },
+      KHQR_CHARGE_INVALID: { status: 409, message: 'That QR was made for another order. Show this order\'s QR and confirm again.' },
+    })
     .output(counterOrderSchema),
   cancel: idempotent({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/cancel', tags: COUNTER, summary: 'Cancel, with the reason and how the money went back' })
     .input(cancelOrderWith(counterOrderPath))

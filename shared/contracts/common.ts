@@ -91,6 +91,12 @@ export function idempotent({ spec, ...route }: Route) {
   })
 }
 
+/** OpenAPI examples for an invalid header or a key reused with different input. */
+export const idempotencyErrors = {
+  VALIDATION_FAILED: { status: 400, message: 'The Idempotency-Key header is required and must be a UUID.' },
+  IDEMPOTENCY_MISMATCH: { status: 422, message: 'This request reuses the key of a different request. Start the action again.' },
+}
+
 /** A path id: the handler reads it with `readIdParam`, so a malformed one is 404, never 400. */
 export const pathIdParam = v.pipe(v.string(), v.minLength(1))
 

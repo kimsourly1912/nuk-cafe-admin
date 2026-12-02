@@ -57,7 +57,12 @@ export async function apiDocument(serverUrl: string) {
         secureSession: { type: 'apiKey', in: 'cookie', name: getCookies({ advanced: { useSecureCookies: true } }).sessionToken.name },
       },
     },
-    customErrorResponseBodySchema: () => errorBody,
+    // These codes are examples. Middleware and other business refusals can share the status.
+    customErrorResponseBodySchema: (errors, statusCode) => ({
+      ...errorBody,
+      properties: { ...errorBody.properties, statusCode: { ...errorBody.properties.statusCode, const: statusCode } },
+      examples: errors.map(([code, message]) => ({ statusCode, message, data: { code, message } })),
+    }),
   })
 
   const errorContent = { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } }

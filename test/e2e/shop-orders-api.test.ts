@@ -2,6 +2,7 @@ import { url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
 import type { CheckoutQuote, CustomerOrders, Order } from '#shared/contracts/orders'
 import type { PublicMenu } from '#shared/contracts/public-menu'
+import { expectHttpError } from './support/api-errors'
 import { setupE2e } from './support/mock-api'
 import { clientHeaders } from './support/client-address'
 
@@ -47,6 +48,9 @@ describe('placing an order over HTTP', () => {
     expect(again.status).toBe(200)
     expect((await again.json() as Order).id).toBe(order.id)
 
+    const reused = await post({ ...body, expectedTotalMinor: body.expectedTotalMinor + 1 }, { cookie, 'idempotency-key': key })
+    await expectHttpError(reused, 422, 'IDEMPOTENCY_MISMATCH')
+
     const read = await fetch(url(`/api/c/nuk/shop/orders/${order.id}`), { headers: { cookie } })
     expect((await read.json() as Order).pickupNumber).toBe(order.pickupNumber)
   })
@@ -54,20 +58,20 @@ describe('placing an order over HTTP', () => {
   it('checks access, then the key, then the order and price; an unverified email orders (D156)', async () => {
     const body = await anOrder()
     const signedOut = await post({}, { 'idempotency-key': 'invalid' })
-    expect([signedOut.status, (await signedOut.json()).data.code]).toEqual([401, 'UNAUTHENTICATED'])
+    await expectHttpError(signedOut, 401, 'UNAUTHENTICATED')
     const unverified = await signIn(seed.customers.apiUnverified)
     expect((await post(body, { 'cookie': unverified, 'idempotency-key': crypto.randomUUID() })).status).toBe(201)
     const cookie = await signIn(seed.customers.reset)
     const invalidHeaders: Record<string, string>[] = [{ cookie }, { 'cookie': cookie, 'idempotency-key': 'invalid' }]
     for (const headers of invalidHeaders) {
       const missingOrInvalid = await post({}, headers)
-      expect(missingOrInvalid.status).toBe(400)
-      expect((await missingOrInvalid.json()).data).toMatchObject({
-        code: 'VALIDATION_FAILED', message: 'The Idempotency-Key header is required and must be a UUID.',
-      })
+      const failure = await expectHttpError(missingOrInvalid, 400, 'VALIDATION_FAILED')
+      expect(failure.message).toBe('The Idempotency-Key header is required and must be a UUID.')
     }
     const changed = await post({ ...body, expectedTotalMinor: body.expectedTotalMinor + 1 }, { 'cookie': cookie, 'idempotency-key': crypto.randomUUID() })
-    expect([changed.status, (await changed.json()).data.code]).toEqual([409, 'PRICES_CHANGED'])
+    await expectHttpError(changed, 409, 'PRICES_CHANGED')
+    const closed = await post({ ...body, branchId: seed.closedBranchId }, { 'cookie': cookie, 'idempotency-key': crypto.randomUUID() })
+    await expectHttpError(closed, 409, 'ORDERING_CLOSED')
   })
 
   it('a guest (Better Auth\'s anonymous sign-in) orders with a name, sees it, and is no one else (D156)', async () => {
