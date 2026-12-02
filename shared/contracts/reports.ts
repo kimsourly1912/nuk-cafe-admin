@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { cafeSlugParam, counterPath, idempotencyErrors, idempotent, nullableString, optionalParam, pageQuerySchema, pathIdParam, textFileDownload, withPath, withPathPipe } from './common'
+import { cafeSlugParam, counterPath, idempotencyErrors, idempotent, nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pathIdParam, textFileDownload, withPath, withPathPipe } from './common'
 import { reportMessagePreviewSchema, reportMessageSchema, reportSentSchema, sendReportSchema, telegramDestinationSchema } from './notifications'
 import { CANCEL_REASONS as CANCEL_REASON_VALUES, ORDER_STATUSES, ORDER_TYPES, PAYMENT_METHODS, recordedKhqrAmountSchema, REFUND_DAYS, refundOrderSchema, RETURN_METHODS } from './orders'
 
@@ -97,10 +97,10 @@ const orderHistoryEntries = v.object({
   ...periodEntries,
   /** The pickup number, digits only (it restarts every business day). */
   search: v.optional(v.pipe(v.string(), v.trim(), v.regex(/^\d{0,4}$/, 'An order number, like 042')), ''),
-  type: optionalParam(v.picklist(ORDER_TYPES)),
-  payment: optionalParam(v.picklist(PAYMENT_STATES)),
-  progress: optionalParam(v.picklist(ORDER_STATUSES)),
-  method: optionalParam(v.picklist(PAYMENT_METHODS)),
+  type: optionalEnumParam(ORDER_TYPES),
+  payment: optionalEnumParam(PAYMENT_STATES),
+  progress: optionalEnumParam(ORDER_STATUSES),
+  method: optionalEnumParam(PAYMENT_METHODS),
   sort: v.optional(v.picklist(ORDER_HISTORY_SORTS), 'placed'),
   direction,
   ...pageQuerySchema,

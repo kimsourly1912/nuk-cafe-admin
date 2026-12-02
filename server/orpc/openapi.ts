@@ -71,6 +71,12 @@ export async function apiDocument(serverUrl: string) {
     for (const method of ['get', 'post', 'patch', 'put', 'delete'] as const) {
       const operation = item?.[method]
       if (!operation) continue
+      // oRPC sets allowEmptyValue on all query parameters. A numeric value must contain digits.
+      for (const parameter of operation.parameters ?? []) {
+        if ('in' in parameter && parameter.in === 'query' && parameter.schema && 'type' in parameter.schema && parameter.schema.type === 'integer') {
+          parameter.allowEmptyValue = false
+        }
+      }
       operation.responses.default ??= { description: 'Request failed. See data.code for the reason.', content: errorContent }
       const binding = rateLimitRule(`/api${path}`, method.toUpperCase())?.binding
       if (binding === 'RATE_LIMIT_QUOTE' || binding === 'RATE_LIMIT_ORDERS') {

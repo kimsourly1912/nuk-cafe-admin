@@ -2,6 +2,14 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### OpenAPI query constraints (D291 follow-up, 2026-12-02)
+
+- The generated spec lists Staff's `admin`, `manager` and `staff` filters and describes an empty optional enum filter as absent. Shared pagination is documented as integers, with page default 1 and page size default 20 and bounds 1–100. Every versioned DELETE documents its required positive integer `version` query parameter. The server still reads these integers as digit strings on the wire.
+- **How to verify** In `api-contract.test.ts`, compare the generated specification with the existing Valibot checks. The Staff and versioned DELETE documentation checks failed against the old generator while all nine selected validation checks passed. The Staff pilot passed before the enum documentation was extended to other lists. `staff.test.ts` and `shop-layout-api.test.ts` cover omitted and blank filters, valid bounds and digit strings, and validation failures on the seeded server.
+- **Evidence** Lint and typecheck passed. Unit and server tests passed 3,039 checks, with one opt-in benchmark skipped. The dependency audit failed with 18 high and one critical advisory. The previous commit returned the same advisory IDs.
+- **Browser and HTTP evidence** All 32 targeted checks passed, including the Staff queries, versioned deletes and both request-budget tours.
+- **Full browser run** All 1,010 tests across 71 files passed with two Chromium workers.
+
 ### OpenAPI error examples (D291 follow-up, 2026-12-02)
 
 - Checkout already declared `409 PRICES_CHANGED` and `422 IDEMPOTENCY_MISMATCH`. The generator now includes examples of declared codes in the standard API envelope, along with recovery errors for counter payment and refund. The default response and the schema's open set of codes still cover other failures. The runtime continues to throw `apiError`.

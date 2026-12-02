@@ -135,6 +135,9 @@ export const counterPath = { slug: cafeSlugParam, branchId: v.pipe(v.string(), v
 export const intParam = (min: number, max: number) => v.pipe(
   // A number too: the app's typed client passes `page: 2`; the query string still sends text.
   v.union([v.string(), v.number()]),
+  // OpenAPI describes the parameter before URL serialization. Replace the input union with the
+  // integer and range that the actions below enforce after reading the query string.
+  v.metadata({ type: 'integer', minimum: min, maximum: max, anyOf: undefined }),
   v.transform(String),
   v.regex(/^\d+$/, 'Must be a whole number'),
   v.transform(Number),
@@ -149,12 +152,16 @@ export const intParam = (min: number, max: number) => v.pipe(
 export const deleteVersionQuerySchema = v.strictObject({ version: intParam(1, Number.MAX_SAFE_INTEGER) })
 
 /** An optional query-string filter: '' counts as absent. */
-export const optionalParam = <T extends v.GenericSchema<string, unknown>>(schema: T) =>
-  v.optional(v.pipe(v.string(), v.transform(value => value || undefined), v.optional(schema)))
+export const optionalParam = <T extends v.GenericSchema<string, unknown>>(schema: T, metadata: Record<string, unknown> = {}) =>
+  v.optional(v.pipe(v.string(), v.metadata(metadata), v.transform(value => value || undefined), v.optional(schema)))
+
+/** List the filter's accepted choices and the blank spelling of an omitted filter in OpenAPI. */
+export const optionalEnumParam = <const T extends readonly string[]>(choices: T) =>
+  optionalParam(v.picklist(choices), { enum: ['', ...choices], description: 'An empty value is treated as absent.' })
 
 export const pageQuerySchema = {
-  page: v.optional(intParam(1, 100_000), '1'),
-  pageSize: v.optional(intParam(1, MAX_PAGE_SIZE), '20'),
+  page: v.optional(intParam(1, 100_000), 1),
+  pageSize: v.optional(intParam(1, MAX_PAGE_SIZE), 20),
 }
 
 export function totalPages(total: number, pageSize: number) {

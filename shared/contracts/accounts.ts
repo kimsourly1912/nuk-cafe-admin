@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { nameSchema, nullableString, optionalParam, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath } from './common'
+import { nameSchema, nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath } from './common'
 
 /**
  * The platform console's Accounts (step P1, D187): super admins see every registered account and
@@ -16,7 +16,7 @@ export type AccountKind = typeof ACCOUNT_KINDS[number]
 export const accountListQuerySchema = v.object({
   ...pageQuerySchema,
   search: optionalParam(v.pipe(v.string(), v.trim(), v.maxLength(100))),
-  kind: optionalParam(v.picklist(ACCOUNT_KINDS)),
+  kind: optionalEnumParam(ACCOUNT_KINDS),
 })
 export type AccountListQuery = v.InferOutput<typeof accountListQuerySchema>
 

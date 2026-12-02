@@ -8,9 +8,11 @@ import { implement, ORPCError, ValidationError } from '@orpc/server'
 import { OpenAPIHandler } from '@orpc/openapi/fetch'
 import { describe, expect, it } from 'vitest'
 import * as v from 'valibot'
+import { ACCOUNT_KINDS } from '#shared/contracts/accounts'
 import { apiContract, CAFE_SURFACES } from '#shared/contracts/api'
 import { deleteAtVersion, intParam, textFileDownload, withPath, withPathPipe } from '#shared/contracts/common'
 import { LAYOUT_MAX_BODY_BYTES, publicExploreLayoutOutput } from '#shared/contracts/shop-layout'
+import { STAFF_ROLE_FILTERS, staffListQuerySchema } from '#shared/contracts/staff'
 import { bodyLimitOf, LARGE_BODIES, pathParams, toApiError } from '#server/orpc/bridge'
 
 // The API contract (docs/plans/api-contract.md) replaces file routes one domain at a time. These
@@ -281,10 +283,14 @@ describe('delete procedures', () => {
     expect(chain(name)).toContain('input.query')
   })
 
-  it('takes the version as query text', () => {
+  it('requires a positive whole version and reads query text as a number', () => {
     const schema = deleteAtVersion({ lookId: v.string() })
-    expect(v.parse(schema, { params: { lookId: 'l1' }, query: { version: '3' } })).toEqual({ params: { lookId: 'l1' }, query: { version: 3 } })
-    expect(v.safeParse(schema, { params: { lookId: 'l1' }, query: {} }).success).toBe(false)
+    const params = { lookId: 'l1' }
+    expect(v.parse(schema, { params, query: { version: '003' } })).toEqual({ params, query: { version: 3 } })
+    expect(v.parse(schema, { params, query: { version: 3 } })).toEqual({ params, query: { version: 3 } })
+    for (const version of [undefined, '', '0', '1.5', '1.0', '9007199254740992']) {
+      expect(v.safeParse(schema, { params, query: { version } }).success, String(version)).toBe(false)
+    }
   })
 })
 
@@ -313,6 +319,20 @@ describe('intParam', () => {
     expect(v.parse(intParam(1, 10), '3')).toBe(3)
     expect(v.parse(intParam(1, 10), 3)).toBe(3)
     expect(v.safeParse(intParam(1, 10), 2.5).success).toBe(false)
+  })
+})
+
+describe('Staff list query validation', () => {
+  it('keeps blank and omitted roles absent, applies defaults, and reads digits on the wire', () => {
+    expect(v.parse(staffListQuerySchema, {})).toEqual({ page: 1, pageSize: 20 })
+    expect(v.parse(staffListQuerySchema, { role: '' }).role).toBeUndefined()
+    for (const role of STAFF_ROLE_FILTERS) {
+      expect(v.parse(staffListQuerySchema, { role, page: '002', pageSize: '100' })).toEqual({ role, page: 2, pageSize: 100 })
+    }
+  })
+
+  it.each([{ role: 'owner' }, { role: ' ' }, { page: '0' }, { page: '100001' }, { pageSize: '' }, { pageSize: '101' }, { pageSize: '2.5' }, { pageSize: '2.0' }])('rejects %j', (query) => {
+    expect(v.safeParse(staffListQuerySchema, query).success).toBe(false)
   })
 })
 
@@ -353,6 +373,38 @@ describe('the OpenAPI document', () => {
     const operations = Object.entries(document.paths ?? {}).flatMap(([path, item]) =>
       Object.keys(item as object).filter(key => ['get', 'post', 'put', 'patch', 'delete'].includes(key)).map(method => `${method.toUpperCase()} ${path}`))
     expect(operations.sort()).toEqual(all.map(entry => `${entry.method} ${entry.path}`).sort())
+  })
+
+  it('documents Staff list choices, empty role behavior, and integer pagination bounds and defaults', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const { paths } = await apiDocument('http://localhost')
+    const parameters = paths?.['/c/{slug}/admin/staff']?.get?.parameters
+    expect(parameters).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'role', in: 'query', required: undefined, allowEmptyValue: true, schema: expect.objectContaining({ type: 'string', enum: ['', ...STAFF_ROLE_FILTERS] }) }),
+      expect.objectContaining({ name: 'page', in: 'query', required: undefined, allowEmptyValue: false, schema: expect.objectContaining({ type: 'integer', minimum: 1, maximum: 100_000, default: 1, anyOf: undefined }) }),
+      expect.objectContaining({ name: 'pageSize', in: 'query', required: undefined, allowEmptyValue: false, schema: expect.objectContaining({ type: 'integer', minimum: 1, maximum: 100, default: 20, anyOf: undefined }) }),
+    ]))
+  })
+
+  it('applies the same documentation to shared filters and pagination on another list', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const { paths } = await apiDocument('http://localhost')
+    expect(paths?.['/platform/accounts']?.get?.parameters).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'kind', in: 'query', required: false, allowEmptyValue: true, schema: expect.objectContaining({ type: 'string', enum: ['', ...ACCOUNT_KINDS] }) }),
+      expect.objectContaining({ name: 'pageSize', in: 'query', required: false, allowEmptyValue: false, schema: expect.objectContaining({ type: 'integer', minimum: 1, maximum: 100, default: 20 }) }),
+    ]))
+  })
+
+  it('documents a required positive integer version on every DELETE query', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const { paths } = await apiDocument('http://localhost')
+    for (const { path } of all.filter(entry => entry.method === 'DELETE')) {
+      const parameters = paths?.[path]?.delete?.parameters
+      expect(parameters, path).toEqual(expect.arrayContaining([expect.objectContaining({
+        name: 'version', in: 'query', required: true, allowEmptyValue: false,
+        schema: expect.objectContaining({ type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER, anyOf: undefined }),
+      })]))
+    }
   })
 
   it('describes the error envelope and applies session authentication only to protected surfaces', async () => {

@@ -4,8 +4,9 @@ import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
 import type { StaffMember } from '../../shared/contracts/staff'
+import { expectHttpError } from './support/api-errors'
 import { ADMIN, AIRPORT, mockApi, paginatedHandler, RIVERSIDE, setupE2e, staffOf, stretchedTarget, toast } from './support/mock-api'
-import { asNewVisitor } from './support/client-address'
+import { asNewVisitor, clientHeaders } from './support/client-address'
 
 await setupE2e()
 
@@ -346,10 +347,40 @@ describe('accessibility', () => {
   })
 })
 
-describe('last active here on the real server (D248)', () => {
+describe('Staff on the seeded server', () => {
   const seed = inject('shopSeed')
 
-  it('opening the admin records the visit, and the Staff page shows it for this cafe', async () => {
+  it('accepts the documented list queries and rejects unknown roles and invalid pagination', async () => {
+    const { email, password } = seed.owner
+    const origin = new URL(url('/')).origin
+    const signIn = await fetch(url('/api/auth/sign-in/email'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin, ...clientHeaders() },
+      body: JSON.stringify({ email, password }),
+    })
+    expect(signIn.status).toBe(200)
+    const cookie = signIn.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
+    const read = (query = '') => fetch(url(`/api/c/nuk/admin/staff${query}`), { headers: { cookie } })
+
+    const omitted = await read()
+    const blank = await read('?role=')
+    expect([omitted.status, blank.status]).toEqual([200, 200])
+    const unfiltered = await omitted.json() as { items: StaffMember[], page: number, pageSize: number, total: number }
+    expect(unfiltered).toMatchObject({ page: 1, pageSize: 20 })
+    expect(unfiltered.items.length).toBeGreaterThan(0)
+    expect(await blank.json()).toMatchObject({ page: 1, pageSize: 20, total: unfiltered.total, items: unfiltered.items.map(({ id }) => ({ id })) })
+
+    const filtered = await read('?role=manager&page=002&pageSize=100')
+    expect(filtered.status).toBe(200)
+    expect(await filtered.json()).toMatchObject({ page: 2, pageSize: 100 })
+
+    for (const [name, value] of [['role', 'owner'], ['page', '0'], ['pageSize', '101'], ['pageSize', '1.5'], ['pageSize', '']]) {
+      const failure = await expectHttpError(await read(`?${name}=${value}`), 400, 'VALIDATION_FAILED')
+      expect(failure.fieldErrors).toHaveProperty(name, expect.arrayContaining([expect.any(String)]))
+    }
+  })
+
+  it('opening the admin records the visit, and the Staff page shows it for this cafe (D248)', async () => {
     const { email, password } = seed.customers.beanOwner
     const { slug } = seed.secondCafe
     const page = await createPage()

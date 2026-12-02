@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { nameSchema, nullableString, optionalParam, optionalTextSchema, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath } from './common'
+import { nameSchema, nullableString, optionalEnumParam, optionalParam, optionalTextSchema, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath } from './common'
 import { phoneSchema } from './phone'
 import { cafeRefSchema, slugAvailabilityQuerySchema, slugAvailabilitySchema, slugSchema, tenantDetailSchema } from './tenants'
 
@@ -56,7 +56,7 @@ export type RejectCafeRequestInput = v.InferOutput<typeof rejectCafeRequestSchem
 /** `GET /api/platform/cafe-requests`: pending first, then newest; search by cafe name, address or the applicant's name. */
 export const cafeRequestListQuerySchema = v.object({
   ...pageQuerySchema,
-  status: optionalParam(v.picklist(CAFE_REQUEST_STATUSES)),
+  status: optionalEnumParam(CAFE_REQUEST_STATUSES),
   search: optionalParam(v.pipe(v.string(), v.trim(), v.maxLength(100))),
 })
 export type CafeRequestListQuery = v.InferOutput<typeof cafeRequestListQuerySchema>

@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { cafeSlugParam, deleteAtVersion, idSchema, nameSchema, nullableString, optionalParam, pageQuerySchema, pageSchema, pathIdParam, textSchema, versionSchema, withPath, withPathPipe } from './common'
+import { cafeSlugParam, deleteAtVersion, idSchema, nameSchema, nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pageSchema, pathIdParam, textSchema, versionSchema, withPath, withPathPipe } from './common'
 import { menuImageSchema } from './media'
 import { availabilityRuleIdsSchema, availabilityRuleRefSchema } from './menu-availability'
 import { MAX_MODIFIER_PRICE_MINOR, MAX_MODIFIERS } from './menu-modifiers'
@@ -93,9 +93,9 @@ export const itemListQuerySchema = v.object({
   ...pageQuerySchema,
   ...itemFilters,
   /** `missing`: only items without a photo (D160). */
-  photo: optionalParam(v.picklist(['missing'])),
+  photo: optionalEnumParam(['missing']),
   /** Default: everything but archived. */
-  status: optionalParam(v.picklist([...ITEM_STATUSES, 'all'])),
+  status: optionalEnumParam([...ITEM_STATUSES, 'all']),
 })
 export type ItemListQuery = v.InferOutput<typeof itemListQuerySchema>
 
