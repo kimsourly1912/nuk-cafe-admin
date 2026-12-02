@@ -13,12 +13,12 @@ import type { SoldOutRow } from '../utils/sold-out'
 export function useSoldOut(branchId: MaybeRefOrGetter<string>) {
   const menu = useApiQuery(
     () => `counter:sold-out-menu:${toValue(branchId)}`,
-    () => apiClient.public.menu.get({ branchId: toValue(branchId) }),
+    request => apiClient.public.menu.get({ branchId: toValue(branchId) }, request),
     { server: false },
   )
   const list = useApiQuery(
     () => `counter:sold-out:${toValue(branchId)}`,
-    () => apiClient.counter.soldOut.list({ branchId: toValue(branchId) }),
+    request => apiClient.counter.soldOut.list({ branchId: toValue(branchId) }, request),
     { server: false },
   )
   /** Asked for and not answered yet, by version: shown at once. */

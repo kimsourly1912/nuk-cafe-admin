@@ -7,7 +7,7 @@ import type { BranchPause, PauseBranchInput } from '#shared/contracts/branches'
  * seconds.
  */
 export function useBranchPause(branchId: MaybeRefOrGetter<string>) {
-  const query = useApiQuery(() => `counter:pause:${toValue(branchId)}`, () => apiClient.counter.pause.get({ branchId: toValue(branchId) }), { server: false })
+  const query = useApiQuery(() => `counter:pause:${toValue(branchId)}`, request => apiClient.counter.pause.get({ branchId: toValue(branchId) }, request), { server: false })
   const pausedUntil = computed(() => query.data.value?.pausedUntil ?? null)
 
   const pause = useMutation(

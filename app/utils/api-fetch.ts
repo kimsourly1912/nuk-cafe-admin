@@ -2,7 +2,7 @@ import type { $Fetch, FetchOptions } from 'ofetch'
 import { API_ERROR_MESSAGES, ApiError } from './api-error'
 
 export type ApiFetchOptions = Omit<FetchOptions<'json'>, 'retry' | 'baseURL'> & {
-  /** A superseded session read must not change auth state, even when it fails with 401. */
+  /** A superseded read must not change auth state, even when it fails with 401. */
   isCurrent?: () => boolean
   /**
    * The answer is the same for every identity (public settings such as the sign-in providers): kept
@@ -12,6 +12,27 @@ export type ApiFetchOptions = Omit<FetchOptions<'json'>, 'retry' | 'baseURL'> & 
   anyIdentity?: boolean
 }
 export type ApiFetch = <T>(path: string, options?: ApiFetchOptions) => Promise<T>
+export type ApiQueryRequest = Pick<ApiFetchOptions, 'anyIdentity'> & { signal: AbortSignal, isCurrent: () => boolean }
+
+/** ofetch uses its own timeout only when there is no caller signal. Preserve both. */
+export async function fetchWithApiOptions<T>(options: ApiFetchOptions | undefined, send: (options: FetchOptions<'json'>) => Promise<T>): Promise<T> {
+  const { isCurrent: _isCurrent, anyIdentity: _anyIdentity, timeout = 30_000, signal, ...request } = options ?? {}
+  const networkOptions = { ...request, retry: 0, timeout, signal }
+  if (!signal || !timeout) return send(networkOptions)
+
+  const controller = new AbortController()
+  const cancel = () => controller.abort(signal.reason)
+  if (signal.aborted) cancel()
+  else signal.addEventListener('abort', cancel, { once: true })
+  const timer = setTimeout(() => controller.abort(new DOMException('The API request timed out.', 'TimeoutError')), timeout)
+  try {
+    return await send({ ...networkOptions, signal: controller.signal })
+  }
+  finally {
+    signal.removeEventListener('abort', cancel)
+    clearTimeout(timer)
+  }
+}
 
 interface CreateApiFetchOptions {
   /** Base ofetch instance (`baseURL: '/api'`, timeout). */
@@ -57,22 +78,23 @@ export function createApiFetch({ baseFetch, onSessionLost, onPasswordChangeRequi
     const stale = () => new ApiError(API_ERROR_MESSAGES.aborted, {
       kind: 'aborted',
       status: 0,
-      detail: `Response to ${path} discarded: the session changed while it was in flight.`,
+      detail: `Request to ${path} is no longer current.`,
     })
     const changed = () => !options?.anyIdentity && sessionGeneration() !== generation
+    const obsolete = () => changed() || options?.signal?.aborted || options?.isCurrent?.() === false
+    if (obsolete()) throw stale()
     let data: T
     try {
-      const { isCurrent: _isCurrent, anyIdentity: _anyIdentity, ...fetchOptions } = options ?? {}
-      data = await baseFetch<T>(path, { ...fetchOptions, retry: 0 } as FetchOptions<'json'>)
+      data = await fetchWithApiOptions(options, networkOptions => baseFetch<T>(path, networkOptions))
     }
     catch (error) {
-      if (changed() || options?.isCurrent?.() === false) throw stale()
+      if (obsolete()) throw stale()
       const apiError = ApiError.from(error)
       if (apiError.kind === 'unauthorized' || apiError.code === 'NOT_ADMIN') onSessionLost()
       else if (apiError.code === 'PASSWORD_CHANGE_REQUIRED') onPasswordChangeRequired?.()
       else if (apiError.code === CONFIRMATION_REQUIRED && mayAsk && onConfirmationRequired) {
         const confirmed = await onConfirmationRequired()
-        if (sessionGeneration() !== generation) throw stale()
+        if (sessionGeneration() !== generation || obsolete()) throw stale()
         if (!confirmed) {
           throw new ApiError(API_ERROR_MESSAGES.aborted, { kind: 'aborted', status: 0, detail: `${path}: the password wasn't confirmed, so nothing was sent again.` })
         }
@@ -81,7 +103,7 @@ export function createApiFetch({ baseFetch, onSessionLost, onPasswordChangeRequi
       }
       throw apiError
     }
-    if (changed() || options?.isCurrent?.() === false) throw stale()
+    if (obsolete()) throw stale()
     return data
   }
 

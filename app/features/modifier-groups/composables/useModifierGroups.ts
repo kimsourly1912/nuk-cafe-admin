@@ -1,3 +1,4 @@
+import type { ApiFetchOptions } from '~/utils/api-fetch'
 import type { CreateModifierGroupInput, Modifier, ModifierGroup } from '#shared/contracts/menu-modifiers'
 import type { ConfirmOptions } from '~/utils/mutation'
 
@@ -12,15 +13,15 @@ const groupKey = (groupId: string) => `modifier-group:${groupId}`
 
 /** Every group, active and archived: the library is small, so the page filters and counts itself. */
 export function useModifierGroupList() {
-  return useApiQuery('modifier-groups:list', () => apiClient.admin.modifierGroups.list({ status: 'all' }), { staleTime: REFERENCE_STALE_TIME })
+  return useApiQuery('modifier-groups:list', request => apiClient.admin.modifierGroups.list({ status: 'all' }, request), { staleTime: REFERENCE_STALE_TIME })
 }
 
 /** One group, fresh from the server (the page's Reload after someone else changed it). */
-export const fetchModifierGroup = (id: string) => apiClient.admin.modifierGroups.get({ groupId: id })
+export const fetchModifierGroup = (id: string, request?: ApiFetchOptions) => apiClient.admin.modifierGroups.get({ groupId: id }, request)
 
 /** One group, for its page. Refreshed with the feature (`modifier-groups:*`). */
 export function useModifierGroup(id: string) {
-  return useApiQuery(`modifier-groups:group:${id}`, () => fetchModifierGroup(id))
+  return useApiQuery(`modifier-groups:group:${id}`, request => fetchModifierGroup(id, request))
 }
 
 export const activeModifiers = (group: ModifierGroup) => group.modifiers.filter(m => m.status === 'active')

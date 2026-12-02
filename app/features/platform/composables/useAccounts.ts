@@ -9,14 +9,14 @@ const lockOf = (id: string) => `account:${id}`
 
 /** Every registered account, a page at a time. Refetches whenever `query` changes. */
 export function useAccountList(query: MaybeRefOrGetter<Partial<AccountListQuery>>) {
-  return useApiQuery('platform:accounts', () => apiClient.platform.accounts.list(toValue(query)), {
+  return useApiQuery('platform:accounts', request => apiClient.platform.accounts.list(toValue(query), request), {
     watch: [() => ({ ...toValue(query) })],
   })
 }
 
 /** One account: its cafes, sessions and ban. */
 export function useAccount(id: MaybeRefOrGetter<string>) {
-  return useApiQuery(`platform:account:${toValue(id)}`, () => apiClient.platform.accounts.get({ userId: toValue(id) }))
+  return useApiQuery(`platform:account:${toValue(id)}`, request => apiClient.platform.accounts.get({ userId: toValue(id) }, request))
 }
 
 /** The console's changes to accounts; state is shared app-wide by mutation id. */

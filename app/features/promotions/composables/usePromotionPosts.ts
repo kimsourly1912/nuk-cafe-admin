@@ -2,7 +2,7 @@ import type { CreatePostsInput, MarketingPost } from '#shared/contracts/marketin
 
 /** A promotion's posts to channels (M2a, D164), latest first. */
 export function usePromotionPosts(promotionId: string) {
-  return useApiQuery(`promotions:posts:${promotionId}`, () => apiClient.admin.promotions.posts.list({ promotionId }))
+  return useApiQuery(`promotions:posts:${promotionId}`, request => apiClient.admin.promotions.posts.list({ promotionId }, request))
 }
 
 function sentText(posts: MarketingPost[]): string {

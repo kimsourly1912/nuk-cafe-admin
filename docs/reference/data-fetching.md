@@ -57,12 +57,12 @@ const asset = await apiFetch<MediaAsset>('/admin/media', { method: 'POST', body:
 ```
 
 - **the cafe's address is added for you** (D140, `apiPath` in `app/utils/api-path.ts`): `/admin/…`, `/counter/…`, `/public/…` and `/shop/…` go to `/api/c/<slug>/…`, the cafe of the page on screen (its address, `/c/<slug>/…`, D141); called from the platform's pages, which have no cafe, it throws instead of guessing one (D221); `/auth/…`, `/tables/{token}` and `/health` are the platform's and go as they are. Never write `/c/<slug>` in feature code;
-- same-origin cookie, 30 s timeout (pass `timeout` for uploads), **no retries**;
+- same-origin cookie, 30 s timeout even with a caller's cancellation signal (pass `timeout` for uploads), **no retries**;
 - every failure throws [`ApiError`](./errors.md#apierror) (our error body and Better Auth's);
 - a 401 or 403 `NOT_ADMIN` clears the session (the app goes to login); a 403 `PASSWORD_CHANGE_REQUIRED` sends the app to the change-password page; a 403 `CONFIRMATION_REQUIRED` opens "Confirm it's you" and, once confirmed, sends the same request once more (cancelled: a silent `aborted` error, D246);
 - a response to a request started under a previous identity is discarded as a silent `aborted` error (D29).
 
-The session composable also passes `isCurrent: () => read === revision.value` (D258). This callback is consumed by the API engine, never sent to the server. A superseded session response is discarded before any 401/password-required side effect as well as before returning its body; the shared identity generation still applies independently. Normal feature queries do not need this option.
+The API engine checks cancellation and the caller's `isCurrent` predicate before sending a request or acting on its response. This prevents a superseded response from clearing the session or changing its password state. The identity generation still applies independently. `useApiQuery` supplies the predicate for feature reads, and the session composable supplies its own read revision (D258).
 
 Call it only inside `useApiQuery` (reads) and `useMutation` (writes).
 
@@ -79,7 +79,7 @@ Source: `app/composables/useApiQuery.ts`
 ```ts
 const { data, loading, refreshing, error, refresh } = useApiQuery(
   'products:list',
-  () => apiClient.admin.items.list(toValue(query)),
+  request => apiClient.admin.items.list(toValue(query), request),
   { watch: [() => ({ ...toValue(query) })] },
 )
 ```
@@ -87,10 +87,13 @@ const { data, loading, refreshing, error, refresh } = useApiQuery(
 ### Type
 
 ```ts
+import type { ApiQueryOptions } from '~/composables/useApiQuery'
+import type { ApiQueryRequest } from '~/utils/api-fetch'
+
 function useApiQuery<T, DefaultT = undefined>(
   key: MaybeRefOrGetter<string>,
-  handler: () => Promise<T>,
-  options?: AsyncDataOptions<T, T, never[], DefaultT>,
+  handler: (request: ApiQueryRequest) => Promise<T>,
+  options?: ApiQueryOptions<T, DefaultT>,
 )
 ```
 
@@ -99,8 +102,8 @@ function useApiQuery<T, DefaultT = undefined>(
 | Parameter | Description |
 |---|---|
 | `key` | **`'<feature>:<name>'`**, e.g. `'categories:list'`. Can be a getter for parameterized queries: `` () => `categories:options:${type}` ``. [`invalidate`](#invalidate) finds queries by the feature prefix. In dev, a key without a prefix logs a warning. |
-| `handler` | Fetches the data, normally `() => apiClient.admin.<group>.<action>(query)`. Read reactive inputs with `toValue()` inside it. |
-| `options` | Any [`useAsyncData` option](https://nuxt.com/docs/api/composables/use-async-data#params). Common ones: `watch` (refetch when sources change), `default` (initial value), `immediate`, `lazy`. Plus [`staleTime`](#kept-between-visits-staletime-d173) (reference data only). |
+| `handler` | Fetches the data. Pass its `request` as the options to every API call, including reads inside helpers or parallel loads. Read reactive inputs with `toValue()` inside it. |
+| `options` | Any [`useAsyncData` option](https://nuxt.com/docs/api/composables/use-async-data#params), plus [`staleTime`](#kept-between-visits-staletime-d173) for reference data and `anyIdentity` for public reads that must complete across a session change, such as sign-in providers. |
 
 ### Returns
 
@@ -121,7 +124,7 @@ function useApiQuery<T, DefaultT = undefined>(
 
 ```ts
 export function useItemList(query: MaybeRefOrGetter<ItemListFilters>) {
-  return useApiQuery('products:list', () => apiClient.admin.items.list(toValue(query)), {
+  return useApiQuery('products:list', request => apiClient.admin.items.list(toValue(query), request), {
     watch: [() => ({ ...toValue(query) })],
   })
 }
@@ -159,7 +162,7 @@ A key can also be a getter for a parameterized query (``() => `products:list:${t
 
 ### `watch` cancels, it doesn't queue
 
-`useApiQuery` handles the `watch` option itself: a change calls `refresh({ dedupe: 'cancel' })`, so the newer request starts at once and a slower, older response is ignored. Plain `useAsyncData` in Nuxt 4.5 would wait for the running request and show its (outdated) result first (D30). E2E: `list-page.test.ts` → "a slow response for an older search…".
+`useApiQuery` handles `watch` itself. A change starts the new read at once via `refresh({ dedupe: 'cancel' })`. The handler forwards Nuxt's signal to the API, so a replaced request is cancelled. If the transport still completes, its response has no effect on data or the session. E2E `list-page.test.ts` checks the refresh indicator, retained rows and the cancelled search request.
 
 ---
 
@@ -169,7 +172,7 @@ Nuxt forgets a key's data when the last component using it unmounts, so every vi
 
 ```ts
 export function useOptionSetList() {
-  return useApiQuery('option-sets:list', () => apiClient.admin.optionSets.list({ status: 'all' }), { staleTime: REFERENCE_STALE_TIME })
+  return useApiQuery('option-sets:list', request => apiClient.admin.optionSets.list({ status: 'all' }, request), { staleTime: REFERENCE_STALE_TIME })
 }
 ```
 
@@ -181,7 +184,7 @@ export function useOptionSetList() {
 | Its last load failed (any error) | Loaded fresh |
 | Signed in/out, another person (`clearNuxtData`) | Nothing kept |
 
-A load that started before an `invalidate` never makes the key fresh (a generation per key). The bookkeeping (`app/utils/invalidate.ts`: `queryStarted`, `queryReusable`, `queryAge`, `registerQuery`) runs in the browser only. Every query, kept or not: a second component mounting a key while it loads **joins** that load (`dedupe: 'defer'` for the first fetch; Nuxt's default `cancel` read it twice). Tests: e2e `freshness.test.ts` ("reference data kept between visits"), `request-budget.test.ts`.
+Only the latest eligible read can update a key's freshness. An invalidation revokes earlier reads as soon as it is requested. Session changes clear identity-bound data and cancel pending first reads that have no cached data yet. The bookkeeping runs in the browser only. A second component mounting a key while it loads **joins** that load (`dedupe: 'defer'` for the first fetch). Tests cover both completion orders, invalidation during a read, and the request budget in `query-freshness.test.ts`, `freshness.test.ts`, `session.test.ts`, `request-budget.test.ts` and `request-budget-shop.test.ts`.
 
 ---
 

@@ -1,3 +1,4 @@
+import type { ApiFetchOptions } from '~/utils/api-fetch'
 import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
 import type { CustomerOrders, Order } from '#shared/contracts/orders'
 import { isInProgress } from '../utils/order'
@@ -27,7 +28,7 @@ function usePolling(active: () => boolean, pending: () => boolean, refresh: () =
 export function useOrderTracking(id: MaybeRefOrGetter<string>) {
   const query = useApiQuery(
     () => `orders:order:${toValue(id)}`,
-    () => apiClient.shop.orders.get({ orderId: toValue(id) }),
+    request => apiClient.shop.orders.get({ orderId: toValue(id) }, request),
     { server: false },
   )
   const updatedAt = ref<number | null>(null)
@@ -48,16 +49,16 @@ export function useCustomerOrders(options: { poll?: boolean, pages?: Ref<number>
   const { poll = false, pages = ref(1) } = options
   const query = useApiQuery(
     () => `orders:list:${pages.value}`,
-    () => loadPages(pages.value),
+    request => loadPages(pages.value, request),
     { server: false },
   )
   if (poll) usePolling(() => Boolean(query.data.value?.inProgress.length), () => query.pending.value, query.refresh)
   return query
 }
 
-async function loadPages(count: number): Promise<CustomerOrders> {
+async function loadPages(count: number, request: ApiFetchOptions): Promise<CustomerOrders> {
   const answers = await Promise.all(Array.from({ length: count }, (_, index) =>
-    apiClient.shop.orders.list({ page: index + 1, pageSize: PAST_PAGE_SIZE })))
+    apiClient.shop.orders.list({ page: index + 1, pageSize: PAST_PAGE_SIZE }, request)))
   const first = answers[0]!
   const seen = new Set<string>()
   const items = answers.flatMap(answer => answer.past.items).filter((order) => {
@@ -90,7 +91,7 @@ export const READY_ALERT_WAITING_MS = 3_000
 export function useOrderReadyAlert(id: MaybeRefOrGetter<string>) {
   const query = useApiQuery(
     () => `orders:telegram:${toValue(id)}`,
-    () => apiClient.shop.orders.telegram.status({ orderId: toValue(id) }),
+    request => apiClient.shop.orders.telegram.status({ orderId: toValue(id) }, request),
     { server: false },
   )
   const visibility = useDocumentVisibility()

@@ -1,6 +1,7 @@
 import type { AnyServerRouteMethod, TypedFetchOptions } from '#app'
 import type { ApiFetch, ApiFetchOptions } from './api-fetch'
 import { ApiError } from './api-error'
+import { fetchWithApiOptions } from './api-fetch'
 import { apiPath } from './api-path'
 
 let client: ApiFetch | undefined
@@ -41,8 +42,10 @@ async function serverFetch<T>(path: string, options?: ApiFetchOptions): Promise<
   const fetch = useRequestFetch()
   try {
     // apiPath resolves the route at runtime, and this request always uses the app's own origin.
-    const fetchOptions = { ...options, retry: 0, timeout: 30_000 } as TypedFetchOptions<string, AnyServerRouteMethod, ''>
-    return await fetch<T, string, AnyServerRouteMethod, ''>(`/api${path}`, fetchOptions) as T
+    return await fetchWithApiOptions(options, async (networkOptions) => {
+      const fetchOptions = networkOptions as TypedFetchOptions<string, AnyServerRouteMethod, ''>
+      return await fetch<T, string, AnyServerRouteMethod, ''>(`/api${path}`, fetchOptions) as T
+    })
   }
   catch (error) {
     throw ApiError.from(error)

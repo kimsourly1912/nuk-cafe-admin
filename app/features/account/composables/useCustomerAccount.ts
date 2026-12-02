@@ -1,6 +1,7 @@
 import { useIntervalFn } from '@vueuse/core'
 import type { CustomerAccount, DeleteAccountInput, GuestCustomer, ShopMe } from '#shared/contracts/account'
 import type { ChangePasswordTarget } from '~/utils/account-cafes'
+import type { ApiFetchOptions, ApiQueryRequest } from '~/utils/api-fetch'
 import type { ForgotPasswordForm, SignInForm, SignUpForm } from '../schemas/account-form'
 import { ACCOUNT_PATHS, accountLink, TemporaryPasswordError } from '../utils/account'
 
@@ -21,7 +22,7 @@ export function useCustomerAccount() {
   const identity = useSessionIdentity()
   // Kept between pages (D173): back from a workspace without the header, it shows the account at
   // once instead of "Sign in" until a reload answers. Its own changes refresh it (`invalidate`).
-  const query = useApiQuery('account:me', () => loadAccount(identity), { server: false, default: () => null, staleTime: REFERENCE_STALE_TIME })
+  const query = useApiQuery('account:me', request => loadAccount(identity, request), { server: false, default: () => null, staleTime: REFERENCE_STALE_TIME })
   const account = computed<CustomerAccount | null>(() => (query.data.value?.account && !query.data.value.account.guest ? query.data.value.account : null))
   const guest = computed<GuestCustomer | null>(() => (query.data.value?.account?.guest ? query.data.value.account : null))
   const userId = computed(() => query.data.value?.userId ?? null)
@@ -45,7 +46,7 @@ export interface AccountIdentity {
  */
 export function useAccountSession(options: { fresh?: boolean } = {}) {
   const identity = useSessionIdentity()
-  const query = useApiQuery('account:session', async () => ({ account: await loadIdentity(identity) }), { server: false, default: () => null, staleTime: REFERENCE_STALE_TIME })
+  const query = useApiQuery('account:session', async request => ({ account: await loadIdentity(identity, request) }), { server: false, default: () => null, staleTime: REFERENCE_STALE_TIME })
   const ready = ref(!options.fresh)
   if (options.fresh) {
     const hadAnswer = query.data.value != null
@@ -59,9 +60,9 @@ export function useAccountSession(options: { fresh?: boolean } = {}) {
   return { account: computed(() => query.data.value?.account ?? null), known, error: computed(() => ready.value ? query.error.value : undefined), refresh: query.refresh }
 }
 
-async function loadIdentity(identity: ReturnType<typeof useSessionIdentity>): Promise<AccountIdentity | null> {
-  const user = (await fetchSession())?.user
-  identity.observe(user?.isAnonymous ? null : user?.id ?? user?.email ?? null, 'account')
+async function loadIdentity(identity: ReturnType<typeof useSessionIdentity>, request: ApiQueryRequest): Promise<AccountIdentity | null> {
+  const user = (await fetchSession(request))?.user
+  if (request.isCurrent()) identity.observe(user?.isAnonymous ? null : user?.id ?? user?.email ?? null, 'account')
   if (!user || user.mustChangePassword || user.isAnonymous) return null
   return { name: user.name, email: user.email, emailVerified: Boolean(user.emailVerified) }
 }
@@ -90,12 +91,12 @@ interface AuthUser {
  * password. It isn't signed out, since the same session may be on the change-password page in
  * another tab (one sign-in per browser, D97).
  */
-async function loadAccount(identity: ReturnType<typeof useSessionIdentity>): Promise<{ account: ShopMe | null, userId: string | null }> {
-  const session = await fetchSession()
-  identity.observe(session?.user.isAnonymous ? null : session?.user.id ?? session?.user.email ?? null, 'account')
+async function loadAccount(identity: ReturnType<typeof useSessionIdentity>, request: ApiQueryRequest): Promise<{ account: ShopMe | null, userId: string | null }> {
+  const session = await fetchSession(request)
+  if (request.isCurrent()) identity.observe(session?.user.isAnonymous ? null : session?.user.id ?? session?.user.email ?? null, 'account')
   if (!session?.user || session.user.mustChangePassword) return { account: null, userId: null }
   try {
-    return { account: await apiClient.shop.me.get(), userId: session.user.id ?? null }
+    return { account: await apiClient.shop.me.get(undefined, request), userId: session.user.id ?? null }
   }
   catch (error) {
     // Signed out, or given a temporary password, between the two requests.
@@ -106,9 +107,9 @@ async function loadAccount(identity: ReturnType<typeof useSessionIdentity>): Pro
 }
 
 /** This browser's Better Auth session, `null` when signed out. */
-async function fetchSession() {
+async function fetchSession(request?: ApiFetchOptions) {
   try {
-    return await apiFetch<{ user: AuthUser } | null>('/auth/get-session')
+    return await apiFetch<{ user: AuthUser } | null>('/auth/get-session', request)
   }
   catch (error) {
     throw ApiError.from(error)

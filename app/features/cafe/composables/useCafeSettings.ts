@@ -1,3 +1,4 @@
+import type { ApiFetchOptions } from '~/utils/api-fetch'
 import type { UpdateCafeInput } from '#shared/contracts/cafe'
 
 /** The cafe's own profile for its owners (`/api/c/<slug>/admin/cafe`, D143). */
@@ -6,8 +7,8 @@ export function useCafeSettings() {
 }
 
 /** The latest saved profile, for Reload after someone else's save. */
-export function fetchCafeSettings() {
-  return apiClient.admin.cafe.get()
+export function fetchCafeSettings(request?: ApiFetchOptions) {
+  return apiClient.admin.cafe.get(undefined, request)
 }
 
 export function useCafeMutations() {

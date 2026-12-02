@@ -107,7 +107,7 @@ The minimal shape of a feature list page, with filters, pagination, load errors,
 import type { Reward, RewardListQuery } from '#shared/contracts/rewards' // with `adminRewardsContract`, in `apiContract`
 
 export function useRewardList(query: MaybeRefOrGetter<RewardListQuery>) {
-  return useApiQuery('rewards:list', () => apiClient.admin.rewards.list(toValue(query)), {
+  return useApiQuery('rewards:list', request => apiClient.admin.rewards.list(toValue(query), request), {
     watch: [() => ({ ...toValue(query) })],
   })
 }

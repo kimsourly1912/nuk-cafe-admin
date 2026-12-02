@@ -2,6 +2,14 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Overlapping query refreshes (D30 and D173 follow-up, 2026-12-02)
+
+- Only the newest eligible load sets query freshness. A replacement, invalidation or session change excludes the older result. The API transport cancels replaced reads and checks their eligibility before applying session effects. Retryable failures still keep the same identity's previous data.
+- **How to verify** Run `query-freshness.test.ts` and `api-fetch.test.ts` for completion order, invalidation, timeout with a signal, and a late `401`. Run `list-page.test.ts`, `freshness.test.ts` and `session.test.ts` for the visible refresh and session transition, and both request-budget files for shared first reads and SSR.
+- **Evidence** Lint and typecheck passed. Unit and server checks passed 3,022 tests with one opt-in benchmark skipped. The race and late `401` tests failed when their guards were removed in a temporary copy.
+- **Browser evidence** All 97 targeted checks passed, including both request budgets, the cancellation of a replaced search and the account transition. The search test observed `net::ERR_ABORTED` for the replaced request while the new results rendered.
+- **Full browser run** All 1,008 tests across 71 files passed with two Chromium workers.
+
 ### Recover manual Telegram report delivery (D287 follow-up, 2026-12-01)
 
 - The report dialog restores the saved attempt after close or reload in the same tab. Check delivery and Try again use the original key, destination and CSV setting. The server resumes the saved snapshot. A missing or expired key leaves delivery unconfirmed. A confirmed send can be followed by an explicitly reviewed separate copy.

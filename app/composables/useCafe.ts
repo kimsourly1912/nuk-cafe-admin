@@ -16,7 +16,7 @@ export function useCafe(slug?: MaybeRefOrGetter<string | null | undefined>) {
   // A rename refreshes it (`invalidate('cafe')`).
   const query = useApiQuery(
     () => `cafe:profile:${address.value ?? ''}`,
-    async () => (address.value ? apiClient.cafes.profile({ cafeSlug: address.value }) : null),
+    async request => (address.value ? apiClient.cafes.profile({ cafeSlug: address.value }, request) : null),
     { staleTime: REFERENCE_STALE_TIME },
   )
   return {

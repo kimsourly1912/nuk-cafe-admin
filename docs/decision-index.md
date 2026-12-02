@@ -59,7 +59,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D27](decisions.md#d27-bounded-refresh-no-hidden-retries-expire-once-per-identity-2026-09-26) | Bounded refresh, no hidden retries, expire once per identity, 2026-09-26 |
 | [D28](decisions.md#d28-record-locks-across-mutations-prototype-free-state-records-2026-09-26) | Record locks across mutations; prototype-free state records, 2026-09-26 |
 | [D29](decisions.md#d29-session-transition-contract-2026-09-26) | Session-transition contract, 2026-09-26 |
-| [D30](decisions.md#d30-useapiquery-handles-watch-itself-with-cancel-semantics-2026-09-26) | `useApiQuery` handles `watch` itself, with cancel semantics, 2026-09-26 |
+| [D30](decisions.md#d30-useapiquery-handles-watch-itself-with-cancel-semantics-2026-09-26) | `useApiQuery` starts replacements immediately and forwards cancellation to the API (2026-12-02 follow-up) |
 | [D31](decisions.md#d31-picker-display-vs-eligibility-no-blur-validation-in-the-category-form-2026-09-26) | Picker display vs eligibility; no blur validation in the Category form, 2026-09-26 |
 | [D32](decisions.md#d32-unanswered-contracts-safest-encoding-verified-on-first-login-schedules-2026-09-26) | Unanswered contracts: safest encoding, verified on first login (Schedules), 2026-09-26 |
 | [D33](decisions.md#d33-schedule-times-in-the-viewers-timezone-12-hour-2026-09-26) | Schedule times in the viewer's timezone, 12-hour, 2026-09-26 |
@@ -202,7 +202,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D170](decisions.md#d170-tenant-scoped-admin-pricing-and-fresh-counter-batches-2026-10-14) | Tenant-scoped admin pricing and fresh counter batches, 2026-10-14 |
 | [D171](decisions.md#d171-errors-of-a-removed-or-moved-row-follow-the-row-2026-10-16) | Errors of a removed or moved row follow the row, 2026-10-16 |
 | [D172](decisions.md#d172-faster-and-reliable-local-checks-2026-10-17) | Faster and reliable local checks, 2026-10-17 |
-| [D173](decisions.md#d173-reference-data-kept-between-visits-a-querys-first-fetch-joins-a-running-one-2026-10-17) | Reference data kept between visits; a query's first fetch joins a running one, 2026-10-17 |
+| [D173](decisions.md#d173-reference-data-kept-between-visits-a-querys-first-fetch-joins-a-running-one-2026-10-17) | Reference data kept between visits. First fetches join, and the latest eligible load sets freshness (2026-12-02 follow-up). |
 | [D174](decisions.md#d174-the-server-tests-database-is-built-once-per-run-2026-10-18) | The server tests' database is built once per run, 2026-10-18 |
 | [D175](decisions.md#d175-heavy-server-tests-tagged-slow-quick-test-commands-for-the-inner-loop-2026-10-18) | Heavy server tests tagged `slow`; quick test commands for the inner loop, 2026-10-18 |
 | [D176](decisions.md#d176-every-server-test-database-is-closed-2026-10-18) | Every server-test database is closed, 2026-10-18 |

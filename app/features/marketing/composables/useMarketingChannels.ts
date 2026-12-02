@@ -3,5 +3,5 @@
  * M2a, D164). Public: the promotion page's Post to channels dialog lists them too.
  */
 export function useMarketingChannels() {
-  return useApiQuery('marketing:channels', () => apiClient.admin.marketing.channels.list())
+  return useApiQuery('marketing:channels', request => apiClient.admin.marketing.channels.list(undefined, request))
 }

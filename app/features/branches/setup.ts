@@ -7,7 +7,7 @@ export const branchesSetup: AdminSetupStep = {
   description: 'Customers can order only while a branch is open.',
   page: '/admin/branches',
   async check(read) {
-    const counts = await read('branches:counts', () => apiClient.admin.branches.counts())
+    const counts = await read('branches:counts', request => apiClient.admin.branches.counts(undefined, request))
     return counts.withHours > 0
   },
 }

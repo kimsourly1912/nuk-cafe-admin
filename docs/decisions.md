@@ -185,6 +185,8 @@ Dates are when the decision was made. All of these were agreed with the project 
 - **Context:** in Nuxt 4.5, `useAsyncData`'s `watch` path goes through `debounceTick`, which returns the running promise and queues the new fetch until it settles. A slow response to an older filter blocked the newer request (up to 30 s), and was then shown first.
 - **Decision:** `useApiQuery` strips `watch` from the options and calls `refresh({ dedupe: 'cancel' })` itself. The newer request starts at once and the older response is ignored. Feature code is unchanged (`watch: [...]` as before). Tested (fails without the fix).
 
+**Follow-up (2026-12-02).** Pass Nuxt's handler signal and current-read check through the API client for each query. The transport checks both before dispatch and before session effects. Its timeout still applies. Session changes cancel in-flight identity-bound reads, even before the first response has reached the cache.
+
 ### D31: Picker display vs eligibility; no blur validation in the Category form, 2026-09-26
 - **Decision (`CategorySelect`):**
   - The current value always stays visible, labelled from the options, the record (`currentLabel`) or `#id`, marked "(inactive)" / "(unavailable)", and is never cleared.
@@ -1989,7 +1991,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Decision:**
   - `useApiQuery(key, fn, { staleTime })`, opt-in, set where the query is defined (every call site of a key passes the same options, D69). The key's data is kept after unmount (a custom `getCachedData`, which also stops Nuxt purging it). On the next first fetch: kept and younger than `staleTime` → shown, no request; older → shown at once and refetched behind it (stale-while-revalidate).
   - **Known changes beat time.** `invalidate()` (our write, or another tab's message) marks every matching key: kept ones are never shown again, so the next visit loads fresh with its loading state; keys on screen refetch at once. A failed load (any error) also marks its key. `invalidateAll()` (tab return ≥ 5 s, reconnect) marks kept keys stale, so they revalidate when next shown.
-  - **A load started before a write never counts after it:** each invalidation bumps the key's generation; a load that started in an older one doesn't make the key fresh.
+  - **Only the newest eligible load sets freshness** (2026-12-02 follow-up). A replacement, an invalidation or an identity transition revokes older loads. Their successes and failures cannot change reuse or the last successful load time.
   - **First fetches join, refreshes cancel.** `useApiQuery` defaults to `dedupe: 'defer'`, so a second component joins the load already running. The `refresh`/`execute` it returns default to `cancel`, and `invalidate`/`invalidateAll` refresh the keys on screen through a registry of mounted queries with `cancel`, not `refreshNuxtData` (whose refresh would now join an older load). D30's watch behavior is unchanged.
   - Opted in, `REFERENCE_STALE_TIME` (60 s): `categories:all`, `option-sets:list`, `modifier-groups:list`, `availability-rules:list`, `branches:options`. Not: records opened for editing (forms send the version they read), paginated lists (one key across filters), settings edited in a form (cafe profile, rates, KHQR), `reports:branches` (carries each branch's business date and isn't invalidated by branch writes).
   - Product writes now also invalidate `categories`: categories carry `itemCount`, which `CategorySelect` uses to decide what it offers. The gap was hidden while every visit refetched.

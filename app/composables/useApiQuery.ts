@@ -1,4 +1,5 @@
-import type { AsyncDataOptions } from '#app'
+import type { AsyncDataOptions, NuxtApp } from '#app'
+import type { ApiQueryRequest } from '~/utils/api-fetch'
 
 /** `staleTime` for reference data: libraries, pickers' options, settings (D173). */
 export const REFERENCE_STALE_TIME = 60_000
@@ -11,6 +12,8 @@ export interface ApiQueryOptions<T, DefaultT> extends AsyncDataOptions<T, T, nev
    * it where the query is defined, so every call site of the key passes the same options.
    */
   staleTime?: number
+  /** Public data used across login and logout. Never enable for identity-bound data. */
+  anyIdentity?: boolean
 }
 
 /**
@@ -18,45 +21,58 @@ export interface ApiQueryOptions<T, DefaultT> extends AsyncDataOptions<T, T, nev
  * `pending` is a boolean and `error` is already an `ApiError` (user-safe `message`, `kind`).
  *
  * Keys must be `<feature>:<name>` so `invalidate('<feature>')` can refresh them.
- * All `useAsyncData` options pass through, plus `staleTime` (kept between visits, D173).
+ * Pass the handler's request options to every API read it starts.
  *
  * @example
  * const { data, pending, refreshing, error, refresh } = useApiQuery(
  *   'staff:list',
- *   () => apiClient.admin.staff.list(toValue(query)),
+ *   request => apiClient.admin.staff.list(toValue(query), request),
  *   { watch: [() => ({ ...toValue(query) })] },
  * )
  */
 export function useApiQuery<T, DefaultT = undefined>(
   key: MaybeRefOrGetter<string>,
-  handler: () => Promise<T>,
+  handler: (request: ApiQueryRequest) => Promise<T>,
   options?: ApiQueryOptions<T, DefaultT>,
 ) {
   if (import.meta.dev && !/^[\w-]+:/.test(toValue(key))) {
     console.warn(`[useApiQuery] key "${toValue(key)}" should be "<feature>:<name>" so invalidate() can find it.`)
   }
 
-  // Each load is recorded per key (`utils/invalidate.ts`), in the browser only: load time, so
-  // returning to the tab only refetches what's stale; whether it's running, so a second component
-  // joins it; whether it's still good to keep (D173).
-  const tracked = async () => {
-    if (import.meta.server) return handler()
-    const settled = queryStarted(toValue(key))
+  const { watch: watchSources, staleTime, anyIdentity, ...asyncOptions } = options ?? {}
+  const identity = import.meta.client ? useSessionIdentity() : undefined
+  // Only the current read may update freshness or trigger session effects. SSR uses Nuxt's
+  // request-local signal, with no browser cache or identity state.
+  const tracked = async (_nuxtApp: NuxtApp, { signal }: { signal: AbortSignal }) => {
+    if (import.meta.server) return handler({ signal, isCurrent: () => !signal.aborted, anyIdentity })
+    const startedIn = identity?.generation.value
+    const started = queryStarted(toValue(key))
+    const isCurrent = () => !signal.aborted && started.isCurrent() && (anyIdentity || identity?.generation.value === startedIn)
+    const cancelled = () => new DOMException('This query is no longer current.', 'AbortError')
+    const onAbort = () => started.settle(signal.reason?.name === 'TimeoutError' ? false : undefined)
+    signal.addEventListener('abort', onAbort, { once: true })
     try {
-      const result = await handler()
-      settled(true)
+      const result = await handler({ signal, isCurrent, anyIdentity })
+      if (!isCurrent()) throw cancelled()
+      started.settle(true)
       return result
     }
     catch (error) {
-      settled(false)
+      if (!isCurrent()) {
+        started.settle()
+        throw cancelled()
+      }
+      started.settle(false)
       throw error
+    }
+    finally {
+      signal.removeEventListener('abort', onAbort)
     }
   }
   // `watch` is handled here, not by useAsyncData: in Nuxt 4.5 its watch path (debounceTick) waits
   // for a running request and only then fetches again, so one slow response (e.g. an older
   // search) blocked the newer one and was shown first. `refresh()` cancels instead: the newer
   // request starts at once and the older response is ignored (docs/decisions.md D30).
-  const { watch: watchSources, staleTime, ...asyncOptions } = options ?? {}
   // Nuxt's default `dedupe: 'cancel'` also applies to the first fetch: a second component mounting
   // the key while it loads cancelled the load and started another, so a form and a section of it
   // sharing a query read it twice (D173). The first fetch joins instead; every refresh still
@@ -76,7 +92,7 @@ export function useApiQuery<T, DefaultT = undefined>(
   if (watchSources) watch(watchSources, () => refresh())
   if (import.meta.client) {
     // `invalidate()` refreshes the keys on screen through this (with cancel, see above).
-    const unregister = registerQuery({ key: () => toValue(key), refresh: () => refresh() })
+    const unregister = registerQuery({ key: () => toValue(key), refresh: () => refresh(), clear, pending: () => status.value === 'pending' })
     if (getCurrentScope()) onScopeDispose(unregister)
     // Rendered by the server with the page: as fresh as a load now, not "never loaded" (D173).
     if (useNuxtApp().isHydrating && data.value != null) queryHydrated(toValue(key))
@@ -110,7 +126,7 @@ export function useApiQuery<T, DefaultT = undefined>(
       return
     }
     ;(data as Ref<unknown>).value = last.value
-  }, { flush: 'sync' })
+  }, { flush: 'sync', immediate: true })
 
   const pending = computed(() => status.value === 'pending')
   return {

@@ -1,6 +1,7 @@
 import type { Workspace } from '#shared/contracts/account'
 import type { AccountCafe } from '#shared/contracts/cafe'
 import { apiFetch } from './api'
+import type { ApiFetchOptions } from './api-fetch'
 import { ApiError } from './api-error'
 import { tenantUrl } from './tenant-path'
 
@@ -17,8 +18,8 @@ export const CAFES_PATH = '/cafes'
 export const SITE_HOME_PATH = '/'
 
 /** `GET /api/me/cafes`: the signed-in account's cafes, by name. Throws `ApiError` (401 signed out). */
-export function fetchAccountCafes() {
-  return apiClient.cafes.mine()
+export function fetchAccountCafes(request?: ApiFetchOptions) {
+  return apiClient.cafes.mine(undefined, request)
 }
 
 /**
@@ -86,8 +87,8 @@ interface SessionAccount {
 }
 
 /** This browser's Better Auth account; `null` when signed out. Throws on a failed request. */
-async function sessionAccount() {
-  return (await apiFetch<{ user: SessionAccount } | null>('/auth/get-session'))?.user ?? null
+async function sessionAccount(request?: ApiFetchOptions) {
+  return (await apiFetch<{ user: SessionAccount } | null>('/auth/get-session', request))?.user ?? null
 }
 
 /** Only for what to offer: the console checks the role itself. */
@@ -109,8 +110,8 @@ export async function accessInstead(currentSlug: string, workspace: WorkspaceDoo
  * D241). Signed out: `false`. Throws on a failed request. Only for what to show: the console checks
  * the role itself.
  */
-export async function isPlatformTeamSession(): Promise<boolean> {
-  return isPlatformTeam(await sessionAccount())
+export async function isPlatformTeamSession(request?: ApiFetchOptions): Promise<boolean> {
+  return isPlatformTeam(await sessionAccount(request))
 }
 
 /** Where a staff account replaces its temporary password, and the place's name for the message. */

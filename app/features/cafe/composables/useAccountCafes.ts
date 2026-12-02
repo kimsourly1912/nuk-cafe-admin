@@ -12,6 +12,6 @@ export function useAccountCafes() {
  * cafes' link to the console (Q5, D241). Only what to show: the console checks the role itself.
  */
 export function usePlatformTeam() {
-  const query = useApiQuery('cafe:platform-team', async () => ({ platform: await isPlatformTeamSession() }), { server: false, default: () => null })
+  const query = useApiQuery('cafe:platform-team', async request => ({ platform: await isPlatformTeamSession(request) }), { server: false, default: () => null })
   return { ...query, data: computed(() => query.data.value?.platform ?? false), known: computed(() => query.data.value != null) }
 }

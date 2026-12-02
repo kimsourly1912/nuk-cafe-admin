@@ -55,11 +55,11 @@ export function useCheckout() {
   const quoteSettling = computed(() => quoteKey.value !== settledKey.value)
   const quoteQuery = useApiQuery(
     'menu:checkout-quote',
-    async () => {
+    async (request) => {
       const body = quoteBody.value
       if (!body) return null
       const key = quoteKey.value
-      return { key, quote: await apiClient.public.checkout.quote(body) }
+      return { key, quote: await apiClient.public.checkout.quote(body, request) }
     },
     { server: false, watch: [settledKey] },
   )

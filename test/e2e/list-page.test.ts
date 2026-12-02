@@ -129,12 +129,19 @@ describe('list page: loading and out-of-order responses', () => {
     expect(await page.getByRole('status', { name: 'Loading menu items…' }).count()).toBe(0)
   })
 
-  it('a slow response for an older search never replaces the newer results', async () => {
+  it('keeps the data visible while refreshing and cancels the older search when replaced', async () => {
     const slowGreen = deferred()
     const list = paginatedHandler(MANY)
     const handler: MockHandler = request =>
       (!isCount(request) && request.url.searchParams.get('search') === 'green' ? slowGreen.handler(request) : list(request))
     const page = await createPage()
+    const failedSearches: string[] = []
+    page.on('requestfailed', (request) => {
+      const url = new URL(request.url())
+      if (url.pathname.endsWith('/admin/menu/items') && !isCount({ url })) {
+        if (request.failure()?.errorText === 'net::ERR_ABORTED') failedSearches.push(url.searchParams.get('search') ?? '')
+      }
+    })
     await mockApi(page, { 'GET /admin/menu/items': handler })
     await page.goto(url('/c/nuk/admin/products'), { waitUntil: 'hydration' })
     await card(page, 'Green tea').waitFor()
@@ -142,13 +149,20 @@ describe('list page: loading and out-of-order responses', () => {
     await search(page).fill('green')
     await search(page).press('Enter')
     await slowGreen.started()
-    await search(page).fill('Item 45')
-    await search(page).press('Enter')
-    await card(page, 'Item 45').waitFor()
+    try {
+      await page.getByRole('status').filter({ hasText: 'Updating…' }).waitFor()
+      expect(await card(page, 'Green tea').isVisible()).toBe(true)
+      await search(page).fill('Item 45')
+      await search(page).press('Enter')
+      await card(page, 'Item 45').waitFor()
+      await expect.poll(() => failedSearches).toContain('green')
+      await page.getByRole('status').filter({ hasText: 'Updating…' }).waitFor({ state: 'hidden' })
+    }
+    finally {
+      // Even if this answer is produced, it can't replace the current search.
+      slowGreen.release(pageOf([item(99, 'Stale green tea')]))
+    }
 
-    // The older request answers last, with rows that don't match the current search.
-    slowGreen.release(pageOf([item(99, 'Stale green tea')]))
-    await page.waitForTimeout(500)
     expect(await page.getByText('Stale green tea').count()).toBe(0)
     await card(page, 'Item 45').waitFor()
   })

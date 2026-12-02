@@ -280,10 +280,14 @@ describe('switching users in the same browser', () => {
     expect(await aliceTab!.getByText('Alice-only draft').count()).toBe(0)
   })
 
-  it('a list response for the previous user that arrives late never shows', async () => {
+  it('cancels the previous user’s in-flight first load before showing the next user’s list', async () => {
     const page = await createPage()
     const aliceList = deferred()
     let aliceSignedIn = true
+    const cancelled: string[] = []
+    page.on('requestfailed', (request) => {
+      if (request.failure()?.errorText === 'net::ERR_ABORTED') cancelled.push(new URL(request.url()).pathname)
+    })
     const api = await mockApi(page, {
       'GET /admin/me': () => (aliceSignedIn ? ALICE : BOB),
       [LIST]: request => (aliceSignedIn ? aliceList.handler(request) : listOf(BOB_ONLY)),
@@ -294,6 +298,7 @@ describe('switching users in the same browser', () => {
 
     await logout(page, 'alice')
     await expect.poll(() => path(page)).toBe('/c/nuk/admin/login')
+    await expect.poll(() => cancelled).toContain('/api/c/nuk/admin/menu/categories')
     aliceSignedIn = false
     await login(page, 'bob')
     await expect.poll(() => path(page)).toBe('/c/nuk/admin')

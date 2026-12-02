@@ -8,7 +8,7 @@ export const staffSetup: AdminSetupStep = {
   page: '/admin/staff',
   optional: true,
   async check(read) {
-    const page = await read('staff:first', () => apiClient.admin.staff.list({ pageSize: 1 }))
+    const page = await read('staff:first', request => apiClient.admin.staff.list({ pageSize: 1 }, request))
     return page.total > 1
   },
 }

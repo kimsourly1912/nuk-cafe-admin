@@ -5,8 +5,8 @@ import { ADMIN_SEARCH_LIMIT, matchesSearch } from '~/types/admin-search'
 export const categoriesSearch: AdminSearchSource = {
   id: 'categories',
   label: 'Categories',
-  async search(term) {
-    const all = await apiClient.admin.categories.list({ status: 'all' })
+  async search(term, request) {
+    const all = await apiClient.admin.categories.list({ status: 'all' }, request)
     return all.filter(category => matchesSearch(category.name, term)).slice(0, ADMIN_SEARCH_LIMIT).map(category => ({
       id: category.id,
       label: category.name,

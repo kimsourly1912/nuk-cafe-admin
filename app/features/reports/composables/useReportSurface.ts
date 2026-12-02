@@ -1,5 +1,6 @@
 import type { InjectionKey } from 'vue'
 import type { ItemSalesQueryInput, OrderHistoryQueryInput, ReportPeriodQuery } from '#shared/contracts/reports'
+import type { ApiFetchOptions } from '~/utils/api-fetch'
 
 export type ReportPage = 'summary' | 'items' | 'orders'
 
@@ -8,29 +9,29 @@ export type ReportPage = 'summary' | 'items' | 'orders'
  * path's branch replaces the query's, so the same query works for both).
  */
 export interface ReportApi {
-  branches: () => ReturnType<typeof apiClient.admin.reports.branches>
-  summary: (query: ReportPeriodQuery) => ReturnType<typeof apiClient.admin.reports.summary>
-  items: (query: ItemSalesQueryInput) => ReturnType<typeof apiClient.admin.reports.items>
-  orders: (query: OrderHistoryQueryInput) => ReturnType<typeof apiClient.admin.reports.orders.list>
-  order: (orderId: string) => ReturnType<typeof apiClient.admin.reports.orders.get>
+  branches: (request: ApiFetchOptions) => ReturnType<typeof apiClient.admin.reports.branches>
+  summary: (query: ReportPeriodQuery, request: ApiFetchOptions) => ReturnType<typeof apiClient.admin.reports.summary>
+  items: (query: ItemSalesQueryInput, request: ApiFetchOptions) => ReturnType<typeof apiClient.admin.reports.items>
+  orders: (query: OrderHistoryQueryInput, request: ApiFetchOptions) => ReturnType<typeof apiClient.admin.reports.orders.list>
+  order: (orderId: string, request: ApiFetchOptions) => ReturnType<typeof apiClient.admin.reports.orders.get>
 }
 
 const ADMIN_REPORTS: ReportApi = {
-  branches: () => apiClient.admin.reports.branches(),
-  summary: query => apiClient.admin.reports.summary(query),
-  items: query => apiClient.admin.reports.items(query),
-  orders: query => apiClient.admin.reports.orders.list(query),
-  order: orderId => apiClient.admin.reports.orders.get({ id: orderId }),
+  branches: request => apiClient.admin.reports.branches(undefined, request),
+  summary: apiClient.admin.reports.summary,
+  items: apiClient.admin.reports.items,
+  orders: apiClient.admin.reports.orders.list,
+  order: (orderId, request) => apiClient.admin.reports.orders.get({ id: orderId }, request),
 }
 
 function counterReports(branchId: string): ReportApi {
   const reports = apiClient.counter.reports
   return {
-    branches: () => reports.branches({ branchId }),
-    summary: query => reports.summary({ ...query, branchId }),
-    items: query => reports.items({ ...query, branchId }),
-    orders: query => reports.orders.list({ ...query, branchId }),
-    order: orderId => reports.orders.get({ branchId, orderId }),
+    branches: request => reports.branches({ branchId }, request),
+    summary: (query, request) => reports.summary({ ...query, branchId }, request),
+    items: (query, request) => reports.items({ ...query, branchId }, request),
+    orders: (query, request) => reports.orders.list({ ...query, branchId }, request),
+    order: (orderId, request) => reports.orders.get({ branchId, orderId }, request),
   }
 }
 

@@ -40,9 +40,9 @@ export function usePasswordLeakCheck(password: MaybeRefOrGetter<string>, generat
   const prefix = computed(() => hash.value?.prefix)
   const { data, pending, error } = useApiQuery(
     'password:range',
-    async () => {
+    async (request) => {
       const asked = prefix.value
-      return asked ? { prefix: asked, ...await apiClient.account.passwordRange({ prefix: asked }) } : null
+      return asked ? { prefix: asked, ...await apiClient.account.passwordRange({ prefix: asked }, request) } : null
     },
     { server: false, watch: [prefix] },
   )

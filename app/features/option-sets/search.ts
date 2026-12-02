@@ -5,8 +5,8 @@ import { ADMIN_SEARCH_LIMIT, matchesSearch } from '~/types/admin-search'
 export const optionSetsSearch: AdminSearchSource = {
   id: 'option-sets',
   label: 'Options',
-  async search(term) {
-    const all = await apiClient.admin.optionSets.list({ status: 'all' })
+  async search(term, request) {
+    const all = await apiClient.admin.optionSets.list({ status: 'all' }, request)
     return all.filter(set => matchesSearch(set.name, term) || set.values.some(value => matchesSearch(value.name, term)))
       .slice(0, ADMIN_SEARCH_LIMIT)
       .map(set => ({

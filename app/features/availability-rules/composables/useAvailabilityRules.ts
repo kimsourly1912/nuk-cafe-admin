@@ -23,7 +23,7 @@ export function usageLabel(rule: AvailabilityRule): string {
 
 /** Every rule, active and archived: the library is small, so the page filters and counts itself. */
 export function useAvailabilityRuleList() {
-  return useApiQuery('availability-rules:list', () => apiClient.admin.availabilityRules.list({ status: 'all' }), { staleTime: REFERENCE_STALE_TIME })
+  return useApiQuery('availability-rules:list', request => apiClient.admin.availabilityRules.list({ status: 'all' }, request), { staleTime: REFERENCE_STALE_TIME })
 }
 
 /**

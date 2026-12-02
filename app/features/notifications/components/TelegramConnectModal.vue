@@ -33,7 +33,7 @@ start()
 // While the link is live, ask how it went (the webhook updates it on the server).
 const progress = useApiQuery(
   () => `telegram:link:${link.value?.id ?? ''}`,
-  async () => (link.value ? fetchLink(link.value.id) : null),
+  async request => (link.value ? fetchLink(link.value.id, request) : null),
 )
 const live = () => status.value === 'waiting' || status.value === 'confirm'
 const polling = useIntervalFn(() => {

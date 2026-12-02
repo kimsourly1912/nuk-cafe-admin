@@ -44,7 +44,7 @@ export default defineNuxtPlugin({
       // Same engine as Nuxt's $fetch; created from ofetch directly for its types.
       // Fails as ApiError kind 'timeout' instead of hanging forever.
       // `/api`: the standard's routes (`/admin/me`, `/admin/menu/…`).
-      baseFetch: ofetch.create({ baseURL: '/api', timeout: 30_000 }),
+      baseFetch: ofetch.create({ baseURL: '/api' }),
       onSessionLost: () => {
         if (identity.isSignedIn.value || auth.user.value || counter.user.value || platform.user.value) identity.change('logout', undefined, false)
       },

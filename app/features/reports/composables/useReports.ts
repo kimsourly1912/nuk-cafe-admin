@@ -3,6 +3,7 @@ import type { ItemSalesQueryInput, OrderHistoryDetail, OrderHistoryQueryInput, R
 import { csvFilename } from '#shared/contracts/reports'
 import type { ReportMessageInput, SendReportInput } from '#shared/contracts/notifications'
 import type { RefundOrderInput } from '#shared/contracts/orders'
+import type { ApiFetchOptions } from '~/utils/api-fetch'
 import { orderNumber } from '../utils/display'
 import type { Period } from '../utils/period'
 import { validPeriod } from '../utils/period'
@@ -19,7 +20,7 @@ import { useReportSurface } from './useReportSurface'
 
 export function useReportBranches() {
   const { api, key } = useReportSurface()
-  return useApiQuery(`${key}:branches`, () => api.branches())
+  return useApiQuery(`${key}:branches`, api.branches)
 }
 
 const text = (query: LocationQuery, key: string) => {
@@ -82,34 +83,34 @@ export function useReportScope() {
  * A report's query: it waits for the scope (the branches load first), then refetches when the
  * scope or filters change, cancelling the older request (D30).
  */
-function useReportQuery<Q extends object, T>(report: string, query: MaybeRefOrGetter<Q | undefined>, read: (api: ReportApi, query: Q) => Promise<T>) {
+function useReportQuery<Q extends object, T>(report: string, query: MaybeRefOrGetter<Q | undefined>, read: (api: ReportApi, query: Q, request: ApiFetchOptions) => Promise<T>) {
   const { api, key } = useReportSurface()
   return useApiQuery(
     `${key}:${report}`,
-    async () => {
+    async (request) => {
       const current = toValue(query)
-      return current ? read(api, current) : null
+      return current ? read(api, current, request) : null
     },
     { watch: [() => JSON.stringify(toValue(query))], immediate: Boolean(toValue(query)) },
   )
 }
 
 export const useReportSummary = (scope: MaybeRefOrGetter<ReportPeriodQuery | undefined>) =>
-  useReportQuery('summary', scope, (api, query) => api.summary(query))
+  useReportQuery('summary', scope, (api, query, request) => api.summary(query, request))
 
 export const useItemSales = (query: MaybeRefOrGetter<ItemSalesQueryInput | undefined>) =>
-  useReportQuery('items', query, (api, current) => api.items(current))
+  useReportQuery('items', query, (api, current, request) => api.items(current, request))
 
 export const useOrderHistory = (query: MaybeRefOrGetter<OrderHistoryQueryInput | undefined>) =>
-  useReportQuery('orders', query, (api, current) => api.orders(current))
+  useReportQuery('orders', query, (api, current, request) => api.orders(current, request))
 
 export function useOrderHistoryDetail(id: MaybeRefOrGetter<string | undefined>) {
   const { api, key } = useReportSurface()
   return useApiQuery(
     () => `${key}:order:${toValue(id) ?? ''}`,
-    async () => {
+    async (request) => {
       const current = toValue(id)
-      return current ? api.order(current) : null
+      return current ? api.order(current, request) : null
     },
   )
 }
@@ -207,7 +208,7 @@ function saveFile(blob: Blob, filename: string) {
  */
 export function useReportDestinations() {
   const { exports } = useReportSurface()
-  return useApiQuery('reports:destinations', () => apiClient.admin.reports.destinations(), { immediate: exports })
+  return useApiQuery('reports:destinations', request => apiClient.admin.reports.destinations(undefined, request), { immediate: exports })
 }
 
 /** The page's query as the URL has it: the server checks it with the report's own schema. */
@@ -219,7 +220,7 @@ export function queryText(query: Record<string, unknown>): Record<string, string
 export function useTelegramPreview(report: MaybeRefOrGetter<ReportMessageInput>) {
   return useApiQuery(
     () => `reports:telegram-preview:${toValue(report).kind}`,
-    () => apiClient.admin.reports.telegramPreview(toValue(report)),
+    request => apiClient.admin.reports.telegramPreview(toValue(report), request),
     { watch: [() => JSON.stringify(toValue(report))] },
   )
 }

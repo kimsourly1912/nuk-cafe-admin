@@ -11,7 +11,7 @@ import { useTableContext } from '../composables/useShopMenu'
 const route = useRoute()
 const { setTable } = useTableContext()
 const token = computed(() => String(route.params.token ?? ''))
-const { data, error, refresh } = useApiQuery('menu:table', () => apiClient.tables.scan({ token: token.value }))
+const { data, error, refresh } = useApiQuery('menu:table', request => apiClient.tables.scan({ token: token.value }, request))
 
 watch(data, (scanned) => {
   if (!scanned) return

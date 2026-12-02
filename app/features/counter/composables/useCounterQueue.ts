@@ -19,7 +19,7 @@ export const QUEUE_REFRESH_MS = 10_000
 export function useCounterQueue(branchId: MaybeRefOrGetter<string>) {
   const query = useApiQuery(
     () => `counter:queue:${toValue(branchId)}`,
-    () => apiClient.counter.orders.queue({ branchId: toValue(branchId) }),
+    request => apiClient.counter.orders.queue({ branchId: toValue(branchId) }, request),
     { server: false },
   )
 

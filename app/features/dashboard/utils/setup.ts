@@ -1,4 +1,5 @@
 import type { AdminSetupStep, SetupRead } from '~/types/admin-setup'
+import type { ApiFetchOptions } from '~/utils/api-fetch'
 
 export type SetupState = 'done' | 'todo' | 'failed'
 export interface SetupRow {
@@ -29,12 +30,12 @@ export const requiredLeft = (rows: readonly SetupRow[]) => rows.some(row => row.
  * A `SetupRead` for one run of the checklist: each key is fetched once and the steps naming it share
  * the answer, or the failure. Made per run, so nothing outlives the query.
  */
-export function readOnce(): SetupRead {
+export function readOnce(request?: ApiFetchOptions): SetupRead {
   const reads = new Map<string, Promise<unknown>>()
-  return <T>(key: string, fetch: () => Promise<T>) => {
+  return <T>(key: string, fetch: (request?: ApiFetchOptions) => Promise<T>) => {
     let read = reads.get(key)
     if (!read) {
-      read = fetch()
+      read = fetch(request)
       reads.set(key, read)
     }
     // A key names one read, so it always holds that read's answer.

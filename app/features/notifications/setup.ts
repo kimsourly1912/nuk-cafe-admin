@@ -8,7 +8,7 @@ export const telegramSetup: AdminSetupStep = {
   page: '/admin/telegram',
   optional: true,
   async check(read) {
-    const overview = await read('telegram:overview', () => apiClient.admin.telegram.overview())
+    const overview = await read('telegram:overview', request => apiClient.admin.telegram.overview(undefined, request))
     if (!overview.enabled) return null
     return overview.destinations.some(destination => destination.status === 'connected')
   },

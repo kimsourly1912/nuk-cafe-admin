@@ -18,14 +18,14 @@ const LOOKUP_DELAY_MS = 300
 
 /** The cafes, a page at a time. Refetches whenever `query` changes. */
 export function useCafeList(query: MaybeRefOrGetter<Partial<TenantListQuery>>) {
-  return useApiQuery('platform:cafes', () => apiClient.platform.tenants.list(toValue(query)), {
+  return useApiQuery('platform:cafes', request => apiClient.platform.tenants.list(toValue(query), request), {
     watch: [() => ({ ...toValue(query) })],
   })
 }
 
 /** One cafe: its usage, owners and former addresses. */
 export function useCafe(id: MaybeRefOrGetter<string>) {
-  return useApiQuery(`platform:cafe:${toValue(id)}`, () => apiClient.platform.tenants.get({ tenantId: toValue(id) }))
+  return useApiQuery(`platform:cafe:${toValue(id)}`, request => apiClient.platform.tenants.get({ tenantId: toValue(id) }, request))
 }
 
 /**
@@ -36,10 +36,10 @@ export function useCafe(id: MaybeRefOrGetter<string>) {
 export function useOwnerAccountSearch(term: MaybeRefOrGetter<string>) {
   const typed = computed(() => toValue(term).trim())
   const settled = refDebounced(typed, LOOKUP_DELAY_MS)
-  const query = useApiQuery('platform:owner-search', async () => {
+  const query = useApiQuery('platform:owner-search', async (request) => {
     const search = settled.value
     if (search.length < OWNER_SEARCH_MIN) return { search, items: [] as PlatformOwner[] }
-    return { search, items: await apiClient.platform.tenants.ownerCandidates.search({ search }) }
+    return { search, items: await apiClient.platform.tenants.ownerCandidates.search({ search }, request) }
   }, { watch: [settled] })
 
   const current = computed(() => query.data.value?.search === typed.value)
@@ -53,12 +53,12 @@ export function useOwnerAccountSearch(term: MaybeRefOrGetter<string>) {
 
 /** One account the page opens with chosen (`?owner=<id>`); `null` without one, a 404 when it can't be chosen. */
 export function useOwnerAccount(id: string | undefined) {
-  return useApiQuery(`platform:owner-account:${id ?? 'none'}`, async () => (id ? apiClient.platform.tenants.ownerCandidates.get({ userId: id }) : null))
+  return useApiQuery(`platform:owner-account:${id ?? 'none'}`, async request => (id ? apiClient.platform.tenants.ownerCandidates.get({ userId: id }, request) : null))
 }
 
 /** Whether New cafe's address is free (D185): the console's own check. */
 export function useNewCafeSlugAvailability(slug: MaybeRefOrGetter<string>) {
-  return useSlugAvailability(slug, { key: 'platform:slug-availability', check: address => apiClient.platform.tenants.slugAvailability({ slug: address }) })
+  return useSlugAvailability(slug, { key: 'platform:slug-availability', check: (address, request) => apiClient.platform.tenants.slugAvailability({ slug: address }, request) })
 }
 
 /**
@@ -222,8 +222,8 @@ export function useCafeMutations() {
 
 /** How many cafes each status tab holds, in one read. */
 export function useCafeCounts() {
-  return useApiQuery('platform:cafe-counts', async () => {
-    const { active, suspended } = await apiClient.platform.tenants.counts()
+  return useApiQuery('platform:cafe-counts', async (request) => {
+    const { active, suspended } = await apiClient.platform.tenants.counts(undefined, request)
     return { all: active + suspended, active, suspended }
   })
 }
