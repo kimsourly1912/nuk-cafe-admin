@@ -3,7 +3,7 @@ import { reviewOrderNumber } from '../utils/khqr-review'
 
 /** The riel rate in force and its history (`/api/admin/exchange-rates`, D101). */
 export function useExchangeRates() {
-  return useApiQuery('exchange-rates:all', () => apiClient.admin.exchangeRates.get())
+  return useApiQuery('exchange-rates:all', request => apiClient.admin.exchangeRates.get(undefined, request))
 }
 
 export function useExchangeRateMutations() {
@@ -23,7 +23,7 @@ export function useExchangeRateMutations() {
 
 /** KHQR at the counter (`/api/admin/khqr`, step 10.15, D130): the receiving Bakong account. */
 export function useKhqrSettings() {
-  return useApiQuery('exchange-rates:khqr', () => apiClient.admin.khqr.get())
+  return useApiQuery('exchange-rates:khqr', request => apiClient.admin.khqr.get(undefined, request))
 }
 
 export function useKhqrSettingsMutations() {
@@ -79,7 +79,7 @@ export function testBakongConnection() {
  * call it when `can('payment:review')`, the server refuses everyone else.
  */
 export function useKhqrReviews() {
-  return useApiQuery('exchange-rates:khqr-reviews', () => apiClient.admin.khqr.reviews.list())
+  return useApiQuery('exchange-rates:khqr-reviews', request => apiClient.admin.khqr.reviews.list(undefined, request))
 }
 
 export interface RecordKhqrReturnRequest {
@@ -94,7 +94,7 @@ export function useRecordKhqrReturn() {
   return useMutation(
     (input: RecordKhqrReturnRequest) => apiClient.admin.khqr.reviews.recordReturn(
       { reviewId: input.review.id, ...input.body },
-      { headers: { 'Idempotency-Key': input.idempotencyKey } },
+      { idempotencyKey: input.idempotencyKey },
     ),
     {
       id: 'exchange-rates:khqr-return',

@@ -3,6 +3,7 @@ import type { PublicTable } from '#shared/contracts/branches'
 import { ORDER_MAX_LINES } from '#shared/contracts/orders'
 import type { CartLine } from '../utils/cart'
 import { addLine, canAddLine, parseLines, setLineNote, setLineQuantity } from '../utils/cart'
+import { useCheckoutAttempt } from './useCheckoutAttempt'
 
 /**
  * The customer site's state (D93): which branch's menu, the table a QR code named, the menu, and the
@@ -76,7 +77,7 @@ export function useShopBranch() {
   const { table } = useTableContext()
   const chosen = useChosenBranch()
   // Kept between visits (D173): Review order and Place order check the branch is open on the server.
-  const query = useApiQuery('menu:branches', () => apiClient.public.branches.list(), { staleTime: REFERENCE_STALE_TIME })
+  const query = useApiQuery('menu:branches', request => apiClient.public.branches.list(undefined, request), { staleTime: REFERENCE_STALE_TIME })
   const branches = computed(() => query.data.value ?? [])
   /**
    * A table's branch first, then the customer's pick while it's still active; otherwise none, and
@@ -102,7 +103,7 @@ export function useShopBranch() {
 export function usePublicMenu(branchId: Ref<string | undefined>) {
   return useApiQuery(
     () => `menu:public:${branchId.value ?? 'default'}`,
-    () => apiClient.public.menu.get(branchId.value ? { branchId: branchId.value } : {}),
+    request => apiClient.public.menu.get(branchId.value ? { branchId: branchId.value } : {}, request),
     // Kept between visits (D173), so coming back from Review order doesn't read the whole menu
     // again. Sold out, prices and opening are checked again by the quote and by Place order.
     { staleTime: REFERENCE_STALE_TIME },
@@ -130,9 +131,11 @@ const useStoredCarts = createSharedComposable(() => useLocalStorage<Record<strin
 /** The order for one branch: add, change a quantity (0 removes), empty. */
 export function useCart(branchId: Ref<string | undefined>) {
   const carts = useStoredCarts()
+  const attempt = useCheckoutAttempt()
   const lines = computed(() => (branchId.value ? carts.value[branchId.value] ?? [] : []))
   function update(next: CartLine[]) {
     if (!branchId.value) return
+    if (!next.length) attempt.clearCart(branchId.value)
     carts.value = { ...carts.value, [branchId.value]: next }
   }
   const toast = useToast()

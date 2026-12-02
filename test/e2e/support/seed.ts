@@ -47,6 +47,8 @@ export interface ShopSeed {
    * shop-orders-api's, since shop-account verifies `unverified`).
    */
   customers: Record<'verified' | 'applicant' | 'unverified' | 'reset' | 'shopperA' | 'shopperB' | 'shopperC' | 'shopperUnverified' | 'apiUnverified' | 'counterCustomer' | 'counterShopperA' | 'counterShopperB' | 'cashier' | 'tracker' | 'followerA' | 'followerB' | 'followerC' | 'followerD' | 'a11yGuest' | 'tableGuest' | 'cafeHopper' | 'beanOwner' | 'layoutOwner' | 'guestLinker' | 'budgetShopper' | 'leaver' | 'temporaryStaff' | 'manager' | 'popupManager' | 'twoStepCashier', SeedCustomer>
+  /** NUK Cafe's owner, for the order refund HTTP checks. */
+  owner: SeedCustomer
   /** A second table at Riverside (T02), for tests that archive it. */
   spareTableToken: string
   /**
@@ -233,8 +235,12 @@ export async function seedShop(dbFile: string, qrSecret: string, bakong: { encry
   // A cafe the platform paused (D142): its pages say so, by name (D143).
   await ensureTenant(db, 'tenant-3', 'quiet-corner')
   await db.update(organization).set({ name: 'Quiet Corner', status: 'suspended', suspendedReason: 'Unpaid invoice' }).where(eq(organization.id, 'tenant-3'))
-  const admin = await createAdmin(db, 'e2e-admin@example.com')
-  const actor: Actor = { userId: admin.userId, tenantId: TEST_TENANT, role: 'owner' }
+  const auth = createTestAuth(db)
+  const owner = { name: 'Admin', email: 'e2e-admin@example.com', password: 'e2e-owner-test-password' }
+  const { user: admin } = await auth.api.signUpEmail({ body: owner })
+  await db.update(user).set({ emailVerified: true }).where(eq(user.id, admin.id))
+  await db.insert(member).values({ id: crypto.randomUUID(), organizationId: TEST_TENANT, userId: admin.id, role: 'owner', createdAt: new Date() })
+  const actor: Actor = { userId: admin.id, tenantId: TEST_TENANT, role: 'owner' }
   const openBranchId = await addBranch(db, 'Riverside')
   const closedBranchId = await addBranch(db, 'Zeta Kiosk')
   const popupBranchId = await addBranch(db, 'Zulu Pop-up')
@@ -261,7 +267,6 @@ export async function seedShop(dbFile: string, qrSecret: string, bakong: { encry
   await saveBakongToken(db, actor, { version: 0, token: bakong.token }, { apiUrl: '', encryptionKey: bakong.encryptionKey })
   // Created as a visitor would (hashed password, customer profile, a queued verification email), but
   // without the breached-password lookup (an external API). Their queued emails carry test links.
-  const auth = createTestAuth(db)
   for (const customer of Object.values(CUSTOMERS)) await auth.api.signUpEmail({ body: customer })
   for (const customer of [CUSTOMERS.verified, CUSTOMERS.reset, CUSTOMERS.shopperA, CUSTOMERS.shopperB, CUSTOMERS.shopperC, CUSTOMERS.counterCustomer, CUSTOMERS.counterShopperA, CUSTOMERS.counterShopperB, CUSTOMERS.tracker, CUSTOMERS.followerA, CUSTOMERS.followerB, CUSTOMERS.followerC, CUSTOMERS.followerD, CUSTOMERS.a11yGuest, CUSTOMERS.tableGuest, CUSTOMERS.cafeHopper, CUSTOMERS.guestLinker, CUSTOMERS.cashier, CUSTOMERS.beanOwner, CUSTOMERS.layoutOwner, CUSTOMERS.budgetShopper, CUSTOMERS.leaver, CUSTOMERS.applicant, CUSTOMERS.manager, CUSTOMERS.popupManager, CUSTOMERS.twoStepCashier]) {
     await db.update(user).set({ emailVerified: true }).where(eq(user.email, customer.email))
@@ -281,5 +286,5 @@ export async function seedShop(dbFile: string, qrSecret: string, bakong: { encry
   await client.execute('delete from outbox_messages')
 
   client.close()
-  return { dbFile, customers: CUSTOMERS, secondCafe, layoutLab, exploreTrail, spareTableToken: tokenOf(spareTable.qrUrl), openBranchId, closedBranchId, popupBranchId, openTableToken: tokenOf(openTable.qrUrl), closedTableToken: tokenOf(closedTable.qrUrl) }
+  return { dbFile, customers: CUSTOMERS, owner, secondCafe, layoutLab, exploreTrail, spareTableToken: tokenOf(spareTable.qrUrl), openBranchId, closedBranchId, popupBranchId, openTableToken: tokenOf(openTable.qrUrl), closedTableToken: tokenOf(closedTable.qrUrl) }
 }

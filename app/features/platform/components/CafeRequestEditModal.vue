@@ -21,7 +21,7 @@ useFormErrorRecheck(form)
 const searchInput = useSelectSearch({ placeholder: 'Search time zones…' })
 const zones = timezoneOptions(state.timezone)
 // The request's own address is "taken" by nobody until it's approved, so the check means the same here.
-const address = useSlugAvailability(() => state.slug, { key: 'platform:slug-availability', check: slug => apiClient.platform.tenants.slugAvailability({ slug }) })
+const address = useSlugAvailability(() => state.slug, { key: 'platform:slug-availability', check: (slug, request) => apiClient.platform.tenants.slugAvailability({ slug }, request) })
 
 const { update } = useCafeRequestMutations()
 const saving = ref(false)

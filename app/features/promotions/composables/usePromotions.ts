@@ -1,3 +1,4 @@
+import type { ApiFetchOptions } from '~/utils/api-fetch'
 import type { MenuItemSummary } from '#shared/contracts/menu-items'
 import type { CreatePromotionInput, Promotion, UpdatePromotionInput } from '#shared/contracts/menu-promotions'
 import { MAX_PAGE_SIZE } from '#shared/contracts/common'
@@ -7,17 +8,17 @@ const AFFECTED = ['promotions']
 
 /** Every promotion: the library is small, so the page filters by phase and counts itself. */
 export function usePromotionList() {
-  return useApiQuery('promotions:list', () => apiClient.admin.promotions.list())
+  return useApiQuery('promotions:list', request => apiClient.admin.promotions.list(undefined, request))
 }
 
-export const fetchPromotion = (id: string) => apiClient.admin.promotions.get({ promotionId: id })
+export const fetchPromotion = (id: string, request?: ApiFetchOptions) => apiClient.admin.promotions.get({ promotionId: id }, request)
 
 export function usePromotion(id: string) {
-  return useApiQuery(`promotions:promotion:${id}`, () => fetchPromotion(id))
+  return useApiQuery(`promotions:promotion:${id}`, request => fetchPromotion(id, request))
 }
 
 export function usePromotionResults(id: string) {
-  return useApiQuery(`promotions:results:${id}`, () => apiClient.admin.promotions.results({ promotionId: id }))
+  return useApiQuery(`promotions:results:${id}`, request => apiClient.admin.promotions.results({ promotionId: id }, request))
 }
 
 /**
@@ -26,10 +27,10 @@ export function usePromotionResults(id: string) {
  * most). Refreshed with Menu items' changes too.
  */
 export function usePromotionMenuItems() {
-  return useApiQuery('promotions:menu-items', async () => {
+  return useApiQuery('promotions:menu-items', async (request) => {
     const items: MenuItemSummary[] = []
     for (let page = 1; ; page++) {
-      const result = await apiClient.admin.items.list({ page, pageSize: MAX_PAGE_SIZE, status: 'all' })
+      const result = await apiClient.admin.items.list({ page, pageSize: MAX_PAGE_SIZE, status: 'all' }, request)
       items.push(...result.items)
       if (page >= result.totalPages) break
     }

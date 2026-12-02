@@ -5,8 +5,8 @@ import { ADMIN_SEARCH_LIMIT, matchesSearch } from '~/types/admin-search'
 export const modifierGroupsSearch: AdminSearchSource = {
   id: 'modifier-groups',
   label: 'Add-ons',
-  async search(term) {
-    const all = await apiClient.admin.modifierGroups.list({ status: 'all' })
+  async search(term, request) {
+    const all = await apiClient.admin.modifierGroups.list({ status: 'all' }, request)
     return all.filter(group => matchesSearch(group.name, term) || group.modifiers.some(addOn => matchesSearch(addOn.name, term)))
       .slice(0, ADMIN_SEARCH_LIMIT)
       .map(group => ({

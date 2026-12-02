@@ -17,7 +17,9 @@
  */
 import { useAuth } from '~/features/auth'
 import { useCounterSession } from '~/features/counter'
+import { useCheckoutAttempt } from '~/features/menu'
 import { usePlatformSession } from '~/features/platform'
+import { useReportAttempts } from '~/features/reports'
 
 export default defineNuxtPlugin((nuxtApp) => {
   const overlay = useOverlay()
@@ -25,8 +27,12 @@ export default defineNuxtPlugin((nuxtApp) => {
   const auth = useAuth()
   const counter = useCounterSession()
   const platform = usePlatformSession()
+  const checkoutAttempt = useCheckoutAttempt()
+  const reportAttempts = useReportAttempts()
 
   nuxtApp.hook('app:session-changed', ({ signedIn, source }) => nuxtApp.runWithContext(() => {
+    checkoutAttempt.clear()
+    reportAttempts.clear()
     if (source !== 'admin') auth.resetSession(!signedIn)
     if (source !== 'counter') counter.resetSession(!signedIn)
     if (source !== 'platform') platform.resetSession(!signedIn)
@@ -38,9 +44,8 @@ export default defineNuxtPlugin((nuxtApp) => {
     // These reads are public and identical for every identity. Clearing menu reads emptied the
     // menu after public sign-out/erasure, when protected queries deliberately do not refetch.
     const publicKey = (key: string) => key.startsWith('cafe:profile:') || key === 'menu:branches' || key.startsWith('menu:public:') || key === 'account:providers'
-    const keys = Object.keys(nuxtApp.payload.data).filter(key => /^[\w-]+:/.test(key) && !publicKey(key))
+    const keys = clearApiQueries(key => /^[\w-]+:/.test(key) && !publicKey(key))
     if (!keys.length) return
-    clearNuxtData(keys)
     // Await only the small deciding account reads. Other sections refresh independently, and a
     // signed-out workspace never restarts its protected reads while navigating away.
     const accounts = keys.filter(key => key.startsWith('account:'))

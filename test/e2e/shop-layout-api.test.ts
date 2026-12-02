@@ -3,6 +3,7 @@ import { describe, expect, inject, it } from 'vitest'
 import type { BranchLayout, CustomItemLook, CustomLook, FloorV1, Placement } from '#shared/contracts/shop-layout'
 import { LAYOUT_MAX_BODY_BYTES } from '#shared/contracts/shop-layout'
 import { jsonBytes, largestLayout } from '../../server/tests/support/layouts'
+import { expectHttpError } from './support/api-errors'
 import { setupE2e } from './support/mock-api'
 import { clientHeaders } from './support/client-address'
 
@@ -107,6 +108,9 @@ describe('the shop layout over HTTP', () => {
     const place = (version: number, lookId: string) => put(path, owner, { version, layout: { floors: [room('ground')], placements: [{ tableId: b1.id, floorId: 'ground', x: 200, y: 200, rotation: 0, width: 80, depth: 80, lookId }] } })
     expect((await place(layout.version, look.id)).status).toBe(200)
     expect(await (await read(looks, owner)).json()).toMatchObject([{ id: look.id, tables: 1 }])
+    for (const query of ['', '?version=', '?version=1.5']) {
+      await expectHttpError(await send('DELETE', `${looks}/${look.id}${query}`, owner), 400, 'VALIDATION_FAILED')
+    }
     const refused = await send('DELETE', `${looks}/${look.id}?version=1`, owner)
     expect(refused.status).toBe(409)
     expect((await refused.json()).data).toMatchObject({ code: 'LOOK_IN_USE', message: expect.stringContaining('B1') })

@@ -31,10 +31,10 @@ const searched = refDebounced(computed(() => term.value.trim()), 250)
 type Outcome = { source: AdminSearchSource, results: AdminSearchResult[], failed: boolean }
 const { data, pending } = useApiQuery(
   'admin-search:results',
-  async (): Promise<Outcome[]> => {
+  async (request): Promise<Outcome[]> => {
     const text = searched.value
     if (text.length < 2) return []
-    const answers = await Promise.allSettled(sources.map(source => source.search(text)))
+    const answers = await Promise.allSettled(sources.map(source => source.search(text, request)))
     return answers.map((answer, i) => ({
       source: sources[i]!,
       results: answer.status === 'fulfilled' ? answer.value : [],

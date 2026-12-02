@@ -67,6 +67,8 @@ export const sendReportSchema = v.object({
   destinationId: v.pipe(v.string(), v.minLength(1)),
   /** Also send the report's CSV as a file. */
   attachCsv: v.optional(v.boolean(), false),
+  /** Continue an existing attempt. An unknown key cannot queue a new report. */
+  recover: v.optional(v.boolean()),
 })
 export type SendReportInput = v.InferOutput<typeof sendReportSchema>
 

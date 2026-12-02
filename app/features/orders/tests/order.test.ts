@@ -86,3 +86,12 @@ describe('the order page (D100, D114)', () => {
     expect(orderBarText([{ pickupNumber: 42, status: 'ready' }, { pickupNumber: 43, status: 'awaiting_payment' }])?.ready).toBe(true)
   })
 })
+
+it('uses the recorded KHQR amount for customer payment and return copy', () => {
+  const paid = payment({ method: 'khqr', amountMinor: 225, khqrPaid: { currency: 'KHR', amount: 9300 }, returnMethod: 'khqr', returnedAt: '2026-09-30T04:00:00.000Z' })
+  expect(paymentText({ payment: paid })).toMatch(/^Paid ៛9,300 · KHQR · /)
+  expect(refundText({ status: 'completed', payment: paid })?.title).toBe('៛9,300 refunded by KHQR')
+  expect(cancellationText({ cancellation: { by: 'cafe', reason: 'item_unavailable' }, payment: paid, totalMinor: 225 }).detail).toBe('៛9,300 returned by KHQR.')
+  expect(paymentText({ payment: { ...paid, khqrPaid: { currency: 'USD', amount: 225 } } })).toMatch(/^Paid \$2\.25 · KHQR · /)
+  expect(paymentText({ payment: { ...paid, khqrPaid: null } })).toMatch(/^Paid \$2\.25 · KHQR · /)
+})

@@ -11,6 +11,7 @@ import { chatTitle, hashLinkCode, secretMatches, startCode } from '#server/featu
 import type { TelegramSettings } from '#server/features/notifications/notifications.settings'
 import { telegramSettingsFrom } from '#server/features/notifications/notifications.settings'
 import { apiContract } from '#shared/contracts/api'
+import { expireIdempotencyKeys } from '#server/features/platform'
 import { expectOutput } from '#server/tests/support/contract'
 import { createAdmin, createTestDb, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
@@ -287,6 +288,7 @@ describe('sending a report', () => {
     try {
       await started.promise
       await expectApiError(() => first, 409, 'REPORT_DELIVERY_IN_PROGRESS')
+      await expectApiError(() => sendReport(db, telegram.api, admin, key, request, build(), later(3), 'recover'), 409, 'REPORT_DELIVERY_IN_PROGRESS')
       expect(await db.select().from(notificationDeliveries)).toHaveLength(1)
       expect(telegram.sent()).toHaveLength(before + 1)
     }
@@ -294,7 +296,7 @@ describe('sending a report', () => {
       finish.resolve(undefined)
       await Promise.allSettled(writes)
     }
-    expect(await sendReport(db, telegram.api, admin, key, request, build(), later(4))).toMatchObject({ sentAt: later(3).toISOString() })
+    expect(await sendReport(db, telegram.api, admin, key, request, build(), later(4), 'recover')).toMatchObject({ sentAt: later(3).toISOString() })
     expect(telegram.sent()).toHaveLength(before + 1)
     await expectApiError(() => sendReport(db, telegram.api, admin, key, { ...request, attachCsv: true }, build(true), later(4)), 422, 'IDEMPOTENCY_MISMATCH')
   })
@@ -328,7 +330,7 @@ describe('sending a report', () => {
     }
     await expectApiError(() => sendReport(db, telegram.api, admin, key, request, build(), later(3)), 409, 'REPORT_DELIVERY_UNCERTAIN')
     delete telegram.answers.sendMessage
-    await expectApiError(() => sendReport(db, telegram.api, admin, key, request, build(), later(3)), 409, 'REPORT_DELIVERY_UNCERTAIN')
+    await expectApiError(() => sendReport(db, telegram.api, admin, key, request, build(), later(3), 'recover'), 409, 'REPORT_DELIVERY_UNCERTAIN')
     expect(telegram.sent()).toHaveLength(before + 1)
   })
 
@@ -344,9 +346,29 @@ describe('sending a report', () => {
     expect(history).toMatchObject({ status: 'failed', lastError: expect.stringContaining('The report text was sent.') })
     await expectApiError(() => retryDelivery(db, telegram.api, admin, history!.id, later(5)), 403, 'FORBIDDEN')
     delete telegram.answers.sendDocument
-    await sendReport(db, telegram.api, admin, key, request, build(true), later(5))
+    const unexpectedBuild = async () => {
+      throw new Error('The saved report must be reused')
+    }
+    await sendReport(db, telegram.api, admin, key, request, unexpectedBuild, later(5), 'recover')
     expect(telegram.sent()).toHaveLength(before + 1)
     expect(telegram.sent('sendDocument')).toHaveLength(2)
+  })
+
+  it('checking without a current key never queues another copy or reveals another identity’s receipt', async () => {
+    const destination = await connectedGroup()
+    const request = { destinationId: destination.id, report: { kind: 'summary' }, attachCsv: false }
+    const key = crypto.randomUUID()
+    const before = telegram.sent().length
+    const recover = (actor = admin) => sendReport(db, telegram.api, actor, key, request, build(), later(1445), 'recover')
+    await expectApiError(() => recover(), 409, 'REPORT_DELIVERY_UNCERTAIN')
+    expect(await db.select().from(notificationDeliveries)).toHaveLength(0)
+    await sendReport(db, telegram.api, admin, key, request, build(), later(3))
+    await expectApiError(() => recover({ ...admin, userId: otherAdmin.userId }), 409, 'REPORT_DELIVERY_UNCERTAIN')
+    await expectApiError(() => recover({ ...admin, tenantId: 'second-cafe' }), 409, 'REPORT_DELIVERY_UNCERTAIN')
+    await expireIdempotencyKeys(db, later(1445))
+    await expectApiError(() => recover(), 409, 'REPORT_DELIVERY_UNCERTAIN')
+    expect(await db.select().from(notificationDeliveries)).toHaveLength(1)
+    expect(telegram.sent()).toHaveLength(before + 1)
   })
 
   it('an unknown or disconnected chat is 404', async () => {

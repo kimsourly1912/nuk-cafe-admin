@@ -59,7 +59,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D27](decisions.md#d27-bounded-refresh-no-hidden-retries-expire-once-per-identity-2026-09-26) | Bounded refresh, no hidden retries, expire once per identity, 2026-09-26 |
 | [D28](decisions.md#d28-record-locks-across-mutations-prototype-free-state-records-2026-09-26) | Record locks across mutations; prototype-free state records, 2026-09-26 |
 | [D29](decisions.md#d29-session-transition-contract-2026-09-26) | Session-transition contract, 2026-09-26 |
-| [D30](decisions.md#d30-useapiquery-handles-watch-itself-with-cancel-semantics-2026-09-26) | `useApiQuery` handles `watch` itself, with cancel semantics, 2026-09-26 |
+| [D30](decisions.md#d30-useapiquery-handles-watch-itself-with-cancel-semantics-2026-09-26) | `useApiQuery` starts replacements immediately and forwards cancellation to the API (2026-12-02 follow-up) |
 | [D31](decisions.md#d31-picker-display-vs-eligibility-no-blur-validation-in-the-category-form-2026-09-26) | Picker display vs eligibility; no blur validation in the Category form, 2026-09-26 |
 | [D32](decisions.md#d32-unanswered-contracts-safest-encoding-verified-on-first-login-schedules-2026-09-26) | Unanswered contracts: safest encoding, verified on first login (Schedules), 2026-09-26 |
 | [D33](decisions.md#d33-schedule-times-in-the-viewers-timezone-12-hour-2026-09-26) | Schedule times in the viewer's timezone, 12-hour, 2026-09-26 |
@@ -75,7 +75,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D43](decisions.md#d43-server-standard-rebuilt-from-scratch-2026-09-27) | Server standard, rebuilt from scratch, 2026-09-27 |
 | [D44](decisions.md#d44-menu-model-option-sets-add-on-groups-two-level-categories-2026-09-27) | Menu model: option sets, add-on groups, two-level categories, 2026-09-27 |
 | [D45](decisions.md#d45-business-rules-for-launch-2026-09-27) | Business rules for launch, 2026-09-27 |
-| [D46](decisions.md#d46-server-skeleton-step-11-2026-09-27) | Server skeleton (step 1.1), 2026-09-27 |
+| [D46](decisions.md#d46-server-skeleton-step-11-2026-09-27) | Server skeleton (step 1.1) and frontend request ID correlation (2026-12-02 follow-up) |
 | [D47](decisions.md#d47-identity-configuration-step-12-2026-09-27) | Identity configuration (step 1.2), 2026-09-27 |
 | [D48](decisions.md#d48-access-helpers-and-security-headers-step-13-2026-09-27) | Access helpers and security headers (step 1.3), 2026-09-27 |
 | [D49](decisions.md#d49-staff-management-and-the-seed-task-step-14-2026-09-27) | Staff management and the seed task (step 1.4), 2026-09-27 |
@@ -83,7 +83,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D51](decisions.md#d51-customer-accounts-account-emails-and-customer-profiles-step-16-2026-09-27) | Customer accounts, account emails and customer profiles (step 1.6), 2026-09-27 |
 | [D52](decisions.md#d52-the-admin-app-on-the-new-identity-step-17-2026-09-27) | The admin app on the new identity (step 1.7), 2026-09-27 |
 | [D53](decisions.md#d53-cloudflare-staging-step-21-2026-09-27) | Cloudflare staging (step 2.1), 2026-09-27 |
-| [D54](decisions.md#d54-ci-deploy-to-staging-step-22-2026-09-27) | CI deploy to staging (step 2.2); dependency audit and PR #150 patch follow-up, 2026-09-27 / 2026-10-21 |
+| [D54](decisions.md#d54-ci-deploy-to-staging-step-22-2026-09-27) | CI deploy to staging (step 2.2), dependency audit repairs for PR #150 and PR #332 |
 | [D55](decisions.md#d55-menu-categories-api-step-31-2026-09-27) | Menu categories API (step 3.1), 2026-09-27 |
 | [D56](decisions.md#d56-parallel-e2e-shards-in-ci-2026-09-27) | Parallel e2e shards in CI, 2026-09-27 |
 | [D57](decisions.md#d57-media-uploads-step-32-2026-09-27) | Media uploads (step 3.2), 2026-09-27 |
@@ -129,7 +129,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D97](decisions.md#d97-the-customers-account-pages-step-52-2026-09-29) | The customer's account pages (step 5.2), 2026-09-29 |
 | [D98](decisions.md#d98-pricing-and-the-checkout-quote-step-61-2026-09-29) | Pricing and the checkout quote (step 6.1), 2026-09-29 |
 | [D99](decisions.md#d99-placing-an-order-step-62a-server-2026-09-29) | Placing an order (step 6.2a, server), 2026-09-29 |
-| [D100](decisions.md#d100-review-order-and-the-order-placed-step-62b-the-pages-2026-09-29) | Review order and the order placed (step 6.2b, the pages), 2026-09-29 |
+| [D100](decisions.md#d100-review-order-and-the-order-placed-step-62b-the-pages-2026-09-29) | Review order and the order placed (step 6.2b, the pages), 2026-09-29. Lost-reply recovery across reloads, scoped to cafe and buyer, a fresh quote before new orders, and rate-limit and key-conflict recovery (2026-12-01). |
 | [D101](decisions.md#d101-the-counter-on-the-server-queue-payment-and-actions-step-63a-2026-09-29) | The counter on the server: queue, payment and actions (step 6.3a), 2026-09-29 |
 | [D102](decisions.md#d102-the-counter-app-and-the-payments-page-step-63b-2026-09-29) | The counter app and the Payments page (step 6.3b), 2026-09-29 |
 | [D103](decisions.md#d103-rate-limits-per-real-client-address-and-sqlite-waits-for-a-lock-found-in-ci-on-step-63b-2026-09-29) | Rate limits per real client address, and SQLite waits for a lock (found in CI on step 6.3b), 2026-09-29 |
@@ -159,7 +159,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D127](decisions.md#d127-phone-numbers-a-country-with-the-number-e164-on-the-wire-libphonenumber-on-both-sides-step-1012-2026-10-02) | Phone numbers: a country with the number, E.164 on the wire, libphonenumber on both sides (step 10.12), 2026-10-02 |
 | [D128](decisions.md#d128-tabs-that-scroll-one-pager-one-quantity-stepper-the-order-line-card-step-1013-2026-10-02) | Tabs that scroll, one pager, one quantity stepper, the order line card (step 10.13), 2026-10-02 |
 | [D129](decisions.md#d129-list-toolbars-at-every-width-modes-as-toggles-the-bulk-bar-on-phones-step-1014-2026-10-02) | List toolbars at every width, modes as toggles, the bulk bar on phones (step 10.14), 2026-10-02 |
-| [D130](decisions.md#d130-khqr-at-the-counter-a-qr-per-order-confirmed-by-the-cashier-step-1015a-2026-10-02) | KHQR at the counter: a QR per order, confirmed by the cashier (step 10.15a), 2026-10-02 |
+| [D130](decisions.md#d130-khqr-at-the-counter-a-qr-per-order-confirmed-by-the-cashier-step-1015a-2026-10-02) | KHQR at the counter: a QR per order, confirmed by the cashier (step 10.15a), 2026-10-02. Confirmation follows the selected currency (2026-12-01). |
 | [D131](decisions.md#d131-khqr-checked-with-bakong-the-counter-records-a-paid-qr-by-itself-step-1015b-2026-10-02) | KHQR checked with Bakong: the counter records a paid QR by itself (step 10.15b), 2026-10-02 |
 | [D132](decisions.md#d132-the-bakong-tokens-expiry-on-payments-and-reminders-on-telegram-step-1016-2026-10-02) | The Bakong token's expiry on Payments and reminders on Telegram (step 10.16), 2026-10-02 |
 | [D133](decisions.md#d133-a-merge-to-main-deploys-without-running-the-checks-again-2026-10-02) | A merge to main deploys without running the checks again, 2026-10-02 |
@@ -202,7 +202,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D170](decisions.md#d170-tenant-scoped-admin-pricing-and-fresh-counter-batches-2026-10-14) | Tenant-scoped admin pricing and fresh counter batches, 2026-10-14 |
 | [D171](decisions.md#d171-errors-of-a-removed-or-moved-row-follow-the-row-2026-10-16) | Errors of a removed or moved row follow the row, 2026-10-16 |
 | [D172](decisions.md#d172-faster-and-reliable-local-checks-2026-10-17) | Faster and reliable local checks, 2026-10-17 |
-| [D173](decisions.md#d173-reference-data-kept-between-visits-a-querys-first-fetch-joins-a-running-one-2026-10-17) | Reference data kept between visits; a query's first fetch joins a running one, 2026-10-17 |
+| [D173](decisions.md#d173-reference-data-kept-between-visits-a-querys-first-fetch-joins-a-running-one-2026-10-17) | Reference data kept between visits. First fetches join, and the latest eligible load sets freshness (2026-12-02 follow-up). |
 | [D174](decisions.md#d174-the-server-tests-database-is-built-once-per-run-2026-10-18) | The server tests' database is built once per run, 2026-10-18 |
 | [D175](decisions.md#d175-heavy-server-tests-tagged-slow-quick-test-commands-for-the-inner-loop-2026-10-18) | Heavy server tests tagged `slow`; quick test commands for the inner loop, 2026-10-18 |
 | [D176](decisions.md#d176-every-server-test-database-is-closed-2026-10-18) | Every server-test database is closed, 2026-10-18 |
@@ -262,7 +262,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D230](decisions.md#d230-the-production-assistant-uses-openai-with-a-20-monthly-cap-q43-answered-2026-10-30) | The production assistant uses OpenAI with a $20 monthly cap (Q43 answered), 2026-10-30 |
 | [D231](decisions.md#d231-a-khqr-payment-is-returned-by-the-cafe-the-app-records-it-q44-answered-2026-10-30) | A KHQR payment is returned by the cafe; the app records it (Q44 answered), 2026-10-30 |
 | [D232](decisions.md#d232-the-platform-is-called-angder-everywhere-qt1-answered-2026-10-30) | The platform is called Angder everywhere (QT1 answered), 2026-10-30 |
-| [D233](decisions.md#d233-the-owners-refund-of-a-ready-or-completed-order-2026-10-30) | The owner's refund of a ready or completed order, 2026-10-30 |
+| [D233](decisions.md#d233-the-owners-refund-of-a-ready-or-completed-order-2026-10-30) | The owner's refund of a ready or completed order, 2026-10-30. Displays use the recorded KHQR amount (2026-12-01). |
 | [D234](decisions.md#d234-the-customer-sees-the-owners-refund-of-a-completed-order-2026-10-30) | The customer sees the owner's refund of a completed order, 2026-10-30 |
 | [D235](decisions.md#d235-one-membership-per-person-and-cafe-enforced-by-the-database-2026-10-30) | One membership per person and cafe, enforced by the database, 2026-10-30 |
 | [D236](decisions.md#d236-idle-guests-are-emptied-not-deleted-d229s-cleanup-2026-10-30) | Idle guests are emptied, not deleted (D229's cleanup), 2026-10-30 |
@@ -333,8 +333,8 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D284](decisions.md#d284-studio-snap-step-polygon-shapes-and-saved-groups-2026-11-14) | G cycles the snap step 1/5/10/25 cm; `block-poly` shapes with `points` in thousandths of their size; cafe-wide saved groups (`layout_groups`, migration 0066) placed as copies, no tables |
 | [D285](decisions.md#d285-studio-free-colours-wall-and-floor-finishes-door-and-window-styles-2026-11-14) | A finish is a palette key or `#rrggbb`, drawn with its slot's material; wall colour, floor surface `floor` and colour; door styles panel/glazed/louvred, window styles panes/single/shutters, with a colour |
 | [D286](decisions.md#d286-customers-stay-signed-in-for-90-days-owners-may-keep-a-workspace-sign-in-for-30-2026-11-25) | Customers 90 days renewed while used; Keep me signed in on the admin's sign-in: an owner's workspace session 30 days from sign-in (within 5 minutes of sign-in, owners only, never super admins); others keep a day, 2026-11-25 |
-| [D287](decisions.md#d287-manual-telegram-report-delivery-and-shift-check-2026-11-28) | Durable manual Telegram delivery, safe retries, and the staging shift check, 2026-11-28 |
+| [D287](decisions.md#d287-manual-telegram-report-delivery-and-shift-check-2026-11-28) | Durable manual Telegram delivery, safe retries, and the staging shift check, 2026-11-28. Restore a report attempt on reload (2026-12-01). |
 | [D288](decisions.md#d288-cafe-requests-a-verified-account-asks-a-super-admin-approves-2026-11-28) | Cafe requests: a verified account asks from `/cafes`, one open at a time; a super admin approves (New cafe's plan in one batch with the request's guard) or rejects with a reason; free, no automatic approval, 2026-11-28 |
 | [D289](decisions.md#d289-bakong-cooldown-and-overdue-khqr-checks-2026-11-29) | Persist Bakong's cafe cooldown, keep other cafes checking, and show overdue KHQR checks (migration 0068), 2026-11-29 |
 | [D290](decisions.md#d290-nuxt-47-and-nuxt-ui-413-2026-11-29) | Upgrade Nuxt and Nuxt UI, with the SSR fetch, form transition and account picker compatibility changes |
-| [D291](decisions.md#d291-the-api-contract-endpoints-defined-once-served-by-orpc-2026-11-30) | API contract: endpoints declared once in `shared/contracts/` (oRPC 1.16.7, Valibot), implemented in `<feature>.procedures.ts`, called through `apiClient`; OpenAPI document and Scalar page in development; file routes migrate domain by domain; A2 moved the platform, public and account surfaces (validation after access, `withPath`, `CAFE_SURFACES`); A3 the shop and counter (`branch()`, `idempotencyKey()`, the path's branch); A4a the admin's branches (detailed deletes, `LARGE_BODIES`); A4b the reports and refund (CSV as `textFileDownload`, `telegram()`); A4c the menu's categories and items; A4d the Options and Add-ons libraries (a child's delete answers its parent); A4e availability rules and promotions; A4f staff and the admin's session (`useWorkspaceSession(surface)`); A4g–A4j the rest of the admin (what stays a file route); A5 the clean-up (`read(key, fetch)`, lint against new file routes), 2026-11-30. OpenAPI coverage and support exit amended 2026-12-01. |
+| [D291](decisions.md#d291-the-api-contract-endpoints-defined-once-served-by-orpc-2026-11-30) | API contract: endpoints declared once in `shared/contracts/` (oRPC 1.16.7, Valibot), implemented in `<feature>.procedures.ts`, called through `apiClient`; OpenAPI document and Scalar page in development; file routes migrate domain by domain; A2 moved the platform, public and account surfaces (validation after access, `withPath`, `CAFE_SURFACES`); A3 the shop and counter (`branch()`, `idempotencyKey()`, the path's branch); A4a the admin's branches (detailed deletes, `LARGE_BODIES`); A4b the reports and refund (CSV as `textFileDownload`, `telegram()`); A4c the menu's categories and items; A4d the Options and Add-ons libraries (a child's delete answers its parent); A4e availability rules and promotions; A4f staff and the admin's session (`useWorkspaceSession(surface)`); A4g–A4j the rest of the admin (what stays a file route); A5 the clean-up (`read(key, fetch)`, lint against new file routes), 2026-11-30. OpenAPI coverage and support exit amended 2026-12-01. Typed idempotency keys, OpenAPI recovery error examples and query constraints added 2026-12-02. Counter queue tracing evaluated and deferred on the same date. |

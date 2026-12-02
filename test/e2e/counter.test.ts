@@ -285,7 +285,7 @@ describe('the counter', () => {
     await sql(`delete from exchange_rates where tenant_id = ${NUK}`)
   })
 
-  it('KHQR at the counter (D130): a QR for this order in dollars or riel, with its number and minutes left; the payment names it', async () => {
+  it('KHQR at the counter (D130): a QR for this order in dollars or riel, with its number and minutes left; the payment names it', { timeout: 60_000 }, async () => {
     const admin = '(select id from user where email = \'e2e-admin@example.com\')'
     await sql(`insert into khqr_settings (tenant_id, enabled, account_id, merchant_name, merchant_city, currencies, version, updated_by, updated_at) values (${NUK}, 1, 'nukcafe@aclb', 'NUK Cafe', 'Phnom Penh', 'USD,KHR', 1, ${admin}, ?)`, [Date.now()])
     await sql(`insert into exchange_rates (id, tenant_id, currency, per_usd, effective_from, set_by) values (?, ${NUK}, 'KHR', 4100, ?, ${admin})`, [crypto.randomUUID(), Date.now() - 60_000])
@@ -299,7 +299,66 @@ describe('the counter', () => {
       await sheet.getByText(`Order ${number(order)} · to NUK Cafe`).waitFor()
       expect(await sheet.getByText(/^Works for 1[45]:\d\d$/).count()).toBe(1)
 
-      await sheet.getByRole('button', { name: 'Riel' }).click()
+      const qrPath = `**/api/c/nuk/counter/${seed.openBranchId}/orders/${order.id}/khqr`
+      const qrRequest = (request: { url: () => string }) => new URL(request.url()).pathname.endsWith(`/${order.id}/khqr`)
+      const paymentPath = `/${order.id}/pay`
+      const payments: string[] = []
+      page.on('request', (request) => {
+        if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith(paymentPath)) payments.push(request.url())
+      })
+      const confirm = sheet.getByRole('button', { name: /^Confirm/ })
+      const switchToRiel = () => sheet.getByRole('button', { name: 'Riel' }).click()
+      async function expectBlocked() {
+        expect(await sheet.getByRole('img', { name: /^KHQR for order/ }).count()).toBe(0)
+        expect(await confirm.isDisabled()).toBe(true)
+        await confirm.evaluate(element => (element as HTMLButtonElement).click())
+        expect(payments).toHaveLength(0)
+      }
+
+      const fail = Promise.withResolvers<undefined>()
+      await page.route(qrPath, async (route) => {
+        await fail.promise
+        await route.fulfill({ status: 409, json: { statusCode: 409, message: 'QR temporarily unavailable' } })
+      }, { times: 1 })
+      const failed = page.waitForResponse(response => qrRequest(response) && response.status() === 409)
+      await switchToRiel()
+      await expectBlocked()
+      fail.resolve(undefined)
+      await failed
+      await sheet.getByText('QR temporarily unavailable').waitFor()
+      await expectBlocked()
+
+      // Leave while a real riel response is held, then reopen the order on its USD default.
+      const late = Promise.withResolvers<undefined>()
+      await page.route(qrPath, async (route) => {
+        const response = await route.fetch()
+        await late.promise
+        await route.fulfill({ response })
+      }, { times: 1 })
+      const retrying = page.waitForRequest(qrRequest)
+      await sheet.getByRole('button', { name: 'Try again' }).click()
+      await retrying
+      await expectBlocked()
+      await sheet.getByRole('button', { name: 'Close', exact: true }).click()
+      await sheet.waitFor({ state: 'hidden' })
+      await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+      await sheet.getByRole('tab', { name: 'KHQR' }).click()
+      const dollars = sheet.getByRole('img', { name: `KHQR for order ${number(order)}, $2.25` })
+      await dollars.waitFor()
+      const lateResponse = page.waitForResponse(qrRequest)
+      late.resolve(undefined)
+      await (await lateResponse).finished()
+      expect(await dollars.isVisible()).toBe(true)
+
+      const release = Promise.withResolvers<undefined>()
+      await page.route(qrPath, async (route) => {
+        const response = await route.fetch()
+        await release.promise
+        await route.fulfill({ response })
+      }, { times: 1 })
+      await switchToRiel()
+      await expectBlocked()
+      release.resolve(undefined)
       // $2.25 at ៛4,100 = ៛9,225, rounded up to ៛9,300.
       await sheet.getByRole('img', { name: `KHQR for order ${number(order)}, ៛9,300` }).waitFor()
       await sheet.getByRole('button', { name: 'Confirm KHQR payment · ៛9,300' }).click()
@@ -313,6 +372,25 @@ describe('the counter', () => {
       finally {
         client.close()
       }
+      await sql(`update exchange_rates set per_usd = 5000 where tenant_id = ${NUK}`)
+      await column(page, 'Preparing').getByRole('button', { name: `Open order ${number(order)}` }).click()
+      await panel(page).getByText(/by Sophea · KHQR ៛9,300/).waitFor()
+      await panel(page).getByRole('button', { name: 'Cancel order' }).click()
+      const cancellation = page.getByRole('dialog', { name: `Cancel order ${number(order)}?` })
+      await cancellation.getByText(/Give back ៛9,300/).waitFor()
+      await cancellation.getByText('An item isn\'t available').click()
+      await cancellation.getByRole('button', { name: 'Cancel and return ៛9,300' }).click()
+      await toast(page, `Order ${number(order)} cancelled`).waitFor()
+
+      const customer = seed.customers.counterShopperA
+      const cookie = await signInOverHttp(customer)
+      const returned = await fetch(url(`/api/c/nuk/shop/orders/${order.id}`), { headers: { cookie } })
+      expect(returned.status).toBe(200)
+      expect(await returned.json()).toMatchObject({
+        status: 'cancelled',
+        totalMinor: 225,
+        payment: { method: 'khqr', amountMinor: 225, khqrPaid: { currency: 'KHR', amount: 9300 }, returnMethod: 'khqr' },
+      })
       expect(problems).toEqual([])
     }
     finally {

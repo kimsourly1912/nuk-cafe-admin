@@ -56,6 +56,7 @@ const toCounterOrder = (row: repo.OrderRow, lines: Awaited<ReturnType<typeof rep
         method: payment.method,
         amountMinor: payment.amountMinor,
         amountKhr: payment.amountKhr,
+        khqrPaid: payment.khqrPaid,
         khrPerUsd: payment.khrPerUsd,
         reference: payment.reference,
         khqrChargeId: payment.khqrChargeId,

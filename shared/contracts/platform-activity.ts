@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { nullableString, optionalParam, pageQuerySchema, pageSchema } from './common'
+import { nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pageSchema } from './common'
 import { cafeRefSchema, tenantCountsSchema } from './tenants'
 
 /**
@@ -45,7 +45,7 @@ export const activityQuerySchema = v.pipe(v.object({
   ...pageQuerySchema,
   actorId: optionalParam(v.pipe(v.string(), v.uuid())),
   tenantId: optionalParam(v.pipe(v.string(), v.maxLength(64))),
-  action: optionalParam(v.picklist(PLATFORM_ACTIONS)),
+  action: optionalEnumParam(PLATFORM_ACTIONS),
   from: optionalParam(isoDate),
   to: optionalParam(isoDate),
 }), v.check(query => !query.from || !query.to || query.from <= query.to, 'The start must not be after the end'))

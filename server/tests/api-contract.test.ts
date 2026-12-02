@@ -8,20 +8,22 @@ import { implement, ORPCError, ValidationError } from '@orpc/server'
 import { OpenAPIHandler } from '@orpc/openapi/fetch'
 import { describe, expect, it } from 'vitest'
 import * as v from 'valibot'
+import { ACCOUNT_KINDS } from '#shared/contracts/accounts'
 import { apiContract, CAFE_SURFACES } from '#shared/contracts/api'
 import { deleteAtVersion, intParam, textFileDownload, withPath, withPathPipe } from '#shared/contracts/common'
 import { LAYOUT_MAX_BODY_BYTES, publicExploreLayoutOutput } from '#shared/contracts/shop-layout'
+import { STAFF_ROLE_FILTERS, staffListQuerySchema } from '#shared/contracts/staff'
 import { bodyLimitOf, LARGE_BODIES, pathParams, toApiError } from '#server/orpc/bridge'
 
 // The API contract (docs/plans/api-contract.md) replaces file routes one domain at a time. These
 // checks keep the two kinds apart and keep the rules routes.test.ts applies to file routes.
 
-interface Entry { name: string, method: string, path: string }
+interface Entry { name: string, method: string, path: string, requiresIdempotencyKey: boolean }
 
 function procedures(router: AnyContractRouter, prefix: string[] = []): Entry[] {
   if (isContractProcedure(router)) {
-    const route = router['~orpc'].route
-    return [{ name: prefix.join('.'), method: route.method ?? 'POST', path: route.path ?? '' }]
+    const { route, meta } = router['~orpc']
+    return [{ name: prefix.join('.'), method: route.method ?? 'POST', path: route.path ?? '', requiresIdempotencyKey: meta.requiresIdempotencyKey === true }]
   }
   return Object.entries(router).flatMap(([key, value]) => procedures(value as AnyContractRouter, [...prefix, key]))
 }
@@ -281,10 +283,14 @@ describe('delete procedures', () => {
     expect(chain(name)).toContain('input.query')
   })
 
-  it('takes the version as query text', () => {
+  it('requires a positive whole version and reads query text as a number', () => {
     const schema = deleteAtVersion({ lookId: v.string() })
-    expect(v.parse(schema, { params: { lookId: 'l1' }, query: { version: '3' } })).toEqual({ params: { lookId: 'l1' }, query: { version: 3 } })
-    expect(v.safeParse(schema, { params: { lookId: 'l1' }, query: {} }).success).toBe(false)
+    const params = { lookId: 'l1' }
+    expect(v.parse(schema, { params, query: { version: '003' } })).toEqual({ params, query: { version: 3 } })
+    expect(v.parse(schema, { params, query: { version: 3 } })).toEqual({ params, query: { version: 3 } })
+    for (const version of [undefined, '', '0', '1.5', '1.0', '9007199254740992']) {
+      expect(v.safeParse(schema, { params, query: { version } }).success, String(version)).toBe(false)
+    }
   })
 })
 
@@ -313,6 +319,20 @@ describe('intParam', () => {
     expect(v.parse(intParam(1, 10), '3')).toBe(3)
     expect(v.parse(intParam(1, 10), 3)).toBe(3)
     expect(v.safeParse(intParam(1, 10), 2.5).success).toBe(false)
+  })
+})
+
+describe('Staff list query validation', () => {
+  it('keeps blank and omitted roles absent, applies defaults, and reads digits on the wire', () => {
+    expect(v.parse(staffListQuerySchema, {})).toEqual({ page: 1, pageSize: 20 })
+    expect(v.parse(staffListQuerySchema, { role: '' }).role).toBeUndefined()
+    for (const role of STAFF_ROLE_FILTERS) {
+      expect(v.parse(staffListQuerySchema, { role, page: '002', pageSize: '100' })).toEqual({ role, page: 2, pageSize: 100 })
+    }
+  })
+
+  it.each([{ role: 'owner' }, { role: ' ' }, { page: '0' }, { page: '100001' }, { pageSize: '' }, { pageSize: '101' }, { pageSize: '2.5' }, { pageSize: '2.0' }])('rejects %j', (query) => {
+    expect(v.safeParse(staffListQuerySchema, query).success).toBe(false)
   })
 })
 
@@ -355,6 +375,38 @@ describe('the OpenAPI document', () => {
     expect(operations.sort()).toEqual(all.map(entry => `${entry.method} ${entry.path}`).sort())
   })
 
+  it('documents Staff list choices, empty role behavior, and integer pagination bounds and defaults', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const { paths } = await apiDocument('http://localhost')
+    const parameters = paths?.['/c/{slug}/admin/staff']?.get?.parameters
+    expect(parameters).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'role', in: 'query', required: undefined, allowEmptyValue: true, schema: expect.objectContaining({ type: 'string', enum: ['', ...STAFF_ROLE_FILTERS] }) }),
+      expect.objectContaining({ name: 'page', in: 'query', required: undefined, allowEmptyValue: false, schema: expect.objectContaining({ type: 'integer', minimum: 1, maximum: 100_000, default: 1, anyOf: undefined }) }),
+      expect.objectContaining({ name: 'pageSize', in: 'query', required: undefined, allowEmptyValue: false, schema: expect.objectContaining({ type: 'integer', minimum: 1, maximum: 100, default: 20, anyOf: undefined }) }),
+    ]))
+  })
+
+  it('applies the same documentation to shared filters and pagination on another list', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const { paths } = await apiDocument('http://localhost')
+    expect(paths?.['/platform/accounts']?.get?.parameters).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'kind', in: 'query', required: false, allowEmptyValue: true, schema: expect.objectContaining({ type: 'string', enum: ['', ...ACCOUNT_KINDS] }) }),
+      expect.objectContaining({ name: 'pageSize', in: 'query', required: false, allowEmptyValue: false, schema: expect.objectContaining({ type: 'integer', minimum: 1, maximum: 100, default: 20 }) }),
+    ]))
+  })
+
+  it('documents a required positive integer version on every DELETE query', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const { paths } = await apiDocument('http://localhost')
+    for (const { path } of all.filter(entry => entry.method === 'DELETE')) {
+      const parameters = paths?.[path]?.delete?.parameters
+      expect(parameters, path).toEqual(expect.arrayContaining([expect.objectContaining({
+        name: 'version', in: 'query', required: true, allowEmptyValue: false,
+        schema: expect.objectContaining({ type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER, anyOf: undefined }),
+      })]))
+    }
+  })
+
   it('describes the error envelope and applies session authentication only to protected surfaces', async () => {
     const { apiDocument } = await import('#server/orpc/openapi')
     const document = await apiDocument('http://localhost')
@@ -384,6 +436,57 @@ describe('the OpenAPI document', () => {
     expect(responses?.['201']).toMatchObject({ content: { 'application/json': { schema: { type: 'object' } } } })
     expect(responses?.['200']).toMatchObject({ content: (responses?.['201'] as { content: unknown }).content })
     expect(responses?.['409']).toBeDefined()
+  })
+
+  it('documents checkout, counter payment and refund errors with examples in our HTTP envelope', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const { paths } = await apiDocument('http://localhost')
+    const cases = {
+      '/c/{slug}/shop/orders': { 400: ['VALIDATION_FAILED'], 409: ['PRICES_CHANGED'], 422: ['IDEMPOTENCY_MISMATCH'] },
+      '/c/{slug}/counter/{branchId}/orders/{orderId}/pay': { 400: ['VALIDATION_FAILED'], 403: ['OWN_ORDER_PAYMENT'], 409: ['ORDER_CHANGED', 'PAYMENT_EXPIRED', 'NO_EXCHANGE_RATE', 'EXCHANGE_RATE_CHANGED', 'KHQR_CHARGE_INVALID'], 422: ['IDEMPOTENCY_MISMATCH'] },
+      '/c/{slug}/admin/branches/{branchId}/orders/{orderId}/refund': { 400: ['VALIDATION_FAILED'], 409: ['ORDER_CHANGED', 'ORDER_NOT_REFUNDABLE', 'REFUND_TOO_LATE'], 422: ['IDEMPOTENCY_MISMATCH'] },
+    }
+
+    for (const [path, statuses] of Object.entries(cases)) {
+      const responses = paths?.[path]?.post?.responses
+      expect(responses?.default).toMatchObject({ content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } } })
+      for (const [status, codes] of Object.entries(statuses)) {
+        const statusCode = Number(status)
+        const response = responses?.[status]
+        const schema = response && 'content' in response ? response.content?.['application/json']?.schema : undefined
+        expect(schema, `${path} ${status}`).toMatchObject({
+          required: ['statusCode', 'message', 'data'],
+          properties: {
+            statusCode: { type: 'integer', const: statusCode },
+            message: { type: 'string' },
+            data: { required: ['code', 'message'], properties: { code: { type: 'string' }, message: { type: 'string' }, fieldErrors: { type: 'object' }, requestId: { type: 'string' } } },
+          },
+          examples: expect.arrayContaining(codes.map(code => expect.objectContaining({
+            statusCode, message: expect.any(String), data: { code, message: expect.any(String) },
+          }))),
+        })
+        expect(schema).not.toHaveProperty('properties.data.properties.code.enum')
+        expect(schema).not.toHaveProperty('properties.data.properties.code.const')
+      }
+    }
+    expect(paths?.['/c/{slug}/shop/orders']?.post?.responses['409']).not.toHaveProperty(['content', 'application/json', 'schema', 'examples'],
+      expect.arrayContaining([expect.objectContaining({ data: expect.objectContaining({ code: 'IDEMPOTENCY_MISMATCH' }) })]))
+  })
+
+  it('documents checkout limits by operation, including Retry-After', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const { paths } = await apiDocument('http://localhost')
+    const placement = paths?.['/c/{slug}/shop/orders']
+    const quote = paths?.['/c/{slug}/public/checkout/quote']?.post
+    for (const operation of [placement?.post, quote]) {
+      expect(operation?.responses['429']).toMatchObject({
+        headers: { 'Retry-After': { schema: { type: 'integer' } } },
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } },
+      })
+    }
+    expect(placement?.post?.responses['422']).toBeDefined()
+    expect(placement?.get?.responses['429']).toBeUndefined()
+    expect(paths?.['/c/{slug}/shop/orders/{orderId}']?.get?.responses['429']).toBeUndefined()
   })
 
   it('describes stored layout responses while leaving older drawings unchanged', async () => {
@@ -458,7 +561,7 @@ describe('shop procedures', () => {
 describe('idempotent procedures', () => {
   const requiringKey = implemented.filter(entry => entry.source.includes('.use(idempotencyKey())')).map(entry => entry.name).sort()
 
-  it('are the ones the server reads a key for, and the documented ones', async () => {
+  it('requires a key in the client and OpenAPI exactly where the server reads it', async () => {
     const { apiDocument } = await import('#server/orpc/openapi')
     const document = await apiDocument('http://localhost')
     const documented = Object.values(document.paths ?? {}).flatMap(item =>
@@ -466,6 +569,7 @@ describe('idempotent procedures', () => {
         .filter(operation => operation?.parameters?.some(parameter => 'name' in parameter && parameter.name === 'Idempotency-Key' && parameter.in === 'header' && parameter.required))
         .map(operation => operation?.operationId),
     ).sort()
+    expect(all.filter(entry => entry.requiresIdempotencyKey).map(entry => entry.name).sort()).toEqual(requiringKey)
     expect(documented).toEqual(requiringKey)
     expect(requiringKey).toEqual(['admin.khqr.reviews.recordReturn', 'admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'shop.orders.cancel', 'shop.orders.place'])
   })

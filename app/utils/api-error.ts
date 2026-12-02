@@ -63,7 +63,7 @@ function kindFromStatus(status: number): ApiErrorKind {
 
 /**
  * What a failed request's body says, for both error formats the app meets:
- * - our API (`/api`): `{ statusCode, message, data: { code, message, fieldErrors? } }`
+ * - our API (`/api`): `{ statusCode, message, data: { code, message, fieldErrors?, requestId? } }`
  *   (`ApiErrorBody` in shared/contracts/common.ts);
  * - Better Auth (`/api/auth`): `{ code, message }`.
  */
@@ -71,6 +71,7 @@ interface ErrorInfo {
   code?: string
   message?: string
   fieldErrors?: Record<string, string[]>
+  requestId?: string
 }
 
 function errorInfoOf(body: unknown): ErrorInfo | undefined {
@@ -82,6 +83,7 @@ function errorInfoOf(body: unknown): ErrorInfo | undefined {
     code: typeof source.code === 'string' ? source.code : undefined,
     message: typeof source.message === 'string' && source.message ? source.message : undefined,
     fieldErrors: typeof fieldErrors === 'object' && fieldErrors !== null ? fieldErrors as Record<string, string[]> : undefined,
+    requestId: typeof source.requestId === 'string' ? source.requestId.trim() || undefined : undefined,
   }
 }
 
@@ -96,6 +98,8 @@ interface ApiErrorOptions {
   status: number
   /** Machine-readable code from the server (`VERSION_CONFLICT`, `INVALID_EMAIL_OR_PASSWORD`). */
   code?: string
+  /** Server correlation ID for support and diagnostics. */
+  requestId?: string
   /** Raw server/technical message, for logs. Not necessarily user-friendly. */
   detail?: string
   /** Messages per request field path (`name`, `variantGroups.0.name`), for validation errors. */
@@ -111,6 +115,7 @@ export class ApiError extends Error {
   readonly kind: ApiErrorKind
   readonly status: number
   readonly code?: string
+  readonly requestId?: string
   readonly detail?: string
   readonly fieldErrors?: Record<string, string[]>
 
@@ -120,6 +125,7 @@ export class ApiError extends Error {
     this.kind = options.kind
     this.status = options.status
     this.code = options.code
+    this.requestId = options.requestId
     this.detail = options.detail
     this.fieldErrors = options.fieldErrors
   }
@@ -137,10 +143,12 @@ export class ApiError extends Error {
     const kind = kindFromStatus(status)
     const info = errorInfoOf(body)
     const message = info?.message && USER_FACING_KINDS.has(kind) ? info.message : API_ERROR_MESSAGES[kind]
+    const headerId = isFetchError(cause) ? cause.response?.headers?.get('X-Request-Id')?.trim() : undefined
     return new ApiError(message, {
       kind,
       status,
       code: info?.code,
+      requestId: info?.requestId ?? (headerId || undefined),
       detail: info?.message ?? describeBody(body),
       fieldErrors: info?.fieldErrors,
       cause,

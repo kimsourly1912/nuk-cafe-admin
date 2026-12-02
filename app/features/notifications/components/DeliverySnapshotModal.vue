@@ -6,7 +6,7 @@ const props = defineProps<{ id: string, subject: string }>()
 const emit = defineEmits<{ close: [] }>()
 
 const { isCompact } = useLayoutContext()
-const snapshot = useApiQuery(() => `telegram:snapshot:${props.id}`, () => fetchSnapshot(props.id))
+const snapshot = useApiQuery(() => `telegram:snapshot:${props.id}`, request => fetchSnapshot(props.id, request))
 </script>
 
 <template>

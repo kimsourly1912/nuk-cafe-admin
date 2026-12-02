@@ -125,6 +125,42 @@ describe('createApiFetch', () => {
     expect(onPasswordChangeRequired).not.toHaveBeenCalled()
     expect(calls[0]!.options).not.toHaveProperty('isCurrent')
   })
+
+  it('cancels the transport and ignores a late 401 even if the fetch implementation completes', async () => {
+    const controller = new AbortController()
+    const refusal = Promise.withResolvers<never>()
+    const onSessionLost = vi.fn()
+    const { fetch, calls } = fakeFetch(() => refusal.promise)
+    const apiFetch = createApiFetch({ baseFetch: fetch, onSessionLost })
+    const request = apiFetch('/admin/items', { signal: controller.signal })
+    const signal = calls[0]!.options?.signal as AbortSignal
+    expect(signal.aborted).toBe(false)
+    controller.abort()
+    expect(signal.aborted).toBe(true)
+    refusal.reject(httpError(401, errorBody('UNAUTHENTICATED', 'Old session')))
+    await expect(request).rejects.toMatchObject({ kind: 'aborted' })
+    expect(onSessionLost).not.toHaveBeenCalled()
+    await expect(apiFetch('/admin/items')).rejects.toMatchObject({ kind: 'unauthorized' })
+    expect(onSessionLost).toHaveBeenCalledOnce()
+  })
+
+  it('preserves the API timeout when a caller supplies a signal', async () => {
+    const controller = new AbortController()
+    const { fetch } = fakeFetch((_path, options) => new Promise((_resolve, reject) => {
+      const signal = options?.signal as AbortSignal
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    }))
+    const apiFetch = createApiFetch({ baseFetch: fetch, onSessionLost: vi.fn() })
+    await expect(apiFetch('/x', { signal: controller.signal, timeout: 10 })).rejects.toMatchObject({ kind: 'timeout', retryable: true })
+    expect(controller.signal.aborted).toBe(false)
+  })
+
+  it('does not start another read for a query superseded between requests', async () => {
+    const { fetch, calls } = fakeFetch(async () => null)
+    const apiFetch = createApiFetch({ baseFetch: fetch, onSessionLost: vi.fn() })
+    await expect(apiFetch('/x', { isCurrent: () => false })).rejects.toMatchObject({ kind: 'aborted' })
+    expect(calls).toHaveLength(0)
+  })
 })
 
 describe('a dangerous change that needs the password again (D246)', () => {

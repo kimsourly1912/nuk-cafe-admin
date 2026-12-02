@@ -248,8 +248,7 @@ export const adminPromotionsContract = {
       .input(v.object(promotionPath))
       .output(v.array(marketingPostSchema)),
     /** One post per channel, now (sent before answering) or at `at`. */
-    create: oc
-      .route({ method: 'POST', path: `${PROMOTION}/posts`, tags: PROMOTIONS, summary: 'Post the promotion to channels, now or later', description: '404 without Telegram on this server.', successStatus: 201, spec: idempotent })
+    create: idempotent({ method: 'POST', path: `${PROMOTION}/posts`, tags: PROMOTIONS, summary: 'Post the promotion to channels, now or later', description: '404 without Telegram on this server.', successStatus: 201 })
       .input(withPath(promotionPath, createPostsSchema))
       .output(v.array(marketingPostSchema)),
   },

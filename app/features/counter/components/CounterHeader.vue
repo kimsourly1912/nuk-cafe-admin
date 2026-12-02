@@ -32,7 +32,7 @@ const slug = useTenantSlug()
 const tenantPath = useTenantPath()
 // The branch, whether it's open and the chime setting come from here, so every page passes only the branch.
 const branch = computed(() => user.value?.branches.find(b => b.id === props.branchId) ?? null)
-const status = useApiQuery('counter:branch-status', () => apiClient.public.branches.list(), { server: false })
+const status = useApiQuery('counter:branch-status', request => apiClient.public.branches.list(undefined, request), { server: false })
 const openNow = computed(() => status.data.value?.find(b => b.id === props.branchId)?.openNow ?? null)
 const soldOutTo = computed(() => (props.soldOutButton && branch.value ? tenantPath(`/counter/${branch.value.id}/sold-out`) : undefined))
 // Online orders paused (D199): the badge says so to everyone at the counter.

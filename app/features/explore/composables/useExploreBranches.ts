@@ -10,7 +10,7 @@ export type ExploreBranch = PublicBranchListEntry & NetworkBranch
  * and a published layout (`hasExplore`, step E3); the drawing itself is read when its district loads.
  */
 export function useExploreBranches() {
-  const query = useApiQuery('explore:branches', () => apiClient.public.branches.list(), { staleTime: REFERENCE_STALE_TIME })
+  const query = useApiQuery('explore:branches', request => apiClient.public.branches.list(undefined, request), { staleTime: REFERENCE_STALE_TIME })
   const branches = computed<ExploreBranch[]>(() => (query.data.value ?? []).filter((branch): branch is ExploreBranch => branch.hasExplore && branch.latitude !== null && branch.longitude !== null))
   return { ...query, branches }
 }

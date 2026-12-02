@@ -6,8 +6,8 @@ import { ITEM_STATUS_LABELS } from './utils/item-display'
 export const menuItemsSearch: AdminSearchSource = {
   id: 'products',
   label: 'Menu items',
-  async search(term) {
-    const page = await apiClient.admin.items.list({ search: term, status: 'all', pageSize: ADMIN_SEARCH_LIMIT })
+  async search(term, request) {
+    const page = await apiClient.admin.items.list({ search: term, status: 'all', pageSize: ADMIN_SEARCH_LIMIT }, request)
     return page.items.map(item => ({
       id: item.id,
       label: item.name,

@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { nameSchema, nullableString, optionalParam, optionalTextSchema, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath } from './common'
+import { nameSchema, nullableString, optionalEnumParam, optionalParam, optionalTextSchema, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath } from './common'
 import { phoneSchema } from './phone'
 import { tenantSupportSchema } from './support'
 
@@ -111,8 +111,8 @@ export const OWNER_FILTERS = ['none'] as const
 export const tenantListQuerySchema = v.object({
   ...pageQuerySchema,
   search: optionalParam(v.pipe(v.string(), v.trim(), v.maxLength(100))),
-  status: optionalParam(v.picklist(TENANT_STATUSES)),
-  owner: optionalParam(v.picklist(OWNER_FILTERS)),
+  status: optionalEnumParam(TENANT_STATUSES),
+  owner: optionalEnumParam(OWNER_FILTERS),
 })
 export type TenantListQuery = v.InferOutput<typeof tenantListQuerySchema>
 

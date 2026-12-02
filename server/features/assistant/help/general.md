@@ -65,6 +65,7 @@ Press **?** to see them all. The main ones: **Ctrl+K** search everything, **/** 
 
 ## Other things you may see
 
+- If a page cannot load, press **Retry**. If the error keeps happening and shows a **Request ID**, share that ID with the platform team so they can find the failed request.
 - **You're offline**: a banner shows when the connection drops. Wait for it to come back before saving.
 - **A new version of the app is ready**: the app was updated while your tab was open. Press **Reload** (it asks first if you have unsaved changes), or **Later**: it updates by itself the next time you open another page.
 - **Another tab**: signing in or out in one tab applies to every open tab. Saving in one tab refreshes the same lists in your other tabs.

@@ -1,6 +1,6 @@
+import { formatRecordedPayment } from '~/utils/money'
 import type { CancelReason, CounterOrder, CounterOrderHistory, CounterTimelineStep } from '#shared/contracts/orders'
 import { formatTime } from '~/utils/date-format'
-import { formatMinor, formatRiel } from '~/utils/money'
 import { firstName, PAYMENT_METHOD_LABELS } from './counter'
 
 /**
@@ -51,7 +51,7 @@ export function cancellationSummary(history: CounterOrderHistory): { title: stri
       : `Cancelled by ${firstName(step.by.name ?? 'staff')}: ${REASONS[step.reason ?? 'other']}`
   const payment = history.order.payment
   const returned = payment?.returnMethod && payment.returnedAt
-    ? `${formatMinor(payment.amountMinor)} returned ${payment.returnMethod === 'cash' ? 'in cash' : 'by KHQR'}${history.returnedBy ? ` by ${firstName(history.returnedBy)}` : ''} at ${formatTime(payment.returnedAt)}`
+    ? `${formatRecordedPayment(payment)} returned ${payment.returnMethod === 'cash' ? 'in cash' : 'by KHQR'}${history.returnedBy ? ` by ${firstName(history.returnedBy)}` : ''} at ${formatTime(payment.returnedAt)}`
     : null
   return { title, note: step.note, returned }
 }
@@ -70,7 +70,7 @@ export function timelineItems(history: CounterOrderHistory): TimelineItem[] {
   const items = history.timeline.map((step): TimelineItem => {
     let detail = byText(step)
     if (step.toStatus === 'preparing' && payment) {
-      const amount = payment.method === 'cash_khr' && payment.amountKhr !== null ? formatRiel(payment.amountKhr) : formatMinor(payment.amountMinor)
+      const amount = formatRecordedPayment(payment)
       detail = `${PAYMENT_METHOD_LABELS[payment.method]} ${amount} · ${detail}`
     }
     return { label: STEP_LABELS[step.toStatus], at: step.at, detail }

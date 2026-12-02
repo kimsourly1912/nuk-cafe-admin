@@ -15,7 +15,7 @@ export function useCounterActions(branchId: MaybeRefOrGetter<string>) {
   /** The order at this branch, as the contract's path names it. */
   const at = (order: CounterOrder) => ({ branchId: toValue(branchId), orderId: order.id })
   /** The idempotency key goes in the header (`Idempotency-Key`): the same one for a retry. */
-  const once = (key: string = crypto.randomUUID()) => ({ headers: { 'Idempotency-Key': key } })
+  const once = (idempotencyKey: string = crypto.randomUUID()) => ({ idempotencyKey })
 
   const lock = (order: CounterOrder) => `counter-order:${order.id}`
 

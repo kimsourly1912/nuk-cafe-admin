@@ -219,6 +219,7 @@ export default api.admin.cafe.router({
 
 Errors are thrown as today (`apiError`, `notFound`, `versionConflict`) and answered by `server/error-handler.ts` in the usual body. Output is validated against the contract: an unknown key is dropped and a wrong shape answers 500. `server/tests/api-contract.test.ts` checks that no file route shadows a procedure, that a cafe's procedures live under `/c/{slug}/`, and that every admin handler uses `admin(…)` with the permission listed for it in `ADMIN_PERMISSIONS` (add a new admin procedure there).
 
+- Use `optionalEnumParam(choices)` for query filters whose blank value means absent. The choices and the blank value appear in OpenAPI. Use `pageQuerySchema` for pagination and `deleteAtVersion` for versioned deletes. OpenAPI shows the bounds, defaults and requiredness from these helpers. On the wire, supplied integer values must be digit strings and blank values are rejected.
 - **A delete** takes its version as `?version=` (a DELETE has no body on Workers, D200): `inputStructure: 'detailed'`, `.input(deleteAtVersion({ slug: cafeSlugParam, lookId: pathIdParam }))`, `successStatus: 204`, `.output(v.undefined())`; the handler reads `input.query.version`. The app passes it flat: `apiClient.admin.looks.delete({ lookId, version })`. Deleting a child that shares its parent's version (an option value, an add-on) answers the parent instead (200, no `successStatus`, `.output(optionSetSchema)`), so the form goes on at the new version; add it to `ANSWERS_PARENT` in `api-contract.test.ts`.
 - **A body with checks across fields** (`v.pipe(v.strictObject(…), v.check(…))`) gets the path's parameters with `withPathPipe(params, schema)`; a plain object with `withPath`.
 - **A text file the browser saves** (a report's CSV): `outputStructure: 'detailed'` and `.output(textFileDownload('text/csv; charset=utf-8'))`; the handler answers `{ headers: { 'content-disposition': 'attachment; filename="…"', 'cache-control': 'no-store' }, body: new File([text], filename, { type }) }`. oRPC sends the file's bytes with its type and keeps that `content-disposition` (D291 A4b). The app's client gets the text.
@@ -275,6 +276,8 @@ Actions where a retry must never apply twice (placing an order, recording a paym
 - Keys expire after 24 hours (a scheduled task removes them).
 - A key belongs to its tenant, actor and operation (`IdempotencyScope`, D139): the same key in another cafe is another action.
 
+Declare the contract route with `idempotent(...)` to require the key in the typed client and OpenAPI. Keep `.use(idempotencyKey())` after the access check. That middleware checks the UUID and normalizes it before input validation and the service call.
+
 How (the `platform` feature, D50):
 
 ```ts
@@ -314,13 +317,14 @@ HTTP 409
 {
   "statusCode": 409,
   "message": "This item was changed by someone else. Reload it and try again.",
-  "data": { "code": "VERSION_CONFLICT", "requestId": "…" }
+  "data": { "code": "VERSION_CONFLICT", "message": "This item was changed by someone else. Reload it and try again.", "requestId": "…" }
 }
 ```
 
 - Throw `apiError(status, code, message, { fieldErrors })`. `fieldErrors` maps a field path (`variations.0.priceMinor`) to messages.
 - **4xx messages are written for the user** and are shown as they are. **5xx never carry details**: the error handler replaces the message and logs the cause with the request id.
 - Codes are `UPPER_SNAKE`, defined in the feature's `*.errors.ts` (shared codes in `server/utils/errors.ts`), and documented with their status.
+- Declare recoverable errors in the contract with `.errors({ CODE: { status, message } })`. The OpenAPI generator uses these as examples of the HTTP body and accepts other codes that share a status. Use `apiError` for the actual business failure so the existing error handler preserves its code and redacts 5xx details.
 
 | Status | When | Shared codes |
 |---|---|---|

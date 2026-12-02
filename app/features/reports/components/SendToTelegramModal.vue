@@ -7,6 +7,8 @@
 import type { RadioGroupItem } from '@nuxt/ui'
 import type { SendableReport } from '#shared/contracts/notifications'
 import { REPORT_DELIVERY_IN_PROGRESS, REPORT_DELIVERY_UNCERTAIN } from '#shared/contracts/notifications'
+import { useAuth } from '~/features/auth'
+import { reportAttemptScope, useReportAttempts } from '../composables/useReportAttempts'
 import { useReportDestinations, useSendReport, useTelegramPreview } from '../composables/useReports'
 
 const tenantPath = useTenantPath()
@@ -29,6 +31,39 @@ const send = useSendReport()
 const connected = computed(() => (destinations.data.value?.destinations ?? []))
 const destinationId = ref<string>()
 const attachCsv = ref(false)
+const { user } = useAuth()
+const identity = useSessionIdentity()
+const slug = useTenantSlug()
+const attempts = useReportAttempts()
+const scope = ref<string>()
+const failure = ref<string>()
+let open = true
+onScopeDispose(() => {
+  open = false
+})
+
+watch([slug, () => user.value?.userId, identity.generation, report], async ([cafe, userId, , request], _old, onCleanup) => {
+  scope.value = undefined
+  if (!userId) return
+  let current = true
+  onCleanup(() => (current = false))
+  const next = await reportAttemptScope(cafe, userId, request).catch(() => undefined)
+  if (current) scope.value = next
+}, { immediate: true })
+const attempt = computed(() => scope.value ? attempts.entries.value[scope.value] : undefined)
+const recovering = computed(() => Boolean(attempt.value && attempt.value.state !== 'sent'))
+watch([scope, attempt], ([key, saved], previous) => {
+  if (saved) {
+    destinationId.value = saved.destinationId
+    attachCsv.value = saved.attachCsv
+  }
+  else if (key !== previous?.[0] || !destinationId.value) {
+    failure.value = undefined
+    destinationId.value = connected.value.find(d => d.status === 'connected')?.id
+    attachCsv.value = false
+  }
+}, { immediate: true })
+
 watch(connected, (list) => {
   if (!destinationId.value) destinationId.value = list.find(d => d.status === 'connected')?.id
 }, { immediate: true })
@@ -43,36 +78,84 @@ const items = computed<RadioGroupItem[]>(() => connected.value.map(d => ({
   disabled: d.status === 'blocked',
 })))
 
-// One key per different request: Send again after a failure reuses it; another chat or the CSV
-// option is a new request with a new key.
-const keys = new Map<string, string>()
-const keyFor = (request: string) => keys.get(request) ?? keys.set(request, crypto.randomUUID()).get(request)!
+function close(sent: boolean) {
+  open = false
+  emit('close', sent)
+}
 
-const failure = ref<{ kind: 'failed' | 'checking' | 'uncertain', message: string }>()
-const locked = computed(() => send.pending || (failure.value !== undefined && failure.value.kind !== 'failed'))
-watch([destinationId, attachCsv], () => {
-  if (failure.value?.kind === 'failed') failure.value = undefined
+const reviewing = ref(false)
+const locked = computed(() => send.pending || reviewing.value || recovering.value)
+const confirm = useConfirm()
+const attemptTitle = computed(() => {
+  const state = attempt.value?.state
+  if (state === 'sent') return 'Report sent'
+  if (state === 'failed') return 'Delivery incomplete'
+  if (state === 'checking' || state === 'uncertain') return 'Delivery unconfirmed'
+  return undefined
+})
+const attemptMessage = computed(() => failure.value ?? {
+  sent: 'The previous copy was sent to Telegram.',
+  failed: 'Try again to finish the saved report.',
+  checking: 'Check delivery to continue with the saved report.',
+  uncertain: 'Check the Telegram chat before sending another copy.',
+}[attempt.value?.state ?? 'checking'])
+const submitLabel = computed(() => {
+  const state = attempt.value?.state
+  if (state === 'failed') return 'Try again'
+  if (state === 'checking' || state === 'uncertain') return 'Check delivery'
+  return state === 'sent' ? 'Send another copy' : 'Send'
 })
 
 async function submit() {
-  const id = destinationId.value
-  if (!id || failure.value?.kind === 'uncertain' || (failure.value?.kind !== 'checking' && chosen.value?.status !== 'connected')) return
+  const reportScope = scope.value
+  const startedIn = identity.generation.value
+  const previous = attempt.value
+  const recover = Boolean(previous && previous.state !== 'sent')
+  const id = recover ? previous?.destinationId : destinationId.value
+  if (!reportScope || !id || send.pending || reviewing.value || (!recover && chosen.value?.status !== 'connected')) return
+  const isCurrent = () => open && startedIn === identity.generation.value && scope.value === reportScope
+  if (previous?.state === 'sent') {
+    reviewing.value = true
+    try {
+      if (!await confirm({ title: 'Send another copy?', description: 'This sends a separate copy of the report to Telegram.', confirmLabel: 'Send copy' })) return
+    }
+    finally {
+      reviewing.value = false
+    }
+    if (!isCurrent() || send.pending || attempt.value?.key !== previous.key) return
+  }
+
+  const saved = {
+    key: recover ? previous!.key : crypto.randomUUID(),
+    destinationId: id,
+    attachCsv: recover ? previous!.attachCsv : attachCsv.value,
+    state: 'checking' as const,
+  }
   failure.value = undefined
-  const body = { report: report.value, destinationId: id, attachCsv: attachCsv.value }
-  const result = await send.execute({ ...body, key: keyFor(JSON.stringify(body)) })
-  if (result.ok) emit('close', true)
+  if (!attempts.save(reportScope, saved)) {
+    failure.value = 'Could not save the delivery attempt in this tab. Check your browser storage and try again.'
+    return
+  }
+  const result = await send.execute({
+    report: report.value, destinationId: id, attachCsv: saved.attachCsv, key: saved.key,
+    ...(recover ? { recover: true } : {}),
+  })
+  if (startedIn !== identity.generation.value || attempts.entries.value[reportScope]?.key !== saved.key) return
+  if (result.ok) {
+    attempts.save(reportScope, { ...saved, state: 'sent' })
+    if (isCurrent()) close(true)
+  }
   else if (result.status === 'error') {
     const error = result.error
-    if (error.code === REPORT_DELIVERY_UNCERTAIN) failure.value = { kind: 'uncertain', message: error.message }
-    else if (error.code === REPORT_DELIVERY_IN_PROGRESS || error.retryable) {
-      failure.value = {
-        kind: 'checking',
-        message: error.code === REPORT_DELIVERY_IN_PROGRESS ? error.message : 'The send status is unavailable. Check delivery to continue with the same report.',
-      }
-    }
-    else failure.value = { kind: 'failed', message: error.message }
-    // Telegram said the chat is gone: show it blocked.
-    if (result.error.code === 'TELEGRAM_BLOCKED') destinations.refresh()
+    const state = error.code === REPORT_DELIVERY_UNCERTAIN
+      ? 'uncertain'
+      : error.code === REPORT_DELIVERY_IN_PROGRESS || error.retryable ? 'checking' : 'failed'
+    attempts.save(reportScope, { ...saved, state })
+    if (!isCurrent()) return
+    failure.value = error.retryable
+      ? 'The send status is unavailable. Check delivery to continue with the same report.'
+      : error.message
+    if (error.code === 'TELEGRAM_BLOCKED') destinations.refresh()
   }
 }
 </script>
@@ -83,7 +166,7 @@ async function submit() {
     description="To a Telegram chat connected on the Telegram page."
     :fullscreen="isCompact"
     :ui="{ body: 'space-y-5' }"
-    @update:open="(open: boolean) => { if (!open) emit('close', false) }"
+    @update:open="(open: boolean) => { if (!open) close(false) }"
   >
     <template #body>
       <ApiErrorAlert
@@ -103,7 +186,7 @@ async function submit() {
         icon="i-lucide-send"
         title="No Telegram chat is connected yet."
         description="Connect your private chat or a group first."
-        :actions="[{ label: 'Open Telegram settings', to: tenantPath('/admin/telegram'), color: 'neutral', variant: 'outline', onClick: () => emit('close', false) }]"
+        :actions="[{ label: 'Open Telegram settings', to: tenantPath('/admin/telegram'), color: 'neutral', variant: 'outline', onClick: () => close(false) }]"
       />
       <template v-else>
         <URadioGroup
@@ -127,7 +210,10 @@ async function submit() {
         />
       </template>
 
-      <section aria-labelledby="telegram-preview">
+      <section
+        v-if="!recovering"
+        aria-labelledby="telegram-preview"
+      >
         <h3
           id="telegram-preview"
           class="mb-2 text-sm font-medium text-highlighted"
@@ -151,29 +237,28 @@ async function submit() {
       </section>
 
       <UAlert
-        v-if="failure"
-        :color="failure.kind === 'failed' ? 'error' : 'warning'"
+        v-if="attemptTitle || failure"
+        :color="attempt?.state === 'sent' ? 'success' : attempt?.state === 'failed' || !attempt ? 'error' : 'warning'"
         variant="subtle"
         icon="i-lucide-circle-alert"
-        :title="failure.kind === 'failed' ? 'Delivery incomplete' : 'Delivery unconfirmed'"
-        :description="failure.message"
+        :title="attemptTitle ?? 'Could not start delivery'"
+        :description="attemptMessage"
       />
     </template>
 
     <template #footer>
       <div class="flex w-full justify-end gap-2">
         <UButton
-          :label="failure?.kind === 'uncertain' ? 'Close' : 'Cancel'"
+          :label="recovering ? 'Close' : 'Cancel'"
           color="neutral"
           variant="outline"
-          @click="emit('close', false)"
+          @click="close(false)"
         />
         <UButton
-          v-if="failure?.kind !== 'uncertain'"
-          :label="failure?.kind === 'checking' ? 'Check delivery' : failure ? 'Try again' : 'Send'"
+          :label="submitLabel"
           icon="i-lucide-send"
           :loading="send.pending"
-          :disabled="failure?.kind !== 'checking' && chosen?.status !== 'connected'"
+          :disabled="!scope || reviewing || (!recovering && chosen?.status !== 'connected')"
           @click="submit()"
         />
       </div>

@@ -1,11 +1,12 @@
+import type { ApiFetchOptions } from '~/utils/api-fetch'
 import type { CreateTelegramLinkInput, NotificationDelivery, SetNotificationRuleInput, TelegramDestination, TelegramLink } from '#shared/contracts/notifications'
 
 /** The Telegram page's data (`/api/admin/telegram`, D112): whether it's set up, and the chats. */
 export function useTelegramOverview() {
-  return useApiQuery('telegram:overview', () => apiClient.admin.telegram.overview())
+  return useApiQuery('telegram:overview', request => apiClient.admin.telegram.overview(undefined, request))
 }
 
-export const fetchLink = (id: string) => apiClient.admin.telegram.links.get({ id })
+export const fetchLink = (id: string, request?: ApiFetchOptions) => apiClient.admin.telegram.links.get({ id }, request)
 
 export function useTelegramMutations() {
   const createLink = useMutation(
@@ -66,10 +67,10 @@ export function useTelegramMutations() {
 
 /** The delivery history: the latest 50 messages. Refreshed every 30 seconds while shown. */
 export function useDeliveries() {
-  return useApiQuery('telegram:deliveries', () => apiClient.admin.telegram.deliveries.list())
+  return useApiQuery('telegram:deliveries', request => apiClient.admin.telegram.deliveries.list(undefined, request))
 }
 
-export const fetchSnapshot = (id: string) => apiClient.admin.telegram.deliveries.get({ id })
+export const fetchSnapshot = (id: string, request?: ApiFetchOptions) => apiClient.admin.telegram.deliveries.get({ id }, request)
 
 export function useNotificationMutations() {
   const setRule = useMutation(

@@ -6,11 +6,13 @@ import { updateBranchSettings } from '#server/features/branches'
 import type { Actor, BranchActor } from '#server/features/identity'
 import { createCategory, createItem, publishItem } from '#server/features/menu'
 import { auditEvents } from '#server/features/platform/platform.schema'
-import { cancelOrderAtCounter, listCounterQueue, payOrder, setExchangeRate } from '#server/features/orders/counter.service'
+import { cancelOrderAtCounter, completeOrder, listCounterQueue, markOrderReady, payOrder, setExchangeRate } from '#server/features/orders/counter.service'
 import { createKhqrCharge, getKhqrSettings, saveKhqrSettings } from '#server/features/orders/khqr.service'
 import { counterPayments, khqrCharges } from '#server/features/orders/orders.schema'
-import { placeOrder } from '#server/features/orders/orders.service'
-import { createTestDb, createUser, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { paymentsOf } from '#server/features/orders/orders.repository'
+import { refundOrder } from '#server/features/orders/refund.service'
+import { getOrder, placeOrder } from '#server/features/orders/orders.service'
+import { createTestDb, createUser, ensureTenant, insertBranch, insertSoldLine, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
@@ -194,7 +196,51 @@ describe('paying with the QR shown', () => {
     const orderId = await place()
     const charge = await qr(orderId)
     const paid = await payOrder(db, cashier, orderId, { version: 1, method: 'khqr', chargeId: charge.id, reference: null }, crypto.randomUUID(), monday('12:25'))
-    expect(paid.payment).toMatchObject({ method: 'khqr', amountMinor: 875, khqrChargeId: charge.id })
+    expect(paid.payment).toMatchObject({ method: 'khqr', amountMinor: 875, khqrChargeId: charge.id, khqrPaid: { currency: 'USD', amount: 875 } })
+  })
+
+  it('retains the paid riel after the rate changes, including when the owner records a refund', async () => {
+    await saveKhqrSettings(db, owner, SETTINGS)
+    await setExchangeRate(db, owner, { khrPerUsd: 4100 }, monday('11:00'))
+    const id = await place()
+    const charge = await qr(id, 'KHR')
+    const key = () => crypto.randomUUID()
+    const paid = await payOrder(db, cashier, id, { version: 1, method: 'khqr', chargeId: charge.id, reference: null }, key(), monday('12:03'))
+    const payment = { method: 'khqr', amountMinor: 875, amountKhr: null, khqrPaid: { currency: 'KHR', amount: 35_900 } }
+    expect(paid.payment).toMatchObject(payment)
+    await setExchangeRate(db, owner, { khrPerUsd: 5000 }, monday('12:04'))
+    await markOrderReady(db, cashier, id, { version: 2 }, key(), monday('12:05'))
+    await completeOrder(db, cashier, id, { version: 3 }, key(), monday('12:06'))
+    const detail = await refundOrder(db, { ...owner, branchId }, id, { version: 4, returnMethod: 'khqr', note: 'Returned in bank app' }, key(), monday('12:07'))
+
+    expect(detail).toMatchObject({ status: 'completed', totalMinor: 875, payment: { ...payment, state: 'refunded', returnMethod: 'khqr' } })
+    expect(await getOrder(db, customer, id)).toMatchObject({ status: 'completed', totalMinor: 875, payment: { ...payment, returnMethod: 'khqr' } })
+    expect(await db.select().from(auditEvents).where(eq(auditEvents.action, 'orders.order.refund'))).toMatchObject([
+      { targetId: id, metadata: { from: 'completed', to: 'completed', amountMinor: 875, returnMethod: 'khqr' } },
+    ])
+  })
+
+  it('keeps charge details in their cafe and reads a manual KHQR payment without a charge', async () => {
+    await saveKhqrSettings(db, owner, SETTINGS)
+    const id = await place()
+    const charge = await qr(id)
+    await payOrder(db, cashier, id, { version: 1, method: 'khqr', chargeId: charge.id, reference: null }, crypto.randomUUID(), monday('12:03'))
+
+    const secondCafe = 'second-cafe'
+    await ensureTenant(db, secondCafe)
+    const otherId = await insertSoldLine(db, { itemId: 'other-item' }, secondCafe)
+    await db.insert(counterPayments).values({
+      tenantId: secondCafe,
+      orderId: otherId,
+      branchId: `${otherId}-branch`,
+      method: 'khqr',
+      amountMinor: 350,
+      collectedAt: NOON,
+      collectedBy: cashier.userId,
+    })
+    expect(await paymentsOf(db, TEST_TENANT, [id, otherId])).toMatchObject([{ orderId: id, khqrPaid: { currency: 'USD', amount: 875 } }])
+    expect(await paymentsOf(db, secondCafe, [id, otherId])).toMatchObject([{ orderId: otherId, amountMinor: 350, khqrPaid: null }])
+    await expectApiError(() => getOrder(db, { ...customer, tenantId: secondCafe }, id), 404, 'NOT_FOUND')
   })
 
   it('refuses another order\'s QR and records nothing', async () => {

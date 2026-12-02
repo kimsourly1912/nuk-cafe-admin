@@ -7,7 +7,7 @@ export const rielRateSetup: AdminSetupStep = {
   description: 'The counter needs it to take cash in riel.',
   page: '/admin/payments',
   async check(read) {
-    const rates = await read('exchange-rates', () => apiClient.admin.exchangeRates.get())
+    const rates = await read('exchange-rates', request => apiClient.admin.exchangeRates.get(undefined, request))
     return rates.current !== null
   },
 }
@@ -19,7 +19,7 @@ export const khqrSetup: AdminSetupStep = {
   page: '/admin/payments',
   optional: true,
   async check(read) {
-    const settings = await read('khqr:settings', () => apiClient.admin.khqr.get())
+    const settings = await read('khqr:settings', request => apiClient.admin.khqr.get(undefined, request))
     return settings.enabled
   },
 }

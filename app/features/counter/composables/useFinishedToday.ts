@@ -6,7 +6,7 @@
 export function useFinishedToday(branchId: MaybeRefOrGetter<string>) {
   return useApiQuery(
     () => `counter:finished:${toValue(branchId)}`,
-    () => apiClient.counter.orders.finished({ branchId: toValue(branchId) }),
+    request => apiClient.counter.orders.finished({ branchId: toValue(branchId) }, request),
     { server: false },
   )
 }
@@ -15,10 +15,10 @@ export function useFinishedToday(branchId: MaybeRefOrGetter<string>) {
 export function useOrderHistory(branchId: MaybeRefOrGetter<string>, orderId: MaybeRefOrGetter<string | null>) {
   return useApiQuery(
     () => `counter:history:${toValue(orderId) ?? 'none'}`,
-    async () => {
+    async (request) => {
       const id = toValue(orderId)
       if (!id) return null
-      return apiClient.counter.orders.history({ branchId: toValue(branchId), orderId: id })
+      return apiClient.counter.orders.history({ branchId: toValue(branchId), orderId: id }, request)
     },
     { server: false },
   )

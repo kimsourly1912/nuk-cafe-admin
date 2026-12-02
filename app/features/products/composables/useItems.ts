@@ -1,3 +1,4 @@
+import type { ApiFetchOptions } from '~/utils/api-fetch'
 import type { CreateItemInput, ItemCountsQuery, ItemDeleteBlocker, ItemListQuery, ItemStatus, MenuItem, MenuItemSummary, UpdateItemInput } from '#shared/contracts/menu-items'
 import type { MutationOptions } from '~/utils/mutation'
 
@@ -22,7 +23,7 @@ const withStatus = (query: ItemListFilters) => ({ ...query, status: query.status
 export function useItemList(query: MaybeRefOrGetter<ItemListFilters>) {
   return useApiQuery(
     'products:list',
-    () => apiClient.admin.items.list(withStatus(toValue(query))),
+    request => apiClient.admin.items.list(withStatus(toValue(query)), request),
     { watch: [() => ({ ...toValue(query) })] },
   )
 }
@@ -40,7 +41,7 @@ export function useItemCounts(filters: () => ItemListFilters) {
   }
   const { data } = useApiQuery(
     'products:counts',
-    () => apiClient.admin.items.counts(counted()),
+    request => apiClient.admin.items.counts(counted(), request),
     { watch: [() => JSON.stringify(counted())] },
   )
   const statusCounts = computed(() => {
@@ -60,11 +61,11 @@ export function useItemCounts(filters: () => ItemListFilters) {
 }
 
 /** The whole item, as saved now. */
-export const fetchItem = (id: string) => apiClient.admin.items.get({ itemId: id })
+export const fetchItem = (id: string, request?: ApiFetchOptions) => apiClient.admin.items.get({ itemId: id }, request)
 
 /** One item with its grid, add-ons and rules: what the form edits (the list has summaries only). */
 export function useItem(id: string) {
-  return useApiQuery(`products:item:${id}`, () => fetchItem(id))
+  return useApiQuery(`products:item:${id}`, request => fetchItem(id, request))
 }
 
 interface ItemRef {
@@ -217,12 +218,12 @@ export const DELETE_BLOCKED: Record<ItemDeleteBlocker, string> = {
 export function useCategoryItems(categoryId: MaybeRefOrGetter<string | undefined>) {
   return useApiQuery(
     () => `products:category-order:${toValue(categoryId) ?? 'none'}`,
-    async () => {
+    async (request) => {
       const id = toValue(categoryId)
       if (!id) return { categoryId: id, items: [] as MenuItemSummary[] }
       const items: MenuItemSummary[] = []
       for (let page = 1; ; page++) {
-        const answer = await apiClient.admin.items.list({ categoryId: id, page, pageSize: 100 })
+        const answer = await apiClient.admin.items.list({ categoryId: id, page, pageSize: 100 }, request)
         items.push(...answer.items)
         if (page >= answer.totalPages) break
       }

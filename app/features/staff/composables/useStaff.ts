@@ -7,7 +7,7 @@ const lockOf = (id: string) => `staff:${id}`
 
 /** Paginated staff list (people with access). Refetches whenever `query` changes. */
 export function useStaffList(query: MaybeRefOrGetter<Partial<StaffListQuery>>) {
-  return useApiQuery('staff:list', () => apiClient.admin.staff.list(toValue(query)), {
+  return useApiQuery('staff:list', request => apiClient.admin.staff.list(toValue(query), request), {
     watch: [() => ({ ...toValue(query) })],
   })
 }

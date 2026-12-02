@@ -1,7 +1,8 @@
 import type { AdminSetupStep } from '~/types/admin-setup'
+import type { ApiFetchOptions } from '~/utils/api-fetch'
 
 /** The two menu steps read the same counts: one request. */
-const itemCounts = () => apiClient.admin.items.counts()
+const itemCounts = (request?: ApiFetchOptions) => apiClient.admin.items.counts(undefined, request)
 
 /** The home page's setup step (D155): something on the customer menu. */
 export const menuItemsSetup: AdminSetupStep = {

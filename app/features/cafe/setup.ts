@@ -8,7 +8,7 @@ export const cafeSetup: AdminSetupStep = {
   page: '/admin/cafe',
   optional: true,
   async check(read) {
-    const cafe = await read('cafe:settings', () => apiClient.admin.cafe.get())
+    const cafe = await read('cafe:settings', request => apiClient.admin.cafe.get(undefined, request))
     return cafe.logoUrl !== null
   },
 }

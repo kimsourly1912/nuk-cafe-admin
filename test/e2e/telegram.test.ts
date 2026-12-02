@@ -187,6 +187,11 @@ describe('Send to Telegram', () => {
     await dialog.getByRole('checkbox', { name: 'Attach CSV' }).check()
     await dialog.getByRole('button', { name: 'Send' }).click()
     await dialog.getByText('Telegram didn\'t accept the message.', { exact: false }).waitFor()
+    await dialog.getByRole('button', { name: 'Close', exact: true }).last().click()
+    await expect.poll(() => dialog.count()).toBe(0)
+    await page.getByRole('button', { name: 'Send to Telegram' }).click()
+    await dialog.getByText('Delivery incomplete').waitFor()
+    expect(await dialog.getByRole('checkbox', { name: 'Attach CSV' }).isChecked()).toBe(true)
     await dialog.getByRole('button', { name: 'Try again' }).click()
     await toast(page, 'Sent to NUK Riverside Staff').waitFor()
     await expect.poll(() => page.getByRole('dialog').count()).toBe(0)
@@ -195,6 +200,13 @@ describe('Send to Telegram', () => {
     expect(sends[0]!.body).toEqual({ report: { kind: 'summary', query: { branchId: 'branch-1', from: TODAY, to: TODAY } }, destinationId: 'dest-1', attachCsv: true })
     expect(sends[0]!.key).toMatch(/^[0-9a-f-]{36}$/)
     expect(sends[1]!.key).toBe(sends[0]!.key)
+    expect(sends[1]!.body).toEqual({ ...sends[0]!.body as object, recover: true })
+    await page.getByRole('button', { name: 'Send to Telegram' }).click()
+    await dialog.getByRole('button', { name: 'Send another copy' }).click()
+    await page.getByRole('button', { name: 'Send copy', exact: true }).click()
+    await expect.poll(() => sends.length).toBe(3)
+    expect(sends[2]!.key).not.toBe(sends[0]!.key)
+    expect(sends[2]!.body).toEqual(sends[0]!.body)
   })
 
   it('isn\'t offered where Telegram isn\'t set up', async () => {
@@ -210,17 +222,17 @@ describe('Send to Telegram', () => {
     expect(await page.getByRole('button', { name: 'Send to Telegram' }).count()).toBe(0)
   })
 
-  it('checks the original request while sending and offers no resend after an uncertain result', async () => {
-    const keys: (string | undefined)[] = []
+  it('recovers a pending or uncertain send after close and reload without a new key', async () => {
+    const requests: { key: string | undefined, body: unknown }[] = []
     const page = await createPage()
     await mockApi(page, {
       'GET /admin/reports/branches': () => [BRANCH],
       'GET /admin/reports/summary': () => summary,
       'GET /admin/reports/destinations': () => ({ enabled: true, destinations: [GROUP] }),
       'POST /admin/reports/telegram-preview': () => ({ text: 'Summary · Riverside' }),
-      'POST /admin/reports/send': ({ headers }) => {
-        keys.push(headers['idempotency-key'])
-        if (keys.length === 1) throw new MockFailure(409, 'REPORT_DELIVERY_IN_PROGRESS', 'This report is still being sent.')
+      'POST /admin/reports/send': ({ headers, body }) => {
+        requests.push({ key: headers['idempotency-key'], body })
+        if (requests.length === 1) throw new MockFailure(409, 'REPORT_DELIVERY_IN_PROGRESS', 'This report is still being sent.')
         throw new MockFailure(409, 'REPORT_DELIVERY_UNCERTAIN', 'Telegram may have received all or part of this report. Check the chat before sending another copy.')
       },
     })
@@ -231,10 +243,20 @@ describe('Send to Telegram', () => {
     const check = dialog.getByRole('button', { name: 'Check delivery' })
     await check.waitFor()
     expect(await dialog.getByRole('checkbox', { name: 'Attach CSV' }).isDisabled()).toBe(true)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: 'Send to Telegram' }).click()
     await check.click()
     await dialog.getByText('Telegram may have received', { exact: false }).waitFor()
-    expect(await dialog.getByRole('button', { name: /^(Send|Try again|Check delivery)$/ }).count()).toBe(0)
-    expect(keys).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/), keys[0]])
+    await dialog.getByRole('button', { name: 'Close', exact: true }).last().click()
+    await expect.poll(() => dialog.count()).toBe(0)
+    await page.getByRole('button', { name: 'Send to Telegram' }).click()
+    await dialog.getByText('Delivery unconfirmed', { exact: true }).waitFor()
+    expect(await dialog.getByRole('button', { name: /^(Send|Send another copy|Try again)$/ }).count()).toBe(0)
+    await check.click()
+    await dialog.getByText('Telegram may have received', { exact: false }).waitFor()
+    expect(requests).toHaveLength(3)
+    expect(requests[0]!.key).toMatch(/^[0-9a-f-]{36}$/)
+    expect(requests.slice(1)).toEqual(Array.from({ length: 2 }, () => ({ key: requests[0]!.key, body: { ...requests[0]!.body as object, recover: true } })))
   })
 })
 

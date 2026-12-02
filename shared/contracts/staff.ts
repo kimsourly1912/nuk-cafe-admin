@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { cafeSlugParam, idSchema, nameSchema, optionalParam, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath, withPathPipe } from './common'
+import { cafeSlugParam, idSchema, nameSchema, optionalEnumParam, optionalParam, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath, withPathPipe } from './common'
 
 /**
  * Staff management (`/api/admin/staff`, D49). A staff member is an account with access: the
@@ -67,7 +67,7 @@ export const staffListQuerySchema = v.object({
   ...pageQuerySchema,
   search: optionalParam(v.pipe(v.string(), v.trim(), v.maxLength(100))),
   branchId: optionalParam(idSchema),
-  role: optionalParam(v.picklist(STAFF_ROLE_FILTERS)),
+  role: optionalEnumParam(STAFF_ROLE_FILTERS),
 })
 export type StaffListQuery = v.InferOutput<typeof staffListQuerySchema>
 

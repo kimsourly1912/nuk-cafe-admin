@@ -5,7 +5,7 @@ export const REQUEST_CAFE_PATH = '/cafes/request'
 
 /** Whether the address typed is free for a request: advisory, approval decides. */
 export function useRequestSlugAvailability(slug: MaybeRefOrGetter<string>) {
-  return useSlugAvailability(slug, { key: 'cafe:request-slug', check: address => apiClient.cafeRequests.slugAvailability({ slug: address }) })
+  return useSlugAvailability(slug, { key: 'cafe:request-slug', check: (address, request) => apiClient.cafeRequests.slugAvailability({ slug: address }, request) })
 }
 
 export function useCafeRequestMutations() {

@@ -32,7 +32,7 @@ start()
 
 const progress = useApiQuery(
   () => `marketing:link:${link.value?.id ?? ''}`,
-  async () => (link.value ? fetchChannelLink(link.value.id) : null),
+  async request => (link.value ? fetchChannelLink(link.value.id, request) : null),
 )
 const polling = useIntervalFn(() => {
   if (link.value && status.value === 'waiting' && !progress.pending.value) progress.refresh()

@@ -172,6 +172,7 @@ export async function orderHistoryDetail(db: Db, tenantId: string, id: string, o
       method: payment?.method ?? null,
       amountMinor: payment?.amountMinor ?? null,
       amountKhr: payment?.amountKhr ?? null,
+      khqrPaid: payment?.khqrPaid ?? null,
       khrPerUsd: payment?.khrPerUsd ?? null,
       reference: payment?.reference ?? null,
       collectedAt: payment ? toIso(payment.collectedAt) : null,

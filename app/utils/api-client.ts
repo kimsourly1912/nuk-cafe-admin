@@ -32,18 +32,28 @@ type ProcedureCall<TInput, TOutput> = undefined extends TInput
     ? (input?: TInput, options?: ApiFetchOptions) => Promise<TOutput>
     : (input: TInput, options?: ApiFetchOptions) => Promise<TOutput>
 
-type ClientOf<T, TInCafe extends boolean> = T extends ContractProcedure<infer TIn extends AnySchema, infer TOut extends AnySchema, infer _TErrors extends ErrorMap, infer _TMeta extends Meta>
-  ? ProcedureCall<ClientInput<InferSchemaInput<TIn>, TInCafe>, ClientOutput<InferSchemaOutput<TOut>>>
+type IdempotentOptions = ApiFetchOptions & { idempotencyKey: string }
+
+type ClientOf<T, TInCafe extends boolean> = T extends ContractProcedure<infer TIn extends AnySchema, infer TOut extends AnySchema, infer _TErrors extends ErrorMap, infer TMeta extends Meta>
+  ? TMeta extends { requiresIdempotencyKey: true }
+    ? (input: ClientInput<InferSchemaInput<TIn>, TInCafe>, options: IdempotentOptions) => Promise<ClientOutput<InferSchemaOutput<TOut>>>
+    : ProcedureCall<ClientInput<InferSchemaInput<TIn>, TInCafe>, ClientOutput<InferSchemaOutput<TOut>>>
   : { [K in keyof T]: ClientOf<T[K], TInCafe> }
 
 export type ApiClient<T> = { [K in keyof T]: ClientOf<T[K], K extends typeof CAFE_SURFACES[number] ? true : false> }
 
 function clientOf(router: AnyContractRouter): unknown {
   if (isContractProcedure(router)) {
-    const route = router['~orpc'].route
-    return (input?: Record<string, unknown>, options?: ApiFetchOptions) => {
+    const { route, meta } = router['~orpc']
+    return (input?: Record<string, unknown>, options?: ApiFetchOptions & { idempotencyKey?: string }) => {
       const { path, ...request } = contractRequest(route, input)
-      return apiFetch(path, { ...options, ...request } as ApiFetchOptions)
+      const { idempotencyKey, ...transport } = options ?? {}
+      if (meta.requiresIdempotencyKey === true && idempotencyKey !== undefined) {
+        const headers = new Headers(transport.headers)
+        headers.set('Idempotency-Key', idempotencyKey)
+        transport.headers = headers
+      }
+      return apiFetch(path, { ...transport, ...request } as ApiFetchOptions)
     }
   }
   return Object.fromEntries(Object.entries(router).map(([key, value]) => [key, clientOf(value as AnyContractRouter)]))

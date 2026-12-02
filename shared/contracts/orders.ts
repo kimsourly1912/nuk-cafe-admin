@@ -1,7 +1,7 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
 import { publicBranchSchema } from './branches'
-import { cafeSlugParam, counterPath, deleteAtVersion, idempotent, idSchema, nullableString, pageQuerySchema, pageSchema, pathIdParam, withPath } from './common'
+import { cafeSlugParam, counterPath, deleteAtVersion, idempotencyErrors, idempotent, idSchema, nullableString, pageQuerySchema, pageSchema, pathIdParam, withPath } from './common'
 import { ORDER_SOURCES } from './marketing'
 import { orderReadyAlertSchema, orderReadyLinkSchema } from './notifications'
 import { promotionTagSchema } from './menu-promotions'
@@ -528,11 +528,19 @@ export const orderLineSchema = v.object({
 })
 
 /** The payment as the customer sees it (no cashier, no reference). */
+/** Currency and amount recorded by the QR, in cents for USD and whole riel for KHR. */
+export const recordedKhqrAmountSchema = v.object({
+  currency: v.picklist(KHQR_CURRENCIES),
+  amount: v.number(),
+})
+
 export const orderPaymentSchema = v.object({
   method: v.picklist(PAYMENT_METHODS),
   amountMinor: v.number(),
   /** Cash in riel: the riel paid. */
   amountKhr: v.nullable(v.number()),
+  /** Null for manual KHQR or another payment method. */
+  khqrPaid: v.optional(v.nullable(recordedKhqrAmountSchema)),
   collectedAt: v.string(),
   /** Cancelled after paying (before it was ready): how the money went back. */
   returnMethod: v.nullable(v.picklist(RETURN_METHODS)),
@@ -612,6 +620,8 @@ export const counterPaymentSchema = v.object({
   amountMinor: v.number(),
   /** Cash in riel: the riel asked for and the rate used. */
   amountKhr: v.nullable(v.number()),
+  /** Null for manual KHQR or another payment method. */
+  khqrPaid: v.optional(v.nullable(recordedKhqrAmountSchema)),
   khrPerUsd: v.nullable(v.number()),
   reference: nullableString,
   /** The QR the counter showed for this payment (step 10.15, D130). */
@@ -749,34 +759,32 @@ export const shopOrdersContract = {
     .route({ method: 'GET', path: '/c/{slug}/shop/orders', tags: SHOP, summary: 'The customer\'s orders: in progress, and past a page at a time' })
     .input(v.object({ slug: cafeSlugParam, ...customerOrdersQuerySchema.entries }))
     .output(customerOrdersSchema),
-  place: oc
-    .route({
-      method: 'POST',
-      path: '/c/{slug}/shop/orders',
-      tags: SHOP,
-      summary: 'Place an order',
-      description: 'A different total than `expectedTotalMinor` is 409 `PRICES_CHANGED`.',
-      successStatus: 201,
-      spec: operation => ({
-        ...idempotent(operation),
-        responses: {
-          ...operation.responses,
-          200: { ...operation.responses?.['201'], description: 'The original order, replayed with the same Idempotency-Key.' },
-        },
-      }),
-    })
+  place: idempotent({
+    method: 'POST',
+    path: '/c/{slug}/shop/orders',
+    tags: SHOP,
+    summary: 'Place an order',
+    description: 'A different total than `expectedTotalMinor` is 409 `PRICES_CHANGED`.',
+    successStatus: 201,
+    spec: operation => ({
+      ...operation,
+      responses: {
+        ...operation.responses,
+        200: { ...operation.responses?.['201'], description: 'The original order, replayed with the same Idempotency-Key.' },
+      },
+    }),
+  })
     .input(withPath({ slug: cafeSlugParam }, placeOrderSchema))
     .errors({
-      PRICES_CHANGED: { status: 409, message: 'The order total changed. Review it before placing the order.' },
-      IDEMPOTENCY_MISMATCH: { status: 409, message: 'This idempotency key was already used for a different request.' },
+      ...idempotencyErrors,
+      PRICES_CHANGED: { status: 409, message: 'Prices have changed since you checked. Check the new total and place your order again.' },
     })
     .output(orderSchema),
   get: oc
     .route({ method: 'GET', path: '/c/{slug}/shop/orders/{orderId}', tags: SHOP, summary: 'One of the customer\'s orders' })
     .input(v.object(shopOrderPath))
     .output(orderSchema),
-  cancel: oc
-    .route({ method: 'POST', path: '/c/{slug}/shop/orders/{orderId}/cancel', tags: SHOP, summary: 'Cancel an unpaid order', spec: idempotent })
+  cancel: idempotent({ method: 'POST', path: '/c/{slug}/shop/orders/{orderId}/cancel', tags: SHOP, summary: 'Cancel an unpaid order' })
     .input(withPath(shopOrderPath, cancelMyOrderSchema))
     .output(orderSchema),
   telegram: {
@@ -812,20 +820,25 @@ export const counterOrdersContract = {
     .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/history', tags: COUNTER, summary: 'An order with every step and who took it' })
     .input(v.object(counterOrderPath))
     .output(counterOrderHistorySchema),
-  ready: oc
-    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/ready', tags: COUNTER, summary: 'Mark ready', spec: idempotent })
+  ready: idempotent({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/ready', tags: COUNTER, summary: 'Mark ready' })
     .input(withPath(counterOrderPath, counterCommandSchema))
     .output(counterOrderSchema),
-  complete: oc
-    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/complete', tags: COUNTER, summary: 'Mark collected', spec: idempotent })
+  complete: idempotent({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/complete', tags: COUNTER, summary: 'Mark collected' })
     .input(withPath(counterOrderPath, counterCommandSchema))
     .output(counterOrderSchema),
-  pay: oc
-    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/pay', tags: COUNTER, summary: 'Record the payment', spec: idempotent })
+  pay: idempotent({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/pay', tags: COUNTER, summary: 'Record the payment' })
     .input(payOrderWith(counterOrderPath))
+    .errors({
+      ...idempotencyErrors,
+      OWN_ORDER_PAYMENT: { status: 403, message: 'You can\'t take the payment of your own order. Ask a colleague to take it.' },
+      ORDER_CHANGED: { status: 409, message: 'Order 042 changed meanwhile: it\'s paid and being prepared now.' },
+      PAYMENT_EXPIRED: { status: 409, message: `The ${PAYMENT_WINDOW_MINUTES} minutes to pay are over, so this order is cancelled. The customer can place a new one.` },
+      NO_EXCHANGE_RATE: { status: 409, message: 'No riel rate is set yet. An admin sets it on the Payments page; take dollars or KHQR meanwhile.' },
+      EXCHANGE_RATE_CHANGED: { status: 409, message: 'The riel rate changed to ៛4,100 per dollar. Check the new amount and confirm again.' },
+      KHQR_CHARGE_INVALID: { status: 409, message: 'That QR was made for another order. Show this order\'s QR and confirm again.' },
+    })
     .output(counterOrderSchema),
-  cancel: oc
-    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/cancel', tags: COUNTER, summary: 'Cancel, with the reason and how the money went back', spec: idempotent })
+  cancel: idempotent({ method: 'POST', path: '/c/{slug}/counter/{branchId}/orders/{orderId}/cancel', tags: COUNTER, summary: 'Cancel, with the reason and how the money went back' })
     .input(cancelOrderWith(counterOrderPath))
     .output(counterOrderSchema),
   khqr: {
@@ -971,8 +984,7 @@ export const adminKhqrContract = {
       .input(v.object(adminCafePath))
       .output(khqrReviewsSchema),
     /** Records only: nothing is sent to the customer's bank. */
-    recordReturn: oc
-      .route({ method: 'POST', path: '/c/{slug}/admin/khqr/reviews/{reviewId}/return', tags: ADMIN_PAYMENTS, summary: 'Record how a review case\'s money went back', spec: idempotent })
+    recordReturn: idempotent({ method: 'POST', path: '/c/{slug}/admin/khqr/reviews/{reviewId}/return', tags: ADMIN_PAYMENTS, summary: 'Record how a review case\'s money went back' })
       .input(withPath({ ...adminCafePath, reviewId: pathIdParam }, recordKhqrReturnSchema))
       .output(khqrReviewSchema),
   },

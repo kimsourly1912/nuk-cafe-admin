@@ -49,19 +49,35 @@ export function priceChange(seen: CheckoutQuote | null | undefined, next: Checko
   return previousUnitPrices.size ? { previousUnitPrices, previousTotalMinor } : null
 }
 
+/** The API transport retains ofetch's response on the normalized error's cause. */
+export function checkoutRetrySeconds(error: unknown, now = Date.now()): number {
+  const cause = ApiError.from(error).cause as { response?: { headers?: Headers } } | undefined
+  const value = cause?.response?.headers?.get('Retry-After')?.trim() ?? ''
+  const seconds = /^\d+$/.test(value) ? Number(value) : /^[a-z]/i.test(value) ? (Date.parse(value) - now) / 1000 : Number.NaN
+  return Number.isFinite(seconds) ? Math.max(0, Math.ceil(seconds)) : 60
+}
+
+export const checkoutWaitMessage = (seconds: number) => seconds > 0
+  ? `Too many requests. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`
+  : 'You can try again now.'
+
 /**
  * What a refused order means for the page:
  * - `requote`: prices, items or the branch changed; the page asks for a new quote and shows it;
  * - `table`: the table QR stopped working; offer pickup;
  * - `signIn`: the session ended meanwhile; placing again starts a new one (a guest's, D156);
  * - `stop`: nothing to do here but read the message (too many unpaid orders);
+ * - `rateLimit`: wait before a manual retry; `keyConflict`: check the previous order.
  * - `retry`: no answer, or the server failed: try again with the same key (never a second order).
  */
-export type PlaceFailure = 'requote' | 'table' | 'signIn' | 'stop' | 'retry'
+export type PlaceFailure = 'requote' | 'table' | 'signIn' | 'stop' | 'retry' | 'rateLimit' | 'keyConflict'
 
 export function placeFailure(error: unknown): { kind: PlaceFailure, message: string } {
   const apiError = ApiError.from(error)
+  if (apiError.kind === 'rate_limited') return { kind: 'rateLimit', message: checkoutWaitMessage(checkoutRetrySeconds(apiError)) }
   switch (apiError.code) {
+    case 'IDEMPOTENCY_MISMATCH':
+      return { kind: 'keyConflict', message: 'Check Your orders for your earlier order before placing another.' }
     case 'PRICES_CHANGED':
     case 'ORDER_NOT_ORDERABLE':
     case 'ORDERING_CLOSED':

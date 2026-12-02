@@ -240,7 +240,7 @@ export const adminReportsProcedures = api.admin.reports.router({
     .use(telegram())
     .use(admin({ report: ['export'] }))
     .use(idempotencyKey())
-    .handler(({ context, input: { slug: _slug, ...input } }) => {
+    .handler(({ context, input: { slug: _slug, recover, ...input } }) => {
       const db = useDb()
       return sendReport(db, context.telegram.api, context.actor, context.idempotencyKey, input, async () => {
         const message = await reportMessage(db, context.actor.tenantId, input.report, { attachCsv: input.attachCsv })
@@ -250,7 +250,7 @@ export const adminReportsProcedures = api.admin.reports.router({
           document: message.csv ? { filename: message.csv.filename, content: message.csv.csv } : undefined,
           audit: message.audit,
         }
-      })
+      }, undefined, recover ? 'recover' : 'send')
     }),
 })
 

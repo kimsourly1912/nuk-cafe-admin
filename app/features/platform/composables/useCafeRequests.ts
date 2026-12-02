@@ -9,18 +9,18 @@ const lockOf = (id: string) => `cafe-request:${id}`
 
 /** The requests, a page at a time, pending first. Refetches whenever `query` changes. */
 export function useCafeRequestList(query: MaybeRefOrGetter<Partial<CafeRequestListQuery>>) {
-  return useApiQuery('platform:requests', () => apiClient.platform.cafeRequests.list(toValue(query)), {
+  return useApiQuery('platform:requests', request => apiClient.platform.cafeRequests.list(toValue(query), request), {
     watch: [() => ({ ...toValue(query) })],
   })
 }
 
 /** How many requests wait for a decision: the navigation's badge and the Overview. */
 export function useCafeRequestCounts() {
-  return useApiQuery('platform:request-counts', () => apiClient.platform.cafeRequests.counts())
+  return useApiQuery('platform:request-counts', request => apiClient.platform.cafeRequests.counts(undefined, request))
 }
 
 export function useCafeRequest(id: MaybeRefOrGetter<string>) {
-  return useApiQuery(`platform:request:${toValue(id)}`, () => apiClient.platform.cafeRequests.get({ requestId: toValue(id) }))
+  return useApiQuery(`platform:request:${toValue(id)}`, request => apiClient.platform.cafeRequests.get({ requestId: toValue(id) }, request))
 }
 
 export function useCafeRequestMutations() {

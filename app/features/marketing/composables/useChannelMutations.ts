@@ -1,6 +1,7 @@
+import type { ApiFetchOptions } from '~/utils/api-fetch'
 import type { ChannelLink, MarketingChannel } from '#shared/contracts/marketing'
 
-export const fetchChannelLink = (id: string) => apiClient.admin.marketing.channels.links.get({ id })
+export const fetchChannelLink = (id: string, request?: ApiFetchOptions) => apiClient.admin.marketing.channels.links.get({ id }, request)
 
 /** Connecting and disconnecting channels; promotions' dialogs list them, so they refresh too. */
 export function useChannelMutations() {

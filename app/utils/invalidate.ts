@@ -9,25 +9,26 @@ let flushing: Promise<void> | undefined
 // request). Kept data (`useApiQuery`'s `staleTime`, D173) is used only while these say it's good.
 /** When each key last loaded successfully. */
 const fetchedAt = new Map<string, number>()
-/** Bumped by every invalidation: a load started before it doesn't count as fresh. */
-const generation = new Map<string, number>()
 /** Changed since its last load (our write, another tab's), or its last load failed: never reuse it. */
 const changed = new Set<string>()
-/** Loads running now. */
-const running = new Map<string, number>()
+/** Only the newest eligible load can settle each key. */
+const active = new Map<string, symbol>()
 
-/** `useApiQuery` around each load: returns `settled(ok)` to call when it ends. */
+/** `useApiQuery` around each load. Settle without a result when cancelled. */
 export function queryStarted(key: string) {
-  const startedIn = generation.get(key) ?? 0
-  running.set(key, (running.get(key) ?? 0) + 1)
-  return (ok: boolean) => {
-    running.set(key, (running.get(key) ?? 1) - 1)
-    if (!ok) changed.add(key)
-    else if (startedIn === (generation.get(key) ?? 0)) {
+  const request = Symbol(key)
+  active.set(key, request)
+  const isCurrent = () => active.get(key) === request
+  function settle(ok?: boolean) {
+    if (!isCurrent()) return
+    active.delete(key)
+    if (ok === false) changed.add(key)
+    if (ok === true) {
       fetchedAt.set(key, Date.now())
       changed.delete(key)
     }
   }
+  return { isCurrent, settle }
 }
 
 /** Data the server rendered with the page: loaded now, as far as `staleTime` is concerned. */
@@ -36,7 +37,7 @@ export function queryHydrated(key: string) {
 }
 
 /** A load for this key is running (another component's): join it instead of starting one. */
-export const queryRunning = (key: string) => (running.get(key) ?? 0) > 0
+export const queryRunning = (key: string) => active.has(key)
 
 /** Kept data for this key may be shown: nothing changed it since it loaded. */
 export const queryReusable = (key: string) => !changed.has(key)
@@ -45,14 +46,33 @@ export const queryReusable = (key: string) => !changed.has(key)
 export const queryAge = (key: string) => Date.now() - (fetchedAt.get(key) ?? -Infinity)
 
 /** The queries components use now: `invalidate` refreshes these. */
-const mounted = new Set<{ key: () => string, refresh: () => Promise<unknown> }>()
+interface MountedQuery {
+  key: () => string
+  refresh: () => Promise<unknown>
+  clear: () => void
+  pending: () => boolean
+}
+const mounted = new Set<MountedQuery>()
 
 /** `useApiQuery` registers each use of a query; returns the unregister. */
-export function registerQuery(query: { key: () => string, refresh: () => Promise<unknown> }) {
+export function registerQuery(query: MountedQuery) {
   mounted.add(query)
   return () => {
     mounted.delete(query)
   }
+}
+
+/** Clear cached and running identity-bound reads, including first loads without a payload yet. */
+export function clearApiQueries(matches: (key: string) => boolean) {
+  const pending = [...mounted].filter(query => query.pending()).map(query => query.key())
+  const keys = new Set([...Object.keys(useNuxtApp().payload.data), ...active.keys(), ...pending].filter(matches))
+  markChanged([...keys])
+  const remaining = new Set(keys)
+  for (const query of mounted) {
+    if (remaining.delete(query.key())) query.clear()
+  }
+  if (remaining.size) clearNuxtData([...remaining])
+  return [...keys]
 }
 
 /**
@@ -72,13 +92,21 @@ async function refreshMounted(matches: (key: string) => boolean) {
 /** The data changed: its kept copy must not be shown again, and running loads don't count. */
 function markChanged(keys: string[]) {
   for (const key of keys) {
-    generation.set(key, (generation.get(key) ?? 0) + 1)
+    active.delete(key)
     changed.add(key)
   }
 }
 
 function schedule(features: string[], broadcast: boolean): Promise<void> {
   const nuxtApp = useNuxtApp()
+  const markFeatures = (names: string[]) => {
+    const matches = (key: string) => names.some(feature => key.startsWith(`${feature}:`))
+    const keys = new Set([...Object.keys(nuxtApp.payload.data), ...active.keys(), ...[...mounted].map(query => query.key())])
+    markChanged([...keys].filter(matches))
+    return matches
+  }
+  // Stop existing reads counting immediately, even while their replacement is being batched.
+  markFeatures(features)
   for (const feature of features) {
     queued.add(feature)
     if (broadcast) shared.add(feature)
@@ -90,12 +118,10 @@ function schedule(features: string[], broadcast: boolean): Promise<void> {
     queued = new Set()
     shared = new Set()
     flushing = undefined
+    // Also catch loads mounted during the batching window.
+    const matches = markFeatures(targets)
     // Other tabs of the app refresh too (plugins/data-freshness.client.ts). Only feature names cross.
     if (toOtherTabs.length) await nuxtApp.callHook('app:data-changed', toOtherTabs)
-    const matches = (key: string) => targets.some(feature => key.startsWith(`${feature}:`))
-    // Kept data nobody shows (D173) loads fresh when next opened; keys on screen refetch now. A
-    // load already running started before the write: it no longer counts as fresh.
-    markChanged([...new Set([...Object.keys(nuxtApp.payload.data), ...[...mounted].map(query => query.key())])].filter(matches))
     await refreshMounted(matches)
   })
   return flushing

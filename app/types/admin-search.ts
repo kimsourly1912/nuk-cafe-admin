@@ -1,3 +1,5 @@
+import type { ApiFetchOptions } from '~/utils/api-fetch'
+
 /**
  * The admin's search (Ctrl/⌘+K, D152): each feature that has records worth jumping to exports one
  * source from its `index.ts`; `utils/admin-search.ts` lists them, like the sidebar's navigation.
@@ -19,7 +21,7 @@ export interface AdminSearchSource {
   /** The group's heading ("Menu items"). */
   label: string
   /** At most a handful of matches for what was typed (2 characters or more). */
-  search: (term: string) => Promise<AdminSearchResult[]>
+  search: (term: string, request: ApiFetchOptions) => Promise<AdminSearchResult[]>
 }
 
 /** The search results each source shows at most. */

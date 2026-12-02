@@ -4,5 +4,5 @@
  * boundary clears it with the identity, and the cafe feature's writes invalidate it (`cafe`).
  */
 export function useMyCafeRequests() {
-  return useApiQuery('cafe:requests', () => apiClient.cafeRequests.mine())
+  return useApiQuery('cafe:requests', request => apiClient.cafeRequests.mine(undefined, request))
 }

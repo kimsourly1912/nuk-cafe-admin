@@ -3,6 +3,7 @@ import { describe, expect, inject, it } from 'vitest'
 import type { CheckoutQuote, CounterOrder, CounterQueue, Order } from '#shared/contracts/orders'
 import type { PublicMenu } from '#shared/contracts/public-menu'
 import type { OrderHistoryDetail } from '#shared/contracts/reports'
+import { expectHttpError } from './support/api-errors'
 import { setupE2e } from './support/mock-api'
 import { clientHeaders } from './support/client-address'
 
@@ -53,7 +54,15 @@ describe('the counter over HTTP', () => {
     expect(inQueue).toMatchObject({ status: 'awaiting_payment', version: 1, customer: { name: 'Pisey Ly' }, payment: null })
 
     // A command without an Idempotency-Key is refused.
-    expect((await send(counter(`/${placed.id}/pay`), cashier, { version: 1, method: 'cash_usd' }, null)).status).toBe(400)
+    await expectHttpError(await send(counter(`/${placed.id}/pay`), cashier, { version: 1, method: 'cash_usd' }, null), 400, 'VALIDATION_FAILED')
+
+    const owner = await signIn(seed.owner)
+    const refundPath = (orderId: string) => url(`/api/c/nuk/admin/branches/${seed.openBranchId}/orders/${orderId}/refund`)
+    const refund = { version: 1, returnMethod: 'cash', note: 'Payment returned' }
+    await expectHttpError(await send(refundPath(placed.id), owner, refund), 409, 'ORDER_NOT_REFUNDABLE')
+    await expectHttpError(await send(refundPath(crypto.randomUUID()), owner, refund), 404, 'NOT_FOUND')
+    const invalidRefund = await expectHttpError(await send(refundPath(placed.id), owner, { ...refund, note: '' }), 400, 'VALIDATION_FAILED')
+    expect(invalidRefund.fieldErrors).toEqual({ note: ['Say why the money went back'] })
 
     const attempts = await Promise.all(cashiers.map(async (cookie) => {
       const key = crypto.randomUUID()
@@ -63,7 +72,7 @@ describe('the counter over HTTP', () => {
     expect(attempts.map(attempt => attempt.response.status).sort()).toEqual([200, 409])
     const paid = attempts.find(attempt => attempt.response.ok)!
     const lost = attempts.find(attempt => !attempt.response.ok)!
-    expect((await lost.response.json()).data.code).toBe('ORDER_CHANGED')
+    await expectHttpError(lost.response, 409, 'ORDER_CHANGED')
     const paidOrder = await paid.response.json() as CounterOrder
     expect(paidOrder).toMatchObject({ status: 'preparing', version: 2, payment: { method: 'cash_usd' } })
     // The same key again: the same answer, still one payment.

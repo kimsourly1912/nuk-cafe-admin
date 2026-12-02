@@ -15,7 +15,7 @@ import type { SampleDataState, SampleMenuSize } from '#shared/contracts/sample-d
 const TOUCHED = ['sample-data', 'categories', 'products', 'option-sets', 'modifier-groups', 'availability-rules', 'branches', 'menu']
 
 export function useSampleData() {
-  const query = useApiQuery('sample-data:state', () => apiClient.admin.sampleData.get())
+  const query = useApiQuery('sample-data:state', request => apiClient.admin.sampleData.get(undefined, request))
 
   const menuStep = useMutation(
     (size: SampleMenuSize) => apiClient.admin.sampleData.loadMenu({ size }),

@@ -110,7 +110,7 @@ export function customer() {
 /**
  * An action that must never apply twice (architecture.md → Idempotency): the `Idempotency-Key`
  * header (a UUID; missing or malformed 400), read after the access check and before the body, as a
- * file route did. Puts `idempotencyKey` in the context; the contract's route says `spec: idempotent`.
+ * file route did. Puts `idempotencyKey` in the context for a route declared with `idempotent`.
  */
 export function idempotencyKey() {
   return api.middleware(async ({ context, next }) => next({

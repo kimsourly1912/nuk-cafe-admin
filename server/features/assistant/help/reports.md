@@ -28,14 +28,14 @@ Every order placed in the period. Search by **order number** (numbers restart ev
 
 Press an order's number to open it: its items with options, add-ons and notes, the payment (method, amount, reference, who took it and when, and any money returned), and a timeline of every step with who did it.
 
-**Refund order** (cafe owners): for a **ready or completed** order paid in the last **30 days**, record that you gave the money back. First give it back yourself (cash, or a KHQR/bank transfer: the app doesn't send money), then press **Refund order**, choose **Cash** or **KHQR**, write **why**, and press **Refund**. Always the full amount. A ready order is also cancelled and leaves the counter; a completed one stays completed and its payment shows **Refunded**. The refund counts in Reports on the day you record it. An order still being prepared is cancelled at the counter instead, saying how the money went back. Once refunded, it can't be refunded again.
+**Refund order** (cafe owners): for a **ready or completed** order paid in the last **30 days**, record that you gave the money back. First give it back yourself (cash, or a KHQR/bank transfer: the app doesn't send money), then press **Refund order**, choose **Cash** or **KHQR**, write **why**, and press **Refund**. Always the full amount. The dialog shows the recorded currency and amount for an issued KHQR. A ready order is also cancelled and leaves the counter; a completed one stays completed and its payment shows **Refunded**. The refund counts in Reports on the day you record it. An order still being prepared is cancelled at the counter instead, saying how the money went back. Once refunded, it can't be refunded again.
 
 ## Download CSV and Print
 
 - **Download CSV** saves a spreadsheet file with every matching row (not only the page shown), with the page's filters and order. It opens in Excel or Google Sheets.
 - **Print** prints the report in black and white on A4, with the branch, the period, when it was printed and by whom, and how the numbers are counted.
 
-- **Send to Telegram** (Summary and Sales by item, once Telegram is set up): choose a connected chat, check the **Preview** (it's exactly the message sent), tick **Attach CSV** for the file too, and press **Send**. Choosing a group warns that everyone in it will see the figures. If Telegram refuses, **Try again** sends only the outstanding part. If the report is still being sent, choose **Check delivery**. When delivery is unconfirmed, check the Telegram chat before sending another copy. Admin → Telegram → Delivery history shows the result.
+- **Send to Telegram** (Summary and Sales by item, once Telegram is set up): choose a connected chat, check the **Preview** (it's exactly the message sent), tick **Attach CSV** for the file too, and press **Send**. Choosing a group warns that everyone in it will see the figures. If Telegram refuses, **Try again** sends only the outstanding part. If the report is still being sent, choose **Check delivery**. The same report restores its previous attempt after closing it or reloading in the same tab. When delivery is unconfirmed, check the Telegram chat. After a confirmed send, **Send another copy** asks before starting a separate delivery. Admin → Telegram → Delivery history shows the result.
 
 On a phone these are in the **⋯** (Actions) menu.
 

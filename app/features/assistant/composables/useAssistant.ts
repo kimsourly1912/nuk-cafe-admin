@@ -5,7 +5,7 @@
  * SDK), only from then on (D254).
  */
 export function useAssistant() {
-  const status = useApiQuery('assistant:status', () => apiClient.admin.assistant.status())
+  const status = useApiQuery('assistant:status', request => apiClient.admin.assistant.status(undefined, request))
   const enabled = computed(() => Boolean(status.data.value))
   const open = useState('assistant-panel:open', () => false)
   const opened = useState('assistant-panel:opened', () => false)

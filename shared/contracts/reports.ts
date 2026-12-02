@@ -1,8 +1,8 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { cafeSlugParam, counterPath, idempotent, nullableString, optionalParam, pageQuerySchema, pathIdParam, textFileDownload, withPath, withPathPipe } from './common'
+import { cafeSlugParam, counterPath, idempotencyErrors, idempotent, nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pathIdParam, textFileDownload, withPath, withPathPipe } from './common'
 import { reportMessagePreviewSchema, reportMessageSchema, reportSentSchema, sendReportSchema, telegramDestinationSchema } from './notifications'
-import { CANCEL_REASONS as CANCEL_REASON_VALUES, ORDER_STATUSES, ORDER_TYPES, PAYMENT_METHODS, refundOrderSchema, RETURN_METHODS } from './orders'
+import { CANCEL_REASONS as CANCEL_REASON_VALUES, ORDER_STATUSES, ORDER_TYPES, PAYMENT_METHODS, recordedKhqrAmountSchema, REFUND_DAYS, refundOrderSchema, RETURN_METHODS } from './orders'
 
 /**
  * Reports (step 8.1, docs/plans/reports.md, D110): sales, items and order history for one branch
@@ -97,10 +97,10 @@ const orderHistoryEntries = v.object({
   ...periodEntries,
   /** The pickup number, digits only (it restarts every business day). */
   search: v.optional(v.pipe(v.string(), v.trim(), v.regex(/^\d{0,4}$/, 'An order number, like 042')), ''),
-  type: optionalParam(v.picklist(ORDER_TYPES)),
-  payment: optionalParam(v.picklist(PAYMENT_STATES)),
-  progress: optionalParam(v.picklist(ORDER_STATUSES)),
-  method: optionalParam(v.picklist(PAYMENT_METHODS)),
+  type: optionalEnumParam(ORDER_TYPES),
+  payment: optionalEnumParam(PAYMENT_STATES),
+  progress: optionalEnumParam(ORDER_STATUSES),
+  method: optionalEnumParam(PAYMENT_METHODS),
   sort: v.optional(v.picklist(ORDER_HISTORY_SORTS), 'placed'),
   direction,
   ...pageQuerySchema,
@@ -254,6 +254,7 @@ export const orderHistoryDetailSchema = v.object({
     method: v.nullable(v.picklist(PAYMENT_METHODS)),
     amountMinor: v.nullable(v.number()),
     amountKhr: v.nullable(v.number()),
+    khqrPaid: v.optional(v.nullable(recordedKhqrAmountSchema)),
     khrPerUsd: v.nullable(v.number()),
     reference: nullableString,
     collectedAt: nullableString,
@@ -348,9 +349,14 @@ export const adminReportsContract = {
      * An owner records that a ready or completed order's money went back (D233). Under the order's
      * branch: `report:read` in the cafe, then `payment:refund` at that branch.
      */
-    refund: oc
-      .route({ method: 'POST', path: '/c/{slug}/admin/branches/{branchId}/orders/{orderId}/refund', tags: ADMIN_REPORTS, summary: 'Record a refund of a ready or completed order', spec: idempotent })
+    refund: idempotent({ method: 'POST', path: '/c/{slug}/admin/branches/{branchId}/orders/{orderId}/refund', tags: ADMIN_REPORTS, summary: 'Record a refund of a ready or completed order' })
       .input(withPath({ ...adminPath, branchId: pathIdParam, orderId: pathIdParam }, refundOrderSchema))
+      .errors({
+        ...idempotencyErrors,
+        ORDER_CHANGED: { status: 409, message: 'Order 042 changed meanwhile: it\'s completed now.' },
+        ORDER_NOT_REFUNDABLE: { status: 409, message: 'Order 042 isn\'t paid: there\'s nothing to refund.' },
+        REFUND_TOO_LATE: { status: 409, message: `This order was paid more than ${REFUND_DAYS} days ago, so it can't be refunded here.` },
+      })
       .output(orderHistoryDetailSchema),
   },
   /** Every matching row as CSV, with a byte-order mark (Excel reads Khmer and ៛ as UTF-8). */
@@ -377,8 +383,7 @@ export const adminReportsContract = {
     .route({ method: 'POST', path: '/c/{slug}/admin/reports/telegram-preview', tags: ADMIN_REPORTS, summary: 'The message Send to Telegram would send, as text' })
     .input(withPath(adminPath, reportMessageSchema))
     .output(reportMessagePreviewSchema),
-  send: oc
-    .route({ method: 'POST', path: '/c/{slug}/admin/reports/send', tags: ADMIN_REPORTS, summary: 'Send a report to a connected chat', spec: idempotent })
+  send: idempotent({ method: 'POST', path: '/c/{slug}/admin/reports/send', tags: ADMIN_REPORTS, summary: 'Send a report to a connected chat' })
     .input(withPath(adminPath, sendReportSchema))
     .output(reportSentSchema),
 }

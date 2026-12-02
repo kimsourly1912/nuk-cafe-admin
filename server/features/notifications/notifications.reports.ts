@@ -36,6 +36,7 @@ export async function sendReport(
   request: ReportRequest,
   build: () => Promise<BuiltReport>,
   now?: Date,
+  mode: 'send' | 'recover' = 'send',
 ): Promise<ReportSent> {
   const startedAt = now ?? new Date()
   const { response } = await withIdempotency<ReportSent | { deliveryId: string }>(
@@ -62,7 +63,7 @@ export async function sendReport(
         response: { deliveryId: id },
       }
     },
-    { now: startedAt },
+    { now: startedAt, replayOnly: mode === 'recover' ? reportDeliveryUncertain : undefined },
   )
   // Keys committed before this change already contain a successful receipt.
   if (!('deliveryId' in response)) return response

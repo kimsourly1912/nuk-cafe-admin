@@ -60,13 +60,17 @@ const submitting = ref(false)
 const failure = ref<{ kind: CommandFailure, message: string } | null>(null)
 
 // A new order in the panel starts a new form.
-watch(() => props.order?.id, () => {
+watch([() => props.branchId, () => props.order?.id], () => {
   method.value = 'cash_usd'
   receivedUsd.value = null
   receivedKhr.value = null
   reference.value = ''
   khqrCharge.value = null
   failure.value = null
+})
+
+watch([open, method], ([visible, paymentMethod]) => {
+  if (!visible || paymentMethod !== 'khqr') khqrCharge.value = null
 })
 
 // --- A change by someone else while the panel is open ---
@@ -123,14 +127,16 @@ watch(() => JSON.stringify([props.order?.id, body.value]), () => {
 
 const confirmLabel = computed(() => {
   if (method.value === 'cash_khr') return totalKhr.value === null ? 'Confirm payment' : `Confirm payment · ${formatRiel(totalKhr.value)}`
-  if (method.value === 'khqr' && khqrCharge.value) return `Confirm KHQR payment · ${khqrAmountText(khqrCharge.value)}`
+  if (method.value === 'khqr' && props.khqr) {
+    return khqrCharge.value ? `Confirm KHQR payment · ${khqrAmountText(khqrCharge.value)}` : 'Confirm KHQR payment'
+  }
   return `Confirm payment · ${formatMinor(totalMinor.value)}`
 })
 const canConfirm = computed(() => Boolean(body.value) && change.value.kind !== 'short' && !submitting.value)
 
 async function confirmPayment() {
   const order = props.order
-  if (!order || !body.value || !canConfirm.value) return
+  if (!open.value || !order || !body.value || !canConfirm.value) return
   submitting.value = true
   failure.value = null
   try {
@@ -401,6 +407,7 @@ const busy = computed(() => (props.order ? actions.isBusy(props.order) : false))
               :currencies="khqr.currencies"
               :server-offset="serverOffset"
               :automatic-check="khqr.automaticCheck"
+              :active="open"
               :disabled="submitting"
               @paid="onKhqrPaid"
               @refund="onKhqrRefund"

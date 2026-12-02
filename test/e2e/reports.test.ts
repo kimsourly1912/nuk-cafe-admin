@@ -305,7 +305,8 @@ const HOUR = 60 * 60 * 1000
 
 describe('Reports: an owner\'s refund (D233)', () => {
   it('asks how and why, sends the version with a key, and the panel shows the money returned', async () => {
-    let current = paidAgo(HOUR)
+    const paid = paidAgo(HOUR)
+    let current: OrderHistoryDetail = { ...paid, totalMinor: 225, payment: { ...paid.payment, amountMinor: 225, khqrPaid: { currency: 'KHR', amount: 9300 } } }
     const posts: { body: unknown, key: string | undefined }[] = []
     const { page } = await open('/c/nuk/admin/reports/orders?order=ord-1', {
       'GET /admin/reports/orders/{id}': () => current,
@@ -324,16 +325,16 @@ describe('Reports: an owner\'s refund (D233)', () => {
     await panel.getByRole('button', { name: 'Refund order' }).click()
     const dialog = page.getByRole('dialog', { name: 'Refund order #042?' })
     await dialog.getByText('The order stays completed.').waitFor()
-    await dialog.getByText('$6.50', { exact: true }).waitFor()
+    await dialog.getByText('៛9,300', { exact: true }).waitFor()
 
     // Why is required; nothing is sent without it. It was paid by KHQR, so KHQR is chosen.
-    await dialog.getByRole('button', { name: 'Refund $6.50' }).click()
+    await dialog.getByRole('button', { name: 'Refund ៛9,300' }).click()
     await dialog.getByText('Say why the money went back').waitFor()
     expect(posts).toEqual([])
     await expect.poll(() => dialog.getByRole('tab', { name: 'KHQR' }).getAttribute('aria-selected')).toBe('true')
 
     await dialog.getByRole('textbox', { name: 'Why' }).fill('Wrong drink')
-    await dialog.getByRole('button', { name: 'Refund $6.50' }).click()
+    await dialog.getByRole('button', { name: 'Refund ៛9,300' }).click()
     await toast(page, 'Order #042 refunded').waitFor()
     expect(posts).toHaveLength(1)
     expect(posts[0]!.body).toEqual({ version: 4, returnMethod: 'khqr', note: 'Wrong drink' })

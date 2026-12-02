@@ -3,7 +3,7 @@
  * first, this browser marked. Identity-bound like every query: cleared on a session change.
  */
 export function useAccountSessions() {
-  return useApiQuery('account-sessions:list', () => apiClient.account.sessions())
+  return useApiQuery('account-sessions:list', request => apiClient.account.sessions(undefined, request))
 }
 
 /**

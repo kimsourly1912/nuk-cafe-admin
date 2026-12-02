@@ -1,3 +1,4 @@
+import type { ApiFetchOptions } from '~/utils/api-fetch'
 import type { BranchSettings, CreateBranchInput, CreateTableInput, DiningTable, UpdateBranchSettingsInput, UpdateTableInput } from '#shared/contracts/branches'
 import type { CreateItemLookInput, CreateLayoutGroupInput, CreateLookInput, CustomItemLook, CustomLook, LayoutGroup, SaveLayoutInput, UpdateItemLookInput } from '#shared/contracts/shop-layout'
 
@@ -6,11 +7,11 @@ const AFFECTED = ['branches', 'staff']
 
 /** A branch's settings and hours, with "open now" as the server saw it. */
 export function useBranchSettings(branchId: string) {
-  return useApiQuery(`branches:settings:${branchId}`, () => fetchBranchSettings(branchId))
+  return useApiQuery(`branches:settings:${branchId}`, request => fetchBranchSettings(branchId, request))
 }
 
 /** Fresh settings (Reload after someone else saved). */
-export const fetchBranchSettings = (branchId: string) => apiClient.admin.branches.get({ branchId })
+export const fetchBranchSettings = (branchId: string, request?: ApiFetchOptions) => apiClient.admin.branches.get({ branchId }, request)
 
 /**
  * Where tables are managed (D198): the admin's Branch page, or a manager's counter, on its own API
@@ -23,7 +24,7 @@ const tablesOf = (surface: TablesSurface) => surface === 'counter' ? apiClient.c
 
 /** Every table of the branch, active and archived: a branch has few, so the page filters them itself. */
 export function useBranchTables(branchId: string, surface: TablesSurface = 'admin') {
-  return useApiQuery(`branches:tables:${branchId}`, () => tablesOf(surface).list({ branchId, status: 'all' }))
+  return useApiQuery(`branches:tables:${branchId}`, request => tablesOf(surface).list({ branchId, status: 'all' }, request))
 }
 
 export interface BranchSettingsSave {
@@ -187,15 +188,15 @@ export function useTableMutations(surface: TablesSurface = 'admin') {
  * `branches`, so an archived table leaves the layout's list here too.
  */
 export function useBranchLayout(branchId: string, options: { immediate?: boolean } = {}) {
-  return useApiQuery(`branches:layout:${branchId}`, () => fetchBranchLayout(branchId), options)
+  return useApiQuery(`branches:layout:${branchId}`, request => fetchBranchLayout(branchId, request), options)
 }
 
 /** The layout as saved now (the stale-save flow reads it without touching the editor's draft). */
-export const fetchBranchLayout = (branchId: string) => apiClient.admin.layout.get({ branchId })
+export const fetchBranchLayout = (branchId: string, request?: ApiFetchOptions) => apiClient.admin.layout.get({ branchId }, request)
 
 /** The layout's version history (ISS-027), newest first; read when the History panel opens. */
 export function useLayoutHistory(branchId: string) {
-  return useApiQuery(`branches:layout-history:${branchId}`, () => apiClient.admin.layout.history({ branchId }), { immediate: false })
+  return useApiQuery(`branches:layout-history:${branchId}`, request => apiClient.admin.layout.history({ branchId }, request), { immediate: false })
 }
 
 /** One version's layout, to restore in the editor. */
@@ -228,7 +229,7 @@ export function useLayoutMutations() {
  * invalidates `branches`, so open layouts and this list follow.
  */
 export function useLooks(options: { immediate?: boolean } = {}) {
-  return useApiQuery('branches:looks', () => apiClient.admin.looks.list(), options)
+  return useApiQuery('branches:looks', request => apiClient.admin.looks.list(undefined, request), options)
 }
 
 const lookLock = (input: { look: CustomLook }) => `furniture-look:${input.look.id}`
@@ -284,7 +285,7 @@ export function useLookMutations() {
  * A change invalidates `branches`, so open layouts and this list follow.
  */
 export function useItemLooks(options: { immediate?: boolean } = {}) {
-  return useApiQuery('branches:item-looks', () => apiClient.admin.itemLooks.list(), options)
+  return useApiQuery('branches:item-looks', request => apiClient.admin.itemLooks.list(undefined, request), options)
 }
 
 const itemLookLock = (input: { look: CustomItemLook }) => `furniture-item-look:${input.look.id}`
@@ -341,7 +342,7 @@ export function useItemLookMutations() {
  * `layout-groups:list`. Placing one copies it into the layout; nothing else reads them.
  */
 export function useLayoutGroups(options: { immediate?: boolean } = {}) {
-  return useApiQuery('layout-groups:list', () => apiClient.admin.layoutGroups.list(), options)
+  return useApiQuery('layout-groups:list', request => apiClient.admin.layoutGroups.list(undefined, request), options)
 }
 
 const groupLock = (input: { group: LayoutGroup }) => `layout-group:${input.group.id}`

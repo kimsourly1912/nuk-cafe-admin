@@ -3,7 +3,7 @@ import type { SupportVisit } from '#shared/contracts/support'
 /** Support access in the cafe's admin (P5, D193): the owner's grant and who looked. */
 
 export function useCafeSupport() {
-  return useApiQuery('support:cafe', () => apiClient.admin.support.get())
+  return useApiQuery('support:cafe', request => apiClient.admin.support.get(undefined, request))
 }
 
 export function useCafeSupportMutations() {

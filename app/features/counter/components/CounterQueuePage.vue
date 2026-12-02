@@ -46,7 +46,7 @@ watch(longStale, (stale) => {
 })
 // The tab says how many orders wait for payment, so a background tab still shows them (D149).
 useHead({ title: () => queueTitle(queue.value?.orders ?? [], longStale.value) })
-const status = useApiQuery('counter:branch-status', () => apiClient.public.branches.list(), { server: false })
+const status = useApiQuery('counter:branch-status', request => apiClient.public.branches.list(undefined, request), { server: false })
 const branchStatus = computed(() => status.data.value?.find(b => b.id === branchId.value) ?? null)
 const closedNote = computed(() => (branchStatus.value ? openingText(branchStatus.value) : undefined))
 // Online orders paused (D199): refreshed with the board, so another tablet's pause shows here too.

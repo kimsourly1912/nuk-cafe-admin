@@ -1,3 +1,5 @@
+import type { ApiFetchOptions } from '~/utils/api-fetch'
+
 /**
  * The home page's "Set up your cafe" (D155): each feature with something a new cafe has to do
  * exports one step from its `index.ts`; `utils/admin-setup.ts` lists them, like the sidebar.
@@ -23,4 +25,4 @@ export interface AdminSetupStep {
  * A read for one checklist run, named by `key` (`'items:counts'`): the first step asking for it
  * calls `fetch` (an `apiClient` call), and every step naming the same key shares its answer.
  */
-export type SetupRead = <T>(key: string, fetch: () => Promise<T>) => Promise<T>
+export type SetupRead = <T>(key: string, fetch: (request?: ApiFetchOptions) => Promise<T>) => Promise<T>

@@ -2,6 +2,105 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Dependency audit repair (D54 follow-up, 2026-12-02)
+
+PR #332 failed the high-severity audit on `cross-spawn`, `ws` and `tar`. Its head and main had the same lockfile. CI passed lint, typecheck and all six e2e shards, then skipped unit tests because the audit failed. Pin the patched transitive versions in the workspace and lockfile. The `tar` override applies to the one `node-pre-gyp` release used by the build tracer. See [D54](decisions.md#d54-ci-deploy-to-staging-step-22-2026-09-27) for the compatibility boundary.
+
+### Counter queue trace evaluation (D291 follow-up, 2026-12-02)
+
+The question was whether tracing could separate the cost of checking the cashier's branch access, validating the request and loading the queue. The probe used the built local Nitro server, seeded SQLite and the sign-in and order setup from [the counter HTTP tests](../test/e2e/counter-orders-api.test.ts). A seeded cashier read a queue with one open order over loopback. Each run discarded ten warm-ups and timed 60 sequential HTTP requests through response decoding. Tracing used `@orpc/otel` 1.16.7 in a disposable Node preload and a local exporter with allowlisted fields. The test fixture and telemetry dependencies stayed outside the commit.
+
+| Measurement | p50 | p95 |
+|---|---:|---:|
+| Local HTTP, baseline | 6.55 ms | 13.98 ms |
+| Local HTTP, with tracing | 6.49 ms | 14.47 ms |
+| oRPC handling | 2.63 ms | 3.51 ms |
+| Start of branch middleware to start of input validation | 0.58 ms | 0.80 ms |
+| Input validation | 0.02 ms | 0.07 ms |
+| Queue handler | 1.75 ms | 2.22 ms |
+| Output validation | 0.03 ms | 0.09 ms |
+
+- **Interpretation.** The queue service took the largest measured share of oRPC handling. The middleware span contains downstream work, so the branch interval uses the monotonic start times of the middleware and its input-validation child. That interval covers the branch guard and its framework handoff. The small sequential runs provide a local baseline. Deployed Worker and D1 latency, shift traffic and instrumentation overhead under load remain unmeasured.
+- **Privacy evidence.** The matched queue root used the static procedure name. The unmatched request's span name used the raw path, and the wrong-branch refusal produced exception message and stack fields. The local exporter verified these fields by presence and saved neither the raw path nor exception text. A future pilot would need a static route and phase allowlist and exclude raw paths, exception text, request contents, credentials and user or cafe identifiers before export. [Logging rules](server/security.md#logging-and-privacy) · [Pinned oRPC integration](https://raw.githubusercontent.com/middleapi/orpc/v1.16.7/apps/content/docs/integrations/opentelemetry.md).
+- **Decision.** Keep tracing off. Measure the delay cashiers see during a representative shift first. If the polling interval does not explain a recurring delay, use the queue route alone to compare branch-guard and service timings in a sampled staging pilot.
+- **Verification.** Both seeded probe modes passed. Lint and typecheck passed, with 3,039 unit and server checks passed and one opt-in benchmark skipped. All three counter HTTP tests passed. The dependency audit returned the same 18 high and one critical advisory as the previous commit.
+
+### OpenAPI query constraints (D291 follow-up, 2026-12-02)
+
+- The generated spec lists Staff's `admin`, `manager` and `staff` filters and describes an empty optional enum filter as absent. Shared pagination is documented as integers, with page default 1 and page size default 20 and bounds 1–100. Every versioned DELETE documents its required positive integer `version` query parameter. The server still reads these integers as digit strings on the wire.
+- **How to verify** In `api-contract.test.ts`, compare the generated specification with the existing Valibot checks. The Staff and versioned DELETE documentation checks failed against the old generator while all nine selected validation checks passed. The Staff pilot passed before the enum documentation was extended to other lists. `staff.test.ts` and `shop-layout-api.test.ts` cover omitted and blank filters, valid bounds and digit strings, and validation failures on the seeded server.
+- **Evidence** Lint and typecheck passed. Unit and server tests passed 3,039 checks, with one opt-in benchmark skipped. The dependency audit failed with 18 high and one critical advisory. The previous commit returned the same advisory IDs.
+- **Browser and HTTP evidence** All 32 targeted checks passed, including the Staff queries, versioned deletes and both request-budget tours.
+- **Full browser run** All 1,010 tests across 71 files passed with two Chromium workers.
+
+### OpenAPI error examples (D291 follow-up, 2026-12-02)
+
+- Checkout already declared `409 PRICES_CHANGED` and `422 IDEMPOTENCY_MISMATCH`. The generator now includes examples of declared codes in the standard API envelope, along with recovery errors for counter payment and refund. The default response and the schema's open set of codes still cover other failures. The runtime continues to throw `apiError`.
+- **How to verify** `api-contract.test.ts` checks the generated statuses, examples, fields and fallback. The new check failed against the previous generator. `shop-orders-api.test.ts` and `counter-orders-api.test.ts` exercise the seeded server and check code, message, HTTP status and request ID in the reply, plus refund validation field errors.
+- **Evidence** Lint and typecheck passed. Unit and server tests passed 3,027 checks, with one opt-in benchmark skipped. The dependency audit failed with 18 high and one critical advisory. The previous commit's lockfile produced the same advisory IDs.
+- **Browser and HTTP evidence** All 71 targeted checks passed. The seeded HTTP tests exercised checkout price and key conflicts, an additional `409` code, counter payment validation and conflicts, and refund validation, refusal and default `404`.
+- **Full browser run** All 1,009 tests across 71 files passed with two Chromium workers.
+
+### Typed idempotency keys (D291 follow-up, 2026-12-02)
+
+- All ten idempotent procedures require the caller's key in the typed API client. The contract also declares the OpenAPI header. The client forwards the key and the other transport options. The server retains its access checks, UUID handling, write guards and response bodies.
+- **How to verify** `pnpm typecheck` checks the required argument for all ten calls and the checkout return type. Run `idempotency-client.test.ts` for header forwarding, `api-contract.test.ts` for contract alignment, and `shop-orders-api.test.ts` for real HTTP access, key validation, creation and replay.
+- **Evidence** Lint and typecheck passed. Unit and server tests passed 3,026 checks, with one opt-in benchmark skipped. Removing the required option in an isolated compiler probe let a missing-key call compile and failed the type regression.
+- **Browser and HTTP evidence** All 125 targeted checks passed. The seeded checkout rejects signed-out callers before validation, rejects missing or malformed keys with HTTP 400, and returns HTTP 200 with the same order ID when an HTTP 201 creation is replayed with a differently cased UUID.
+- **Full browser run** All 1,009 tests across 71 files passed with two Chromium workers.
+
+### Frontend request IDs (D46 follow-up, 2026-12-02)
+
+- `ApiError` preserves the request ID across fetch and Nuxt error wrapping. A failed load with HTTP 5xx shows the ID alongside safe copy when available. Support can use it to find the request in the server logs.
+- **How to verify** Run `api-error.test.ts` for body and header IDs, the Nuxt error wrapper, field errors, Better Auth, network errors and cancellation. `reliability.test.ts` checks that an inline alert shows the ID and safe copy, and clears after Retry succeeds.
+- **Evidence** Lint and typecheck passed. Unit and server tests passed 3,024 checks with one opt-in benchmark skipped. All 17 targeted reliability and session browser tests passed.
+- **Full browser run** 1,008 of 1,009 passed with two Chromium workers. The admin request-budget tour counted the Menu items reads under Categories, with the combined count matching expectations. Both tests in the request-budget file passed with one worker.
+
+### Overlapping query refreshes (D30 and D173 follow-up, 2026-12-02)
+
+- Only the newest eligible load sets query freshness. A replacement, invalidation or session change excludes the older result. The API transport cancels replaced reads and checks their eligibility before applying session effects. Retryable failures still keep the same identity's previous data.
+- **How to verify** Run `query-freshness.test.ts` and `api-fetch.test.ts` for completion order, invalidation, timeout with a signal, and a late `401`. Run `list-page.test.ts`, `freshness.test.ts` and `session.test.ts` for the visible refresh and session transition, and both request-budget files for shared first reads and SSR.
+- **Evidence** Lint and typecheck passed. Unit and server checks passed 3,022 tests with one opt-in benchmark skipped. The race and late `401` tests failed when their guards were removed in a temporary copy.
+- **Browser evidence** All 97 targeted checks passed, including both request budgets, the cancellation of a replaced search and the account transition. The search test observed `net::ERR_ABORTED` for the replaced request while the new results rendered.
+- **Full browser run** All 1,008 tests across 71 files passed with two Chromium workers.
+
+### Recover manual Telegram report delivery (D287 follow-up, 2026-12-01)
+
+- The report dialog restores the saved attempt after close or reload in the same tab. Check delivery and Try again use the original key, destination and CSV setting. The server resumes the saved snapshot. A missing or expired key leaves delivery unconfirmed. A confirmed send can be followed by an explicitly reviewed separate copy.
+- **How to verify:** run `telegram.test.ts` and `notifications.service.test.ts`. The browser verifies the same key after reload and close. Fake Telegram covers in-progress and uncertain attempts, resuming a refused CSV, and recovery with missing or expired keys.
+- **Evidence:** lint and typecheck passed. Unit/server checks passed 3,011 tests with one opt-in benchmark skipped. All 25 targeted Telegram, manager tools and session browser checks passed. Removing the replay-only guard in a temporary copy made the test for a missing recovery key fail because recovery could start a send.
+- **Full browser run:** 982 passed and 26 failed in Explore and Shop Designer. The Explore walkthrough and phone tests timed out. The Shop Designer starter test timed out before saving the layout, and later tests timed out looking for its saved table or layout. Both complete files passed on single-worker reruns (6 Explore and 33 Shop Designer tests).
+
+### Recorded KHQR amounts on payment returns (D233 follow-up, 2026-12-01)
+
+- The counter, report detail and customer order read the issued charge’s currency and amount from the recorded payment. A later exchange-rate change leaves the displayed payment and return amounts as recorded. USD totals remain the basis for sales and refunds in reports.
+- **How to verify:** run the counter, reports and customer tracking browser checks and the KHQR and refund service tests. The counter test records a 9,300 riel QR payment, changes the rate and records the return. The refund service test checks the original riel amount, completed status and audit entry after the rate changes.
+- **Evidence:** lint and typecheck passed. Unit/server tests passed 3,010 checks with one opt-in benchmark skipped. All 57 affected Chromium and HTTP checks passed. The full browser run passed 1,007 of 1,008 checks. The Explore walkthrough timed out in that run and passed on a one-worker rerun.
+
+### KHQR confirmation follows the selected currency (D130 follow-up, 2026-12-01)
+
+- Switching currencies clears the displayed QR and the confirmation charge before the replacement request resolves. Only the active panel, order and selection may accept a response. The server keeps its existing checks and recovery for issued QRs.
+- **How to verify:** run `counter.test.ts`. The browser holds a failed replacement and a successful one, closes and reopens the panel while another response is pending, and checks that the payment records the KHR charge and 9,300 riel.
+- **Evidence:** lint and typecheck passed. Unit/server checks passed 3,007 tests with one opt-in benchmark skipped. All 26 counter browser and HTTP checks passed, including the Bakong cooldown across same-order queue refreshes.
+
+### Checkout rate limits and key conflicts (D100 follow-up, 2026-12-01)
+
+- Checkout shows the `Retry-After` wait and keeps retries explicit. A conflicting key preserves the pending attempt and links to Your orders. Lost replies keep their existing retry action. OpenAPI uses the checkout limiter rules to document 429 and the header.
+- **How to verify:** run `shop-checkout.test.ts` and `api-contract.test.ts` for a simulated placement limit, conflict recovery, and the checkout operation responses.
+- **Evidence:** lint and typecheck passed. Unit/server tests passed 3,007 checks with one opt-in benchmark skipped. All 30 affected Chromium tests passed, including simulated quote and placement limits, key conflicts and lost-reply recovery.
+
+### Fresh quotes before new checkout orders (D100 follow-up, 2026-12-01)
+
+- A failed refresh leaves the cart and last prices visible and sends no new order. A fresh answer must match the current pricing input. The existing price-change acknowledgement still applies. A matching pending placement can be replayed when quote refresh fails.
+- **How to verify:** run `shop-checkout.test.ts`. The tests expire a quote, fail its refresh, check that no order was submitted, then successfully refresh and double-click to verify one placement. The lost-reply guest test also replays with the quote unavailable.
+- **Evidence:** lint and typecheck passed. Unit/server checks passed 3,005 tests with one opt-in benchmark skipped. All 27 checkout, orders API, quote and shop request-budget browser checks passed, including the fresh quote price-change acknowledgement.
+
+### Checkout recovery after a lost reply (D100 follow-up, 2026-12-01)
+
+- Pending order placement survives reload in the same tab, cafe and buyer. An unchanged cart can replay its original request after a price change. Edited requests and new orders use new keys. The owner decision on editing an unresolved checkout is recorded under Open questions.
+- **How to verify:** run `shop-checkout.test.ts` and `shop-orders-api.test.ts`. The browser test forwards the first POST to the real local server, hides the `201` with a `503`, reloads and checks the `200` replay, original ID and one SQLite order. Before the fix, the guest and customer reproductions each left two orders.
+- **Evidence:** lint and typecheck passed. Unit/server tests: 3,005 passed, one opt-in benchmark skipped. All 25 checkout, orders API, quote and shop request-budget browser checks passed. Full Chromium suite: 1,001 passed, with timeouts in a Shop Designer dialog and an Explore walkthrough. Explore passed on a separate run. Shop Designer passed when rerun with the case that saves its required starter layout.
+
 ### API reliability audit handoff (2026-12-01)
 
 Branch `docs/api-reliability-handoff`, based on remote `main` at `b1806efb`. The [implementation handoff](reviews/api-reliability-handoff-2026-12-01.md) records confirmed checkout, KHQR, Telegram, query and OpenAPI findings, along with reproduction steps and acceptance checks. Start with checkout recovery after a lost reply and the two KHQR issues. The report lists local verification and open policy questions. Implementation is pending.
@@ -2167,6 +2266,9 @@ Business decisions the build still needs, with the step each blocks. Answered on
 
 | # | Question | Blocks | Suggested default |
 |---|---|---|---|
+| Unconfirmed Telegram report copies | Should an owner be able to send an additional copy of a report while its earlier delivery is still unconfirmed? | A send-anyway action for an unresolved attempt | Leave the existing attempt available for checking and keep additional copies available after confirmation. |
+| Manual KHQR returns | A legacy or manual KHQR payment without a recorded charge has a USD order total but cannot establish the customer’s tendered currency or amount. Should the return flow require checking the bank record before recording a return? | A new display or return policy for payments without a charge | Keep the existing USD display for these records until the owner decides. |
+| Checkout recovery | After an uncertain Place order response, should changing or emptying the cart require resolving the previous attempt, or should the customer be able to intentionally submit a separate order right away? | Checkout editing and abandonment UX after an uncertain result | Preserve the current edit flow until the owner chooses. Retrying the original request and placing changed input use different keys. |
 | QT2 | The commercial plan: prices, trial, what a plan limits (D134). **Deferred by the owner (2026-10-30):** cafes are onboarded by hand, free, for now | T3 | Decide once cafes show what they value |
 | QT3 | **One Bakong token for every cafe, managed by the platform** instead of each cafe's own (the owner, 2026-10-09: cafe owners aren't technical; one token renewed once, on one day). Idea: a Platform → Bakong page (one sealed token, its expiry, Test connection, Replace; reminders to the super admins), Payments shows "Automatic check: On (managed by the platform team)", the per-cafe token UI of D148 removed. The server already checks a payment went to the cafe's own account and amount, so a shared token can't confirm another cafe's payment. **To verify first:** (1) can one token look up payments to any Bakong account (test: give Brown Bean another Bakong account, pay a small order, see whether NUK's token confirms it); (2) Bakong's rate limits with many cafes on one token | Changing D148 | If (1) holds: one platform token. If tokens are tied to one account: keep a token per cafe, but the platform team pastes it from the cafe's page in the console and the reminders go to the platform **Test deferred by the owner (2026-10-30):** a token per cafe stays until several cafes use Bakong |
 | QM1 | **Facebook posting for every cafe** (M2): a Meta app owned by the platform, its **App Review** (`pages_manage_posts`), **Business Verification**, a privacy policy page, and our own domain (Q4). Until then Facebook posting works only for the Meta app's testers (the owner's own Page) | M2 for other cafes | Telegram channels first (no approval needed), Facebook for NUK Cafe as a tester. **Owner (2026-10-30):** Telegram only for now; Meta review when cafes ask for Facebook |
