@@ -2,6 +2,10 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Dependency audit repair (D54 follow-up, 2026-12-02)
+
+PR #332 failed the high-severity audit on `cross-spawn`, `ws` and `tar`. Its head and main had the same lockfile. CI passed lint, typecheck and all six e2e shards, then skipped unit tests because the audit failed. Pin the patched transitive versions in the workspace and lockfile. The `tar` override applies to the one `node-pre-gyp` release used by the build tracer. See [D54](decisions.md#d54-ci-deploy-to-staging-step-22-2026-09-27) for the compatibility boundary.
+
 ### Counter queue trace evaluation (D291 follow-up, 2026-12-02)
 
 The question was whether tracing could separate the cost of checking the cashier's branch access, validating the request and loading the queue. The probe used the built local Nitro server, seeded SQLite and the sign-in and order setup from [the counter HTTP tests](../test/e2e/counter-orders-api.test.ts). A seeded cashier read a queue with one open order over loopback. Each run discarded ten warm-ups and timed 60 sequential HTTP requests through response decoding. Tracing used `@orpc/otel` 1.16.7 in a disposable Node preload and a local exporter with allowlisted fields. The test fixture and telemetry dependencies stayed outside the commit.

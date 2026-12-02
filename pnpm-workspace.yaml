@@ -9,6 +9,11 @@ overrides:
   undici@7: ^7.29.1
   tinypool@2: ^2.1.2
   sharp@0.35: ^0.35.5
+  # Keep these until the parent dependencies resolve patched versions.
+  # The exact node-pre-gyp parent is used by the build tracer for native binary lookup.
+  cross-spawn@7: 7.1.0
+  ws@8: 8.23.0
+  '@mapbox/node-pre-gyp@2.0.3>tar': 8.0.2
 # braces GHSA-vfj7-8cjw-p6xm (high, stack exhaustion on deeply nested patterns; no patched version):
 # only through the build's file globbing (nitropack > globby > fast-glob > micromatch), fed our own
 # patterns; not in the built server. Remove once braces ships a fix (D54).
