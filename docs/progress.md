@@ -2,6 +2,25 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Counter queue trace evaluation (D291 follow-up, 2026-12-02)
+
+The question was whether tracing could separate the cost of checking the cashier's branch access, validating the request and loading the queue. The probe used the built local Nitro server, seeded SQLite and the sign-in and order setup from [the counter HTTP tests](../test/e2e/counter-orders-api.test.ts). A seeded cashier read a queue with one open order over loopback. Each run discarded ten warm-ups and timed 60 sequential HTTP requests through response decoding. Tracing used `@orpc/otel` 1.16.7 in a disposable Node preload and a local exporter with allowlisted fields. The test fixture and telemetry dependencies stayed outside the commit.
+
+| Measurement | p50 | p95 |
+|---|---:|---:|
+| Local HTTP, baseline | 6.55 ms | 13.98 ms |
+| Local HTTP, with tracing | 6.49 ms | 14.47 ms |
+| oRPC handling | 2.63 ms | 3.51 ms |
+| Start of branch middleware to start of input validation | 0.58 ms | 0.80 ms |
+| Input validation | 0.02 ms | 0.07 ms |
+| Queue handler | 1.75 ms | 2.22 ms |
+| Output validation | 0.03 ms | 0.09 ms |
+
+- **Interpretation.** The queue service took the largest measured share of oRPC handling. The middleware span contains downstream work, so the branch interval uses the monotonic start times of the middleware and its input-validation child. That interval covers the branch guard and its framework handoff. The small sequential runs provide a local baseline. Deployed Worker and D1 latency, shift traffic and instrumentation overhead under load remain unmeasured.
+- **Privacy evidence.** The matched queue root used the static procedure name. The unmatched request's span name used the raw path, and the wrong-branch refusal produced exception message and stack fields. The local exporter verified these fields by presence and saved neither the raw path nor exception text. A future pilot would need a static route and phase allowlist and exclude raw paths, exception text, request contents, credentials and user or cafe identifiers before export. [Logging rules](server/security.md#logging-and-privacy) · [Pinned oRPC integration](https://raw.githubusercontent.com/middleapi/orpc/v1.16.7/apps/content/docs/integrations/opentelemetry.md).
+- **Decision.** Keep tracing off. Measure the delay cashiers see during a representative shift first. If the polling interval does not explain a recurring delay, use the queue route alone to compare branch-guard and service timings in a sampled staging pilot.
+- **Verification.** Both seeded probe modes passed. Lint and typecheck passed, with 3,039 unit and server checks passed and one opt-in benchmark skipped. All three counter HTTP tests passed. The dependency audit returned the same 18 high and one critical advisory as the previous commit.
+
 ### OpenAPI query constraints (D291 follow-up, 2026-12-02)
 
 - The generated spec lists Staff's `admin`, `manager` and `staff` filters and describes an empty optional enum filter as absent. Shared pagination is documented as integers, with page default 1 and page size default 20 and bounds 1–100. Every versioned DELETE documents its required positive integer `version` query parameter. The server still reads these integers as digit strings on the wire.
