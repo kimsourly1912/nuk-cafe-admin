@@ -23,17 +23,18 @@ const SIZE: OptionSet = {
   id: 'set-size',
   name: 'Size',
   status: 'active',
-  values: [{ id: 'val-s', name: 'Small', sortOrder: 1, status: 'active' }, { id: 'val-l', name: 'Large', sortOrder: 2, status: 'active' }],
+  values: [{ id: 'val-s', name: 'Small', sortOrder: 1, status: 'active', deleteBlocker: null }, { id: 'val-l', name: 'Large', sortOrder: 2, status: 'active', deleteBlocker: null }],
   itemCount: 0,
   version: 1,
   createdAt: STAMP,
   updatedAt: STAMP,
+  deleteBlocker: null,
 }
 const TEMP: OptionSet = {
   ...SIZE,
   id: 'set-temp',
   name: 'Temperature',
-  values: [{ id: 'val-hot', name: 'Hot', sortOrder: 1, status: 'active' }, { id: 'val-iced', name: 'Iced', sortOrder: 2, status: 'active' }],
+  values: [{ id: 'val-hot', name: 'Hot', sortOrder: 1, status: 'active', deleteBlocker: null }, { id: 'val-iced', name: 'Iced', sortOrder: 2, status: 'active', deleteBlocker: null }],
 }
 const MILK: ModifierGroup = {
   id: 'grp-milk',
@@ -42,13 +43,14 @@ const MILK: ModifierGroup = {
   maxSelect: 1,
   status: 'active',
   modifiers: [
-    { id: 'mod-oat', name: 'Oat', priceDeltaMinor: 50, isDefault: false, sortOrder: 1, status: 'active' },
-    { id: 'mod-soy', name: 'Soy', priceDeltaMinor: 40, isDefault: false, sortOrder: 2, status: 'active' },
+    { id: 'mod-oat', name: 'Oat', priceDeltaMinor: 50, isDefault: false, sortOrder: 1, status: 'active', deleteBlocker: null },
+    { id: 'mod-soy', name: 'Soy', priceDeltaMinor: 40, isDefault: false, sortOrder: 2, status: 'active', deleteBlocker: null },
   ],
   itemCount: 0,
   version: 1,
   createdAt: STAMP,
   updatedAt: STAMP,
+  deleteBlocker: null,
 }
 
 /** Latte: Size × Temperature, Large/Iced switched off, Milk with a Soy price of its own. */

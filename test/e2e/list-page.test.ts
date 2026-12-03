@@ -124,7 +124,7 @@ describe('list page: loading and out-of-order responses', () => {
     await page.goto(url('/c/nuk/admin/products'), { waitUntil: 'hydration' })
     await page.getByRole('status', { name: 'Loading menu items…' }).waitFor()
     expect(await page.getByText('No menu items yet').count()).toBe(0)
-    first.release(list({ url: new URL('http://x/api/admin/menu/items'), body: null }))
+    first.release(list({ url: new URL('http://x/api/admin/menu/items'), body: null, headers: {} }))
     await card(page, 'Green tea').waitFor()
     expect(await page.getByRole('status', { name: 'Loading menu items…' }).count()).toBe(0)
   })

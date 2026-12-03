@@ -1,4 +1,5 @@
 import type { Page } from 'playwright-core'
+import type { NuxtPage } from '@nuxt/test-utils/e2e'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
 import type { Order } from '#shared/contracts/orders'
@@ -60,7 +61,7 @@ async function signedIn(customer: SeedCustomer, width = 1440) {
   return opened
 }
 
-async function reviewOrder(page: Page) {
+async function reviewOrder(page: NuxtPage) {
   await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
   await heading(page, 'Review order').waitFor()
 }

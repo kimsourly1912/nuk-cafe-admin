@@ -1,4 +1,5 @@
 import type { Page } from 'playwright-core'
+import type { NuxtPage } from '@nuxt/test-utils/e2e'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import type { BranchSettings } from '../../shared/contracts/branches'
@@ -22,7 +23,7 @@ function itemBackend(item: () => MenuItem = () => LATTE): Record<string, MockHan
   }
 }
 
-async function open(handlers: Record<string, MockHandler>, path = ITEM_PAGE): Promise<{ page: Page, api: MockApi }> {
+async function open(handlers: Record<string, MockHandler>, path = ITEM_PAGE): Promise<{ page: NuxtPage, api: MockApi }> {
   const page = await createPage()
   const api = await mockApi(page, handlers)
   await page.goto(url(path), { waitUntil: 'hydration' })
@@ -42,7 +43,7 @@ async function typeName(page: Page, name: string, key = LATTE_DRAFT) {
 }
 
 /** A reload, as after a crash or a phone dropping the tab (the unsaved-changes prompt never shows headless). */
-async function reload(page: Page) {
+async function reload(page: NuxtPage) {
   await page.goto(page.url(), { waitUntil: 'hydration' })
 }
 

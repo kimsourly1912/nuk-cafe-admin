@@ -13,6 +13,10 @@
     },
     {
       "path": "./.nuxt/tsconfig.node.json"
+    },
+    {
+      // test/unit and test/e2e: in none of Nuxt's projects (D293)
+      "path": "./test/tsconfig.json"
     }
   ]
 }
