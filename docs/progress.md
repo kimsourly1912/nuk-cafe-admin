@@ -2,6 +2,12 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Unused sample-data route helper removed (D291 follow-up, 2026-12-03)
+
+- knip 6.50.0 reported `server/utils/sample-data.ts` as unused. Its auto-imported `requireSampleData(event)` served the old `/api/admin/sample-data/**` file routes (D94). Since A4g–A4j the procedures in `sample-data.procedures.ts` run the same checks: 404 when the environment turns sample data off, before `admin({ menu: ['write', 'publish'], branch: ['update'], settings: ['manage'] })`. A bare-name search found no call, so the file went. Those checks and their tests in `api-contract.test.ts` are unchanged.
+- `routes.test.ts` dropped `requireSampleData(` from `ADMIN_HELPERS`, `TENANT_HELPERS` and `WORKSPACE_HELPERS`. The four remaining file routes (two media uploads, a photo's source, the assistant's chat) can't call a helper that no longer exists, so the entry only let a route pass on a stale name. `requireAssistant` stays because the chat route calls it. D291's note on features turned off by environment now says the helper went. The past-tense comments in the procedures and in `api-contract.test.ts` stay accurate.
+- **Evidence:** lint and typecheck passed. Unit and server tests passed 3,039 checks, with one opt-in benchmark skipped.
+
 ### Dependency audit repair (D54 follow-up, 2026-12-02)
 
 PR #332 failed the high-severity audit on `cross-spawn`, `ws` and `tar`. Its head and main had the same lockfile. CI passed lint, typecheck and all six e2e shards, then skipped unit tests because the audit failed. Pin the patched transitive versions in the workspace and lockfile. The `tar` override applies to the one `node-pre-gyp` release used by the build tracer. See [D54](decisions.md#d54-ci-deploy-to-staging-step-22-2026-09-27) for the compatibility boundary.

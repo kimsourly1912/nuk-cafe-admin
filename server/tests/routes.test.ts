@@ -6,10 +6,10 @@ import { describe, expect, it } from 'vitest'
 // Deny by default (docs/server/security.md → Checking). The route rules only ask for a session on
 // a cafe's `admin/**`: who may use the admin is a role in the tenant, which they can't see (D135).
 // So every admin route must call an access helper that checks it; this finds one that forgot.
-const ADMIN_HELPERS = ['requirePermission(', 'requireSampleData(', 'requireAssistant(', 'adminSession(']
+const ADMIN_HELPERS = ['requirePermission(', 'requireAssistant(', 'adminSession(']
 // A cafe's address names its tenant (D140): every route under `/api/c/<slug>/` resolves it through
 // `requireTenant` or a helper that calls it. A route that skipped it would ignore the address.
-const TENANT_HELPERS = ['requireTenant(', 'requirePermission(', 'requireBranchPermission(', 'requireCustomer(', 'requireSignedIn(', 'requireSampleData(', 'requireAssistant(']
+const TENANT_HELPERS = ['requireTenant(', 'requirePermission(', 'requireBranchPermission(', 'requireCustomer(', 'requireSignedIn(', 'requireAssistant(']
 
 // The platform console's routes, the public surface and the account's routes are contract
 // procedures now (D291): their access checks are in server/tests/api-contract.test.ts.
@@ -62,7 +62,7 @@ describe('cafe routes (D140)', () => {
 // console's procedures in api-contract.test.ts) read the session only through `workspaceSession`, directly or in a helper that calls it,
 // so a session older than a day from sign-in is refused everywhere there.
 describe('workspace routes keep the day limit (D243)', () => {
-  const WORKSPACE_HELPERS = ['requirePermission(', 'requireBranchPermission(', 'requirePlatformPermission(', 'requireSampleData(', 'requireAssistant(', 'workspaceSession(']
+  const WORKSPACE_HELPERS = ['requirePermission(', 'requireBranchPermission(', 'requirePlatformPermission(', 'requireAssistant(', 'workspaceSession(']
   const files = [...routeFiles(adminDir)]
   const name = (file: string) => file.slice(apiDir.length + 1).replaceAll('\\', '/')
 
