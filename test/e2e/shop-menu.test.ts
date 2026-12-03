@@ -189,6 +189,7 @@ describe('the customer menu', () => {
     expect(await indicator.locator('[data-slot="icon"]').evaluate(el => getComputedStyle(el).animationName)).toBe('tick')
     // Reka keeps the box until its exit animation ends: it is there, unchecked, for a moment.
     const exits = await vanilla.evaluate(async (box) => {
+      if (!(box instanceof HTMLElement)) throw new Error('The Vanilla checkbox is not an HTML element')
       const states: string[] = []
       new MutationObserver(() => states.push(box.querySelector('[data-slot="indicator"]')?.getAttribute('data-state') ?? 'gone'))
         .observe(box, { subtree: true, childList: true, attributes: true })

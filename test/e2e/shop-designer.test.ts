@@ -1,6 +1,7 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright-core'
+import type { NuxtPage } from '@nuxt/test-utils/e2e'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { afterEach, describe, expect, inject, it } from 'vitest'
 import type { DiningTable } from '#shared/contracts/branches'
@@ -43,7 +44,7 @@ async function signedIn(width = 1440, height = 900) {
   return page
 }
 
-async function openDesign(page: Page, branchId = lab.branchId, view = 'design') {
+async function openDesign(page: NuxtPage, branchId = lab.branchId, view = 'design') {
   await page.goto(url(branchPath(branchId, view)), { waitUntil: 'hydration' })
 }
 

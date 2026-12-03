@@ -2,6 +2,27 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Type-checked unit and e2e tests (D293, 2026-12-03)
+
+`pnpm typecheck` did not check `test/unit` or `test/e2e` (116 files): they are in none of Nuxt's generated projects, and Vitest strips types without checking. `test/tsconfig.json` now extends Nuxt's app project and is referenced from the root `tsconfig.json`, so `nuxt typecheck` checks it. [D293](decisions.md#d293-type-check-testunit-and-teste2e-2026-12-03).
+
+- **What the first check found** (32 errors, all in test files; none hid a test asserting wrong behavior):
+  - **Mock drift from the contracts.** `products.test.ts`: option values, option sets and add-ons lacked `deleteBlocker` (D200), now `null`, matching their `itemCount: 0`. `reports.test.ts`: the order line lacked `regularUnitPriceMinor` and `promotion` (D163), now `null`. `support/mock-api.ts` imported `BranchOption` from the staff contract, which no longer exports it, so `RIVERSIDE` and `AIRPORT` were unchecked; `shared/contracts/branches.ts` now exports the type from `branchOptionSchema`. The product form and the report detail read neither missing field, so the assertions were right.
+  - **`waitUntil: 'hydration'` on a Playwright `Page`.** Not a Playwright option: `@nuxt/test-utils`' `createPage()` wraps `goto` to accept it and returns a `NuxtPage`. Every call site gets a `createPage()` page, so the tests worked; the helpers were typed with `Page`. `gotoViaSidebar` and the helpers in `cafe-requests`, `form-drafts`, `pickers`, `shop-checkout`, `shop-designer` and `two-factor` now take `NuxtPage`. Retyping surfaced 7 more errors in `form-drafts.test.ts`, whose `open()` declared `Page`; it now returns `NuxtPage`.
+  - **Incomplete test types.** `promotions.test.ts`: the `sent` list now types the `version` a DELETE records. `list-page.test.ts`: a direct handler call now passes `headers`. `photos.test.ts`: `webp()` returns `Uint8Array<ArrayBuffer>`, which `Blob` takes. `staff.test.ts`: the invalid-query cases are typed tuples. `mutation.test.ts`: `ReturnType<typeof deferred>` gave `Deferred<unknown>`; a named `Deferred<T>` type replaces it. `shop-menu.test.ts`: the `box.click()` inside `evaluate` now checks the element is an `HTMLElement` first.
+  - **Two `@types/node` versions.** `support/global-setup.ts`'s `createServer().listen(…).on('error', …)` failed: `@nuxtjs/better-auth` 0.3.7 pulls `@types/node` 24 beside the tree's 26.6.2, and both merged in every Nuxt project, so `node:net`'s `Server` had no EventEmitter methods (`.on`, `.once`, `addListener`). A pnpm override pins the module's `@types/node` to 26.6.2; the lockfile drops 24.13.6 and `undici-types` 7.18.2. A frozen install passes.
+- **Guard proven:** an added `const proof: number = 'not a number'` in `test/e2e/support/api-errors.ts` made `pnpm typecheck` fail with exit 2 at that line; removed afterwards.
+- **Verification (local Linux, 4 cores, Node 22.23.5; package.json asks for Node 24):**
+
+  | Check | Result |
+  |---|---|
+  | `pnpm lint` | passed |
+  | `pnpm typecheck` | passed; 119 s cold instead of 99 s on `main` (+20 s); every run is cold (D293) |
+  | `pnpm test:unit` | 3,043 passed, 1 skipped |
+  | `pnpm vitest run --project e2e` on the 13 changed files | 13 files, 263 tests passed (342 s with the build) |
+
+  The full e2e suite was not run locally: the changes to `support/mock-api.ts` and `shared/contracts/branches.ts` are types only and erased at runtime; CI runs the full suite on the PR.
+
 ### Unused sample-data route helper removed (D291 follow-up, 2026-12-03)
 
 - knip 6.50.0 reported `server/utils/sample-data.ts` as unused. Its auto-imported `requireSampleData(event)` served the old `/api/admin/sample-data/**` file routes (D94). Since A4g–A4j the procedures in `sample-data.procedures.ts` run the same checks: 404 when the environment turns sample data off, before `admin({ menu: ['write', 'publish'], branch: ['update'], settings: ['manage'] })`. A bare-name search found no call, so the file went. Those checks and their tests in `api-contract.test.ts` are unchanged.

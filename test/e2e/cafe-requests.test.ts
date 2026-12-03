@@ -1,4 +1,3 @@
-import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import * as v from 'valibot'
@@ -145,7 +144,7 @@ const CAFE: TenantDetail = {
 }
 
 async function openConsole(path: string, handlers: Record<string, MockHandler> = {}, width = 1440) {
-  const page: Page = await createPage()
+  const page = await createPage()
   page.setDefaultTimeout(8000)
   await page.setViewportSize({ width, height: 900 })
   const api = await mockApi(page, {

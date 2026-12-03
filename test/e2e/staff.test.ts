@@ -374,7 +374,8 @@ describe('Staff on the seeded server', () => {
     expect(filtered.status).toBe(200)
     expect(await filtered.json()).toMatchObject({ page: 2, pageSize: 100 })
 
-    for (const [name, value] of [['role', 'owner'], ['page', '0'], ['pageSize', '101'], ['pageSize', '1.5'], ['pageSize', '']]) {
+    const invalid: [name: string, value: string][] = [['role', 'owner'], ['page', '0'], ['pageSize', '101'], ['pageSize', '1.5'], ['pageSize', '']]
+    for (const [name, value] of invalid) {
       const failure = await expectHttpError(await read(`?${name}=${value}`), 400, 'VALIDATION_FAILED')
       expect(failure.fieldErrors).toHaveProperty(name, expect.arrayContaining([expect.any(String)]))
     }

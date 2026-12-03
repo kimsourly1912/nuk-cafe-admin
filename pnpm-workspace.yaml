@@ -14,6 +14,10 @@ overrides:
   cross-spawn@7: 7.1.0
   ws@8: 8.23.0
   '@mapbox/node-pre-gyp@2.0.3>tar': 8.0.2
+  # @nuxtjs/better-auth depends on @types/node 24, the rest of the tree on 26. Its types load in
+  # every Nuxt TypeScript project, so both versions merged and broke node:net's Server (no `.on`).
+  # Types only; no runtime effect (D293). Remove once the module's range allows our version.
+  '@nuxtjs/better-auth>@types/node': 26.6.2
 # braces GHSA-vfj7-8cjw-p6xm (high, stack exhaustion on deeply nested patterns; no patched version):
 # only through the build's file globbing (nitropack > globby > fast-glob > micromatch), fed our own
 # patterns; not in the built server. Remove once braces ships a fix (D54).
