@@ -187,7 +187,7 @@ Never deploy production by hand from a laptop: the job above is the one path. Ro
 ## Backups and restore
 
 - **D1 Time Travel**: point-in-time restore for the retention window of the Cloudflare plan (checked on staging: `wrangler d1 time-travel info nuk-cafe-staging` gives the current bookmark). Note the bookmark before every production migration.
-- **Nightly backups (D225; production verification pending)**: production's database, encrypted for the owner's key, every night in the R2 bucket `angder-backups`; kept 30 nights and 12 months, and no key can delete them early. For what Time Travel can't undo: a deleted database, damage found after 30 days. **For now the bucket is in the production account (owner, 2026-10-29), so the backups don't survive losing that account**; a separate account comes later. [Below](#nightly-backups-d225).
+- **Nightly backups (D225; production verification pending)**: production's database, encrypted for the owner's key, every night in the R2 bucket `angder-backups`; kept 30 nights and 12 months, and no key can delete them early. For what Time Travel can't undo: a deleted database, damage found after 30 days. **For now the bucket is in the production account (owner, 2026-10-29), so the backups don't survive losing that account**; a separate account comes later. [Below](#nightly-backups-d225); restore: [backup restore drill](backup-restore-drill.md).
 - **R2**: menu images are re-uploadable; no separate backup at launch.
 - **Restore drill** on staging before launch and then yearly: restore to a bookmark, check the app works, write down how long it took. Runbook below (step 10.4, D119).
 
@@ -237,7 +237,7 @@ Once, by the owner, about 20 minutes, all in the **production account** except s
 5. **The export token** (production account): My Profile → API Tokens → Create Custom Token → permission **Account · D1 · Read**, account resources: the production account. (Cloudflare doesn't say which permission the export needs: if the test backup fails with an authentication or permission error, edit the token to **D1 · Edit**.)
 6. **GitHub → Settings → Secrets and variables → Actions → New repository secret:** `BACKUP_D1_EXPORT_TOKEN` (step 5), `BACKUP_R2_ENDPOINT`, `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY` (step 3), `BACKUP_AGE_RECIPIENTS` (step 4's public key or keys). `CLOUDFLARE_ACCOUNT_ID` and the `OPS_TELEGRAM_*` secrets already exist.
 7. **Actions → Deploy backup → Run workflow** (on main), and approve it. Its last step takes a backup: **🟢 Angder backup stored** arrives in Angder Ops within a few minutes, and the file appears under R2 → `angder-backups` → `daily/`.
-8. **Complete the restore drill below:** after owner approval, download the encrypted file, decrypt the whole file to authenticated completion (not a pipeline to `head`) and restore to a separate test D1 database. A Telegram message or SQL prefix alone does not prove recoverability.
+8. **Complete the [restore drill](backup-restore-drill.md)** after owner approval. A Telegram message or SQL prefix alone does not prove recoverability.
 
 #### When "Angder backup FAILED" arrives
 
@@ -254,15 +254,13 @@ After fixing, **Deploy backup** again: it redeploys and takes a backup now (a ni
 
 #### Restoring from a backup
 
-**Explicit owner approval required before downloading/decrypting real data, creating a remote database or running this drill.** Into a **new, isolated test** database first, never over production or the shared staging database. Do not connect the restored database to the app, scheduled jobs, email, Telegram or bank integrations; it contains real customer data. Use a trusted machine, keep SQL/private keys out of Git, CI artifacts and logs, and agree secure cleanup after the drill:
+**Explicit owner approval is required before downloading or decrypting real data, creating a remote database or running the drill.** The step-by-step drill, its pass criteria, durations, cleanup and the known gaps are in the **[backup restore drill](backup-restore-drill.md)** runbook. In short: download the night's file from `angder-backups` → decrypt **the whole file** with `age -d` and keep it only if `age` exits 0 → reorder it with `node ops/backup/restore/order-dump.mjs` → restore it locally as the baseline → restore it into a **new, isolated** D1 database (never production, never the shared staging database) → compare → record → delete the drill database and every plaintext copy.
 
-1. **Download** the night's file: R2 → `angder-backups` → `daily/` (or `monthly/`) → Download.
-2. **Decrypt:** `age -d -i angder-backup-key.txt -o angder.sql angder-<date>.sql.age`.
-3. **Load it into a new D1 database** (production account): `pnpm exec wrangler d1 create angder-restore`, then `pnpm exec wrangler d1 execute angder-restore --remote --file angder.sql`.
-4. **Check** the isolated restore: `pnpm exec wrangler d1 execute angder-restore --remote --command "PRAGMA integrity_check; PRAGMA foreign_key_check;"`. Require integrity `ok` and no foreign-key violations. Check schema/migration history, counts and financial totals for orders/payments/refunds/ledgers per tenant, sampled relationships and newest order/payment timestamps against evidence from the same export snapshot (concurrent production counts are not a matching baseline). Record object key, size, encrypted-file hash, export time, database id, checks, duration and cleanup outcome without customer data or keys. Mark unavailable comparisons explicitly.
-5. **Stop the drill here.** Production cutover or copying recovered rows is a separate owner-approved recovery operation. **Only if separately approved:** to replace production (the database is gone or ruined), set `PRODUCTION.d1DatabaseId` in `nuxt.config.ts` (and `ops/backup/wrangler.jsonc`) to the new database's id and deploy. To recover a few rows, copy them from it instead. Anything written after that night's backup is lost; Time Travel may still have it if the old database exists.
+Two corrections to the earlier steps here (found 2026-12-03 on a local D1, [drill findings](backup-restore-drill.md#findings) F1): loading the decrypted `.sql` directly with `wrangler d1 execute --file` fails (`no such table`), because D1's dump puts some rows before their parent table and creates indexes last. Local D1 also refuses `PRAGMA integrity_check`, so the drill uses `PRAGMA quick_check` and `PRAGMA foreign_key_check`.
 
-This restore is not drilled yet (next step): until it is, treat these steps as untested.
+The drill stops at the check. Production cutover or copying recovered rows is a separate recovery operation that the owner approves. **Only if separately approved:** to replace production (the database is gone or ruined), set `PRODUCTION.d1DatabaseId` in `nuxt.config.ts` (and `ops/backup/wrangler.jsonc`) to the restored database's id and deploy. The restored data is only fully usable with production's `NUXT_BETTER_AUTH_SECRET`, `NUXT_BAKONG_ENCRYPTION_KEY` and `NUXT_QR_SECRET` (drill F3). To recover a few rows, copy them from the restored database instead. Anything written after that night's backup is lost; Time Travel may still have it if the old database exists.
+
+The restore has not been drilled against a real backup yet. Until it has, treat these steps as untested.
 
 #### Moving the backups to a separate account (later)
 

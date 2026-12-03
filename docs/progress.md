@@ -2,6 +2,27 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Backup restore drill prepared (D225 follow-up, 2026-12-03)
+
+Current state lists "backups not proven" as the highest risk. This step prepared the owner's drill without production access: no deploy, no workflow trigger, no Cloudflare credentials, no real data. Runbook: [backup restore drill](server/backup-restore-drill.md).
+
+- **Read end to end:** `ops/backup` (Worker, Workflow, export polling, age encryption, R2 upload, Telegram), `backup.yml`, operations → Backups. The runbook's first table records what a backup contains, where it goes, how it is encrypted and kept, and what it leaves out.
+- **Local round trip (local Linux, Node 22.23.5, Wrangler 4.141.0, age CLI):**
+  - A local D1 was built from all 70 migrations and filled with synthetic rows: 293 rows in 58 tables, including 25 orders with lines, KHQR charges and payments.
+  - `wrangler d1 export --local` gave 256 KB in 507 statements.
+  - The Worker's own `encryptDump` encrypted it for two throwaway keys, and the `age` CLI decrypted it with each. Both copies are byte-identical (SHA-256). A third key was refused.
+  - Loaded as written, the dump **failed**: `no such table: main.user`, with nothing left behind.
+  - Reordered, it loaded into a fresh local D1 with 210 schema objects equal, every table's count and row checksum equal, `quick_check` ok and no foreign-key violations.
+  - Every local command in the runbook was rehearsed verbatim in a fresh folder.
+- **Findings** (runbook → Findings):
+  - **F1:** the earlier restore steps would fail. The fix is `ops/backup/restore/order-dump.mjs` with `src/restore-order.ts`, in its own commit (D225 follow-up). Its tests fail when either the parent-first or the index-first ordering is removed (both checked).
+  - **F2:** `age -d -o` leaves 196,608 bytes of partial plaintext when it fails on a tampered file. The runbook gates on the exit code.
+  - **F3:** two-step secrets (Better Auth 1.7.7 `symmetricEncrypt`), Bakong tokens and table QRs depend on production secrets that aren't backed up. This is an owner decision.
+  - Local D1 refuses `PRAGMA integrity_check`, which the earlier runbook used. The drill uses `quick_check`.
+  - F4–F9: images, same-account bucket, no automatic restore check, key custody, virtual tables, a stale comment.
+- **Not exercised:** the Workflow engine, D1's remote export, R2 and its lock and lifecycle rules, Telegram, a remote import, production's size and data. Cloudflare's documentation couldn't be reached from the session, so the D1 pragma and import behaviour is from local emulation only: **check on the drill.**
+- **Next (owner):** approve and run the drill, record it here, then decide on F3 and F7.
+
 ### Unused sample-data route helper removed (D291 follow-up, 2026-12-03)
 
 - knip 6.50.0 reported `server/utils/sample-data.ts` as unused. Its auto-imported `requireSampleData(event)` served the old `/api/admin/sample-data/**` file routes (D94). Since A4g–A4j the procedures in `sample-data.procedures.ts` run the same checks: 404 when the environment turns sample data off, before `admin({ menu: ['write', 'publish'], branch: ['update'], settings: ['manage'] })`. A bare-name search found no call, so the file went. Those checks and their tests in `api-contract.test.ts` are unchanged.
