@@ -12,6 +12,13 @@ Package manager is **pnpm**.
 
 All three CI setup jobs read `engines.node` from the checked-out manifest and pass it to the existing pinned `pnpm/setup` action. That action reads `packageManager` and performs the frozen install in CI. The Node range permits later Node 24 patches without permitting another major. No additional version files or runtime download configuration are needed. The lockfile's first YAML document pins pnpm's bootstrap binaries; its second document locks application dependencies. A pnpm-only upgrade can change the first while leaving the second untouched.
 
+**Install policy (D292).** `pnpm-workspace.yaml` sets these:
+- `minimumReleaseAge: 1440`: strict, so a version younger than one day stops `pnpm add` and `pnpm update`. In CI and other non-interactive runs, the command fails.
+- `trustPolicy: no-downgrade`: refuses a release published with weaker trust than earlier ones. Only releases younger than 7 days are checked.
+- `blockExoticSubdeps: true`: dependencies of dependencies come from the registry only.
+
+When pnpm refuses a version, wait until it is old enough or use an older version. An entry in `minimumReleaseAgeExclude` or `trustPolicyExclude` needs the owner's approval and a comment with the reason. An urgent security fix is the usual case. Never loosen the policy to make an install pass.
+
 Node.js is for local development, tests, and builds. Deployed environments run on Workers. Optional Cloudflare-hosted builds need their own `NODE_VERSION` build setting; see [operations](../server/operations.md#build-toolchain). Toolchain changes never authorize a deployment. Security findings and verification: [audit](../reviews/toolchain-audit-2026-10-25.md).
 
 ### Application commands
@@ -125,6 +132,7 @@ It runs the Worker locally and prints the active time; a local CPU differs from 
 
 - Prefer Nuxt-native tools (`useAsyncData`, `useState`, `useRuntimeConfig`, route middleware), then `@vueuse/core` (import it explicitly: it isn't auto-imported), before adding a library or hand-rolling a utility. There is no Pinia: shared state is `useState` inside a composable.
 - Define new API contracts in project-owned code. Import Valibot as `import * as v from 'valibot'`.
+- **Promises on the server (D292):** in `server/**` and `shared/**`, lint requires every promise to be awaited, returned or handed to `event.waitUntil` (`no-floating-promises`, `no-misused-promises`, `await-thenable`). A write that isn't awaited can be lost when the Worker ends. Use `void` only for work whose failure is handled inside it, with a comment saying where. The rules need Nuxt's generated `.nuxt/tsconfig.server.json`, which `pnpm install` creates (`pnpm nuxt prepare` otherwise).
 - **Local build modules** live in `modules/` (Nuxt registers them): none today (`reka-namespaced.ts` was removed with Nuxt UI 4.12, D123). Import Nuxt's kit as `nuxt/kit` (pnpm doesn't let the app import `@nuxt/kit` or `vite`).
 - Icons are bundled at build time, never fetched (decisions D18). Write icon names as literal strings (`'i-lucide-tags'`), not template strings, and install `@iconify-json/<collection>` before using a new collection. A running `pnpm dev` doesn't pick up a newly used icon (it shows blank, "[Icon] failed to load icon" in the console): restart it.
 - `USelect` cannot hold an empty or `undefined` value. Use `ANY` for "all" filters and let the `<Feature>Select` components handle "none".

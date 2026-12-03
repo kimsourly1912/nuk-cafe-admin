@@ -28,3 +28,15 @@ auditConfig:
 # install fails loudly when it no longer applies. CSS: `.field-message-*` in app/assets/css/tailwind.css.
 patchedDependencies:
   '@nuxt/ui@4.13.1': patches/@nuxt__ui@4.13.1.patch
+# Supply chain (D292). pnpm's built-in one-day release age is not strict: a version younger than a
+# day that nothing older satisfies is added to minimumReleaseAgeExclude without asking. Set here, it
+# is strict: such an install stops (CI fails) until the version is a day old or approved by hand.
+minimumReleaseAge: 1440
+# Refuse a version published with weaker trust (provenance, trusted publisher) than earlier ones: the
+# sign of a stolen account. Only versions younger than 7 days are checked (pnpm's own setting): an old
+# release fails otherwise, such as semver 6.3.1 (July 2023, no provenance), a patch to the 6.x line
+# published after 7.5.2 and 7.5.3 had provenance.
+trustPolicy: no-downgrade
+trustPolicyIgnoreAfter: 10080
+# A dependency of a dependency must come from the registry, not a git repository or tarball URL.
+blockExoticSubdeps: true

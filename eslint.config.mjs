@@ -1,5 +1,6 @@
 // @ts-check
 import { readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import withNuxt from './.nuxt/eslint.config.mjs'
 
 // Feature boundaries (see AGENTS.md, "Feature architecture"; why: docs/decisions.md D8):
@@ -147,6 +148,24 @@ export default withNuxt(
     rules: {
       'no-restricted-imports': ['error', { patterns: SERVER_IMPORTS }],
       'no-restricted-syntax': ['error', ...dynamicRestrictions(SERVER_IMPORTS)],
+    },
+  },
+  // Promises on the server are awaited or handed on (D292): a write that isn't awaited can be lost
+  // when the Worker ends, and its error goes unseen. These rules need the type checker, so they read
+  // Nuxt's generated server project; the app isn't checked (D292: its fire-and-forget calls, such as
+  // `useMutation().execute()`, which never throws, are intended, and checking it took minutes).
+  {
+    files: ['server/**/*.ts', 'shared/**/*.ts'],
+    languageOptions: {
+      parserOptions: {
+        project: ['./.nuxt/tsconfig.server.json'],
+        tsconfigRootDir: fileURLToPath(new URL('.', import.meta.url)),
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+      '@typescript-eslint/await-thenable': 'error',
     },
   },
   {
