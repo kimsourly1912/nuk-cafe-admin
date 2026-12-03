@@ -4,6 +4,8 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 ## In review
 
+- **Payment validation at commit (checkout review follow-up 2).** Commit-time rate and deadline checks, and the competing pay/cancel/ready/complete/refund commands, were reproduced and found protected; tests only. A command already in flight still commits after its staff member is disabled or the cafe is suspended. That is now an owner question. [Progress](progress.md#payment-validation-at-commit-checkout-review-follow-up-2-2026-12-03).
+
 - **Counter queue trace evaluation (D291 follow-up).** A seeded HTTP probe separated branch authorization, validation and the queue service. The local timings support keeping tracing off until there is a measured shift-latency problem to diagnose. [Progress](progress.md#counter-queue-trace-evaluation-d291-follow-up-2026-12-02).
 
 - **OpenAPI query constraints (D291 follow-up).** The generated spec describes enum filters, pagination and required delete versions. All eleven required API reliability audit fixes are in [draft PR #332](https://github.com/kimsourly1912/nuk-cafe-admin/pull/332). [Progress](progress.md#openapi-query-constraints-d291-follow-up-2026-12-02).
