@@ -7,15 +7,17 @@ import { getPlatformProxy } from 'wrangler'
 import type { PlatformProxy } from 'wrangler'
 import type { Db } from '#server/utils/batch'
 import type { Actor, BranchActor } from '#server/features/identity'
+import { deleteAccount } from '#server/features/identity'
 import { createCategory, createItem, publishItem, setSoldOut, updateItem } from '#server/features/menu'
 import { captureCheckoutBranchGuard, createTable, pauseBranch, updateBranchSettings } from '#server/features/branches'
 import { cancelOrderAtCounter, getCounterOrder, payOrder, setExchangeRate } from '#server/features/orders/counter.service'
 import { createKhqrCharge, saveKhqrSettings } from '#server/features/orders/khqr.service'
 import { reportSummary, orderHistoryDetail } from '#server/features/orders/reports.service'
 import { interleaved } from '#server/tests/support/interleave'
-import { getOrder, placeOrder } from '#server/features/orders/orders.service'
+import { getOrder, hasOrderInProgress, placeOrder, requireNoOrderInProgress } from '#server/features/orders/orders.service'
 import { counterPayments, orderEvents, orderLines, orders } from '#server/features/orders/orders.schema'
 import { auditEvents, idempotencyKeys, outboxMessages } from '#server/features/platform/platform.schema'
+import { suspendTenant } from '#server/features/tenants'
 import { createUser, insertBranch, migrationFiles } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { newId } from '#server/utils/ids'
@@ -103,6 +105,32 @@ describe('checkout on local workerd/D1 with every migration', { tags: ['slow'] }
     const result = await placing
     expect((await getOrder(db, a.customer, result.orderId)).totalMinor).toBe(250)
     await expectApiError(() => placeOrder(db, a.customer, { ...a.input, branchId: b.input.branchId }, crypto.randomUUID(), noon), 404, 'NOT_FOUND')
+  })
+
+  it.each(['cafe suspended', 'buyer erased'] as const)('rolls back a new checkout when the %s at commit', async (scenario) => {
+    const c = await cafe()
+    const key = crypto.randomUUID()
+    let after: unknown
+    const checkout = beforeCommit(async () => {
+      if (scenario === 'cafe suspended') {
+        await suspendTenant(db, { userId: c.owner.userId }, c.owner.tenantId, { version: 1, reason: 'Local checkout fixture' })
+      }
+      else {
+        await deleteAccount(db, { id: c.customer.userId, emailVerified: false }, { password: 'fixture-password' }, {
+          verifyPassword: async () => true,
+          hasOrderInProgress: () => hasOrderInProgress(db, c.customer.userId),
+          noOrderInProgress: requireNoOrderInProgress(db, c.customer.userId),
+          cafeRequestErasure: [],
+          now: noon,
+        })
+      }
+      after = await counts()
+    })
+
+    const [status, code] = scenario === 'cafe suspended' ? [403, 'TENANT_SUSPENDED'] : [401, 'UNAUTHENTICATED']
+    await expectApiError(() => placeOrder(checkout, c.customer, c.input, key, noon), status, code)
+    expect(after).toBeDefined()
+    expect(await counts()).toEqual(after)
   })
 
   it('the database-clock guard rolls back a request crossing a minute boundary', async () => {

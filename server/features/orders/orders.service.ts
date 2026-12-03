@@ -9,7 +9,7 @@ import { apiError, ErrorCodes } from '#server/utils/errors'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import { captureCheckoutBranchGuard } from '#server/features/branches'
-import { guestNameStatement } from '#server/features/identity'
+import { checkoutBuyerGuard, guestNameStatement, requireCheckoutEligibility } from '#server/features/identity'
 import type { Actor } from '#server/features/identity'
 import { captureCheckoutMenuGuard } from '#server/features/menu'
 import { outboxStatement, withIdempotency } from '#server/features/platform'
@@ -18,7 +18,7 @@ import { cannotCancelNow, orderNotFound, orderNotOrderable, tooManyUnpaidOrders 
 import * as repo from './orders.repository'
 import { orderDetailRows } from './reports.repository'
 import { CheckoutChanged, validateCheckout } from './checkout.service'
-import { checkoutClock } from './checkout.repository'
+import { checkoutCafeGuard, checkoutClock } from './checkout.repository'
 import { businessDateAt } from './reports.rules'
 import { toOrderLine } from './order-lines'
 
@@ -106,7 +106,7 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
       }))
       return {
         statements: [
-          menuGuard, branchGuard,
+          checkoutCafeGuard(db, actor.tenantId), checkoutBuyerGuard(db, actor.userId), menuGuard, branchGuard,
           // Ignored for an account (the statement only renames a guest).
           ...(actor.guest && input.guestName ? [guestNameStatement(db, actor.userId, input.guestName.trim(), at)] : []),
           repo.insertOrderStatement(db, order),
@@ -126,6 +126,7 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
     // The failed batch left nothing. Fresh reads choose the existing user-facing refusal;
     // they never authorize another write or accept a changed total.
     const at = now ?? new Date()
+    await requireCheckoutEligibility(db, actor)
     await validateCheckout(db, actor.tenantId, input, at)
     if (await repo.countUnpaid(db, actor.tenantId, actor.userId, at) >= MAX_UNPAID_ORDERS) throw tooManyUnpaidOrders()
     throw orderNotOrderable()

@@ -1,6 +1,7 @@
 import { and, asc, eq, exists, inArray, isNull, or } from 'drizzle-orm'
 import type { AnyColumn, SQL } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
+import { requireCount } from '#server/utils/batch'
 import { firstRow, inTenant } from '#server/utils/query'
 import { branches, branchStaff, member, user } from '#server/db/tables'
 import { activeBranch } from '#server/features/branches'
@@ -35,6 +36,24 @@ export const hasActiveOwner = (db: Db, tenant: AnyColumn): SQL =>
   inArray(tenant, db.select({ tenantId: member.organizationId }).from(member).where(ownerCanSignIn(db)))
 
 // --- Reads ---
+
+export function checkoutBuyer(db: Db, userId: string) {
+  return firstRow(db.select({
+    id: user.id,
+    emailVerified: user.emailVerified,
+    banned: user.banned,
+    mustChangePassword: user.mustChangePassword,
+    anonymizedAt: user.anonymizedAt,
+  }).from(user).where(eq(user.id, userId)))
+}
+
+/** A new order must still have a usable buyer when its batch commits. */
+export function checkoutBuyerGuard(db: Db, userId: string): Statement {
+  return requireCount(db, db.$count(user, and(
+    eq(user.id, userId), accountCanSignIn, isNull(user.anonymizedAt),
+    or(eq(user.mustChangePassword, false), isNull(user.mustChangePassword)),
+  )), 1)
+}
 
 /** The user's role in the cafe. Uses member_organizationId_idx. */
 export async function findTenantRole(db: Db, tenantId: string, userId: string): Promise<string | undefined> {

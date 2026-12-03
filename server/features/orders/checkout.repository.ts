@@ -1,8 +1,14 @@
-import { sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
+import { organization } from '#server/db/tables'
+import { activeCafe } from '#server/features/tenants'
 import type { Db, Statement } from '#server/utils/batch'
 import { requireCount } from '#server/utils/batch'
 
 const databaseNow = sql<number>`cast(unixepoch('subsecond') * 1000 as integer)`
+
+export function checkoutCafeGuard(db: Db, tenantId: string): Statement {
+  return requireCount(db, db.$count(organization, and(eq(organization.id, tenantId), activeCafe)), 1)
+}
 
 /** Database time avoids extending a deadline with Worker/D1 clock skew. */
 export async function checkoutClock(db: Db, at?: Date): Promise<{ at: Date, guard: Statement }> {
