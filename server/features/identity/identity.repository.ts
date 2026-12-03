@@ -20,8 +20,8 @@ export interface WorkspaceRoleRow {
 
 // --- Shared conditions ---
 
-/** Better Auth's legacy null flags mean false. Ban expiry is handled at sign-in (D187). */
-export const accountCanSignIn = or(eq(user.banned, false), isNull(user.banned))!
+/** Better Auth's legacy null flags mean false. An erased account stays only for history. */
+export const accountCanSignIn = and(isNull(user.anonymizedAt), or(eq(user.banned, false), isNull(user.banned)))!
 /** A registered account excludes anonymous carts, including legacy null flags. */
 export const registeredAccount = or(eq(user.isAnonymous, false), isNull(user.isAnonymous))!
 
@@ -50,7 +50,7 @@ export function checkoutBuyer(db: Db, userId: string) {
 /** A new order must still have a usable buyer when its batch commits. */
 export function checkoutBuyerGuard(db: Db, userId: string): Statement {
   return requireCount(db, db.$count(user, and(
-    eq(user.id, userId), accountCanSignIn, isNull(user.anonymizedAt),
+    eq(user.id, userId), accountCanSignIn,
     or(eq(user.mustChangePassword, false), isNull(user.mustChangePassword)),
   )), 1)
 }

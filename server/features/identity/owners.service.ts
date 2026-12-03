@@ -104,5 +104,7 @@ export async function planOwnerRemoval(db: Db, tenantId: string, facts: Ownershi
 /** Aborts the batch if it would leave the cafe without an owner who can sign in. */
 export const requireAnOwner = repo.requireAnOwner
 
-/** Owners able to sign in (not banned), per cafe; a cafe without one is missing from the map. */
+export const otherOwnerCanSignIn = repo.otherOwnerCanSignIn
+
+/** Owners able to sign in, per cafe. A cafe without one is missing from the map. */
 export const activeOwnerCounts = accountsRepo.activeOwnerCounts

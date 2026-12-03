@@ -9,7 +9,7 @@ import { notFound } from '#server/utils/errors'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import { activeBranchCounts, firstBranchStatement } from '#server/features/branches'
-import { accountForEmail, accountWorkspaces, activeOwnerCounts, ownerCandidates, ownershipFacts, planExistingOwner, planNewOwner, planOwnerRemoval, planStaffCreate, requireAnOwner, requireEligibleAccount, staffCounts, tenantOwners } from '#server/features/identity'
+import { accountForEmail, accountWorkspaces, activeOwnerCounts, otherOwnerCanSignIn, ownerCandidates, ownershipFacts, planExistingOwner, planNewOwner, planOwnerRemoval, planStaffCreate, requireAnOwner, requireEligibleAccount, staffCounts, tenantOwners } from '#server/features/identity'
 import type { Actor, OwnerAccount, OwnerAddPlan, SessionUser } from '#server/features/identity'
 import { assetUrls, attachStatements, mediaNotAvailable, releaseStatement } from '#server/features/media'
 import { orderActivity } from '#server/features/orders'
@@ -303,11 +303,6 @@ export async function changeTenantSlug(db: Db, actor: PlatformActor, id: string,
  * (QT4, answered 2026-10-19).
  */
 
-/** Whether an owner other than `userId` can sign in. */
-async function othersCanSignIn(db: Db, tenantId: string, userId: string): Promise<boolean> {
-  return (await tenantOwners(db, tenantId)).some(owner => owner.id !== userId && !owner.banned)
-}
-
 /** The account to make an owner: an existing one that can own a cafe and doesn't own this one yet, or a new person. */
 async function planAddition(db: Db, actor: PlatformActor, tenantId: string, owner: NewCafeOwner, now: Date): Promise<OwnerAddPlan> {
   if (owner.kind === 'new') {
@@ -337,7 +332,7 @@ async function runOwnershipBatch(db: Db, tenantId: string, version: number, stat
     const current = await repo.findTenant(db, tenantId)
     if (!current || versionOf(current) !== version) throw tenantChanged()
     if (change.owner?.kind === 'existing' && !(await ownerCandidates(db, { userId: change.owner.userId })).length) throw accountNotEligible()
-    if (change.removing && !change.owner && !await othersCanSignIn(db, tenantId, change.removing)) throw lastOwner()
+    if (change.removing && !change.owner && !await otherOwnerCanSignIn(db, tenantId, change.removing)) throw lastOwner()
     throw ownershipChanged()
   }
 }
@@ -377,7 +372,7 @@ async function loadOwner(db: Db, actor: PlatformActor, tenantId: string, userId:
 export async function removeOwner(db: Db, actor: PlatformActor, tenantId: string, userId: string, input: RemoveOwnerInput, now = new Date()): Promise<OwnerChange> {
   await loadForChange(db, tenantId, input.version)
   const facts = await loadOwner(db, actor, tenantId, userId)
-  if (!await othersCanSignIn(db, tenantId, userId)) throw lastOwner()
+  if (!await otherOwnerCanSignIn(db, tenantId, userId)) throw lastOwner()
   const removal = await planOwnerRemoval(db, tenantId, facts, now)
   await runOwnershipBatch(db, tenantId, input.version, [
     ...ownershipVersion(db, tenantId, input.version),

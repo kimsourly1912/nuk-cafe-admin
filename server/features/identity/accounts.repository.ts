@@ -21,6 +21,7 @@ export interface PlatformAccountRow {
   mustChangePassword: boolean | null
   twoFactorEnabled: boolean | null
   isAnonymous: boolean | null
+  anonymizedAt: Date | null
   createdAt: Date
   updatedAt: Date
 }
@@ -47,6 +48,7 @@ const accountColumns = {
   mustChangePassword: user.mustChangePassword,
   twoFactorEnabled: user.twoFactorEnabled,
   isAnonymous: user.isAnonymous,
+  anonymizedAt: user.anonymizedAt,
   createdAt: user.createdAt,
   updatedAt: user.updatedAt,
 }
@@ -153,6 +155,11 @@ export async function platformTeamEmails(db: Db): Promise<string[]> {
 }
 
 // --- Guards ---
+
+/** Protect a platform account's sessions even if its role changed after the request's read. */
+export function requireSignOutTarget(db: Db, userId: string): Statement {
+  return requireCount(db, db.$count(user, and(eq(user.id, userId), registeredAccount, notSuperadmin)), 1)
+}
 
 /**
  * Aborts unless the account may ask for a cafe (D288): registered, not banned, its email verified

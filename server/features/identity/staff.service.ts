@@ -112,22 +112,22 @@ export interface StaffCreatePlan {
   userId: string
   /** `null` for an existing account: it keeps its own password. */
   temporaryPassword: string | null
-  /** The existing account's version read, to tell a stale write apart. */
-  existingVersion: number | null
   statements: Statement[]
 }
 
 export async function planStaffCreate(db: Db, by: AuditActor, tenantId: string, input: CreateStaffInput, now = new Date()): Promise<StaffCreatePlan> {
   const existing = await repo.findAccountByEmail(db, input.email)
   if (existing) {
+    if (existing.anonymizedAt) throw staffNotFound()
+    if (await findTenantRole(db, tenantId, existing.id)) throw staffAlreadyExists()
     return {
       userId: existing.id,
       temporaryPassword: null,
-      existingVersion: existing.updatedAt.getTime(),
       statements: [
         repo.touchAccountStatement(db, existing.id, existing.updatedAt, nextVersion(existing.updatedAt, now)),
         requireOneChange(db),
-        ...repo.replaceAccessStatements(db, tenantId, existing.id, tenantRole(input.admin), input.memberships, now),
+        repo.requireUnanonymizedAccount(db, existing.id),
+        ...repo.grantAccessStatements(db, tenantId, existing.id, tenantRole(input.admin), input.memberships, now),
         // Their profile in this cafe (D137): they're a customer here too.
         profileStatement(db, tenantId, existing.id),
         staffAudit(db, by, tenantId, 'staff.create', existing.id, { ...accessMetadata(input.admin, input.memberships), existingAccount: true }),
@@ -140,12 +140,11 @@ export async function planStaffCreate(db: Db, by: AuditActor, tenantId: string, 
   return {
     userId,
     temporaryPassword,
-    existingVersion: null,
     statements: [
       ...repo.insertAccountStatements(db, { id: userId, name: input.name, email: input.email, passwordHash: await hashPassword(temporaryPassword), now }),
       // Better Auth's sign-up hook doesn't run for these writes (D49).
       profileStatement(db, tenantId, userId),
-      ...repo.replaceAccessStatements(db, tenantId, userId, tenantRole(input.admin), input.memberships, now),
+      ...repo.grantAccessStatements(db, tenantId, userId, tenantRole(input.admin), input.memberships, now),
       staffAudit(db, by, tenantId, 'staff.create', userId, { ...accessMetadata(input.admin, input.memberships), existingAccount: false }),
     ],
   }
@@ -154,20 +153,19 @@ export async function planStaffCreate(db: Db, by: AuditActor, tenantId: string, 
 /** `userId: null`: the system (the seed task). */
 async function createStaffAs(db: Db, by: AuditActor, tenantId: string, input: CreateStaffInput): Promise<CreatedStaff> {
   await ensureActiveBranches(db, tenantId, input.memberships)
-  const existing = await repo.findAccountByEmail(db, input.email)
-  if (existing && await findTenantRole(db, tenantId, existing.id)) throw staffAlreadyExists()
-
   const plan = await planStaffCreate(db, by, tenantId, input)
-  if (plan.existingVersion !== null) {
-    await runAccessBatch(db, plan.statements, plan.userId, plan.existingVersion)
-    return { staff: await loadStaffMember(db, tenantId, plan.userId), temporaryPassword: null }
-  }
   try {
     await db.batch(plan.statements as [Statement, ...Statement[]])
   }
   catch (error) {
-    // Someone created an account with this email meanwhile.
+    // Someone created this account or granted it access meanwhile.
     if (isUniqueViolation(error)) throw staffAlreadyExists()
+    if (plan.temporaryPassword === null && isStaleWrite(error)) {
+      const current = await repo.findAccount(db, plan.userId)
+      if (!current || current.anonymizedAt) throw staffNotFound()
+      if (await findTenantRole(db, tenantId, plan.userId)) throw staffAlreadyExists()
+      throw staffChanged()
+    }
     throw error
   }
   return { staff: await loadStaffMember(db, tenantId, plan.userId), temporaryPassword: plan.temporaryPassword }
@@ -191,7 +189,7 @@ export async function updateStaffAccess(db: Db, actor: Actor, userId: string, in
   const { tenantId } = actor
   const target = await repo.findAccount(db, userId)
   const role = target ? await findTenantRole(db, tenantId, userId) : undefined
-  if (!target || !role) throw staffNotFound()
+  if (!target || target.anonymizedAt || !role) throw staffNotFound()
   if (target.updatedAt.getTime() !== input.version) throw staffChanged()
   const self = actor.userId === userId
   if (self && !input.admin) throw ownAccess('remove admin')
@@ -202,6 +200,7 @@ export async function updateStaffAccess(db: Db, actor: Actor, userId: string, in
   const statements: Statement[] = [
     repo.touchAccountStatement(db, userId, target.updatedAt, nextVersion(target.updatedAt, now)),
     requireOneChange(db),
+    repo.requireUnanonymizedAccount(db, userId),
     ...repo.replaceAccessStatements(db, tenantId, userId, tenantRole(input.admin), input.memberships, now),
     repo.requireAnOwner(db, tenantId),
     ...(self ? [] : [repo.deleteSessionsStatement(db, userId)]),
@@ -247,7 +246,7 @@ export async function resetStaffPassword(db: Db, actor: Actor, userId: string, i
   const { tenantId } = actor
   if (actor.userId === userId) throw ownAccess('reset password')
   const target = await repo.findAccount(db, userId)
-  if (!target || !await findTenantRole(db, tenantId, userId)) throw staffNotFound()
+  if (!target || target.anonymizedAt || !await findTenantRole(db, tenantId, userId)) throw staffNotFound()
   if (isSuperadmin(target.role) || await repo.hasAccessElsewhere(db, tenantId, userId)) throw staffElsewhere()
   if (target.updatedAt.getTime() !== input.version) throw staffChanged()
 
@@ -256,6 +255,7 @@ export async function resetStaffPassword(db: Db, actor: Actor, userId: string, i
   const statements: Statement[] = [
     repo.updatePasswordRequirementStatement(db, userId, target.updatedAt, nextVersion(target.updatedAt, now)),
     requireOneChange(db),
+    repo.requireUnanonymizedAccount(db, userId),
     repo.setPasswordStatement(db, userId, await hashPassword(temporaryPassword), now, await repo.hasPasswordAccount(db, userId)),
     repo.deleteSessionsStatement(db, userId),
     staffAudit(db, actor, tenantId, 'staff.password.reset', userId, {}),

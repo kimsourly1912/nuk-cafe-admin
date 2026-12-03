@@ -2,8 +2,8 @@ import { hashPassword } from 'better-auth/crypto'
 import type { AccountBan, AccountListQuery, AccountPasswordInput, AccountTemporaryPassword, BanAccountInput, PlatformAccountDetail, PlatformAccountSummary, TurnOffTwoFactorInput, UnbanAccountInput } from '#shared/contracts/accounts'
 import type { Page } from '#shared/contracts/common'
 import { toPage } from '#shared/contracts/common'
-import type { Db, Statement } from '#server/utils/batch'
-import { runBatch, requireOneChange } from '#server/utils/batch'
+import type { Db } from '#server/utils/batch'
+import { isStaleWrite, runBatch, requireOneChange } from '#server/utils/batch'
 import { toIso } from '#server/utils/time'
 import { auditStatement } from '#server/features/platform'
 import { accountBanned, accountChanged, accountNotFound, alreadyBanned, banEndInPast, notBanned, ownAccount, platformAccount, twoFactorNotOn } from './accounts.errors'
@@ -73,7 +73,7 @@ async function toDetail(db: Db, row: PlatformAccountRow, now: Date): Promise<Pla
       slug: m.slug,
       role: m.role === 'owner' ? 'owner' as const : 'staff' as const,
       // This account can sign in and is the only owner of the cafe who can.
-      onlyActiveOwner: m.role === 'owner' && !row.banned && activeOwners.get(m.tenantId) === 1,
+      onlyActiveOwner: m.role === 'owner' && !row.banned && !row.anonymizedAt && activeOwners.get(m.tenantId) === 1,
     })),
     mustChangePassword: Boolean(row.mustChangePassword),
     twoFactorEnabled: Boolean(row.twoFactorEnabled),
@@ -138,11 +138,18 @@ export async function unbanAccount(db: Db, actor: PlatformAccountActor, userId: 
  */
 export async function signOutAccount(db: Db, actor: PlatformAccountActor, userId: string, now = new Date()): Promise<PlatformAccountDetail> {
   await loadChangeable(db, actor, userId)
-  const statements: Statement[] = [
-    staffRepo.deleteSessionsStatement(db, userId),
-    audit(db, actor, 'platform.account.sign-out', userId),
-  ]
-  await db.batch(statements as [Statement, ...Statement[]])
+  try {
+    await db.batch([
+      repo.requireSignOutTarget(db, userId),
+      staffRepo.deleteSessionsStatement(db, userId),
+      audit(db, actor, 'platform.account.sign-out', userId),
+    ])
+  }
+  catch (error) {
+    if (!isStaleWrite(error)) throw error
+    await loadChangeable(db, actor, userId)
+    throw accountChanged()
+  }
   return getPlatformAccount(db, userId, now)
 }
 
@@ -154,6 +161,7 @@ export async function signOutAccount(db: Db, actor: PlatformAccountActor, userId
  */
 export async function setTemporaryPassword(db: Db, actor: PlatformAccountActor, userId: string, input: AccountPasswordInput, now = new Date()): Promise<AccountTemporaryPassword> {
   const row = await loadChangeable(db, actor, userId, input.version)
+  if (row.anonymizedAt) throw accountNotFound()
   if (row.banned) throw accountBanned()
 
   const temporaryPassword = generateTemporaryPassword()
