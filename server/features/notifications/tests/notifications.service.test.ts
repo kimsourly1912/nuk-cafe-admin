@@ -12,10 +12,11 @@ import type { TelegramSettings } from '#server/features/notifications/notificati
 import { telegramSettingsFrom } from '#server/features/notifications/notifications.settings'
 import { apiContract } from '#shared/contracts/api'
 import { expireIdempotencyKeys } from '#server/features/platform'
+import { idempotencyKeys } from '#server/features/platform/platform.schema'
 import { expectOutput } from '#server/tests/support/contract'
 import { createAdmin, createTestDb, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
-import { interleaved } from '#server/tests/support/interleave'
+import { interleaved, interleavedRead } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
 
 // Telegram (step 8.1c, D112) against the migrations, with grammY's real `Api` talking to a fake
@@ -231,6 +232,45 @@ describe('chats', () => {
 
 describe('sending a report', () => {
   const build = (attach = false) => async () => ({ subject: 'Summary · Wed 30 Sep 2026', html: '<b>Summary · Riverside</b>', document: attach ? { filename: 'riverside-2026-09-30-summary.csv', content: '﻿a,b\r\n' } : undefined, audit: { report: 'summary' } })
+
+  it('does not start the text if the destination disconnects before the first send', async () => {
+    const destination = await connectedGroup()
+    const request = { destinationId: destination.id, report: { kind: 'summary' }, attachCsv: true }
+    const before = telegram.sent().length
+    let reads = 0
+    const racing = interleavedRead(db,
+      sql => sql.startsWith('select ') && sql.includes('from "telegram_destinations"') && ++reads === 2,
+      () => disconnectDestination(db, telegram.api, admin, destination.id, destination.version, later(3)),
+    )
+    await expectApiError(() => sendReport(racing, telegram.api, admin, crypto.randomUUID(), request, build(true), later(3)), 404, 'NOT_FOUND')
+    expect(telegram.sent()).toHaveLength(before)
+    expect(telegram.sent('sendDocument')).toEqual([])
+    expect(await listDeliveries(db, TEST_TENANT)).toMatchObject([{ kind: 'report', status: 'failed' }])
+  })
+
+  it('checkpoints delivered text and stops the CSV after a disconnect between parts', async () => {
+    const destination = await connectedGroup()
+    const request = { destinationId: destination.id, report: { kind: 'summary' }, attachCsv: true }
+    const key = crypto.randomUUID()
+    const before = telegram.sent().length
+    telegram.answers.sendMessage = async () => {
+      await disconnectDestination(db, telegram.api, admin, destination.id, destination.version, later(3))
+      return { ok: true, result: true }
+    }
+
+    await expectApiError(() => sendReport(db, telegram.api, admin, key, request, build(true), later(3)), 404, 'NOT_FOUND')
+    const [saved] = await db.select().from(notificationDeliveries)
+    const [reservation] = await db.select().from(idempotencyKeys).where(eq(idempotencyKeys.key, key))
+    expect(saved).toMatchObject({ claimToken: null, sentAt: null, lastError: expect.stringContaining('The report text was sent.'), message: { manualReport: { textSent: true } } })
+    expect(reservation?.response).toEqual({ deliveryId: saved!.id })
+    expect(await listDeliveries(db, TEST_TENANT)).toMatchObject([{ kind: 'report', status: 'failed' }])
+
+    await expectApiError(() => sendReport(db, telegram.api, admin, key, request, build(true), later(4), 'recover'), 404, 'NOT_FOUND')
+    expect(await db.select().from(notificationDeliveries)).toEqual([saved])
+    expect(await db.select().from(idempotencyKeys).where(eq(idempotencyKeys.key, key))).toEqual([reservation])
+    expect(telegram.sent()).toHaveLength(before + 1)
+    expect(telegram.sent('sendDocument')).toEqual([])
+  })
 
   it('sends once per key: a retry after a lost answer doesn\'t send twice', async () => {
     const destination = await connectedGroup()
