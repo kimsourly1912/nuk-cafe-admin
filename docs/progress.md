@@ -2,6 +2,12 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Unused sample-data route helper removed (D291 follow-up, 2026-12-03)
+
+- knip 6.50.0 reported `server/utils/sample-data.ts` as unused. Its auto-imported `requireSampleData(event)` served the old `/api/admin/sample-data/**` file routes (D94). Since A4g–A4j the procedures in `sample-data.procedures.ts` run the same checks: 404 when the environment turns sample data off, before `admin({ menu: ['write', 'publish'], branch: ['update'], settings: ['manage'] })`. A bare-name search found no call, so the file went. Those checks and their tests in `api-contract.test.ts` are unchanged.
+- `routes.test.ts` dropped `requireSampleData(` from `ADMIN_HELPERS`, `TENANT_HELPERS` and `WORKSPACE_HELPERS`. The four remaining file routes (two media uploads, a photo's source, the assistant's chat) can't call a helper that no longer exists, so the entry only let a route pass on a stale name. `requireAssistant` stays because the chat route calls it. D291's note on features turned off by environment now says the helper went. The past-tense comments in the procedures and in `api-contract.test.ts` stay accurate.
+- **Evidence:** lint and typecheck passed. Unit and server tests passed 3,039 checks, with one opt-in benchmark skipped.
+
 ### Supply-chain install policy, server promise lint and checkout credentials (D292, 2026-12-03)
 
 The owner asked which libraries would make the project more secure and reliable for users, developers and coding agents. No library filled a measured gap, so three settings were tightened in tools the project already uses: pnpm, ESLint and the workflows. [D292](decisions.md#d292-supply-chain-install-policy-server-promise-lint-and-checkout-credentials-2026-12-03).
@@ -18,7 +24,7 @@ The owner asked which libraries would make the project more secure and reliable 
   - On `app/**` the same rules reported 155 findings in 5.5 min. The sample consisted of intended fire-and-forget calls, so the app is not checked.
   - `test/**` is in no generated TypeScript project, so it is not checked either.
 - **Workflows.** actionlint 1.7.12 found nothing before or after the change. zizmor 1.33.1 (offline) reported 6 medium `artipacked` findings, one per checkout, and none after it. Its auditor-only `template-injection` hint on `${{ matrix.shard }}` is a false positive, because the shard list is fixed in the workflow. The new `ci-workflows.test.ts` rule failed with `line 39` when one checkout was switched back to `true`, and passed once restored.
-- **Evaluated and not adopted.** fast-check and Stryker: plain Vitest loops cover the money rules better (D292). knip 6.50.0: of 9 "unused files", 8 are framework conventions. It also lists 147 exports, mostly used inside their own file. The one real finding is that `server/utils/sample-data.ts` (`requireSampleData`) has no caller since the oRPC migration. Removing it is a separate task.
+- **Evaluated and not adopted.** fast-check and Stryker: plain Vitest loops cover the money rules better (D292). knip 6.50.0: of 9 "unused files", 8 are framework conventions. It also lists 147 exports, mostly used inside their own file. The one real finding is that `server/utils/sample-data.ts` (`requireSampleData`) has no caller since the oRPC migration. It was removed the same day (entry above).
 - **Verification (local Linux, 4 cores, Node 22.23.5; package.json asks for Node 24).** All checks passed:
 
   | Check | Result |
