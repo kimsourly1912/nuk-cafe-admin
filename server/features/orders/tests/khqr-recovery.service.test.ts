@@ -137,6 +137,24 @@ describe('the schedule', () => {
 })
 
 describe('the server\'s own check', () => {
+  it('reschedules an unusable confirmation and still settles the next cafe in the same pass', async () => {
+    const other = await openCafe('other-cafe')
+    const orderId = await cafe.place()
+    const nextOrderId = await other.place()
+    const first = await createKhqrCharge(db, cafe.cashier, orderId, { currency: 'USD' }, monday('12:02'))
+    await createKhqrCharge(db, other.cashier, nextOrderId, { currency: 'USD' }, monday('12:03'))
+    const invalid = fakeBakong(paid({ amount: 0 }))
+    const valid = fakeBakong(paid())
+    const report = await recoverKhqrPayments(db, async tenantId => tenantId === cafe.tenantId ? invalid.client : valid.client, monday('12:04'))
+    expect(report).toMatchObject({ paid: 1, waiting: 1, reviews: 0 })
+    expect(await chargeRow(first.id)).toMatchObject({ recoveryState: 'open', recoveryProblem: 'invalid_amount', recoveryNextAt: monday('12:06') })
+    expect(await statusOf(orderId)).toBe('awaiting_payment')
+    expect(await casesOf(orderId)).toEqual([])
+    expect(await paymentsOf(orderId)).toEqual([])
+    expect(await statusOf(nextOrderId)).toBe('preparing')
+    expect(await paymentsOf(nextOrderId)).toHaveLength(1)
+  })
+
   it('records the payment of an order still waiting when the counter stopped asking, once, by the system', async () => {
     const orderId = await cafe.place()
     const charge = await createKhqrCharge(db, cafe.cashier, orderId, { currency: 'USD' }, monday('12:02'))

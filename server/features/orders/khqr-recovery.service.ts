@@ -8,6 +8,7 @@ import { toIso } from '#server/utils/time'
 import type { Actor } from '#server/features/identity'
 import { auditStatement, outboxStatement, withIdempotency } from '#server/features/platform'
 import type { BakongClient, BakongProblem, BakongTransaction } from './bakong'
+import { receivedMinor } from './bakong'
 import * as recoveryRepo from './khqr-recovery.repository'
 import type { RecoveryCharge } from './khqr-recovery.repository'
 import { khqrReturnTimeInvalid, khqrReviewChanged, khqrReviewNotFound } from './orders.errors'
@@ -57,11 +58,6 @@ export function nextRecoveryCheck(charge: { expiresAt: Date }, now: Date): Date 
   if (now.getTime() < expiresAt) return new Date(Math.min(now.getTime() + LIVE_GAP_MS, expiresAt + AFTER_EXPIRY_MS[0]!))
   const next = AFTER_EXPIRY_MS.map(delay => expiresAt + delay).find(at => at > now.getTime())
   return next === undefined ? null : new Date(next)
-}
-
-/** Bakong's amount in the QR's units (cents or riel), the one rounding `matchesCharge` also uses. */
-export function receivedMinor(currency: KhqrCurrency, amount: number): number {
-  return currency === 'USD' ? Math.round(amount * 100) : Math.round(amount)
 }
 
 const knownCurrency = (currency: string): KhqrCurrency | undefined => {
@@ -280,6 +276,10 @@ export async function recoverKhqrPayments(db: Db, clients: BakongClients, fixedN
       continue
     }
     const amount = receivedMinor(currency, transaction.amount)
+    if (amount === undefined) {
+      await settle('invalid_amount')
+      continue
+    }
     const found = { currency, amount, transaction, by: null, at: now }
     if (currency !== charge.currency || amount !== charge.amount) {
       await openReviewCase(db, charge, { ...found, reason: 'amount_mismatch' }, claim.claimToken)

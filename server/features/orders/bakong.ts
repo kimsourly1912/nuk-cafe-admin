@@ -73,7 +73,7 @@ const transactionSchema = v.object({
   fromAccountId: optionalText(64),
   toAccountId: v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(64)),
   currency: v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(8)),
-  amount: v.pipe(v.union([v.number(), v.pipe(v.string(), v.regex(/^\d+(\.\d+)?$/), v.transform(Number))]), v.finite(), v.minValue(0)),
+  amount: v.union([v.pipe(v.number(), v.finite()), v.string()]),
   externalRef: optionalText(128),
   createdDateMs: v.optional(v.unknown()),
 })
@@ -100,6 +100,19 @@ function retryAtFor(header: string | null, now: Date): Date {
 /** Bakong's words in a problem's detail, kept short: they reach the logs and the Payments page. */
 const shortMessage = (message: string | null | undefined) => (message ?? '').slice(0, 200)
 
+/** Convert a provider amount to exact, positive cents or whole riel. */
+export function receivedMinor(currency: string, amount: number | string): number | undefined {
+  const code = currency.trim().toUpperCase()
+  if (code !== 'USD' && code !== 'KHR') return undefined
+  const parts = /^(\d+)(?:\.(\d+))?$/.exec(String(amount))
+  if (!parts) return undefined
+  const digits = code === 'USD' ? 2 : 0
+  const fraction = parts[2] ?? ''
+  if (/[1-9]/.test(fraction.slice(digits))) return undefined
+  const minor = Number(parts[1] + fraction.slice(0, digits).padEnd(digits, '0'))
+  return Number.isSafeInteger(minor) && minor > 0 ? minor : undefined
+}
+
 /** Reads one answer of `check_transaction_by_md5` (pure, for the tests). `body` is the parsed JSON, `null` when there was none. */
 export function readBakongAnswer(status: number, body: unknown): BakongAnswer {
   if (status === 401) return { kind: 'unavailable', problem: 'token', detail: 'Bakong did not accept the token (401)' }
@@ -109,11 +122,19 @@ export function readBakongAnswer(status: number, body: unknown): BakongAnswer {
   if (!answer.success) return { kind: 'unavailable', problem: 'error', detail: 'Bakong\'s answer could not be read' }
   const { responseCode, errorCode, data } = answer.output
   const message = shortMessage(answer.output.responseMessage)
+  if (responseCode === 0 ? errorCode != null && errorCode !== 0 : data != null) {
+    return { kind: 'unavailable', problem: 'error', detail: 'Bakong returned conflicting payment information' }
+  }
   if (errorCode === 6) return { kind: 'unavailable', problem: 'token', detail: `Bakong did not accept the token: ${message}` }
   if (responseCode === 1 && errorCode === 1) return { kind: 'not_found' }
   const transaction = responseCode === 0 ? v.safeParse(transactionSchema, data) : undefined
   if (transaction?.success) {
     const paid = transaction.output
+    const amount = Number(paid.amount)
+    const minor = receivedMinor(paid.currency, paid.amount)
+    if (minor === undefined || receivedMinor(paid.currency, amount) !== minor) {
+      return { kind: 'unavailable', problem: 'error', detail: 'Bakong returned an invalid payment amount' }
+    }
     return {
       kind: 'paid',
       transaction: {
@@ -121,7 +142,7 @@ export function readBakongAnswer(status: number, body: unknown): BakongAnswer {
         fromAccountId: paid.fromAccountId,
         toAccountId: paid.toAccountId,
         currency: paid.currency,
-        amount: paid.amount,
+        amount,
         externalRef: paid.externalRef,
         createdAt: typeof paid.createdDateMs === 'number' && Number.isFinite(paid.createdDateMs) ? new Date(paid.createdDateMs) : null,
       },

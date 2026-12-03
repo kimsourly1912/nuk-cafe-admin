@@ -177,6 +177,8 @@ describe('checking a QR with Bakong', () => {
     const bodies = [
       JSON.stringify({ responseCode: 0, data: { ...data, toAccountId: { id: 'nukcafe@aclb' } } }),
       JSON.stringify({ responseCode: 0, data: { ...data, amount: null } }),
+      JSON.stringify({ responseCode: 0, errorCode: 1, data }),
+      JSON.stringify({ responseCode: 0, data: { ...data, amount: 8.751 } }),
       JSON.stringify({ responseCode: 0, data: { ...data, description: 'x'.repeat(20_000) } }),
     ]
     for (const [n, body] of bodies.entries()) {
@@ -185,6 +187,8 @@ describe('checking a QR with Bakong', () => {
     }
     expect(await paymentsOf(orderId)).toHaveLength(0)
     expect(await statusOf(orderId)).toBe('awaiting_payment')
+    expect(await checkKhqrCharge(db, cashier, orderId, charge.id, fakeBakong(paid({ amount: 8.751 })).client, round(bodies.length))).toEqual({ status: 'unavailable', problem: 'error' })
+    expect(await paymentsOf(orderId)).toHaveLength(0)
   })
 
   it('paid without the bank\'s references: recorded without a reference, never an empty one', async () => {
@@ -377,7 +381,7 @@ describe('matching Bakong\'s transaction to the QR', () => {
   it('compares cents for dollars and whole riel, the account without case', () => {
     const usd = { accountId: 'nukcafe@aclb', currency: 'USD' as const, amount: 1050 }
     expect(matchesCharge(usd, transaction({ amount: 10.5 }))).toBe(true)
-    expect(matchesCharge(usd, transaction({ amount: 10.499999999 }))).toBe(true)
+    expect(matchesCharge(usd, transaction({ amount: 10.499999999 }))).toBe(false)
     expect(matchesCharge(usd, transaction({ amount: 10.49 }))).toBe(false)
     expect(matchesCharge({ accountId: 'nukcafe@aclb', currency: 'KHR', amount: 35900 }, transaction({ currency: 'KHR', amount: 35900 }))).toBe(true)
   })
