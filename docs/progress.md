@@ -2,6 +2,15 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Email verification with two-step sign-in (D188 follow-up, 2026-12-03)
+
+Better Auth 1.7.7 could create a session when a previously unverified account used its mailbox link after enabling two-step sign-in. The verified-user update now switches off automatic sign-in on that verification request. The session creation hook also checks the stored account before allowing the verification endpoint to create a session.
+
+- **Local database and HTTP tests.** A queued email link verifies the address without adding a session when opened signed out, signed in to another account, or on the enrolled device. Ordinary verification still signs the customer in. Password and Google tests exercise the code challenge before a usable session exists, using a provider fixture for Google.
+- **How to verify.** Run the identity account, two-factor and Google server tests. On the original configuration the fresh browser and the browser signed into another account each receive a new session cookie. With the fix, the same redirect succeeds and the saved session IDs remain unchanged. A separate test completes enrollment between the email update and session creation. It receives 403 with the guard and 302 when the guard is removed.
+- **Local Chromium.** All 176 authentication and account cases passed. The full four-worker run passed 998 of 1,010 cases. The 12 failures in Explore, product editing, Shop designer, platform owners, list search and request budgets all passed when rerun with one worker.
+- **Local unit and server checks.** `pnpm test:unit` passed 3,064 tests with one opt-in check skipped. Running these checks on their own avoided the timeouts seen while the browser suite was running.
+
 ### Core cafe feature reliability batch (D294, 2026-12-03)
 
 Implementation is based on `main` at `8dd44dac`, with one commit per step of the December 3 handoff. Focused tests use seeded HTTP data, migrated SQLite, local workerd/D1 and fixture providers. [Batch plan](https://github.com/kimsourly1912/nuk-cafe-admin/blob/6200a8b3820f7c2bdf955bb8998b1b284acffdc4/docs/plans/core-feature-reliability-batch.md) · [Audit](https://github.com/kimsourly1912/nuk-cafe-admin/blob/6200a8b3820f7c2bdf955bb8998b1b284acffdc4/docs/reviews/server-security-audit-2026-12-03.md).

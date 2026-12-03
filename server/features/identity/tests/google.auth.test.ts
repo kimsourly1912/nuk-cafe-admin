@@ -260,7 +260,6 @@ describe('Google accounts', () => {
   it.each(['customer', 'superadmin'])('challenges a Google %s before issuing any usable session', async (role) => {
     const password = 'existing long password'
     const created = await auth.api.signUpEmail({ body: { email, name: 'Existing Person', password }, returnHeaders: true })
-    await db.update(authSchema.user).set({ emailVerified: true, role }).where(eq(authSchema.user.id, created.response.user.id))
     const setup = await auth.api.enableTwoFactor({ headers: sessionHeaders(created.headers), body: { password, method: 'totp' } })
     if (setup.method !== 'totp') throw new Error('Expected TOTP')
     const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
@@ -269,6 +268,14 @@ describe('Google accounts', () => {
     const code = async () => (await auth.api.generateTOTP({ body: { secret } })).code
     await auth.api.verifyTOTP({ headers: sessionHeaders(created.headers), body: { code: await code() } })
     await db.delete(authSchema.session)
+    const [message] = await db.select().from(outboxMessages).where(eq(outboxMessages.kind, 'identity.verify-email'))
+    const link = new URL((message!.payload as { url: string }).url)
+    const verification = await auth.handler(new Request(link))
+    expect(verification.status).toBe(302)
+    expect(verification.headers.get('location')).toBe('/')
+    expect(verification.headers.getSetCookie()).toHaveLength(0)
+    expect(await db.select().from(authSchema.session)).toHaveLength(0)
+    await db.update(authSchema.user).set({ role }).where(eq(authSchema.user.id, created.response.user.id))
     await mockGoogle()
     const response = await callback(await start())
     const challenge = sessionHeaders(response.headers)

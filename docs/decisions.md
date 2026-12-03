@@ -2156,6 +2156,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Verified:** see [progress](progress.md#platform-console-p1b-two-step-sign-in-d188-2026-10-19).
 - **Where:** `server/features/identity/{identity.auth.ts,identity.service.ts,identity.errors.ts}`, migration `0041_two_factor`, `shared/contracts/tenants.ts` (`PlatformSession.twoFactorEnabled`), `app/utils/two-factor.ts`, `app/components/TwoFactorCodeForm.vue`, `app/features/platform/{components/PlatformTwoFactorPage.vue,composables/usePlatformSession.ts}`, `app/middleware/platform.global.ts`, the four sign-in pages and their composables.
 - **Current rule (follow-ups):** owners and staff turn it on and off themselves, and the setup page's body is the shared `<TwoFactorSetupFrame>`; a super admin can't turn it off ([D242](#d242-owners-and-staff-turn-two-step-sign-in-on-themselves-the-setup-is-shared-with-the-console-2026-10-30)).
+- **Email verification (2026-12-03):** verify the address and preserve the browser's current session for a two-step account. Password or Google sign-in and the code establish a new session. Preserve automatic sign-in for accounts without two-step sign-in (D93). [Progress](progress.md#email-verification-with-two-step-sign-in-d188-follow-up-2026-12-03).
 
 ### D189: A cafe's owners and internal notes in the console: add, remove, transfer, one batch each, 2026-10-19
 

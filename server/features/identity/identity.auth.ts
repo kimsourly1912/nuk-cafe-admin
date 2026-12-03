@@ -71,12 +71,35 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
     // D260: one verified email can use either password or Google, on the same local account.
     account: { accountLinking: { enabled: true, requireLocalEmailVerified: true, allowDifferentEmails: false, updateUserInfoOnLink: false, trustedProviders: [] } },
     databaseHooks: {
+      user: {
+        update: {
+          after: async (user, ctx) => {
+            if (ctx?.path !== '/verify-email' || !user.emailVerified || !user.twoFactorEnabled) return
+            // Better Auth verifies the email before checking autoSignInAfterVerification. Replace
+            // options on this request's context so ordinary verification links still sign in.
+            ctx.context.options = {
+              ...ctx.context.options,
+              emailVerification: { ...ctx.context.options.emailVerification, autoSignInAfterVerification: false },
+            }
+          },
+        },
+      },
       session: {
         create: {
           before: async (session, ctx) => {
-            if (!ctx || !(ctx.path?.startsWith('/callback/') || ctx.path === '/sign-in/social')) return
+            if (!ctx) return
+            const verifyingEmail = ctx.path === '/verify-email'
+            if (!verifyingEmail && !ctx.path?.startsWith('/callback/') && ctx.path !== '/sign-in/social') return
             const user = await ctx.context.internalAdapter.findUserById(session.userId)
             const flags = user as { twoFactorEnabled?: boolean, mustChangePassword?: boolean, role?: string } | null
+            if (verifyingEmail) {
+              // Check again at creation if enrollment changed during verification or Better Auth
+              // reaches a different branch of this endpoint.
+              if (!flags || flags.twoFactorEnabled) {
+                throw new APIError('FORBIDDEN', { code: 'TWO_FACTOR_REQUIRED', message: 'Sign in to continue.' })
+              }
+              return
+            }
             // Google uses the native two-factor challenge through googleTwoFactor. Other OAuth
             // paths and platform accounts without configured two-factor remain refused.
             if (!flags || flags.mustChangePassword || (isSuperAdmin(flags.role) && !flags.twoFactorEnabled)

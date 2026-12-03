@@ -4,6 +4,8 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 ## In review
 
+- **Email verification with two-step sign-in (D188 follow-up).** Email links confirm the address and preserve any existing browser session. Password and Google sign-in still require the code before establishing a new session for a two-step account. [Progress](progress.md#email-verification-with-two-step-sign-in-d188-follow-up-2026-12-03).
+
 - **Core cafe feature reliability batch (D294).** Seven steps cover payment returns, Bakong confirmation, checkout eligibility, staff and account access, upload reconciliation, report delivery, and two-cafe HTTP permissions. [Progress](progress.md#core-cafe-feature-reliability-batch-d294-2026-12-03).
 
 - **Payment validation at commit (checkout review follow-up 2).** Commit-time rate and deadline checks, and the competing pay/cancel/ready/complete/refund commands, were reproduced and found protected; tests only. A command already in flight still commits after its staff member is disabled or the cafe is suspended. That is now an owner question. [Progress](progress.md#payment-validation-at-commit-checkout-review-follow-up-2-2026-12-03).
