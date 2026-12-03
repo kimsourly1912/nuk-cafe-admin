@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import type { Page } from 'playwright-core'
+import type { NuxtPage } from '@nuxt/test-utils/e2e'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
 import type { AdminSession, CounterSession } from '../../shared/contracts/identity'
@@ -519,7 +520,7 @@ describe('Your devices (D243)', () => {
 
   it('on the real server: Sign out other devices ends the other browser\'s sign-in', async () => {
     const { email, password: ownPassword } = seed.customers.twoStepCashier
-    const signInAtCounter = async (page: Page) => {
+    const signInAtCounter = async (page: NuxtPage) => {
       await asNewVisitor(page)
       await page.goto(url('/c/nuk/counter/sign-in'), { waitUntil: 'hydration' })
       await page.getByLabel('Email').fill(email)

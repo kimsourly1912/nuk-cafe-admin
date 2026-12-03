@@ -1,4 +1,5 @@
 import type { BrowserContext, Locator, Page, Route } from 'playwright-core'
+import type { NuxtPage } from '@nuxt/test-utils/e2e'
 import { getBrowser, setup, url, waitForHydration } from '@nuxt/test-utils/e2e'
 import { afterEach, expect, inject } from 'vitest'
 import type { CafeProfile } from '../../../shared/contracts/cafe'
@@ -6,7 +7,8 @@ import type { Page as ApiPage } from '../../../shared/contracts/common'
 import type { AdminSession } from '../../../shared/contracts/identity'
 import type { MenuCategory } from '../../../shared/contracts/menu-categories'
 import type { MenuItem, MenuItemSummary } from '../../../shared/contracts/menu-items'
-import type { BranchOption, StaffMember } from '../../../shared/contracts/staff'
+import type { BranchOption } from '../../../shared/contracts/branches'
+import type { StaffMember } from '../../../shared/contracts/staff'
 import { captureFailures } from './failure-capture'
 
 /** Requests no handler answered, across every `mockApi` of the current test. */
@@ -386,7 +388,7 @@ export function beforeUnloadPrevented(page: Page) {
  * Open the admin at `/c/nuk/admin` and click through the sidebar, so back/forward stay in-app (SPA history).
  * Returns once the router has committed the last navigation: every link adds its history entry.
  */
-export async function gotoViaSidebar(page: Page, links: (string | RegExp)[]) {
+export async function gotoViaSidebar(page: NuxtPage, links: (string | RegExp)[]) {
   await page.goto(url('/c/nuk/admin'), { waitUntil: 'hydration' })
   for (const name of links) {
     const link = page.getByRole('link', { name }).first()

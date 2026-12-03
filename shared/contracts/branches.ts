@@ -319,6 +319,7 @@ export const branchSettingsSchema = v.object({
 
 /** An active branch for pickers (`BranchOption`). */
 export const branchOptionSchema = v.object({ id: v.string(), name: v.string() })
+export type BranchOption = v.InferOutput<typeof branchOptionSchema>
 
 const BRANCHES = ['Admin: branches']
 const adminBranchPath = { slug: cafeSlugParam, branchId: pathIdParam }

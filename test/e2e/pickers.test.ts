@@ -1,4 +1,4 @@
-import type { Page } from 'playwright-core'
+import type { NuxtPage } from '@nuxt/test-utils/e2e'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import { allowBrowserProblems } from './support/browser-problems'
@@ -14,7 +14,7 @@ const RETIRED = menuCategoryOf('cat-7', 'Retired', { status: 'archived' })
 const DORMANT = menuCategoryOf('cat-8', 'Dormant', { status: 'archived' })
 const GREEN_UNDER_RETIRED = menuCategoryOf('cat-6', 'Green', { parentId: 'cat-7' })
 
-async function editRow(page: Page, name: string, handlers: Record<string, MockHandler>) {
+async function editRow(page: NuxtPage, name: string, handlers: Record<string, MockHandler>) {
   const api = await mockApi(page, handlers)
   await page.goto(url('/c/nuk/admin/categories'), { waitUntil: 'hydration' })
   await page.getByRole('button', { name: `Actions for ${name}` }).click()

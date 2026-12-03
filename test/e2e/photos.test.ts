@@ -25,7 +25,7 @@ async function signIn(person: { email: string, password: string }) {
 }
 
 /** A WebP of `width` × `height` drawn in the page, as the editor's canvas makes them. */
-async function webp(page: Page, width: number, height: number): Promise<Uint8Array> {
+async function webp(page: Page, width: number, height: number): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await page.evaluate(async ([w, h]) => {
     const canvas = document.createElement('canvas')
     canvas.width = w!

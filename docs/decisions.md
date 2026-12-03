@@ -3446,3 +3446,22 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - A cold CI install verifies 1,443 lockfile entries in about 3.5 s.
   - Uncached lint takes 62 s instead of 40 s on a 4-core machine.
   - pnpm.io was unreachable from the reviewing session, so these settings rest on the installed pnpm 12.15.0's changelog and on direct tests, not on its website.
+
+### D293: Type-check test/unit and test/e2e (2026-12-03)
+
+- **Context:** `pnpm typecheck` checked Nuxt's four generated projects. They cover `app/`, `server/`, `shared/`, `test/nuxt/` and `vitest.config.*`, and so feature tests and server tests, but not `test/unit/` or `test/e2e/` (116 files). Vitest strips types without checking them, so type errors there were never reported. The first real check found 32, all in test files. Admin e2e tests mock the API in the browser (`mockApi`, D42), so a mock that drifts from the contract tests a shape the server no longer sends. [Progress](progress.md#type-checked-unit-and-e2e-tests-d293-2026-12-03).
+- **Decision:**
+  - **One project, `test/tsconfig.json`, referenced from the root `tsconfig.json`.** `nuxt typecheck` runs `vue-tsc -b` over the root's references, so `pnpm typecheck`, CI and editors check it with no new command. It extends `.nuxt/tsconfig.app.json`: the tests import app utils that use auto-imports, shared contracts and server services through the same aliases as `vitest.config.ts` (`#shared`, `#server`, `~`, `#auth/schema`, `hub:db:schema`), and e2e code runs in the page, so the DOM library is needed. It adds the app project's ambient types (`.nuxt/nuxt.d.ts`, `app/**/*.d.ts`, `shared/**/*.d.ts`, root `*.d.ts`) and its own `tsBuildInfoFile`. Node types come from Vitest's own types, which every test imports.
+  - **Mocks are typed by the contracts and fixed to match them.** No `any`, `as` or `@ts-expect-error`. Where the contract had no exported type the mock needed, the contract exports it (`BranchOption` from `shared/contracts/branches.ts`).
+  - **A page from `createPage()` is a `NuxtPage`.** Helpers that call `goto(…, { waitUntil: 'hydration' })` take `NuxtPage` from `@nuxt/test-utils/e2e`, not Playwright's `Page`. Only test-utils' wrapper knows `'hydration'`; Playwright itself rejects it. Pages from `openTabs()` keep `Page` and use `gotoHydrated()`.
+  - **One `@types/node`.** `@nuxtjs/better-auth` 0.3.7 depends on `@types/node` ^24, the rest of the tree resolves 26.6.2. Its types load in every Nuxt project, so both versions merged and `node:net`'s `Server` lost its EventEmitter methods (`.on`). A pnpm override (`'@nuxtjs/better-auth>@types/node': 26.6.2`) keeps one version. Types only: no runtime code changes, and no new package is downloaded.
+- **Alternatives:**
+  - `typescript.tsConfig.include` in `nuxt.config.ts`: adds the folders to the app project itself. It would work, but the test setup would then live in the build configuration and share the app project's build info. The separate file keeps the setup beside the tests.
+  - Two projects (unit, e2e): both need the same base, aliases and libraries, so a second file would only repeat the first.
+  - A hand-written config copying Nuxt's paths, or a separate `tsc -p` in the `typecheck` script: copied paths drift on every Nuxt change; a separate command is missed by editors.
+  - Neither Nuxt 4.7 nor `@nuxt/test-utils` 4.3.2 has a setting for these folders: Nuxt adds `test/nuxt` to the app project, and test-utils adds only `vitest.config.*` to the node project (checked in the installed code).
+- **Consequences:**
+  - `pnpm typecheck` took 119 s instead of 99 s, both cold, on a 4-core Linux container. Every run is cold: `nuxt typecheck` uses `--incremental` only when every referenced project sets `tsBuildInfoFile`, and Nuxt's server project does not.
+  - A new folder of tests under `test/` needs adding to the project's `include`.
+  - The override is removed once `@nuxtjs/better-auth` allows our `@types/node` version.
+  - D292 left the type-aware promise rules off `test/` because no project covered it. That reason no longer holds; enabling them is a separate step.
