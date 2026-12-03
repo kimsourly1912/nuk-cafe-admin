@@ -170,6 +170,8 @@ CI on every pull request and on demand (`.github/workflows/ci.yml`, Actions → 
 
 **Actions are pinned (D244).** Every `uses:` in `.github/workflows/` names a full commit id with its version in a comment (`actions/checkout@<40-hex id> # v6.1.0`), and each workflow's token is read-only by default; `test/unit/ci-workflows.test.ts` fails otherwise. To move an action to a newer release, look up the release tag's commit (`git ls-remote --tags https://github.com/<owner>/<action>`, the `^{}` line for an annotated tag), check its release notes, and change the id and the comment together.
 
+**Checkouts keep no token (D292).** Every `actions/checkout` sets `persist-credentials: false`: no step uses git after checkout, and otherwise the token would stay in `.git/config` for every later step. The same test requires it. A step that does need git later gets the token passed to that step, not persisted. When you change a workflow, also run [actionlint](https://github.com/rhysd/actionlint) and [zizmor](https://docs.zizmor.sh/) (`zizmor --offline .github/workflows`). They are manual checks, not in CI, and both reported nothing on 2026-12-03.
+
 On push to `main` (a merged pull request, already checked there: D133), the `deploy-staging` job runs straight away (GitHub environment `staging`, one deploy at a time, never cancelled halfway):
 1. `pnpm build:staging`;
 2. `pnpm db:migrate:staging` (migrations before the Worker: expand, then contract);

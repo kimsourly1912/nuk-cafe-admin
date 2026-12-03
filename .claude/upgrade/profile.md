@@ -11,6 +11,9 @@
 - Data: Cloudflare D1 with Drizzle ORM (migrations: see `drizzle.config.*`)
 - Auth: Better Auth (server-side sessions, HttpOnly cookies)
 - Language: TypeScript
+- Package manager: pnpm 12 with a strict install policy (`pnpm-workspace.yaml`, D292). A version less
+  than a day old, or one published with weaker trust than earlier releases, stops the install. Wait, pick an
+  older version, or mark the step `blocked` and ask the owner for a `minimumReleaseAgeExclude` entry
 
 <!-- Fix any line above that is not true for this repo. -->
 

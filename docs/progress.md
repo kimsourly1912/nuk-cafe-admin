@@ -2,6 +2,34 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Supply-chain install policy, server promise lint and checkout credentials (D292, 2026-12-03)
+
+The owner asked which libraries would make the project more secure and reliable for users, developers and coding agents. No library filled a measured gap, so three settings were tightened in tools the project already uses: pnpm, ESLint and the workflows. [D292](decisions.md#d292-supply-chain-install-policy-server-promise-lint-and-checkout-credentials-2026-12-03).
+
+- **pnpm.** The checks used pnpm 12.15.0 and the real lockfile in a scratch copy.
+  - The built-in default accepted a 22-hour-old `typescript` nightly. It recorded the version in `minimumReleaseAgeExclude` without asking.
+  - With `minimumReleaseAge: 1440` set, `CI=true pnpm add` of the same version failed with exit 1 and wrote nothing.
+  - `trustPolicy: no-downgrade` alone failed the lockfile on `semver@6.3.1`. Adding `trustPolicyIgnoreAfter: 10080` passed all 1,443 entries in 3.4 s, and removing it brought the failure back.
+  - The real `pnpm install --frozen-lockfile` passed and changed neither the lockfile nor any other file.
+  - `blockExoticSubdeps` passes because the lockfile has no git or tarball subdependencies. Its refusal of one was not reproduced.
+- **ESLint.** The promise rules found 0 problems in 309 `server/` and `shared/` source files and 117 server test files.
+  - A temporary probe file in `server/utils/` got one error from each rule (floating, misused, non-thenable `await`) and was then deleted.
+  - Full uncached lint takes 62 s instead of 40 s and passes.
+  - On `app/**` the same rules reported 155 findings in 5.5 min. The sample consisted of intended fire-and-forget calls, so the app is not checked.
+  - `test/**` is in no generated TypeScript project, so it is not checked either.
+- **Workflows.** actionlint 1.7.12 found nothing before or after the change. zizmor 1.33.1 (offline) reported 6 medium `artipacked` findings, one per checkout, and none after it. Its auditor-only `template-injection` hint on `${{ matrix.shard }}` is a false positive, because the shard list is fixed in the workflow. The new `ci-workflows.test.ts` rule failed with `line 39` when one checkout was switched back to `true`, and passed once restored.
+- **Evaluated and not adopted.** fast-check and Stryker: plain Vitest loops cover the money rules better (D292). knip 6.50.0: of 9 "unused files", 8 are framework conventions. It also lists 147 exports, mostly used inside their own file. The one real finding is that `server/utils/sample-data.ts` (`requireSampleData`) has no caller since the oRPC migration. Removing it is a separate task.
+- **Verification (local Linux, 4 cores, Node 22.23.5; package.json asks for Node 24).** All checks passed:
+
+  | Check | Result |
+  |---|---|
+  | `pnpm lint` | passed, 67 s |
+  | `pnpm typecheck` | passed |
+  | `pnpm test:unit` | 208 files: 3,043 passed, 1 skipped |
+  | `pnpm audit --audit-level high` | 3 low and 11 moderate, nothing high |
+
+  No e2e test was run: no app or server runtime code changed.
+
 ### Dependency audit repair (D54 follow-up, 2026-12-02)
 
 PR #332 failed the high-severity audit on `cross-spawn`, `ws` and `tar`. Its head and main had the same lockfile. CI passed lint, typecheck and all six e2e shards, then skipped unit tests because the audit failed. Pin the patched transitive versions in the workspace and lockfile. The `tar` override applies to the one `node-pre-gyp` release used by the build tracer. See [D54](decisions.md#d54-ci-deploy-to-staging-step-22-2026-09-27) for the compatibility boundary.

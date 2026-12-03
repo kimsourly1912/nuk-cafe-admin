@@ -25,4 +25,17 @@ describe('GitHub Actions workflows (D244)', () => {
     // A top-level block, so a new job can't inherit the repository's default token permissions.
     expect(read(name)).toMatch(/^permissions:\s*(?:\{\}|\n {2}contents: read\n(?! ))/m)
   })
+
+  it.each(workflows)('%s keeps the checkout token out of .git/config (D292)', (name) => {
+    // `actions/checkout` saves the token in .git/config unless told not to; no step uses git after
+    // it. A step runs from its `uses:` line to the next line that starts a step.
+    const lines = read(name).split('\n')
+    const checkouts = lines.flatMap((line, i) => /^\s*(?:-\s+)?uses:\s*actions\/checkout@/.test(line) ? [i] : [])
+    const persisting = checkouts.filter((start) => {
+      const end = lines.findIndex((line, i) => i > start && /^\s*-\s/.test(line))
+      const step = lines.slice(start, end === -1 ? undefined : end).join('\n')
+      return !/^\s+persist-credentials:\s*false\s*$/m.test(step)
+    }).map(start => `line ${start + 1}`)
+    expect(persisting).toEqual([])
+  })
 })
