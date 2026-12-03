@@ -103,7 +103,7 @@ describe('each cafe at its own address', () => {
     const client = e2eDatabase(seed.dbFile)
     try {
       // As the platform console records a change of address: the old one stays the cafe's.
-      await client.execute({ sql: 'insert or ignore into tenant_slugs (slug, tenant_id) values (?, ?)', args: ['brown-bean-old', 'tenant-2'] })
+      await client.execute({ sql: 'insert or ignore into tenant_slugs (slug, tenant_id) values (?, ?)', args: ['brown-bean-old', seed.secondCafe.id] })
     }
     finally {
       client.close()
@@ -185,7 +185,7 @@ describe('each cafe\'s installable apps (D202)', () => {
     expect((await manifest('/c/quiet-corner/admin.webmanifest')).status).toBe(403)
     const client = e2eDatabase(seed.dbFile)
     try {
-      await client.execute({ sql: 'insert or ignore into tenant_slugs (slug, tenant_id) values (?, ?)', args: ['brown-bean-old', 'tenant-2'] })
+      await client.execute({ sql: 'insert or ignore into tenant_slugs (slug, tenant_id) values (?, ?)', args: ['brown-bean-old', seed.secondCafe.id] })
     }
     finally {
       client.close()

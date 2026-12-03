@@ -55,7 +55,7 @@ export interface ShopSeed {
    * Another cafe (D141), `/c/brown-bean`: one branch open around the clock, one item and a table,
    * for the tests that check each cafe's address shows only its own.
    */
-  secondCafe: { slug: string, name: string, branchId: string, itemName: string, tableToken: string, promotionId: string }
+  secondCafe: { id: string, slug: string, name: string, branchId: string, itemName: string, tableToken: string, promotionId: string }
   /**
    * A cafe for the shop designer's browser tests (D273, shop-designer.test.ts) and nothing else:
    * `/c/layout-lab`, owned by `layoutOwner`. "Lab Floor" has tables L1–L3; "Lab Annex" has A1.
@@ -199,7 +199,7 @@ async function seedExploreTrail(db: Db, qr: { secret: string, baseUrl: string })
 
 /** Brown Bean (D141): its own owner, branch, menu and table, nothing shared with NUK Cafe. */
 async function seedSecondCafe(db: Db, qr: { secret: string, baseUrl: string }): Promise<ShopSeed['secondCafe']> {
-  const cafe = { id: 'tenant-2', slug: 'brown-bean', name: 'Brown Bean' }
+  const cafe = { id: '00000000-0000-4000-8000-000000000002', slug: 'brown-bean', name: 'Brown Bean' }
   await ensureTenant(db, cafe.id, cafe.slug)
   await db.update(organization).set({ name: cafe.name }).where(eq(organization.id, cafe.id))
   const owner = await createAdmin(db, 'owner@brown-bean.example', cafe.id)
@@ -214,7 +214,7 @@ async function seedSecondCafe(db: Db, qr: { secret: string, baseUrl: string }): 
   // promotion tests; Brown Bean's other tests read prices from the quote, never write them down.
   const promotion = await createPromotion(db, actor, { name: 'Bean week', description: 'Every drink 20% off.', discount: { kind: 'percent', percent: 20 }, scope: 'menu', itemIds: [], categoryIds: [], branchIds: [], startsOn: '2026-01-01', endsOn: null, posterId: null, publish: true })
   const table = await createTable(db, actor, branchId, { label: 'B1', area: null, seats: 2 }, qr)
-  return { slug: cafe.slug, name: cafe.name, branchId, itemName, tableToken: tokenOf(table.qrUrl), promotionId: promotion.id }
+  return { ...cafe, branchId, itemName, tableToken: tokenOf(table.qrUrl), promotionId: promotion.id }
 }
 
 const tokenOf = (qrUrl: string | null) => qrUrl!.split('/').pop()!
@@ -280,7 +280,7 @@ export async function seedShop(dbFile: string, qrSecret: string, bakong: { encry
   await db.update(user).set({ mustChangePassword: true }).where(eq(user.email, CUSTOMERS.temporaryStaff.email))
   // Brown Bean's owner too (the platform console adds an existing account so, D142).
   const [bea] = await db.select({ id: user.id }).from(user).where(eq(user.email, CUSTOMERS.beanOwner.email))
-  await db.insert(member).values({ id: crypto.randomUUID(), organizationId: 'tenant-2', userId: bea!.id, role: 'owner', createdAt: new Date() })
+  await db.insert(member).values({ id: crypto.randomUUID(), organizationId: secondCafe.id, userId: bea!.id, role: 'owner', createdAt: new Date() })
   const [lina] = await db.select({ id: user.id }).from(user).where(eq(user.email, CUSTOMERS.layoutOwner.email))
   await db.insert(member).values({ id: crypto.randomUUID(), organizationId: 'tenant-4', userId: lina!.id, role: 'owner', createdAt: new Date() })
   await client.execute('delete from outbox_messages')

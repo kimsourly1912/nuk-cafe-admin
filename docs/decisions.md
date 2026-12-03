@@ -3465,3 +3465,11 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - A new folder of tests under `test/` needs adding to the project's `include`.
   - The override is removed once `@nuxtjs/better-auth` allows our `@types/node` version.
   - D292 left the type-aware promise rules off `test/` because no project covered it. That reason no longer holds; enabling them is a separate step.
+
+### D294: Core cafe feature reliability batch (2026-12-03)
+
+- Paid counter cancellations and owner refunds share the guarded payment return. Its row-count guard keeps payment, order, event, audit and idempotency reservation atomic. Owner refunds verify the branch before consulting the key and scope the returned detail by branch. Existing keys keep their stored fingerprint.
+- Automatic Bakong confirmation requires a consistent success envelope and exact positive minor units. An unusable answer uses the existing recovery schedule and leaves the rest of the pass free to settle valid charges. Checkout's new-order batch also requires the current cafe and buyer to be eligible. Authorized retries of committed orders still use the stored response.
+- Staff creation inserts a new membership. Erased identities remain readable in history and are excluded from credential recovery, access grants and active ownership. Platform sign-out checks the current protected role before removing sessions.
+- Uploads reconcile lost acknowledgements through their provisional cleanup records. Writing an asset and claiming its cleanup are mutually exclusive. Manual report delivery checks the connected destination before each outbound part and preserves any successful text checkpoint under the original key.
+- The two-cafe HTTP tests exercise the real route, authentication and persistence boundaries with local fixtures. [Progress](progress.md#core-cafe-feature-reliability-batch-d294-2026-12-03).

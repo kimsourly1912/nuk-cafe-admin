@@ -2,6 +2,26 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Core cafe feature reliability batch (D294, 2026-12-03)
+
+Implementation is based on `main` at `8dd44dac`, with one commit per step of the December 3 handoff. Focused tests use seeded HTTP data, migrated SQLite, local workerd/D1 and fixture providers. [Batch plan](https://github.com/kimsourly1912/nuk-cafe-admin/blob/6200a8b3820f7c2bdf955bb8998b1b284acffdc4/docs/plans/core-feature-reliability-batch.md) · [Audit](https://github.com/kimsourly1912/nuk-cafe-admin/blob/6200a8b3820f7c2bdf955bb8998b1b284acffdc4/docs/reviews/server-security-audit-2026-12-03.md).
+
+| Step | Outcome and focused evidence |
+| --- | --- |
+| 1. Counter returns and owner refunds | A paid cancellation must update exactly one unreturned payment in the order batch. Refund replays check branch access before the stored key and scope the final detail by branch. Existing fingerprints still replay. Counter, refund and repository suites passed 56 tests. |
+| 2. Bakong validation and recovery | Inconsistent provider envelopes and amounts outside exact positive cents or whole riel are refused. A two-cafe test confirmed that an unusable answer is rescheduled while the other cafe settles. Bakong parser, counter check, scheduled recovery and cooldown suites passed 83 tests. |
+| 3. Checkout eligibility | A suspension or buyer erasure between validation and the write rolls back the order, lines, event, outbox and key. Existing guest, account and replay tests still pass. Checkout, identity and erasure suites passed 94 tests, including real local D1 interleavings. |
+| 4. Staff and protected accounts | A staff grant inserts a new membership, preserving concurrent access. Erased accounts cannot add credentials or gain access or count as active owners. A target promoted to superadmin keeps its sessions. Staff, platform accounts and ownership suites passed 153 tests. |
+| 5. Uploaded photos | Both upload paths recover a committed receipt. Cleanup claims the original provisional records, which blocks a delayed asset batch from referencing deleted objects. A failed reconciliation leaves the objects for scheduled cleanup. Media and repository suites passed 95 tests. |
+| 6. Report delivery | The server rechecks the destination before text and again before the CSV. Disconnecting stops the next part. A confirmed text send stays checkpointed under the original key. Notification suites passed 78 tests. |
+| 7. Two-cafe HTTP coverage | Six focused HTTP and browser scenarios passed. They cover cafe and resource scope for reports, exports, staff and photo sources, branch roles and payments, support visit session and revocation, credential reset scope, Telegram destinations and history, and table QR placement. Existing shop HTTP checks cover customer ownership and replay. |
+
+Guard-removal runs made the new focused tests fail for each changed boundary. Both provider stand-ins listen on loopback. Brown Bean's seeded ID now has the UUID format required by the real support route. Test database reads check business effects after denied writes, while the local Telegram receiver records only the called methods.
+
+- **Integrated checks.** Lint, typecheck, 3,090 unit and server tests, and all 162 affected end-to-end tests passed. One opt-in benchmark was skipped. The dependency audit passed at the high-severity threshold with 11 moderate and three low advisories.
+- **Browser fixture verification.** The initial full run exposed that a global Telegram configuration changed the no-bot checkout tracking case. A second local app instance now serves only the HTTP Telegram fixture. The platform list test also waits for the debounced request after the URL changes. All three affected cases passed together with the updated setup.
+- **Full browser rerun.** 1,013 of 1,014 tests passed across 71 files. The signed-out table checkout case timed out waiting for the order page after the review page displayed an orderability refusal. Both checkout files then passed all 26 tests on the same build with one Chromium worker. The refusal did not recur in that run. Evidence is local to the seeded server and provider fixtures.
+
 ### Backup restore drill prepared (D225 follow-up, 2026-12-03)
 
 Current state lists "backups not proven" as the highest risk. This step prepared the owner's drill without production access: no deploy, no workflow trigger, no Cloudflare credentials, no real data. Runbook: [backup restore drill](server/backup-restore-drill.md).
