@@ -2,6 +2,34 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Core feature reliability handoff (2026-12-03)
+
+Prepared one [implementation batch](plans/core-feature-reliability-batch.md) for counter returns and refunds, Bakong response validation, checkout eligibility, staff and account safeguards, photo uploads, report delivery and two-cafe HTTP tests. Each step has acceptance checks and a single commit within the same PR. The plan carries remaining audit findings forward and keeps the assistant and deployment reviews deferred. Implementation and its verification are pending.
+
+### Core cafe workflow verification (2026-12-03)
+
+Verified the customer menu, checkout and tracking, the counter queue, payments, reports, refunds, branches and staff on `09a775cb`. A fresh local Node-server build applied the migrations to the disposable e2e SQLite database. All 187 browser and HTTP tests across ten files and all 287 server tests across ten files passed. The real HTTP shift scenario placed a dine-in order by table QR, used two signed-in cashiers, recorded a single payment, completed the order and checked the branch report. The browser suite also covered guest checkout, price changes, order tracking, cash and KHQR handling, and the admin screens. [HTTP shift](../test/e2e/counter-orders-api.test.ts#L45) · [Checkout](../test/e2e/shop-checkout.test.ts) · [Tracking](../test/e2e/shop-tracking.test.ts) · [Counter](../test/e2e/counter.test.ts)
+
+Bakong was a local fixture. Several reports, payment settings, branch and staff screen checks used mocked API responses. Separate server tests exercised their business rules against migrated SQLite. The e2e harness checked for unexpected console, hydration and local network errors on pages left open by the tests. Staging, production and live provider behavior were outside this run. [Reports browser tests](../test/e2e/reports.test.ts) · [Report service](../server/features/orders/tests/reports.service.test.ts) · [Staff service](../server/features/identity/tests/staff.service.test.ts) · [Browser evidence](guides/development.md#tests)
+
+### Server security audit follow-up (2026-12-03)
+
+Consolidated the [server security audit](reviews/server-security-audit-2026-12-03.md) at `09a775cb`, including the owner's two-cafe HTTP coverage follow-up. Added findings from Better Auth's email verification and account recovery paths, Workers request logging configuration, and Bakong's response handling. The staff, ownership, media, reports and support suite passed 157 existing tests. The account recovery, authentication and payments checks passed 145 existing tests. Implementation, new HTTP cases and live log evidence are pending.
+
+Continued the audit through Telegram linking, report delivery, membership events and account erasure. Recorded the remaining private-link authority, report disconnect, delivery snapshot and delayed removal gaps. Six local server files passed 112 existing tests with fake Telegram responses. Live Telegram behavior and the new failure cases are pending verification.
+
+Reviewed public checkout, table QR rotation and guest transfer. Recorded the QR secret rotation mismatch, checkout eligibility at commit, guest session retirement and cancellation history after transfer. Seven existing local server files passed 148 tests. Live token-path logging and the new failure cases remain pending.
+
+Reviewed backup and restore readiness. The [audit](reviews/server-security-audit-2026-12-03.md#backup-and-recovery-follow-up) records D1's Write-permission and availability requirements, stored-object evidence, recovery cutover, missed-run detection and backup diagnostics. The backup and CI files passed 42 existing local tests, including synthetic decryption and a SQLite restore. Production recovery remains unverified.
+
+Reviewed platform account actions, cafe-request approval, decision emails and address reservation. The [audit](reviews/server-security-audit-2026-12-03.md#platform-administration-follow-up) records erased account eligibility, personal data in failed mail, the sign-out role check and an owner decision about approval eligibility. Seven existing local test files passed 164 tests. The new cases remain pending.
+
+Reviewed payment and refund consistency. The [audit](reviews/server-security-audit-2026-12-03.md#payment-and-refund-follow-up) records a charge appearing in both payment and review records, interruption of recovery by an invalid provider amount, the weaker paid-cancellation guard and branch scope on refund retries. Loyalty and vouchers remain deferred. Seven existing local test files passed 147 tests. The new failure cases and live bank reconciliation remain unverified.
+
+Reviewed the admin assistant's provider data, logging, quota and account erasure. The [audit](reviews/server-security-audit-2026-12-03.md#admin-assistant-follow-up) records default provider response storage, extra page context, free-text provider errors, pending usage after aborts and user-linked usage after erasure. Five existing local test files passed 68 tests. An in-process SDK capture verified the request's storage setting with no live call. Production provider settings and spending enforcement remain unverified.
+
+Reviewed the server deployment workflows. The [audit](reviews/server-security-audit-2026-12-03.md#deployment-workflow-follow-up) records production credentials in build steps, reuse of the app deployment token by operational jobs, manual evidence for the staging revision and a bookmark validation gap before migration. Nine local workflow tests and three local health tests passed. Live repository protections, Cloudflare permissions and deployment evidence remain unverified.
+
 ### Dependency audit repair (D54 follow-up, 2026-12-02)
 
 PR #332 failed the high-severity audit on `cross-spawn`, `ws` and `tar`. Its head and main had the same lockfile. CI passed lint, typecheck and all six e2e shards, then skipped unit tests because the audit failed. Pin the patched transitive versions in the workspace and lockfile. The `tar` override applies to the one `node-pre-gyp` release used by the build tracer. See [D54](decisions.md#d54-ci-deploy-to-staging-step-22-2026-09-27) for the compatibility boundary.
