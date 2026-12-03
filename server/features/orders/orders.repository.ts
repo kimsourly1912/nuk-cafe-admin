@@ -359,13 +359,8 @@ export function insertPaymentStatement(db: Db, payment: NewPayment): Statement {
   return db.insert(counterPayments).values(payment)
 }
 
-/** Records how the money of a cancelled paid order went back. */
+/** Records an unreturned payment's return. Pair with requireOneChange in the order batch. */
 export function returnPaymentStatement(db: Db, tenantId: string, orderId: string, returned: { returnMethod: ReturnMethod, returnedBy: string, returnedAt: Date }): Statement {
-  return db.update(counterPayments).set(returned).where(inTenant(counterPayments, tenantId, eq(counterPayments.orderId, orderId)))
-}
-
-/** An owner's refund (D233): the payment's money went back, only if it hasn't already (a guard: pair with requireOneChange). */
-export function refundPaymentStatement(db: Db, tenantId: string, orderId: string, returned: { returnMethod: ReturnMethod, returnedBy: string, returnedAt: Date }): Statement {
   return db.update(counterPayments).set(returned).where(inTenant(counterPayments, tenantId, eq(counterPayments.orderId, orderId), isNull(counterPayments.returnedAt)))
 }
 

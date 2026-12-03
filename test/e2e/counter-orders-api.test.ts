@@ -57,7 +57,7 @@ describe('the counter over HTTP', () => {
     await expectHttpError(await send(counter(`/${placed.id}/pay`), cashier, { version: 1, method: 'cash_usd' }, null), 400, 'VALIDATION_FAILED')
 
     const owner = await signIn(seed.owner)
-    const refundPath = (orderId: string) => url(`/api/c/nuk/admin/branches/${seed.openBranchId}/orders/${orderId}/refund`)
+    const refundPath = (orderId: string, branchId = seed.openBranchId) => url(`/api/c/nuk/admin/branches/${branchId}/orders/${orderId}/refund`)
     const refund = { version: 1, returnMethod: 'cash', note: 'Payment returned' }
     await expectHttpError(await send(refundPath(placed.id), owner, refund), 409, 'ORDER_NOT_REFUNDABLE')
     await expectHttpError(await send(refundPath(crypto.randomUUID()), owner, refund), 404, 'NOT_FOUND')
@@ -97,6 +97,17 @@ describe('the counter over HTTP', () => {
     const detail = await report.json() as OrderHistoryDetail
     expect(detail).toMatchObject({ status: 'completed', orderType: 'dine_in', tableLabel: 'T01', payment: { state: 'paid', method: 'cash_usd', amountMinor: placed.totalMinor } })
     expect(detail.timeline.filter(event => event.toStatus === 'preparing')).toHaveLength(1)
+
+    const refundKey = crypto.randomUUID()
+    const refundInput = { ...refund, version: detail.version }
+    const refunded = await send(refundPath(placed.id), owner, refundInput, refundKey)
+    expect(refunded.status).toBe(200)
+    const returned = await refunded.json() as OrderHistoryDetail
+    expect(returned).toMatchObject({ id: placed.id, version: detail.version + 1, payment: { state: 'refunded', returnMethod: 'cash' } })
+    await expectHttpError(await send(refundPath(placed.id, seed.popupBranchId), owner, refundInput, refundKey), 404, 'NOT_FOUND')
+    const replay = await send(refundPath(placed.id), owner, refundInput, refundKey)
+    expect(replay.status).toBe(200)
+    expect(await replay.json()).toEqual(returned)
   })
 
   it('a customer, or staff of another branch, doesn\'t reach the counter: 404, like an unknown branch; signed out: 401', async () => {
