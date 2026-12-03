@@ -9,6 +9,7 @@ How the NUK Cafe server is designed and built. Every server change follows appli
 | [Security & hardening](./security.md) | Identity (Better Auth), roles and permissions, sessions, email verification, staff onboarding, CSRF, headers, rate limits, uploads, secrets, logging |
 | [Data model](./data-model.md) | The tables per domain (identity, branch, menu, customers & loyalty, orders), their invariants and open questions |
 | [Operations](./operations.md) | Environments, configuration, migrations, deploys, backups, scheduled jobs, email, monitoring |
+| [Backup restore drill](./backup-restore-drill.md) | What a nightly backup contains, the owner's isolated restore drill, pass criteria and known backup gaps (D225) |
 
 **Status:** this is the current server standard. All server code follows it: identity, staff, customers and the platform tables since steps 1.1–1.7, the menu since step 3.8b removed the legacy `/api/v1` menu (D71). See [progress.md](../progress.md).
 
