@@ -2,7 +2,8 @@ import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { PhotoEdit } from '#shared/contracts/media'
 import type { Actor } from '#server/features/identity'
-import { mediaAssets } from '#server/features/media/media.schema'
+import { mediaAssets, mediaObjectDeletions } from '#server/features/media/media.schema'
+import { auditEvents } from '#server/features/platform/platform.schema'
 import { assetUrls, attachStatements, deleteUploads, imageSets, photoForEdit, photoSourceKey, purgeExpiredUploads, uploadImage, uploadPhoto } from '#server/features/media/media.service'
 import type { ObjectStore, PhotoUpload } from '#server/features/media/media.service'
 import { imageSize } from '#server/features/media/media.rules'
@@ -71,6 +72,63 @@ beforeEach(async () => {
   await ensureTenant(db)
   await ensureTenant(db, OTHER)
   store = memoryStore()
+})
+
+describe.each(['image', 'photo'] as const)('reconciling a %s upload', (kind) => {
+  const uploadWith = (on: Db) => kind === 'photo' ? uploadPhoto(on, store, actor, photo()) : uploadImage(on, store, actor, png(480, 480))
+  const objectCount = kind === 'photo' ? 4 : 1
+
+  function lostReply(commit: boolean) {
+    let batches = 0
+    let submitted: Parameters<Db['batch']>[0] | undefined
+    const on = Object.create(db) as Db
+    on.batch = async (statements) => {
+      if (++batches !== 2) return db.batch(statements)
+      submitted = statements
+      if (commit) await db.batch(statements)
+      throw new Error('Lost upload acknowledgement')
+    }
+    return { on, lateCommit: () => db.batch(submitted!) }
+  }
+
+  it('keeps every committed object after the database reply is lost', async () => {
+    const { on } = lostReply(true)
+    const uploaded = await uploadWith(on)
+    const assets = await rows()
+    expect(assets).toHaveLength(objectCount)
+    expect(assets.some(asset => asset.id === uploaded.id)).toBe(true)
+    expect([...store.objects.keys()].sort()).toEqual(assets.map(asset => asset.objectKey).sort())
+    expect(await db.select().from(auditEvents).where(eq(auditEvents.targetId, uploaded.id))).toHaveLength(1)
+    expect(await db.select().from(mediaObjectDeletions)).toEqual([])
+  })
+
+  it('cleans up when its write did not commit and the delayed batch cannot attach deleted objects', async () => {
+    const { on, lateCommit } = lostReply(false)
+    await expect(uploadWith(on)).rejects.toThrow('Lost upload acknowledgement')
+    expect(store.objects.size).toBe(0)
+    expect(await rows()).toEqual([])
+    await expect(lateCommit()).rejects.toThrow()
+    expect(await rows()).toEqual([])
+    expect(await db.select().from(mediaObjectDeletions)).toEqual([])
+  })
+
+  it('keeps objects eligible for scheduled cleanup while database reconciliation is unavailable', async () => {
+    const on = Object.create(db) as Db
+    let batches = 0
+    on.batch = async (statements) => {
+      if (++batches === 1) return db.batch(statements)
+      throw new Error('Database unavailable')
+    }
+    on.update = () => {
+      throw new Error('Cannot confirm upload state')
+    }
+    await expect(uploadWith(on)).rejects.toThrow('Database unavailable')
+    expect(store.objects.size).toBe(objectCount)
+    expect(await rows()).toEqual([])
+    expect(await db.select().from(mediaObjectDeletions)).toHaveLength(objectCount)
+    await purgeExpiredUploads(db, store, { now: new Date(Date.now() + 25 * 60 * 60 * 1000) })
+    expect(store.objects.size).toBe(0)
+  })
 })
 
 describe('reading sizes from headers', () => {
