@@ -4,6 +4,8 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 ## In review
 
+- **Payment validation at commit (checkout review follow-up 2).** Commit-time rate and deadline checks, and the competing pay/cancel/ready/complete/refund commands, were reproduced and found protected; tests only. A command already in flight still commits after its staff member is disabled or the cafe is suspended. That is now an owner question. [Progress](progress.md#payment-validation-at-commit-checkout-review-follow-up-2-2026-12-03).
+
 - **Type-checked unit and e2e tests (D293).** `pnpm typecheck` now checks `test/unit` and `test/e2e` through `test/tsconfig.json`; 32 errors fixed, mostly mock drift from the contracts and `NuxtPage` typing; one `@types/node` through a pnpm override. [Progress](progress.md#type-checked-unit-and-e2e-tests-d293-2026-12-03).
 
 - **Counter queue trace evaluation (D291 follow-up).** A seeded HTTP probe separated branch authorization, validation and the queue service. The local timings support keeping tracing off until there is a measured shift-latency problem to diagnose. [Progress](progress.md#counter-queue-trace-evaluation-d291-follow-up-2026-12-02).

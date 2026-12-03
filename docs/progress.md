@@ -2,6 +2,21 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Payment validation at commit (checkout review follow-up 2, 2026-12-03)
+
+[Checkout review](reviews/checkout-concurrency-2026-11-02.md#prioritized-follow-ups-and-owner-decisions) follow-up 2: reproduce before fixing. In each case the command finishes its reads, its write batch is held (`interleaved`), the competing write commits through the real service, and then the held command is released. **No runtime code changed.**
+
+- **(a) Riel rate changed after the rate read, and (b) a manual payment held past pay-by without expiry.** D267 (2026-11-06, after the review) already added a rate snapshot and a database-clock deadline guard to the pay batch. Its tests (`counter.service.test.ts` → payment conditions at commit, and local workerd/D1 in `checkout-d1.test.ts`) pass on today's `main`. Removing both guards again made both SQLite tests fail with assertion errors. **Existing protection verified.**
+- **(c) Order commands in flight against each other.** New `server/features/orders/tests/payment-commit.test.ts`:
+  - pay vs customer cancel, and pay vs expiry;
+  - cancel with money back vs ready, and ready vs cancel with money back;
+  - refund vs complete, complete vs refund, and refund vs refund.
+
+  In each case the held command gets 409 `ORDER_CHANGED`, the winner's state stays, and the held command leaves no audit entry or idempotency key. With the status/version predicate and the event-version uniqueness both removed, 6 of 7 tests failed with assertion errors. The double refund passed because of the payment's own `returned_at IS NULL` guard. Removing that guard as well made all 7 fail. Everything was restored afterwards. **Existing protection verified.** These tests use SQLite only: they add no SQL, and local D1 already covers the same transition guard (`checkout-d1.test.ts`, a cancelled order's QR).
+- **(d) Access removed during an in-flight command. Reproduced.** Access is checked once, when the request arrives (`server/utils/access.ts`). With a cashier disabled (`disableStaff`) or the cafe suspended (`suspendTenant`) between the reads and the batch, the payment and the cancel-with-return still commit, while the next request is refused. The tests record this current behavior. It is a policy question, so nothing was changed: see the open question "Authorization at commit". The window is one request. On the counter's KHQR check it also includes the Bakong lookup, which has an 8 s timeout.
+- **Noticed, not changed:** a refund's 30-day limit is checked against the request time. No other write competes at that boundary, so a refund committing milliseconds late was not treated as a defect.
+- **Verification:** `pnpm lint` and `pnpm typecheck` passed. `pnpm test:unit`: 209 files, 3,053 passed, 1 skipped. `checkout-d1.test.ts` on local workerd/D1: 15 passed. No e2e test was run because no app or server runtime code changed.
+
 ### Type-checked unit and e2e tests (D293, 2026-12-03)
 
 `pnpm typecheck` did not check `test/unit` or `test/e2e` (116 files): they are in none of Nuxt's generated projects, and Vitest strips types without checking. `test/tsconfig.json` now extends Nuxt's app project and is referenced from the root `tsconfig.json`, so `nuxt typecheck` checks it. [D293](decisions.md#d293-type-check-testunit-and-teste2e-2026-12-03).
@@ -2321,6 +2336,7 @@ Business decisions the build still needs, with the step each blocks. Answered on
 
 | # | Question | Blocks | Suggested default |
 |---|---|---|---|
+| Authorization at commit | A cashier disabled or a cafe suspended while that cashier's payment, cancel or refund request is in flight: that one command still commits, because access is checked when the request arrives; the next request is refused ([evidence](#payment-validation-at-commit-checkout-review-follow-up-2-2026-12-03)). Should removing access also stop commands already in flight? | An in-batch access guard on money commands (pay, cancel with money back, refund) | Keep checking at arrival. It is the usual rule, disabling also ends the person's sessions, and a guard would copy role permissions into SQL for every command. Add a narrow guard (the membership or branch row still exists and the cafe is active) to money commands only if the owner wants removal to cancel requests already sent |
 | Unconfirmed Telegram report copies | Should an owner be able to send an additional copy of a report while its earlier delivery is still unconfirmed? | A send-anyway action for an unresolved attempt | Leave the existing attempt available for checking and keep additional copies available after confirmation. |
 | Manual KHQR returns | A legacy or manual KHQR payment without a recorded charge has a USD order total but cannot establish the customer’s tendered currency or amount. Should the return flow require checking the bank record before recording a return? | A new display or return policy for payments without a charge | Keep the existing USD display for these records until the owner decides. |
 | Checkout recovery | After an uncertain Place order response, should changing or emptying the cart require resolving the previous attempt, or should the customer be able to intentionally submit a separate order right away? | Checkout editing and abandonment UX after an uncertain result | Preserve the current edit flow until the owner chooses. Retrying the original request and placing changed input use different keys. |
