@@ -54,7 +54,8 @@ interface Options {
 
 async function open(path: string, options: Options = {}) {
   const store = new Map((options.promotions ?? [COFFEE_WEEK, LATE, DRAFT, OLD]).map(p => [p.id, p]))
-  const sent: { method: string, path: string, body: unknown }[] = []
+  /** What the page sent; a DELETE also records the `version` it put in the query. */
+  const sent: { method: string, path: string, version?: string | null, body: unknown }[] = []
   let conflict = options.conflictOnce ?? false
   const page = await createPage()
   await page.setViewportSize({ width: 1440, height: 900 })

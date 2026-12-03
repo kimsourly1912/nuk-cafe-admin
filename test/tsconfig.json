@@ -1,0 +1,22 @@
+{
+  // test/unit and test/e2e are in none of Nuxt's generated projects, and Vitest strips types without
+  // checking them (D293). The root tsconfig.json references this, so `nuxt typecheck` checks it.
+  // Extends the app project: these tests import app utils that use auto-imports, shared contracts and
+  // server services, with the aliases vitest.config.ts sets (#shared, #server, ~, #auth/schema,
+  // hub:db:schema). The DOM lib it brings is needed too: e2e tests run code in the page.
+  // test/nuxt is already in the app project; feature and server tests are in the app and server ones.
+  "extends": "../.nuxt/tsconfig.app.json",
+  "compilerOptions": {
+    // Its own file: `nuxt typecheck` runs incrementally only when every referenced project has one.
+    "tsBuildInfoFile": "../.nuxt/cache/typecheck/tsconfig.test.tsbuildinfo"
+  },
+  "include": [
+    // The app project's ambient types: auto-imports, runtime hooks, page meta.
+    "../.nuxt/nuxt.d.ts",
+    "../app/**/*.d.ts",
+    "../shared/**/*.d.ts",
+    "../*.d.ts",
+    "./unit/**/*",
+    "./e2e/**/*"
+  ]
+}

@@ -7,7 +7,13 @@ import { createMutation, createMutationState, createRecord, LOCKED_MESSAGE } fro
 interface Item { id: number, name: string, parentId?: number }
 
 /** A promise we resolve/reject by hand, to control timing. */
-function deferred<T = void>() {
+interface Deferred<T = void> {
+  promise: Promise<T>
+  resolve: (v: T) => void
+  reject: (e: unknown) => void
+}
+
+function deferred<T = void>(): Deferred<T> {
   let resolve!: (v: T) => void
   let reject!: (e: unknown) => void
   const promise = new Promise<T>((res, rej) => {
@@ -56,7 +62,7 @@ const c = { id: 3, name: 'C' }
 
 describe('execute (single item)', () => {
   it('runs different items concurrently and tracks each one', async () => {
-    const calls = new Map<number, ReturnType<typeof deferred>>()
+    const calls = new Map<number, Deferred>()
     const { mutation } = setup((item) => {
       const d = deferred()
       calls.set(item.id, d)
@@ -224,7 +230,7 @@ describe('executeMany (batch)', () => {
   })
 
   it('Stop leaves unstarted items alone', async () => {
-    const gates: ReturnType<typeof deferred>[] = []
+    const gates: Deferred[] = []
     const fn = vi.fn(() => {
       const d = deferred()
       gates.push(d)
@@ -329,8 +335,8 @@ describe('reactivity', () => {
 describe('record locks across mutations', () => {
   /** Two mutations (update and remove) sharing one lock registry, like useMutation does. */
   function pair() {
-    const updates = new Map<number, ReturnType<typeof deferred>>()
-    const removes = new Map<number, ReturnType<typeof deferred>>()
+    const updates = new Map<number, Deferred>()
+    const removes = new Map<number, Deferred>()
     const main = setup((item) => {
       const d = deferred()
       removes.set(item.id, d)

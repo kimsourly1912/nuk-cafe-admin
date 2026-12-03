@@ -85,7 +85,7 @@ const DETAIL: OrderHistoryDetail = {
   status: 'completed',
   version: 4,
   totalMinor: 650,
-  lines: [{ itemName: 'Iced Latte', categoryName: 'Coffee', detail: 'Large', modifiers: [{ name: 'Oat milk', priceDeltaMinor: 50 }], unitPriceMinor: 650, quantity: 1, totalMinor: 650, note: 'Less sugar please' }],
+  lines: [{ itemName: 'Iced Latte', categoryName: 'Coffee', detail: 'Large', modifiers: [{ name: 'Oat milk', priceDeltaMinor: 50 }], unitPriceMinor: 650, quantity: 1, totalMinor: 650, note: 'Less sugar please', regularUnitPriceMinor: null, promotion: null }],
   payment: { state: 'paid', method: 'khqr', amountMinor: 650, amountKhr: null, khrPerUsd: null, reference: '8812', collectedAt: '2026-09-30T02:04:00.000Z', collectedBy: 'Dara', returnMethod: null, returnedAt: null, returnedBy: null },
   timeline: [
     { at: '2026-09-30T02:02:00.000Z', fromStatus: null, toStatus: 'awaiting_payment', by: { kind: 'customer', name: 'Sokha' }, reason: null, note: null },
