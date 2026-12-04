@@ -4,7 +4,7 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 ## In review
 
-- **Tester docs at `/docs` (D295), branch `claude/trusting-noether-egvbn9`:** a Nuxt Content layer for dev, e2e and staging only, never production; pilot pages for the test team (concepts, roles, order to payment). Owner check on staging: read the pilot, then confirm the format before the remaining areas. [Progress](progress.md#tester-docs-at-docs-d295-2026-12-04).
+- **Tester docs at `/docs` (D295):** the layer and pilot pages merged ([#340](https://github.com/kimsourly1912/nuk-cafe-admin/pull/340)). In review, branch `claude/trusting-noether-egvbn9`: every area, Shared behaviours and the AGENTS.md rule (steps 2–4). Owner check on staging: `/docs`, and the open questions (removing a branch, the assistant's "NUK Cafe" name, the support audit history). [Progress](progress.md#tester-docs-every-area-and-shared-behaviours-d295-steps-24-2026-12-04).
 
 - **Backup failure diagnostics (D227 follow-up).** Fixed codes and bounded provider responses keep raw provider text and signed URLs out of Workflow errors and Ops alerts. [Progress](progress.md#backup-failure-diagnostics-d227-follow-up-2026-12-04).
 
