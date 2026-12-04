@@ -29,7 +29,7 @@ One web app serves four groups of people. Each has its own part of the app, at i
 
 `<cafe>` is the cafe's short name in the address (its slug), for example `/c/nuk`. Account pages such as sign-in, sign-up and **Your cafes** (`/cafes`) belong to no cafe.
 
-Read [Cafes and branches](/docs/concepts/cafes-and-branches) and [Roles and permissions](/docs/concepts/roles-and-permissions) first. Every other page uses those words.
+Read [Cafes and branches](/docs/concepts/cafes-and-branches) and [Roles and permissions](/docs/concepts/roles-and-permissions) first. Every other page uses those words. [Shared behaviours](/docs/shared-behaviours) lists what every screen does the same way (changed by someone else, two cafes, refusals, phones): test it on every new screen.
 
 ## Where to test
 
