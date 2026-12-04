@@ -2,6 +2,14 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Tester docs: menu, branches and staff (D295 step 2, 2026-12-04)
+
+Branch `claude/trusting-noether-egvbn9` from main `30d345c` (after [#340](https://github.com/kimsourly1912/nuk-cafe-admin/pull/340)). [Plan](plans/tester-docs.md) step 2, first areas, under a new **Areas** section: Menu items (with sold out at the counter), Menu libraries (categories, options, add-ons, availability), Branches and tables (hours, pausing online orders, tables and QR codes), Staff. Each page checked against the code at `30d345c`; messages copied from the error and contract files.
+
+- **Found while writing.** The pilot's Cafes and branches page said an archived branch frees a place under the 10-branch limit (TENANT-R4, TENANT-E7). The app has no way to archive or remove a branch (`shared/contracts/branches.ts`), so the page now says so and asks the owner (an open question there, on Branches and tables and in the plan). Names in every menu library, branches and tables are unique among **active** entries only (the unique indexes' `where status = 'active'`); restoring an archived one whose name is taken is refused with the name message (LIB-E38, TABLE-E13). The customer menu page is cached for 60 seconds (D122), so the pages tell testers to allow a minute before reporting a change that doesn't show, while ordering always checks the current menu.
+- **How to verify.** `tester-docs/tests/content.test.ts` covers the new pages (front matter, sources, links, IDs): 38 passed. `pnpm build:staging` processes 8 files. The dev server rendered the four pages with their tables and no console errors.
+- **Local verification.** `pnpm lint`, `pnpm typecheck` passed. `pnpm test:unit`: 212 files, 3,155 passed, 1 skipped. `test/e2e/tester-docs.test.ts`: 3 passed. Full `pnpm test:e2e` not run: only Markdown pages and docs changed, no app or shared code.
+
 ### Tester docs at /docs (D295, 2026-12-04)
 
 Branch `claude/trusting-noether-egvbn9` from main `6fbdc5f`. [Decision](decisions.md#d295-tester-docs-at-docs-a-nuxt-content-layer-for-dev-e2e-and-staging-only-2026-12-04), [plan](plans/tester-docs.md). The owner asked for detailed internal docs for the test team (concepts, flows, rules, edge cases), in the app, on staging only, English only; staging stays public until the owner sets up Access. Three steps, one commit each: the decision and plan; the `tester-docs/` layer (`@nuxt/content` 3.17.0, `@valibot/to-json-schema` 1.8.0 and `yaml` 2.9.1 for its tests, the env-only `extends`, `/docs` browser-only, `securityHeaders({ webAssembly })` on `/docs` only, Content's own SQLite file); the pilot pages (Start here, Cafes and branches, Roles and permissions, Order to payment), each checked against the code at `6fbdc5f`.

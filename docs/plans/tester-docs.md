@@ -27,11 +27,15 @@ Every page: front matter (`title`, `description`, `status`, `verifiedOn`, `verif
 ## Steps
 
 1. **Decision, layer, guards, pilot (this PR):** D295, the layer and its tests, the e2e test; Start here, Cafes and branches, Roles and permissions, Order to payment. **Then the team reviews the format on staging.**
-2. **Remaining areas, a few per PR:** menu (items, categories, options, add-ons, availability, promotions), branches and tables, staff, payments and KHQR, Telegram, reports, customer site and Explore, shop designer, assistant, account security, platform console and cafe requests.
+2. **Remaining areas, a few per PR** (under **Areas**):
+   - Done: Menu items (with sold out), Menu libraries (categories, options, add-ons, availability), Branches and tables (hours, pausing online orders, tables and QR codes), Staff.
+   - Next: promotions, payments and KHQR, Telegram, reports, customer site and Explore, shop designer, assistant, account security, platform console and cafe requests.
 3. **Behaviour every feature shares:** changed by someone else (409), retries and idempotency, two-cafe isolation, permission refusals (403 and 404), session transitions, network loss, phone layout, light and dark.
 4. **Keeping it current:** AGENTS.md's completion rule names the tester page beside the assistant's help page, once step 2 covers the admin screens.
 
 ## Open questions
+
+- A branch can't be archived or removed in the app, though its data has an archived state. How a cafe closes a location is an owner decision; the pages say so (TENANT-R4) instead of guessing.
 
 - Show `docs/qa` (the QA standard and templates) inside `/docs` from its own files? Their relative links would need rewriting; until then the pages link to them on GitHub.
 - When staging moves behind Access, nothing changes here: `/docs` is on the same domain.
