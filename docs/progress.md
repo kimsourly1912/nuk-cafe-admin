@@ -2,6 +2,14 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Table QR key rotation (D91 correction, 2026-12-04)
+
+Admin renders QR links under the current environment key. Scans and checkout match the stored token hash, so changing the key alone leaves the existing prints usable and the new previews unresolved. The [operations runbook](server/operations.md#table-qr-key-rotation-d91) covers the order of the cutover, per-table revocation and reprint, incomplete reissues and archived tables.
+
+- **How to verify.** In `branches.service.test.ts`, switch to a second test key over the same migrated database. The unrotated preview fails to scan. After rotation, the previous code is refused and the reloaded admin link resolves to the right cafe, branch and table. The second cafe keeps its existing code until its own rotation. The test also checks the tenant-scoped lookup used by checkout.
+- **Local verification.** The focused branch and D1 checkout suites passed 70 tests. Lint, typecheck and the high-severity dependency audit gate passed. The full unit and server run passed 3,110 tests with one opt-in check skipped. All 58 tests in the branches, shop checkout and shop orders HTTP e2e suites passed.
+- **Environment verification.** The rehearsal uses seeded data and test keys. A staging Worker version change and physical reprint remain owner operations.
+
 ### Structured browser diagnostics (D149 follow-up, 2026-12-04)
 
 The browser error reporter sent messages, stacks and page paths, and its endpoint used the menu's rate-limit budget. The report now carries an allowlisted source, error code and app area, with an optional Nuxt build ID. The structured log keeps the server request ID. Each per-address Worker counter allows 60 diagnostic POSTs per minute in its own staging or production namespace.

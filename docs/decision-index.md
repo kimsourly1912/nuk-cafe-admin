@@ -120,7 +120,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D88](decisions.md#d88-the-add-ons-library-on-the-ui-standard-phase-b-step-5d-2026-09-28) | The Add-ons library on the UI standard (Phase B step 5d), 2026-09-28 |
 | [D89](decisions.md#d89-the-menu-items-list-on-the-ui-standard-phase-b-step-5e-part-1-2026-09-28) | The Menu items list on the UI standard (Phase B step 5e, part 1), 2026-09-28 |
 | [D90](decisions.md#d90-the-menu-item-editor-route-phase-b-step-5e-part-2-2026-09-28) | The Menu item editor route (Phase B step 5e, part 2), 2026-09-28 |
-| [D91](decisions.md#d91-branch-settings-and-dining-tables-on-the-server-step-51a-2026-09-29) | Branch settings and dining tables on the server (step 5.1a), 2026-09-29 |
+| [D91](decisions.md#d91-branch-settings-and-dining-tables-on-the-server-step-51a-2026-09-29) | Branch settings and dining tables on the server (step 5.1a), 2026-09-29. Corrected environment key rotation and reissue procedure, 2026-12-04. |
 | [D92](decisions.md#d92-the-branch-pages-step-51b-2026-09-29) | The Branch pages (step 5.1b), 2026-09-29 |
 | [D93](decisions.md#d93-the-customer-menu-and-the-admin-workspace-under-admin-step-53a-2026-09-29) | The customer menu, and the admin workspace under `/admin` (step 5.3a), 2026-09-29 |
 | [D94](decisions.md#d94-the-sample-data-page-test-data-from-the-admin-2026-09-29) | The Sample data page (test data from the admin), 2026-09-29 |

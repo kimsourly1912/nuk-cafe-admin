@@ -4,6 +4,8 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 ## In review
 
+- **Table QR key rotation (D91 correction).** The runbook coordinates an environment key change with per-table reissue, scan checks and replacement of printed copies. [Progress](progress.md#table-qr-key-rotation-d91-correction-2026-12-04).
+
 - **Browser diagnostics (D149 follow-up).** Browser reports carry a fixed error code, app area and optional validated build ID. A dedicated Worker rate limit keeps the reports independent of menu traffic. [Progress](progress.md#structured-browser-diagnostics-d149-follow-up-2026-12-04).
 
 - **Telegram alert names on account erasure (D237 follow-up).** Account deletion redacts generated customer names in saved order and payment alerts. Migration `0071` covers accounts erased before the migration. [Progress](progress.md#telegram-alert-names-on-account-erasure-d237-follow-up-2026-12-04).
