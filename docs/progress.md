@@ -2,6 +2,14 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Telegram alert names on account erasure (D237 follow-up, 2026-12-04)
+
+Order and payment alerts store rendered snapshots. The account erasure batch replaces each generated name with “Deleted account” by matching the cafe and order in the delivery key. The rest of the snapshot is preserved, including customer-written notes, payment amounts and links. The insert checks the current order owner at commit, and the delivery task reloads the message under its claim before sending.
+
+- **How to verify.** The erasure suite covers stored and queued alerts in two cafes, preserved notes and amounts, a shared first name on another buyer's order, a neighboring cafe's matching delivery key, and erasure between rendering and enqueue and between claim and send. Removing the redaction, insert check and fresh read made the corresponding three regressions fail. The focused SQLite and local D1 suites passed 62 tests.
+- **Local verification.** Lint, typecheck and the high-severity dependency audit gate passed. Unit and server checks passed 3,108 tests with one opt-in check skipped. All 28 customer account and Telegram browser tests passed.
+- **Existing data.** Data-only migration `0071_erase_telegram_alert_names` redacts retained snapshots for accounts already erased when the migration runs. The migration is idempotent. An erasure handled by the previous Worker after the migration and before the upgrade uses the previous behavior, so its saved snapshots need the same scrub during cutover. Telegram controls copies already sent or being sent.
+
 ### Delayed Telegram removals (D112 and D164 follow-up, 2026-12-04)
 
 The notification and marketing handlers used webhook processing time, so an older membership event could block a new connection. Each guarded update now requires a matching connected row with `connected_at` before Telegram's event timestamp. The row records the actual removal time. Telegram reports whole seconds, so a connection established in the same second stays connected because the event order is uncertain. Send refusals can still mark an unavailable chat or channel.

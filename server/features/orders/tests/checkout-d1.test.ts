@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getPlatformProxy } from 'wrangler'
@@ -9,6 +9,8 @@ import type { Db } from '#server/utils/batch'
 import type { Actor, BranchActor } from '#server/features/identity'
 import { deleteAccount } from '#server/features/identity'
 import { createCategory, createItem, publishItem, setSoldOut, updateItem } from '#server/features/menu'
+import { eraseOrderAlertNamesStatements, queueOrderAlert, setNotificationRule } from '#server/features/notifications'
+import { notificationDeliveries, telegramDestinations } from '#server/features/notifications/notifications.schema'
 import { captureCheckoutBranchGuard, createTable, pauseBranch, updateBranchSettings } from '#server/features/branches'
 import { cancelOrderAtCounter, getCounterOrder, payOrder, setExchangeRate } from '#server/features/orders/counter.service'
 import { createKhqrCharge, saveKhqrSettings } from '#server/features/orders/khqr.service'
@@ -121,6 +123,7 @@ describe('checkout on local workerd/D1 with every migration', { tags: ['slow'] }
           hasOrderInProgress: () => hasOrderInProgress(db, c.customer.userId),
           noOrderInProgress: requireNoOrderInProgress(db, c.customer.userId),
           cafeRequestErasure: [],
+          orderAlertErasure: eraseOrderAlertNamesStatements(db, c.customer.userId),
           now: noon,
         })
       }
@@ -131,6 +134,30 @@ describe('checkout on local workerd/D1 with every migration', { tags: ['slow'] }
     await expectApiError(() => placeOrder(checkout, c.customer, c.input, key, noon), status, code)
     expect(after).toBeDefined()
     expect(await counts()).toEqual(after)
+  })
+
+  it('redacts a saved Telegram order alert in the account erasure batch on D1', async () => {
+    const c = await cafe()
+    const { orderId } = await placeOrder(db, c.customer, c.input, crypto.randomUUID(), noon)
+    await db.update(orders).set({ status: 'completed' }).where(eq(orders.id, orderId))
+    const destinationId = newId()
+    await db.insert(telegramDestinations).values({ id: destinationId, tenantId: c.owner.tenantId, chatId: '123', kind: 'private', title: 'Test chat' })
+    await setNotificationRule(db, c.owner, { kind: 'new_order', destinationId, enabled: true, attachCsv: false })
+    const [id] = await queueOrderAlert(db, c.owner.tenantId, 'new_order', orderId, undefined, noon)
+    const stored = async () => (await db.select().from(notificationDeliveries).where(eq(notificationDeliveries.id, id!)))[0]!
+    expect((await stored()).message.html).toContain('Pickup · Test')
+
+    await deleteAccount(db, { id: c.customer.userId, emailVerified: false }, { password: 'fixture-password' }, {
+      verifyPassword: async () => true,
+      hasOrderInProgress: () => hasOrderInProgress(db, c.customer.userId),
+      noOrderInProgress: requireNoOrderInProgress(db, c.customer.userId),
+      cafeRequestErasure: [],
+      orderAlertErasure: eraseOrderAlertNamesStatements(db, c.customer.userId),
+      now: noon,
+    })
+
+    expect(await stored()).toMatchObject({ status: 'pending', dedupeKey: `new_order:${orderId}` })
+    expect((await stored()).message.html).toContain('Pickup · Deleted account')
   })
 
   it('the database-clock guard rolls back a request crossing a minute boundary', async () => {

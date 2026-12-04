@@ -4,6 +4,8 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 ## In review
 
+- **Telegram alert names on account erasure (D237 follow-up).** Account deletion redacts generated customer names in saved order and payment alerts. Migration `0071` covers accounts erased before the migration. [Progress](progress.md#telegram-alert-names-on-account-erasure-d237-follow-up-2026-12-04).
+
 - **Delayed Telegram removals (D112 and D164 follow-up).** A webhook removal or demotion changes only matching connections that predate the event. Cafes sharing a chat or channel keep their own connection history. [Progress](progress.md#delayed-telegram-removals-d112-and-d164-follow-up-2026-12-04).
 
 - **Private Telegram link authority (D112 follow-up).** Redemption checks that the issuer still owns the active cafe in the same batch that connects the chat. [Progress](progress.md#private-telegram-link-authority-d112-follow-up-2026-12-04).

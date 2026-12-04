@@ -3,6 +3,7 @@ import { GrammyError } from 'grammy'
 import type { DeliverySnapshot, NotificationDelivery, NotificationKind, NotificationRule, SetNotificationRuleInput } from '#shared/contracts/notifications'
 import { DELIVERY_MAX_ATTEMPTS, SERVER_ERROR_ALERT_WINDOW_MINUTES } from '#shared/contracts/notifications'
 import { getBranchSettings } from '#server/features/branches'
+import { DELETED_ACCOUNT_NAME } from '#server/features/identity'
 import type { Actor } from '#server/features/identity'
 import { orderAlert, reportBranches, reportMessage } from '#server/features/orders'
 import { auditStatement, retryDelayMs } from '#server/features/platform'
@@ -58,14 +59,15 @@ export async function deliverDue(db: Db, api: Api, now: Date | undefined = undef
     if (!row) continue
     const token = row.claimToken
     const attempt = row.attempts
-    const destination = await repo.findDestination(db, row.tenantId, row.destinationId)
-    if (!destination || destination.status !== 'connected') {
-      if (await deliveryRepo.markFailed(db, row.tenantId, row.id, token, destination?.status === 'blocked' ? 'The bot was removed or blocked in this chat.' : 'This chat was disconnected.')) report.failed++
+    const destination = await deliveryRepo.claimedDeliveryTarget(db, row.tenantId, row.id, token)
+    if (!destination) continue
+    if (destination.status !== 'connected' || destination.chatId === null) {
+      if (await deliveryRepo.markFailed(db, row.tenantId, row.id, token, destination.status === 'blocked' ? 'The bot was removed or blocked in this chat.' : 'This chat was disconnected.')) report.failed++
       continue
     }
     try {
-      await sendStored(api, destination.chatId, row.message)
-      if (await markDelivered(db, row.tenantId, row.id, token, destination.id, new Date())) report.sent++
+      await sendStored(api, destination.chatId, destination.message)
+      if (await markDelivered(db, row.tenantId, row.id, token, row.destinationId, new Date())) report.sent++
     }
     catch (error) {
       log('warn', 'Telegram: a notification was not delivered', { deliveryId: row.id, attempt, error: String(error) })
@@ -104,7 +106,9 @@ export async function queueOrderAlert(db: Db, tenantId: string, kind: Extract<No
   if (!alert) return []
   const dedupeKey = `${kind}:${orderId}`
   const done = await deliveryRepo.deliveredTo(db, tenantId, dedupeKey, targets.map(t => t.destinationId))
-  const message = kind === 'new_order' ? newOrderMessage(alert, cafeUrl) : paymentMessage(alert, cafeUrl)
+  const render = kind === 'new_order' ? newOrderMessage : paymentMessage
+  const message = render(alert, cafeUrl)
+  const anonymized = render({ ...alert, customerFirstName: DELETED_ACCOUNT_NAME }, cafeUrl)
   const deliveries = targets.filter(t => !done.has(t.destinationId)).map((target): deliveryRepo.NewDelivery => ({
     id: newId(),
     tenantId,
@@ -116,7 +120,7 @@ export async function queueOrderAlert(db: Db, tenantId: string, kind: Extract<No
     createdAt: now,
     nextAttemptAt: now,
   }))
-  if (deliveries.length) await db.batch(deliveries.map(d => deliveryRepo.insertDeliveryStatement(db, d)) as [Statement, ...Statement[]])
+  if (deliveries.length) await db.batch(deliveries.map(d => deliveryRepo.insertOrderDeliveryStatement(db, d, orderId, anonymized)) as [Statement, ...Statement[]])
   return deliveries.map(d => d.id)
 }
 

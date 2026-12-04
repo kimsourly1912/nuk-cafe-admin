@@ -4,6 +4,7 @@ import type { SessionStamp, SessionUser } from '#server/features/identity'
 import { accountProviders, adminSession, banAccount, confirmIdentity, counterSession, createStaff, deleteAccount, disableStaff, getPlatformAccount, getStaffMember, listStaff, resetStaffPassword, updateStaffAccess, keepSignedIn, listAccountSessions, listPlatformAccounts, passwordRange, platformSession, recordWorkspaceVisit, setTemporaryPassword, signOutAccount, turnOffTwoFactor, unbanAccount } from '#server/features/identity'
 import { hasOrderInProgress, requireNoOrderInProgress } from '#server/features/orders'
 import { supportSession, tenantSupport } from '#server/features/support'
+import { eraseOrderAlertNamesStatements } from '#server/features/notifications'
 import { eraseApplicantStatements } from '#server/features/tenants'
 
 /** Better Auth checks the password against this request's session. */
@@ -58,6 +59,7 @@ export const accountProcedures = api.account.router({
       hasOrderInProgress: () => hasOrderInProgress(db, user?.id ?? ''),
       noOrderInProgress: requireNoOrderInProgress(db, user?.id ?? ''),
       cafeRequestErasure: eraseApplicantStatements(db, user?.id ?? ''),
+      orderAlertErasure: eraseOrderAlertNamesStatements(db, user?.id ?? ''),
       requestId: context.event.context.requestId as string | undefined,
     })
     return undefined

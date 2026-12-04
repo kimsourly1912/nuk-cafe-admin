@@ -528,6 +528,8 @@ Private `telegram_links` can connect or reconnect a chat only while the issuing 
 
 Membership webhooks set `blocked_at` or `removed_at` to the event time for a connected row only if `connected_at` is strictly earlier. Each cafe's connection is compared independently. [Delayed-removal tests](../progress.md#delayed-telegram-removals-d112-and-d164-follow-up-2026-12-04).
 
+Order alert snapshots redact the generated customer name as part of account erasure (D237). Matching uses both `tenant_id` and the order in `dedupe_key`. The scheduled sender reloads the snapshot under its claim before starting the send. [Account erasure](../plans/account-erasure.md#behaviour).
+
 | Table | Columns | Notes |
 |---|---|---|
 | `telegram_destinations` | `tenant_id` (D138), `chat_id` (Telegram's id as text, **unique per tenant**: one chat can follow two cafes), `kind` (`private` \| `group`), `title`, `status` (`connected` \| `blocked` \| `disconnected`), `connected_by` → user (set null), `connected_at`, `last_sent_at`, `blocked_at`, `version`, `created_at`, `updated_at` | One row per chat: reconnecting brings the row back (upsert on `chat_id`). **Blocked** when Telegram says the bot was removed or blocked (a `my_chat_member` update, or a 403 on send). A supergroup upgrade moves `chat_id`. Disconnected rows stay for the delivery history (8.1d). Disconnect names the `version` it saw |

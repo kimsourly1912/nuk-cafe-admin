@@ -20,6 +20,7 @@ A customer deletes their own account. The cafes keep its orders and payments (ke
 
 - **What it writes** (one batch): `user`: name "Deleted account", email `deleted-<id>@anonymous.invalid` (unique, frees the real one for a new sign-up), not verified, no picture, `anonymized_at`; deletes `session`, `account`, `two_factor` and Better Auth's reset rows (`verification.value` = the id); every cafe's `customer_profiles`: phone and marketing choice removed, `anonymized_at` (member code kept); the order guard; the "account deleted" email through the outbox, **only to a verified address**; audit `identity.account.delete` (the id only, never the old name or email).
 - **What stays:** orders, payments, events and audit, pointing at the emptied account; they show "Deleted account". A line note the customer wrote stays part of its order.
+- **Telegram alerts:** saved order and payment alerts replace the generated first name in the same erasure batch. Customer-written notes, amounts, links and delivery records stay. A send already handed to Telegram can complete with its original content. Migration `0071` scrubs snapshots for accounts erased before the migration. [Verification](../progress.md#telegram-alert-names-on-account-erasure-d237-follow-up-2026-12-04).
 - **Not erased at once:** D1 Time Travel keeps a restorable copy for 30 days, and the nightly backups (once they work, D225) for their retention. The outbox clears a message's address once sent, and a failed or stuck "account deleted" message's after a day (`maintainOutbox`).
 
 ## API

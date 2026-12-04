@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, exists, gt, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm'
 import type { AnyColumn, SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import type { OrderSource } from '#shared/contracts/marketing'
@@ -160,6 +160,19 @@ const selectOrders = (db: Db) => db.select(orderColumns).from(orders)
 /** The tenant's order; another tenant's is `undefined`, like an unknown id. */
 export function findOrder(db: Db, tenantId: string, id: string): Promise<OrderRow | undefined> {
   return firstRow(selectOrders(db).where(byId(orders, tenantId, id)))
+}
+
+/** Across cafes: the account's orders and saved table labels for erasing generated alert names. */
+export function ordersForAlertErasure(db: Db, customerId: string) {
+  return db.select({ id: orders.id, tenantId: orders.tenantId, orderType: orders.orderType, tableLabel: orders.tableLabel })
+    .from(orders).where(eq(orders.customerId, customerId)).as('alert_orders')
+}
+
+/** Recheck the order's current owner when an alert is written, in case erasure won the race. */
+export function orderOwnerAnonymized(db: Db, tenantId: string, orderId: string): SQL {
+  return exists(db.select({ id: orders.id }).from(orders)
+    .innerJoin(user, eq(user.id, orders.customerId))
+    .where(and(byId(orders, tenantId, orderId), isNotNull(user.anonymizedAt))))
 }
 
 /**

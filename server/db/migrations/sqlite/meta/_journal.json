@@ -498,6 +498,13 @@
       "when": 1796346918955,
       "tag": "0070_support_code_reservations",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "6",
+      "when": 1796352569355,
+      "tag": "0071_erase_telegram_alert_names",
+      "breakpoints": true
     }
   ]
 }

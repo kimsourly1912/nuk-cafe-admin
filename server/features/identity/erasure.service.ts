@@ -24,6 +24,8 @@ export interface DeleteAccountOptions {
    * personal fields cleared. Passed in by the route: tenants already imports identity.
    */
   cafeRequestErasure: Statement[]
+  /** Notifications' statements to erase generated customer names in saved order alerts. */
+  orderAlertErasure: Statement[]
   requestId?: string
   now?: Date
 }
@@ -38,7 +40,7 @@ export interface DeleteAccountOptions {
  * addresses cost no mail), the audit entry (the id only). The write repeats every check.
  */
 export async function deleteAccount(db: Db, sessionUser: SessionUser | null | undefined, input: DeleteAccountInput, options: DeleteAccountOptions): Promise<void> {
-  const { verifyPassword, hasOrderInProgress, noOrderInProgress, cafeRequestErasure, requestId, now = new Date() } = options
+  const { verifyPassword, hasOrderInProgress, noOrderInProgress, cafeRequestErasure, orderAlertErasure, requestId, now = new Date() } = options
   const me = signedIn(sessionUser)
   if (me.isAnonymous) throw guestCannotDelete()
   if (!(await verifyPassword(input.password))) throw wrongPassword()
@@ -58,6 +60,7 @@ export async function deleteAccount(db: Db, sessionUser: SessionUser | null | un
     visitsRepo.deleteVisitsStatement(db, me.id),
     anonymizeProfilesStatement(db, me.id, now),
     ...cafeRequestErasure,
+    ...orderAlertErasure,
     ...(facts.emailVerified ? [outboxStatement(db, null, MAIL_KINDS.accountDeleted, { to: facts.email })] : []),
     auditStatement(db, { userId: me.id, tenantId: null, requestId }, { action: 'identity.account.delete', targetType: 'user', targetId: me.id }),
   ], accountChanged)

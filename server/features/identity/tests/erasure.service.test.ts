@@ -1,5 +1,7 @@
-import { eq } from 'drizzle-orm'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { eq, sql } from 'drizzle-orm'
+import type { Api } from 'grammy'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeleteAccountInput } from '#shared/contracts/account'
 import { account, branchStaff, member, session, twoFactor, user, verification, workspaceVisits } from '#server/db/tables'
 import { customerProfiles } from '#server/features/customers/customers.schema'
@@ -8,6 +10,9 @@ import { deleteAccount } from '#server/features/identity/erasure.service'
 import type { DeleteAccountOptions } from '#server/features/identity/erasure.service'
 import { MAIL_KINDS } from '#server/features/identity/identity.mail'
 import type { SessionUser } from '#server/features/identity/identity.types'
+import { deliverDue, eraseOrderAlertNamesStatements, queueOrderAlert, setNotificationRule } from '#server/features/notifications'
+import * as deliveryRepo from '#server/features/notifications/notifications.deliveries.repository'
+import { notificationDeliveries, telegramDestinations } from '#server/features/notifications/notifications.schema'
 import { orders } from '#server/features/orders/orders.schema'
 import { hasOrderInProgress, requireNoOrderInProgress } from '#server/features/orders/orders.service'
 import { auditEvents, outboxMessages } from '#server/features/platform/platform.schema'
@@ -15,8 +20,9 @@ import { cafeRequests } from '#server/features/tenants/tenants.schema'
 import { eraseApplicantStatements } from '#server/features/tenants/cafe-requests.service'
 import { createTestAuth, sessionHeaders, signIn } from '#server/tests/support/auth'
 import type { TestAuth } from '#server/tests/support/auth'
-import { createTestDb, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { createAdmin, createTestDb, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
+import { interleaved } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 
@@ -63,6 +69,7 @@ function options(person: Customer, over: Partial<DeleteAccountOptions> = {}): De
     hasOrderInProgress: () => hasOrderInProgress(db, person.id),
     noOrderInProgress: requireNoOrderInProgress(db, person.id),
     cafeRequestErasure: eraseApplicantStatements(db, person.id, NOW),
+    orderAlertErasure: eraseOrderAlertNamesStatements(db, person.id),
     requestId: 'req-1',
     now: NOW,
     ...over,
@@ -77,6 +84,20 @@ const countOf = async (table: typeof session | typeof account | typeof twoFactor
   (await db.select().from(table).where(eq(table.userId, id))).length
 const mails = () => db.select({ kind: outboxMessages.kind, payload: outboxMessages.payload }).from(outboxMessages).where(eq(outboxMessages.kind, MAIL_KINDS.accountDeleted))
 
+const addDestination = async (tenantId: string) => {
+  const id = newId()
+  await db.insert(telegramDestinations).values({ id, tenantId, kind: 'private', chatId: '12345', title: 'Staff chat' })
+  return id
+}
+
+const delivery = async (id: string) => (await db.select().from(notificationDeliveries).where(eq(notificationDeliveries.id, id)))[0]!
+
+async function enableOrderAlerts() {
+  const destinationId = await addDestination(TEST_TENANT)
+  const { userId } = await createAdmin(db)
+  await setNotificationRule(db, { userId, tenantId: TEST_TENANT, role: 'owner' }, { kind: 'new_order', destinationId, enabled: true, attachCsv: false })
+}
+
 /** Nothing about the person changed: name, email, sessions, password. */
 async function untouched(person: Customer, email: string) {
   expect(await userRow(person.id)).toMatchObject({ name: 'Sophal', email, anonymizedAt: null })
@@ -86,6 +107,82 @@ async function untouched(person: Customer, email: string) {
 }
 
 describe('deleting an account', () => {
+  it.each(['account deletion', 'migration'])('erases generated names from saved and queued alerts through %s', async (path) => {
+    const person = await customer('sophal@example.com')
+    const other = await customer('other@example.com')
+    const [ours, theirs, otherOrder] = [await order(person.id), await order(person.id, 'completed', OTHER), await order(other.id, 'completed', OTHER)]
+    await db.update(orders).set({ orderType: 'dine_in', tableId: newId(), tableLabel: 'Table <5> · Patio' }).where(eq(orders.id, theirs))
+    const [here, there] = [await addDestination(TEST_TENANT), await addDestination(OTHER)]
+    const button = { text: 'Open order', url: 'https://cafe.example/order' }
+    const newOrderHtml = '🧾 <b>New order #001 · Riverside</b>\nPickup · Old&amp;Name\n\n1 × Coffee\n   ↳ <i>Old&amp;Name is my pickup note</i>\n\nTotal <b>$3.50</b>'
+    const paidHtml = '✅ <b>Paid #002 · Brown Bean</b>\nDine-in · Table &lt;5&gt; · Patio · Old&amp;Name · Cash USD $3.50\nPreparation can start.'
+    const fixtures = [
+      { id: 'sent-order', tenantId: TEST_TENANT, destinationId: here, kind: 'new_order', status: 'sent', dedupeKey: `new_order:${ours}`, subject: 'New order #001', message: { html: newOrderHtml, button }, sentAt: NOW },
+      { id: 'queued-payment', tenantId: OTHER, destinationId: there, kind: 'payment', status: 'pending', dedupeKey: `payment:${theirs}`, subject: 'Paid #002', message: { html: paidHtml, button }, nextAttemptAt: NOW },
+      { id: 'other-buyer', tenantId: OTHER, destinationId: there, kind: 'new_order', status: 'failed', dedupeKey: `new_order:${otherOrder}`, subject: 'New order #003', message: { html: newOrderHtml } },
+      { id: 'other-cafe-key', tenantId: OTHER, destinationId: there, kind: 'new_order', status: 'pending', dedupeKey: `new_order:${ours}`, subject: 'New order #001', message: { html: newOrderHtml } },
+    ] as const
+    await db.insert(notificationDeliveries).values([...fixtures])
+    const before = await delivery('other-buyer')
+    const otherCafeBefore = await delivery('other-cafe-key')
+
+    if (path === 'account deletion') {
+      await remove(person)
+    }
+    else {
+      // Simulate an account erased by the previous app version, then apply the release backfill.
+      await db.update(user).set({ anonymizedAt: NOW, name: 'Deleted account' }).where(eq(user.id, person.id))
+      const migration = readFileSync(new URL('../../../db/migrations/sqlite/0071_erase_telegram_alert_names.sql', import.meta.url), 'utf8')
+      await db.run(sql.raw(migration))
+      const once = await delivery('queued-payment')
+      await db.run(sql.raw(migration))
+      expect(await delivery('queued-payment')).toEqual(once)
+    }
+
+    expect(await delivery('sent-order')).toMatchObject({ status: 'sent', sentAt: NOW, message: { button, html: newOrderHtml.replace('Pickup · Old&amp;Name', 'Pickup · Deleted account') } })
+    expect(await delivery('queued-payment')).toMatchObject({ status: 'pending', nextAttemptAt: NOW, message: { button, html: paidHtml.replace('Patio · Old&amp;Name', 'Patio · Deleted account') } })
+    expect(await delivery('other-buyer')).toEqual(before)
+    expect(await delivery('other-cafe-key')).toEqual(otherCafeBefore)
+  })
+
+  it('queues a redacted alert when erasure commits after the original message was rendered', async () => {
+    const person = await customer('sophal@example.com')
+    const orderId = await order(person.id)
+    await enableOrderAlerts()
+
+    const [id] = await queueOrderAlert(interleaved(db, () => remove(person)), TEST_TENANT, 'new_order', orderId, undefined, NOW)
+
+    const { message } = await delivery(id!)
+    expect(message.html).toContain('Pickup · Deleted account')
+    expect(message.html).not.toContain('Sophal')
+  })
+
+  it('sends the redacted message when erasure commits after the delivery was claimed', async () => {
+    const person = await customer('sophal@example.com')
+    const orderId = await order(person.id)
+    await enableOrderAlerts()
+    const ids = await queueOrderAlert(db, TEST_TENANT, 'new_order', orderId, undefined, NOW)
+    const send = vi.fn<Api['sendMessage']>()
+    const api = { sendMessage: send } as unknown as Api
+    const claim = deliveryRepo.claimDelivery
+    const pause = vi.spyOn(deliveryRepo, 'claimDelivery').mockImplementationOnce(async (...args) => {
+      const claimed = await claim(...args)
+      await remove(person)
+      return claimed
+    })
+
+    try {
+      expect(await deliverDue(db, api, NOW, { ids })).toEqual({ sent: 1, retried: 0, failed: 0 })
+    }
+    finally {
+      pause.mockRestore()
+    }
+
+    expect(send).toHaveBeenCalledOnce()
+    expect(send.mock.calls[0]?.[1]).toContain('Pickup · Deleted account')
+    expect(send.mock.calls[0]?.[1]).not.toContain('Sophal')
+  })
+
   it('empties it in every cafe: who it was replaced, signed out, profiles anonymised, orders kept, one email, an audit entry', async () => {
     const sophal = await customer('sophal@example.com')
     const other = await customer('other@example.com')
