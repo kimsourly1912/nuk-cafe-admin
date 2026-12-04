@@ -1,0 +1,37 @@
+# Tester docs plan (D295)
+
+_2026-12-04. Owner decisions: the docs are for the internal test team, detailed enough to test edge cases; in the app at `/docs` (not a separate site), on staging and local only, never production; English only; staging may stay public until the owner sets up Cloudflare Access (D244's checklist); the pilot journey is order to payment._
+
+## Where it lives
+
+```text
+nuxt.config.ts
+  $development / $production (e2e) / $env.staging ── extends ──► tester-docs/   (never $env.prod)
+tester-docs/
+  nuxt.config.ts        @nuxt/content, /docs ssr: false, Content's own SQLite file
+  content.config.ts     collection `docs`: content/**/*.md at /docs/**, schema.ts
+  schema.ts             status, verifiedOn, verifiedCommit, sources (Valibot)
+  app/layouts/docs.vue  header, search, navigation (Nuxt UI content components)
+  app/pages/docs/[...slug].vue   one page, its trust line, table of contents, previous/next
+  content/              the pages; numbered folders and files set the order
+  tests/                build.test.ts (per environment), content.test.ts (front matter, links, IDs)
+test/e2e/tester-docs.test.ts     the pages under the real CSP
+```
+
+Request flow: `/docs/**` renders in the browser; Nuxt Content loads `/__nuxt_content/docs/sql_dump.txt` (a static asset on Cloudflare) into WebAssembly SQLite and answers navigation, page and search queries there. No session, no cafe, no API of ours.
+
+## Page format
+
+Every page: front matter (`title`, `description`, `status`, `verifiedOn`, `verifiedCommit`, `sources`), then as applicable: who can do what, flow (a `text` block), rules (`| AREA-R1 | … |`), states, cases (`| AREA-E1 | setup | do | expected |`, with the exact messages), open questions (owner decisions still open: never guessed). A message quoted in a case is copied from the code; example values (branch "Riverside", order "042") replace placeholders.
+
+## Steps
+
+1. **Decision, layer, guards, pilot (this PR):** D295, the layer and its tests, the e2e test; Start here, Cafes and branches, Roles and permissions, Order to payment. **Then the team reviews the format on staging.**
+2. **Remaining areas, a few per PR:** menu (items, categories, options, add-ons, availability, promotions), branches and tables, staff, payments and KHQR, Telegram, reports, customer site and Explore, shop designer, assistant, account security, platform console and cafe requests.
+3. **Behaviour every feature shares:** changed by someone else (409), retries and idempotency, two-cafe isolation, permission refusals (403 and 404), session transitions, network loss, phone layout, light and dark.
+4. **Keeping it current:** AGENTS.md's completion rule names the tester page beside the assistant's help page, once step 2 covers the admin screens.
+
+## Open questions
+
+- Show `docs/qa` (the QA standard and templates) inside `/docs` from its own files? Their relative links would need rewriting; until then the pages link to them on GitHub.
+- When staging moves behind Access, nothing changes here: `/docs` is on the same domain.

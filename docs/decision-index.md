@@ -15,7 +15,7 @@ History lookup only; do not read the full index or decisions log at startup. Sea
 | Reports/Telegram/marketing | D110–D113, D157, D163–D164, D287 |
 | AI assistant | D107–D109, D254 |
 | Operations/tests/deploy | D42, D53–D54, D83, D103, D120–D123, D133, D147, D172, D174, D175, D176, D177, D211, D212, D214, D244, D249, D251, D252, D253, D255, D256, D292, D293; production, CI pinning, e2e failure evidence, browser problems, hydration, Chrome DevTools MCP, bundle and Worker size, Nuxt Hints, HTML validation, domains, email, bot protection |
-| Documentation loading | D167 |
+| Documentation loading | D167, D295; tester docs |
 
 ## Entries by ID
 
@@ -341,3 +341,4 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D292](decisions.md#d292-supply-chain-install-policy-server-promise-lint-and-checkout-credentials-2026-12-03) | Strict one-day release age, trust-downgrade policy (7-day window) and no exotic subdependencies in pnpm; type-aware promise rules on `server/**` and `shared/**`; checkouts keep no token; fast-check, Stryker, knip and workflow scanners in CI evaluated and not adopted, 2026-12-03 |
 | [D293](decisions.md#d293-type-check-testunit-and-teste2e-2026-12-03) | `test/unit` and `test/e2e` type-checked by `pnpm typecheck` through `test/tsconfig.json` (extends Nuxt's app project, referenced from the root); mocks fixed to the contract types; one `@types/node` through a pnpm override, 2026-12-03 |
 | [D294](decisions.md#d294-core-cafe-feature-reliability-batch-2026-12-03) | Guarded returns and refund replays, exact Bakong amounts, checkout eligibility, staff grants, protected credentials, upload reconciliation, and report destination checks. Two-cafe HTTP regression coverage, 2026-12-03. |
+| [D295](decisions.md#d295-tester-docs-at-docs-a-nuxt-content-layer-for-dev-e2e-and-staging-only-2026-12-04) | Tester docs at `/docs`: a Nuxt Content layer extended only for dev, the e2e build and staging (never `--envName prod`); browser-only pages on WebAssembly SQLite with the CSP exception on `/docs` only; trust front matter, rule and case IDs checked by tests; pilot content, 2026-12-04 |
