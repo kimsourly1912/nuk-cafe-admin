@@ -4,6 +4,8 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 ## In review
 
+- **Support code attempt limits (D193 follow-up).** Code checks reserve a slot before verification. The five-slot rolling limit applies per super admin across cafes and sessions. [Progress](progress.md#atomic-support-code-attempt-limits-d193-follow-up-2026-12-04).
+
 - **Email verification with two-step sign-in (D188 follow-up).** Email links confirm the address and preserve any existing browser session. Password and Google sign-in still require the code before establishing a new session for a two-step account. [Progress](progress.md#email-verification-with-two-step-sign-in-d188-follow-up-2026-12-03).
 
 - **Core cafe feature reliability batch (D294).** Seven steps cover payment returns, Bakong confirmation, checkout eligibility, staff and account access, upload reconciliation, report delivery, and two-cafe HTTP permissions. [Progress](progress.md#core-cafe-feature-reliability-batch-d294-2026-12-03).

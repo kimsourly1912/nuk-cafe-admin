@@ -2222,6 +2222,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Verified:** see [progress](progress.md#platform-console-p5-support-access-d193-2026-10-19).
 - **Where:** `shared/contracts/support.ts`, `server/features/support/`, `server/utils/access.ts` (`requirePermission`, `supportRequestOf`), `server/api/c/[slug]/admin/{me.get.ts,support/}`, `server/api/platform/tenants/[tenantId]/support/`, `app/features/support/`, `app/layouts/default.vue`, `app/features/platform/components/{CafeDetailPage,CafeSupportOpenModal}.vue`, `server/features/assistant/help/support.md`.
 - **Amended 2026-11-11 (QS3, owner):** a visit also reads the cafe's furniture looks (`furniture: ['manage']`, D273), so Design shop and the Furniture looks page load during one; since step 3a Design shop had failed with "Could not load the shop layout". On GET the permission only lists looks (`…/admin/furniture-looks`, `…/admin/item-looks`); their changes stay `SUPPORT_READ_ONLY`.
+- **Support code limit (2026-12-04):** atomically reserve a slot before verifying a code. Recent failure audits and pending checks share the five-slot rolling 15-minute budget across a super admin's cafes and sessions. A rejection records the failure as it releases its slot. Success releases the slot, and interruption holds it through the window. [Progress](progress.md#atomic-support-code-attempt-limits-d193-follow-up-2026-12-04).
 
 ### D194: Repositories keep Drizzle's query builder; one repository standard, 2026-10-20
 

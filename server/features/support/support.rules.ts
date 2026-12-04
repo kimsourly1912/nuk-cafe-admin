@@ -31,6 +31,6 @@ export function isSupportReadable(permissions: Record<string, readonly string[] 
 /** The permissions the admin app hides by (`resource:action`); the server checks every request itself. */
 export const supportPermissionList = () => Object.entries(SUPPORT_READ_PERMISSIONS).flatMap(([resource, actions]) => actions.map(action => `${resource}:${action}`))
 
-/** Failed codes allowed per super admin in `CODE_WINDOW_MS` before opening is refused for a while. */
+/** Pending checks and failed codes allowed per super admin in `CODE_WINDOW_MS`. */
 export const MAX_CODE_FAILURES = 5
 export const CODE_WINDOW_MS = 15 * 60_000

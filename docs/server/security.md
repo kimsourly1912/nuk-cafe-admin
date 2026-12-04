@@ -223,6 +223,8 @@ Built in step 1.6 (D51).
 
 ## Request protection
 
+Support code checks (D193) reserve a slot in the same batch that checks the account's rolling 15-minute budget. Pending checks and recent failed-code audits share five slots per super admin across cafes and sessions. At capacity the route returns 429 `RATE_LIMITED`. Success releases the slot. A wrong code replaces it with the existing failure audit in one batch, and an interrupted check ages out of the window. [Data model](./data-model.md#platform).
+
 | Protection | Rule |
 |---|---|
 | **Better Auth endpoints** | Over HTTP, only the `/api/auth/**` endpoints our pages and emails use answer; every other one is 404 (D272, `server/features/identity/auth-endpoints.ts`). The `organization` and `admin` plugins' endpoints are closed this way, not only by permissions: `/organization/update-member-role` skips them for owners. Server code calls `auth.api.*` directly and is unaffected. A new page needing an endpoint adds it to `AUTH_HTTP_ENDPOINTS` after reading that endpoint's own checks in the installed version. |
