@@ -27,14 +27,16 @@ Every page: front matter (`title`, `description`, `status`, `verifiedOn`, `verif
 ## Steps
 
 1. **Decision, layer, guards, pilot (this PR):** D295, the layer and its tests, the e2e test; Start here, Cafes and branches, Roles and permissions, Order to payment. **Then the team reviews the format on staging.**
-2. **Remaining areas, a few per PR** (under **Areas**):
-   - Done: Menu items (with sold out), Menu libraries (categories, options, add-ons, availability), Branches and tables (hours, pausing online orders, tables and QR codes), Staff.
-   - Next: promotions, payments and KHQR, Telegram, reports, customer site and Explore, shop designer, assistant, account security, platform console and cafe requests.
-3. **Behaviour every feature shares:** changed by someone else (409), retries and idempotency, two-cafe isolation, permission refusals (403 and 404), session transitions, network loss, phone layout, light and dark.
-4. **Keeping it current:** AGENTS.md's completion rule names the tester page beside the assistant's help page, once step 2 covers the admin screens.
+2. **Remaining areas** (under **Areas**), done: Menu items (with sold out), Menu libraries (categories, options, add-ons, availability), Branches and tables (hours, pausing online orders, tables and QR codes), Staff, Promotions, Payments and KHQR, Telegram and channels, Reports, Customer site and Explore, Shop designer (Studio), Assistant, Account security, Platform console and cafe requests. One PR, at the owner's request.
+3. **Behaviour every feature shares**, done: [Shared behaviours](../../tester-docs/content/4.shared-behaviours.md): changed by someone else (409), retries and idempotency, two-cafe isolation, permission refusals (403 and 404), session transitions, network loss, phone layout, light and dark.
+4. **Keeping it current**, done: AGENTS.md's completion rule names the tester page beside the assistant's help page.
+
+After the owner reviews the business rules on staging, a page's `status` becomes `reviewed`. New screens get their tester page with the code (step 4's rule).
 
 ## Open questions
 
+- The assistant's instructions name "the NUK Cafe admin portal" in every cafe (`server/features/assistant/assistant.prompt.ts`). Product name, or a hardcoded cafe name? Recorded on the Assistant page.
+- The admin's Platform support help says each page a visitor opened is in the cafe's "audit history", which the admin doesn't show. Recorded on the Platform console page.
 - A branch can't be archived or removed in the app, though its data has an archived state. How a cafe closes a location is an owner decision; the pages say so (TENANT-R4) instead of guessing.
 
 - Show `docs/qa` (the QA standard and templates) inside `/docs` from its own files? Their relative links would need rewriting; until then the pages link to them on GitHub.
