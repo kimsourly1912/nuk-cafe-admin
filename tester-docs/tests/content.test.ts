@@ -1,0 +1,91 @@
+import { existsSync, globSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import * as v from 'valibot'
+import { parse } from 'yaml'
+import { describe, expect, it } from 'vitest'
+import { docsPageSchema } from '../schema'
+
+/**
+ * The tester docs content (D295). Testers write bugs against a page's rule and case IDs and trust
+ * its links, so they must hold: front matter as the collection's schema, sources that exist, links
+ * to pages that exist, every ID defined once.
+ */
+const rootDir = fileURLToPath(new URL('../..', import.meta.url))
+const contentDir = fileURLToPath(new URL('../content/', import.meta.url))
+const REPOSITORY_BLOB = 'https://github.com/kimsourly1912/nuk-cafe-admin/blob/main/'
+
+interface DocsFile { file: string, path: string, data: Record<string, unknown>, body: string }
+
+/** Nuxt Content's address for a file: numbered prefixes (`1.start-here`) and `index` dropped. */
+function pagePath(file: string) {
+  const segments = file.replace(/\.md$/, '').split('/').map(segment => segment.replace(/^\d+\./, ''))
+  if (segments.at(-1) === 'index') segments.pop()
+  return ['/docs', ...segments].join('/')
+}
+
+function readDocs(): DocsFile[] {
+  return globSync('**/*.md', { cwd: contentDir }).sort().map((file) => {
+    const text = readFileSync(contentDir + file, 'utf8')
+    const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text)
+    if (!match) throw new Error(`${file}: no front matter`)
+    return { file, path: pagePath(file), data: parse(match[1]!) as Record<string, unknown>, body: match[2]! }
+  })
+}
+
+/** Prose only: fenced code blocks show addresses and examples, not links or definitions. */
+function prose(body: string) {
+  return body.replace(/^```[\s\S]*?^```/gm, '')
+}
+
+const docs = readDocs()
+const decisions = new Set(readFileSync(`${rootDir}docs/decision-index.md`, 'utf8').match(/\[D\d+\]/g)?.map(ref => ref.slice(1, -1)))
+/** A rule (`ORDER-R3`) or case (`ORDER-E12`) ID. */
+const ID = /\b[A-Z]{2,10}-[RE]\d+\b/g
+/** An ID is defined where it starts a table row: `| ORDER-E12 | …`. */
+const DEFINITION = /^\|\s*([A-Z]{2,10}-[RE]\d+)\s*\|/gm
+
+describe('tester docs content', () => {
+  it('has pages, and a start page at /docs', () => {
+    expect(docs.map(doc => doc.path)).toContain('/docs')
+  })
+
+  it.each(docs.map(doc => [doc.file, doc] as const))('%s has the front matter the collection expects', (_, doc) => {
+    expect(typeof doc.data.title === 'string' && doc.data.title.length > 0, 'title').toBe(true)
+    expect(typeof doc.data.description === 'string' && doc.data.description.length > 0, 'description').toBe(true)
+    const result = v.safeParse(docsPageSchema, doc.data)
+    expect(result.issues?.map(issue => `${issue.path?.map(item => item.key).join('.')}: ${issue.message}`) ?? []).toEqual([])
+  })
+
+  it.each(docs.map(doc => [doc.file, doc] as const))('%s names sources that exist', (_, doc) => {
+    const missing = (doc.data.sources as string[]).filter(source => /^D\d+$/.test(source) ? !decisions.has(source) : !existsSync(rootDir + source))
+    expect(missing).toEqual([])
+  })
+
+  it.each(docs.map(doc => [doc.file, doc] as const))('%s links only to pages and files that exist', (_, doc) => {
+    const paths = new Set(docs.map(page => page.path))
+    const links = [...prose(doc.body).matchAll(/\]\(([^)\s]+)\)/g)].map(match => match[1]!)
+    const broken = links.filter((link) => {
+      const target = link.split('#')[0]!
+      if (target.startsWith('/docs')) return !paths.has(target)
+      if (target.startsWith(REPOSITORY_BLOB)) return !existsSync(rootDir + target.slice(REPOSITORY_BLOB.length))
+      // Another page of ours by a relative path, or an address in the app: neither survives a move.
+      return !/^https?:\/\//.test(target) && target !== ''
+    })
+    expect(broken).toEqual([])
+  })
+
+  // Markdown reads `<number>` as an HTML tag and drops it: "Order  is already refunded." (found by
+  // the search, D295). Placeholders go in backticks, or an example value is written instead.
+  it.each(docs.map(doc => [doc.file, doc] as const))('%s has no bare <placeholder> outside code', (_, doc) => {
+    expect(prose(doc.body).replace(/`[^`\n]*`/g, '').match(/<[^>\n]+>/g) ?? []).toEqual([])
+  })
+
+  it('defines every rule and case ID once, and references only defined ones', () => {
+    const definitions = docs.flatMap(doc => [...prose(doc.body).matchAll(DEFINITION)].map(match => `${match[1]} (${doc.file})`))
+    const ids = definitions.map(definition => definition.split(' ')[0]!)
+    expect(definitions.filter((_, index) => ids.indexOf(ids[index]!) !== index)).toEqual([])
+    const defined = new Set(ids)
+    const undefinedRefs = docs.flatMap(doc => [...prose(doc.body).matchAll(ID)].map(match => match[0]).filter(id => !defined.has(id)).map(id => `${id} (${doc.file})`))
+    expect([...new Set(undefinedRefs)]).toEqual([])
+  })
+})
