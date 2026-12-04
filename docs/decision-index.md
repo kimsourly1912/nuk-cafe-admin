@@ -256,7 +256,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D224](decisions.md#d224-the-alarm-is-a-watchdog-worker-not-a-github-schedule-2026-10-29) | The alarm is a watchdog Worker, not a GitHub schedule, 2026-10-29 |
 | [D225](decisions.md#d225-nightly-encrypted-backups-in-a-separate-cloudflare-account-2026-10-29) | Nightly encrypted backups in a separate Cloudflare account, 2026-10-29 |
 | [D226](decisions.md#d226-page-addresses-match-their-exact-case-2026-10-29) | Page addresses match their exact case, 2026-10-29 |
-| [D227](decisions.md#d227-a-backup-failure-no-retry-can-fix-reports-at-once-2026-10-30) | A backup failure no retry can fix reports at once, 2026-10-30 |
+| [D227](decisions.md#d227-a-backup-failure-no-retry-can-fix-reports-at-once-2026-10-30) | A backup failure no retry can fix reports at once, 2026-10-30. Fixed diagnostic codes and bounded replies, 2026-12-04. |
 | [D228](decisions.md#d228-the-backup-polls-d1s-export-without-pause-with-the-newest-bookmark-2026-10-30) | The backup polls D1's export without pause, with the newest bookmark, 2026-10-30; export contract corrected in PR #253, 2026-11-03 |
 | [D229](decisions.md#d229-back-within-4-hours-orders-kept-5-years-guests-cleared-after-90-days-q24-answered-2026-10-30) | Back within 4 hours; orders kept 5 years; guests cleared after 90 days (Q24 answered), 2026-10-30 |
 | [D230](decisions.md#d230-the-production-assistant-uses-openai-with-a-20-monthly-cap-q43-answered-2026-10-30) | The production assistant uses OpenAI with a $20 monthly cap (Q43 answered), 2026-10-30 |

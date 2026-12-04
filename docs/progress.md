@@ -2,6 +2,15 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Backup failure diagnostics (D227 follow-up, 2026-12-04)
+
+The backup now classifies failures with fixed codes and optional HTTP statuses. The Workflow stores the codes and the Ops alert and run-level logs use controlled guidance. The Worker discards replies when the status is sufficient and caps the D1 export metadata and R2 lock response at 16 KiB. The existing permanent refusal, retry and conditional-write rules still apply.
+
+- **How to verify.** Backup tests inject private text into D1 and Telegram replies and fetch exceptions. A Workflow step fixture simulates a serialized permanent refusal, then checks the Ops payload, failure log and final error. It also verifies that a rejected alert preserves the backup failure. Streaming fixtures check cancellation at the byte cap. Existing encryption, database restore and conditional upload tests exercise the successful path.
+- **Local Workflow rehearsal.** The Wrangler dry-run bundle ran under workerd with loopback D1 and Telegram fixtures. A synthetic D1 HTTP 403 caused one export request, one Ops alert and a failed Workflow with the fixed refusal reason. The provider text stayed out of the alert and failure. Removing the response limit and the fallback for unknown messages made three focused tests fail.
+- **Local verification.** All 46 backup tests passed. Lint, typecheck and the high-severity dependency audit gate passed. Unit and server checks passed 3,117 tests with one opt-in check skipped.
+- **Environment verification.** Verification uses synthetic provider replies and test data. The production backup and restore drill remain owner operations.
+
 ### Table QR key rotation (D91 correction, 2026-12-04)
 
 Admin renders QR links under the current environment key. Scans and checkout match the stored token hash, so changing the key alone leaves the existing prints usable and the new previews unresolved. The [operations runbook](server/operations.md#table-qr-key-rotation-d91) covers the order of the cutover, per-table revocation and reprint, incomplete reissues and archived tables.

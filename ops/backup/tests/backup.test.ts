@@ -1,8 +1,11 @@
 import { createClient } from '@libsql/client'
 import { Decrypter, generateIdentity, identityToRecipient } from 'age-encryption'
-import { describe, expect, it, vi } from 'vitest'
-import { backupKeys, downloadDump, encryptDump, exportDump, failureText, MAX_DUMP_BYTES, missingSettings, PermanentError, sendOps, storeCopy, successText } from '../src/backup'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { WorkflowStep } from 'cloudflare:workers'
+import { backupKeys, downloadDump, encryptDump, exportDump, failureText, MAX_DUMP_BYTES, missingSettings, sendOps, storeCopy, successText } from '../src/backup'
 import type { BackupEnv } from '../src/backup'
+import { backupFailureReason, PermanentError } from '../src/backup-errors'
+import { BackupWorkflow } from '../src/index'
 
 // The nightly backup's steps (D225) with stand-ins for Cloudflare's API, the backup bucket and Telegram.
 
@@ -20,6 +23,17 @@ const env: BackupEnv = {
 }
 const SECRETS = ['d1-secret-token', 'r2-secret', '123:bot-secret']
 
+vi.mock('cloudflare:workers', () => ({
+  WorkflowEntrypoint: class {
+    protected env = env
+  },
+}))
+vi.mock('cloudflare:workflows', () => ({
+  NonRetryableError: class extends Error {
+    override name = 'NonRetryableError'
+  },
+}))
+
 /** A fetch that answers `respond` and records each call. */
 function stub(respond: (url: string, init?: RequestInit) => Response | Promise<Response>) {
   const calls: { url: string, init?: RequestInit }[] = []
@@ -32,6 +46,18 @@ function stub(respond: (url: string, init?: RequestInit) => Response | Promise<R
 
 const exportAnswer = (result: Record<string, unknown>) => Response.json({ success: true, errors: [], result })
 const bytes = (text: string) => new TextEncoder().encode(text)
+const PRIVATE_URL = 'https://dump.example/export.sql?signature=private-download-value'
+
+function longResponse(status: number, headers?: HeadersInit) {
+  const chunk = bytes(PRIVATE_URL.padEnd(4096, ' '))
+  const cancel = vi.fn()
+  const pull = vi.fn((controller: ReadableStreamDefaultController<Uint8Array>) => {
+    if (pull.mock.calls.length > 8) controller.close()
+    else controller.enqueue(chunk)
+  })
+  const body = new ReadableStream({ pull, cancel }, { highWaterMark: 0 })
+  return { response: new Response(body, { status, headers }), pull, cancel }
+}
 
 describe('where a night\'s copy goes', () => {
   it('writes daily/ every night, by Cambodia\'s date', () => {
@@ -111,29 +137,29 @@ describe('the export', () => {
       clock += ms
     }
     const error = await exportDump(fetchFn, env, { wait, now: () => clock }).catch((e: Error) => e)
-    expect(String(error)).toContain('wasn\'t ready after 5 minutes')
+    expect(String(error)).toContain('D1_EXPORT_TIMEOUT')
     expect(error).not.toBeInstanceOf(PermanentError)
     expect(clock).toBe(5 * 60_000)
   })
 
-  it('fails with Cloudflare\'s reason, not the token, when refused', async () => {
-    const { fetchFn } = stub(() => Response.json({ success: false, errors: [{ code: 10000, message: 'Authentication error' }] }, { status: 403 }))
+  it('uses a fixed export refusal reason and status', async () => {
+    const { fetchFn } = stub(() => Response.json({ success: false, errors: [{ code: 10000, message: PRIVATE_URL }] }, { status: 403 }))
     const error = await exportDump(fetchFn, env, noWait()).catch((e: Error) => e)
-    expect(String(error)).toContain('HTTP 403: Authentication error')
+    expect(String(error)).toContain('D1_EXPORT_REFUSED (HTTP 403)')
     for (const secret of SECRETS) expect(String(error)).not.toContain(secret)
   })
 
   it('fails on an answer that isn\'t Cloudflare\'s JSON', async () => {
     const { fetchFn } = stub(() => new Response('<html>Bad gateway</html>', { status: 502 }))
-    await expect(exportDump(fetchFn, env, noWait())).rejects.toThrow('HTTP 502: <html>Bad gateway</html>')
+    await expect(exportDump(fetchFn, env, noWait())).rejects.toThrow('D1_EXPORT_REQUEST_FAILED (HTTP 502)')
   })
 
   it('fails when D1 reports the export failed, or forgot it, or gives no bookmark', async () => {
-    await expect(exportDump(stub(() => exportAnswer({ status: 'error', error: 'Database too busy' })).fetchFn, env, noWait())).rejects.toThrow('D1\'s export failed: Database too busy')
-    await expect(exportDump(stub(() => exportAnswer({ error: 'Not currently exporting anything.' })).fetchFn, env, noWait())).rejects.toThrow('Not currently exporting anything')
-    await expect(exportDump(stub(() => exportAnswer({ status: 'error' })).fetchFn, env, noWait())).rejects.toThrow('without a reason')
-    await expect(exportDump(stub(() => exportAnswer({ status: 'complete' })).fetchFn, env, noWait())).rejects.toThrow('completed without a download address')
-    await expect(exportDump(stub(() => exportAnswer({ status: 'active' })).fetchFn, env, noWait())).rejects.toThrow('no bookmark')
+    await expect(exportDump(stub(() => exportAnswer({ status: 'error', error: 'Database too busy' })).fetchFn, env, noWait())).rejects.toThrow('D1_EXPORT_TASK_FAILED')
+    await expect(exportDump(stub(() => exportAnswer({ error: 'Not currently exporting anything.' })).fetchFn, env, noWait())).rejects.toThrow('D1_EXPORT_TASK_FAILED')
+    await expect(exportDump(stub(() => exportAnswer({ status: 'error' })).fetchFn, env, noWait())).rejects.toThrow('D1_EXPORT_TASK_FAILED')
+    await expect(exportDump(stub(() => exportAnswer({ status: 'complete' })).fetchFn, env, noWait())).rejects.toThrow('D1_EXPORT_RESPONSE_INVALID')
+    await expect(exportDump(stub(() => exportAnswer({ status: 'active' })).fetchFn, env, noWait())).rejects.toThrow('D1_EXPORT_RESPONSE_INVALID')
   })
 
   it('rejects malformed envelopes and task fields without a TypeError', async () => {
@@ -159,11 +185,11 @@ describe('the export', () => {
 
   it('rejects a failed task even if it includes a completed URL', async () => {
     const { fetchFn } = stub(() => exportAnswer({ success: false, status: 'complete', result: { signed_url: 'https://dump.example/x.sql' } }))
-    await expect(exportDump(fetchFn, env, noWait())).rejects.toThrow('unsuccessful task')
+    await expect(exportDump(fetchFn, env, noWait())).rejects.toThrow('D1_EXPORT_TASK_FAILED')
   })
 
   it('rejects the tutorial\'s flat URL instead of accepting an incomplete contract', async () => {
-    await expect(exportDump(stub(() => exportAnswer({ status: 'complete', signed_url: 'https://dump.example/x.sql' })).fetchFn, env, noWait())).rejects.toThrow('without a download address')
+    await expect(exportDump(stub(() => exportAnswer({ status: 'complete', signed_url: 'https://dump.example/x.sql' })).fetchFn, env, noWait())).rejects.toThrow('D1_EXPORT_RESPONSE_INVALID')
   })
 
   it('propagates a mid-poll failure and starts a fresh export on the next attempt', async () => {
@@ -177,7 +203,7 @@ describe('the export', () => {
       if (attempt === 1) return exportAnswer({ status: 'error', error: 'Not currently exporting anything.' })
       return exportAnswer({ status: 'complete', result: { signed_url: 'https://dump.example/retry.sql' } })
     })
-    await expect(exportDump(fetchFn, env, noWait())).rejects.toThrow('Not currently exporting anything')
+    await expect(exportDump(fetchFn, env, noWait())).rejects.toThrow('D1_EXPORT_TASK_FAILED')
     expect(await exportDump(fetchFn, env, noWait())).toBe('https://dump.example/retry.sql')
     expect(calls.map(body)).toEqual([
       { output_format: 'polling' }, { output_format: 'polling', current_bookmark: 'bm-1' },
@@ -193,7 +219,7 @@ describe('the export', () => {
       if (requests === 1) return exportAnswer({ status: 'active', at_bookmark: 'old-export' })
       return exportAnswer({ status: 'complete', result: { signed_url: 'https://dump.example/new.sql' } })
     })
-    await expect(exportDump(fetchFn, env, noWait())).rejects.toThrow('connection interrupted')
+    await expect(exportDump(fetchFn, env, noWait())).rejects.toThrow('D1_EXPORT_REQUEST_FAILED')
     expect(await exportDump(fetchFn, env, noWait())).toBe('https://dump.example/new.sql')
     expect(body(calls[2]!)).toEqual({ output_format: 'polling' })
   })
@@ -204,7 +230,7 @@ describe('the export', () => {
     const wait = async () => {
       clock = 6 * 60_000
     }
-    await expect(exportDump(fetchFn, env, { wait, now: () => clock })).rejects.toThrow('wasn\'t ready after 5 minutes')
+    await expect(exportDump(fetchFn, env, { wait, now: () => clock })).rejects.toThrow('D1_EXPORT_TIMEOUT')
     expect(calls).toHaveLength(1)
   })
 })
@@ -217,7 +243,7 @@ describe('the dump', () => {
 
   it('refuses one larger than it holds in memory, by its stated length or as it streams', async () => {
     const stated = stub(() => new Response('x', { headers: { 'content-length': String(MAX_DUMP_BYTES + 1) } }))
-    await expect(downloadDump(stated.fetchFn, 'u')).rejects.toThrow('switch it to a streamed upload')
+    await expect(downloadDump(stated.fetchFn, 'u')).rejects.toThrow('DUMP_TOO_LARGE')
     // No stated length, and 2 MB more than the limit.
     const chunk = new Uint8Array(1024 * 1024)
     let sent = 0
@@ -231,12 +257,12 @@ describe('the dump', () => {
     const streamed = stub(() => new Response(tooLong))
     // Compared as text: a wrongly accepted 42 MB dump would be too big to print in the failure.
     const outcome = await downloadDump(streamed.fetchFn, 'u').then(dump => `accepted ${dump.byteLength} bytes`, (error: Error) => error.message)
-    expect(outcome).toContain('switch it to a streamed upload')
+    expect(outcome).toContain('DUMP_TOO_LARGE')
     expect(sent).toBeLessThanOrEqual(MAX_DUMP_BYTES + 2 * chunk.byteLength)
   })
 
   it('fails on an empty dump or a failed download', async () => {
-    await expect(downloadDump(stub(() => new Response('')).fetchFn, 'u')).rejects.toThrow('empty')
+    await expect(downloadDump(stub(() => new Response('')).fetchFn, 'u')).rejects.toThrow('DUMP_EMPTY')
     await expect(downloadDump(stub(() => new Response('gone', { status: 404 })).fetchFn, 'u')).rejects.toThrow('HTTP 404')
   })
 })
@@ -260,7 +286,7 @@ describe('encryption', () => {
   })
 
   it('refuses to run without a public key', async () => {
-    await expect(encryptDump(bytes('x'), ' , ')).rejects.toThrow('no public key')
+    await expect(encryptDump(bytes('x'), ' , ')).rejects.toThrow('AGE_RECIPIENT_INVALID')
   })
 })
 
@@ -282,7 +308,9 @@ describe('storing a copy', () => {
 
   it('fails on any other refusal', async () => {
     await expect(storeCopy(stub(() => new Response('<Error><Code>OperationAborted</Code></Error>', { status: 409 })).fetchFn, env, 'k', body)).rejects.toThrow('HTTP 409')
-    await expect(storeCopy(stub(() => new Response('<Error><Code>AccessDenied</Code></Error>', { status: 403 })).fetchFn, env, 'k', body)).rejects.toThrow('AccessDenied')
+    const conflicting = stub(() => new Response('<Error><Code>OperationAborted</Code><Message>ObjectLockedByBucketPolicy</Message></Error>', { status: 409 }))
+    await expect(storeCopy(conflicting.fetchFn, env, 'k', body)).rejects.toThrow('R2_UPLOAD_FAILED (HTTP 409)')
+    await expect(storeCopy(stub(() => new Response('<Error><Code>AccessDenied</Code></Error>', { status: 403 })).fetchFn, env, 'k', body)).rejects.toThrow('R2_UPLOAD_REFUSED (HTTP 403)')
   })
 })
 
@@ -308,7 +336,7 @@ describe('failures no retry can fix end the run at once (D227)', () => {
     for (const [status, code] of [[403, 'AccessDenied'], [403, 'SignatureDoesNotMatch'], [403, 'InvalidAccessKeyId'], [404, 'NoSuchBucket'], [400, 'InvalidArgument']] as const) {
       const error = await storeCopy(refused(status, `<Error><Code>${code}</Code></Error>`), env, 'k', body).catch((e: Error) => e)
       expect(error, code).toBeInstanceOf(PermanentError)
-      expect(String(error), code).toContain(code)
+      expect(String(error), code).toContain(`R2_UPLOAD_REFUSED (HTTP ${status})`)
     }
     for (const status of [409, 429, 500, 503]) {
       await expect(storeCopy(refused(status), env, 'k', body), String(status)).rejects.not.toBeInstanceOf(PermanentError)
@@ -318,13 +346,13 @@ describe('failures no retry can fix end the run at once (D227)', () => {
   it('a public key that isn\'t one, or none, is permanent, and says which setting', async () => {
     const error = await encryptDump(bytes('x'), 'age1notakey').catch((e: Error) => e)
     expect(error).toBeInstanceOf(PermanentError)
-    expect(String(error)).toContain('BACKUP_AGE_RECIPIENTS')
+    expect(backupFailureReason(error)).toContain('BACKUP_AGE_RECIPIENTS')
     await expect(encryptDump(bytes('x'), ' ')).rejects.toBeInstanceOf(PermanentError)
   })
 
   it('the FAILED message gives the reason without the Workflow\'s NonRetryableError prefix', () => {
-    const text = failureText(new Error('NonRetryableError: D1\'s export answered HTTP 403: Authentication error'), Date.UTC(2026, 9, 30, 2, 12))
-    expect(text).toContain('Reason: D1\'s export answered HTTP 403: Authentication error')
+    const text = failureText(new Error('NonRetryableError: D1_EXPORT_REFUSED (HTTP 403)'), Date.UTC(2026, 9, 30, 2, 12))
+    expect(text).toContain('Reason: D1_EXPORT_REFUSED (HTTP 403). D1 refused')
     expect(text).not.toContain('NonRetryableError')
   })
 
@@ -344,20 +372,27 @@ describe('the ops chat', () => {
     expect(JSON.parse(String(calls[0]!.init!.body))).toMatchObject({ chat_id: '-100', text: 'hello' })
   })
 
-  it('throws with Telegram\'s reason, without the token, when refused (the Workflow retries)', async () => {
+  it('throws a fixed Telegram failure reason and status so the Workflow can retry', async () => {
     const { fetchFn } = stub(() => Response.json({ ok: false, description: 'Bad Request: chat not found' }, { status: 400 }))
     const error = await sendOps(fetchFn, env, 'hello').catch((e: Error) => e)
-    expect(String(error)).toContain('HTTP 400 Bad Request: chat not found')
+    expect(String(error)).toContain('TELEGRAM_NOTIFICATION_FAILED (HTTP 400)')
     for (const secret of SECRETS) expect(String(error)).not.toContain(secret)
   })
 
   it('says what failed and where to look, with no secret', () => {
-    const text = failureText(new Error('D1\'s export answered HTTP 403: Authentication error'), Date.parse('2026-10-29T20:17:00Z'))
+    const text = failureText(new Error('D1_EXPORT_REFUSED (HTTP 403)'), Date.parse('2026-10-29T20:17:00Z'))
     expect(text).toContain('Angder backup FAILED')
     expect(text).toContain('2026-10-30 03:17 Cambodia time')
-    expect(text).toContain('HTTP 403: Authentication error')
+    expect(text).toContain('D1_EXPORT_REFUSED (HTTP 403)')
     expect(text).toContain('docs/server/operations.md → Backups and restore')
     for (const secret of SECRETS) expect(text).not.toContain(secret)
+  })
+
+  it('drops arbitrary exception text, including a valid code followed by private data', () => {
+    for (const error of [new Error(PRIVATE_URL), `D1_EXPORT_REFUSED (HTTP 403): ${PRIVATE_URL}`]) {
+      expect(failureText(error, 0)).toContain('Reason: BACKUP_UNEXPECTED.')
+      expect(failureText(error, 0)).not.toContain(PRIVATE_URL)
+    }
   })
 
   it('reports a stored copy, and on Mondays that backups are still running', () => {
@@ -367,6 +402,92 @@ describe('the ops chat', () => {
     expect(report).toContain('daily/angder-2026-11-02.sql.age: stored (12.5 KB)')
     expect(report).toContain('monthly/angder-2026-11.sql.age: already there')
     expect(successText({ ...backup, results: [...backup.results] }, true)).toContain('a missing one means the backup has stopped')
+  })
+})
+
+describe('provider response limits and private diagnostics', () => {
+  it('cancels oversized D1 metadata before reading a body with an excessive declared length', async () => {
+    const { response, pull, cancel } = longResponse(200, { 'content-length': String(16 * 1024 + 1) })
+    await expect(exportDump(stub(() => response).fetchFn, env)).rejects.toThrow('D1_EXPORT_RESPONSE_INVALID (HTTP 200)')
+    expect(pull).not.toHaveBeenCalled()
+    expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('stops streaming oversized D1 metadata and R2 conflict replies at the byte cap', async () => {
+    const d1 = longResponse(200)
+    const bucket = longResponse(409)
+    await expect(exportDump(stub(() => d1.response).fetchFn, env)).rejects.toThrow('D1_EXPORT_RESPONSE_INVALID (HTTP 200)')
+    await expect(storeCopy(stub(() => bucket.response).fetchFn, env, 'k', bytes('x'))).rejects.toThrow('R2_UPLOAD_FAILED (HTTP 409)')
+    for (const { pull, cancel } of [d1, bucket]) {
+      expect(pull).toHaveBeenCalledTimes(5)
+      expect(cancel).toHaveBeenCalledOnce()
+    }
+  })
+
+  it('skips provider bodies when the response status is enough to classify the failure', async () => {
+    const d1 = longResponse(403)
+    const bucket = longResponse(403)
+    const telegram = longResponse(400)
+    await expect(exportDump(stub(() => d1.response).fetchFn, env)).rejects.toThrow('D1_EXPORT_REFUSED (HTTP 403)')
+    await expect(storeCopy(stub(() => bucket.response).fetchFn, env, 'k', bytes('x'))).rejects.toThrow('R2_UPLOAD_REFUSED (HTTP 403)')
+    await expect(sendOps(stub(() => telegram.response).fetchFn, env, 'alert')).rejects.toThrow('TELEGRAM_NOTIFICATION_FAILED (HTTP 400)')
+    for (const { pull, cancel } of [d1, bucket, telegram]) {
+      expect(pull).not.toHaveBeenCalled()
+      expect(cancel).toHaveBeenCalledOnce()
+    }
+  })
+
+  it('omits provider text and signed URLs from the task and fetch failures', async () => {
+    const fetchFault = stub(() => {
+      throw new Error(PRIVATE_URL)
+    }).fetchFn
+    const taskFault = stub(() => exportAnswer({ status: 'error', error: PRIVATE_URL })).fetchFn
+    await expect(exportDump(taskFault, env)).rejects.toHaveProperty('message', 'D1_EXPORT_TASK_FAILED')
+    await expect(exportDump(fetchFault, env)).rejects.toHaveProperty('message', 'D1_EXPORT_REQUEST_FAILED')
+    await expect(downloadDump(fetchFault, PRIVATE_URL)).rejects.toHaveProperty('message', 'DUMP_DOWNLOAD_FAILED')
+    await expect(storeCopy(fetchFault, env, 'k', bytes('x'))).rejects.toHaveProperty('message', 'R2_UPLOAD_FAILED')
+    await expect(sendOps(fetchFault, env, 'alert')).rejects.toHaveProperty('message', 'TELEGRAM_NOTIFICATION_FAILED')
+  })
+})
+
+describe('the backup Workflow failure path', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it.each([true, false])('keeps a permanent refusal safe across the step, logs and Ops alert (Telegram accepts: %s)', async (accepted) => {
+    const write = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { fetchFn, calls } = stub(url => url.endsWith('/export')
+      ? Response.json({ success: false, errors: [{ code: 10000, message: PRIVATE_URL }] }, { status: 403 })
+      : Response.json({ ok: accepted, description: PRIVATE_URL }, { status: accepted ? 200 : 400 }))
+    vi.stubGlobal('fetch', fetchFn)
+    const step: WorkflowStep = {
+      async do(name, _config, run) {
+        try {
+          return await run()
+        }
+        catch (error) {
+          const serialized = String(error)
+          if (name === 'export, encrypt and store') expect(serialized).toBe('NonRetryableError: D1_EXPORT_REFUSED (HTTP 403)')
+          else expect(serialized).toBe('Error: TELEGRAM_NOTIFICATION_FAILED (HTTP 400)')
+          // The engine may deliver a serialized step error to the Workflow's catch.
+          throw new Error(serialized, { cause: error })
+        }
+      },
+    }
+    const event = { timestamp: new Date('2026-12-04T00:00:00Z'), instanceId: 'fixture', payload: undefined }
+    const failed = await new BackupWorkflow().run(event, step).catch((error: unknown) => error)
+    expect(failed).toMatchObject({ message: 'D1_EXPORT_REFUSED (HTTP 403). D1 refused the export request. Check the database, export token and permissions.' })
+    expect(failed).not.toHaveProperty('cause')
+    expect(calls).toHaveLength(2)
+    const alert = JSON.parse(String(calls[1]?.init?.body)) as { text: string }
+    expect(alert.text).toContain('Reason: D1_EXPORT_REFUSED (HTTP 403). D1 refused')
+    expect(write).toHaveBeenCalledTimes(accepted ? 1 : 2)
+    for (const secret of [...SECRETS, PRIVATE_URL]) {
+      expect(alert.text).not.toContain(secret)
+      expect(JSON.stringify(write.mock.calls)).not.toContain(secret)
+    }
   })
 })
 
@@ -388,7 +509,7 @@ describe('synthetic backup recovery (mocked HTTP, real age and SQLite)', () => {
       throw new Error('upload response lost after storage')
     })
     const key = backupKeys(Date.parse('2026-11-03T20:17:00Z'))[0]!
-    await expect(storeCopy(upload, env, key, encrypted)).rejects.toThrow('response lost')
+    await expect(storeCopy(upload, env, key, encrypted)).rejects.toThrow('R2_UPLOAD_FAILED')
     // A retry encrypts afresh; the original object must survive.
     expect(await storeCopy(upload, env, key, await encryptDump(dump, recipient))).toBe('exists')
     expect(stored).toEqual(encrypted)

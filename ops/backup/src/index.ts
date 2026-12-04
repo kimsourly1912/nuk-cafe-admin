@@ -2,8 +2,9 @@ import { WorkflowEntrypoint } from 'cloudflare:workers'
 import type { WorkflowEvent, WorkflowStep } from 'cloudflare:workers'
 import { NonRetryableError } from 'cloudflare:workflows'
 import { AwsClient } from 'aws4fetch'
-import { backupKeys, cambodiaDate, downloadDump, encryptDump, exportDump, failureText, missingSettings, PermanentError, sendOps, storeCopy, successText } from './backup'
+import { backupKeys, cambodiaDate, downloadDump, encryptDump, exportDump, failureText, missingSettings, sendOps, storeCopy, successText } from './backup'
 import type { BackupEnv, StoredBackup } from './backup'
+import { BackupError, backupFailureReason, PermanentError } from './backup-errors'
 
 /**
  * The backup Worker (D225), deployed separately from the app as `angder-backup`. Its Workflow runs
@@ -31,7 +32,8 @@ async function failFastOnPermanent<T>(work: () => Promise<T>): Promise<T> {
   catch (error) {
     // No name argument: the engine recognises the error by its name, `NonRetryableError`.
     if (error instanceof PermanentError) throw new NonRetryableError(error.message)
-    throw error
+    if (error instanceof BackupError) throw error
+    throw new BackupError('BACKUP_UNEXPECTED')
   }
 }
 
@@ -39,10 +41,10 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv, Params> {
   async run(event: WorkflowEvent<Params>, step: WorkflowStep): Promise<StoredBackup> {
     const env = this.env
     const startedAt = event.timestamp.getTime()
+    const missing = missingSettings(env)
     let backup: StoredBackup
     try {
-      const missing = missingSettings(env)
-      if (missing.length > 0) throw new Error(`Settings not set: ${missing.join(', ')}`)
+      if (missing.length > 0) throw new BackupError('SETTINGS_MISSING')
 
       // One step from the export to the upload: D1 keeps an export only while it's asked about
       // (D228), and the dump never leaves memory unencrypted; a step can't hand a dump to the next
@@ -59,11 +61,18 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv, Params> {
       }))
     }
     catch (error) {
-      console.error('Backup: failed', { error: String(error) })
+      const reason = backupFailureReason(error)
+      console.error('Backup: failed', { reason, ...(missing.length > 0 && { missing }) })
       if (env.OPS_TELEGRAM_BOT_TOKEN && env.OPS_TELEGRAM_CHAT_ID) {
-        await step.do('tell the ops chat it failed', { retries: { limit: 5, delay: '1 minute', backoff: 'exponential' } }, () => sendOps(fetch, env, failureText(error, startedAt)))
+        try {
+          await step.do('tell the ops chat it failed', { retries: { limit: 5, delay: '1 minute', backoff: 'exponential' } }, () => sendOps(fetch, env, failureText(error, startedAt)))
+        }
+        catch (notificationError) {
+          console.error('Backup: failure notification unavailable', { reason: backupFailureReason(notificationError) })
+        }
       }
-      throw error
+      // eslint-disable-next-line preserve-caught-error -- The original cause may contain provider data.
+      throw new Error(reason)
     }
     console.log('Backup: stored', backup)
 

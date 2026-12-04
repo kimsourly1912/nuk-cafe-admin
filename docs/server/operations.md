@@ -255,12 +255,14 @@ Once, by the owner, about 20 minutes, all in the **production account** except s
 
 Earlier copies are untouched; the next run is the following night. A setup mistake (a refused token or key, a missing bucket, a bad public key) fails at once, so after **Deploy backup** it arrives within about a minute (D227); a busy or unreachable service retries the combined export/encrypt/upload step up to 10 times after the first attempt, with exponential delays starting at 30 seconds and a 10-minute timeout per attempt. Delays alone can total about 8.5 hours; active attempts add time. Export polling stops after five minutes (an in-flight API call may add up to 60 seconds). A new attempt starts a fresh export; a stored key is kept. No message at all a few minutes after Deploy backup: Workers & Pages → Workflows → `angder-backup` → the newest instance shows each step, its tries and its error. Read the **Reason**:
 
-- *D1's export answered HTTP 401/403*: the export token was revoked, expired or lacks permission (setup step 5); replace `BACKUP_D1_EXPORT_TOKEN`.
-- *The backup bucket refused … HTTP 403*: the bucket's R2 key changed (step 3); replace the three `BACKUP_R2_*` secrets.
-- *D1's export failed: Not currently exporting anything*: D1 no longer has this export, for example after interrupted polling. PR #253 corrects nested completion parsing and validates the polling contract. Every request must include `output_format: 'polling'` (API schema and Wrangler); subsequent requests also include `current_bookmark`. The bookmark is stable for the task. The simplified Workflows tutorial omits the required field and shows a flat URL; use the [API schema](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/export/) and [Wrangler implementation](https://github.com/cloudflare/workers-sdk/blob/main/packages/wrangler/src/d1/export.ts). Do not assume the incident's cause or deployment outcome without live evidence.
-- *Settings not set*: a secret is missing; add it.
-- *larger than 40 MB*: the database outgrew the in-memory backup: the code needs a streamed upload (D225).
-- Anything else (a Cloudflare or Telegram outage): wait for the next night, or take one now.
+Alerts and Workflow failures identify the stage with a fixed code and an HTTP status when available. Export metadata and the R2 lock reply have a 16 KiB body limit. Provider response text, exception details and signed addresses stay out of alert text and Worker error logs.
+
+- `D1_EXPORT_REFUSED` with HTTP 401 or 403 means the export token was revoked, expired or lacks permission. Check setup step 5 and replace `BACKUP_D1_EXPORT_TOKEN` if needed.
+- `R2_UPLOAD_REFUSED` means the bucket rejected the upload. Check the HTTP status, endpoint, bucket and R2 key against setup step 3.
+- `D1_EXPORT_TASK_FAILED` or `D1_EXPORT_TIMEOUT` means the next attempt starts a new export. For polling contract details, see the [D1 export API schema](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/export/) and [Wrangler implementation](https://github.com/cloudflare/workers-sdk/blob/main/packages/wrangler/src/d1/export.ts).
+- `SETTINGS_MISSING` identifies an incomplete setup. Workers Logs lists the missing setting names. `AGE_RECIPIENT_INVALID` points to the age public key setting.
+- `DUMP_TOO_LARGE` means the SQL dump exceeded the 40 MiB in-memory limit. The backup needs a streamed upload (D225).
+- If the Ops message is unavailable, check the failed Workflow step and the most recent stored object. `TELEGRAM_NOTIFICATION_FAILED` identifies a notification failure.
 
 After fixing, **Deploy backup** again: it redeploys and takes a backup now (a night already stored stays as it was).
 
