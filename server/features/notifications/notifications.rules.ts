@@ -38,6 +38,13 @@ export function startCode(text: string | undefined, botUsername: string): string
 
 export const isGroup = (chat: Pick<Chat, 'type'>) => chat.type === 'group' || chat.type === 'supergroup'
 
+/** Telegram's membership update records when the change occurred, in Unix seconds. */
+export function telegramMembershipChangedAt(seconds: number): Date | undefined {
+  if (!Number.isSafeInteger(seconds) || seconds <= 0) return undefined
+  const at = new Date(seconds * 1000)
+  return Number.isNaN(at.getTime()) ? undefined : at
+}
+
 /** A group's title, or a person's name (first and last, else the username). */
 export function chatTitle(chat: Chat): string {
   if ('title' in chat && chat.title) return chat.title

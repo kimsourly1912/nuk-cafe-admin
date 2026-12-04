@@ -141,7 +141,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D109](decisions.md#d109-the-help-assistant-step-91-2026-09-30) | The help assistant (step 9.1), 2026-09-30 |
 | [D110](decisions.md#d110-reports-on-the-server-step-81a-2026-09-30) | Reports on the server (step 8.1a), 2026-09-30 |
 | [D111](decisions.md#d111-the-report-pages-csv-and-print-step-81b-2026-09-30) | The report pages, CSV and Print (step 8.1b), 2026-09-30 |
-| [D112](decisions.md#d112-telegram-connection-and-send-to-telegram-step-81c-2026-09-30) | Telegram connection and Send to Telegram, 2026-09-30. Current owner authority at private link redemption, 2026-12-04. |
+| [D112](decisions.md#d112-telegram-connection-and-send-to-telegram-step-81c-2026-09-30) | Telegram connection and Send to Telegram, 2026-09-30. Private link authority and delayed removal guards, 2026-12-04. |
 | [D113](decisions.md#d113-new-order-and-payment-alerts-the-closing-summary-and-the-delivery-history-step-81d-2026-09-30) | New-order and payment alerts, the closing summary and the delivery history (step 8.1d), 2026-09-30 |
 | [D114](decisions.md#d114-order-tracking-pages-polled-live-pushes-planned-for-later-step-65b-2026-09-30) | Order tracking pages, polled; live pushes planned for later (step 6.5b), 2026-09-30 |
 | [D115](decisions.md#d115-points-and-vouchers-deferred-launch-essentials-first-an-admin-resets-a-staff-password-step-101-2026-09-30) | Points and vouchers deferred; launch essentials first; an admin resets a staff password (step 10.1), 2026-09-30 |
@@ -193,7 +193,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D161](decisions.md#d161-the-photo-editor-frames-each-view-like-a-crop-rotate-turns-at-once-2026-10-11) | The photo editor frames each view like a crop; Rotate turns at once, 2026-10-11 |
 | [D162](decisions.md#d162-the-photo-editors-layout-from-the-owners-mockup-2026-10-11) | The photo editor's layout, from the owner's mockup, 2026-10-11 |
 | [D163](decisions.md#d163-promotions-a-discount-on-the-menu-the-checkout-and-the-order-with-an-uploaded-poster-2026-10-11) | Promotions: a discount on the menu, the checkout and the order, with an uploaded poster, 2026-10-11 |
-| [D164](decisions.md#d164-promotions-posted-to-the-cafes-telegram-channel-with-orders-counted-per-channel-2026-10-11) | Promotions posted to the cafe's Telegram channel, with orders counted per channel, 2026-10-11 |
+| [D164](decisions.md#d164-promotions-posted-to-the-cafes-telegram-channel-with-orders-counted-per-channel-2026-10-11) | Promotions posted to the cafe's Telegram channel, with orders counted per channel, 2026-10-11. Delayed channel removal and demotion guards, 2026-12-04. |
 | [D165](decisions.md#d165-ui-fixes-the-order-drawers-scrollbar-reorder-chevrons-that-slide-ampm-by-a-tap-each-pre-selected-box-its-own-2026-10-13) | UI fixes: the order drawer's scrollbar, reorder chevrons that slide, AM/PM by a tap, each Pre-selected box its own, 2026-10-13 |
 | [D166](decisions.md#d166-errors-that-leave-when-fixed-preselected-without-waiting-drawer-padding-a-black-backdrop-and-the-expected-ui-behavior-written-down-2026-10-13) | Errors that leave when fixed, Preselected without waiting, drawer padding, a black backdrop, and the expected UI behavior written down, 2026-10-13 |
 | [D167](decisions.md#d167-task-based-agent-documentation-loading-2026-10-13) | Task-based agent documentation loading, 2026-10-13 |

@@ -4,6 +4,8 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 ## In review
 
+- **Delayed Telegram removals (D112 and D164 follow-up).** A webhook removal or demotion changes only matching connections that predate the event. Cafes sharing a chat or channel keep their own connection history. [Progress](progress.md#delayed-telegram-removals-d112-and-d164-follow-up-2026-12-04).
+
 - **Private Telegram link authority (D112 follow-up).** Redemption checks that the issuer still owns the active cafe in the same batch that connects the chat. [Progress](progress.md#private-telegram-link-authority-d112-follow-up-2026-12-04).
 
 - **Support code attempt limits (D193 follow-up).** Code checks reserve a slot before verification. The five-slot rolling limit applies per super admin across cafes and sessions. [Progress](progress.md#atomic-support-code-attempt-limits-d193-follow-up-2026-12-04).

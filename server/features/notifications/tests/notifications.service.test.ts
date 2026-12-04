@@ -233,12 +233,23 @@ describe('connecting a group', () => {
   })
 })
 
-async function connectedGroup() {
-  const link = await createLink(db, admin, SETTINGS, { kind: 'group' }, now)
+async function connectedGroup(actor = admin, at = later(2)) {
+  const link = await createLink(db, actor, SETTINGS, { kind: 'group' }, at)
   telegram.answers.getChatMember = () => ({ ok: true, result: { status: 'creator', user: person } })
-  await handleUpdate(db, telegram.api, SETTINGS, message(group, `/start@NukCafeBot ${codeOf(link.url)}`), later(1))
-  return confirmLink(db, admin, link.id, later(2))
+  await handleUpdate(db, telegram.api, SETTINGS, message(group, `/start@NukCafeBot ${codeOf(link.url)}`), at)
+  return confirmLink(db, actor, link.id, at)
 }
+
+const botRemoved = (at: Date, chat = group): Update => ({
+  update_id: updateId++,
+  my_chat_member: {
+    chat,
+    from: person,
+    date: Math.floor(at.getTime() / 1000),
+    old_chat_member: { status: 'member', user: person },
+    new_chat_member: { status: 'kicked', user: person, until_date: 0 },
+  },
+})
 
 describe('chats', () => {
   it('a removed bot marks the chat blocked; a supergroup upgrade keeps it', async () => {
@@ -247,14 +258,38 @@ describe('chats', () => {
     const [moved] = await db.select().from(telegramDestinations)
     expect(moved!.chatId).toBe('-100999')
 
-    await handleUpdate(db, telegram.api, SETTINGS, {
-      update_id: updateId++,
-      my_chat_member: { chat: { id: -100999, type: 'supergroup', title: 'NUK Riverside Staff' }, from: person, date: 0, old_chat_member: { status: 'member', user: person }, new_chat_member: { status: 'kicked', user: person, until_date: 0 } },
-    } as Update, later(4))
+    await handleUpdate(db, telegram.api, SETTINGS, botRemoved(later(4), { ...group, id: -100999 }), later(4))
     const overview = await telegramOverview(db, TEST_TENANT, SETTINGS)
     expect(overview.destinations).toMatchObject([{ id: destination.id, status: 'blocked' }])
     expectOutput(apiContract.admin.telegram.overview, overview)
     await expectApiError(() => sendTestMessage(db, telegram.api, admin, destination.id, later(5)), 409, 'TELEGRAM_BLOCKED')
+  })
+
+  it('applies a delayed removal only to the cafe whose chat connection predates it', async () => {
+    const ours = await connectedGroup()
+    const otherCafe = 'tenant-2'
+    const { userId } = await createAdmin(db, undefined, otherCafe)
+    const otherOwner: Actor = { userId, tenantId: otherCafe, role: 'owner' }
+    const theirs = await connectedGroup(otherOwner)
+    const removedAt = later(3)
+    const delayed = botRemoved(removedAt)
+    await disconnectDestination(db, telegram.api, admin, ours.id, ours.version, later(4))
+    const reconnected = await connectedGroup(admin, new Date(later(5).getTime() + 500))
+    const destinationFor = async (tenantId: string) => (await telegramOverview(db, tenantId, SETTINGS)).destinations[0]
+
+    await handleUpdate(db, telegram.api, SETTINGS, delayed, later(6))
+    expect(await destinationFor(TEST_TENANT)).toEqual(reconnected)
+    const blocked = { ...theirs, status: 'blocked', blockedAt: removedAt.toISOString(), version: theirs.version + 1 }
+    expect(await destinationFor(otherCafe)).toEqual(blocked)
+
+    await handleUpdate(db, telegram.api, SETTINGS, delayed, later(6))
+    expect(await destinationFor(otherCafe)).toEqual(blocked)
+    await handleUpdate(db, telegram.api, SETTINGS, botRemoved(later(5)), later(6))
+    expect(await destinationFor(TEST_TENANT)).toEqual(reconnected)
+
+    await handleUpdate(db, telegram.api, SETTINGS, botRemoved(later(7)), later(8))
+    expect(await destinationFor(TEST_TENANT)).toMatchObject({ id: ours.id, status: 'blocked', blockedAt: later(7).toISOString(), version: reconnected.version + 1 })
+    expect(await destinationFor(otherCafe)).toEqual(blocked)
   })
 
   it('Send test sends; Telegram refusing marks it blocked, a rate limit asks to wait', async () => {

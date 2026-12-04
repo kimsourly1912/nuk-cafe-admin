@@ -17,7 +17,7 @@ import * as repo from './notifications.repository'
 import { notificationRulesOf } from './notifications.delivery'
 import { sendStored } from './notifications.send'
 import { ORDER_CODE_PREFIX, useOrderReadyCode } from './notifications.customers'
-import { chatTitle, escapeHtml, hashLinkCode, isBlockedError, isGroup, linkUrl, newLinkCode, sendFailure, startCode } from './notifications.rules'
+import { chatTitle, escapeHtml, hashLinkCode, isBlockedError, isGroup, linkUrl, newLinkCode, sendFailure, startCode, telegramMembershipChangedAt } from './notifications.rules'
 import type { TelegramSettings } from './notifications.settings'
 
 /**
@@ -160,7 +160,8 @@ export async function handleUpdate(db: Db, api: Api, settings: TelegramSettings,
   const member = update.my_chat_member
   if (member) {
     if (member.new_chat_member.status === 'left' || member.new_chat_member.status === 'kicked') {
-      if (await repo.markBlocked(db, String(member.chat.id), now)) log('info', 'Telegram: a chat blocked the bot', { chatType: member.chat.type })
+      const changedAt = telegramMembershipChangedAt(member.date)
+      if (changedAt && await repo.markBlocked(db, String(member.chat.id), now, changedAt)) log('info', 'Telegram: a chat blocked the bot', { chatType: member.chat.type })
     }
     return
   }

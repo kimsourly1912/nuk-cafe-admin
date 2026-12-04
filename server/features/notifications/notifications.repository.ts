@@ -1,4 +1,4 @@
-import { and, asc, eq, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, lt, ne, sql } from 'drizzle-orm'
 import type { DestinationKind, NotificationKind } from '#shared/contracts/notifications'
 import type { Db, Statement } from '#server/utils/batch'
 import { updateAtVersion } from '#server/utils/batch'
@@ -184,13 +184,17 @@ export function deleteRuleStatement(db: Db, tenantId: string, kind: Notification
 // --- Background-task writes ---
 
 /**
- * Across cafes: marks a connected chat blocked (the bot was removed or blocked there) in every tenant that has it:
- * Telegram's chat is the same for all of them. Returns whether it changed.
+ * Across cafes: marks the matching chat blocked. A membership event applies only to connections
+ * established before its first possible instant (Telegram reports whole seconds).
  */
-export async function markBlocked(db: Db, chatId: string, at: Date): Promise<boolean> {
+export async function markBlocked(db: Db, chatId: string, at: Date, changedAt?: Date): Promise<boolean> {
   const changed = await db.update(telegramDestinations)
-    .set({ status: 'blocked', blockedAt: at, version: sql`${telegramDestinations.version} + 1`, updatedAt: at })
-    .where(and(eq(telegramDestinations.chatId, chatId), eq(telegramDestinations.status, 'connected')))
+    .set({ status: 'blocked', blockedAt: changedAt ?? at, version: sql`${telegramDestinations.version} + 1`, updatedAt: at })
+    .where(and(
+      eq(telegramDestinations.chatId, chatId),
+      eq(telegramDestinations.status, 'connected'),
+      changedAt ? lt(telegramDestinations.connectedAt, changedAt) : undefined,
+    ))
     .returning({ id: telegramDestinations.id })
   return changed.length > 0
 }

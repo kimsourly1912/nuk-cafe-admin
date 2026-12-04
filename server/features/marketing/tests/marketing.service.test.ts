@@ -16,7 +16,7 @@ import { orders } from '#server/features/orders/orders.schema'
 import { placeOrder } from '#server/features/orders/orders.service'
 import { promotionResults } from '#server/features/orders/reports.service'
 import * as postRepo from '#server/features/marketing/marketing.posts.repository'
-import { marketingChannelLinks, marketingPosts } from '#server/features/marketing/marketing.schema'
+import { marketingChannelLinks, marketingChannels, marketingPosts } from '#server/features/marketing/marketing.schema'
 import { connectCode, postUrl } from '#server/features/marketing/marketing.rules'
 import { cancelChannelLink, cancelPost, confirmChannelLink, createChannelLink, createPosts, deliverDuePosts, disconnectChannel, getChannelLink, handleChannelUpdate, listChannels, listPosts, retryPost } from '#server/features/marketing/marketing.service'
 import { apiContract } from '#shared/contracts/api'
@@ -76,9 +76,15 @@ const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000)
 const channel = { id: -1001234567890, type: 'channel' as const, title: 'NUK Cafe News', username: 'nukcafe' }
 let updateId = 1
 const channelPost = (text: string, chat: object = channel): Update => ({ update_id: updateId++, channel_post: { message_id: updateId, date: 0, chat, text } } as unknown as Update)
-const botStatus = (status: string, old = 'administrator', chat: object = channel): Update => ({
+const botStatus = (status: 'member' | 'kicked', at: Date): Update => ({
   update_id: updateId++,
-  my_chat_member: { chat, from: { id: 1, is_bot: false, first_name: 'A' }, date: 0, old_chat_member: { status: old, user: { id: 777, is_bot: true, first_name: 'Bot' } }, new_chat_member: { status, user: { id: 777, is_bot: true, first_name: 'Bot' } } },
+  my_chat_member: {
+    chat: channel,
+    from: { id: 1, is_bot: false, first_name: 'A' },
+    date: Math.floor(at.getTime() / 1000),
+    old_chat_member: { status: 'administrator', user: { id: 777, is_bot: true, first_name: 'Bot' } },
+    new_chat_member: { status, user: { id: 777, is_bot: true, first_name: 'Bot' } },
+  },
 } as unknown as Update)
 
 let db: Db
@@ -111,10 +117,10 @@ const promotionInput = (over: Partial<CreatePromotionInput> = {}): CreatePromoti
 })
 
 /** Connects the test channel to `actor`'s cafe through the code flow. */
-async function connect(actor: Actor, chat: object = channel) {
-  const link = await createChannelLink(db, telegram.api, actor, SETTINGS, NOW)
-  await handleChannelUpdate(db, telegram.api, SETTINGS, channelPost(link.command, chat), NOW)
-  return confirmChannelLink(db, actor, link.id, NOW)
+async function connect(actor: Actor, chat: object = channel, at = NOW) {
+  const link = await createChannelLink(db, telegram.api, actor, SETTINGS, at)
+  await handleChannelUpdate(db, telegram.api, SETTINGS, channelPost(link.command, chat), at)
+  return confirmChannelLink(db, actor, link.id, at)
 }
 
 const postInput = (channelIds: string[], over: Partial<{ caption: string, withPoster: boolean, at: string | null }> = {}) => ({ channelIds, caption: 'Coffee week: 20% off <3', withPoster: true, at: null, ...over })
@@ -213,13 +219,38 @@ describe('connecting a channel', () => {
 
   it('marks the channel removed when the bot is removed or demoted, and reconnects it', async () => {
     const first = await connect(admin)
-    await handleChannelUpdate(db, telegram.api, SETTINGS, botStatus('member'), NOW)
+    await handleChannelUpdate(db, telegram.api, SETTINGS, botStatus('member', later(1)), later(1))
     expect((await listChannels(db, TEST_TENANT))[0]).toMatchObject({ id: first.id, status: 'removed' })
     // Posting there is refused, naming the channel.
     await expectApiError(() => createPosts(db, admin, promotionId, postInput([first.id]), crypto.randomUUID(), CAFE_URL, NOW), 409, 'CHANNEL_REMOVED', ['channelIds'])
 
-    const again = await connect(admin)
+    const again = await connect(admin, channel, later(2))
     expect(again).toMatchObject({ id: first.id, status: 'connected' })
+  })
+
+  it('applies a delayed removal only to the cafe whose channel connection predates it', async () => {
+    const ours = await connect(admin)
+    const theirChannel = await connect(theirs)
+    const removedAt = later(1)
+    const delayed = botStatus('kicked', removedAt)
+    await disconnectChannel(db, telegram.api, admin, ours.id, ours.version, later(2))
+    const reconnected = await connect(admin, channel, new Date(later(3).getTime() + 500))
+
+    await handleChannelUpdate(db, telegram.api, SETTINGS, delayed, later(4))
+    expect(await listChannels(db, TEST_TENANT)).toEqual([reconnected])
+    const removed = { ...theirChannel, status: 'removed', version: theirChannel.version + 1 }
+    expect(await listChannels(db, OTHER)).toEqual([removed])
+    const [row] = await db.select({ removedAt: marketingChannels.removedAt }).from(marketingChannels).where(eq(marketingChannels.id, theirChannel.id))
+    expect(row?.removedAt).toEqual(removedAt)
+
+    await handleChannelUpdate(db, telegram.api, SETTINGS, delayed, later(4))
+    expect(await listChannels(db, OTHER)).toEqual([removed])
+    await handleChannelUpdate(db, telegram.api, SETTINGS, botStatus('member', later(3)), later(4))
+    expect(await listChannels(db, TEST_TENANT)).toEqual([reconnected])
+
+    await handleChannelUpdate(db, telegram.api, SETTINGS, botStatus('member', later(5)), later(6))
+    expect(await listChannels(db, TEST_TENANT)).toMatchObject([{ id: ours.id, status: 'removed', version: reconnected.version + 1 }])
+    expect(await listChannels(db, OTHER)).toEqual([removed])
   })
 
   it('disconnects at the version read; the bot leaves only when no cafe uses the channel', async () => {

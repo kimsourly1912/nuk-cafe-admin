@@ -2,6 +2,13 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Delayed Telegram removals (D112 and D164 follow-up, 2026-12-04)
+
+The notification and marketing handlers used webhook processing time, so an older membership event could block a new connection. Each guarded update now requires a matching connected row with `connected_at` before Telegram's event timestamp. The row records the actual removal time. Telegram reports whole seconds, so a connection established in the same second stays connected because the event order is uncertain. Send refusals can still mark an unavailable chat or channel.
+
+- **How to verify.** The notification and marketing service tests connect the same Telegram chat or channel to two cafes. One cafe reconnects after the removal and the delayed update affects only the older connection. The tests also check repeats, same-second ambiguity and a later legitimate removal or demotion. Both regressions failed on the previous code and with the timestamp guards removed. The four focused server suites passed 84 tests.
+- **Local verification.** Lint, typecheck and the high-severity dependency audit gate passed. Unit and server checks passed 3,103 tests with one opt-in check skipped. All 22 Telegram, channels and shop marketing browser tests passed.
+
 ### Private Telegram link authority (D112 follow-up, 2026-12-04)
 
 A private Telegram link previously connected a chat even if the issuer had lost cafe access after creating it. The webhook now checks the issuer's current owner membership and account eligibility and the cafe's active status in the same batch as destination upsert, link consumption and the connection audit.
