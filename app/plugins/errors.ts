@@ -1,4 +1,16 @@
 import { ofetch } from 'ofetch'
+import type { ClientErrorReport } from '#shared/contracts/client-errors'
+import { isAdminPath } from '~/features/auth'
+import { isCounterPath } from '~/features/counter'
+import { isPlatformPath } from '~/features/platform'
+
+function errorArea(path: string): ClientErrorReport['area'] {
+  if (isAdminPath(path)) return 'admin'
+  if (isCounterPath(path)) return 'counter'
+  if (isPlatformPath(path)) return 'platform'
+  if (path.startsWith('/table/')) return 'table'
+  return splitTenantUrl(path) ? 'shop' : 'site'
+}
 
 /**
  * Safety net for errors nobody caught (e.g. an event handler without try/catch).
@@ -15,8 +27,14 @@ export default defineNuxtPlugin({
     const reporter = import.meta.client
       ? createClientErrorReporter({
           // `ofetch`, like the API plugin: `$fetch` types an address against every route of ours.
-          send: report => void ofetch('/api/client-errors', { method: 'POST', body: report, keepalive: true }).catch(() => {}),
-          page: () => window.location.pathname,
+          send: report => void ofetch('/api/client-errors', {
+            method: 'POST',
+            body: report,
+            keepalive: true,
+            credentials: 'omit',
+            referrerPolicy: 'origin',
+          }).catch(() => {}),
+          area: () => errorArea(window.location.pathname),
           build: useRuntimeConfig().app.buildId,
         })
       : null

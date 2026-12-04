@@ -4,6 +4,8 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 ## In review
 
+- **Browser diagnostics (D149 follow-up).** Browser reports carry a fixed error code, app area and optional validated build ID. A dedicated Worker rate limit keeps the reports independent of menu traffic. [Progress](progress.md#structured-browser-diagnostics-d149-follow-up-2026-12-04).
+
 - **Telegram alert names on account erasure (D237 follow-up).** Account deletion redacts generated customer names in saved order and payment alerts. Migration `0071` covers accounts erased before the migration. [Progress](progress.md#telegram-alert-names-on-account-erasure-d237-follow-up-2026-12-04).
 
 - **Delayed Telegram removals (D112 and D164 follow-up).** A webhook removal or demotion changes only matching connections that predate the event. Cafes sharing a chat or channel keep their own connection history. [Progress](progress.md#delayed-telegram-removals-d112-and-d164-follow-up-2026-12-04).

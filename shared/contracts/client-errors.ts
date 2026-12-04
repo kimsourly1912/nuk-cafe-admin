@@ -2,23 +2,21 @@ import * as v from 'valibot'
 
 /**
  * A browser error nobody caught (D149): `POST /api/client-errors`, written to Workers Logs only.
- * The text is the browser's, so it is never shown to anyone in the app or sent to Telegram.
+ * Codes and app areas are fixed to keep error text, URLs and record identifiers out of the report.
  */
 
 export const CLIENT_ERROR_KINDS = ['vue', 'error', 'rejection'] as const
-export const CLIENT_ERROR_MESSAGE_MAX = 1000
-export const CLIENT_ERROR_STACK_MAX = 4000
-export const CLIENT_ERROR_PAGE_MAX = 500
+export const CLIENT_ERROR_CODES = ['Error', 'TypeError', 'ReferenceError', 'RangeError', 'SyntaxError', 'OtherError', 'NonError'] as const
+export const CLIENT_ERROR_AREAS = ['admin', 'counter', 'platform', 'shop', 'table', 'site'] as const
 
-export const clientErrorSchema = v.object({
-  /** Where it was caught: Vue's error handler, the window's `error`, or an unhandled rejection. */
-  kind: v.picklist(CLIENT_ERROR_KINDS),
-  message: v.pipe(v.string(), v.maxLength(CLIENT_ERROR_MESSAGE_MAX)),
-  stack: v.optional(v.pipe(v.string(), v.maxLength(CLIENT_ERROR_STACK_MAX))),
-  /** The page's path, without its query or hash (a reset link's token lives there). */
-  page: v.pipe(v.string(), v.maxLength(CLIENT_ERROR_PAGE_MAX)),
-  /** The app build the browser runs (`buildId`): an error after a deploy names its version. */
-  build: v.optional(v.pipe(v.string(), v.maxLength(100))),
+/** Nuxt 4 uses a UUID for deployed builds and the fixed dev and test values locally. */
+export const clientErrorBuildSchema = v.union([v.picklist(['dev', 'test']), v.pipe(v.string(), v.uuid())], 'Expected a Nuxt build ID.')
+
+export const clientErrorSchema = v.strictObject({
+  kind: v.picklist(CLIENT_ERROR_KINDS, 'Unknown browser error source.'),
+  code: v.picklist(CLIENT_ERROR_CODES, 'Unknown browser error code.'),
+  area: v.picklist(CLIENT_ERROR_AREAS, 'Unknown app area.'),
+  build: v.optional(clientErrorBuildSchema),
 })
 
 export type ClientErrorReport = v.InferOutput<typeof clientErrorSchema>

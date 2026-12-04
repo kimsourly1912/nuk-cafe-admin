@@ -4,7 +4,7 @@ import { log } from '#server/utils/log'
 
 /**
  * Rate limits for the public API and placing orders (a cafe's `/api/c/<slug>/public/**`, the global table scan
- * `/api/tables/**`, a cafe's profile `/api/cafes/**` browser error reports `/api/client-errors` and the leaked-password ranges `/api/password-ranges/**`, D121, D140, D143, D149, D210), counted per client address with
+ * `/api/tables/**`, a cafe's profile `/api/cafes/**`, browser reports `/api/client-errors` and leaked-password ranges `/api/password-ranges/**`, D121, D140, D143, D149, D210), counted per client address with
  * Cloudflare's Workers rate-limit bindings. The first rule whose prefix matches applies. Limits are
  * generous on purpose: customers in the cafe share its Wi-Fi, so one address can be many people.
  * A rule's numbers live in the Worker's configuration (nuxt.config.ts → `ratelimits`).
@@ -32,8 +32,8 @@ export const RATE_LIMIT_RULES = [
   { prefix: '/api/tables/', binding: 'RATE_LIMIT_PUBLIC' },
   // A cafe's name and logo (D143): public like the menu.
   { prefix: '/api/cafes/', binding: 'RATE_LIMIT_PUBLIC' },
-  // Browser error reports (D149): anyone can send them, so they share the public limit.
-  { prefix: '/api/client-errors', binding: 'RATE_LIMIT_PUBLIC' },
+  // Browser error reports (D149): their traffic cannot spend the public menu budget.
+  { prefix: '/api/client-errors', exact: true, method: 'POST', binding: 'RATE_LIMIT_CLIENT_ERRORS' },
   // The new-password checklist's leaked-password ranges (D210): public, and each one calls Have I Been Pwned.
   { prefix: '/api/password-ranges/', binding: 'RATE_LIMIT_PUBLIC' },
   { prefix: '/api/account/providers', exact: true, binding: 'RATE_LIMIT_PUBLIC' },

@@ -170,7 +170,7 @@ Source: `app/app.vue` (the manifest link, `apple-touch-icon`, `apple-mobile-web-
 
 ## Browser errors reported
 
-An error nobody caught in the browser is sent to `POST /api/client-errors` and written to Workers Logs as "Browser error" (D149): the page's path (never its query or hash), the build, the message and stack, the browser. Find them in the Worker's logs by that message.
+An error nobody caught in the browser is sent to `POST /api/client-errors` and written to Workers Logs as "Browser error" (D149). Use the source, fixed error code, app area, build ID when available and the request ID to correlate reports. The browser sends an origin-only referrer and omits cookies.
 
 Source: `app/plugins/errors.ts` (still toasts "Unexpected error" as before), `app/utils/client-errors.ts`, `server/api/client-errors.post.ts`. Tests: unit `test/unit/client-errors.test.ts`, e2e `test/e2e/reliability.test.ts`.
 
@@ -179,9 +179,9 @@ Source: `app/plugins/errors.ts` (still toasts "Unexpected error" as before), `ap
 | Vue's error handler, an uncaught script error, an unhandled rejection | Reported (`kind`: `vue`, `error`, `rejection`) |
 | Our API's failure (`ApiError`) | Not reported: the server logged it (and alerts on a 5xx, D119) |
 | A cancelled request (`AbortError`), an image that fails to load, another site's "Script error." | Not reported |
-| The same message again | Once per page load; at most 10 reports per page load |
+| The same source, code and app area again | Once per page load, with at most 10 reports total |
 | The report fails (offline, rate limited) | Dropped silently |
-| Someone posts reports by hand | Same-origin only (the origin check), rate limited per address like the public API, sizes capped; written to the logs only, never shown or sent to Telegram |
+| Someone posts reports by hand | Subject to the origin check, a strict schema and a dedicated per-address rate limit. Reports go to Workers Logs only |
 | In an e2e test with `mockApi` | An unexpected browser error shows up as an unmocked `POST /client-errors`, failing the test |
 
 ---

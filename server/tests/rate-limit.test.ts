@@ -127,11 +127,20 @@ describe('public API rate limits (D121)', () => {
     expect(orders.keys).toEqual([])
   })
 
-  it('browser error reports share the public limit (D149)', async () => {
+  it('keeps browser reports and public menu requests on independent budgets (D149)', async () => {
     const general = fakeLimiter(1)
-    const limiters = { RATE_LIMIT_PUBLIC: general.limiter }
-    expect((await checkRateLimit({ path: '/api/client-errors', address: '203.0.113.7', limiters })).limited).toBeNull()
-    expect((await checkRateLimit({ path: '/api/client-errors', address: '203.0.113.7', limiters })).limited).toBe('RATE_LIMIT_PUBLIC')
+    const reports = fakeLimiter(1)
+    const limiters = { RATE_LIMIT_PUBLIC: general.limiter, RATE_LIMIT_CLIENT_ERRORS: reports.limiter }
+    const report = (address: string) => checkRateLimit({ path: '/api/client-errors', method: 'POST', address, limiters })
+    const menu = (address: string) => checkRateLimit({ path: '/api/c/nuk/public/menu', address, limiters })
+    expect(await report('203.0.113.7')).toEqual({ checked: true, limited: null })
+    expect((await report('203.0.113.7')).limited).toBe('RATE_LIMIT_CLIENT_ERRORS')
+    expect(await menu('203.0.113.7')).toEqual({ checked: true, limited: null })
+    expect(await menu('198.51.100.2')).toEqual({ checked: true, limited: null })
+    expect((await menu('198.51.100.2')).limited).toBe('RATE_LIMIT_PUBLIC')
+    expect(await report('198.51.100.2')).toEqual({ checked: true, limited: null })
+    expect(rateLimitRule('/api/client-errors', 'GET')).toBeUndefined()
+    expect(rateLimitRule('/api/client-errors/other', 'POST')).toBeUndefined()
   })
 
   it('the leaked-password ranges share the public limit (D210)', async () => {

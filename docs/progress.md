@@ -2,6 +2,14 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Structured browser diagnostics (D149 follow-up, 2026-12-04)
+
+The browser error reporter sent messages, stacks and page paths, and its endpoint used the menu's rate-limit budget. The report now carries an allowlisted source, error code and app area, with an optional Nuxt build ID. The structured log keeps the server request ID. Each per-address Worker counter allows 60 diagnostic POSTs per minute in its own staging or production namespace.
+
+- **How to verify.** The browser suite sends a real local report from a timer error with a synthetic email and a private page query. It checks the request body, origin-only referrer, absent cookie and 204 reply. The server log test supplies synthetic header values and checks the exact JSON line. The rate-limit test exhausts each budget and then checks the other from the same address.
+- **Local verification.** Lint, typecheck and the high-severity dependency audit gate passed. Unit and server checks passed 3,109 tests with one opt-in check skipped. All eight browser reliability tests passed. Removing strict validation or sharing the menu limiter made each corresponding regression fail. Local staging and production builds emitted the 60-per-minute binding in distinct namespaces, separate from the menu in both builds.
+- **Upgrade.** An older open tab sends the previous free-text format until it reloads. The endpoint rejects that format and the old browser reporter drops the failed report. This change covers application diagnostics. The audit's separate question about Cloudflare invocation logs requires staging verification.
+
 ### Telegram alert names on account erasure (D237 follow-up, 2026-12-04)
 
 Order and payment alerts store rendered snapshots. The account erasure batch replaces each generated name with “Deleted account” by matching the cafe and order in the delivery key. The rest of the snapshot is preserved, including customer-written notes, payment amounts and links. The insert checks the current order owner at commit, and the delivery task reloads the message under its claim before sending.

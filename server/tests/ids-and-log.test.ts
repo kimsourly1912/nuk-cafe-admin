@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import reportClientError from '#server/api/client-errors.post'
 import { newId } from '#server/utils/ids'
 import { log } from '#server/utils/log'
 import { createApp, eventHandler, toWebHandler } from 'h3'
@@ -14,6 +15,28 @@ describe('newId', () => {
 
 describe('log', () => {
   afterEach(() => vi.restoreAllMocks())
+
+  it('logs only structured browser diagnostics and server request context', async () => {
+    const write = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const app = createApp().use(eventHandler((event) => {
+      event.context.requestId = 'req-report'
+      return reportClientError(event)
+    }))
+    const report = { kind: 'rejection', code: 'TypeError', area: 'table', build: 'test' }
+    const handler = toWebHandler(app)
+    const post = (body: unknown) => handler(new Request('https://example.com/api/client-errors', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'user-agent': 'private user-agent', 'referer': 'https://example.com/table/private-qr-value' },
+      body: JSON.stringify(body),
+    }))
+    expect((await post({ ...report, message: 'person@example.test' })).status).toBe(400)
+    expect(write).not.toHaveBeenCalled()
+    expect((await post(report)).status).toBe(204)
+    expect(write).toHaveBeenCalledExactlyOnceWith(expect.any(String))
+    expect(JSON.parse(write.mock.calls[0]![0] as string)).toEqual({
+      ...report, level: 'error', message: 'Browser error', requestId: 'req-report', method: 'POST', path: '/api/client-errors',
+    })
+  })
 
   it('writes one JSON line with the request context and redacts secret-looking fields', () => {
     const write = vi.spyOn(console, 'error').mockImplementation(() => {})
