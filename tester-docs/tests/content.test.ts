@@ -80,6 +80,19 @@ describe('tester docs content', () => {
     expect(prose(doc.body).replace(/`[^`\n]*`/g, '').match(/<[^>\n]+>/g) ?? []).toEqual([])
   })
 
+  // Nuxt Content orders the tree by the file path as text, so `10.shop` sorts before `2.menu`.
+  // Numbered names in one folder share a width (`01.` … `10.`); the number never reaches the address.
+  it('numbers the files of each folder with prefixes of one width, so they sort as numbered', () => {
+    const files = globSync('**/*', { cwd: contentDir }).filter(file => /^\d+\./.test(file.split('/').at(-1)!))
+    const widths = new Map<string, Set<number>>()
+    for (const file of files) {
+      const parts = file.split('/')
+      const folder = parts.slice(0, -1).join('/')
+      widths.set(folder, (widths.get(folder) ?? new Set()).add(/^(\d+)\./.exec(parts.at(-1)!)![1]!.length))
+    }
+    expect([...widths].filter(([, set]) => set.size > 1).map(([folder]) => folder || '(root)')).toEqual([])
+  })
+
   it('defines every rule and case ID once, and references only defined ones', () => {
     const definitions = docs.flatMap(doc => [...prose(doc.body).matchAll(DEFINITION)].map(match => `${match[1]} (${doc.file})`))
     const ids = definitions.map(definition => definition.split(' ')[0]!)
