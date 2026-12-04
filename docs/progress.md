@@ -2,6 +2,14 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Private Telegram link authority (D112 follow-up, 2026-12-04)
+
+A private Telegram link previously connected a chat even if the issuer had lost cafe access after creating it. The webhook now checks the issuer's current owner membership and account eligibility and the cafe's active status in the same batch as destination upsert, link consumption and the connection audit.
+
+- **How to verify.** `notifications.service.test.ts` revokes an issuer's ownership just before a reconnection commits. The issuer still owns the other cafe and the affected cafe still has another owner. The link stays pending, both cafes' destinations and rules stay intact, and no connection audit is added. A current owner can reconnect the existing destination. The suite also covers suspension, a banned issuer, a temporary password and one-time use. All four new denial cases failed on the previous code and again when the guard was removed.
+- **Review.** This change follows the email verification and support-code commits on the [core reliability PR](https://github.com/kimsourly1912/nuk-cafe-admin/pull/339).
+- **Combined branch verification.** Lint, typecheck and the high-severity dependency audit gate passed. Unit and server checks passed 3,101 tests with one opt-in check skipped. All 78 cases in the Telegram, reports, customer account, two-factor and support browser suites passed with local Chromium.
+
 ### Atomic support code attempt limits (D193 follow-up, 2026-12-04)
 
 Concurrent support requests could all read the same failure count and start code verification. The service now checks the super admin's rolling budget and reserves a slot in one batch. A failed check replaces the slot with its existing audit event in one batch. Successful checks free their slot, and interrupted checks age out after 15 minutes. The count includes recent failure audits created before the upgrade.

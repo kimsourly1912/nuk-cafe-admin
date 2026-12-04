@@ -1244,6 +1244,8 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
   - lint, typecheck, unit + server 753, the full e2e suite 351.
   - **Not verified yet:** a real bot. That is 8.1e, on staging, after the owner's setup.
 
+- **Private link authority (2026-12-04):** at redemption the batch requires the issuing account to be eligible and still own the active cafe. A failed guard leaves the link pending and the destinations and audit history intact. [Progress](progress.md#private-telegram-link-authority-d112-follow-up-2026-12-04).
+
 ### D113: New-order and payment alerts, the closing summary and the delivery history (step 8.1d), 2026-09-30
 
 - **Context:** stage 4 of [plans/reports.md](plans/reports.md), from the owner's frames and the review's changes: "Retrying at 9:05" without Retry, Failed only after the last try with Retry; a group chosen for the closing summary warns that everyone sees the sales; the new-order message with the table and each note under its line; Open order into the counter app (R2); the closing summary's CSV as a second message from the same snapshot; nothing on a closed day (R4).

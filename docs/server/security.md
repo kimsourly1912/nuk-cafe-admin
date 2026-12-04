@@ -223,6 +223,8 @@ Built in step 1.6 (D51).
 
 ## Request protection
 
+Private Telegram link redemption (D112) uses `identity.requireActiveCafeOwner` in the connection batch. It checks the active cafe and the issuing account's current owner membership, registration, ban, erasure and password-change status. An authority refusal leaves the link pending. [Telegram data model](./data-model.md#telegram-step-81c-d112).
+
 Support code checks (D193) reserve a slot in the same batch that checks the account's rolling 15-minute budget. Pending checks and recent failed-code audits share five slots per super admin across cafes and sessions. At capacity the route returns 429 `RATE_LIMITED`. Success releases the slot. A wrong code replaces it with the existing failure audit in one batch, and an interrupted check ages out of the window. [Data model](./data-model.md#platform).
 
 | Protection | Rule |

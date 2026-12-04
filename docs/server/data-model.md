@@ -524,6 +524,8 @@ Routes (`/api/admin/assistant`, `assistant: ['use']`, 404 when no key is set): `
 
 Feature: `notifications` (the Telegram page is "Telegram"). The bot's token and webhook secret are Worker secrets; the tables hold chats and one-time links, never a working code.
 
+Private `telegram_links` can connect or reconnect a chat only while the issuing account is eligible and still owns the active cafe. That condition, the destination write, link consumption and connection audit share one batch (D112 follow-up).
+
 | Table | Columns | Notes |
 |---|---|---|
 | `telegram_destinations` | `tenant_id` (D138), `chat_id` (Telegram's id as text, **unique per tenant**: one chat can follow two cafes), `kind` (`private` \| `group`), `title`, `status` (`connected` \| `blocked` \| `disconnected`), `connected_by` → user (set null), `connected_at`, `last_sent_at`, `blocked_at`, `version`, `created_at`, `updated_at` | One row per chat: reconnecting brings the row back (upsert on `chat_id`). **Blocked** when Telegram says the bot was removed or blocked (a `my_chat_member` update, or a 403 on send). A supergroup upgrade moves `chat_id`. Disconnected rows stay for the delivery history (8.1d). Disconnect names the `version` it saw |

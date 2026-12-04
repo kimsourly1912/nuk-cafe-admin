@@ -4,6 +4,8 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 ## In review
 
+- **Private Telegram link authority (D112 follow-up).** Redemption checks that the issuer still owns the active cafe in the same batch that connects the chat. [Progress](progress.md#private-telegram-link-authority-d112-follow-up-2026-12-04).
+
 - **Support code attempt limits (D193 follow-up).** Code checks reserve a slot before verification. The five-slot rolling limit applies per super admin across cafes and sessions. [Progress](progress.md#atomic-support-code-attempt-limits-d193-follow-up-2026-12-04).
 
 - **Email verification with two-step sign-in (D188 follow-up).** Email links confirm the address and preserve any existing browser session. Password and Google sign-in still require the code before establishing a new session for a two-step account. [Progress](progress.md#email-verification-with-two-step-sign-in-d188-follow-up-2026-12-03).

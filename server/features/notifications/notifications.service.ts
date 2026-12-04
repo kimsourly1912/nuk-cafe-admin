@@ -2,6 +2,7 @@ import type { Api } from 'grammy'
 import type { Message, Update } from 'grammy/types'
 import type { CreateTelegramLinkInput, NewTelegramLink, TelegramDestination, TelegramLink, TelegramOverview } from '#shared/contracts/notifications'
 import { TELEGRAM_LINK_MINUTES } from '#shared/contracts/notifications'
+import { requireActiveCafeOwner } from '#server/features/identity'
 import type { Actor } from '#server/features/identity'
 import { auditStatement } from '#server/features/platform'
 import type { Db } from '#server/utils/batch'
@@ -191,6 +192,7 @@ async function useCode(db: Db, api: Api, message: Message, code: string, now: Da
     // The chat joins the tenant whose admin made the link.
     const destinationId = (await repo.findDestinationByChat(db, link.tenantId, chatId))?.id ?? newId()
     const used = await tryGuardedBatch(db, [
+      requireActiveCafeOwner(db, link.tenantId, link.createdBy),
       repo.upsertDestinationStatement(db, destinationId, { tenantId: link.tenantId, chatId, kind: 'private', title: chatTitle(chat), connectedBy: link.createdBy, at: now }),
       linkRepo.advanceLinkStatement(db, link.tenantId, link.id, ['waiting'], { status: 'connected', chatId, chatTitle: chatTitle(chat), destinationId }, now),
       requireOneChange(db),

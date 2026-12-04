@@ -47,6 +47,8 @@ export async function activeTenantById(db: Db, id: string): Promise<{ id: string
   return findActiveTenant(db, id)
 }
 
+export const requireActiveCafeOwner = repo.requireActiveCafeOwner
+
 /**
  * Any signed-in account that may use the app: not banned, and not holding a temporary password
  * (Better Auth doesn't enforce `mustChangePassword`; we do, on every surface but /api/auth).

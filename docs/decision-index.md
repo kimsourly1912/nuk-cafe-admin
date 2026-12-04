@@ -141,7 +141,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D109](decisions.md#d109-the-help-assistant-step-91-2026-09-30) | The help assistant (step 9.1), 2026-09-30 |
 | [D110](decisions.md#d110-reports-on-the-server-step-81a-2026-09-30) | Reports on the server (step 8.1a), 2026-09-30 |
 | [D111](decisions.md#d111-the-report-pages-csv-and-print-step-81b-2026-09-30) | The report pages, CSV and Print (step 8.1b), 2026-09-30 |
-| [D112](decisions.md#d112-telegram-connection-and-send-to-telegram-step-81c-2026-09-30) | Telegram connection and Send to Telegram (step 8.1c), 2026-09-30 |
+| [D112](decisions.md#d112-telegram-connection-and-send-to-telegram-step-81c-2026-09-30) | Telegram connection and Send to Telegram, 2026-09-30. Current owner authority at private link redemption, 2026-12-04. |
 | [D113](decisions.md#d113-new-order-and-payment-alerts-the-closing-summary-and-the-delivery-history-step-81d-2026-09-30) | New-order and payment alerts, the closing summary and the delivery history (step 8.1d), 2026-09-30 |
 | [D114](decisions.md#d114-order-tracking-pages-polled-live-pushes-planned-for-later-step-65b-2026-09-30) | Order tracking pages, polled; live pushes planned for later (step 6.5b), 2026-09-30 |
 | [D115](decisions.md#d115-points-and-vouchers-deferred-launch-essentials-first-an-admin-resets-a-staff-password-step-101-2026-09-30) | Points and vouchers deferred; launch essentials first; an admin resets a staff password (step 10.1), 2026-09-30 |

@@ -1,11 +1,12 @@
 import { Api } from 'grammy'
 import type { Update } from 'grammy/types'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { auditEvents, member, organization, user } from '#server/db/tables'
 import type { Actor } from '#server/features/identity'
-import { deliverDue, listDeliveries, retryDelivery, telegramDeliveryHealth } from '#server/features/notifications/notifications.delivery'
+import { deliverDue, listDeliveries, retryDelivery, setNotificationRule, telegramDeliveryHealth } from '#server/features/notifications/notifications.delivery'
 import { sendReport } from '#server/features/notifications/notifications.reports'
-import { notificationDeliveries, telegramDestinations, telegramLinks } from '#server/features/notifications/notifications.schema'
+import { notificationDeliveries, notificationRules, telegramDestinations, telegramLinks } from '#server/features/notifications/notifications.schema'
 import { cancelLink, confirmLink, createLink, disconnectDestination, getLink, handleUpdate, listDestinations, sendTestMessage, telegramOverview } from '#server/features/notifications/notifications.service'
 import { chatTitle, hashLinkCode, secretMatches, startCode } from '#server/features/notifications/notifications.rules'
 import type { TelegramSettings } from '#server/features/notifications/notifications.settings'
@@ -124,6 +125,58 @@ describe('connecting a private chat', () => {
     const racing = interleaved(db, () => handleUpdate(db, telegram.api, SETTINGS, message(other, start), later(1)))
     await handleUpdate(racing, telegram.api, SETTINGS, message(privateChat, start), later(1))
     expect(await db.select().from(telegramDestinations)).toMatchObject([{ title: 'Dara Chan' }])
+  })
+
+  it('keeps a private reconnection pending if its issuer loses ownership before commit', async () => {
+    const otherCafe = 'tenant-2'
+    const { userId } = await createAdmin(db, undefined, otherCafe)
+    const otherOwner: Actor = { userId, tenantId: otherCafe, role: 'owner' }
+    await db.insert(member).values({ id: crypto.randomUUID(), organizationId: otherCafe, userId: admin.userId, role: 'owner', createdAt: now })
+    const open = async (actor: Actor, at = now) => {
+      const link = await createLink(db, actor, SETTINGS, { kind: 'private' }, at)
+      await handleUpdate(db, telegram.api, SETTINGS, message(privateChat, `/start ${codeOf(link.url)}`), at)
+      return (await listDestinations(db, actor.tenantId))[0]!
+    }
+    const ours = await open(admin)
+    await open(otherOwner)
+    await setNotificationRule(db, admin, { destinationId: ours.id, kind: 'new_order', enabled: true, attachCsv: false })
+    await disconnectDestination(db, telegram.api, admin, ours.id, ours.version, later(2))
+    const pending = await createLink(db, admin, SETTINGS, { kind: 'private' }, later(3))
+    const destinations = () => db.select().from(telegramDestinations).orderBy(telegramDestinations.tenantId)
+    const audits = () => db.select().from(auditEvents).where(eq(auditEvents.action, 'notifications.telegram.connect')).orderBy(auditEvents.id)
+    const before = await destinations()
+    const beforeAudits = await audits()
+    const beforeRules = await db.select().from(notificationRules)
+    const racing = interleaved(db, () => db.delete(member).where(and(eq(member.organizationId, admin.tenantId), eq(member.userId, admin.userId))))
+
+    await handleUpdate(racing, telegram.api, SETTINGS, message(privateChat, `/start ${codeOf(pending.url)}`), later(4))
+
+    expect((await getLink(db, admin, pending.id, later(4))).status).toBe('waiting')
+    expect(await destinations()).toEqual(before)
+    expect(await db.select().from(notificationRules)).toEqual(beforeRules)
+    expect(await audits()).toEqual(beforeAudits)
+
+    const reconnected = await open(otherAdmin, later(5))
+    expect(reconnected).toMatchObject({ id: ours.id, status: 'connected' })
+    expect((await telegramOverview(db, TEST_TENANT, SETTINGS)).rules).toContainEqual({ destinationId: ours.id, kind: 'new_order', attachCsv: false })
+  })
+
+  it.each(['suspended cafe', 'banned issuer', 'temporary password'])('keeps a private link pending for a %s', async (reason) => {
+    const link = await createLink(db, admin, SETTINGS, { kind: 'private' }, now)
+    const racing = interleaved(db, async () => {
+      if (reason === 'suspended cafe') {
+        await db.update(organization).set({ status: 'suspended' }).where(eq(organization.id, admin.tenantId))
+        return
+      }
+      const flags = reason === 'banned issuer' ? { banned: true } : { mustChangePassword: true }
+      await db.update(user).set(flags).where(eq(user.id, admin.userId))
+    })
+
+    await handleUpdate(racing, telegram.api, SETTINGS, message(privateChat, `/start ${codeOf(link.url)}`), later(1))
+
+    expect((await getLink(db, admin, link.id, later(1))).status).toBe('waiting')
+    expect(await db.select().from(telegramDestinations)).toEqual([])
+    expect(await db.select().from(auditEvents).where(eq(auditEvents.action, 'notifications.telegram.connect'))).toEqual([])
   })
 
   it('refuses an expired link, a group\'s link in a private chat, and another admin\'s link status', async () => {
