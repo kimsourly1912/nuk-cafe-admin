@@ -5,7 +5,7 @@ import type { PublicMenu } from '#shared/contracts/public-menu'
 import type { OrderHistoryDetail } from '#shared/contracts/reports'
 import { expectHttpError } from './support/api-errors'
 import { setupE2e } from './support/mock-api'
-import { clientHeaders } from './support/client-address'
+import { signInHttp as signIn } from './support/http-auth'
 
 await setupE2e()
 
@@ -16,13 +16,6 @@ await setupE2e()
 const seed = inject('shopSeed')
 const origin = new URL(url('/')).origin
 const counter = (path = '') => url(`/api/c/nuk/counter/${seed.openBranchId}/orders${path}`)
-
-/** Signs in through Better Auth; returns the session cookie. */
-async function signIn(account: { email: string, password: string }) {
-  const response = await fetch(url('/api/auth/sign-in/email'), { method: 'POST', headers: { 'content-type': 'application/json', origin, ...clientHeaders() }, body: JSON.stringify(account) })
-  expect(response.status).toBe(200)
-  return response.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
-}
 
 const send = (path: string, cookie: string, body: unknown, key: string | null = crypto.randomUUID()) =>
   fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', origin, cookie, ...(key ? { 'idempotency-key': key } : {}) }, body: JSON.stringify(body) })
@@ -53,11 +46,20 @@ describe('the counter over HTTP', () => {
     const inQueue = queue.orders.find(order => order.id === placed.id)!
     expect(inQueue).toMatchObject({ status: 'awaiting_payment', version: 1, customer: { name: 'Pisey Ly' }, payment: null })
 
+    const [popupManager, beanOwner] = await Promise.all([signIn(seed.customers.popupManager), signIn(seed.customers.beanOwner)])
+    const bean = seed.secondCafe
+    const deniedPayment = { version: 1, method: 'cash_usd' }
+    await expectHttpError(await send(url(`/api/c/nuk/counter/${seed.popupBranchId}/orders/${placed.id}/pay`), popupManager, deniedPayment), 404, 'NOT_FOUND')
+    await expectHttpError(await send(url(`/api/c/${bean.slug}/counter/${bean.branchId}/orders/${placed.id}/pay`), beanOwner, deniedPayment), 404, 'NOT_FOUND')
+    const untouched = await fetch(counter(`/${placed.id}`), { headers: { cookie: cashier } })
+    expect(untouched.status).toBe(200)
+    expect(await untouched.json()).toMatchObject({ id: placed.id, status: 'awaiting_payment', version: 1, payment: null })
+
     // A command without an Idempotency-Key is refused.
     await expectHttpError(await send(counter(`/${placed.id}/pay`), cashier, { version: 1, method: 'cash_usd' }, null), 400, 'VALIDATION_FAILED')
 
     const owner = await signIn(seed.owner)
-    const refundPath = (orderId: string) => url(`/api/c/nuk/admin/branches/${seed.openBranchId}/orders/${orderId}/refund`)
+    const refundPath = (orderId: string, branchId = seed.openBranchId) => url(`/api/c/nuk/admin/branches/${branchId}/orders/${orderId}/refund`)
     const refund = { version: 1, returnMethod: 'cash', note: 'Payment returned' }
     await expectHttpError(await send(refundPath(placed.id), owner, refund), 409, 'ORDER_NOT_REFUNDABLE')
     await expectHttpError(await send(refundPath(crypto.randomUUID()), owner, refund), 404, 'NOT_FOUND')
@@ -97,6 +99,35 @@ describe('the counter over HTTP', () => {
     const detail = await report.json() as OrderHistoryDetail
     expect(detail).toMatchObject({ status: 'completed', orderType: 'dine_in', tableLabel: 'T01', payment: { state: 'paid', method: 'cash_usd', amountMinor: placed.totalMinor } })
     expect(detail.timeline.filter(event => event.toStatus === 'preparing')).toHaveLength(1)
+
+    const read = (path: string, cookie: string) => fetch(url(path), { headers: { cookie } })
+    const period = (branchId: string) => `?branchId=${branchId}&from=${detail.businessDate}&to=${detail.businessDate}`
+    const reportPath = '/api/c/nuk/admin/reports'
+    const beanReportPath = `/api/c/${bean.slug}/admin/reports`
+    const csv = `/summary.csv${period(seed.openBranchId)}`
+    const beanPeriod = period(bean.branchId)
+    expect((await read(`${reportPath}/orders/${placed.id}`, owner)).status).toBe(200)
+    const exported = await read(`${reportPath}${csv}`, owner)
+    expect(exported.status).toBe(200)
+    expect(exported.headers.get('content-type')).toContain('text/csv')
+    expect(await exported.text()).not.toBe('')
+    await expectHttpError(await read(`${reportPath}${csv}`, cashiers[1]!), 403, 'FORBIDDEN')
+    expect((await read(`${beanReportPath}/summary${beanPeriod}`, beanOwner)).status).toBe(200)
+    await expectHttpError(await read(`${beanReportPath}/summary${beanPeriod}`, owner), 403, 'FORBIDDEN')
+    await expectHttpError(await read(`${beanReportPath}/summary.csv${beanPeriod}`, owner), 403, 'FORBIDDEN')
+    await expectHttpError(await read(`${beanReportPath}/orders/${placed.id}`, beanOwner), 404, 'NOT_FOUND')
+    await expectHttpError(await read(`/api/c/nuk/counter/${seed.popupBranchId}/reports/orders/${placed.id}`, popupManager), 404, 'NOT_FOUND')
+
+    const refundKey = crypto.randomUUID()
+    const refundInput = { ...refund, version: detail.version }
+    const refunded = await send(refundPath(placed.id), owner, refundInput, refundKey)
+    expect(refunded.status).toBe(200)
+    const returned = await refunded.json() as OrderHistoryDetail
+    expect(returned).toMatchObject({ id: placed.id, version: detail.version + 1, payment: { state: 'refunded', returnMethod: 'cash' } })
+    await expectHttpError(await send(refundPath(placed.id, seed.popupBranchId), owner, refundInput, refundKey), 404, 'NOT_FOUND')
+    const replay = await send(refundPath(placed.id), owner, refundInput, refundKey)
+    expect(replay.status).toBe(200)
+    expect(await replay.json()).toEqual(returned)
   })
 
   it('a customer, or staff of another branch, doesn\'t reach the counter: 404, like an unknown branch; signed out: 401', async () => {

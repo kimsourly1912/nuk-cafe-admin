@@ -1,4 +1,4 @@
-import { and, asc, count, eq, exists, inArray, ne, sql } from 'drizzle-orm'
+import { and, asc, count, eq, exists, inArray, isNull, ne, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { BranchRoleName, StaffListQuery } from '#shared/contracts/staff'
 import type { Db, Statement } from '#server/utils/batch'
@@ -18,6 +18,7 @@ export interface AccountRow {
   role: string | null
   mustChangePassword: boolean | null
   twoFactorEnabled: boolean | null
+  anonymizedAt: Date | null
   updatedAt: Date
   createdAt: Date
 }
@@ -53,6 +54,7 @@ const accountColumns = {
   role: user.role,
   mustChangePassword: user.mustChangePassword,
   twoFactorEnabled: user.twoFactorEnabled,
+  anonymizedAt: user.anonymizedAt,
   updatedAt: user.updatedAt,
   createdAt: user.createdAt,
 }
@@ -205,9 +207,17 @@ export function requireAnOwner(db: Db, tenantId: string): Statement {
   return requireCount(db, sql`${db.$count(member, and(eq(member.organizationId, tenantId), ownerCanSignIn(db)))} > 0`, 1)
 }
 
+export function otherOwnerCanSignIn(db: Db, tenantId: string, userId: string): Promise<boolean> {
+  return hasAny(db, member, and(eq(member.organizationId, tenantId), ne(member.userId, userId), ownerCanSignIn(db)))
+}
+
 /** Aborts the batch unless the account is still eligible: disabling it meanwhile must not be missed. */
 export function requireEligibleAccount(db: Db, userId: string): Statement {
   return requireCount(db, db.$count(user, and(eq(user.id, userId), eligibleAccount)), 1)
+}
+
+export function requireUnanonymizedAccount(db: Db, userId: string): Statement {
+  return requireCount(db, db.$count(user, and(eq(user.id, userId), isNull(user.anonymizedAt))), 1)
 }
 
 // --- Write statements ---
@@ -251,17 +261,25 @@ export function touchAccountStatement(db: Db, userId: string, expected: Date, ne
 }
 
 /**
+ * Grants access for a new staff membership. The unique membership key refuses a conflicting grant.
+ */
+export function grantAccessStatements(db: Db, tenantId: string, userId: string, role: 'owner' | 'member' | null, memberships: { branchId: string, role: BranchRoleName }[], now: Date): Statement[] {
+  return [
+    ...(role ? [db.insert(member).values({ id: newId(), organizationId: tenantId, userId, role, createdAt: now })] : []),
+    ...insertAll(db, branchStaff, memberships.map(m => ({ tenantId, branchId: m.branchId, userId, role: m.role, createdAt: now }))),
+  ]
+}
+
+/**
  * Replaces the account's access in the tenant: its membership (`owner` or `member`; none when
  * `role` is null) and the branches it works at. Other tenants' access stays.
  */
 export function replaceAccessStatements(db: Db, tenantId: string, userId: string, role: 'owner' | 'member' | null, memberships: { branchId: string, role: BranchRoleName }[], now: Date): Statement[] {
-  const statements: Statement[] = [
+  return [
     db.delete(branchStaff).where(inTenant(branchStaff, tenantId, eq(branchStaff.userId, userId))),
     db.delete(member).where(and(eq(member.organizationId, tenantId), eq(member.userId, userId))),
+    ...grantAccessStatements(db, tenantId, userId, role, memberships, now),
   ]
-  if (role) statements.push(db.insert(member).values({ id: newId(), organizationId: tenantId, userId, role, createdAt: now }))
-  statements.push(...insertAll(db, branchStaff, memberships.map(m => ({ tenantId, branchId: m.branchId, userId, role: m.role, createdAt: now }))))
-  return statements
 }
 
 /**

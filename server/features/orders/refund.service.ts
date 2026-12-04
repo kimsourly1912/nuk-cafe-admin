@@ -5,7 +5,7 @@ import type { Db } from '#server/utils/batch'
 import { requireOneChange } from '#server/utils/batch'
 import type { BranchActor } from '#server/features/identity'
 import { runOrderCommand } from './commands'
-import { orderChanged, orderNotRefundable, refundTooLate } from './orders.errors'
+import { orderChanged, orderNotFound, orderNotRefundable, refundTooLate } from './orders.errors'
 import * as repo from './orders.repository'
 import { orderHistoryDetail } from './reports.service'
 
@@ -20,6 +20,10 @@ const DAY_MS = 24 * 60 * 60 * 1000
  * refund even past the version check. Reports count it on the day the money went back (D110).
  */
 export async function refundOrder(db: Db, actor: BranchActor, orderId: string, input: RefundOrderInput, key: string, now = new Date()): Promise<OrderHistoryDetail> {
+  // A stored key bypasses the command's ownership check. Check the branch before replay so
+  // existing keys keep their fingerprint and an out-of-branch request still receives 404.
+  const target = await repo.findOrder(db, actor.tenantId, orderId)
+  if (target?.branchId !== actor.branchId) throw orderNotFound()
   await runOrderCommand(db, {
     actor,
     orderId,
@@ -39,11 +43,11 @@ export async function refundOrder(db: Db, actor: BranchActor, orderId: string, i
       to: order.status === 'ready' ? 'cancelled' : 'completed',
       reason: { reason: 'other', note: input.note },
       statements: [
-        repo.refundPaymentStatement(db, actor.tenantId, orderId, { returnMethod: input.returnMethod, returnedBy: actor.userId, returnedAt: now }),
+        repo.returnPaymentStatement(db, actor.tenantId, orderId, { returnMethod: input.returnMethod, returnedBy: actor.userId, returnedAt: now }),
         requireOneChange(db),
       ],
       metadata: { returnMethod: input.returnMethod, amountMinor: payment.amountMinor },
     }
   })
-  return orderHistoryDetail(db, actor.tenantId, orderId)
+  return orderHistoryDetail(db, actor.tenantId, orderId, { branchId: actor.branchId })
 }

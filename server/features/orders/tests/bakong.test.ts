@@ -39,6 +39,20 @@ describe('reading Bakong\'s answer', () => {
     // "Success" without a usable transaction is never taken as paid.
     expect(readBakongAnswer(200, { responseCode: 0, data: { toAccountId: 'nukcafe@aclb', currency: 'USD' } })).toMatchObject({ kind: 'unavailable', problem: 'error' })
   })
+
+  it('refuses contradictory lookup results', () => {
+    for (const patch of [{ errorCode: 1 }, { errorCode: 6 }, { responseCode: 1, errorCode: 1 }]) {
+      expect(readBakongAnswer(200, { ...PAID, ...patch })).toMatchObject({ kind: 'unavailable', problem: 'error' })
+    }
+    expect(readBakongAnswer(200, { ...PAID, errorCode: 0 })).toMatchObject({ kind: 'paid' })
+  })
+
+  it.each([
+    ['USD', 0], ['USD', 0.001], ['USD', 8.751], ['USD', '8.7500000000000001'],
+    ['KHR', '35000.5'], ['KHR', Number.MAX_SAFE_INTEGER + 1], ['USD', '90071992547409.92'],
+  ])('rejects an amount outside positive minor units (%s %s)', (currency, amount) => {
+    expect(readBakongAnswer(200, { ...PAID, data: { ...PAID.data, currency, amount } })).toMatchObject({ kind: 'unavailable', problem: 'error' })
+  })
 })
 
 describe('reading only what Bakong should send (audit S6)', () => {

@@ -1,8 +1,9 @@
-import { and, desc, eq, getTableColumns, gt, isNull } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, gt, gte, isNull, lt, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
-import { requireCount } from '#server/utils/batch'
+import { requireAtMost, requireCount } from '#server/utils/batch'
 import { byId, firstRow, inTenant } from '#server/utils/query'
-import { supportGrants, supportVisits } from './support.schema'
+import { supportCodeReservations, supportGrants, supportVisits } from './support.schema'
 
 // --- Row types ---
 
@@ -88,7 +89,25 @@ export function requireGrantActive(db: Db, tenantId: string, grantId: string, no
   return requireCount(db, db.$count(supportGrants, and(byId(supportGrants, tenantId, grantId), grantActive(now))), 1)
 }
 
+/** Pending checks and audit-recorded failures share the same rolling budget. */
+export function requireCodeSlot(db: Db, userId: string, since: Date, failures: SQL, limit: number): Statement {
+  const pending = db.$count(supportCodeReservations, and(eq(supportCodeReservations.userId, userId), gte(supportCodeReservations.reservedAt, since)))
+  return requireAtMost(db, sql`${pending} + ${failures}`, limit - 1)
+}
+
 // --- Write statements ---
+
+export function pruneCodeSlotsStatement(db: Db, userId: string, since: Date): Statement {
+  return db.delete(supportCodeReservations).where(and(eq(supportCodeReservations.userId, userId), lt(supportCodeReservations.reservedAt, since)))
+}
+
+export function reserveCodeSlotStatement(db: Db, userId: string, id: string, now: Date): Statement {
+  return db.insert(supportCodeReservations).values({ id, userId, reservedAt: now })
+}
+
+export function releaseCodeSlotStatement(db: Db, userId: string, id: string): Statement {
+  return db.delete(supportCodeReservations).where(and(eq(supportCodeReservations.userId, userId), eq(supportCodeReservations.id, id)))
+}
 
 export function insertGrantStatement(db: Db, row: { id: string, tenantId: string, grantedBy: string, grantedAt: Date, expiresAt: Date }): Statement {
   return db.insert(supportGrants).values(row)

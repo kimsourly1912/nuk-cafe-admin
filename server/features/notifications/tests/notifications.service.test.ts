@@ -1,21 +1,23 @@
 import { Api } from 'grammy'
 import type { Update } from 'grammy/types'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { auditEvents, member, organization, user } from '#server/db/tables'
 import type { Actor } from '#server/features/identity'
-import { deliverDue, listDeliveries, retryDelivery, telegramDeliveryHealth } from '#server/features/notifications/notifications.delivery'
+import { deliverDue, listDeliveries, retryDelivery, setNotificationRule, telegramDeliveryHealth } from '#server/features/notifications/notifications.delivery'
 import { sendReport } from '#server/features/notifications/notifications.reports'
-import { notificationDeliveries, telegramDestinations, telegramLinks } from '#server/features/notifications/notifications.schema'
+import { notificationDeliveries, notificationRules, telegramDestinations, telegramLinks } from '#server/features/notifications/notifications.schema'
 import { cancelLink, confirmLink, createLink, disconnectDestination, getLink, handleUpdate, listDestinations, sendTestMessage, telegramOverview } from '#server/features/notifications/notifications.service'
 import { chatTitle, hashLinkCode, secretMatches, startCode } from '#server/features/notifications/notifications.rules'
 import type { TelegramSettings } from '#server/features/notifications/notifications.settings'
 import { telegramSettingsFrom } from '#server/features/notifications/notifications.settings'
 import { apiContract } from '#shared/contracts/api'
 import { expireIdempotencyKeys } from '#server/features/platform'
+import { idempotencyKeys } from '#server/features/platform/platform.schema'
 import { expectOutput } from '#server/tests/support/contract'
 import { createAdmin, createTestDb, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
-import { interleaved } from '#server/tests/support/interleave'
+import { interleaved, interleavedRead } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
 
 // Telegram (step 8.1c, D112) against the migrations, with grammY's real `Api` talking to a fake
@@ -125,6 +127,58 @@ describe('connecting a private chat', () => {
     expect(await db.select().from(telegramDestinations)).toMatchObject([{ title: 'Dara Chan' }])
   })
 
+  it('keeps a private reconnection pending if its issuer loses ownership before commit', async () => {
+    const otherCafe = 'tenant-2'
+    const { userId } = await createAdmin(db, undefined, otherCafe)
+    const otherOwner: Actor = { userId, tenantId: otherCafe, role: 'owner' }
+    await db.insert(member).values({ id: crypto.randomUUID(), organizationId: otherCafe, userId: admin.userId, role: 'owner', createdAt: now })
+    const open = async (actor: Actor, at = now) => {
+      const link = await createLink(db, actor, SETTINGS, { kind: 'private' }, at)
+      await handleUpdate(db, telegram.api, SETTINGS, message(privateChat, `/start ${codeOf(link.url)}`), at)
+      return (await listDestinations(db, actor.tenantId))[0]!
+    }
+    const ours = await open(admin)
+    await open(otherOwner)
+    await setNotificationRule(db, admin, { destinationId: ours.id, kind: 'new_order', enabled: true, attachCsv: false })
+    await disconnectDestination(db, telegram.api, admin, ours.id, ours.version, later(2))
+    const pending = await createLink(db, admin, SETTINGS, { kind: 'private' }, later(3))
+    const destinations = () => db.select().from(telegramDestinations).orderBy(telegramDestinations.tenantId)
+    const audits = () => db.select().from(auditEvents).where(eq(auditEvents.action, 'notifications.telegram.connect')).orderBy(auditEvents.id)
+    const before = await destinations()
+    const beforeAudits = await audits()
+    const beforeRules = await db.select().from(notificationRules)
+    const racing = interleaved(db, () => db.delete(member).where(and(eq(member.organizationId, admin.tenantId), eq(member.userId, admin.userId))))
+
+    await handleUpdate(racing, telegram.api, SETTINGS, message(privateChat, `/start ${codeOf(pending.url)}`), later(4))
+
+    expect((await getLink(db, admin, pending.id, later(4))).status).toBe('waiting')
+    expect(await destinations()).toEqual(before)
+    expect(await db.select().from(notificationRules)).toEqual(beforeRules)
+    expect(await audits()).toEqual(beforeAudits)
+
+    const reconnected = await open(otherAdmin, later(5))
+    expect(reconnected).toMatchObject({ id: ours.id, status: 'connected' })
+    expect((await telegramOverview(db, TEST_TENANT, SETTINGS)).rules).toContainEqual({ destinationId: ours.id, kind: 'new_order', attachCsv: false })
+  })
+
+  it.each(['suspended cafe', 'banned issuer', 'temporary password'])('keeps a private link pending for a %s', async (reason) => {
+    const link = await createLink(db, admin, SETTINGS, { kind: 'private' }, now)
+    const racing = interleaved(db, async () => {
+      if (reason === 'suspended cafe') {
+        await db.update(organization).set({ status: 'suspended' }).where(eq(organization.id, admin.tenantId))
+        return
+      }
+      const flags = reason === 'banned issuer' ? { banned: true } : { mustChangePassword: true }
+      await db.update(user).set(flags).where(eq(user.id, admin.userId))
+    })
+
+    await handleUpdate(racing, telegram.api, SETTINGS, message(privateChat, `/start ${codeOf(link.url)}`), later(1))
+
+    expect((await getLink(db, admin, link.id, later(1))).status).toBe('waiting')
+    expect(await db.select().from(telegramDestinations)).toEqual([])
+    expect(await db.select().from(auditEvents).where(eq(auditEvents.action, 'notifications.telegram.connect'))).toEqual([])
+  })
+
   it('refuses an expired link, a group\'s link in a private chat, and another admin\'s link status', async () => {
     const link = await createLink(db, admin, SETTINGS, { kind: 'private' }, now)
     await handleUpdate(db, telegram.api, SETTINGS, message(privateChat, `/start ${codeOf(link.url)}`), later(11))
@@ -179,12 +233,23 @@ describe('connecting a group', () => {
   })
 })
 
-async function connectedGroup() {
-  const link = await createLink(db, admin, SETTINGS, { kind: 'group' }, now)
+async function connectedGroup(actor = admin, at = later(2)) {
+  const link = await createLink(db, actor, SETTINGS, { kind: 'group' }, at)
   telegram.answers.getChatMember = () => ({ ok: true, result: { status: 'creator', user: person } })
-  await handleUpdate(db, telegram.api, SETTINGS, message(group, `/start@NukCafeBot ${codeOf(link.url)}`), later(1))
-  return confirmLink(db, admin, link.id, later(2))
+  await handleUpdate(db, telegram.api, SETTINGS, message(group, `/start@NukCafeBot ${codeOf(link.url)}`), at)
+  return confirmLink(db, actor, link.id, at)
 }
+
+const botRemoved = (at: Date, chat = group): Update => ({
+  update_id: updateId++,
+  my_chat_member: {
+    chat,
+    from: person,
+    date: Math.floor(at.getTime() / 1000),
+    old_chat_member: { status: 'member', user: person },
+    new_chat_member: { status: 'kicked', user: person, until_date: 0 },
+  },
+})
 
 describe('chats', () => {
   it('a removed bot marks the chat blocked; a supergroup upgrade keeps it', async () => {
@@ -193,14 +258,38 @@ describe('chats', () => {
     const [moved] = await db.select().from(telegramDestinations)
     expect(moved!.chatId).toBe('-100999')
 
-    await handleUpdate(db, telegram.api, SETTINGS, {
-      update_id: updateId++,
-      my_chat_member: { chat: { id: -100999, type: 'supergroup', title: 'NUK Riverside Staff' }, from: person, date: 0, old_chat_member: { status: 'member', user: person }, new_chat_member: { status: 'kicked', user: person, until_date: 0 } },
-    } as Update, later(4))
+    await handleUpdate(db, telegram.api, SETTINGS, botRemoved(later(4), { ...group, id: -100999 }), later(4))
     const overview = await telegramOverview(db, TEST_TENANT, SETTINGS)
     expect(overview.destinations).toMatchObject([{ id: destination.id, status: 'blocked' }])
     expectOutput(apiContract.admin.telegram.overview, overview)
     await expectApiError(() => sendTestMessage(db, telegram.api, admin, destination.id, later(5)), 409, 'TELEGRAM_BLOCKED')
+  })
+
+  it('applies a delayed removal only to the cafe whose chat connection predates it', async () => {
+    const ours = await connectedGroup()
+    const otherCafe = 'tenant-2'
+    const { userId } = await createAdmin(db, undefined, otherCafe)
+    const otherOwner: Actor = { userId, tenantId: otherCafe, role: 'owner' }
+    const theirs = await connectedGroup(otherOwner)
+    const removedAt = later(3)
+    const delayed = botRemoved(removedAt)
+    await disconnectDestination(db, telegram.api, admin, ours.id, ours.version, later(4))
+    const reconnected = await connectedGroup(admin, new Date(later(5).getTime() + 500))
+    const destinationFor = async (tenantId: string) => (await telegramOverview(db, tenantId, SETTINGS)).destinations[0]
+
+    await handleUpdate(db, telegram.api, SETTINGS, delayed, later(6))
+    expect(await destinationFor(TEST_TENANT)).toEqual(reconnected)
+    const blocked = { ...theirs, status: 'blocked', blockedAt: removedAt.toISOString(), version: theirs.version + 1 }
+    expect(await destinationFor(otherCafe)).toEqual(blocked)
+
+    await handleUpdate(db, telegram.api, SETTINGS, delayed, later(6))
+    expect(await destinationFor(otherCafe)).toEqual(blocked)
+    await handleUpdate(db, telegram.api, SETTINGS, botRemoved(later(5)), later(6))
+    expect(await destinationFor(TEST_TENANT)).toEqual(reconnected)
+
+    await handleUpdate(db, telegram.api, SETTINGS, botRemoved(later(7)), later(8))
+    expect(await destinationFor(TEST_TENANT)).toMatchObject({ id: ours.id, status: 'blocked', blockedAt: later(7).toISOString(), version: reconnected.version + 1 })
+    expect(await destinationFor(otherCafe)).toEqual(blocked)
   })
 
   it('Send test sends; Telegram refusing marks it blocked, a rate limit asks to wait', async () => {
@@ -231,6 +320,45 @@ describe('chats', () => {
 
 describe('sending a report', () => {
   const build = (attach = false) => async () => ({ subject: 'Summary · Wed 30 Sep 2026', html: '<b>Summary · Riverside</b>', document: attach ? { filename: 'riverside-2026-09-30-summary.csv', content: '﻿a,b\r\n' } : undefined, audit: { report: 'summary' } })
+
+  it('does not start the text if the destination disconnects before the first send', async () => {
+    const destination = await connectedGroup()
+    const request = { destinationId: destination.id, report: { kind: 'summary' }, attachCsv: true }
+    const before = telegram.sent().length
+    let reads = 0
+    const racing = interleavedRead(db,
+      sql => sql.startsWith('select ') && sql.includes('from "telegram_destinations"') && ++reads === 2,
+      () => disconnectDestination(db, telegram.api, admin, destination.id, destination.version, later(3)),
+    )
+    await expectApiError(() => sendReport(racing, telegram.api, admin, crypto.randomUUID(), request, build(true), later(3)), 404, 'NOT_FOUND')
+    expect(telegram.sent()).toHaveLength(before)
+    expect(telegram.sent('sendDocument')).toEqual([])
+    expect(await listDeliveries(db, TEST_TENANT)).toMatchObject([{ kind: 'report', status: 'failed' }])
+  })
+
+  it('checkpoints delivered text and stops the CSV after a disconnect between parts', async () => {
+    const destination = await connectedGroup()
+    const request = { destinationId: destination.id, report: { kind: 'summary' }, attachCsv: true }
+    const key = crypto.randomUUID()
+    const before = telegram.sent().length
+    telegram.answers.sendMessage = async () => {
+      await disconnectDestination(db, telegram.api, admin, destination.id, destination.version, later(3))
+      return { ok: true, result: true }
+    }
+
+    await expectApiError(() => sendReport(db, telegram.api, admin, key, request, build(true), later(3)), 404, 'NOT_FOUND')
+    const [saved] = await db.select().from(notificationDeliveries)
+    const [reservation] = await db.select().from(idempotencyKeys).where(eq(idempotencyKeys.key, key))
+    expect(saved).toMatchObject({ claimToken: null, sentAt: null, lastError: expect.stringContaining('The report text was sent.'), message: { manualReport: { textSent: true } } })
+    expect(reservation?.response).toEqual({ deliveryId: saved!.id })
+    expect(await listDeliveries(db, TEST_TENANT)).toMatchObject([{ kind: 'report', status: 'failed' }])
+
+    await expectApiError(() => sendReport(db, telegram.api, admin, key, request, build(true), later(4), 'recover'), 404, 'NOT_FOUND')
+    expect(await db.select().from(notificationDeliveries)).toEqual([saved])
+    expect(await db.select().from(idempotencyKeys).where(eq(idempotencyKeys.key, key))).toEqual([reservation])
+    expect(telegram.sent()).toHaveLength(before + 1)
+    expect(telegram.sent('sendDocument')).toEqual([])
+  })
 
   it('sends once per key: a retry after a lost answer doesn\'t send twice', async () => {
     const destination = await connectedGroup()

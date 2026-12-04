@@ -496,6 +496,33 @@ describe('tenants', () => {
     await expectApiError(() => resolveTableToken(db, TEST_TENANT, tokenOf(table.qrUrl)), 404, 'NOT_FOUND')
     expect((await resolveTableToken(db, OTHER, tokenOf(table.qrUrl))).table.id).toBe(table.id)
   })
+
+  it('reissues printed codes one cafe at a time after replacing the environment QR secret', async () => {
+    const input = { label: 'T1', area: null, seats: 2 }
+    const original = await createTable(db, actor, branch, input, qr)
+    const theirOriginal = await createTable(db, theirOwner, theirs, input, qr)
+    const nextQr = { ...qr, secret: 'replacement-test-secret' }
+
+    const [preview] = await listTables(db, TEST_TENANT, branch, { status: 'active' }, nextQr)
+    expect(preview!.qrUrl).not.toBe(original.qrUrl)
+    await expectApiError(() => scanTableToken(db, tokenOf(preview!.qrUrl)), 404, 'NOT_FOUND')
+    expect(await scanTableToken(db, tokenOf(original.qrUrl))).toMatchObject({ cafe: { slug: TEST_TENANT }, table: { id: original.id } })
+
+    const reissued = await rotateTableQr(db, actor, branch, original.id, { version: preview!.version }, nextQr)
+    expect(reissued.version).toBe(original.version + 1)
+    expect(await listTables(db, TEST_TENANT, branch, { status: 'active' }, nextQr)).toEqual([reissued])
+    await expectApiError(() => scanTableToken(db, tokenOf(original.qrUrl)), 404, 'NOT_FOUND')
+    await expectApiError(() => resolveTableToken(db, TEST_TENANT, tokenOf(original.qrUrl)), 404, 'NOT_FOUND')
+    expect(await scanTableToken(db, tokenOf(reissued.qrUrl))).toMatchObject({ cafe: { slug: TEST_TENANT }, branch: { id: branch }, table: { id: original.id } })
+    expect(await resolveTableToken(db, TEST_TENANT, tokenOf(reissued.qrUrl))).toMatchObject({ branch: { id: branch }, table: { id: original.id } })
+    await expectApiError(() => resolveTableToken(db, OTHER, tokenOf(reissued.qrUrl)), 404, 'NOT_FOUND')
+
+    expect(await scanTableToken(db, tokenOf(theirOriginal.qrUrl))).toMatchObject({ cafe: { slug: OTHER }, table: { id: theirOriginal.id } })
+    const theirReissued = await rotateTableQr(db, theirOwner, theirs, theirOriginal.id, { version: theirOriginal.version }, nextQr)
+    expect(await listTables(db, OTHER, theirs, { status: 'active' }, nextQr)).toEqual([theirReissued])
+    await expectApiError(() => scanTableToken(db, tokenOf(theirOriginal.qrUrl)), 404, 'NOT_FOUND')
+    expect(await scanTableToken(db, tokenOf(theirReissued.qrUrl))).toMatchObject({ cafe: { slug: OTHER }, branch: { id: theirs }, table: { id: theirOriginal.id } })
+  })
 })
 
 describe('deleting a table permanently (D200)', () => {

@@ -115,16 +115,23 @@ describe('browser errors reported to the server', () => {
     return { page, reports }
   }
 
-  it('an error thrown outside Vue: its message and stack, the page without its query, the build', async () => {
-    allowBrowserProblems(/^pageerror: boom from a timer$/)
-    const { page, reports } = await adminRecordingReports()
+  it('the real server accepts a browser report without error text, paths or credentials', async () => {
+    allowBrowserProblems(/^pageerror: timer error for person@example\.test$/)
+    const page = await createPage()
+    await mockApi(page)
+    await page.route(url('/api/client-errors'), route => route.continue())
+    await page.context().addCookies([{ name: 'report-test', value: 'private-cookie', url: origin }])
+    await page.goto(url('/c/nuk/admin?q=private-query'), { waitUntil: 'hydration' })
+    const reported = page.waitForResponse(url('/api/client-errors'))
     await page.evaluate(() => setTimeout(() => {
-      throw new Error('boom from a timer')
+      throw new TypeError('timer error for person@example.test')
     }))
-    await expect.poll(() => reports.length).toBe(1)
-    expect(reports[0]).toMatchObject({ kind: 'error', message: 'Error: boom from a timer', page: '/c/nuk/admin' })
-    expect(reports[0]!.stack).toContain('boom from a timer')
-    expect(reports[0]!.build).toBeTruthy()
+    const response = await reported
+    expect(response.status()).toBe(204)
+    const request = response.request()
+    expect(request.postDataJSON()).toEqual({ kind: 'error', code: 'TypeError', area: 'admin', build: expect.any(String) })
+    expect(await request.headerValue('cookie')).toBeNull()
+    expect(await request.headerValue('referer')).toBe(`${origin}/`)
   })
 
   it('an unhandled rejection; the same error twice is sent once', async () => {
@@ -136,16 +143,19 @@ describe('browser errors reported to the server', () => {
     await expect.poll(() => reports.length).toBe(1)
     await page.waitForTimeout(300)
     expect(reports).toHaveLength(1)
-    expect(reports[0]).toMatchObject({ kind: 'rejection', message: 'TypeError: a promise nobody caught' })
+    expect(reports[0]).toEqual({ kind: 'rejection', code: 'TypeError', area: 'admin', build: expect.any(String) })
   })
 
   it('the server takes a report from this site only, and checks it', async () => {
-    const report = { kind: 'error', message: 'Error: boom', page: '/c/nuk', build: 'b' }
+    const report = { kind: 'error', code: 'Error', area: 'shop', build: '7ab563ac-0d0f-4115-b9e3-7fe93cc68d19' } satisfies ClientErrorReport
     const post = (body: unknown, headers: Record<string, string> = { origin }) =>
       fetch(url('/api/client-errors'), { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
     expect((await post(report)).status).toBe(204)
     expect((await post(report, { origin: 'https://elsewhere.example' })).status).toBe(403)
     expect((await post({ ...report, kind: 'other' })).status).toBe(400)
-    expect((await post({ ...report, message: 'x'.repeat(1001) })).status).toBe(400)
+    expect((await post({ ...report, code: 'person@example.test' })).status).toBe(400)
+    expect((await post({ ...report, area: '/table/private-qr-value' })).status).toBe(400)
+    expect((await post({ ...report, build: 'private-identifier' })).status).toBe(400)
+    expect((await post({ ...report, message: 'private text', stack: 'private stack', page: '/c/private-cafe' })).status).toBe(400)
   })
 })

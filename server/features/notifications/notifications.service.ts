@@ -2,6 +2,7 @@ import type { Api } from 'grammy'
 import type { Message, Update } from 'grammy/types'
 import type { CreateTelegramLinkInput, NewTelegramLink, TelegramDestination, TelegramLink, TelegramOverview } from '#shared/contracts/notifications'
 import { TELEGRAM_LINK_MINUTES } from '#shared/contracts/notifications'
+import { requireActiveCafeOwner } from '#server/features/identity'
 import type { Actor } from '#server/features/identity'
 import { auditStatement } from '#server/features/platform'
 import type { Db } from '#server/utils/batch'
@@ -16,7 +17,7 @@ import * as repo from './notifications.repository'
 import { notificationRulesOf } from './notifications.delivery'
 import { sendStored } from './notifications.send'
 import { ORDER_CODE_PREFIX, useOrderReadyCode } from './notifications.customers'
-import { chatTitle, escapeHtml, hashLinkCode, isBlockedError, isGroup, linkUrl, newLinkCode, sendFailure, startCode } from './notifications.rules'
+import { chatTitle, escapeHtml, hashLinkCode, isBlockedError, isGroup, linkUrl, newLinkCode, sendFailure, startCode, telegramMembershipChangedAt } from './notifications.rules'
 import type { TelegramSettings } from './notifications.settings'
 
 /**
@@ -159,7 +160,8 @@ export async function handleUpdate(db: Db, api: Api, settings: TelegramSettings,
   const member = update.my_chat_member
   if (member) {
     if (member.new_chat_member.status === 'left' || member.new_chat_member.status === 'kicked') {
-      if (await repo.markBlocked(db, String(member.chat.id), now)) log('info', 'Telegram: a chat blocked the bot', { chatType: member.chat.type })
+      const changedAt = telegramMembershipChangedAt(member.date)
+      if (changedAt && await repo.markBlocked(db, String(member.chat.id), now, changedAt)) log('info', 'Telegram: a chat blocked the bot', { chatType: member.chat.type })
     }
     return
   }
@@ -191,6 +193,7 @@ async function useCode(db: Db, api: Api, message: Message, code: string, now: Da
     // The chat joins the tenant whose admin made the link.
     const destinationId = (await repo.findDestinationByChat(db, link.tenantId, chatId))?.id ?? newId()
     const used = await tryGuardedBatch(db, [
+      requireActiveCafeOwner(db, link.tenantId, link.createdBy),
       repo.upsertDestinationStatement(db, destinationId, { tenantId: link.tenantId, chatId, kind: 'private', title: chatTitle(chat), connectedBy: link.createdBy, at: now }),
       linkRepo.advanceLinkStatement(db, link.tenantId, link.id, ['waiting'], { status: 'connected', chatId, chatTitle: chatTitle(chat), destinationId }, now),
       requireOneChange(db),

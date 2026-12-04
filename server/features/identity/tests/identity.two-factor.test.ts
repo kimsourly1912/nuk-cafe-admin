@@ -1,7 +1,10 @@
+import type { BetterAuthOptions } from 'better-auth'
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '#server/utils/batch'
 import { member, session, user } from '#server/db/tables'
+import { MAIL_KINDS } from '#server/features/identity/identity.mail'
+import { outboxMessages } from '#server/features/platform/platform.schema'
 import { newId } from '#server/utils/ids'
 import { createTestAuth, sessionHeaders, signIn } from '#server/tests/support/auth'
 import type { TestAuth } from '#server/tests/support/auth'
@@ -83,6 +86,76 @@ describe('setting up two-step sign-in', () => {
     expect(await userOf(headers)).toMatchObject({ twoFactorEnabled: true })
     const [account] = await db.select({ id: user.id }).from(user).where(eq(user.email, EMAIL))
     expect(await db.select().from(session).where(eq(session.userId, account!.id))).toHaveLength(1)
+  })
+})
+
+describe('verifying email with two-step sign-in enabled', () => {
+  const callbackURL = '/email-verified?redirect=%2Fc%2Fnuk'
+
+  async function verificationLink(email = EMAIL) {
+    const messages = await db.select().from(outboxMessages).where(eq(outboxMessages.kind, MAIL_KINDS.verifyEmail))
+    const message = messages.find(row => (row.payload as { to: string }).to === email)
+    const url = new URL((message!.payload as { url: string }).url)
+    url.searchParams.set('callbackURL', callbackURL)
+    return url
+  }
+
+  it.each(['signed out', 'another account', 'the same account'])('verifies the email with browser session: %s', async (browser) => {
+    await db.update(user).set({ role: 'customer' }).where(eq(user.email, EMAIL))
+    const enrolled = await setUp(await signIn(auth, EMAIL, PASSWORD))
+    const account = (await userOf(enrolled.headers))!
+    expect(account.emailVerified).toBe(false)
+    const url = await verificationLink()
+    let headers = new Headers()
+    if (browser === 'the same account') headers = enrolled.headers
+    if (browser === 'another account') {
+      const { headers: signedUp } = await auth.api.signUpEmail({
+        body: { email: 'customer@example.com', name: 'Customer', password: PASSWORD },
+        returnHeaders: true,
+      })
+      headers = sessionHeaders(signedUp)
+    }
+    const before = await auth.api.getSession({ headers })
+    const sessions = await db.select({ id: session.id }).from(session).where(eq(session.userId, account.id))
+
+    const response = await auth.handler(new Request(url, { headers }))
+
+    expect(response.status).toBe(302)
+    expect(response.headers.get('location')).toBe(callbackURL)
+    expect(await db.select({ id: session.id }).from(session).where(eq(session.userId, account.id))).toEqual(sessions)
+    expect(response.headers.getSetCookie()).toHaveLength(0)
+    expect((await userOf(enrolled.headers))?.emailVerified).toBe(true)
+    expect((await auth.api.getSession({ headers }))?.session.id).toBe(before?.session.id)
+  })
+
+  it('still signs in an ordinary customer after verifying a two-step account', async () => {
+    await setUp(await signIn(auth, EMAIL, PASSWORD))
+    const email = 'customer@example.com'
+    await auth.api.signUpEmail({ body: { email, name: 'Customer', password: PASSWORD } })
+
+    expect((await auth.handler(new Request(await verificationLink()))).status).toBe(302)
+    const response = await auth.handler(new Request(await verificationLink(email)))
+
+    expect(response.status).toBe(302)
+    expect(await userOf(sessionHeaders(response.headers))).toMatchObject({ email, emailVerified: true })
+  })
+
+  it('refuses a new session if enrollment completes while the link is being verified', async () => {
+    const headers = await signIn(auth, EMAIL, PASSWORD)
+    const account = (await userOf(headers))!
+    const options: BetterAuthOptions = (await auth.$context).options
+    options.emailVerification = {
+      ...options.emailVerification,
+      afterEmailVerification: async () => { await setUp(headers) },
+    }
+
+    const response = await auth.handler(new Request(await verificationLink()))
+
+    expect(response.status).toBe(403)
+    expect(response.headers.getSetCookie()).toHaveLength(0)
+    const [verified] = await db.select().from(user).where(eq(user.id, account.id))
+    expect(verified).toMatchObject({ emailVerified: true, twoFactorEnabled: true })
+    expect(await db.select({ id: session.id }).from(session).where(eq(session.userId, account.id))).toHaveLength(1)
   })
 })
 

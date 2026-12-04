@@ -7,6 +7,7 @@ import { updateBranchSettings } from '#server/features/branches'
 import type { Actor, BranchActor } from '#server/features/identity'
 import { createCategory, createItem, publishItem } from '#server/features/menu'
 import { auditEvents, idempotencyKeys } from '#server/features/platform/platform.schema'
+import { hashRequest } from '#server/features/platform/platform.rules'
 import { cancelOrderAtCounter, completeOrder, listCounterQueue, markOrderReady, payOrder } from '#server/features/orders/counter.service'
 import { counterPayments, orderEvents, orders } from '#server/features/orders/orders.schema'
 import { placeOrder } from '#server/features/orders/orders.service'
@@ -198,12 +199,21 @@ describe('what it refuses, writing nothing', () => {
 })
 
 describe('retries and races', () => {
-  it('the same key again returns the first answer and writes nothing more; with another body it is refused', async () => {
+  it.each([false, true])('scopes a replay to the requested branch and preserves existing keys (legacy key: %s)', async (legacy) => {
     const id = await order('completed')
     const k = key()
-    const first = await refundOrder(db, owner, id, refund(), k, at(TUE, '09:00'))
-    const again = await refundOrder(db, owner, id, refund(), k, at(TUE, '09:01'))
+    const input = refund()
+    const first = await refundOrder(db, owner, id, input, k, at(TUE, '09:00'))
+    if (legacy) {
+      await db.update(idempotencyKeys).set({ requestHash: await hashRequest({ orderId: id, ...input }) }).where(eq(idempotencyKeys.key, k))
+    }
+    const before = await written(id)
+    const wrongBranch = { ...owner, branchId: otherBranchId }
+    await expectApiError(() => refundOrder(db, wrongBranch, id, input, k, at(TUE, '09:01')), 404, 'NOT_FOUND')
+    await expectApiError(() => refundOrder(db, wrongBranch, id, refund({ returnMethod: 'cash' }), k, at(TUE, '09:01')), 404, 'NOT_FOUND')
+    const again = await refundOrder(db, owner, id, input, k, at(TUE, '09:01'))
     expect(again).toEqual(first)
+    expect(await written(id)).toEqual(before)
     expect(await refundAudits()).toHaveLength(1)
     expect(await db.select().from(idempotencyKeys).where(eq(idempotencyKeys.operation, 'orders.refund'))).toHaveLength(1)
     await expectApiError(() => refundOrder(db, owner, id, refund({ returnMethod: 'cash' }), k, at(TUE, '09:02')), 422, 'IDEMPOTENCY_MISMATCH')

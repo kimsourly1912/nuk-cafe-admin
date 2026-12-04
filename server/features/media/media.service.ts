@@ -38,8 +38,7 @@ export function checkImage(file: UploadedFile | undefined): ImageType {
 }
 
 /**
- * Stores an image in R2 and records it as a temporary asset, with an audit row. If the record
- * can't be written, the object is removed again, so no object is left without a row.
+ * Stores an image in R2 and records it as a temporary asset, with an audit row.
  */
 export async function uploadImage(db: Db, store: ObjectStore, actor: Actor, file: UploadedFile | undefined): Promise<MediaAsset> {
   const mimeType = checkImage(file)
@@ -48,19 +47,8 @@ export async function uploadImage(db: Db, store: ObjectStore, actor: Actor, file
   const objectKey = objectKeyFor(actor.tenantId, mimeType)
   const row = { id, tenantId: actor.tenantId, objectKey, mimeType, byteSize: data.length, sha256: await sha256Hex(data), uploadedBy: actor.userId, now: new Date() }
 
-  await planObjects(db, actor.tenantId, [objectKey], new Date(Date.now() + TEMPORARY_TTL_MS))
-  try {
-    await store.put(objectKey, data, { contentType: mimeType })
-    await db.batch([
-      repo.insertAssetStatement(db, row),
-      ...objectRepo.deleteObjectPlansStatements(db, actor.tenantId, [objectKey]),
-      auditStatement(db, actor, { action: 'media.asset.upload', targetType: 'media_asset', targetId: id, metadata: { mimeType, byteSize: data.length } }),
-    ])
-  }
-  catch (error) {
-    await removeObject(db, store, actor.tenantId, objectKey).catch(() => {})
-    throw error
-  }
+  await persistUpload(db, store, actor.tenantId, [{ row, data }],
+    auditStatement(db, actor, { action: 'media.asset.upload', targetType: 'media_asset', targetId: id, metadata: { mimeType, byteSize: data.length } }))
   return toAsset(row)
 }
 
@@ -136,7 +124,7 @@ function checkPhotoFile(file: UploadedFile | undefined, name: string, size?: { w
  * A menu photo from the editor (D158): the private source, the files made from it and how they
  * were made. Stored as one temporary upload (the source) with its files: a menu item attaches it
  * like any image, and it's purged with its files after 24 hours unused. Every size is checked from
- * the headers; the objects are removed again if the rows can't be written.
+ * the headers.
  */
 export async function uploadPhoto(db: Db, store: ObjectStore, actor: Actor, upload: PhotoUpload): Promise<UploadedPhoto> {
   const source = checkPhotoFile(upload.source, 'source')
@@ -145,33 +133,14 @@ export async function uploadPhoto(db: Db, store: ObjectStore, actor: Actor, uplo
   const now = new Date()
   const id = newId()
   const sourceKey = sourceKeyFor(actor.tenantId, source.type)
-  const rows: repo.NewAsset[] = [
-    { id, tenantId: actor.tenantId, objectKey: sourceKey, mimeType: source.type, byteSize: source.data.length, sha256: await sha256Hex(source.data), uploadedBy: actor.userId, now, width: source.width, height: source.height, placeholder, edit: upload.edit },
+  const objects: [UploadObject, ...UploadObject[]] = [
+    { row: { id, tenantId: actor.tenantId, objectKey: sourceKey, mimeType: source.type, byteSize: source.data.length, sha256: await sha256Hex(source.data), uploadedBy: actor.userId, now, width: source.width, height: source.height, placeholder, edit: upload.edit }, data: source.data },
   ]
   for (const file of files) {
-    rows.push({ id: newId(), tenantId: actor.tenantId, objectKey: objectKeyFor(actor.tenantId, file.type), mimeType: file.type, byteSize: file.data.length, sha256: await sha256Hex(file.data), uploadedBy: actor.userId, now, parentId: id, variant: file.variant, width: file.width, height: file.height })
+    objects.push({ row: { id: newId(), tenantId: actor.tenantId, objectKey: objectKeyFor(actor.tenantId, file.type), mimeType: file.type, byteSize: file.data.length, sha256: await sha256Hex(file.data), uploadedBy: actor.userId, now, parentId: id, variant: file.variant, width: file.width, height: file.height }, data: file.data })
   }
-  const stored: string[] = []
-  const removeStored = () => Promise.all(stored.map(key => removeObject(db, store, actor.tenantId, key).catch(() => {})))
-  await planObjects(db, actor.tenantId, rows.map(row => row.objectKey), new Date(now.getTime() + TEMPORARY_TTL_MS))
-  try {
-    for (const [i, row] of rows.entries()) {
-      const data = i === 0 ? source.data : files[i - 1]!.data
-      await store.put(row.objectKey, data, { contentType: row.mimeType })
-      stored.push(row.objectKey)
-    }
-    const [first, ...rest] = rows.map(row => repo.insertAssetStatement(db, row))
-    await db.batch([
-      first!,
-      ...rest,
-      ...objectRepo.deleteObjectPlansStatements(db, actor.tenantId, rows.map(row => row.objectKey)),
-      auditStatement(db, actor, { action: 'media.photo.upload', targetType: 'media_asset', targetId: id, metadata: { width: source.width, height: source.height } }),
-    ])
-  }
-  catch (error) {
-    await removeStored()
-    throw error
-  }
+  await persistUpload(db, store, actor.tenantId, objects,
+    auditStatement(db, actor, { action: 'media.photo.upload', targetType: 'media_asset', targetId: id, metadata: { width: source.width, height: source.height } }))
   const image = (await imageSets(db, actor.tenantId, [id])).get(id)!
   return { id, image }
 }
@@ -210,12 +179,13 @@ export async function purgeExpiredUploads(db: Db, store: ObjectStore, options: {
   const before = new Date(now.getTime() - TEMPORARY_TTL_MS)
   const report: PurgeReport = { deleted: 0, kept: 0, objectErrors: [] }
   for (const pending of await objectRepo.dueObjectDeletions(db, now, options.limit ?? 100)) {
+    const claimed = await objectRepo.rescheduleObjectPlans(db, pending.tenantId, [pending.objectKey], pending.nextAttemptAt, new Date(now.getTime() + 60_000))
+    if (!claimed.length) continue
     try {
       await removeObject(db, store, pending.tenantId, pending.objectKey)
     }
     catch (error) {
       report.objectErrors.push({ objectKey: pending.objectKey, error: String(error) })
-      await db.batch([objectRepo.retryObjectDeletionStatement(db, pending.tenantId, pending.objectKey, new Date(now.getTime() + 60_000))])
     }
   }
   for (const asset of await repo.dueExpiredTemporary(db, before, options.limit ?? 100)) {
@@ -273,8 +243,29 @@ async function removeObject(db: Db, store: ObjectStore, tenantId: string, key: s
   await db.batch([objectRepo.deleteObjectStatement(db, tenantId, key)])
 }
 
-/** Provisional deletion records commit together before any object is uploaded. */
-async function planObjects(db: Db, tenantId: string, keys: string[], after: Date): Promise<void> {
-  const [first, ...rest] = objectRepo.insertObjectPlansStatements(db, tenantId, keys, after)
-  if (first) await db.batch([first, ...rest])
+type UploadObject = { row: repo.NewAsset, data: UploadedFile['data'] }
+
+/** Record the objects and their audit together. An uncertain acknowledgement is resolved through the plans. */
+async function persistUpload(db: Db, store: ObjectStore, tenantId: string, objects: [UploadObject, ...UploadObject[]], audit: Statement): Promise<void> {
+  const keys = objects.map(({ row }) => row.objectKey)
+  const plannedAt = new Date(Date.now() + TEMPORARY_TTL_MS)
+  const [first, ...rest] = objectRepo.insertObjectPlansStatements(db, tenantId, keys, plannedAt)
+  await db.batch([first!, ...rest])
+  try {
+    for (const { row, data } of objects) await store.put(row.objectKey, data, { contentType: row.mimeType })
+    await db.batch([
+      objectRepo.requireUploadPlans(db, tenantId, keys, plannedAt),
+      ...objects.map(({ row }) => repo.insertAssetStatement(db, row)),
+      ...objectRepo.deleteObjectPlansStatements(db, tenantId, keys),
+      audit,
+    ])
+  }
+  catch (error) {
+    // Moving the plans and committing the assets exclude each other. If the database cannot
+    // tell us which won, the provisional work remains available to the scheduled cleanup.
+    const claimed = await objectRepo.rescheduleObjectPlans(db, tenantId, keys, plannedAt, new Date()).catch(() => null)
+    if (claimed?.length) await Promise.all(claimed.map(({ objectKey }) => removeObject(db, store, tenantId, objectKey).catch(() => {})))
+    if (claimed?.length === 0 && await repo.findAsset(db, tenantId, objects[0].row.id).catch(() => undefined)) return
+    throw error
+  }
 }

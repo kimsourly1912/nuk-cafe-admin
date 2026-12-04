@@ -6,6 +6,7 @@ import { join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { TestProject } from 'vitest/node'
 import { FAKE_BAKONG_TOKEN, startFakeBakong } from './fake-bakong'
+import { FAKE_TELEGRAM_TOKEN, startFakeTelegram } from './fake-telegram'
 import type { ShopSeed } from './seed'
 import { seedShop } from './seed'
 
@@ -14,6 +15,8 @@ declare module 'vitest' {
     e2eHost: string
     /** The stand-in for Bakong the e2e server asks (`fake-bakong.ts`, D131). */
     fakeBakongUrl: string
+    fakeTelegramUrl: string
+    telegramAppHost: string
     /** The customer site's seeded data (`seed.ts`, D95). */
     shopSeed: ShopSeed
   }
@@ -82,28 +85,61 @@ export default async function ({ provide }: TestProject) {
   // The counter's automatic KHQR check (D131) asks this stand-in instead of Bakong.
   const bakong = await startFakeBakong()
   provide('fakeBakongUrl', bakong.url)
+  const telegram = await startFakeTelegram()
+  provide('fakeTelegramUrl', telegram.url)
 
+  const primary = await startApp(bakong.url)
+  // The main suite includes behavior with Telegram off. Use a separate instance of the same
+  // build and seeded database only for the Telegram report HTTP fixture.
+  const telegramApp = await startApp(bakong.url, telegram.url).catch((error: unknown) => {
+    primary.server.kill()
+    bakong.close()
+    telegram.close()
+    throw error
+  })
+  provide('e2eHost', primary.host)
+  provide('telegramAppHost', telegramApp.host)
+
+  return () => {
+    primary.server.kill()
+    telegramApp.server.kill()
+    bakong.close()
+    telegram.close()
+  }
+}
+
+async function startApp(bakongUrl: string, telegramUrl?: string) {
   const port = await freePort()
   const host = `http://127.0.0.1:${port}`
-  const server = spawn(process.execPath, ['--import', pathToFileURL(join(rootDir, 'test/e2e/support/fake-password-ranges.mjs')).href, '.output/server/index.mjs'], {
+  const preloadFiles = ['fake-password-ranges.mjs']
+  if (telegramUrl) preloadFiles.push('redirect-telegram.mjs')
+  const preloads = preloadFiles.flatMap(file => ['--import', pathToFileURL(join(rootDir, 'test/e2e/support', file)).href])
+  const server = spawn(process.execPath, [...preloads, '.output/server/index.mjs'], {
     cwd: rootDir,
     // The Sample data page (D94) is on, like local and staging, so its tests can reach it.
     env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', NUXT_PUBLIC_SAMPLE_DATA_ENABLED: 'true', NUXT_PUBLIC_SAMPLE_DATA_ENVIRONMENT: 'Test', NUXT_PUBLIC_SHOP_DESIGNER_SCENES: 'true', NUXT_PUBLIC_EXPLORE: 'true', NUXT_QR_SECRET: E2E_QR_SECRET,
-      // Better Auth needs the site's address and a secret in a production build (its routes answer
-      // 500 without them). Test values: this server only ever serves the test browser.
+      // Better Auth needs the site's address and a secret in a production build.
       NUXT_PUBLIC_SITE_URL: host,
       NUXT_BETTER_AUTH_SECRET: 'e2e-better-auth-secret-at-least-32-characters',
-      NUXT_BAKONG_API_URL: bakong.url,
+      NUXT_TELEGRAM_BOT_TOKEN: '',
+      ...(telegramUrl && {
+        NUK_E2E_TELEGRAM_URL: telegramUrl,
+        NUXT_TELEGRAM_BOT_TOKEN: FAKE_TELEGRAM_TOKEN,
+        NUXT_TELEGRAM_BOT_USERNAME: 'NukCafeFixtureBot',
+        NUXT_TELEGRAM_WEBHOOK_SECRET: 'e2e-telegram-webhook-placeholder-safe',
+      }),
+      NUXT_BAKONG_API_URL: bakongUrl,
       NUXT_BAKONG_ENCRYPTION_KEY: E2E_BAKONG_KEY },
     stdio: 'ignore',
   })
-  await waitUntilUp(host)
-  provide('e2eHost', host)
-
-  return () => {
-    server.kill()
-    bakong.close()
+  try {
+    await waitUntilUp(host)
   }
+  catch (error) {
+    server.kill()
+    throw error
+  }
+  return { host, server }
 }
 
 /** A hash of every build input (paths and contents, in a stable order) and the build's environment. */

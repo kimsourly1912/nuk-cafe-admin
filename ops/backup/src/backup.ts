@@ -1,4 +1,6 @@
 import { Encrypter } from 'age-encryption'
+import { BackupError, backupFailureReason, PermanentError } from './backup-errors'
+import type { BackupFailureCode } from './backup-errors'
 
 /**
  * The nightly backup (D225): production's D1 database exported as SQL, encrypted with age for the
@@ -57,25 +59,27 @@ export function missingSettings(env: BackupEnv): string[] {
 export const MAX_DUMP_BYTES = 40 * 1024 * 1024
 /** How long one call to Cloudflare, the dump download or Telegram may take. */
 const TIMEOUT_MS = 60_000
-/** Error bodies are quoted this far in a failure, never more. */
-const ERROR_TEXT_LENGTH = 300
+// Only export metadata and the R2 lock response need their body decoded.
+const MAX_CONTROL_BYTES = 16 * 1024
 
-/**
- * A failure no retry can fix (D227): a token without permission, a wrong key, an account, bucket or
- * address that doesn't exist, a public key that isn't one, a database too big for memory. `index.ts`
- * ends the step at once with it, so the ops chat hears the reason within a minute instead of after
- * hours of retries. Anything else (a busy service, the network, an export not ready yet) retries.
- */
-export class PermanentError extends Error {
-  override name = 'PermanentError'
-}
-
-/** Answers that say the request itself is wrong (its token, key, account, bucket or address), not that the service is busy. */
+/** Responses that indicate a D1 or R2 setup problem (D227). */
 const PERMANENT_STATUSES = new Set([400, 401, 403, 404])
 
-/** A refused request's error: permanent for those statuses, otherwise one to retry. */
-function refusal(status: number, message: string): Error {
-  return PERMANENT_STATUSES.has(status) ? new PermanentError(message) : new Error(message)
+/** A request signed for the backup bucket's R2 (aws4fetch's AwsClient.fetch in the Worker). */
+export type SignedFetch = (url: string, init: RequestInit) => Promise<Response>
+
+/** Fetch exceptions can contain request URLs, including signed download URLs and bot tokens. */
+async function request(fetchFn: SignedFetch, url: string, init: RequestInit, failure: BackupFailureCode): Promise<Response> {
+  try {
+    return await fetchFn(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) })
+  }
+  catch {
+    throw new BackupError(failure)
+  }
+}
+
+function discardBody(response: Response) {
+  void response.body?.cancel().catch(() => {})
 }
 
 /** Cambodia's clock (UTC+7, no daylight saving): the date and its parts. */
@@ -117,13 +121,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** One call to D1's export endpoint; validate the external JSON before using it. */
 async function callExport(fetchFn: typeof fetch, env: BackupEnv, body: Record<string, unknown>): Promise<ExportTask> {
   const api = env.CLOUDFLARE_API_URL ?? 'https://api.cloudflare.com/client/v4'
-  const response = await fetchFn(`${api}/accounts/${env.D1_ACCOUNT_ID}/d1/database/${env.D1_DATABASE_ID}/export`, {
+  const response = await request(fetchFn, `${api}/accounts/${env.D1_ACCOUNT_ID}/d1/database/${env.D1_DATABASE_ID}/export`, {
     method: 'POST',
     headers: { 'authorization': `Bearer ${env.D1_EXPORT_TOKEN}`, 'content-type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  })
-  const text = await response.text()
+  }, 'D1_EXPORT_REQUEST_FAILED')
+  if (!response.ok) {
+    discardBody(response)
+    if (PERMANENT_STATUSES.has(response.status)) throw new PermanentError('D1_EXPORT_REFUSED', response.status)
+    throw new BackupError('D1_EXPORT_REQUEST_FAILED', response.status)
+  }
+  const text = await controlText(response, 'D1_EXPORT_RESPONSE_INVALID')
   let answer: unknown
   try {
     answer = JSON.parse(text)
@@ -131,21 +139,18 @@ async function callExport(fetchFn: typeof fetch, env: BackupEnv, body: Record<st
   catch {
     answer = undefined
   }
-  if (!response.ok || !isRecord(answer) || answer.success !== true || !isRecord(answer.result)) {
-    const errors = isRecord(answer) && Array.isArray(answer.errors) ? answer.errors : []
-    const reason = errors.filter(isRecord).map(error => error.message).filter(message => typeof message === 'string').join('; ') || text
-    throw refusal(response.status, `D1's export answered HTTP ${response.status}: ${reason.slice(0, ERROR_TEXT_LENGTH)}`)
+  if (!isRecord(answer) || answer.success !== true || !isRecord(answer.result)) {
+    throw new BackupError('D1_EXPORT_RESPONSE_INVALID', response.status)
   }
   const result = answer.result
-  if (typeof result.error === 'string' && result.error) throw new Error(`D1's export failed: ${result.error.slice(0, ERROR_TEXT_LENGTH)}`)
-  if (result.success === false) throw new Error('D1\'s export reported an unsuccessful task')
+  if ((typeof result.error === 'string' && result.error) || result.success === false) throw new BackupError('D1_EXPORT_TASK_FAILED')
   if ((result.success !== undefined && result.success !== true)
     || (result.status !== undefined && typeof result.status !== 'string')
     || (result.at_bookmark !== undefined && typeof result.at_bookmark !== 'string')
     || (result.error !== undefined && typeof result.error !== 'string')
     || (result.result !== undefined && !isRecord(result.result))
     || (isRecord(result.result) && result.result.signed_url !== undefined && typeof result.result.signed_url !== 'string')) {
-    throw new Error('D1\'s export gave a malformed task')
+    throw new BackupError('D1_EXPORT_RESPONSE_INVALID')
   }
   return result as ExportTask
 }
@@ -174,33 +179,36 @@ export async function exportDump(fetchFn: typeof fetch, env: BackupEnv, options:
   for (;;) {
     if (result.status === 'complete') {
       if (result.result?.signed_url?.trim()) return result.result.signed_url
-      throw new Error('D1\'s export completed without a download address')
+      throw new BackupError('D1_EXPORT_RESPONSE_INVALID')
     }
-    if (result.status === 'error') throw new Error('D1\'s export failed without a reason')
-    if (result.status !== 'active') throw new Error('D1\'s export gave an unknown status')
-    if (!result.at_bookmark?.trim()) throw new Error('D1\'s export gave no bookmark')
-    if (now() >= deadline) throw new Error(`D1's export wasn't ready after ${EXPORT_MAX_MS / 60_000} minutes`)
+    if (result.status === 'error') throw new BackupError('D1_EXPORT_TASK_FAILED')
+    if (result.status !== 'active') throw new BackupError('D1_EXPORT_RESPONSE_INVALID')
+    if (!result.at_bookmark?.trim()) throw new BackupError('D1_EXPORT_RESPONSE_INVALID')
+    if (now() >= deadline) throw new BackupError('D1_EXPORT_TIMEOUT')
     await wait(EXPORT_POLL_MS)
-    if (now() >= deadline) throw new Error(`D1's export wasn't ready after ${EXPORT_MAX_MS / 60_000} minutes`)
+    if (now() >= deadline) throw new BackupError('D1_EXPORT_TIMEOUT')
     result = await callExport(fetchFn, env, { output_format: 'polling', current_bookmark: result.at_bookmark })
   }
 }
 
-/** Reads a stream to its end, refusing more than `max` bytes. */
-async function readAtMost(body: ReadableStream<Uint8Array>, max: number): Promise<Uint8Array> {
+/** Reads a stream to its end and stops at the first chunk over the byte limit. */
+async function readAtMost(body: ReadableStream<Uint8Array>, max: number, tooLarge: () => BackupError): Promise<Uint8Array> {
   const reader = body.getReader()
   const chunks: Uint8Array[] = []
   let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.byteLength
-    if (size > max) {
-      await reader.cancel()
-      throw tooBig()
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > max) {
+        void reader.cancel().catch(() => {})
+        throw tooLarge()
+      }
+      chunks.push(value)
     }
-    chunks.push(value)
   }
+  finally { reader.releaseLock() }
   const bytes = new Uint8Array(size)
   let offset = 0
   for (const chunk of chunks) {
@@ -210,44 +218,69 @@ async function readAtMost(body: ReadableStream<Uint8Array>, max: number): Promis
   return bytes
 }
 
-const tooBig = () => new PermanentError(`The database dump is larger than ${MAX_DUMP_BYTES / 1024 / 1024} MB, the most this backup holds in memory: switch it to a streamed upload (D225).`)
+async function controlText(response: Response, failure: BackupFailureCode): Promise<string> {
+  if (!response.body) return ''
+  const invalid = () => new BackupError(failure, response.status)
+  if (Number(response.headers.get('content-length')) > MAX_CONTROL_BYTES) {
+    discardBody(response)
+    throw invalid()
+  }
+  try {
+    const bytes = await readAtMost(response.body, MAX_CONTROL_BYTES, invalid)
+    return new TextDecoder().decode(bytes)
+  }
+  catch {
+    throw invalid()
+  }
+}
 
 /** The SQL dump from its download address. An empty dump is an error: production always has tables. */
 export async function downloadDump(fetchFn: typeof fetch, url: string): Promise<Uint8Array> {
-  const response = await fetchFn(url, { signal: AbortSignal.timeout(TIMEOUT_MS) })
+  const response = await request(fetchFn, url, {}, 'DUMP_DOWNLOAD_FAILED')
   if (!response.ok || !response.body) {
-    await response.body?.cancel()
-    throw new Error(`The dump download answered HTTP ${response.status}`)
+    discardBody(response)
+    throw new BackupError('DUMP_DOWNLOAD_FAILED', response.status)
   }
+  const tooBig = () => new PermanentError('DUMP_TOO_LARGE')
   if (Number(response.headers.get('content-length')) > MAX_DUMP_BYTES) {
-    await response.body.cancel()
+    discardBody(response)
     throw tooBig()
   }
-  const dump = await readAtMost(response.body, MAX_DUMP_BYTES)
-  if (dump.byteLength === 0) throw new Error('The database dump is empty')
+  let dump: Uint8Array
+  try {
+    dump = await readAtMost(response.body, MAX_DUMP_BYTES, tooBig)
+  }
+  catch (error) {
+    if (error instanceof PermanentError) throw error
+    throw new BackupError('DUMP_DOWNLOAD_FAILED')
+  }
+  if (dump.byteLength === 0) throw new BackupError('DUMP_EMPTY')
   return dump
 }
 
 /** The dump encrypted with age for every listed public key; only their private keys can read it. */
 export async function encryptDump(dump: Uint8Array, recipients: string): Promise<Uint8Array<ArrayBuffer>> {
   const keys = recipients.split(/[\s,]+/).filter(Boolean)
-  if (keys.length === 0) throw new PermanentError('BACKUP_AGE_RECIPIENTS has no public key')
+  if (keys.length === 0) throw new PermanentError('AGE_RECIPIENT_INVALID')
   const encrypter = new Encrypter()
   for (const key of keys) {
     try {
       encrypter.addRecipient(key)
     }
-    catch (error) {
-      throw new PermanentError(`BACKUP_AGE_RECIPIENTS holds something that isn't an age public key (age1…): ${error instanceof Error ? error.message : String(error)}`)
+    catch {
+      throw new PermanentError('AGE_RECIPIENT_INVALID')
     }
   }
-  const encrypted = await encrypter.encrypt(dump)
+  let encrypted: Uint8Array
+  try {
+    encrypted = await encrypter.encrypt(dump)
+  }
+  catch {
+    throw new BackupError('ENCRYPTION_FAILED')
+  }
   // A request body must sit on a plain ArrayBuffer; age's output does, so this is a view, not a copy.
   return encrypted.buffer instanceof ArrayBuffer ? new Uint8Array(encrypted.buffer, encrypted.byteOffset, encrypted.byteLength) : encrypted.slice()
 }
-
-/** A request signed for the backup bucket's R2 (aws4fetch's `AwsClient.fetch` in the Worker). */
-export type SignedFetch = (url: string, init: RequestInit) => Promise<Response>
 
 /**
  * Stores one copy, never replacing one: `If-None-Match: *` refuses an existing key, and the
@@ -256,16 +289,22 @@ export type SignedFetch = (url: string, init: RequestInit) => Promise<Response>
  */
 export async function storeCopy(signedFetch: SignedFetch, env: BackupEnv, key: string, body: Uint8Array<ArrayBuffer>): Promise<'stored' | 'exists'> {
   const url = `${env.BACKUP_R2_ENDPOINT!.replace(/\/+$/, '')}/${env.BACKUP_R2_BUCKET}/${key}`
-  const response = await signedFetch(url, {
+  const response = await request(signedFetch, url, {
     method: 'PUT',
     headers: { 'content-type': 'application/octet-stream', 'if-none-match': '*' },
     body,
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  })
-  const text = await response.text()
+  }, 'R2_UPLOAD_FAILED')
+  if (response.status === 409) {
+    const xml = await controlText(response, 'R2_UPLOAD_FAILED')
+    const code = /<Code>\s*([A-Za-z]+)\s*<\/Code>/.exec(xml)?.[1]
+    if (code === 'ObjectLockedByBucketPolicy') return 'exists'
+    throw new BackupError('R2_UPLOAD_FAILED', response.status)
+  }
+  discardBody(response)
   if (response.ok) return 'stored'
-  if (response.status === 412 || (response.status === 409 && text.includes('ObjectLockedByBucketPolicy'))) return 'exists'
-  throw refusal(response.status, `The backup bucket refused ${key}: HTTP ${response.status} ${text.slice(0, ERROR_TEXT_LENGTH)}`)
+  if (response.status === 412) return 'exists'
+  if (PERMANENT_STATUSES.has(response.status)) throw new PermanentError('R2_UPLOAD_REFUSED', response.status)
+  throw new BackupError('R2_UPLOAD_FAILED', response.status)
 }
 
 /** A short size: `12.3 KB`, `4.5 MB`. */
@@ -285,12 +324,10 @@ export interface StoredBackup {
 const RUNBOOK = 'What to do: docs/server/operations.md → Backups and restore.'
 
 export function failureText(error: unknown, at: number): string {
-  // A permanent failure reaches here as the Workflow's NonRetryableError (D227): its prefix says nothing to the owner.
-  const reason = (error instanceof Error ? error.message : String(error)).replace(/^NonRetryableError:\s*/, '')
   return [
     '🔴 Angder backup FAILED',
     `Tonight's copy of the production database wasn't stored (${cambodiaDate(at).label}).`,
-    `Reason: ${reason.slice(0, ERROR_TEXT_LENGTH)}`,
+    `Reason: ${backupFailureReason(error)}`,
     'Earlier copies are untouched. The next run is tomorrow night; to try again now, run the Deploy backup workflow.',
     RUNBOOK,
   ].join('\n')
@@ -307,16 +344,11 @@ export function successText(backup: StoredBackup, weekly: boolean): string {
 /** Sends one message to the ops chat; throws when Telegram doesn't take it (the Workflow retries). */
 export async function sendOps(fetchFn: typeof fetch, env: BackupEnv, text: string): Promise<void> {
   const api = env.TELEGRAM_API_URL ?? 'https://api.telegram.org'
-  const response = await fetchFn(`${api}/bot${env.OPS_TELEGRAM_BOT_TOKEN}/sendMessage`, {
+  const response = await request(fetchFn, `${api}/bot${env.OPS_TELEGRAM_BOT_TOKEN}/sendMessage`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ chat_id: env.OPS_TELEGRAM_CHAT_ID, text, disable_web_page_preview: true }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  })
-  if (!response.ok) {
-    // Telegram's own reason only: the URL holds the bot token and is never logged.
-    const reason = ((await response.json().catch(() => ({}))) as { description?: string }).description ?? ''
-    throw new Error(`Telegram refused the message: HTTP ${response.status} ${reason.slice(0, ERROR_TEXT_LENGTH)}`)
-  }
-  await response.body?.cancel()
+  }, 'TELEGRAM_NOTIFICATION_FAILED')
+  discardBody(response)
+  if (!response.ok) throw new BackupError('TELEGRAM_NOTIFICATION_FAILED', response.status)
 }

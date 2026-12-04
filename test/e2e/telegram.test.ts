@@ -1,11 +1,78 @@
 import { createPage, url } from '@nuxt/test-utils/e2e'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, inject, it } from 'vitest'
 import type { NewTelegramLink, NotificationDelivery, NotificationRule, SetNotificationRuleInput, TelegramDestination, TelegramLink, TelegramOverview } from '../../shared/contracts/notifications'
 import type { ReportBranch, ReportSummary } from '../../shared/contracts/reports'
 import type { MockHandler } from './support/mock-api'
 import { MockFailure, mockApi, setupE2e, toast } from './support/mock-api'
+import { expectHttpError } from './support/api-errors'
+import { e2eDatabase } from './support/database'
+import { signInHttp } from './support/http-auth'
 
 await setupE2e()
+
+describe('Telegram reports over HTTP', () => {
+  const seed = inject('shopSeed')
+  const telegram = inject('fakeTelegramUrl')
+  const origin = inject('telegramAppHost')
+
+  it('keeps destinations and saved reports scoped to their cafe when both use the same chat', async () => {
+    const [nukOwner, beanOwner] = await Promise.all([signInHttp(seed.owner, origin), signInHttp(seed.customers.beanOwner, origin)])
+    const nuk = { slug: 'nuk', branchId: seed.openBranchId, cookie: nukOwner, destinationId: crypto.randomUUID() }
+    const bean = { ...seed.secondCafe, cookie: beanOwner, destinationId: crypto.randomUUID() }
+    const db = e2eDatabase(seed.dbFile)
+    try {
+      const chat = `-${Date.now()}`
+      for (const cafe of [nuk, bean]) {
+        await db.execute({
+          sql: `insert into telegram_destinations (id, tenant_id, chat_id, kind, title)
+            select ?, id, ?, 'group', ? from organization where slug = ?`,
+          args: [cafe.destinationId, chat, `${cafe.slug} fixture`, cafe.slug],
+        })
+      }
+
+      const read = (cafe: typeof nuk, path: string, cookie = cafe.cookie) => fetch(new URL(`/api/c/${cafe.slug}/admin${path}`, origin), { headers: { cookie } })
+      const send = (cafe: typeof nuk, destinationId: string, key: string, cookie = cafe.cookie) => fetch(new URL(`/api/c/${cafe.slug}/admin/reports/send`, origin), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'idempotency-key': key, origin, cookie },
+        body: JSON.stringify({ destinationId, attachCsv: true, report: { kind: 'summary', query: { branchId: cafe.branchId, from: '2026-09-30', to: '2026-09-30' } } }),
+      })
+      const calls = async () => await (await fetch(`${telegram}/__test/calls`)).json() as string[]
+      const before = (await calls()).length
+      const key = crypto.randomUUID()
+      for (const cafe of [nuk, bean]) {
+        const destinations = await read(cafe, '/reports/destinations')
+        expect(destinations.status).toBe(200)
+        expect(await destinations.json()).toMatchObject({ destinations: [{ id: cafe.destinationId }] })
+        const sent = await send(cafe, cafe.destinationId, key)
+        expect(sent.status).toBe(200)
+        expect(await sent.json()).toMatchObject({ destination: { id: cafe.destinationId } })
+      }
+      expect((await calls()).slice(before)).toEqual(['sendMessage', 'sendDocument', 'sendMessage', 'sendDocument'])
+      const histories = await read(bean, '/telegram/deliveries')
+      expect(histories.status).toBe(200)
+      const { deliveries } = await histories.json() as { deliveries: NotificationDelivery[] }
+      const delivery = deliveries.find(row => row.kind === 'report' && row.destination.id === bean.destinationId)!
+      const savedPath = `/telegram/deliveries/${delivery.id}`
+      const saved = await read(bean, savedPath)
+      expect(saved.status).toBe(200)
+      const snapshot = await saved.json()
+      await expectHttpError(await read(bean, '/reports/destinations', nukOwner), 403, 'FORBIDDEN')
+      await expectHttpError(await read(bean, savedPath, nukOwner), 403, 'FORBIDDEN')
+      await expectHttpError(await read(nuk, savedPath), 404, 'NOT_FOUND')
+
+      const refused = crypto.randomUUID()
+      await expectHttpError(await send(nuk, bean.destinationId, refused), 404, 'NOT_FOUND')
+      await expectHttpError(await send(bean, bean.destinationId, refused, nukOwner), 403, 'FORBIDDEN')
+      expect((await db.execute({ sql: 'select id from idempotency_keys where key = ?', args: [refused] })).rows).toEqual([])
+      expect(await (await read(bean, savedPath)).json()).toEqual(snapshot)
+      expect(await (await read(bean, '/telegram/deliveries')).json()).toEqual({ deliveries })
+      expect((await calls()).slice(before)).toHaveLength(4)
+    }
+    finally {
+      db.close()
+    }
+  })
+})
 
 // Telegram (steps 8.1c and 8.1d, D112, D113) on a mocked API: the Telegram page (connect, test,
 // disconnect, notifications, delivery history) and Send to Telegram from a report.

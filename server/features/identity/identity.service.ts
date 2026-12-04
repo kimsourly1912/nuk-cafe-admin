@@ -30,7 +30,10 @@ const tenantRoleOf = (role: string | undefined): TenantRole | undefined =>
  * a cafe ever had that address); suspended: 403 `TENANT_SUSPENDED`.
  */
 export async function tenantBySlug(db: Db, slug: string): Promise<{ id: string, slug: string, name: string }> {
-  const tenant = await findTenantBySlug(db, slug)
+  return activeRequestTenant(await findTenantBySlug(db, slug))
+}
+
+function activeRequestTenant(tenant: Awaited<ReturnType<typeof findTenant>>): { id: string, slug: string, name: string } {
   if (!tenant) throw tenantNotFound()
   if ((tenant.status ?? 'active') !== 'active') throw tenantSuspended()
   return { id: tenant.id, slug: tenant.slug, name: tenant.name }
@@ -43,6 +46,8 @@ export async function tenantBySlug(db: Db, slug: string): Promise<{ id: string, 
 export async function activeTenantById(db: Db, id: string): Promise<{ id: string, slug: string, name: string } | undefined> {
   return findActiveTenant(db, id)
 }
+
+export const requireActiveCafeOwner = repo.requireActiveCafeOwner
 
 /**
  * Any signed-in account that may use the app: not banned, and not holding a temporary password
@@ -71,6 +76,14 @@ export async function authorizeSignedIn(db: Db, user: SessionUser | null | undef
  */
 export async function authorizeCustomer(db: Db, user: SessionUser | null | undefined, tenantId: string): Promise<Actor> {
   return authorizeSignedIn(db, user, tenantId)
+}
+
+/** Explain a failed checkout guard with the same access refusal as the request's entry point. */
+export async function requireCheckoutEligibility(db: Db, actor: Actor): Promise<void> {
+  activeRequestTenant(await findTenant(db, actor.tenantId))
+  const buyer = await repo.checkoutBuyer(db, actor.userId)
+  if (buyer?.anonymizedAt) throw unauthenticated()
+  signedIn(buyer)
 }
 
 /** The admin surface: the user's role in the tenant must grant every requested action. */

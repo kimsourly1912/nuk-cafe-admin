@@ -319,15 +319,20 @@ describe('searching on real D1', { timeout: 60_000, tags: ['slow'] }, () => {
     expect(health.outbox.groups.every(group => typeof group.kind === 'string')).toBe(true)
   })
 
-  it('allows support once, opens a visit that only reads, and ends it, with the guards in D1\'s batch (P5, D193)', async () => {
+  it('guards support grants and code attempts in D1 and only opens read-only visits (P5, D193)', async () => {
     const owner = { userId: 'owner-d1', tenantId: ours, role: 'owner' as const }
+    const visitor = { userId: 'super-d1', sessionId: 'session-d1' }
+    const ops = { id: visitor.userId, email: 'ops-d1@example.com', name: 'Ops', role: 'superadmin', twoFactorEnabled: true }
+    await db.insert(user).values(ops)
     const { active } = await allowSupport(db, owner)
     await expectApiError(() => allowSupport(db, owner), 409, 'SUPPORT_ALREADY_ALLOWED')
-    await openSupportVisit(db, { userId: 'super-d1', sessionId: 'session-d1' }, ours, async () => true)
-    const request = { user: { id: 'super-d1', email: 'ops@example.com', name: 'Ops', role: 'superadmin', twoFactorEnabled: true } as never, sessionId: 'session-d1', tenantId: ours, method: 'GET', path: '/api/c/ours/admin/menu/items' }
+    await openSupportVisit(db, visitor, ours, async () => true)
+    const request = { user: { ...ops, emailVerified: true }, sessionId: visitor.sessionId, tenantId: ours, method: 'GET', path: '/api/c/ours/admin/menu/items' }
     expect(await supportActor(db, request, { menu: ['read'] })).toMatchObject({ role: 'support' })
     await expectApiError(() => supportActor(db, { ...request, method: 'POST' }, { menu: ['write'] }), 403, 'SUPPORT_READ_ONLY')
     expect(await supportActor(db, { ...request, tenantId: theirs }, { menu: ['read'] })).toBeUndefined()
+    const checks = await Promise.allSettled(Array.from({ length: 6 }, () => openSupportVisit(db, visitor, ours, async () => false)))
+    expect(checks.map(check => check.status === 'rejected' ? check.reason.statusCode : null).sort()).toEqual([422, 422, 422, 422, 422, 429])
     await endSupport(db, owner, active!.id)
     expect(await supportActor(db, request, { menu: ['read'] })).toBeUndefined()
   })

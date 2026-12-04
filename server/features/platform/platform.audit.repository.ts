@@ -1,4 +1,5 @@
 import { and, count, desc, eq, gte, lt } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { inJsonArray } from '#server/utils/query'
@@ -30,6 +31,11 @@ export async function listAuditEvents(db: Db, filter: AuditFilter): Promise<{ ro
     db.select({ total: count() }).from(auditEvents).where(where),
   ])
   return { rows, total: total?.total ?? 0 }
+}
+
+/** A scalar subquery for a guard in a caller's batch, across cafes for one platform actor. */
+export function actorAuditCountSince(db: Db, actorId: string, action: string, since: Date): SQL {
+  return db.$count(auditEvents, and(eq(auditEvents.actorId, actorId), eq(auditEvents.action, action), gte(auditEvents.at, since)))
 }
 
 // --- Write statements ---

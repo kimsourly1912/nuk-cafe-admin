@@ -5,6 +5,7 @@ import type { ChannelLink, CreatePostsInput, MarketingChannel, MarketingPost, Ne
 import { CHANNEL_LINK_MINUTES, POST_MAX_ATTEMPTS, POST_SCHEDULE_MAX_DAYS, postMenuUrl } from '#shared/contracts/marketing'
 import type { Actor } from '#server/features/identity'
 import { getPromotion } from '#server/features/menu'
+import { telegramMembershipChangedAt } from '#server/features/notifications'
 import type { TelegramSettings } from '#server/features/notifications'
 import { auditStatement, retryDelayMs, withIdempotency } from '#server/features/platform'
 import type { Db } from '#server/utils/batch'
@@ -192,15 +193,16 @@ async function useCode(db: Db, api: Api, settings: TelegramSettings, post: Messa
 
 /**
  * Channel updates from the webhook (the route calls it beside the notifications' own handler):
- * a `/connect <code>` post in a channel, and the bot removed from a channel (every cafe's row for
- * it is marked removed). Anything else is ignored; every update can come twice.
+ * a `/connect <code>` post in a channel, and the bot removed from a channel. A removal applies to
+ * connections established before the event. Anything else is ignored; every update can come twice.
  */
 export async function handleChannelUpdate(db: Db, api: Api, settings: TelegramSettings, update: Update, now = new Date()): Promise<void> {
   const member = update.my_chat_member
   if (member && isChannel(member.chat)) {
     const status = member.new_chat_member.status
     if (status === 'left' || status === 'kicked' || (status === 'member' && member.old_chat_member.status === 'administrator')) {
-      if (await repo.markRemoved(db, String(member.chat.id), now)) log('info', 'Telegram: the bot was removed from a channel')
+      const changedAt = telegramMembershipChangedAt(member.date)
+      if (changedAt && await repo.markRemoved(db, String(member.chat.id), now, changedAt)) log('info', 'Telegram: the bot was removed from a channel')
     }
     return
   }

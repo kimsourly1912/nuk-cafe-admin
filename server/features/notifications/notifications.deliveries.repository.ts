@@ -1,4 +1,7 @@
 import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNull, lt, min, ne, or, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
+import { DELETED_ACCOUNT_NAME } from '#server/features/identity'
+import { orderOwnerAnonymized, ordersForAlertErasure } from '#server/features/orders'
 import type { Db, Statement } from '#server/utils/batch'
 import { deleteOldest, readInChunks } from '#server/utils/batch'
 import { byId, firstRow, inTenant } from '#server/utils/query'
@@ -29,6 +32,7 @@ export interface NewDelivery {
 export interface DeliveryHistoryRow { delivery: DeliveryRow, title: string }
 
 export interface DeliverySnapshotRow extends DeliveryHistoryRow { destinationStatus: string }
+type OrderAlertKind = 'new_order' | 'payment'
 
 // --- Columns and conditions ---
 
@@ -81,6 +85,17 @@ export function findDelivery(db: Db, tenantId: string, id: string): Promise<Deli
     .where(byId(notificationDeliveries, tenantId, id)))
 }
 
+/** Reload both the chat and the current message just before starting an owned send. */
+export function claimedDeliveryTarget(db: Db, tenantId: string, id: string, token: string) {
+  return firstRow(db.select({ chatId: telegramDestinations.chatId, status: telegramDestinations.status, message: notificationDeliveries.message })
+    .from(notificationDeliveries)
+    .leftJoin(telegramDestinations, and(
+      eq(telegramDestinations.tenantId, notificationDeliveries.tenantId),
+      eq(telegramDestinations.id, notificationDeliveries.destinationId),
+    ))
+    .where(ownsDelivery(tenantId, id, token)))
+}
+
 /** The cafe's newest history, using notification_deliveries_tenant_created_idx. */
 export function listRecentDeliveries(db: Db, tenantId: string, limit: number): Promise<DeliveryHistoryRow[]> {
   return db.select({ delivery: deliveryColumns, title: telegramDestinations.title })
@@ -124,8 +139,47 @@ export async function deliveryHealth(db: Db, since: Date): Promise<{ tenantId: s
 // --- Write statements ---
 
 /** Saves a delivery unless the chat already has one about the same thing (the dedupe key). */
-export function insertDeliveryStatement(db: Db, delivery: NewDelivery): Statement {
-  return db.insert(notificationDeliveries).values(delivery).onConflictDoNothing()
+export function insertDeliveryStatement(db: Db, delivery: NewDelivery, message: StoredMessage | SQL = delivery.message): Statement {
+  return db.insert(notificationDeliveries).values({ ...delivery, message }).onConflictDoNothing()
+}
+
+/** Rendered payloads read before erasure must still be anonymous if written afterwards. */
+export function insertOrderDeliveryStatement(db: Db, delivery: NewDelivery, orderId: string, anonymized: StoredMessage): Statement {
+  const erased = orderOwnerAnonymized(db, delivery.tenantId, orderId)
+  return insertDeliveryStatement(db, delivery, sql`case when ${erased} then ${JSON.stringify(anonymized)} else ${JSON.stringify(delivery.message)} end`)
+}
+
+/** Across cafes: redact the generated name in local order and payment snapshots for this account. */
+export function eraseOrderAlertNamesStatements(db: Db, accountId: string): [Statement, Statement] {
+  return [eraseOrderAlertNameStatement(db, accountId, 'new_order'), eraseOrderAlertNameStatement(db, accountId, 'payment')]
+}
+
+function eraseOrderAlertNameStatement(db: Db, accountId: string, kind: OrderAlertKind): Statement {
+  const orders = ordersForAlertErasure(db, accountId)
+  const { message } = notificationDeliveries
+  // The heading ends with </b> and a newline. Everything before the generated name is fixed by
+  // the saved order type and table label. Match the same HTML escaping as the message renderer.
+  const html = sql`json_extract(${message}, '$.html')`
+  const headingTerminator = sql`'</b>' || char(10)`
+  const headingEnd = sql`instr(${html}, ${headingTerminator})`
+  const whoStart = sql`(${headingEnd} + length(${headingTerminator}))`
+  const label = sql`replace(replace(replace(nullif(${orders.tableLabel}, ''), '&', '&amp;'), '<', '&lt;'), '>', '&gt;')`
+  const prefix = sql`case when ${orders.orderType} = 'dine_in' then 'Dine-in' || coalesce(' · ' || ${label}, '') || ' · ' else 'Pickup · ' end`
+  const nameStart = sql`(${whoStart} + length(${prefix}))`
+  const afterPrefix = sql`substr(${html}, ${nameStart})`
+  const nameEnd = sql`instr(${afterPrefix}, ${kind === 'payment' ? sql`' · '` : sql`char(10)`})`
+
+  return db.update(notificationDeliveries)
+    .set({ message: sql`json_set(${message}, '$.html', substr(${html}, 1, ${nameStart} - 1) || ${DELETED_ACCOUNT_NAME} || substr(${afterPrefix}, ${nameEnd}))` })
+    .from(orders)
+    .innerJoin(telegramDestinations, eq(telegramDestinations.tenantId, orders.tenantId))
+    .where(and(
+      eq(notificationDeliveries.tenantId, orders.tenantId),
+      eq(notificationDeliveries.destinationId, telegramDestinations.id),
+      eq(notificationDeliveries.kind, kind),
+      eq(notificationDeliveries.dedupeKey, sql`${`${kind}:`} || ${orders.id}`),
+      sql`${headingEnd} > 0 and substr(${html}, ${whoStart}, length(${prefix})) = ${prefix} and ${nameEnd} > 0`,
+    ))
 }
 
 /** Marks only this cafe's claim sent. Follow it with `requireOneChange` in the service's batch. */

@@ -5,7 +5,9 @@ import type { UploadedPhoto } from '#shared/contracts/media'
 import type { MenuItem, MenuItemSummary } from '#shared/contracts/menu-items'
 import type { PublicMenu } from '#shared/contracts/public-menu'
 import { setupE2e } from './support/mock-api'
-import { asNewVisitor, clientHeaders } from './support/client-address'
+import { asNewVisitor } from './support/client-address'
+import { signInHttp as signIn } from './support/http-auth'
+import { expectHttpError } from './support/api-errors'
 
 await setupE2e()
 
@@ -17,12 +19,6 @@ await setupE2e()
 const seed = inject('shopSeed')
 const cafe = seed.secondCafe
 const origin = new URL(url('/')).origin
-
-async function signIn(person: { email: string, password: string }) {
-  const response = await fetch(url('/api/auth/sign-in/email'), { method: 'POST', headers: { 'content-type': 'application/json', origin, ...clientHeaders() }, body: JSON.stringify(person) })
-  expect(response.status).toBe(200)
-  return response.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
-}
 
 /** A WebP of `width` × `height` drawn in the page, as the editor's canvas makes them. */
 async function webp(page: Page, width: number, height: number): Promise<Uint8Array<ArrayBuffer>> {
@@ -81,7 +77,7 @@ describe('a menu photo, end to end (D158)', () => {
       expect(served.headers.get('etag')).toBeTruthy()
     }
     // Neither missing public files nor private sources may acquire the public image lifetime.
-    for (const path of ['/media/menu/image-cache-missing.webp', '/media/t/tenant-2/source/private.webp']) {
+    for (const path of ['/media/menu/image-cache-missing.webp', `/media/t/${cafe.id}/source/private.webp`]) {
       const missing = await fetch(url(path))
       expect(missing.status).toBe(404)
       expect(missing.headers.get('cache-control')).not.toContain('public')
@@ -92,7 +88,11 @@ describe('a menu photo, end to end (D158)', () => {
     expect(source.status).toBe(200)
     expect(source.headers.get('cache-control')).toBe('private, no-store')
     expect((await api(`/admin/media/photos/${photo.id}/source`, '')).status).toBe(401)
-    expect((await fetch(url(`/media/t/tenant-2/source/${photo.id}.webp`))).status).toBe(404)
+    const nuk = await signIn(seed.owner)
+    const sourcePath = `/admin/media/photos/${photo.id}/source`
+    await expectHttpError(await api(sourcePath, nuk), 403, 'FORBIDDEN')
+    await expectHttpError(await fetch(url(`/api/c/nuk${sourcePath}`), { headers: { cookie: nuk } }), 404, 'NOT_FOUND')
+    expect((await fetch(url(`/media/t/${cafe.id}/source/${photo.id}.webp`))).status).toBe(404)
     // How it was made, for the editor.
     expect((await (await api(`/admin/media/photos/${photo.id}`, cookie)).json()).edit).toEqual(EDIT)
 

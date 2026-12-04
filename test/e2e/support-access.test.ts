@@ -2,15 +2,89 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, inject, it } from 'vitest'
 import type { AdminSession } from '../../shared/contracts/identity'
 import type { CafeSupport, SupportGrant } from '../../shared/contracts/support'
 import type { PlatformSession, TenantDetail } from '../../shared/contracts/tenants'
 import { allowBrowserProblems } from './support/browser-problems'
 import type { MockHandler } from './support/mock-api'
 import { ADMIN, MockFailure, mockApi, setupE2e, toast } from './support/mock-api'
+import { expectHttpError } from './support/api-errors'
+import { e2eDatabase } from './support/database'
+import { authPost, responseCookies, signInHttp } from './support/http-auth'
+import { totpCode } from './support/totp'
 
 await setupE2e()
+
+describe('platform support over HTTP', () => {
+  const seed = inject('shopSeed')
+
+  it('allows reads only for the cafe and session of an active visit', async () => {
+    const person = { email: `support-${crypto.randomUUID()}@example.com`, password: 'fixture platform password' }
+    expect((await authPost('sign-up/email', { ...person, name: 'Support fixture' })).status).toBe(200)
+    const signedIn = await signInHttp(person)
+    const enrolled = await authPost('two-factor/enable', { password: person.password, method: 'totp' }, signedIn)
+    expect(enrolled.status).toBe(200)
+    const { totpURI } = await enrolled.json() as { totpURI: string }
+    const secret = new URL(totpURI).searchParams.get('secret')!
+    const confirm = await authPost('two-factor/verify-totp', { code: totpCode(secret) }, responseCookies(enrolled, signedIn))
+    expect(confirm.status).toBe(200)
+    const visitor = responseCookies(confirm, signedIn)
+    const db = e2eDatabase(seed.dbFile)
+    try {
+      await db.execute({ sql: 'update user set role = ?, email_verified = 1 where email = ?', args: ['superadmin', person.email] })
+    }
+    finally {
+      db.close()
+    }
+
+    const read = (path: string, cookie: string) => fetch(url(path), { headers: { cookie } })
+    const origin = new URL(url('/')).origin
+    const write = (path: string, cookie: string, body: unknown = {}, method = 'POST') => fetch(url(path), {
+      method, headers: { 'content-type': 'application/json', origin, cookie }, body: JSON.stringify(body),
+    })
+    const owner = await signInHttp(seed.customers.beanOwner)
+    const adminPath = `/api/c/${seed.secondCafe.slug}/admin`
+    const cafePath = `${adminPath}/cafe`
+    const ownerProfile = await read(cafePath, owner)
+    expect(ownerProfile.status).toBe(200)
+    const profile = await ownerProfile.json() as { version: number }
+    expect((await read('/api/platform/me', visitor)).status).toBe(200)
+    await expectHttpError(await read(cafePath, visitor), 403, 'FORBIDDEN')
+
+    const grant = await write(`${adminPath}/support`, owner)
+    expect(grant.status).toBe(200)
+    const { active } = await grant.json() as CafeSupport
+    const grantId = active!.id
+    try {
+      await expectHttpError(await read(cafePath, visitor), 403, 'FORBIDDEN')
+      const opened = await write(`/api/platform/tenants/${seed.secondCafe.id}/support/open`, visitor, { code: totpCode(secret) })
+      expect(opened.status).toBe(200)
+      const supported = await read(cafePath, visitor)
+      expect(supported.status).toBe(200)
+      expect(await supported.json()).toEqual(profile)
+      await expectHttpError(await read('/api/c/nuk/admin/cafe', visitor), 403, 'FORBIDDEN')
+
+      const secondLogin = await authPost('sign-in/email', person)
+      expect(secondLogin.status).toBe(200)
+      expect(await secondLogin.json()).toMatchObject({ twoFactorRedirect: true })
+      const secondTotp = await authPost('two-factor/verify-totp', { code: totpCode(secret) }, responseCookies(secondLogin))
+      expect(secondTotp.status).toBe(200)
+      const otherSession = responseCookies(secondTotp)
+      expect((await read('/api/platform/me', otherSession)).status).toBe(200)
+      await expectHttpError(await read(cafePath, otherSession), 403, 'FORBIDDEN')
+
+      await expectHttpError(await write(cafePath, visitor, { version: profile.version, name: 'Refused change' }, 'PATCH'), 403, 'SUPPORT_READ_ONLY')
+      await expectHttpError(await read(`${adminPath}/reports/summary.csv`, visitor), 403, 'FORBIDDEN')
+      expect(await (await read(cafePath, owner)).json()).toEqual(profile)
+    }
+    finally {
+      const ended = await write(`${adminPath}/support/${grantId}/end`, owner)
+      expect(ended.status).toBe(200)
+    }
+    await expectHttpError(await read(cafePath, visitor), 403, 'FORBIDDEN')
+  })
+})
 
 // Support access (step P5, D193) in the browser, against a mocked API: the owner allows and ends it
 // on Platform support, sees it while it's on, and who looked; a super admin opens the cafe from the

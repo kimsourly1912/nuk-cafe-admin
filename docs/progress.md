@@ -2,6 +2,91 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Backup failure diagnostics (D227 follow-up, 2026-12-04)
+
+The backup now classifies failures with fixed codes and optional HTTP statuses. The Workflow stores the codes and the Ops alert and run-level logs use controlled guidance. The Worker discards replies when the status is sufficient and caps the D1 export metadata and R2 lock response at 16 KiB. The existing permanent refusal, retry and conditional-write rules still apply.
+
+- **How to verify.** Backup tests inject private text into D1 and Telegram replies and fetch exceptions. A Workflow step fixture simulates a serialized permanent refusal, then checks the Ops payload, failure log and final error. It also verifies that a rejected alert preserves the backup failure. Streaming fixtures check cancellation at the byte cap. Existing encryption, database restore and conditional upload tests exercise the successful path.
+- **Local Workflow rehearsal.** The Wrangler dry-run bundle ran under workerd with loopback D1 and Telegram fixtures. A synthetic D1 HTTP 403 caused one export request, one Ops alert and a failed Workflow with the fixed refusal reason. The provider text stayed out of the alert and failure. Removing the response limit and the fallback for unknown messages made three focused tests fail.
+- **Local verification.** All 46 backup tests passed. Lint, typecheck and the high-severity dependency audit gate passed. Unit and server checks passed 3,117 tests with one opt-in check skipped.
+- **Environment verification.** Verification uses synthetic provider replies and test data. The production backup and restore drill remain owner operations.
+
+### Table QR key rotation (D91 correction, 2026-12-04)
+
+Admin renders QR links under the current environment key. Scans and checkout match the stored token hash, so changing the key alone leaves the existing prints usable and the new previews unresolved. The [operations runbook](server/operations.md#table-qr-key-rotation-d91) covers the order of the cutover, per-table revocation and reprint, incomplete reissues and archived tables.
+
+- **How to verify.** In `branches.service.test.ts`, switch to a second test key over the same migrated database. The unrotated preview fails to scan. After rotation, the previous code is refused and the reloaded admin link resolves to the right cafe, branch and table. The second cafe keeps its existing code until its own rotation. The test also checks the tenant-scoped lookup used by checkout.
+- **Local verification.** The focused branch and D1 checkout suites passed 70 tests. Lint, typecheck and the high-severity dependency audit gate passed. The full unit and server run passed 3,110 tests with one opt-in check skipped. All 58 tests in the branches, shop checkout and shop orders HTTP e2e suites passed.
+- **Environment verification.** The rehearsal uses seeded data and test keys. A staging Worker version change and physical reprint remain owner operations.
+
+### Structured browser diagnostics (D149 follow-up, 2026-12-04)
+
+The browser error reporter sent messages, stacks and page paths, and its endpoint used the menu's rate-limit budget. The report now carries an allowlisted source, error code and app area, with an optional Nuxt build ID. The structured log keeps the server request ID. Each per-address Worker counter allows 60 diagnostic POSTs per minute in its own staging or production namespace.
+
+- **How to verify.** The browser suite sends a real local report from a timer error with a synthetic email and a private page query. It checks the request body, origin-only referrer, absent cookie and 204 reply. The server log test supplies synthetic header values and checks the exact JSON line. The rate-limit test exhausts each budget and then checks the other from the same address.
+- **Local verification.** Lint, typecheck and the high-severity dependency audit gate passed. Unit and server checks passed 3,109 tests with one opt-in check skipped. All eight browser reliability tests passed. Removing strict validation or sharing the menu limiter made each corresponding regression fail. Local staging and production builds emitted the 60-per-minute binding in distinct namespaces, separate from the menu in both builds.
+- **Upgrade.** An older open tab sends the previous free-text format until it reloads. The endpoint rejects that format and the old browser reporter drops the failed report. This change covers application diagnostics. The audit's separate question about Cloudflare invocation logs requires staging verification.
+
+### Telegram alert names on account erasure (D237 follow-up, 2026-12-04)
+
+Order and payment alerts store rendered snapshots. The account erasure batch replaces each generated name with “Deleted account” by matching the cafe and order in the delivery key. The rest of the snapshot is preserved, including customer-written notes, payment amounts and links. The insert checks the current order owner at commit, and the delivery task reloads the message under its claim before sending.
+
+- **How to verify.** The erasure suite covers stored and queued alerts in two cafes, preserved notes and amounts, a shared first name on another buyer's order, a neighboring cafe's matching delivery key, and erasure between rendering and enqueue and between claim and send. Removing the redaction, insert check and fresh read made the corresponding three regressions fail. The focused SQLite and local D1 suites passed 62 tests.
+- **Local verification.** Lint, typecheck and the high-severity dependency audit gate passed. Unit and server checks passed 3,108 tests with one opt-in check skipped. All 28 customer account and Telegram browser tests passed.
+- **Existing data.** Data-only migration `0071_erase_telegram_alert_names` redacts retained snapshots for accounts already erased when the migration runs. The migration is idempotent. An erasure handled by the previous Worker after the migration and before the upgrade uses the previous behavior, so its saved snapshots need the same scrub during cutover. Telegram controls copies already sent or being sent.
+
+### Delayed Telegram removals (D112 and D164 follow-up, 2026-12-04)
+
+The notification and marketing handlers used webhook processing time, so an older membership event could block a new connection. Each guarded update now requires a matching connected row with `connected_at` before Telegram's event timestamp. The row records the actual removal time. Telegram reports whole seconds, so a connection established in the same second stays connected because the event order is uncertain. Send refusals can still mark an unavailable chat or channel.
+
+- **How to verify.** The notification and marketing service tests connect the same Telegram chat or channel to two cafes. One cafe reconnects after the removal and the delayed update affects only the older connection. The tests also check repeats, same-second ambiguity and a later legitimate removal or demotion. Both regressions failed on the previous code and with the timestamp guards removed. The four focused server suites passed 84 tests.
+- **Local verification.** Lint, typecheck and the high-severity dependency audit gate passed. Unit and server checks passed 3,103 tests with one opt-in check skipped. All 22 Telegram, channels and shop marketing browser tests passed.
+
+### Private Telegram link authority (D112 follow-up, 2026-12-04)
+
+A private Telegram link previously connected a chat even if the issuer had lost cafe access after creating it. The webhook now checks the issuer's current owner membership and account eligibility and the cafe's active status in the same batch as destination upsert, link consumption and the connection audit.
+
+- **How to verify.** `notifications.service.test.ts` revokes an issuer's ownership just before a reconnection commits. The issuer still owns the other cafe and the affected cafe still has another owner. The link stays pending, both cafes' destinations and rules stay intact, and no connection audit is added. A current owner can reconnect the existing destination. The suite also covers suspension, a banned issuer, a temporary password and one-time use. All four new denial cases failed on the previous code and again when the guard was removed.
+- **Review.** This change follows the email verification and support-code commits on the [core reliability PR](https://github.com/kimsourly1912/nuk-cafe-admin/pull/339).
+- **Combined branch verification.** Lint, typecheck and the high-severity dependency audit gate passed. Unit and server checks passed 3,101 tests with one opt-in check skipped. All 78 cases in the Telegram, reports, customer account, two-factor and support browser suites passed with local Chromium.
+
+### Atomic support code attempt limits (D193 follow-up, 2026-12-04)
+
+Concurrent support requests could all read the same failure count and start code verification. The service now checks the super admin's rolling budget and reserves a slot in one batch. A failed check replaces the slot with its existing audit event in one batch. Successful checks free their slot, and interrupted checks age out after 15 minutes. The count includes recent failure audits created before the upgrade.
+
+- **How to verify.** In `support.service.test.ts`, hold four checks across two cafes and sessions with one slot already used by a failure audit. The next request receives 429 before verification, and another super admin can still open a visit. The test failed on the original code and when the reservation guard was removed. Additional tests cover the rolling-window boundary and a grant ended while a correct code is being checked.
+- **Migration `0070_support_code_reservations`.** NuxtHub's generator could not resolve `#auth/schema`. Drizzle Kit generated the additive migration from Nuxt's compiled schema using the documented workaround. The second generation reported no schema changes.
+- **Local verification.** Workerd/D1 gave five invalid-code replies and one 429 for six simultaneous checks. Lint, typecheck and the high-severity dependency audit gate passed. Unit and server checks passed 3,061 tests with one opt-in check skipped. The support and platform browser suites passed all 44 tests in Chromium.
+
+### Email verification with two-step sign-in (D188 follow-up, 2026-12-03)
+
+Better Auth 1.7.7 could create a session when a previously unverified account used its mailbox link after enabling two-step sign-in. The verified-user update now switches off automatic sign-in on that verification request. The session creation hook also checks the stored account before allowing the verification endpoint to create a session.
+
+- **Local database and HTTP tests.** A queued email link verifies the address without adding a session when opened signed out, signed in to another account, or on the enrolled device. Ordinary verification still signs the customer in. Password and Google tests exercise the code challenge before a usable session exists, using a provider fixture for Google.
+- **How to verify.** Run the identity account, two-factor and Google server tests. On the original configuration the fresh browser and the browser signed into another account each receive a new session cookie. With the fix, the same redirect succeeds and the saved session IDs remain unchanged. A separate test completes enrollment between the email update and session creation. It receives 403 with the guard and 302 when the guard is removed.
+- **Local Chromium.** All 176 authentication and account cases passed. The full four-worker run passed 998 of 1,010 cases. The 12 failures in Explore, product editing, Shop designer, platform owners, list search and request budgets all passed when rerun with one worker.
+- **Local unit and server checks.** `pnpm test:unit` passed 3,064 tests with one opt-in check skipped. Running these checks on their own avoided the timeouts seen while the browser suite was running.
+
+### Core cafe feature reliability batch (D294, 2026-12-03)
+
+Implementation is based on `main` at `8dd44dac`, with one commit per step of the December 3 handoff. Focused tests use seeded HTTP data, migrated SQLite, local workerd/D1 and fixture providers. [Batch plan](https://github.com/kimsourly1912/nuk-cafe-admin/blob/6200a8b3820f7c2bdf955bb8998b1b284acffdc4/docs/plans/core-feature-reliability-batch.md) · [Audit](https://github.com/kimsourly1912/nuk-cafe-admin/blob/6200a8b3820f7c2bdf955bb8998b1b284acffdc4/docs/reviews/server-security-audit-2026-12-03.md).
+
+| Step | Outcome and focused evidence |
+| --- | --- |
+| 1. Counter returns and owner refunds | A paid cancellation must update exactly one unreturned payment in the order batch. Refund replays check branch access before the stored key and scope the final detail by branch. Existing fingerprints still replay. Counter, refund and repository suites passed 56 tests. |
+| 2. Bakong validation and recovery | Inconsistent provider envelopes and amounts outside exact positive cents or whole riel are refused. A two-cafe test confirmed that an unusable answer is rescheduled while the other cafe settles. Bakong parser, counter check, scheduled recovery and cooldown suites passed 83 tests. |
+| 3. Checkout eligibility | A suspension or buyer erasure between validation and the write rolls back the order, lines, event, outbox and key. Existing guest, account and replay tests still pass. Checkout, identity and erasure suites passed 94 tests, including real local D1 interleavings. |
+| 4. Staff and protected accounts | A staff grant inserts a new membership, preserving concurrent access. Erased accounts cannot add credentials or gain access or count as active owners. A target promoted to superadmin keeps its sessions. Staff, platform accounts and ownership suites passed 153 tests. |
+| 5. Uploaded photos | Both upload paths recover a committed receipt. Cleanup claims the original provisional records, which blocks a delayed asset batch from referencing deleted objects. A failed reconciliation leaves the objects for scheduled cleanup. Media and repository suites passed 95 tests. |
+| 6. Report delivery | The server rechecks the destination before text and again before the CSV. Disconnecting stops the next part. A confirmed text send stays checkpointed under the original key. Notification suites passed 78 tests. |
+| 7. Two-cafe HTTP coverage | Six focused HTTP and browser scenarios passed. They cover cafe and resource scope for reports, exports, staff and photo sources, branch roles and payments, support visit session and revocation, credential reset scope, Telegram destinations and history, and table QR placement. Existing shop HTTP checks cover customer ownership and replay. |
+
+Guard-removal runs made the new focused tests fail for each changed boundary. Both provider stand-ins listen on loopback. Brown Bean's seeded ID now has the UUID format required by the real support route. Test database reads check business effects after denied writes, while the local Telegram receiver records only the called methods.
+
+- **Integrated checks.** Lint, typecheck, 3,090 unit and server tests, and all 162 affected end-to-end tests passed. One opt-in benchmark was skipped. The dependency audit passed at the high-severity threshold with 11 moderate and three low advisories.
+- **Browser fixture verification.** The initial full run exposed that a global Telegram configuration changed the no-bot checkout tracking case. A second local app instance now serves only the HTTP Telegram fixture. The platform list test also waits for the debounced request after the URL changes. All three affected cases passed together with the updated setup.
+- **Full browser rerun.** 1,013 of 1,014 tests passed across 71 files. The signed-out table checkout case timed out waiting for the order page after the review page displayed an orderability refusal. Both checkout files then passed all 26 tests on the same build with one Chromium worker. The refusal did not recur in that run. Evidence is local to the seeded server and provider fixtures.
+
 ### Backup restore drill prepared (D225 follow-up, 2026-12-03)
 
 Current state lists "backups not proven" as the highest risk. This step prepared the owner's drill without production access: no deploy, no workflow trigger, no Cloudflare credentials, no real data. Runbook: [backup restore drill](server/backup-restore-drill.md).

@@ -4,7 +4,8 @@ import type { CheckoutQuote, CustomerOrders, Order } from '#shared/contracts/ord
 import type { PublicMenu } from '#shared/contracts/public-menu'
 import { expectHttpError } from './support/api-errors'
 import { setupE2e } from './support/mock-api'
-import { clientHeaders } from './support/client-address'
+import { e2eDatabase } from './support/database'
+import { authPost, responseCookies, signInHttp as signIn } from './support/http-auth'
 
 await setupE2e()
 
@@ -13,13 +14,6 @@ await setupE2e()
 
 const seed = inject('shopSeed')
 const origin = new URL(url('/')).origin
-
-/** Signs in through Better Auth; returns the session cookie. */
-async function signIn(customer: { email: string, password: string }) {
-  const response = await fetch(url('/api/auth/sign-in/email'), { method: 'POST', headers: { 'content-type': 'application/json', origin, ...clientHeaders() }, body: JSON.stringify(customer) })
-  expect(response.status).toBe(200)
-  return response.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
-}
 
 async function anOrder() {
   const menu = await (await fetch(url(`/api/c/nuk/public/menu?branchId=${seed.openBranchId}`))).json() as PublicMenu
@@ -75,9 +69,9 @@ describe('placing an order over HTTP', () => {
   })
 
   it('a guest (Better Auth\'s anonymous sign-in) orders with a name, sees it, and is no one else (D156)', async () => {
-    const signedIn = await fetch(url('/api/auth/sign-in/anonymous'), { method: 'POST', headers: { 'content-type': 'application/json', origin, ...clientHeaders() }, body: '{}' })
+    const signedIn = await authPost('sign-in/anonymous', {})
     expect(signedIn.status).toBe(200)
-    const guest = signedIn.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
+    const guest = responseCookies(signedIn)
 
     const body = await anOrder()
     const nameless = await post(body, { 'cookie': guest, 'idempotency-key': crypto.randomUUID() })
@@ -99,6 +93,46 @@ describe('placing an order over HTTP', () => {
     const order = await (await post(await anOrder(), { 'cookie': owner, 'idempotency-key': crypto.randomUUID() })).json() as Order
     const other = await signIn(seed.customers.verified)
     expect((await fetch(url(`/api/c/nuk/shop/orders/${order.id}`), { headers: { cookie: other } })).status).toBe(404)
+  })
+
+  it('scans an active table and accepts its QR only in its cafe and branch', async () => {
+    const scan = (token: string) => fetch(url(`/api/tables/${token}`))
+    const first = await scan(seed.openTableToken)
+    expect(first.status).toBe(200)
+    expect(await first.json()).toMatchObject({ cafe: { slug: 'nuk' }, branch: { id: seed.openBranchId }, table: { label: 'T01' } })
+    const second = await scan(seed.secondCafe.tableToken)
+    expect(second.status).toBe(200)
+    expect(await second.json()).toMatchObject({ cafe: { slug: seed.secondCafe.slug }, branch: { id: seed.secondCafe.branchId } })
+
+    const signedIn = await authPost('sign-in/anonymous', {})
+    expect(signedIn.status).toBe(200)
+    const { user: { id } } = await signedIn.json() as { user: { id: string } }
+    const cookie = responseCookies(signedIn)
+    const body = { ...await anOrder(), guestName: 'QR fixture' }
+    const db = e2eDatabase(seed.dbFile)
+    try {
+      const snapshot = async () => (await db.execute({
+        sql: `select
+          (select count(*) from orders where customer_id = ?) as orders,
+          (select count(*) from order_lines where order_id in (select id from orders where customer_id = ?)) as lines,
+          (select count(*) from outbox_messages where json_extract(payload, '$.orderId') in (select id from orders where customer_id = ?)) as outbox,
+          (select count(*) from outbox_messages where kind = 'orders.placed' and json_extract(payload, '$.orderId') not in (select id from orders)) as orphaned,
+          (select count(*) from idempotency_keys where actor_id = ? and operation = 'orders.place') as keys`,
+        args: [id, id, id, id],
+      })).rows[0]
+      const before = await snapshot()
+      for (const tableToken of [seed.closedTableToken, seed.secondCafe.tableToken]) {
+        await expectHttpError(await post({ ...body, tableToken }, { 'cookie': cookie, 'idempotency-key': crypto.randomUUID() }), 409, 'TABLE_UNAVAILABLE')
+        expect(await snapshot()).toEqual(before)
+      }
+      const placed = await post({ ...body, tableToken: seed.openTableToken }, { 'cookie': cookie, 'idempotency-key': crypto.randomUUID() })
+      expect(placed.status).toBe(201)
+      expect(await placed.json()).toMatchObject({ orderType: 'dine_in', table: { label: 'T01' } })
+      expect(await snapshot()).toMatchObject({ orders: 1, lines: 1, keys: 1 })
+    }
+    finally {
+      db.close()
+    }
   })
 })
 

@@ -3,8 +3,9 @@ import type { Db } from '#server/utils/batch'
 import { toIso } from '#server/utils/time'
 import type { BranchActor } from '#server/features/identity'
 import type { BakongClient, BakongTransaction } from './bakong'
+import { receivedMinor } from './bakong'
 import { getCounterOrder, recordCheckedKhqrPayment } from './counter.service'
-import { openReviewCase, receivedByCafe, receivedMinor } from './khqr-recovery.service'
+import { openReviewCase, receivedByCafe } from './khqr-recovery.service'
 import * as khqrRepo from './khqr.repository'
 import type { ChargeRow } from './khqr.repository'
 import { requireOrderCharge } from './khqr.service'
@@ -36,7 +37,7 @@ const isOrderChanged = (error: unknown) =>
 
 /** Whether Bakong's transaction is this QR's: our account, its currency, its amount (cents or riel). */
 export function matchesCharge(charge: Pick<ChargeRow, 'accountId' | 'currency' | 'amount'>, transaction: BakongTransaction): boolean {
-  const amount = charge.currency === 'USD' ? Math.round(transaction.amount * 100) : Math.round(transaction.amount)
+  const amount = receivedMinor(transaction.currency, transaction.amount)
   return transaction.toAccountId.trim().toLowerCase() === charge.accountId.toLowerCase()
     && transaction.currency.trim().toUpperCase() === charge.currency
     && amount === charge.amount
@@ -66,11 +67,13 @@ export async function checkKhqrCharge(db: Db, actor: BranchActor, orderId: strin
   }
 
   const received = toReceived(answer.transaction)
+  const amount = receivedMinor(received.currency, received.amount)
+  if (amount === undefined) return { status: 'unavailable', problem: 'error' }
   const owned = { ...charge, tenantId: actor.tenantId }
   if (!matchesCharge(charge, answer.transaction)) {
     // Money on the cafe's account in another amount or currency: kept for the owner (D266).
     const currency = receivedByCafe(charge, answer.transaction)
-    if (currency) await openReviewCase(db, owned, { reason: 'amount_mismatch', currency, amount: receivedMinor(currency, answer.transaction.amount), transaction: answer.transaction, by: actor.userId, at: now })
+    if (currency) await openReviewCase(db, owned, { reason: 'amount_mismatch', currency, amount, transaction: answer.transaction, by: actor.userId, at: now })
     return { status: 'mismatch', received }
   }
 

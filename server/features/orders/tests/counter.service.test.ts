@@ -364,6 +364,25 @@ describe('cancelling', () => {
     expect(order.payment).toMatchObject({ method: 'cash_usd', returnMethod: 'cash', returnedAt: monday('12:06').toISOString() })
   })
 
+  it.each(['missing', 'already returned'] as const)('a paid cancellation rolls back when the payment is %s', async (state) => {
+    const orderId = await place(sokha)
+    await pay(orderId)
+    if (state === 'missing') await db.delete(counterPayments).where(eq(counterPayments.orderId, orderId))
+    else await db.update(counterPayments).set({ returnMethod: 'khqr', returnedBy: colleague.userId, returnedAt: monday('12:06') }).where(eq(counterPayments.orderId, orderId))
+    const orderBefore = await db.select().from(orders).where(eq(orders.id, orderId))
+    const paymentBefore = await paymentsOf(orderId)
+    const eventsBefore = await eventsOf(orderId)
+    const auditsBefore = await db.select().from(auditEvents).where(eq(auditEvents.targetId, orderId))
+    const k = key()
+
+    await expectApiError(() => cancelOrderAtCounter(db, cashier, orderId, cancelInput({ version: 2, returnMethod: 'cash' }), k, monday('12:07')), 409, 'ORDER_CHANGED')
+    expect(await db.select().from(orders).where(eq(orders.id, orderId))).toEqual(orderBefore)
+    expect(await paymentsOf(orderId)).toEqual(paymentBefore)
+    expect(await eventsOf(orderId)).toEqual(eventsBefore)
+    expect(await db.select().from(auditEvents).where(eq(auditEvents.targetId, orderId))).toEqual(auditsBefore)
+    expect(await db.select().from(idempotencyKeys).where(eq(idempotencyKeys.key, k))).toEqual([])
+  })
+
   it('an unpaid order has no money to give back', async () => {
     const orderId = await place(sokha)
     await expectApiError(() => cancelOrderAtCounter(db, cashier, orderId, cancelInput({ returnMethod: 'khqr' }), key(), monday('12:05')), 400, 'VALIDATION_FAILED', ['returnMethod'])

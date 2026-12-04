@@ -4,7 +4,8 @@ import * as v from 'valibot'
 import { createStaffSchema, updateStaffAccessSchema } from '#shared/contracts/staff'
 import type { CreateStaffInput, StaffListQuery } from '#shared/contracts/staff'
 import { seedDemoBranch } from '#server/features/branches'
-import { auditEvents, member, user } from '#server/db/tables'
+import { account, auditEvents, branchStaff, member, user } from '#server/db/tables'
+import { auditStatement } from '#server/features/platform'
 import { newId } from '#server/utils/ids'
 import type { Db } from '#server/utils/batch'
 import { createTestAuth, signIn } from '#server/tests/support/auth'
@@ -13,6 +14,7 @@ import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
 import { addBranchStaff, createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError, failure } from '#server/tests/support/failure'
+import { interleaved } from '#server/tests/support/interleave'
 import { createStaff, disableStaff, getStaffMember, listStaff, resetStaffPassword, seedFirstOwner, updateStaffAccess } from '#server/features/identity/staff.service'
 import { seedTenant } from '#server/features/tenants'
 import type { Actor } from '#server/features/identity/identity.types'
@@ -88,6 +90,36 @@ describe('create', () => {
     await createStaff(db, actor, staffInput())
     await expectApiError(() => createStaff(db, actor, staffInput({ memberships: [{ branchId: otherBranchId, role: 'manager' }] })), 409, 'STAFF_ALREADY_EXISTS')
     await expectApiError(() => createStaff(db, actor, staffInput({ email: 'owner@example.com' })), 409, 'STAFF_ALREADY_EXISTS')
+  })
+
+  it('leaves a staff grant made just before commit intact', async () => {
+    const email = 'dara@example.com'
+    const id = await signUpCustomer(email)
+    const now = new Date()
+    const racing = interleaved(db, () => db.batch([
+      db.insert(member).values({ id: newId(), organizationId: TEST_TENANT, userId: id, role: 'owner', createdAt: now }),
+      db.insert(branchStaff).values({ tenantId: TEST_TENANT, branchId: otherBranchId, userId: id, role: 'manager', createdAt: now }),
+      auditStatement(db, actor, { action: 'tenant.owner.add', targetType: 'user', targetId: id }),
+    ]))
+    await expectApiError(() => createStaff(racing, actor, staffInput({ email })), 409, 'STAFF_ALREADY_EXISTS')
+    expect(await getStaffMember(db, actor, id)).toMatchObject({ admin: true, memberships: [{ branchId: otherBranchId, role: 'manager' }] })
+    expect(await db.select({ action: auditEvents.action }).from(auditEvents).where(eq(auditEvents.targetId, id))).toEqual([{ action: 'tenant.owner.add' }])
+  })
+
+  it('refuses giving staff access to an erased account, including one erased at commit', async () => {
+    const email = 'dara@example.com'
+    const alreadyErased = await createUser(db, email)
+    await db.update(user).set({ anonymizedAt: new Date() }).where(eq(user.id, alreadyErased.id))
+    await expectApiError(() => createStaff(db, actor, staffInput({ email })), 404, 'NOT_FOUND')
+
+    const racingEmail = 'vanna@example.com'
+    const target = await createUser(db, racingEmail)
+    const [before] = await db.select().from(user).where(eq(user.id, target.id))
+    const racing = interleaved(db, () => db.update(user).set({ anonymizedAt: new Date(), updatedAt: before!.updatedAt }).where(eq(user.id, target.id)))
+    await expectApiError(() => createStaff(racing, actor, staffInput({ email: racingEmail })), 404, 'NOT_FOUND')
+    expect(await db.select().from(member).where(eq(member.userId, target.id))).toEqual([])
+    expect(await db.select().from(branchStaff).where(eq(branchStaff.userId, target.id))).toEqual([])
+    expect(await db.select().from(auditEvents).where(eq(auditEvents.targetId, target.id))).toEqual([])
   })
 
   it('refuses unknown and archived branches, naming each one', async () => {
@@ -220,6 +252,17 @@ describe('disable', () => {
 
 // Slow: each test hashes and checks several passwords (scrypt, CPU-bound; vitest.config.ts).
 describe('reset password (step 10.1, D115)', { tags: ['slow'] }, () => {
+  it('does not issue a staff password when the account is erased at commit', async () => {
+    const created = await createStaff(db, actor, staffInput())
+    const { id, version } = created.staff
+    const credentials = await db.select().from(account).where(eq(account.userId, id))
+    const racing = interleaved(db, () => db.update(user).set({ anonymizedAt: new Date(), updatedAt: new Date(version) }).where(eq(user.id, id)))
+    await expectApiError(() => resetStaffPassword(racing, actor, id, { version }), 409, 'VERSION_CONFLICT')
+    await expectApiError(() => resetStaffPassword(db, actor, id, { version }), 404, 'NOT_FOUND')
+    expect(await db.select().from(account).where(eq(account.userId, id))).toEqual(credentials)
+    expect(await db.select({ action: auditEvents.action }).from(auditEvents).where(eq(auditEvents.targetId, id))).toEqual([{ action: 'staff.create' }])
+  })
+
   it('gives a new temporary password: the old one stops working, every session ends, and they must change it', async () => {
     const created = await createStaff(db, actor, staffInput())
     const headers = await signIn(auth, 'sophea@example.com', created.temporaryPassword!)

@@ -114,9 +114,10 @@ describe('remaining repositories: two cafes (D194 step 7)', () => {
 
   it('acknowledges, retries and clears only its cafe\'s object work', async () => {
     await apply(objects.insertObjectPlansStatements(db, OTHER, ['other-object'], NOW))
-    await apply([objects.retryObjectDeletionStatement(db, OURS, 'other-object', UNTIL), objects.deleteObjectStatement(db, OURS, 'other-object'), ...objects.deleteObjectPlansStatements(db, OURS, ['other-object'])])
+    expect(await objects.rescheduleObjectPlans(db, OURS, ['other-object'], NOW, UNTIL)).toEqual([])
+    await apply([objects.deleteObjectStatement(db, OURS, 'other-object'), ...objects.deleteObjectPlansStatements(db, OURS, ['other-object'])])
     expect(await objects.dueObjectDeletions(db, NOW, 10)).toMatchObject([{ tenantId: OTHER, objectKey: 'other-object', nextAttemptAt: NOW }])
-    await apply([objects.retryObjectDeletionStatement(db, OTHER, 'other-object', UNTIL)])
+    expect(await objects.rescheduleObjectPlans(db, OTHER, ['other-object'], NOW, UNTIL)).toEqual([{ objectKey: 'other-object' }])
     expect(await objects.dueObjectDeletions(db, NOW, 10)).toEqual([])
     await apply([objects.deleteObjectStatement(db, OTHER, 'other-object')])
     expect(await db.select().from(mediaObjectDeletions)).toEqual([])

@@ -1,9 +1,11 @@
 import { and, asc, eq, exists, inArray, isNull, or } from 'drizzle-orm'
 import type { AnyColumn, SQL } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
+import { requireCount } from '#server/utils/batch'
 import { firstRow, inTenant } from '#server/utils/query'
-import { branches, branchStaff, member, user } from '#server/db/tables'
+import { branches, branchStaff, member, organization, user } from '#server/db/tables'
 import { activeBranch } from '#server/features/branches'
+import { activeCafe } from '#server/features/tenants'
 
 // --- Row types ---
 
@@ -19,22 +21,48 @@ export interface WorkspaceRoleRow {
 
 // --- Shared conditions ---
 
-/** Better Auth's legacy null flags mean false. Ban expiry is handled at sign-in (D187). */
-export const accountCanSignIn = or(eq(user.banned, false), isNull(user.banned))!
+/** Better Auth's legacy null flags mean false. An erased account stays only for history. */
+export const accountCanSignIn = and(isNull(user.anonymizedAt), or(eq(user.banned, false), isNull(user.banned)))!
 /** A registered account excludes anonymous carts, including legacy null flags. */
 export const registeredAccount = or(eq(user.isAnonymous, false), isNull(user.isAnonymous))!
 
 /** An owner's membership whose account can sign in; reused by reads and the last-owner guard. */
-export const ownerCanSignIn = (db: Db): SQL => and(
+export const ownerCanSignIn = (db: Db, accountCondition?: SQL): SQL => and(
   eq(member.role, 'owner'),
-  exists(db.select({ id: user.id }).from(user).where(and(eq(user.id, member.userId), accountCanSignIn))),
+  exists(db.select({ id: user.id }).from(user).where(and(eq(user.id, member.userId), accountCanSignIn, accountCondition))),
 )!
 
 /** Across cafes: whether this cafe has an owner who can sign in (platform console). */
 export const hasActiveOwner = (db: Db, tenant: AnyColumn): SQL =>
   inArray(tenant, db.select({ tenantId: member.organizationId }).from(member).where(ownerCanSignIn(db)))
 
+/** A deferred owner action needs the same owner and an active cafe at commit. */
+export function requireActiveCafeOwner(db: Db, tenantId: string, userId: string): Statement {
+  const eligibleAccount = and(registeredAccount, or(eq(user.mustChangePassword, false), isNull(user.mustChangePassword)))
+  const owner = db.select({ id: member.id }).from(member)
+    .where(and(eq(member.organizationId, tenantId), eq(member.userId, userId), ownerCanSignIn(db, eligibleAccount)))
+  return requireCount(db, db.$count(organization, and(eq(organization.id, tenantId), activeCafe, exists(owner))), 1)
+}
+
 // --- Reads ---
+
+export function checkoutBuyer(db: Db, userId: string) {
+  return firstRow(db.select({
+    id: user.id,
+    emailVerified: user.emailVerified,
+    banned: user.banned,
+    mustChangePassword: user.mustChangePassword,
+    anonymizedAt: user.anonymizedAt,
+  }).from(user).where(eq(user.id, userId)))
+}
+
+/** A new order must still have a usable buyer when its batch commits. */
+export function checkoutBuyerGuard(db: Db, userId: string): Statement {
+  return requireCount(db, db.$count(user, and(
+    eq(user.id, userId), accountCanSignIn,
+    or(eq(user.mustChangePassword, false), isNull(user.mustChangePassword)),
+  )), 1)
+}
 
 /** The user's role in the cafe. Uses member_organizationId_idx. */
 export async function findTenantRole(db: Db, tenantId: string, userId: string): Promise<string | undefined> {

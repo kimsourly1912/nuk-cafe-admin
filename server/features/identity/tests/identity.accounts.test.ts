@@ -72,11 +72,15 @@ describe('sign-up', () => {
     expect(await authorizeCustomer(db, user, TEST_TENANT)).toMatchObject({ role: 'customer' })
   })
 
-  it('verifies the email from the link', async () => {
+  it('verifies the email from the link and signs in a customer without two-step sign-in', async () => {
     const { headers } = await signUp()
-    await auth.api.verifyEmail({ query: { token: await tokenFrom(MAIL_KINDS.verifyEmail) } })
+    const { headers: verified } = await auth.api.verifyEmail({
+      query: { token: await tokenFrom(MAIL_KINDS.verifyEmail) },
+      returnHeaders: true,
+    })
     const user = await sessionUser(headers)
     expect(user).toMatchObject({ emailVerified: true })
+    expect(await sessionUser(sessionHeaders(verified))).toMatchObject({ id: user!.id, emailVerified: true })
     expect(await authorizeCustomer(db, user, TEST_TENANT)).toMatchObject({ role: 'customer' })
   })
 })

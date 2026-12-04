@@ -4,6 +4,24 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 ## In review
 
+- **Backup failure diagnostics (D227 follow-up).** Fixed codes and bounded provider responses keep raw provider text and signed URLs out of Workflow errors and Ops alerts. [Progress](progress.md#backup-failure-diagnostics-d227-follow-up-2026-12-04).
+
+- **Table QR key rotation (D91 correction).** The runbook coordinates an environment key change with per-table reissue, scan checks and replacement of printed copies. [Progress](progress.md#table-qr-key-rotation-d91-correction-2026-12-04).
+
+- **Browser diagnostics (D149 follow-up).** Browser reports carry a fixed error code, app area and optional validated build ID. A dedicated Worker rate limit keeps the reports independent of menu traffic. [Progress](progress.md#structured-browser-diagnostics-d149-follow-up-2026-12-04).
+
+- **Telegram alert names on account erasure (D237 follow-up).** Account deletion redacts generated customer names in saved order and payment alerts. Migration `0071` covers accounts erased before the migration. [Progress](progress.md#telegram-alert-names-on-account-erasure-d237-follow-up-2026-12-04).
+
+- **Delayed Telegram removals (D112 and D164 follow-up).** A webhook removal or demotion changes only matching connections that predate the event. Cafes sharing a chat or channel keep their own connection history. [Progress](progress.md#delayed-telegram-removals-d112-and-d164-follow-up-2026-12-04).
+
+- **Private Telegram link authority (D112 follow-up).** Redemption checks that the issuer still owns the active cafe in the same batch that connects the chat. [Progress](progress.md#private-telegram-link-authority-d112-follow-up-2026-12-04).
+
+- **Support code attempt limits (D193 follow-up).** Code checks reserve a slot before verification. The five-slot rolling limit applies per super admin across cafes and sessions. [Progress](progress.md#atomic-support-code-attempt-limits-d193-follow-up-2026-12-04).
+
+- **Email verification with two-step sign-in (D188 follow-up).** Email links confirm the address and preserve any existing browser session. Password and Google sign-in still require the code before establishing a new session for a two-step account. [Progress](progress.md#email-verification-with-two-step-sign-in-d188-follow-up-2026-12-03).
+
+- **Core cafe feature reliability batch (D294).** Seven steps cover payment returns, Bakong confirmation, checkout eligibility, staff and account access, upload reconciliation, report delivery, and two-cafe HTTP permissions. [Progress](progress.md#core-cafe-feature-reliability-batch-d294-2026-12-03).
+
 - **Payment validation at commit (checkout review follow-up 2).** Commit-time rate and deadline checks, and the competing pay/cancel/ready/complete/refund commands, were reproduced and found protected; tests only. A command already in flight still commits after its staff member is disabled or the cafe is suspended. That is now an owner question. [Progress](progress.md#payment-validation-at-commit-checkout-review-follow-up-2-2026-12-03).
 
 - **Type-checked unit and e2e tests (D293).** `pnpm typecheck` now checks `test/unit` and `test/e2e` through `test/tsconfig.json`; 32 errors fixed, mostly mock drift from the contracts and `NuxtPage` typing; one `@types/node` through a pnpm override. [Progress](progress.md#type-checked-unit-and-e2e-tests-d293-2026-12-03).

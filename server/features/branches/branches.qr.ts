@@ -5,7 +5,8 @@ import { qrNotConfigured } from './branches.errors'
  * server's secret, the table id and its QR version, so the admin can show a table's QR at any
  * time while the database keeps only the token's SHA-256: a leaked database reveals no working
  * QR. Rotating increments the version, which gives a new token; the old one stops matching.
- * Changing the secret invalidates every printed QR. Tokens are never logged or audited.
+ * After a secret change, reissue each table's code to update its stored hash (operations.md).
+ * The app leaves tokens out of audit records and redacts QR paths in structured logs.
  */
 
 export interface QrConfig {

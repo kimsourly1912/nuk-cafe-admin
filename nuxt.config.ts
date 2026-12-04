@@ -134,6 +134,8 @@ const RATE_LIMITS = [
   { name: 'RATE_LIMIT_ORDERS', namespace_id: '1003', simple: { limit: 20, period: 60 as const } },
   // Deleting an account (D237): each try checks a password. Cloudflare counts per 10 or 60 seconds only.
   { name: 'RATE_LIMIT_ACCOUNT', namespace_id: '1004', simple: { limit: 3, period: 60 as const } },
+  // Browser diagnostics (D149): one per second on average without using the public API budget.
+  { name: 'RATE_LIMIT_CLIENT_ERRORS', namespace_id: '1005', simple: { limit: 60, period: 60 as const } },
 ]
 /** The same limits in production's own namespaces (2001…), so the two environments never share a counter. */
 const PRODUCTION_RATE_LIMITS = RATE_LIMITS.map(limit => ({

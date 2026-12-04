@@ -122,7 +122,7 @@ export function openOrderButton(cafeUrl: string | undefined, alert: Pick<OrderAl
   return { text: 'Open order', url: `${cafeUrl}/counter/${encodeURIComponent(alert.branch.id)}?order=${encodeURIComponent(alert.orderId)}` }
 }
 
-/** "Pickup · Sokha", "Dine-in · T4 · Sokha". */
+/** "Pickup · Sokha", "Dine-in · T4 · Sokha". Keep this prefix in sync with alert name erasure. */
 function who(alert: OrderAlert) {
   const type = alert.orderType === 'dine_in' ? `Dine-in${alert.tableLabel ? ` · ${alert.tableLabel}` : ''}` : 'Pickup'
   return `${type} · ${alert.customerFirstName}`

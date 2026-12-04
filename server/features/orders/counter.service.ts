@@ -1,6 +1,7 @@
 import type { CancelOrderInput, CounterCommandInput, CounterFinishedOrders, CounterOrder, CounterOrderHistory, CounterQueue, ExchangeRate, ExchangeRates, KhqrCurrency, OrderStatus, PayOrderInput, SetExchangeRateInput } from '#shared/contracts/orders'
 import { toRiel } from '#shared/contracts/orders'
 import type { Db } from '#server/utils/batch'
+import { requireOneChange } from '#server/utils/batch'
 import { toIso } from '#server/utils/time'
 import { findBranchClock } from '#server/features/branches'
 import type { Actor, BranchActor } from '#server/features/identity'
@@ -297,7 +298,9 @@ export async function cancelOrderAtCounter(db: Db, actor: BranchActor, orderId: 
     return {
       to: 'cancelled',
       reason: { reason: input.reason, note: input.note },
-      statements: paid ? [repo.returnPaymentStatement(db, actor.tenantId, orderId, { returnMethod: input.returnMethod!, returnedBy: actor.userId, returnedAt: now })] : [],
+      statements: input.returnMethod
+        ? [repo.returnPaymentStatement(db, actor.tenantId, orderId, { returnMethod: input.returnMethod, returnedBy: actor.userId, returnedAt: now }), requireOneChange(db)]
+        : [],
       metadata: { reason: input.reason, returnMethod: input.returnMethod },
     }
   })

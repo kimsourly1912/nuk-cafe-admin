@@ -25,8 +25,8 @@ Two PRs: **5.1a** the server (this plan, contracts, migration, service, routes, 
 - `DiningTable`: `id, branchId, label, area, status, qrUrl (null when archived), qrRotatedAt, version, createdAt, updatedAt`.
 
 ## Rules the server enforces
-- **[Choice] QR token:** `token = base64url(HMAC-SHA256(NUXT_QR_SECRET, "<tableId>:<qrVersion>"))`, cut to 128 bits (22 characters). Only `SHA-256(token)` is stored (unique), so a leaked database reveals no working QR; the server rebuilds the token from the secret to show it again (owner, D91). Rotating increments `qr_version`. Changing the secret invalidates every printed QR (operations.md).
-- **[Choice]** A production build without `NUXT_QR_SECRET` refuses the table routes (500 `QR_NOT_CONFIGURED`); the dev server uses a fixed local secret (`branches.qr.ts`).
+- **[Choice] QR token:** `token = base64url(HMAC-SHA256(NUXT_QR_SECRET, "<tableId>:<qrVersion>"))`, cut to 128 bits (22 characters). Only `SHA-256(token)` is stored (unique), so a leaked database reveals no working QR; the server rebuilds the token from the secret to show it again (owner, D91). Rotating increments `qr_version` and replaces the stored hash. An environment key change requires per-table reissue to revoke printed codes. [Rotation procedure](../server/operations.md#table-qr-key-rotation-d91)
+- **[Choice]** A deployed build without `NUXT_QR_SECRET` refuses QR management that needs it (500 `QR_NOT_CONFIGURED`). The dev server uses a fixed local secret (`branches.qr.ts`).
 - **[Choice]** Label: 1–20 characters, trimmed; area: up to 40, blank = none. Name: 1–60. Address: up to 200; phone: up to 30. Timezone: any IANA zone the runtime knows.
 - A branch with no hours is never open (orders need it open, D45); the admin page warns.
 - Branch writes: one batch with a version guard on the branch (`version`, new) and the audit event; hours replaced in the same batch.

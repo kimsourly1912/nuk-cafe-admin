@@ -1,5 +1,6 @@
+import * as v from 'valibot'
 import type { ClientErrorReport } from '#shared/contracts/client-errors'
-import { CLIENT_ERROR_MESSAGE_MAX, CLIENT_ERROR_PAGE_MAX, CLIENT_ERROR_STACK_MAX } from '#shared/contracts/client-errors'
+import { clientErrorBuildSchema, CLIENT_ERROR_CODES } from '#shared/contracts/client-errors'
 import { ApiError } from './api-error'
 
 /** At most this many reports per page load: a broken loop mustn't flood the logs. */
@@ -8,8 +9,8 @@ export const CLIENT_ERROR_REPORT_LIMIT = 10
 export interface ClientErrorReporterOptions {
   /** Sends one report (`POST /api/client-errors`); never throws. */
   send: (report: ClientErrorReport) => void
-  /** The page's address now (`location.pathname`). */
-  page: () => string
+  /** The app area when the error occurred. */
+  area: () => ClientErrorReport['area']
   build?: string
 }
 
@@ -23,26 +24,22 @@ export function isReportable(error: unknown): boolean {
   return error !== undefined && error !== null
 }
 
-/** The path without its query or hash: a reset link's token lives in the query. */
-export const pageOf = (path: string) => path.split(/[?#]/)[0]!.slice(0, CLIENT_ERROR_PAGE_MAX)
-
 /**
- * Turns uncaught browser errors into reports (D149): each message once per page load, and at most
- * `CLIENT_ERROR_REPORT_LIMIT` in all. Framework-free, so it is unit-tested; `plugins/errors.ts`
- * wires it to Vue and the window.
+ * Turns uncaught browser errors into reports (D149). Deduplicate by source, code and area, with
+ * at most `CLIENT_ERROR_REPORT_LIMIT` reports per page load.
  */
 export function createClientErrorReporter(options: ClientErrorReporterOptions) {
   const seen = new Set<string>()
-  let sent = 0
+  const build = v.is(clientErrorBuildSchema, options.build) ? options.build : undefined
 
   function report(kind: ClientErrorReport['kind'], error: unknown) {
-    if (!isReportable(error) || sent >= CLIENT_ERROR_REPORT_LIMIT) return
-    const message = (error instanceof Error ? `${error.name}: ${error.message}` : String(error)).slice(0, CLIENT_ERROR_MESSAGE_MAX)
-    if (seen.has(message)) return
-    seen.add(message)
-    sent++
-    const stack = error instanceof Error && error.stack ? error.stack.slice(0, CLIENT_ERROR_STACK_MAX) : undefined
-    options.send({ kind, message, stack, page: pageOf(options.page()), build: options.build })
+    if (seen.size >= CLIENT_ERROR_REPORT_LIMIT || !isReportable(error)) return
+    const code = error instanceof Error ? CLIENT_ERROR_CODES.find(code => code === error.name) ?? 'OtherError' : 'NonError'
+    const area = options.area()
+    const key = `${kind}:${code}:${area}`
+    if (seen.has(key)) return
+    seen.add(key)
+    options.send({ kind, code, area, ...(build && { build }) })
   }
 
   return { report }

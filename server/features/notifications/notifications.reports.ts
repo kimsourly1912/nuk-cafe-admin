@@ -88,7 +88,6 @@ export async function sendReservedReport(db: Db, api: Api, actor: Actor, id: str
   const destination = await destinations.findDestination(db, actor.tenantId, delivery.destinationId)
   if (!destination || destination.status === 'disconnected') throw destinationNotFound()
   if (destination.status !== 'connected') throw destinationBlocked(destination.title)
-  const { chatId, title } = destination
 
   const active = { ...progress, checkBy: now.getTime() + CHECK_WINDOW_MS, retryAt: undefined }
   const token = await deliveries.claimManualReport(db, delivery, { ...message, manualReport: active })
@@ -109,6 +108,17 @@ export async function sendReservedReport(db: Db, api: Api, actor: Actor, id: str
   }
 
   async function sendPart(part: Pick<StoredMessage, 'html' | 'document'>) {
+    // The claim only reserves this delivery. A disconnect saved since the claim or the previous
+    // part takes effect before we start another Telegram request.
+    const current = await destinations.findDestination(db, actor.tenantId, delivery.destinationId)
+    if (current?.status !== 'connected') {
+      const failure = current?.status === 'blocked' ? destinationBlocked(current.title) : destinationNotFound()
+      const lastError = active.textSent ? `The report text was sent. The CSV was not sent. ${failure.message}` : failure.message
+      await settle({ claimToken: null, lastError, message: { ...message, manualReport: active } })
+      if (active.textSent && failure.data) failure.data.message = lastError
+      throw failure
+    }
+    const { chatId, title } = current
     try {
       await sendStored(api, chatId, part)
     }

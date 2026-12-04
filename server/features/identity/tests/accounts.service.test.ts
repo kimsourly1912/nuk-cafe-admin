@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { accountListQuerySchema } from '#shared/contracts/accounts'
 import * as v from 'valibot'
 import type { Db } from '#server/utils/batch'
-import { auditEvents, member, session, twoFactor, user } from '#server/db/tables'
+import { account, auditEvents, member, session, twoFactor, user } from '#server/db/tables'
 import { addBranchStaff, createAdmin, createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { createTestAuth, signIn } from '#server/tests/support/auth'
 import type { TestAuth } from '#server/tests/support/auth'
@@ -233,6 +233,23 @@ describe('signing out everywhere', () => {
     expect(await db.select().from(auditEvents).where(eq(auditEvents.action, 'platform.account.sign-out'))).toHaveLength(1)
   })
 
+  it('keeps sessions if the target becomes a super admin before commit', async () => {
+    const userId = await signUp('dara@example.com')
+    await signIn(auth, 'dara@example.com', PASSWORD)
+    const before = await sessionsOf(userId)
+    expect(before.length).toBeGreaterThan(0)
+    const racing = interleaved(db, () => db.update(user).set({ role: 'customer, superadmin' }).where(eq(user.id, userId)))
+    await expectApiError(() => signOutAccount(racing, actor, userId), 409, 'PLATFORM_ACCOUNT')
+    expect(await sessionsOf(userId)).toEqual(before)
+    expect(await db.select().from(auditEvents).where(eq(auditEvents.targetId, userId))).toEqual([])
+  })
+
+  it('can sign out an eligible account that has no sessions', async () => {
+    const target = await createUser(db)
+    expect(await signOutAccount(db, actor, target.id)).toMatchObject({ id: target.id, activeSessions: 0 })
+    expect(await signOutAccount(db, actor, target.id)).toMatchObject({ id: target.id, activeSessions: 0 })
+  })
+
   it('refuses one\'s own account and a super admin\'s', async () => {
     await db.insert(user).values({ id: 'super-2', email: 'super2@example.com', name: 'Super 2', role: 'superadmin' })
     await expectApiError(async () => signOutAccount(db, actor, SUPER), 409, 'OWN_ACCOUNT')
@@ -241,6 +258,17 @@ describe('signing out everywhere', () => {
 })
 
 describe('a temporary password', () => {
+  it.each([false, true])('preserves erased historical accounts without granting a credential (race: %s)', async (race) => {
+    const target = await createUser(db)
+    const version = await versionOf(target.id)
+    const erase = () => db.update(user).set({ name: 'Deleted account', anonymizedAt: new Date(), updatedAt: new Date(version) }).where(eq(user.id, target.id))
+    if (!race) await erase()
+    await expectApiError(() => setTemporaryPassword(race ? interleaved(db, erase) : db, actor, target.id, { version, reason: 'Fixture' }), race ? 409 : 404, race ? 'VERSION_CONFLICT' : 'NOT_FOUND')
+    expect(await getPlatformAccount(db, target.id)).toMatchObject({ id: target.id, name: 'Deleted account', mustChangePassword: false })
+    expect(await db.select().from(account).where(eq(account.userId, target.id))).toEqual([])
+    expect(await db.select().from(auditEvents).where(eq(auditEvents.targetId, target.id))).toEqual([])
+  })
+
   it('replaces the password, asks for a new one, ends the sessions and audits it without the password', async () => {
     const userId = await signUp('dara@example.com')
     const headers = await signIn(auth, 'dara@example.com', PASSWORD)

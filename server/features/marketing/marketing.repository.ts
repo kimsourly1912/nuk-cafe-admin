@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, lt, ne, sql } from 'drizzle-orm'
 import type { ChannelStatus } from '#shared/contracts/marketing'
 import { user } from '#server/db/tables'
 import type { Db, Statement } from '#server/utils/batch'
@@ -90,10 +90,14 @@ export function disconnectChannelStatement(db: Db, tenantId: string, id: string,
 
 // --- Background-task writes ---
 
-/** Across cafes: the bot left a channel (removed, or the channel deleted): every cafe's row for it. Whether any changed. */
-export async function markRemoved(db: Db, externalId: string, now: Date): Promise<boolean> {
-  const changed = await db.update(marketingChannels).set({ status: 'removed', removedAt: now, version: sql`${marketingChannels.version} + 1`, updatedAt: now })
-    .where(and(eq(marketingChannels.externalId, externalId), eq(marketingChannels.status, 'connected')))
+/** Across cafes: marks the matching channel removed. A membership event applies only to older connections. */
+export async function markRemoved(db: Db, externalId: string, now: Date, changedAt?: Date): Promise<boolean> {
+  const changed = await db.update(marketingChannels).set({ status: 'removed', removedAt: changedAt ?? now, version: sql`${marketingChannels.version} + 1`, updatedAt: now })
+    .where(and(
+      eq(marketingChannels.externalId, externalId),
+      eq(marketingChannels.status, 'connected'),
+      changedAt ? lt(marketingChannels.connectedAt, changedAt) : undefined,
+    ))
     .returning({ id: marketingChannels.id })
   return changed.length > 0
 }

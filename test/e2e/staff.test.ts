@@ -3,10 +3,11 @@ import { createRequire } from 'node:module'
 import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
-import type { StaffMember } from '../../shared/contracts/staff'
+import type { CreatedStaff, StaffMember, StaffPasswordReset } from '../../shared/contracts/staff'
 import { expectHttpError } from './support/api-errors'
 import { ADMIN, AIRPORT, mockApi, paginatedHandler, RIVERSIDE, setupE2e, staffOf, stretchedTarget, toast } from './support/mock-api'
-import { asNewVisitor, clientHeaders } from './support/client-address'
+import { asNewVisitor } from './support/client-address'
+import { authPost, signInHttp } from './support/http-auth'
 
 await setupE2e()
 
@@ -351,15 +352,7 @@ describe('Staff on the seeded server', () => {
   const seed = inject('shopSeed')
 
   it('accepts the documented list queries and rejects unknown roles and invalid pagination', async () => {
-    const { email, password } = seed.owner
-    const origin = new URL(url('/')).origin
-    const signIn = await fetch(url('/api/auth/sign-in/email'), {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin, ...clientHeaders() },
-      body: JSON.stringify({ email, password }),
-    })
-    expect(signIn.status).toBe(200)
-    const cookie = signIn.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
+    const cookie = await signInHttp(seed.owner)
     const read = (query = '') => fetch(url(`/api/c/nuk/admin/staff${query}`), { headers: { cookie } })
 
     const omitted = await read()
@@ -379,6 +372,49 @@ describe('Staff on the seeded server', () => {
       const failure = await expectHttpError(await read(`?${name}=${value}`), 400, 'VALIDATION_FAILED')
       expect(failure.fieldErrors).toHaveProperty(name, expect.arrayContaining([expect.any(String)]))
     }
+  })
+
+  it('scopes staff records by cafe and preserves credentials when a cross-cafe reset is refused', async () => {
+    const [owner, beanOwner] = await Promise.all([signInHttp(seed.owner), signInHttp(seed.customers.beanOwner)])
+    const origin = new URL(url('/')).origin
+    const post = (path: string, cookie: string, body: unknown) => fetch(url(path), {
+      method: 'POST', headers: { 'content-type': 'application/json', origin, cookie }, body: JSON.stringify(body),
+    })
+    const read = (path: string, cookie: string) => fetch(url(path), { headers: { cookie } })
+    const staff = '/api/c/nuk/admin/staff'
+    const bean = `/api/c/${seed.secondCafe.slug}/admin/staff`
+    const email = `shared-${crypto.randomUUID()}@example.com`
+    const input = { name: 'Shared fixture', email, admin: false, memberships: [{ branchId: seed.openBranchId, role: 'staff' }] }
+    const create = await post(staff, owner, input)
+    expect(create.status).toBe(201)
+    const created = await create.json() as CreatedStaff
+    const id = created.staff.id
+    const password = created.temporaryPassword!
+    expect((await read(`${staff}/${id}`, owner)).status).toBe(200)
+    await expectHttpError(await read(`${staff}/${id}`, beanOwner), 403, 'FORBIDDEN')
+    await expectHttpError(await read(`${bean}/${id}`, beanOwner), 404, 'NOT_FOUND')
+
+    const join = await post(bean, beanOwner, { ...input, memberships: [{ branchId: seed.secondCafe.branchId, role: 'staff' }] })
+    expect(join.status).toBe(201)
+    expect(await join.json()).toMatchObject({ staff: { id }, temporaryPassword: null })
+    const login = await signInHttp({ email, password })
+    const snapshot = await (await read(`${staff}/${id}`, owner)).json() as StaffMember
+    await expectHttpError(await post(`${staff}/${id}/reset-password`, owner, { version: snapshot.version }), 409, 'STAFF_ELSEWHERE')
+    expect(await (await read(`${staff}/${id}`, owner)).json()).toEqual(snapshot)
+    expect(await (await read('/api/auth/get-session', login)).json()).toMatchObject({ user: { id } })
+    expect(await signInHttp({ email, password })).toBeTruthy()
+
+    const localEmail = `local-${crypto.randomUUID()}@example.com`
+    const localResponse = await post(staff, owner, { ...input, email: localEmail })
+    expect(localResponse.status).toBe(201)
+    const local = await localResponse.json() as CreatedStaff
+    const localLogin = await signInHttp({ email: localEmail, password: local.temporaryPassword! })
+    const reset = await post(`${staff}/${local.staff.id}/reset-password`, owner, { version: local.staff.version })
+    expect(reset.status).toBe(200)
+    const { temporaryPassword } = await reset.json() as StaffPasswordReset
+    expect(await (await read('/api/auth/get-session', localLogin)).json()).toBeNull()
+    expect((await authPost('sign-in/email', { email: localEmail, password: local.temporaryPassword })).status).toBe(401)
+    expect(await signInHttp({ email: localEmail, password: temporaryPassword })).toBeTruthy()
   })
 
   it('opening the admin records the visit, and the Staff page shows it for this cafe (D248)', async () => {

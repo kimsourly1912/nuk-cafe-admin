@@ -11,7 +11,7 @@ import { createTestAuth, signIn } from '#server/tests/support/auth'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
 import { banAccount, disableStaff, updateStaffAccess } from '#server/features/identity'
-import { addOwner, getTenant, listTenants, removeOwner, transferOwner, updateTenantNotes } from '#server/features/tenants'
+import { addOwner, getOwnerAccount, getTenant, listTenants, removeOwner, searchOwnerAccounts, transferOwner, updateTenantNotes } from '#server/features/tenants'
 import { tenantNotes } from '#server/features/tenants/tenants.schema'
 
 // A cafe's owners and internal notes in the platform console (step P2, D189): add, remove and
@@ -47,6 +47,26 @@ beforeEach(async () => {
 })
 
 describe('adding an owner', () => {
+  it.each([false, true])('leaves an erased account out of owner selection and grants (race: %s)', async (race) => {
+    const target = await createUser(db, 'erased-owner@example.com', 'Deleted account')
+    const [original] = await db.select().from(user).where(eq(user.id, target.id))
+    const erase = () => db.update(user).set({ anonymizedAt: new Date(), updatedAt: original!.updatedAt }).where(eq(user.id, target.id))
+    if (!race) await erase()
+    const input = await addInput(existing(target.id))
+    await expectApiError(() => addOwner(race ? interleaved(db, erase) : db, actor, TEST_TENANT, input), 422, 'VALIDATION_FAILED', ['owner.userId'])
+    expect(await searchOwnerAccounts(db, { search: 'erased-owner' })).toEqual([])
+    await expectApiError(() => getOwnerAccount(db, target.id), 404, 'NOT_FOUND')
+    expect(await roleIn(target.id)).toBeUndefined()
+    expect(await auditsOf('tenant.owner.add')).toEqual([])
+
+    // Historical data may still contain an owner row, but it gives no usable ownership.
+    await db.insert(member).values({ id: crypto.randomUUID(), organizationId: TEST_TENANT, userId: target.id, role: 'owner', createdAt: new Date() })
+    expect(await getTenant(db, TEST_TENANT)).toMatchObject({ activeOwners: 0, owners: [{ id: target.id }] })
+    const live = await createAdmin(db, 'live@example.com')
+    const removal = await removeInput()
+    await expectApiError(() => removeOwner(db, actor, TEST_TENANT, live.userId, removal), 409, 'LAST_OWNER')
+  })
+
   it('makes an existing account an owner, keeping its password, with the reason in the cafe\'s audit row', async () => {
     await createAdmin(db, 'first@example.com')
     const customer = await createUser(db, 'dara@example.com', 'Dara')
