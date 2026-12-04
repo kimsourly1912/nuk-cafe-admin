@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { foreignKey, index, integer, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
+import { schema as authSchema } from '#auth/schema'
 import { tenantId } from '#server/features/branches/branches.schema'
 import { newId } from '#server/utils/ids'
 
@@ -45,4 +46,13 @@ export const supportVisits = sqliteTable('support_visits', {
   foreignKey({ name: 'support_visits_grant_fk', columns: [t.tenantId, t.grantId], foreignColumns: [supportGrants.tenantId, supportGrants.id] }).onDelete('restrict'),
   index('support_visits_session_idx').on(t.sessionId, t.tenantId),
   index('support_visits_grant_idx').on(t.grantId),
+])
+
+/** Temporary slots for code checks. The budget belongs to the super admin across all cafes. */
+export const supportCodeReservations = sqliteTable('support_code_reservations', {
+  id: text().primaryKey(),
+  userId: text().notNull().references(() => authSchema.user.id, { onDelete: 'cascade' }),
+  reservedAt: instant().notNull(),
+}, t => [
+  index('support_code_reservations_user_at_idx').on(t.userId, t.reservedAt),
 ])

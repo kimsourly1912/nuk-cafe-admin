@@ -143,6 +143,7 @@ export async function deliverOutbox(
 
 /** Audit rows by action, newest first (the console's Activity, D191). */
 export const listAuditEvents = auditRepo.listAuditEvents
+export const actorAuditCountSince = auditRepo.actorAuditCountSince
 
 /** System health (P4, D192): each job's latest outcome, and unsent outbox messages per kind and cafe. */
 export async function recordJobRun(db: Db, job: string, outcome: 'success' | 'failure', now: Date): Promise<void> {

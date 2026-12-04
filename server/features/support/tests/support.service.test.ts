@@ -11,7 +11,7 @@ import { interleaved } from '#server/tests/support/interleave'
 import type { SessionUser } from '#server/features/identity/identity.types'
 import type { TenantPermission } from '#server/features/identity'
 import { allowSupport, closeSupportVisits, endSupport, endSupportVisit, getCafeSupport, openSupportVisit, supportActor, supportSession, tenantSupport } from '#server/features/support'
-import { supportGrants, supportVisits } from '#server/features/support/support.schema'
+import { supportCodeReservations, supportGrants, supportVisits } from '#server/features/support/support.schema'
 
 // Support access (step P5, D193): the owner's grant, a super admin's visit after a fresh code,
 // and the read-only actor of the cafe's admin during it. Against SQLite built from the migrations.
@@ -19,6 +19,7 @@ import { supportGrants, supportVisits } from '#server/features/support/support.s
 let db: Db
 const OTHER = 'tenant-2'
 const SUPER = '0a1b2c3d-0000-4000-8000-0000000000a1'
+const OTHER_SUPER = 'superadmin-2'
 const SESSION = 'session-1'
 const NOW = new Date('2026-10-19T05:00:00Z')
 const minutes = (n: number) => new Date(NOW.getTime() + n * 60_000)
@@ -36,7 +37,10 @@ beforeEach(async () => {
   await ensureTenant(db, TEST_TENANT, 'nuk')
   await ensureTenant(db, OTHER, 'brown-bean')
   owner = await createAdmin(db, 'owner@example.com')
-  await db.insert(user).values({ id: SUPER, email: 'ops@example.com', name: 'Ops', role: 'superadmin', twoFactorEnabled: true })
+  await db.insert(user).values([
+    { id: SUPER, email: 'ops@example.com', name: 'Ops', role: 'superadmin', twoFactorEnabled: true },
+    { id: OTHER_SUPER, email: 'ops-2@example.com', name: 'Other Ops', role: 'superadmin', twoFactorEnabled: true },
+  ])
 })
 
 describe('the owner allows platform support', () => {
@@ -77,8 +81,8 @@ describe('the owner allows platform support', () => {
 })
 
 describe('the owner shuts out one visit', () => {
-  const second = { userId: 'superadmin-2', sessionId: 'session-2' }
-  const secondRequest = () => request({ user: superUser({ id: 'superadmin-2' }), sessionId: 'session-2' })
+  const second = { userId: OTHER_SUPER, sessionId: 'session-2' }
+  const secondRequest = () => request({ user: superUser({ id: OTHER_SUPER }), sessionId: 'session-2' })
 
   it('its next request is refused; the grant and the other visits stay; audited', async () => {
     await allowSupport(db, ownerActor(), NOW)
@@ -92,7 +96,7 @@ describe('the owner shuts out one visit', () => {
     const after = await endSupportVisit(db, ownerActor(), first.id, minutes(3))
     expect(after.active).not.toBeNull()
     expect(after.active!.visits.find(visit => visit.id === first.id)).toMatchObject({ active: false, closedAt: minutes(3).toISOString() })
-    expect(after.active!.visits.find(visit => visit.by.id === 'superadmin-2')).toMatchObject({ active: true, closedAt: null })
+    expect(after.active!.visits.find(visit => visit.by.id === OTHER_SUPER)).toMatchObject({ active: true, closedAt: null })
     expect(await supportActor(db, request(), { menu: ['read'] }, minutes(4))).toBeUndefined()
     expect(await supportActor(db, secondRequest(), { menu: ['read'] }, minutes(4))).toMatchObject({ role: 'support' })
     expect(await audits('support.visit.end')).toEqual([{ tenantId: TEST_TENANT, actorId: owner.userId, metadata: {} }])
@@ -138,16 +142,72 @@ describe('a super admin opens the cafe', () => {
     await expectApiError(() => openSupportVisit(db, visitor, TEST_TENANT, right, now), 429, 'RATE_LIMITED')
     expect(await db.select().from(supportVisits)).toEqual([])
     // Another super admin isn't held back by these.
-    await openSupportVisit(db, { ...visitor, userId: 'superadmin-2' }, TEST_TENANT, right, now)
+    await openSupportVisit(db, { ...visitor, userId: OTHER_SUPER }, TEST_TENANT, right, now)
     // Later, it opens.
     await openSupportVisit(db, visitor, TEST_TENANT, right, new Date(now.getTime() + 16 * 60_000))
   })
 
+  it('holds the last slots across cafes and sessions until the code checks finish', async () => {
+    const now = new Date()
+    await allowSupport(db, ownerActor(), now)
+    await allowSupport(db, { ...ownerActor(), tenantId: OTHER }, now)
+    // A failed check from before the upgrade still uses one slot.
+    await db.insert(auditEvents).values({ actorId: SUPER, tenantId: TEST_TENANT, action: 'tenant.support.code-failed', targetType: 'support_grant', at: now })
+    const finish = Promise.withResolvers<undefined>()
+    let checks = 0
+    const verify = async () => {
+      checks++
+      await finish.promise
+      return false
+    }
+    const otherSession = { ...visitor, sessionId: 'session-2' }
+    const inFlight = Promise.allSettled([
+      openSupportVisit(db, visitor, TEST_TENANT, verify, now),
+      openSupportVisit(db, otherSession, TEST_TENANT, verify, now),
+      openSupportVisit(db, visitor, OTHER, verify, now),
+      openSupportVisit(db, otherSession, OTHER, verify, now),
+    ])
+
+    try {
+      await expect.poll(() => checks).toBe(4)
+      await expectApiError(() => openSupportVisit(db, otherSession, OTHER, right, now), 429, 'RATE_LIMITED')
+      expect(await audits('tenant.support.code-failed')).toHaveLength(1)
+      await openSupportVisit(db, { userId: OTHER_SUPER, sessionId: 'another-user-session' }, OTHER, right, now)
+    }
+    finally {
+      finish.resolve(undefined)
+      await inFlight
+    }
+
+    expect(await inFlight).toEqual(Array.from({ length: 4 }, () => ({ status: 'rejected', reason: expect.objectContaining({ statusCode: 422 }) })))
+    expect(await audits('tenant.support.code-failed')).toHaveLength(5)
+    expect(await db.select({ userId: supportVisits.userId }).from(supportVisits)).toEqual([{ userId: OTHER_SUPER }])
+    expect(await db.select().from(supportCodeReservations)).toEqual([])
+  })
+
+  it('keeps interrupted checks through the rolling window and frees a slot on success', async () => {
+    await allowSupport(db, ownerActor(), NOW)
+    const interrupted = new Error('Verification stopped')
+    const verify = async () => {
+      throw interrupted
+    }
+    for (let i = 0; i < 5; i++) {
+      await expect(openSupportVisit(db, visitor, TEST_TENANT, verify, NOW)).rejects.toBe(interrupted)
+    }
+    const boundary = minutes(15)
+    await expectApiError(() => openSupportVisit(db, visitor, TEST_TENANT, right, boundary), 429, 'RATE_LIMITED')
+    expect(await audits('tenant.support.code-failed')).toEqual([])
+
+    await openSupportVisit(db, visitor, TEST_TENANT, right, new Date(boundary.getTime() + 1))
+    expect(await db.select().from(supportCodeReservations)).toEqual([])
+  })
+
   it('the owner ending it between the check and the save opens nothing', async () => {
     const { active } = await allowSupport(db, ownerActor(), NOW)
-    const racing = interleaved(db, () => endSupport(db, ownerActor(), active!.id, minutes(1)))
+    const racing = interleaved(db, () => endSupport(db, ownerActor(), active!.id, minutes(1)), 1)
     await expectApiError(() => openSupportVisit(racing, visitor, TEST_TENANT, right, minutes(1)), 409, 'SUPPORT_NOT_ALLOWED')
     expect(await db.select().from(supportVisits)).toEqual([])
+    expect(await db.select().from(supportCodeReservations)).toEqual([])
   })
 })
 

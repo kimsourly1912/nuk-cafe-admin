@@ -2,6 +2,14 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Atomic support code attempt limits (D193 follow-up, 2026-12-04)
+
+Concurrent support requests could all read the same failure count and start code verification. The service now checks the super admin's rolling budget and reserves a slot in one batch. A failed check replaces the slot with its existing audit event in one batch. Successful checks free their slot, and interrupted checks age out after 15 minutes. The count includes recent failure audits created before the upgrade.
+
+- **How to verify.** In `support.service.test.ts`, hold four checks across two cafes and sessions with one slot already used by a failure audit. The next request receives 429 before verification, and another super admin can still open a visit. The test failed on the original code and when the reservation guard was removed. Additional tests cover the rolling-window boundary and a grant ended while a correct code is being checked.
+- **Migration `0070_support_code_reservations`.** NuxtHub's generator could not resolve `#auth/schema`. Drizzle Kit generated the additive migration from Nuxt's compiled schema using the documented workaround. The second generation reported no schema changes.
+- **Local verification.** Workerd/D1 gave five invalid-code replies and one 429 for six simultaneous checks. Lint, typecheck and the high-severity dependency audit gate passed. Unit and server checks passed 3,061 tests with one opt-in check skipped. The support and platform browser suites passed all 44 tests in Chromium.
+
 ### Backup restore drill prepared (D225 follow-up, 2026-12-03)
 
 Current state lists "backups not proven" as the highest risk. This step prepared the owner's drill without production access: no deploy, no workflow trigger, no Cloudflare credentials, no real data. Runbook: [backup restore drill](server/backup-restore-drill.md).

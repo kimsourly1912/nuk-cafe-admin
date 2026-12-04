@@ -32,4 +32,4 @@ export const invalidCode = () =>
   })
 
 export const tooManyCodes = () =>
-  apiError(429, ErrorCodes.RATE_LIMITED, 'Too many wrong codes. Wait 15 minutes and try again.')
+  apiError(429, ErrorCodes.RATE_LIMITED, 'Too many code attempts. Wait 15 minutes and try again.')

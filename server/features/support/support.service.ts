@@ -1,13 +1,13 @@
 import type { CafeSupport, SupportGrant, SupportOpened, SupportPerson, TenantSupport } from '#shared/contracts/support'
 import { SUPPORT_GRANT_HOURS, SUPPORT_VISIT_MINUTES } from '#shared/contracts/support'
 import type { AdminSession } from '#shared/contracts/identity'
-import type { Db, Statement } from '#server/utils/batch'
-import { isStaleWrite, requireOneChange } from '#server/utils/batch'
+import type { Db } from '#server/utils/batch'
+import { isStaleWrite, requireOneChange, tryGuardedBatch } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import { accountIdentities, isSuperadmin, tenantById } from '#server/features/identity'
 import type { Actor, SessionUser, TenantPermission } from '#server/features/identity'
-import { auditStatement, listAuditEvents } from '#server/features/platform'
+import { actorAuditCountSince, auditStatement } from '#server/features/platform'
 import { grantNotFound, invalidCode, supportAlreadyAllowed, supportNotAllowed, supportNotPermitted, supportReadOnly, tooManyCodes, visitNotFound } from './support.errors'
 import * as repo from './support.repository'
 import type { GrantRow } from './support.repository'
@@ -142,28 +142,37 @@ export async function openSupportVisit(db: Db, visitor: SupportVisitor, tenantId
   const grant = await repo.findActiveGrant(db, tenantId, now)
   if (!grant) throw supportNotAllowed()
 
-  const { total: failures } = await listAuditEvents(db, { actions: [CODE_FAILED_ACTION], actorId: visitor.userId, since: new Date(now.getTime() - CODE_WINDOW_MS), limit: 1, offset: 0 })
-  if (failures >= MAX_CODE_FAILURES) throw tooManyCodes()
+  const reservationId = newId()
+  const since = new Date(now.getTime() - CODE_WINDOW_MS)
+  const failures = actorAuditCountSince(db, visitor.userId, CODE_FAILED_ACTION, since)
+  if (!await tryGuardedBatch(db, [
+    repo.requireCodeSlot(db, visitor.userId, since, failures, MAX_CODE_FAILURES),
+    repo.pruneCodeSlotsStatement(db, visitor.userId, since),
+    repo.reserveCodeSlotStatement(db, visitor.userId, reservationId, now),
+  ])) throw tooManyCodes()
+
+  // An interrupted check holds its slot until it ages out of the window.
+  const release = repo.releaseCodeSlotStatement(db, visitor.userId, reservationId)
   const by = { userId: visitor.userId, tenantId, requestId: visitor.requestId }
   if (!await verifyCode()) {
-    await db.batch([auditStatement(db, by, { action: CODE_FAILED_ACTION, targetType: 'support_grant', targetId: grant.id, metadata: {} })])
+    await db.batch([
+      auditStatement(db, by, { action: CODE_FAILED_ACTION, targetType: 'support_grant', targetId: grant.id, metadata: {} }),
+      release,
+    ])
     throw invalidCode()
   }
 
   const id = newId()
   const expiresAt = new Date(Math.min(now.getTime() + SUPPORT_VISIT_MINUTES * 60_000, grant.expiresAt.getTime()))
-  const statements: Statement[] = [
+  if (!await tryGuardedBatch(db, [
     repo.requireGrantActive(db, tenantId, grant.id, now),
     repo.insertVisitStatement(db, { id, tenantId, grantId: grant.id, userId: visitor.userId, sessionId: visitor.sessionId, openedAt: now, expiresAt }),
     auditStatement(db, by, { action: OPEN_ACTION, targetType: 'support_grant', targetId: grant.id, metadata: { visitId: id, expiresAt: toIso(expiresAt) } }),
-  ]
-  try {
-    await db.batch(statements as [Statement, ...Statement[]])
-  }
-  catch (error) {
+    release,
+  ])) {
     // The owner ended it between the check and the save.
-    if (isStaleWrite(error)) throw supportNotAllowed()
-    throw error
+    await db.batch([release])
+    throw supportNotAllowed()
   }
   return { path: `/c/${tenant.slug}/admin`, expiresAt: toIso(expiresAt), visitId: id }
 }
