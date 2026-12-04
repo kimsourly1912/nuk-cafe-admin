@@ -18,6 +18,11 @@ overrides:
   # every Nuxt TypeScript project, so both versions merged and broke node:net's Server (no `.on`).
   # Types only; no runtime effect (D293). Remove once the module's range allows our version.
   '@nuxtjs/better-auth>@types/node': 26.6.2
+  # @nuxt/content asks for zod 3, which GHSA-mrhx-c7xc-m3w5 (high, memory exhaustion validating
+  # oversized collections) affects with no zod 3 fix. Content only uses zod at build time, for zod
+  # collection schemas (ours is Valibot), and detects zod 4 schemas itself (D295). Remove once
+  # Content's range allows zod 4.
+  zod@3: ^4.6.6
 # braces GHSA-vfj7-8cjw-p6xm (high, stack exhaustion on deeply nested patterns; no patched version):
 # only through the build's file globbing (nitropack > globby > fast-glob > micromatch), fed our own
 # patterns; not in the built server. Remove once braces ships a fix (D54).

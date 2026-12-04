@@ -33,12 +33,21 @@ function copyLibsqlNativeBinary(serverDir: string) {
  * SPA shell carries Nuxt's inline config script and the color-mode script, whose content changes
  * per environment. A nonce-based script policy comes with server rendering (step 5.2). Everything
  * else is locked to this origin (connections also to the page's own `blob:` URLs, D274); only public
- * menu documents allow the automatic analytics script.
+ * menu documents allow the automatic analytics script, and only the tester docs WebAssembly (D295).
  */
-function securityHeaders(publicMenu = false, location = false): Record<string, string> {
+interface SecurityHeaderOptions {
+  /** A cafe's public menu: Cloudflare's automatic analytics script. */
+  publicMenu?: boolean
+  /** Explore's nearby list (D275): the position, on a tap. */
+  location?: boolean
+  /** The tester docs (D295): Nuxt Content's in-browser SQLite is WebAssembly. */
+  webAssembly?: boolean
+}
+function securityHeaders(options: SecurityHeaderOptions = {}): Record<string, string> {
+  const { publicMenu = false, location = false, webAssembly = false } = options
   const csp = [
     `default-src 'self'`,
-    `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com${publicMenu ? ' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/' : ''}`,
+    `script-src 'self' 'unsafe-inline'${webAssembly ? ` 'wasm-unsafe-eval'` : ''} https://challenges.cloudflare.com${publicMenu ? ' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/' : ''}`,
     `style-src 'self' 'unsafe-inline'`,
     `img-src 'self' data: blob:`,
     `font-src 'self' data:`,
@@ -65,8 +74,11 @@ function securityHeaders(publicMenu = false, location = false): Record<string, s
   }
 }
 
-/** Automatic Cloudflare analytics stays on-origin and is allowed only on public menu documents. */
-function deployedSecurityRules() {
+/**
+ * Automatic Cloudflare analytics stays on-origin and is allowed only on public menu documents.
+ * `testerDocs`: the builds that carry the tester docs layer (D295); never a production build.
+ */
+function deployedSecurityRules(options: { testerDocs: boolean }) {
   // Cloudflare must not inject analytics into documents whose address can carry a bearer token.
   const tokenEntryHeaders = { ...securityHeaders(), 'cache-control': 'no-store, no-transform' }
   return {
@@ -74,8 +86,14 @@ function deployedSecurityRules() {
     // The returning popup must keep the provider document's unsafe-none policy (D261).
     '/google-callback': { headers: { 'cross-origin-opener-policy': 'unsafe-none', 'cache-control': 'no-store' } },
     // A cafe's menu: Explore opens from it in the same document, so it carries Explore's location rule.
-    '/c/*': { headers: securityHeaders(true, true) },
-    '/c/*/explore': { headers: securityHeaders(false, true) },
+    '/c/*': { headers: securityHeaders({ publicMenu: true, location: true }) },
+    '/c/*/explore': { headers: securityHeaders({ location: true }) },
+    ...(options.testerDocs
+      ? {
+          '/docs': { headers: securityHeaders({ webAssembly: true }) },
+          '/docs/**': { headers: securityHeaders({ webAssembly: true }) },
+        }
+      : {}),
     '/table/**': { headers: tokenEntryHeaders },
     '/reset-password': { headers: tokenEntryHeaders },
     '/verify-email': { headers: tokenEntryHeaders },
@@ -152,10 +170,19 @@ const PLATFORM_HOME_CACHE_SECONDS = 3600
 // Keep the schema-validated settings together for both environment builds.
 const WORKER_OBSERVABILITY = { enabled: true, redact_query_string: true }
 
+/**
+ * The tester docs at `/docs` (D295, `tester-docs/`): a layer for the dev server, the e2e build
+ * (`$production`) and staging only. `--envName prod` replaces `$production`, and the `prod` block
+ * names no layer, so a production build has no docs page, content or Nuxt Content. Not under
+ * `layers/`, which Nuxt would extend in every build. `tester-docs/tests/build.test.ts` checks it.
+ */
+const TESTER_DOCS_LAYER = ['./tester-docs']
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxt/test-utils/module', '@nuxthub/core', '@nuxtjs/better-auth'],
   $development: {
+    extends: TESTER_DOCS_LAYER,
     runtimeConfig: { public: { sampleData: { enabled: true, environment: 'Local' }, shopDesignerScenes: true, explore: true } },
   },
   $env: {
@@ -165,7 +192,7 @@ export default defineNuxtConfig({
     // Never the Sample data variables (D94).
     prod: {
       runtimeConfig: { humanCheck: { enabled: true }, public: { humanCheck: { enabled: true, siteKey: '0x4AAAAAAFm5duhYy7YUelxB' } } },
-      routeRules: deployedSecurityRules(),
+      routeRules: deployedSecurityRules({ testerDocs: false }),
       nitro: {
         preset: 'cloudflare_module',
         cloudflare: {
@@ -204,10 +231,11 @@ export default defineNuxtConfig({
       },
     },
     staging: {
+      extends: TESTER_DOCS_LAYER,
       runtimeConfig: { humanCheck: { enabled: true }, public: { googleAuth: { enabled: true }, humanCheck: { enabled: true, siteKey: '0x4AAAAAAFm5caeAd9ORYnJa' } } },
       // `--envName staging` replaces `$production` (one environment block applies), so the security
       // headers are repeated here.
-      routeRules: deployedSecurityRules(),
+      routeRules: deployedSecurityRules({ testerDocs: true }),
       nitro: {
         preset: 'cloudflare_module',
         cloudflare: {
@@ -258,9 +286,11 @@ export default defineNuxtConfig({
     },
   },
   $production: {
+    // The e2e build (a plain production build) has the tester docs, as staging does (D295).
+    extends: TESTER_DOCS_LAYER,
     // Security headers (docs/server/security.md → Request protection). Production builds only: the
     // Vite dev server needs inline scripts and a websocket. The e2e suite runs a production build.
-    routeRules: deployedSecurityRules(),
+    routeRules: deployedSecurityRules({ testerDocs: true }),
   },
   // The customer site is server-rendered (D45, D95); the admin workspace stays a SPA
   // (`routeRules` below). Counter screens will be SPAs too.

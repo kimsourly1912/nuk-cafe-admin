@@ -49,7 +49,8 @@ export default defineConfig({
         test: {
           name: 'unit',
           // ops/*: small Workers deployed beside the app, such as the watchdog (D224).
-          include: ['test/unit/**/*.test.ts', 'app/features/*/tests/**/*.test.ts', 'ops/*/tests/**/*.test.ts'],
+          // tester-docs: the staging-only docs layer's content and build checks (D295).
+          include: ['test/unit/**/*.test.ts', 'app/features/*/tests/**/*.test.ts', 'ops/*/tests/**/*.test.ts', 'tester-docs/tests/**/*.test.ts'],
           exclude: ['**/*.nuxt.test.ts'],
           environment: 'node',
         },

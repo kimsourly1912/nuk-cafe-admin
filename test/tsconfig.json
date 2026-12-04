@@ -17,6 +17,10 @@
     "../shared/**/*.d.ts",
     "../*.d.ts",
     "./unit/**/*",
-    "./e2e/**/*"
+    "./e2e/**/*",
+    // The tester docs layer's tests and schema (D295): outside the layer's app folder, so in no
+    // generated project either.
+    "../tester-docs/tests/**/*",
+    "../tester-docs/schema.ts"
   ]
 }
