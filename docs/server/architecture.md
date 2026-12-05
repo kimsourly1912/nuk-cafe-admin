@@ -64,7 +64,7 @@ Rules:
 - **Business actions are sub-resources with `POST`**, named with a verb: `/orders/{orderId}/ready`, `/complete`, `/cancel`, `/vouchers/{voucherId}/redeem`. Never change state through `PATCH status`.
 - The branch in `/api/counter/{branchId}` comes from the path and is checked against the caller's membership. It is never read from a body field or trusted from the session alone.
 - **Served by the API contract (D291):** account, platform and cafe feature APIs are declared in `shared/contracts/api.ts` and implemented in `<feature>.procedures.ts`. See the [file-route exceptions](../plans/api-contract.md#steps) for auth, webhooks, streaming, uploads and infrastructure.
-- File layout mirrors the URL: `server/api/c/[slug]/admin/menu/items/[itemId].patch.ts`. `server/tests/routes.test.ts` checks every route under `c/[slug]` resolves the cafe, every admin route checks access, and no route outside it acts in a cafe.
+- The few remaining file routes mirror the URL (`server/api/c/[slug]/admin/media/index.post.ts`). `server/tests/routes.test.ts` checks every file route under `c/[slug]` resolves the cafe and every admin file route checks access; `server/tests/api-contract.test.ts` checks the same for procedures and that nothing outside a cafe's address acts in one.
 
 ## Features
 
@@ -181,8 +181,11 @@ Features keep explicit imports so plain Node tests do not depend on Nitro auto-i
 
 ## Anatomy of a route
 
+New endpoints are **contract procedures** (the second example). The first shows the file-route shape kept only for the exceptions in the [plan](../plans/api-contract.md#steps) (uploads, a photo's source, the assistant's stream); do not add a file route for anything else.
+
 ```ts
-// server/api/admin/menu/items/[itemId].patch.ts
+// Shape only: this endpoint is a contract procedure today.
+// server/api/c/[slug]/admin/menu/items/[itemId].patch.ts
 import { updateItemInput } from '#shared/contracts/menu'
 import { menu } from '#server/features/menu'
 
