@@ -139,6 +139,10 @@ export function cannotCancelNow(pickupNumber: number, status: OrderStatus) {
 
 // --- KHQR review cases (D266) ---
 
+/** Check again (D298) without a Bakong token: the server would have nothing to ask with. */
+export const bakongTokenNeeded = () =>
+  apiError(409, OrderErrorCodes.KHQR_NOT_SET_UP, 'Add a Bakong token on this page first: the server needs it to ask Bakong about these payments.')
+
 export const khqrReviewNotFound = () => notFound('This payment to review')
 
 /** Another owner recorded it meanwhile (or it changed since the page read it). */

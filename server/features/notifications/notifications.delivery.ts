@@ -5,7 +5,7 @@ import { DELIVERY_MAX_ATTEMPTS, SERVER_ERROR_ALERT_WINDOW_MINUTES } from '#share
 import { getBranchSettings } from '#server/features/branches'
 import { DELETED_ACCOUNT_NAME } from '#server/features/identity'
 import type { Actor } from '#server/features/identity'
-import { orderAlert, reportBranches, reportMessage } from '#server/features/orders'
+import { khqrReviewAlert, orderAlert, reportBranches, reportMessage } from '#server/features/orders'
 import { auditStatement, retryDelayMs } from '#server/features/platform'
 import type { Db, Statement } from '#server/utils/batch'
 import { requireOneChange, runBatch, tryGuardedBatch } from '#server/utils/batch'
@@ -17,7 +17,7 @@ import { toIso } from '#server/utils/time'
 import { addDays } from '#server/utils/weekly-windows'
 import * as deliveryRepo from './notifications.deliveries.repository'
 import { destinationBlocked, destinationNotFound, reportDeliveryUncertain } from './notifications.errors'
-import { alertSubject, bakongReminderStage, bakongTokenMessage, CLOSING_SUMMARY_DELAY_MINUTES, CLOSING_SUMMARY_WINDOW_HOURS, closingInstant, newOrderMessage, paymentMessage, routeOf, serverErrorMessage, supportOpenedMessage } from './notifications.messages'
+import { alertSubject, bakongReminderStage, bakongTokenMessage, CLOSING_SUMMARY_DELAY_MINUTES, CLOSING_SUMMARY_WINDOW_HOURS, closingInstant, khqrReviewMessage, newOrderMessage, orderNumber, paymentMessage, routeOf, serverErrorMessage, supportOpenedMessage } from './notifications.messages'
 import type { ServerErrorInfo, SupportOpenedInfo } from './notifications.messages'
 import * as repo from './notifications.repository'
 import { isBlockedError, plainText } from './notifications.rules'
@@ -188,6 +188,40 @@ export async function queueBakongTokenReminder(db: Db, tenantId: string, expires
   if (!deliveries.length) return []
   await db.batch(deliveries.map(d => deliveryRepo.insertDeliveryStatement(db, d)) as [Statement, ...Statement[]])
   // The ones this call saved (an overlapping run may have been first: the unique index drops ours).
+  const saved = await deliveryRepo.findDeliveryIds(db, tenantId, deliveries.map(d => d.id))
+  return deliveries.map(d => d.id).filter(id => saved.has(id))
+}
+
+// --- A KHQR payment to review (D298) ---
+
+/**
+ * Tells the chats of the cafe that get operational alerts (`server_error`, "Server errors and
+ * reminders": the owner chooses them) that a KHQR payment needs the owner's review. One per chat
+ * and case: the dedupe key names the case, so the outbox repeating the event adds nothing. Returns
+ * the saved deliveries' ids, to send at once.
+ */
+export async function queueKhqrReviewAlert(db: Db, tenantId: string, reviewId: string, cafeUrl?: string, now = new Date()): Promise<string[]> {
+  const targets = await repo.targetsOf(db, tenantId, 'server_error')
+  if (!targets.length) return []
+  const alert = await khqrReviewAlert(db, tenantId, reviewId)
+  if (!alert) return []
+  const dedupeKey = `khqr_review:${reviewId}`
+  const done = await deliveryRepo.deliveredTo(db, tenantId, dedupeKey, targets.map(t => t.destinationId))
+  const message = khqrReviewMessage(alert, cafeUrl)
+  const deliveries = targets.filter(t => !done.has(t.destinationId)).map((target): deliveryRepo.NewDelivery => ({
+    id: newId(),
+    tenantId,
+    kind: 'server_error',
+    destinationId: target.destinationId,
+    dedupeKey,
+    subject: `KHQR payment to review · Order ${orderNumber(alert.pickupNumber)}`,
+    message,
+    createdAt: now,
+    nextAttemptAt: now,
+  }))
+  if (!deliveries.length) return []
+  await db.batch(deliveries.map(d => deliveryRepo.insertDeliveryStatement(db, d)) as [Statement, ...Statement[]])
+  // The ones this call saved (an overlapping delivery of the same event may have been first).
   const saved = await deliveryRepo.findDeliveryIds(db, tenantId, deliveries.map(d => d.id))
   return deliveries.map(d => d.id).filter(id => saved.has(id))
 }

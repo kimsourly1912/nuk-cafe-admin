@@ -473,6 +473,12 @@ export type KhqrReviewStatus = typeof KHQR_REVIEW_STATUSES[number]
 /** How long after a QR expires the server still asks Bakong about it (owner, 2026-11-05, D266). */
 export const KHQR_RECOVERY_HOURS = 24
 
+/**
+ * Check again (D298): how many unchecked QRs one press hands back to the server's check. One
+ * scheduled run's worth (25), so a cafe's backlog never holds up other cafes' checks for long.
+ */
+export const KHQR_CHECK_AGAIN_LIMIT = 25
+
 /** A return's note: why, and the evidence (a transfer reference, who handed the cash). */
 export const KHQR_RETURN_NOTE_MAX = 500
 export const KHQR_RETURN_REFERENCE_MAX = 100
@@ -481,6 +487,8 @@ export const KHQR_RETURN_REFERENCE_MAX = 100
 export type KhqrReview = v.InferOutput<typeof khqrReviewSchema>
 
 export type KhqrReviews = v.InferOutput<typeof khqrReviewsSchema>
+
+export type KhqrCheckAgain = v.InferOutput<typeof khqrCheckAgainSchema>
 
 export const recordKhqrReturnSchema = v.strictObject({
   version: v.pipe(v.number(), v.integer(), v.minValue(1)),
@@ -928,6 +936,16 @@ export const khqrReviewsSchema = v.object({
   overdue: v.nullable(v.object({ count: v.number(), oldestAt: v.string() })),
   /** When automatic checks can resume after a Bakong rate limit. */
   bakongRetryAt: nullableString,
+  /** Unchecked QRs the owner sent back with Check again (D298) that the server hasn't asked about yet. */
+  rechecking: v.number(),
+})
+
+/** What Check again did (D298). */
+export const khqrCheckAgainSchema = v.object({
+  /** Unchecked QRs handed back to the server's check by this press (0 when the last ones are still waiting). */
+  queued: v.number(),
+  /** All of the cafe's QRs now waiting for their check again, this press's included. */
+  rechecking: v.number(),
 })
 
 /** Whether this server can ask Bakong with the cafe's token. */
@@ -983,6 +1001,14 @@ export const adminKhqrContract = {
       .route({ method: 'GET', path: '/c/{slug}/admin/khqr/reviews', tags: ADMIN_PAYMENTS, summary: 'KHQR payments an order couldn\'t take' })
       .input(v.object(adminCafePath))
       .output(khqrReviewsSchema),
+    /**
+     * Asks Bakong once more about QRs whose automatic checks ended without an answer (D298): the
+     * server's next runs do it. Nothing is paid or refunded by this call.
+     */
+    checkAgain: oc
+      .route({ method: 'POST', path: '/c/{slug}/admin/khqr/reviews/check-again', tags: ADMIN_PAYMENTS, summary: 'Check unchecked KHQR payments with Bakong again', description: `Hands at most ${KHQR_CHECK_AGAIN_LIMIT} of the QRs counted as unchecked back to the server's check; none while earlier ones still wait. 409 \`KHQR_NOT_SET_UP\` without a Bakong token.` })
+      .input(v.object(adminCafePath))
+      .output(khqrCheckAgainSchema),
     /** Records only: nothing is sent to the customer's bank. */
     recordReturn: idempotent({ method: 'POST', path: '/c/{slug}/admin/khqr/reviews/{reviewId}/return', tags: ADMIN_PAYMENTS, summary: 'Record how a review case\'s money went back' })
       .input(withPath({ ...adminCafePath, reviewId: pathIdParam }, recordKhqrReturnSchema))

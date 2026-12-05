@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3'
 import { accountMailHandlers, cloudflareEmailSender, consoleSender, tenantById } from '#server/features/identity'
 import type { EmailBinding, MailSender } from '#server/features/identity'
-import { deliverDue, queueOrderAlert, sendOrderReadyAlert } from '#server/features/notifications'
+import { deliverDue, queueKhqrReviewAlert, queueOrderAlert, sendOrderReadyAlert } from '#server/features/notifications'
 import { ORDER_EVENTS } from '#server/features/orders'
 import { deliverOutbox } from '#server/features/platform'
 import { cafeRequestMailHandlers } from '#server/features/tenants'
@@ -41,6 +41,19 @@ async function orderAlert(tenantId: string | null, kind: 'new_order' | 'payment'
 }
 
 /**
+ * A KHQR payment the order couldn't take, to the chats the owner chose for operational alerts
+ * (D298). Without a bot there's nothing to do, and the event is done.
+ */
+async function khqrReviewAlert(tenantId: string | null, reviewId: unknown) {
+  const settings = useTelegram()
+  if (!settings || !tenantId || typeof reviewId !== 'string') return
+  const db = useDb()
+  const tenant = await tenantById(db, tenantId)
+  const ids = await queueKhqrReviewAlert(db, tenantId, reviewId, tenant ? cafeSiteUrl(tenant.slug) : undefined)
+  await deliverDue(db, telegramApi(settings), undefined, { ids, budgetMs: 5000 })
+}
+
+/**
  * "Your order is ready" to the customer's own chat, when they asked for it on their order page
  * (D157). Nothing to do without a bot or without a chat; Telegram's refusal throws, so the outbox
  * retries.
@@ -66,6 +79,7 @@ export function outboxHandlers(): Record<string, OutboxHandler> {
     [ORDER_EVENTS.placed]: message => orderAlert(message.tenantId, 'new_order', message.payload.orderId),
     [ORDER_EVENTS.paid]: message => orderAlert(message.tenantId, 'payment', message.payload.orderId),
     [ORDER_EVENTS.ready]: message => orderReady(message.tenantId, message.payload.orderId),
+    [ORDER_EVENTS.khqrReview]: message => khqrReviewAlert(message.tenantId, message.payload.reviewId),
   }
 }
 

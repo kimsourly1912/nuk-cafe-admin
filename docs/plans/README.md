@@ -15,7 +15,7 @@ Status of every plan, checked against GitHub and the code on 2026-12-05 (D296). 
 | [shop-designer](shop-designer.md) | Active | 3c, the Riverside pilot on production; then 4a's finish |
 | [shop-designer-scenes](shop-designer-scenes.md) | Active | 4a's finish (flag removed, storefront sign), 4b–4d |
 | [studio-builder](studio-builder.md) | Active | The per-floor 3D rebuild, after measuring on a real device |
-| [khqr-recovery](khqr-recovery.md) | Active | Built (D266); follow-ups: an owner "check again" action and a Telegram alert for new review cases |
+| [khqr-recovery](khqr-recovery.md) | Done | Built (D266); **Check again** and the review alert (D298) |
 | [google-auth](google-auth.md) | Active | Built; a real (not mocked) Google sign-in on staging is still unverified |
 | [ai-assistant](ai-assistant.md) | Active | 9.0 and 9.1 built; 9.2 (menu drafts) and 9.3 (wording) never built: ask the owner first |
 | [marketing](marketing.md) | Active | M1 and M2a merged (PRs #110, #111); M2b Facebook blocked on QM1 |

@@ -2,6 +2,16 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### KHQR check again and the review alert (D298, 2026-12-05)
+
+Branch `ccr-7a54a728-9rwt4y` from main `c564b389` (after PR #348). The two D266 follow-ups; the rules already existed, so no owner question.
+
+- **Check again.** Payments → **KHQR payments to review** gets **Check again** on the "N QRs couldn't be checked" warning. `POST /api/c/{slug}/admin/khqr/reviews/check-again` (`payment: ['review']`) reopens the newest 25 unchecked QRs, due now or when the Bakong cooldown ends; none while earlier ones wait (the card says "Checking N QRs with Bakong again" and hides the button); `409 KHQR_NOT_SET_UP` without a token. One guarded batch with its audit.
+- **Review alert.** A new review case writes `orders.khqr_review`; the outbox handler queues a Telegram message to the **Server errors and reminders** chats (order, branch, reason, amounts, **Open Payments**; no customer or bank reference).
+- **Docs.** D298; data-model (route, recovery, outbox, `server_error`), operations, the help pages for Payments and Telegram, tester pages Payments and KHQR (`PAYMENT-R10`, `R11`, `T25`–`T27`) and Telegram, the plan, plans index and current state.
+- **How to verify.** `pnpm vitest run --project server server/features/orders/tests/khqr-recovery.service.test.ts` (36), `server/tests/api-contract.test.ts`, `pnpm vitest run --project e2e test/e2e/payments.test.ts`. Each guard was removed and a test failed: the changes guard, one batch at a time, the cooldown, the token check, the alert event, reopening only unchecked QRs.
+- **Not covered.** A real Bakong answer after **Check again** (staging only, Bakong may refuse outside Cambodia); a real Telegram delivery.
+
 ### Tester area pages name their screens as sources (D295 follow-up, 2026-12-05)
 
 Branch `ccr-7a54a728-9rwt4y` from main `e95630da` (after PR #347).

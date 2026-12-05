@@ -265,17 +265,24 @@ const REVIEW: KhqrReview = {
   returned: null,
 }
 
-const RECOVERY_OK = { overdue: null, bakongRetryAt: null }
+const RECOVERY_OK = { overdue: null, bakongRetryAt: null, rechecking: 0 }
 
 async function openReviews(start: KhqrReviews, options: { conflictOnce?: boolean, permissions?: string[] } = {}) {
   let reviews = start
   let conflict = options.conflictOnce ?? false
   const returns: { body: unknown, key: string | undefined }[] = []
+  let checkAgains = 0
   const page = await createPage()
   await page.setViewportSize({ width: 1440, height: 900 })
   const api = await mockApi(page, {
     ...(options.permissions && { 'GET /admin/me': () => ({ ...ADMIN, permissions: options.permissions }) }),
     'GET /admin/khqr/reviews': () => reviews,
+    // Check again (D298): the server sends the unchecked QRs back to its check.
+    'POST /admin/khqr/reviews/check-again': () => {
+      checkAgains++
+      reviews = { ...reviews, rechecking: reviews.unchecked }
+      return { queued: reviews.unchecked, rechecking: reviews.unchecked }
+    },
     'POST /admin/khqr/reviews/{id}/return': ({ body, headers }) => {
       returns.push({ body, key: headers['idempotency-key'] })
       if (conflict) {
@@ -290,7 +297,7 @@ async function openReviews(start: KhqrReviews, options: { conflictOnce?: boolean
   })
   await page.goto(url('/c/nuk/admin/payments'), { waitUntil: 'hydration' })
   await page.getByRole('heading', { name: 'Riel exchange rate' }).waitFor()
-  return { page, returns, api }
+  return { page, returns, api, checkAgains: () => checkAgains }
 }
 
 describe('KHQR payments to review (D266)', () => {
@@ -340,6 +347,17 @@ describe('KHQR payments to review (D266)', () => {
     await page.getByText('Nothing to review.').waitFor()
   })
 
+  it('Check again sends the unchecked QRs back to the server\'s check once, and says they are being checked (D298)', async () => {
+    const { page, checkAgains } = await openReviews({ ...RECOVERY_OK, open: [], returned: [], unchecked: 3 })
+    await page.getByRole('button', { name: 'Check again' }).click()
+    await toast(page, 'Checking 3 QRs with Bakong again').waitFor()
+    await page.getByText(/The server asks Bakong about each one/).waitFor()
+    // While they wait, there is nothing more to send: the button is gone.
+    await expect.poll(() => page.getByRole('button', { name: 'Check again' }).count()).toBe(0)
+    expect(checkAgains()).toBe(1)
+    await page.getByText('No confirmed payments to review.').waitFor()
+  })
+
   it('shows the Bakong cooldown and overdue checks on Payments', async () => {
     const { page } = await openReviews({
       open: [],
@@ -347,6 +365,7 @@ describe('KHQR payments to review (D266)', () => {
       unchecked: 0,
       overdue: { count: 2, oldestAt: '2026-11-05T05:03:00.000Z' },
       bakongRetryAt: '2026-11-05T05:13:00.000Z',
+      rechecking: 0,
     })
     await page.getByText('Bakong is limiting automatic checks').waitFor()
     await page.getByText(/Checks can resume at/).waitFor()

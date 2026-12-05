@@ -149,7 +149,7 @@ describe('procedure files', () => {
   })
 
   it('every change to the KHQR settings or token is in the list', () => {
-    const khqr = all.filter(entry => entry.name.startsWith('admin.khqr.') && entry.method !== 'GET' && !['admin.khqr.test', 'admin.khqr.reviews.recordReturn'].includes(entry.name)).map(entry => entry.name)
+    const khqr = all.filter(entry => entry.name.startsWith('admin.khqr.') && entry.method !== 'GET' && !['admin.khqr.test', 'admin.khqr.reviews.checkAgain', 'admin.khqr.reviews.recordReturn'].includes(entry.name)).map(entry => entry.name)
     expect(khqr.sort()).toEqual(DANGEROUS.filter(name => name.startsWith('admin.khqr.')).sort())
   })
 
@@ -185,6 +185,7 @@ describe('procedure files', () => {
     ...Object.fromEntries(['exchangeRates.get', 'exchangeRates.set', 'khqr.get', 'khqr.save', 'khqr.saveToken', 'khqr.removeToken', 'khqr.test'].map(name => [`admin.${name}`, 'settings: [\'manage\']'])),
     'admin.khqr.reviews.list': 'payment: [\'review\']',
     'admin.khqr.reviews.recordReturn': 'payment: [\'review\']',
+    'admin.khqr.reviews.checkAgain': 'payment: [\'review\']',
     ...Object.fromEntries(['overview', 'links.create', 'links.get', 'links.cancel', 'links.confirm', 'destinations.disconnect', 'destinations.test', 'setRule', 'deliveries.list', 'deliveries.get', 'deliveries.retry'].map(name => [`admin.telegram.${name}`, 'settings: [\'manage\']'])),
     'admin.marketing.channels.list': 'menu: [\'read\']',
     ...Object.fromEntries(['channels.disconnect', 'channels.links.create', 'channels.links.get', 'channels.links.cancel', 'channels.links.confirm'].map(name => [`admin.marketing.${name}`, 'settings: [\'manage\']'])),

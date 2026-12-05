@@ -1,7 +1,7 @@
-import type { KhqrCurrency, KhqrReview, KhqrReviewReason, KhqrReviews, RecordKhqrReturnInput } from '#shared/contracts/orders'
-import { KHQR_CURRENCIES, KHQR_RECOVERY_HOURS } from '#shared/contracts/orders'
+import type { KhqrCheckAgain, KhqrCurrency, KhqrReview, KhqrReviewReason, KhqrReviews, RecordKhqrReturnInput } from '#shared/contracts/orders'
+import { KHQR_CHECK_AGAIN_LIMIT, KHQR_CURRENCIES, KHQR_RECOVERY_HOURS } from '#shared/contracts/orders'
 import type { Db, Statement } from '#server/utils/batch'
-import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
+import { isStaleWrite, isUniqueViolation, requireOneChange, tryGuardedBatch } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { log } from '#server/utils/log'
 import { toIso } from '#server/utils/time'
@@ -11,7 +11,8 @@ import type { BakongClient, BakongProblem, BakongTransaction } from './bakong'
 import { receivedMinor } from './bakong'
 import * as recoveryRepo from './khqr-recovery.repository'
 import type { RecoveryCharge } from './khqr-recovery.repository'
-import { khqrReturnTimeInvalid, khqrReviewChanged, khqrReviewNotFound } from './orders.errors'
+import * as khqrRepo from './khqr.repository'
+import { bakongTokenNeeded, khqrReturnTimeInvalid, khqrReviewChanged, khqrReviewNotFound } from './orders.errors'
 import { ORDER_EVENTS } from './orders.events'
 import * as repo from './orders.repository'
 
@@ -123,6 +124,8 @@ export function reviewCaseStatements(db: Db, charge: ReviewCharge, found: FoundP
       metadata: { orderId: charge.orderId, chargeId: charge.id, reason: found.reason, currency: found.currency, amount: found.amount },
     }),
     recoveryRepo.finishRecoveryStatement(db, charge.tenantId, charge.id, { state: 'done', checkedAt: found.at }, token),
+    // The owners' Telegram alert (D298): only a case this batch really opens tells anyone.
+    outboxStatement(db, charge.tenantId, ORDER_EVENTS.khqrReview, { reviewId: id }),
   ]
 }
 
@@ -340,7 +343,7 @@ const toReview = (row: recoveryRepo.ReviewCaseRow): KhqrReview => ({
 
 /** Payments → Needs review: recovery progress beside the confirmed review cases. */
 export async function listKhqrReviews(db: Db, tenantId: string, now = new Date()): Promise<KhqrReviews> {
-  const { open, returned, unchecked, overdue, bakongRetryAt } = await recoveryRepo.reviewCaseRows(db, tenantId, {
+  const { open, returned, unchecked, overdue, bakongRetryAt, rechecking } = await recoveryRepo.reviewCaseRows(db, tenantId, {
     returnedLimit: RETURNED_SHOWN,
     uncheckedSince: new Date(now.getTime() - UNCHECKED_DAYS * 24 * HOUR),
     overdueBefore: new Date(now.getTime() - OVERDUE_GRACE_MS),
@@ -352,6 +355,64 @@ export async function listKhqrReviews(db: Db, tenantId: string, now = new Date()
     unchecked,
     overdue: overdue && { count: overdue.count, oldestAt: toIso(overdue.oldestAt) },
     bakongRetryAt: bakongRetryAt && toIso(bakongRetryAt),
+    rechecking,
+  }
+}
+
+/**
+ * Check again (D298, `payment: ['review']`): the owner sends the newest unchecked QRs (at most
+ * `KHQR_CHECK_AGAIN_LIMIT`) back to the server's check, typically after fixing the Bakong token.
+ * Past their 24-hour window, the next run asks Bakong once about each and settles it as usual: a
+ * payment for an order still waiting, a review case, not found, or unchecked again. Due at once,
+ * or when a Bakong rate limit ends. Nothing while earlier ones still wait, so one cafe's backlog
+ * holds up other cafes' checks for one run at most. The reopening and its audit are one batch,
+ * guarded: a second press at the same time reopens nothing.
+ */
+export async function checkKhqrAgain(db: Db, actor: Actor, now = new Date()): Promise<KhqrCheckAgain> {
+  if (!await khqrRepo.findBakongToken(db, actor.tenantId)) throw bakongTokenNeeded()
+  const since = new Date(now.getTime() - UNCHECKED_DAYS * 24 * HOUR)
+  const waiting = await recoveryRepo.countRechecking(db, actor.tenantId, now)
+  if (waiting > 0) return { queued: 0, rechecking: waiting }
+  const ids = await recoveryRepo.uncheckedChargeIds(db, actor.tenantId, since, KHQR_CHECK_AGAIN_LIMIT)
+  if (!ids.length) return { queued: 0, rechecking: 0 }
+  const cooldown = await khqrRepo.findBakongRetryAt(db, actor.tenantId, now)
+  const nextAt = cooldown?.retryAt ?? now
+  const reopened = await tryGuardedBatch(db, [
+    recoveryRepo.recheckStatement(db, actor.tenantId, ids, since, nextAt),
+    recoveryRepo.recheckedAllGuard(db, ids.length),
+    auditStatement(db, actor, {
+      action: 'orders.khqr_recovery.check_again',
+      targetType: 'tenant',
+      targetId: actor.tenantId,
+      metadata: { count: ids.length, chargeIds: ids, dueAt: nextAt.toISOString() },
+    }),
+  ])
+  return { queued: reopened ? ids.length : 0, rechecking: await recoveryRepo.countRechecking(db, actor.tenantId, now) }
+}
+
+/** A review case as its Telegram alert shows it (D298): no customer, no bank reference. */
+export interface KhqrReviewAlert {
+  id: string
+  reason: KhqrReviewReason
+  branchName: string
+  pickupNumber: number
+  expected: { currency: KhqrCurrency, amount: number }
+  received: { currency: KhqrCurrency, amount: number }
+  foundByCounter: boolean
+}
+
+/** The tenant's case, as an alert; `null` when it doesn't exist. */
+export async function khqrReviewAlert(db: Db, tenantId: string, id: string): Promise<KhqrReviewAlert | null> {
+  const row = await recoveryRepo.findReviewCase(db, tenantId, id)
+  if (!row) return null
+  return {
+    id,
+    reason: row.reason,
+    branchName: row.branchName,
+    pickupNumber: row.pickupNumber,
+    expected: { currency: row.expectedCurrency, amount: row.expectedAmount },
+    received: { currency: row.receivedCurrency, amount: row.receivedAmount },
+    foundByCounter: row.foundByName !== null,
   }
 }
 
