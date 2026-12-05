@@ -238,7 +238,6 @@ Same feature (`modifiers.*`), contract `shared/contracts/menu-modifiers.ts`. The
 | Deleting an active group or add-on / one items still offer or price (also if an offer arrives meanwhile) | 409 `INVALID_STATE` / `MODIFIER_IN_USE`; the guards sit in the delete statements, the group's first so its add-ons never hit a foreign key | ✔ (incl. the race) |
 | An add-on of another group in the path | 404 | ✔ |
 
-
 ### Menu items API (step 3.5a, D60)
 
 Same feature (`items.*`, the grid rules in `items.rules.ts`), contract `shared/contracts/menu-items.ts`. The item's `version` covers the item, its option sets, its variations and its add-on groups. Audited as `menu.item.<action>`.
@@ -419,6 +418,8 @@ Rules (D45):
 
 Feature: `orders`.
 
+### Order and payment tables
+
 | Table | Columns | Invariants |
 |---|---|---|
 | `orders` (**built, 6.2, D99**) | `branch_id` → organization (restrict), `customer_id` → user (restrict), `business_date` (`YYYY-MM-DD`, the branch's day starting at 4:00, Q39), `pickup_number`, `status` (`awaiting_payment` \| `preparing` \| `ready` \| `completed` \| `cancelled`; 6.2 creates `awaiting_payment` only), `order_type` (`pickup` \| `dine_in`), `table_id` (a `dining_tables` id, no cross-feature FK; a table an order names is never deleted, D200; partial index `orders_table_idx` where not null, migration `0048_orders_table`) and `table_label` (as it was), `paid_at`, `ready_at`, `completed_at`, `cancelled_at` (6.3), `version` (+1 per status change), `subtotal_minor`, `total_minor`, `currency`, `placed_at`, `payment_due_at` (placed + 30 min), `cancelled_at`, `version` | `CHECK`s: the status list; `table_id` set exactly for `dine_in`; amounts ≥ 0. **Unique (`branch_id`, `business_date`, `pickup_number`)**: the number is computed in the insert itself (`max + 1` for that branch and day, one statement, so two orders can't read the same maximum), the index is the final guard. Totals are computed by the server. **No tax or service charge: menu prices are final** (D45). Added later as columns: `payment_status` (6.4), `voucher_id` and `discount_minor` (7.5). **`source`** (`telegram` | `facebook` | null, M2a, D164): the order was placed within 24 hours of opening a channel post's link |
@@ -431,7 +432,11 @@ Feature: `orders`.
 | `khqr_review_cases` (**built, D266**) | `(tenant_id, charge_id)` → khqr_charges, `(tenant_id, order_id)` → orders, `(tenant_id, branch_id)` → branches (all restrict); `reason` (`paid_otherwise` \| `order_cancelled` \| `amount_mismatch`), `received_currency`/`received_amount` (minor units, `> 0`), `bank_hash`, `bank_reference`, `found_by` (null: the server), `found_at`, `status` (`open` \| `returned`), `version`; the return: `return_method`, `return_currency`, `return_amount`, `returned_at`, `return_reference`, `return_note`, `returned_by`, `return_recorded_at` (all null while open, all set when returned except the reference; `CHECK`) | A KHQR payment the order couldn't take, for the owners (`payment: ['review']`). **One per QR** (unique `(tenant_id, charge_id)`). Never deleted. Index (`tenant_id`, `status`, `found_at`) |
 | `exchange_rates` (**built, 6.3, D101**) | `tenant_id` (D137), `currency` (`KHR`), `per_usd` (1,000–10,000), `effective_from`, `set_by` → user | Set by each cafe's admin (`settings: ['manage']`); append-only; index (`tenant_id`, `currency`, `effective_from`); the rate in force is the latest `effective_from` ≤ now; a riel payment records the rate it used |
 
+### Placing an order
+
 **Placing an order** (`POST /api/shop/orders`, header `Idempotency-Key`, a signed-in customer or a guest, D156; contract `shared/contracts/orders.ts`, D99) `{ branchId, tableToken?, lines, expectedTotalMinor, guestName? }` (`guestName` required from a guest, 400 `VALIDATION_FAILED` without it, and stored as the guest's name in the same batch): prices the lines again with the quote's rules (D98) and refuses, in order: the branch closed or within 15 minutes of closing (409 `ORDERING_CLOSED`), a line that can't be ordered (409 `ORDER_NOT_ORDERABLE`), a total other than the page's (409 `PRICES_CHANGED`), a table QR that doesn't work at this branch (409 `TABLE_UNAVAILABLE`, never pickup instead, Q42), a third unpaid order (409 `TOO_MANY_UNPAID_ORDERS`, a guard in the batch). One batch: the order, its lines, the unpaid guard and the idempotency key. 201 with the order; the same key again answers 200 with the same order (even after prices changed); the same key with another order is 422 `IDEMPOTENCY_MISMATCH`. `GET /api/shop/orders/{id}` (signed in): the customer's own order; anyone else's is 404.
+
+### Order lifecycle, cancel and refund
 
 Order status (D45):
 
@@ -448,12 +453,19 @@ placed (unpaid) ──payment recorded──► preparing ──► ready ──
 - **The owner's refund (D233):** `POST /api/admin/branches/{branchId}/orders/{orderId}/refund` `{ version, returnMethod, note }` (header `Idempotency-Key`; `report: ['read']`, then `payment: ['refund']` on the branch: owners only). A **ready or completed**, paid, not yet refunded order paid within **30 days**: the payment's return columns (guarded: not returned yet), ready → cancelled or completed → completed (version + 1; a status's time is written only when the status changes, so `completed_at` stays), an event (reason `other`, the owner's note) and the audit `orders.order.refund`, one batch. 409 `ORDER_NOT_REFUNDABLE` (not ready/completed, cancelled, already refunded), `REFUND_TOO_LATE`, `ORDER_CHANGED`; another branch's order 404. Reports count it on the day the money went back. `OrderHistoryDetail` carries `version`. The customer's order page says a completed order's refund (amount, method, when; D234).
 - **Recorded payment display:** counter, owner and customer detail expose `khqrPaid` with the charge’s `currency` and `amount` (USD cents or whole riel) when the payment links to a charge on the same cafe and order. The display uses this snapshot after rate changes. Without a linked charge, the existing USD order-total display applies. `amountMinor` is the USD accounting amount and `amountKhr` is the cash riel amount.
 - An unpaid order past its 30 minutes can't be paid (409 `PAYMENT_EXPIRED`) and leaves the queue; within a minute the expiry task (`orders:expire-unpaid`, D104) marks it cancelled: an `order_events` row with no actor and the note "Not paid within 30 minutes". Index `orders_status_due_idx` (status, `payment_due_at`) answers the task's query.
+- A refund or cancellation after completion reverses loyalty (see above).
+
+### Read indexes
 
 **Customer read/guard index (D265):** migration `0056_orders_customer_status` adds `orders_tenant_customer_status_due_idx (tenant_id, customer_id, status, payment_due_at)` and runs `PRAGMA optimize` once. The unchanged active-order read narrows by cafe, customer and active status before sorting; the atomic unpaid guard uses the same index with its strict future deadline and still counts across the cafe's branches. Without the optimize, D1 kept the older index until statistics existed. [Evidence](../progress.md#customer-order-index-and-khqr-recovery-d265-d266-2026-11-05).
 
+**Counter read index (D219):** migration `0049_orders_active_queue` adds `orders_active_queue_idx (tenant_id, branch_id, placed_at, id)` for awaiting-payment/preparing/ready orders. All three active queue reads use its matching literal status term, then exclude expired unpaid orders. Reads stay fresh; old preparing/ready orders are retained. The index adds storage and status-transition maintenance; existing indexes and the finished-day count remain. [Measurement](../reviews/cloudflare-d1-queue-2026-10-27.md).
+
+### KHQR recovery
+
 **KHQR recovery (D266):** `orders:recover-khqr` asks Bakong about each open QR (every 2 minutes while it works, then at 1 and 10 minutes, 1, 6 and 24 hours after it expires). Matching money for an order still awaiting payment is recorded like the counter's check (status/version guard, one payment per order, event and audit with no actor, `collected_by` = the QR's cashier). Money the order can't take opens one review case; money to another account opens none. A payment naming the QR, or a case, ends its checks (`done`); the window's end stops them (`stopped`, with the last problem when Bakong couldn't answer). [Decision](../decisions.md#d266-khqr-recovery-the-server-keeps-checking-each-qr-owners-review-payments-an-order-couldnt-take-2026-11-05).
 
-**Counter read index (D219):** migration `0049_orders_active_queue` adds `orders_active_queue_idx (tenant_id, branch_id, placed_at, id)` for awaiting-payment/preparing/ready orders. All three active queue reads use its matching literal status term, then exclude expired unpaid orders. Reads stay fresh; old preparing/ready orders are retained. The index adds storage and status-transition maintenance; existing indexes and the finished-day count remain. [Measurement](../reviews/cloudflare-d1-queue-2026-10-27.md).
+### Counter endpoints
 
 **The counter** (`/api/counter/{branchId}/orders`, branch members and admins, D101). Every command takes `{ version, … }` and an `Idempotency-Key`, answers the order as it is now, and writes the change (guarded by status and version), its event, the payment and an audit entry in one batch. A stale version or a status that moved on is 409 `ORDER_CHANGED` ("Order 042 changed meanwhile: it's paid and being prepared now."); the same key again returns the first answer.
 
@@ -472,6 +484,8 @@ placed (unpaid) ──payment recorded──► preparing ──► ready ──
 | `POST …/orders/{orderId}/complete` `{ version }` | `order: ['complete']` | Ready → completed (points: 7.1) |
 | `POST …/orders/{orderId}/cancel` `{ version, reason, note?, returnMethod? }` | `order: ['cancel']` | Unpaid or preparing → cancelled; `note` required with `other`; `returnMethod` required for a paid order and refused for an unpaid one (400); ready or completed: 409 `ORDER_NOT_CANCELLABLE` |
 
+### Customer endpoints
+
 **The customer's orders** (`/api/shop/orders`, step 6.5a, D106): only the customer's own; someone else's is 404, like an unknown id.
 
 | Route | Who | Does |
@@ -480,8 +494,9 @@ placed (unpaid) ──payment recorded──► preparing ──► ready ──
 | `GET /api/shop/orders/{id}` | signed in | The `Order` with what tracking needs: `version`; `paidAt`, `readyAt`, `completedAt`, `cancelledAt`; `payment` (method, amount, riel, when; how it went back if cancelled after paying; not the cashier or the KHQR reference); `cancellation` `{ by: customer \| cafe \| system, reason }` (the cafe's reason only; the staff's own words stay at the counter), read from the cancel event's actor |
 | `POST /api/shop/orders/{id}/cancel` `{ version }` (header `Idempotency-Key`) | a customer or guest (D156) | Waiting for payment → cancelled, recorded with the customer as the actor and the reason `customer_changed_mind`, audited as `orders.order.customer_cancel`. Paid meanwhile: 409 `ORDER_NOT_CANCELLABLE` ("… is paid now, so it can't be cancelled here. Ask at the counter."); already cancelled: 409 `ORDER_CHANGED`. The same guarded batch as the counter's commands (`commands.ts`), so a payment recorded at that moment wins |
 
+### Riel rate
+
 The riel rate (admin, `settings: ['manage']`): `GET /api/admin/exchange-rates` (`{ current, history }`, the latest 20) and `POST /api/admin/exchange-rates` `{ khrPerUsd }` (from now on; the same rate again changes nothing).
-- A refund or cancellation after completion reverses loyalty (see above).
 
 ## Platform
 
