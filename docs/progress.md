@@ -2,6 +2,17 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Explore door test, stale tester pages, checked signatures, QV1 (2026-12-05)
+
+Branch `ccr-7a54a728-9rwt4y` from main `a444c31b` (after PR #346). The owner chose all four suggestions after PR #346 and answered QV1.
+
+- **QV1 answered (D297).** The voucher, voucher template and loyalty grants stay as phase 7's design; nothing changes in code. The security table and open questions say so.
+- **Explore door test.** "walks from the street" failed now and then in a cloud container (software WebGL): letting go of **W** and pressing **E** as two Playwright calls raced the frame loop. The step now uses `approachAndInteract`, like the other interactions. Under four busy CPU loops the old step failed 1 run in 2 and the new one passed both; the whole file passes (6). Pitfall in [verification](guides/verification.md#how-to-verify).
+- **Stale tester pages (D295 follow-up).** `tester-docs/tests/content.test.ts` fails when a commit changed one of a page's `sources` after the page's own last commit (git ancestry), skipping decisions and the status records; CI's check job fetches every commit, and a depth-1 history fails the test. It flagged five pages; read against the changes, only **Shared behaviours** had moved: it named points, which aren't built (D115), in three places. Fixed, and the five pages name `d4e5119` as verified. The customer sign-in and sign-up copy also promise points: **QV2** in [open questions](open-questions.md), copy unchanged. Checked to fail with a commit to `docs/server/security.md` after its pages (3 pages flagged).
+- **Signatures checked (D296 follow-up).** ` ```ts signature ` blocks are compared with the real declarations by `pnpm typecheck`; 19 marked. Four had drifted and are fixed: `useMutation` (`scope`, its reactive result), `markClean(saved?)`, `useModalUnsavedChanges`' options, and `ApiError.message` (not readonly). Checked to fail with drift in each kind of declaration.
+- **How to verify.** `pnpm vitest run --project unit test/unit/docs.test.ts tester-docs/tests/content.test.ts`, `pnpm typecheck`, `pnpm vitest run --project e2e test/e2e/explore.test.ts`.
+- **Not covered.** The assistant's help pages have no front matter (it would reach the assistant's prompt), so a change is noticed only through a tester page that lists the same source; a screen file no page lists isn't watched.
+
 ### Docs test: codes and members; more checked examples (D296 follow-up, 2026-12-05)
 
 Branch `ccr-7a54a728-9rwt4y` from main `00bdd2bc` (after PR #345). The owner chose items 1 and 2 of the suggestions after the reference sweep.
