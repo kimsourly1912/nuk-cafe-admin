@@ -124,7 +124,11 @@ function useApiQuery<T, DefaultT = undefined>(
 
 **Paginated list with filters** (refetches when the query changes):
 
-```ts
+```ts check
+import type { ItemListQuery } from '#shared/contracts/menu-items'
+
+type ItemListFilters = Partial<Pick<ItemListQuery, 'search' | 'categoryId' | 'status' | 'page' | 'pageSize'>>
+
 export function useItemList(query: MaybeRefOrGetter<ItemListFilters>) {
   return useApiQuery('products:list', request => apiClient.admin.items.list(toValue(query), request), {
     watch: [() => ({ ...toValue(query) })],

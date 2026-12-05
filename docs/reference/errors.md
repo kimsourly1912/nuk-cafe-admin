@@ -151,14 +151,19 @@ Success, warning and error toasts for API actions that **aren't** mutations (exp
 
 Source: `app/composables/useNotify.ts`
 
-```ts
+```ts check
+declare function exportReport(): Promise<void> // an API action that isn't a create/update/delete
+
 const notify = useNotify()
-try {
-  await apiFetch('/staff/vouchers/lookup', { method: 'POST', body: { voucherCode } })
-  notify.success('Voucher is valid')
-}
-catch (error) {
-  notify.error('Could not look up voucher', error) // description = user-safe message
+
+async function onExport() {
+  try {
+    await exportReport()
+    notify.success('Report exported')
+  }
+  catch (error) {
+    notify.error('Could not export report', error) // description = user-safe message
+  }
 }
 ```
 

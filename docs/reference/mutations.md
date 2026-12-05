@@ -29,8 +29,10 @@ It's built for async work. The user can confirm a delete, close the dialog and s
 
 Define mutations **once per feature**, inside `use<Feature>Mutations()`, and call them from components.
 
-```ts
+```ts check
 // features/categories/composables/useCategories.ts
+import type { MenuCategory } from '#shared/contracts/menu-categories'
+
 export function useCategoryMutations() {
   const remove = useMutation(
     (category: MenuCategory) => apiClient.admin.categories.delete({ categoryId: category.id, version: category.version }),
@@ -213,7 +215,9 @@ async function onSubmit({ data }: FormSubmitEvent<CategoryForm>) {
 
 Definitions:
 
-```ts
+```ts check
+import type { CreateCategoryInput, UpdateCategoryInput } from '#shared/contracts/menu-categories'
+
 const create = useMutation((body: CreateCategoryInput) => apiClient.admin.categories.create(body), {
   id: 'categories:create',
   // Identifies the submission: a double submit is skipped, different creates run in parallel.

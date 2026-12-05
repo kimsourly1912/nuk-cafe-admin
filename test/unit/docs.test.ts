@@ -2,11 +2,12 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { CHECKED_FENCES, exampleFileName, extractDocsExamples } from '../../modules/docs-examples'
 
 /**
  * The agent documentation stays navigable (D296): every relative link and heading anchor resolves,
  * the decision index lists every decision, and the feature reference names every feature with a
- * public API. Agents follow these links instead of reading whole files, so a dead one sends them
+ * public API, and examples marked ```ts check / ```vue check are picked up for type checking. Agents follow these links instead of reading whole files, so a dead one sends them
  * to the wrong place or to a full-file read.
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -110,5 +111,26 @@ describe('agent documentation (D296)', () => {
     const features = readdirSync(join(ROOT, 'app/features'))
       .filter(name => existsSync(join(ROOT, 'app/features', name, 'index.ts')))
     expect(features.filter(name => !reference.includes(`| \`${name}\` |`))).toEqual([])
+  })
+
+  it('marks checked examples only with a fence the type check picks up', () => {
+    // An indented or misspelled marker (```typescript check, ```ts checked) would silently skip the check.
+    const wrong: string[] = []
+    for (const file of markdownFiles(join(ROOT, 'docs'))) {
+      read(file).split('\n').forEach((line, index) => {
+        const fence = line.match(/^(\s*)```(.*\bcheck.*)$/)
+        if (fence && (fence[1] || !(fence[2]!.trim() in CHECKED_FENCES)))
+          wrong.push(`${relative(ROOT, file)}:${index + 1} → ${line.trim()}`)
+      })
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it('writes every checked example to its own file', () => {
+    const examples = extractDocsExamples(ROOT)
+    expect(examples.length).toBeGreaterThanOrEqual(4)
+    expect(examples.filter(example => !example.code.trim()).map(example => example.source)).toEqual([])
+    const names = examples.map(exampleFileName)
+    expect(new Set(names).size).toBe(names.length)
   })
 })
