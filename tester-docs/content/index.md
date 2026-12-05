@@ -3,7 +3,7 @@ title: Start here
 description: What the app is, where to test it, how to get accounts and data, and how to read and report against these pages.
 status: draft
 verifiedOn: 2026-12-05
-verifiedCommit: d4e5119
+verifiedCommit: bf556ce
 sources:
   - nuxt.config.ts
   - server/features/assistant/help/sample-data.md

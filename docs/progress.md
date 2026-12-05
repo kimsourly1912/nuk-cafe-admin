@@ -2,6 +2,15 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Docs checked against the code, app and server (2026-12-05)
+
+Same branch, after D298. The owner asked to check that the docs match the app and server as built.
+
+- **Checked by script, both ways.** Every `METHOD /api/…` in the living docs against the real contract (walked from `apiContract`, 234 routes) and the file routes: all match once the documented shorthand `/api/admin/…` = `/api/c/<slug>/admin/…` is applied. Tables and columns in `data-model.md` against the latest migration snapshot. Scheduled jobs in `operations.md` against `shared/scheduled-tasks.ts`. `NUXT_*` variables against `runtimeConfig` and the Wrangler vars. The role grants in `security.md` against `identity.permissions.ts`. App and server feature folders against the project map. Backticked constants against their values.
+- **Fixed.** `operations.md`: `marketing:deliver-posts` was missing from the jobs table and `loyalty:expire-vouchers` (never built, D115) was listed; the config table lacked `NUXT_PUBLIC_SHOP_DESIGNER_SCENES`, `NUXT_PUBLIC_EXPLORE` and `NUXT_PUBLIC_CAFE_TIME_ZONE`. `security.md`: no row for `support: ['grant']`, staff reset password missing from the staff row, `account: ['two-factor-off']` missing from the platform grants, and `requireTenant` still described the single-tenant days (now: the slug's cafe, 404 unknown, 403 `TENANT_SUSPENDED`). `data-model.md`: the `organization` row lacked `suspended_reason` (D142) and `logo_asset_id` (D143) and said Better Auth's organization endpoints answer members (they are closed by the HTTP allowlist); `notification_deliveries` said "the three" kinds (four); the intro now says route tables aren't the full list (the contract is). `nuxt.config.ts`: a comment still named the Resend key.
+- **Not drift.** The data-model route tables list about a third of the routes on purpose; the rest are in the contract and `/api/docs`. Better Auth's own tables are described by their additional fields only. Seven tester pages that list these docs as sources were re-read where it mattered (roles and permissions covers the new rows) and re-marked.
+- **How to verify.** `pnpm vitest run --project unit test/unit/docs.test.ts tester-docs/tests/content.test.ts`, `pnpm lint`.
+
 ### KHQR check again and the review alert (D298, 2026-12-05)
 
 Branch `ccr-7a54a728-9rwt4y` from main `c564b389` (after PR #348). The two D266 follow-ups; the rules already existed, so no owner question.

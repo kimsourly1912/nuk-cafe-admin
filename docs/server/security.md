@@ -66,7 +66,7 @@ Permissions are **statements** (`resource: [actions]`) defined once in `server/f
 | branch | create (at most 10 active per cafe, D197) / read / update | ✔ | read | read |
 | furniture | manage: the cafe's own table, chair and fixture looks and saved groups for the shop designer (tenant permission, D273; chairs and fixtures since step 3d, groups D284; a support visit lists them, QS3) | ✔ | | |
 | branch | pause and resume online orders (on the counter, D199) | ✔ | ✔ | |
-| staff | list, create / change role / disable | ✔ | | |
+| staff | list, create / change role / disable / reset password | ✔ | | |
 | table | manage, rotate QR (managers on the counter, D198) | ✔ | ✔ | |
 | order | read queue, ready, complete (payment starts preparation: no accept step) | ✔ | ✔ | ✔ |
 | order | cancel | ✔ | ✔ | ✔ |
@@ -81,9 +81,10 @@ Permissions are **statements** (`resource: [actions]`) defined once in `server/f
 | report | read, export (the reports, their CSV and print, and sending them to Telegram; 8.1, D110) | ✔ | read, own branch (on the counter, D198; no CSV or Telegram) | |
 | audit | read | ✔ | own branch | |
 | assistant | use the AI assistant (phase 9, D107, D108) | ✔ | | |
+| support | grant: allow the platform team a 24-hour support visit (tenant permission, D193) | ✔ | | |
 | Better Auth `organization` / `member` / `invitation` / `ac` endpoints | update, delete, add or remove members, invite | | | |
 
-The platform role grants only `tenant` (create, read, update, suspend; the platform console, T2), `account` (read, ban, sign-out, reset-password; the console's Accounts, P1, D187), `owner` (add, remove, transfer: a cafe's ownership, P2, D189) and `notes` (update: the platform's internal notes about a cafe, D189) `activity` (read: the console's Activity, the platform's own audit rows by action, D191) and `health` (read: System health, counts and dates, never a secret, D192) and `support` (open: a cafe its owner allowed support for, D193) and `cafeRequest` (read, review: cafe requests, edited, approved or rejected in the console, D288; approving also needs `tenant: ['create']`) to `superadmin`, and **nothing inside a tenant**. No role gets Better Auth's `user` / `session` admin endpoints (D187): they would write without our audit row or version guard, so accounts change only through `/api/platform/accounts/**`; impersonation stays off until there is a support process (QP1). The last row is Better Auth's own statements: no tenant role gets them, so nobody adds members or changes a tenant through Better Auth's endpoints; staff changes go through our admin routes. `server/features/identity/tests/identity.permissions.test.ts` asserts these tables, one row per grant.
+The platform role grants only `tenant` (create, read, update, suspend; the platform console, T2), `account` (read, ban, sign-out, reset-password, two-factor-off; the console's Accounts, P1, D187, D247), `owner` (add, remove, transfer: a cafe's ownership, P2, D189) and `notes` (update: the platform's internal notes about a cafe, D189) `activity` (read: the console's Activity, the platform's own audit rows by action, D191) and `health` (read: System health, counts and dates, never a secret, D192) and `support` (open: a cafe its owner allowed support for, D193) and `cafeRequest` (read, review: cafe requests, edited, approved or rejected in the console, D288; approving also needs `tenant: ['create']`) to `superadmin`, and **nothing inside a tenant**. No role gets Better Auth's `user` / `session` admin endpoints (D187): they would write without our audit row or version guard, so accounts change only through `/api/platform/accounts/**`; impersonation stays off until there is a support process (QP1). The last row is Better Auth's own statements: no tenant role gets them, so nobody adds members or changes a tenant through Better Auth's endpoints; staff changes go through our admin routes. `server/features/identity/tests/identity.permissions.test.ts` asserts these tables, one row per grant.
 
 A tenant's `owner` has every branch permission in every branch of that tenant: **our** `requireBranchPermission` grants that.
 
@@ -91,7 +92,7 @@ A tenant's `owner` has every branch permission in every branch of that tenant: *
 
 | Helper | Surface | Refuses with |
 |---|---|---|
-| `requireTenant(event)` | public routes; called by the others | 404 when there is no tenant or it's suspended. The tenant is the request's, never anything the client sends: until addresses name it (`/api/c/<slug>`, T1.5) it's the only tenant |
+| `requireTenant(event)` | public routes; called by the others | The tenant the path names (`/api/c/<slug>/…`, D140): 404 for an unknown slug or a route outside a cafe's address, 403 `TENANT_SUSPENDED` for a paused cafe. Never anything the client sends in a body or query |
 | `requirePermission(event, { menu: ['write'] })` | `/api/admin` | 401 no session / banned; 403 `PASSWORD_CHANGE_REQUIRED`; 403 `FORBIDDEN` when the caller's role **in this tenant** lacks any requested action (a super admin, another tenant's owner and a `member` included) |
 | `requireBranchPermission(event, branchId, { order: ['cancel'] })` | `/api/counter/{branchId}` | 401; 403 `PASSWORD_CHANGE_REQUIRED`; **404** for an unknown or archived branch, **another tenant's branch**, a branch the caller doesn't work at, or an unknown role; 403 `FORBIDDEN` for staff whose role lacks the action. The tenant's owners pass in every active branch of the tenant |
 | `requireCustomer(event)` | `/api/shop` writes | 401; 403 `PASSWORD_CHANGE_REQUIRED` (a guest passes, D156) |

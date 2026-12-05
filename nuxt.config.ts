@@ -103,7 +103,7 @@ function deployedSecurityRules(options: { testerDocs: boolean }) {
 /**
  * Staging on Cloudflare (D53, D211): `nuxt build --envName staging` builds a Worker for
  * `staging.angder.app` with its own D1 database and R2 bucket. Secrets
- * (`NUXT_BETTER_AUTH_SECRET`, the Resend key, …) are Worker secrets, never in this file.
+ * (`NUXT_BETTER_AUTH_SECRET`, `NUXT_QR_SECRET`, …) are Worker secrets, never in this file.
  */
 const STAGING = {
   worker: 'nuk-cafe-staging',
