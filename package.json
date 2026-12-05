@@ -55,6 +55,7 @@
     "grammy": "^1.46.0",
     "h3": "1.15.11",
     "libphonenumber-js": "^1.13.14",
+    "mermaid": "^12.4.1",
     "nuxt": "^4.7.0",
     "ofetch": "^1.5.1",
     "polygon-clipping": "0.15.7",
