@@ -4,7 +4,7 @@ Checked against `main` `e95630d` and GitHub on 2026-12-05: one pull request is o
 
 ## In review
 
-- **#349:** KHQR **Check again** for unchecked QRs and the owners' Telegram alert for a new review case (D298). [Progress](progress.md#khqr-check-again-and-the-review-alert-d298-2026-12-05).
+- **#349:** KHQR **Check again** for unchecked QRs and the owners' Telegram alert for a new review case (D298). [Progress](progress.md#khqr-check-again-and-the-review-alert-d298-2026-12-05). Also the docs checked against the code ([progress](progress.md#docs-checked-against-the-code-app-and-server-2026-12-05)).
 
 ## Waiting on the owner
 
