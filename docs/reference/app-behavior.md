@@ -203,9 +203,9 @@ When leaving happens anyway (a crash, a dropped tab, an expired session), the **
 
 | Case | Behavior |
 |---|---|
-| Session expired (401 from any request) | `clearSession()` → redirect to `/admin/login?redirect=<current page>`. No refresh or retry: Better Auth keeps a live session's cookie fresh itself, so a 401 means it's over. **No unsaved-changes dialog**: staying isn't possible. Open form modals close, toasts clear (see the transition contract below) |
-| Admin access removed mid-session (403 `NOT_ADMIN`; removing the role also deletes the sessions, so usually a 401) | Same as a 401 |
-| Many requests fail at once | One session change: `clearSession()` is idempotent |
+| Session expired (401 from any request) | The identity ends (`useSessionIdentity().change('logout')`, `plugins/api.ts`) → redirect to `/admin/login?redirect=<current page>`. No refresh or retry: Better Auth keeps a live session's cookie fresh itself, so a 401 means it's over. **No unsaved-changes dialog**: staying isn't possible. Open form modals close, toasts clear (see the transition contract below) |
+| Admin access removed mid-session (403 `NOT_ADMIN`; changing someone's access or disabling them also deletes their sessions, so usually a 401) | Same as a 401 |
+| Many requests fail at once | One session change: `plugins/api.ts` ends the identity only while someone is still signed in, so the later 401s change nothing |
 | A customer signs in on the admin (or counter) sign-in | `/api/admin/me` answers 403 and `/api/me/cafes` names no cafe; the account is signed out again and the form says "This account doesn't have access to the admin app." (e2e `auth.test.ts`, both `NOT_ADMIN` and the route gate's `FORBIDDEN`; `counter.test.ts` on the real server) |
 | A manager, staff member or another cafe's owner signs in on the admin sign-in (or another cafe's staff on the counter's) | 403, but `/api/me/cafes` names a way on: the account **stays signed in** and `<WorkspaceRefused>` replaces the form: "No access to the admin app", why, "Signed in as <email>", **Open the counter** (this cafe's), **Your cafes** (another cafe), **Use another account** (signs out, the empty form again) (D239; e2e `your-cafes.test.ts`, `cafes.test.ts` on the real server) |
 | A platform team account (super admin) signs in on a cafe's admin or counter sign-in | 403; stays signed in; the panel says it's a platform account, which doesn't open a cafe's data, with **Open the platform console** and Use another account (D239; e2e `your-cafes.test.ts`) |
