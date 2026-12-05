@@ -120,8 +120,9 @@ describe('Payments', () => {
     await expect.poll(() => page.getByRole('spinbutton', { name: 'Riel per $1' }).inputValue()).toBe('4,100')
     await page.locator('#khqr-automatic-check').waitFor()
     const after = (await heading.boundingBox())!.y
-    // Skeletons shaped like what replaces them: within a line's height (it was 168 px without them).
-    expect(Math.abs(after - before)).toBeLessThan(16)
+    // Skeletons shaped like what replaces them. Text heights differ between machines' fonts (8 px
+    // here, 28 px in CI), so this catches a missing or unshaped skeleton (168 to 261 px), not pixels.
+    expect(Math.abs(after - before)).toBeLessThan(48)
   })
 
   it('without a rate, says the counter can\'t take riel; the first rate is saved', async () => {
