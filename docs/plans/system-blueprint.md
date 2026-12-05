@@ -127,7 +127,7 @@ Moved out of this document so they can't drift:
 - **Tables and invariants:** [server standard → data model](../server/data-model.md).
 - **Routes, surfaces and conventions:** [server standard → architecture](../server/architecture.md).
 - **Security, roles and permissions:** [server standard → security](../server/security.md).
-- **Build order (numbered steps):** [progress.md → Next steps](../progress.md#next-steps-recommended-order).
+- **Build order (numbered steps):** [progress.md → Next steps](../history/roadmap-2026.md#next-steps-recommended-order).
 
 ## 8. Release test scenarios
 
@@ -152,4 +152,4 @@ These scenarios are required for the first release, in addition to form and list
 
 ## 9. Product decisions
 
-The open product questions, with what each one blocks, are tracked in one place: [progress.md → Open questions](../progress.md#open-questions--waiting-on-others). Answers are recorded in [decisions.md](../decisions.md) and folded into the server standard. No implementation step fills a business-policy gap on its own.
+The open product questions, with what each one blocks, are tracked in one place: [progress.md → Open questions](../open-questions.md). Answers are recorded in [decisions.md](../decisions.md) and folded into the server standard. No implementation step fills a business-policy gap on its own.

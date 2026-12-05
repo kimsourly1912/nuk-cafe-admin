@@ -40,7 +40,7 @@ function proseLines(text: string) {
 }
 
 /** GitHub's heading anchor: lower case, punctuation dropped, spaces to hyphens. */
-export function headingSlug(heading: string) {
+function headingSlug(heading: string) {
   return heading
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .trim()

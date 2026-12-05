@@ -1,6 +1,6 @@
 # Explore plan: walk, ride and map your way to a café
 
-Owner brief 2026-11-11 ([brief](explore/brief.md), mockups below); decision [D275](../decisions.md#d275-explore-a-third-person-café-world-with-a-map-built-on-the-shop-designer-2026-11-11). Builds on the [shop designer](shop-designer.md) (D273) and its [scenes](shop-designer-scenes.md) (D274). Status: E1, E2 and E3 are on staging behind `NUXT_PUBLIC_EXPLORE`; E4 (real branches, below) is built for review. The owner's Android benchmark and feel review are pending. The owner delegated the open choices to Claude (2026-11-11: "help me decide all the way"); they are recorded in [Decisions](#decisions-2026-11-11) with their reasons, and the owner may override any of them before its step starts.
+Owner brief 2026-11-11 ([brief](explore/brief.md), mockups below); decision [D275](../decisions.md#d275-explore-a-third-person-café-world-with-a-map-built-on-the-shop-designer-2026-11-11). Builds on the [shop designer](shop-designer.md) (D273) and its [scenes](shop-designer-scenes.md) (D274). Status (2026-12-05): E1–E5 merged (PRs #293–#297) and on staging behind `NUXT_PUBLIC_EXPLORE`. The owner's Android benchmark and feel review are pending before E6; shipping waits for the Riverside pilot. The owner delegated the open choices to Claude (2026-11-11: "help me decide all the way"); they are recorded in [Decisions](#decisions-2026-11-11) with their reasons, and the owner may override any of them before its step starts.
 
 ## Mockups (owner, 2026-11-11)
 

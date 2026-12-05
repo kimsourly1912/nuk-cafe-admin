@@ -1,6 +1,6 @@
 # Cafe requests: a signed-in person asks for a cafe, the platform team approves (phase R)
 
-_Status: R1–R4 built in one PR (D288), 2026-11-28, waiting for review. Owner: "any verified account, go with your recommendations"; then "start all of them in one PR"._
+_Status: R1–R4 built in one PR (D288), 2026-11-28, merged (PR #323); owner check on staging pending (2026-12-05). Owner: "any verified account, go with your recommendations"; then "start all of them in one PR"._
 
 ## Purpose and scope
 

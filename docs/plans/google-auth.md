@@ -1,6 +1,6 @@
 # Google sign-in and sign-up
 
-Status: D262 workspace support is implemented for review in PR #259 and is not deployed. Google is enabled on staging; production activation is not claimed. D260 preserves verified same-email accounts. D261 implements the owner's popup request after screenshots showed the original app form losing its colors during handoff; the local popup implementation, 79 affected browser checks, lint and typecheck are complete; see progress for the broad run and unchanged one-worker follow-up. Historical D260 chooser observations are retained below.
+Status (2026-12-05): D260–D262 merged (PRs #255–#260, #264, #271); a real (not mocked) Google sign-in on staging is still unverified. Earlier status (2026-11-04): D262 workspace support is implemented for review in PR #259 and is not deployed. Google is enabled on staging; production activation is not claimed. D260 preserves verified same-email accounts. D261 implements the owner's popup request after screenshots showed the original app form losing its colors during handoff; the local popup implementation, 79 affected browser checks, lint and typecheck are complete; see progress for the broad run and unchanged one-worker follow-up. Historical D260 chooser observations are retained below.
 
 ## First release
 

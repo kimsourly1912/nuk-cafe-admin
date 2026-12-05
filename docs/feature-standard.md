@@ -35,14 +35,14 @@ Not every unknown is the same kind.
 API mechanics (absent vs `null`, versions, error codes, ids, units) are **not** open: the [server standard](server/README.md) defines them.
 
 For each [Open] item:
-1. **Record the exact question and who can answer it** (the project owner for business rules and permissions; API semantics are ours to define in the server standard) in the plan and in [progress.md → Open questions](progress.md#open-questions--waiting-on-others).
+1. **Record the exact question and who can answer it** (the project owner for business rules and permissions; API semantics are ours to define in the server standard) in the plan and in [open questions](open-questions.md).
 2. **Settle it with a decision** recorded in [decisions.md](decisions.md) and, for the server, in the [server standard](server/README.md). Server behavior is evidenced by the feature's server tests and a real-server check, not by frontend code.
 3. **Continue the work that doesn't depend on it.** One open question doesn't stop a feature.
 4. **Defer the affected behavior**: don't offer it in the UI, or leave it visibly incomplete, and say so in progress.md.
 
 An illustrative proposal may be written down, labelled **awaiting approval**. It is not an implementation instruction.
 
-Evidence levels follow [progress.md → Verification levels](progress.md#verification-levels). Note that **e2e tests are browser-mock evidence** (real Chrome, mocked API); **server** and **real-server** evidence come from the server tests and from running against `pnpm dev` (or staging).
+Evidence levels follow [verification → Verification levels](guides/verification.md#verification-levels). Note that **e2e tests are browser-mock evidence** (real Chrome, mocked API); **server** and **real-server** evidence come from the server tests and from running against `pnpm dev` (or staging).
 
 ### Designing a UI step (the owner's workflow)
 
@@ -62,7 +62,7 @@ Evidence levels follow [progress.md → Verification levels](progress.md#verific
 
 ## 1. Feature planning template
 
-**[Required]** Before writing code, fill this in as `docs/plans/<feature>.md`. Keep it short: a line per item is fine. Mark each unknown as **[Choice]** (with the choice made) or **[Open]** (with the exact question and who can answer it), following [choices vs contracts](#open-questions-choices-vs-contracts). Add every [Open] item to [progress.md → Open questions](progress.md#open-questions--waiting-on-others).
+**[Required]** Before writing code, fill this in as `docs/plans/<feature>.md`. Keep it short: a line per item is fine. Mark each unknown as **[Choice]** (with the choice made) or **[Open]** (with the exact question and who can answer it), following [choices vs contracts](#open-questions-choices-vs-contracts). Add every [Open] item to [open questions](open-questions.md).
 
 ```markdown
 # <Feature> plan
@@ -275,7 +275,7 @@ What features must not do is **duplicate the engine**: no in-flight maps, double
 
 ## 8. Verification recipes and definition of done
 
-Test by **risk**: pick the scenarios that can actually break in this feature, instead of applying every row to every feature. Helpers: `mockApi` (strict: unmocked requests fail the test), `MockFailure`, `failures`, `deferred`, `paginatedHandler`, `pageOf`, `toast`, `gotoViaSidebar`, `beforeUnloadPrevented`, `openTabs`, `gotoHydrated` in [`test/e2e/support/mock-api.ts`](../test/e2e/support/mock-api.ts), and the pitfalls in [progress.md → How to verify](progress.md#how-to-verify).
+Test by **risk**: pick the scenarios that can actually break in this feature, instead of applying every row to every feature. Helpers: `mockApi` (strict: unmocked requests fail the test), `MockFailure`, `failures`, `deferred`, `paginatedHandler`, `pageOf`, `toast`, `gotoViaSidebar`, `beforeUnloadPrevented`, `openTabs`, `gotoHydrated` in [`test/e2e/support/mock-api.ts`](../test/e2e/support/mock-api.ts), and the pitfalls in [progress.md → How to verify](guides/verification.md#how-to-verify).
 
 | Scenario | When | How |
 |---|---|---|
@@ -292,7 +292,7 @@ Test by **risk**: pick the scenarios that can actually break in this feature, in
 | **Real server:** every route's happy path and its permission refusals | Before calling a feature "done" in progress.md | Against `pnpm dev` (and staging once it exists). Record as **real-server** evidence |
 
 **Definition of done** **[Required]**:
-- [ ] Plan in `docs/plans/<feature>.md`, with **[Open]** items listed in progress.md.
+- [ ] Plan in `docs/plans/<feature>.md`, with **[Open]** items listed in [open questions](open-questions.md).
 - [ ] Structure per §2. The public `index.ts` exports building blocks only.
 - [ ] Lists and forms behave per §4–§5. Pickers per §6.
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test` pass. Run `pnpm build` too when touching config, plugins or modules (e2e also builds).
