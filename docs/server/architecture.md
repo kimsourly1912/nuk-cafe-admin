@@ -61,7 +61,7 @@ Endpoints are procedures of the API contract (D291, below; the few that stay fil
 Rules:
 - **Resources are plural nouns, kebab-case:** `/api/admin/menu/items`, `/api/admin/menu/option-sets`. Nest only for ownership (`/menu/items/{itemId}/variations`), at most two levels.
 - **CRUD maps to methods:** `GET` list/read, `POST` create, `PATCH` partial update, `DELETE` archive-or-delete (see [Archiving](#archiving)).
-- **Business actions are sub-resources with `POST`**, named with a verb: `/orders/{orderId}/ready`, `/complete`, `/cancel`, `/vouchers/{voucherId}/redeem`. Never change state through `PATCH status`.
+- **Business actions are sub-resources with `POST`**, named with a verb: `/orders/{orderId}/ready`, `/complete`, `/cancel`, `/tables/{tableId}/rotate-qr`. Never change state through `PATCH status`.
 - The branch in `/api/counter/{branchId}` comes from the path and is checked against the caller's membership. It is never read from a body field or trusted from the session alone.
 - **Served by the API contract (D291):** account, platform and cafe feature APIs are declared in `shared/contracts/api.ts` and implemented in `<feature>.procedures.ts`. See the [file-route exceptions](../plans/api-contract.md#steps) for auth, webhooks, streaming, uploads and infrastructure.
 - The few remaining file routes mirror the URL (`server/api/c/[slug]/admin/media/index.post.ts`). `server/tests/routes.test.ts` checks every file route under `c/[slug]` resolves the cafe and every admin file route checks access; `server/tests/api-contract.test.ts` checks the same for procedures and that nothing outside a cafe's address acts in one.
@@ -262,9 +262,8 @@ In development, `/api/docs` renders Scalar from `/api/openapi.json`. The generat
 | **Names** | Tables `snake_case` plural (`menu_items`); columns `snake_case` in SQL, `camelCase` in TypeScript and JSON (Drizzle `casing: 'snake_case'`). Enum values are lower `snake_case` strings (`dine_in`, `paid_at_counter`) with a `CHECK`. |
 | **Booleans** | Named as facts: `isDefault`, `soldOut`. Never a nullable boolean. |
 | **Responses** | The resource itself, no envelope. Nullable fields are always present (`null`, not missing). Never return a raw database row: map it to the response shape so internal columns can't leak. |
-| **Management lists** | `?page=1&pageSize=20` (max 100) → `{ items, page, pageSize, total }`. For admin tables with page numbers. |
-| **Feeds** | `?limit=50&cursor=…` → `{ items, nextCursor }` (keyset on the UUID v7 id or a timestamp). For orders history, the queue, ledgers and audit, which grow without bound. |
-| **Filters** | Query parameters named after fields (`?status=active&categoryId=…`); `q` for text search; `sort=name` / `sort=-createdAt`. Unknown parameters are rejected. |
+| **Lists** | `?page=1&pageSize=20` (max 100) → `{ items, page, pageSize, total, totalPages }` (`pageQuerySchema`, `pageSchema` in `shared/contracts/common.ts`). Every paged list uses it, orders history included. Not built: cursor feeds (`?cursor=…` → `nextCursor`); add one only when a list outgrows page numbers. |
+| **Filters** | Query parameters named after fields (`?status=active&categoryId=…`); `search` for text search; `sort` names a column from the contract's list (`sort=placed`) with a separate `direction`. Unknown query parameters are dropped (query schemas are not strict); write bodies reject them. |
 
 ## Writing data
 
