@@ -180,7 +180,9 @@ The local setup on a fresh database, and for trying every role without onboardin
 
 ## `loginRedirectTarget`
 
-```ts
+```ts signature
+import { loginRedirectTarget } from '~/features/auth'
+
 function loginRedirectTarget(redirect: unknown, slug: string): string
 ```
 

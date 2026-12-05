@@ -32,14 +32,14 @@ Failures reach the app in a few shapes:
 
 ## `ApiError`
 
-```ts
+```ts signature
 class ApiError extends Error {
   readonly kind: ApiErrorKind
   readonly status: number       // HTTP status; 0 = no response
   readonly code?: string        // server code, e.g. 'VERSION_CONFLICT'
   readonly requestId?: string   // server log correlation ID
   readonly fieldErrors?: Record<string, string[]> // per request field, for validation
-  readonly message: string      // ALWAYS safe to show to users
+  message: string               // ALWAYS safe to show to users
   readonly detail?: string      // raw technical text, for logs only
   get retryable(): boolean      // network | timeout | server
 
@@ -99,7 +99,7 @@ ApiError.fromResponse(404, { statusCode: 404, message: 'Category not found', dat
 
 ## `getErrorMessage`
 
-```ts
+```ts signature
 function getErrorMessage(error: unknown): string // = ApiError.from(error).message
 ```
 
@@ -111,7 +111,7 @@ catch (e) { formError.value = getErrorMessage(e) }
 
 ## `isSilentError`
 
-```ts
+```ts signature
 function isSilentError(error: ApiError): boolean // kind is 'aborted' or 'unauthorized'
 ```
 

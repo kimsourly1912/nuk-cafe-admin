@@ -3,7 +3,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { apiContract } from '#shared/contracts/api'
-import { CHECKED_FENCES, exampleFileName, extractDocsExamples } from '../../modules/docs-examples'
+import { CHECKED_FENCES, exampleFileName, extractDocsExamples, signatureModule } from '../../modules/docs-examples'
 
 /**
  * The agent documentation stays navigable (D296): every relative link and heading anchor resolves,
@@ -200,7 +200,7 @@ describe('agent documentation (D296)', () => {
     const wrong: string[] = []
     for (const file of markdownFiles(join(ROOT, 'docs'))) {
       read(file).split('\n').forEach((line, index) => {
-        const fence = line.match(/^(\s*)```(.*\bcheck.*)$/)
+        const fence = line.match(/^(\s*)```(.*\b(?:check|signature).*)$/)
         if (fence && (fence[1] || !(fence[2]!.trim() in CHECKED_FENCES)))
           wrong.push(`${relative(ROOT, file)}:${index + 1} → ${line.trim()}`)
       })
@@ -214,6 +214,15 @@ describe('agent documentation (D296)', () => {
     expect(examples.filter(example => !example.code.trim()).map(example => example.source)).toEqual([])
     const names = examples.map(exampleFileName)
     expect(new Set(names).size).toBe(names.length)
+  })
+
+  it('compares every signature block with something real', () => {
+    // A ```ts signature block whose declarations aren't at the start of a line (indented, or
+    // `export default`) would compile without comparing anything.
+    const empty = extractDocsExamples(ROOT)
+      .filter(example => example.lang === 'signature' && !signatureModule(example.code).includes('__same_'))
+      .map(example => example.source)
+    expect(empty).toEqual([])
   })
 
   it('names only files that exist in the pages agents copy from', () => {

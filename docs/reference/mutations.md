@@ -70,11 +70,17 @@ const { remove, isBusy } = useCategoryMutations()
 
 ### Type
 
-```ts
+```ts signature
+import type { Reactive } from 'vue'
+
 function useMutation<TInput, TResult>(
   fn: (input: TInput) => Promise<TResult>,
-  options: MutationOptions<TInput, TResult> & { id: string },
-): Mutation<TInput, TResult> // reactive
+  options: MutationOptions<TInput, TResult> & { id: string, scope?: 'platform' },
+): Reactive<Mutation<TInput, TResult> & {
+  pending: boolean               // any call in flight
+  error: ApiError | undefined    // last error (any item)
+  data: TResult | undefined      // last successful result
+}>
 ```
 
 - **`fn`** does the API call. It receives exactly what you pass to `execute(input)`, and its resolved value becomes `data`. Call the API with [`apiClient`](./data-fetching.md#apiclient). Let it throw: errors are caught and normalized to [`ApiError`](./errors.md#apierror).
@@ -141,7 +147,7 @@ Flow: skip if the item is already in flight → confirm (if configured) → call
 
 **It never throws.** Check the result:
 
-```ts
+```ts signature
 type MutationResult<T> =
   | { ok: true, status: 'success', data: T }
   | { ok: false, status: 'error', error: ApiError }   // already toasted

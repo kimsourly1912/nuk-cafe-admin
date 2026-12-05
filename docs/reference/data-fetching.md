@@ -242,7 +242,9 @@ See [`<SearchInput>`](./ui-helpers.md#searchinput) and [`<ListEmptyState>`](./ui
 
 ### Type
 
-```ts
+```ts signature
+import type { Reactive } from 'vue'
+
 function usePaginatedQuery<T extends Record<string, unknown>>(
   initialFilters: T,                                   // also the defaults
   options?: { pageSize?: number, syncUrl?: boolean },  // 20, true
@@ -298,7 +300,7 @@ watch(() => data.value?.totalPages, (totalPages) => {
 
 Source: `app/utils/query.ts`
 
-```ts
+```ts signature
 const ANY = 'ALL'
 type Any = typeof ANY
 type ApiQuery<T> = { [K in keyof T]?: Exclude<T[K], Any> }
@@ -327,7 +329,7 @@ Refetches every **loaded** query whose key belongs to the given features, **in t
 
 Source: `app/utils/invalidate.ts`
 
-```ts
+```ts signature
 function invalidate(...features: string[]): Promise<void>
 ```
 
@@ -343,7 +345,7 @@ await invalidate('products', 'option-sets') // refreshes 'products:list', 'optio
 
 ## `invalidateInThisTab`
 
-```ts
+```ts signature
 function invalidateInThisTab(features: string[]): Promise<void>
 ```
 
@@ -351,7 +353,7 @@ function invalidateInThisTab(features: string[]): Promise<void>
 
 ## `invalidateAll`
 
-```ts
+```ts signature
 function invalidateAll(options?: { olderThanMs?: number }): Promise<void>
 ```
 
