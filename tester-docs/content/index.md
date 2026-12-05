@@ -67,12 +67,30 @@ Every page starts with a **trust line**:
 - **Draft** means the rules were written from the code and not yet confirmed by the owner. **Reviewed** means the owner confirmed them.
 - **Checked against the code on … at commit …** says when the page was last compared with the app. A feature changed after that date may differ. Report the difference.
 
-Pages use the same parts:
+Pages go from simple to detailed. Read the top to understand, then keep the app open beside the page:
+
+::steps{level="4"}
+#### Understand
+
+**In one sentence** (the green box) and **Picture it**: what the feature is, with an example.
+
+#### Try it
+
+**See it in the app** or **Flow**: numbered steps to follow on staging. Each says what to do and what you should see.
+
+#### Test it
+
+**Rules** and **Test cases**: the exact behaviour to check, with IDs to name in a report.
+::
+
+The parts, as pages use them:
 
 | Part | What it tells you |
 |---|---|
+| In one sentence | The idea in one line. Start here. |
+| Picture it | An example or comparison that makes the idea concrete. |
 | Who can do what | Which roles may use the feature. Anyone else must be refused. |
-| Flow | The normal path, step by step. |
+| See it in the app, Flow | The normal path, step by step, with what you should see after each step. |
 | Rules | Numbered business rules, for example `ORDER-R3`. A rule is what must always be true. |
 | States | The statuses a record moves through, and which moves are allowed. |
 | Cases | Numbered test cases, for example `ORDER-E12`: the setup, what you do and the exact expected result. |

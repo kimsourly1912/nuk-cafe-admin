@@ -2,6 +2,13 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Tester docs: simple-first page format, pilot (D295, 2026-12-05)
+
+Branch `claude/zen-fermi-ssap26` from `48d838b`. The owner found the concept pages hard to picture (the Cafes and branches text tree). New page order, from Diátaxis (explanation before reference) and progressive disclosure: **In one sentence**, **Picture it** (comparison, cards, an example table), **See it in the app** / **Flow** as numbered `::steps` with what to do and what you should see, then the unchanged rules, cases and open questions. [Plan → Page format](plans/tester-docs.md#page-format). Piloted on Cafes and branches, Order to payment and Start here; the other 15 pages wait for the owner's review. Diagrams with Mermaid need a new dependency: owner decision, not added.
+
+- **Pitfall.** An icon named only in Markdown renders empty: the root `icon.clientBundle.scan` reads `app/**`, and the app never fetches icons. A content test now fails on such an icon (checked with `i-lucide-building-2`).
+- **How to verify.** `tester-docs/tests`: 97 passed. Pages rendered on the dev server, light and dark, no console errors (screenshots, not committed).
+
 ### Tester docs: every area and shared behaviours (D295 steps 2–4, 2026-12-04)
 
 Branch `claude/trusting-noether-egvbn9` from main `30d345c` (after [#340](https://github.com/kimsourly1912/nuk-cafe-admin/pull/340)). [Plan](plans/tester-docs.md) steps 2 to 4 in one PR, at the owner's request, one commit per page. **Areas**: Menu items (with sold out at the counter), Menu libraries (categories, options, add-ons, availability), Branches and tables (hours, pausing online orders, tables and QR codes), Staff, Promotions, Payments and KHQR, Telegram and channels, Reports, Customer site and Explore, Shop designer (Studio), Assistant, Account security, Platform console and cafe requests. **Shared behaviours** (step 3): changed by someone else, double taps and retries, two-cafe isolation, refusals, signing out and switching person, no connection, phones, light and dark. AGENTS.md's completion rule now names the tester page beside the assistant's help page (step 4). Each page checked against the code at `30d345c`; messages copied from the error, contract and component files.

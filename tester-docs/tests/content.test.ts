@@ -93,6 +93,16 @@ describe('tester docs content', () => {
     expect([...widths].filter(([, set]) => set.size > 1).map(([folder]) => folder || '(root)')).toEqual([])
   })
 
+  // The app bundles only the icons its source names (`icon.clientBundle.scan` in the root
+  // nuxt.config.ts, `app/**`) and never fetches one, so an icon named only in Markdown shows as an
+  // empty space. A card or callout uses an icon the app already names.
+  it.each(docs.map(doc => [doc.file, doc] as const))('%s names only icons the app bundles', (_, doc) => {
+    const bundled = new Set(globSync('app/**/*.{vue,ts}', { cwd: rootDir, exclude: ['app/generated/**'] })
+      .flatMap(file => readFileSync(rootDir + file, 'utf8').match(/i-lucide-[a-z0-9-]+/g) ?? []))
+    const icons = [...doc.body.matchAll(/icon="(i-lucide-[a-z0-9-]+)"/g)].map(match => match[1]!)
+    expect(icons.filter(icon => !bundled.has(icon))).toEqual([])
+  })
+
   it('defines every rule and case ID once, and references only defined ones', () => {
     const definitions = docs.flatMap(doc => [...prose(doc.body).matchAll(DEFINITION)].map(match => `${match[1]} (${doc.file})`))
     const ids = definitions.map(definition => definition.split(' ')[0]!)

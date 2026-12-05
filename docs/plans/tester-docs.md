@@ -22,7 +22,9 @@ Request flow: `/docs/**` renders in the browser; Nuxt Content loads `/__nuxt_con
 
 ## Page format
 
-Every page: front matter (`title`, `description`, `status`, `verifiedOn`, `verifiedCommit`, `sources`), then as applicable: who can do what, flow (a `text` block), rules (`| AREA-R1 | … |`), states, cases (`| AREA-E1 | setup | do | expected |`, with the exact messages), open questions (owner decisions still open: never guessed). A message quoted in a case is copied from the code; example values (branch "Riverside", order "042") replace placeholders.
+Pages go from simple to detailed (2026-12-05, owner's request: testers couldn't picture a concept from the text alone). Top of the page, to understand: **In one sentence** (a `::tip`), **Picture it** (a real-world comparison, `::card-group` cards, a concrete example table). Then, to try it: **See it in the app** or **Flow** as `::steps`, each step with **Do** and **You should see** (or who acts and what each screen shows), so the tester follows it on staging while reading. Then the reference below, unchanged. Nuxt UI's prose components only; a card's icon must be one the app already names (the root icon scan doesn't read Markdown; a content test checks). Piloted on Cafes and branches, Order to payment and Start here; the other pages move to it after the owner reviews the pilot.
+
+Every page: front matter (`title`, `description`, `status`, `verifiedOn`, `verifiedCommit`, `sources`), then as applicable: who can do what, flow, rules (`| AREA-R1 | … |`), states, cases (`| AREA-E1 | setup | do | expected |`, with the exact messages), open questions (owner decisions still open: never guessed). A message quoted in a case is copied from the code; example values (branch "Riverside", order "042") replace placeholders.
 
 ## Steps
 
