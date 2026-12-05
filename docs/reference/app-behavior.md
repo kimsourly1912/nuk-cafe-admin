@@ -320,7 +320,7 @@ Tests: e2e `shop-account.test.ts`; unit `app/features/account/tests/account.test
 | Opening Review order | The order kept in this browser, priced by the server (`POST /api/public/checkout/quote`); skeleton totals until the answer. Empty: the shopping-bag illustration, "Your order is empty", "Add some delicious items from our menu to get started." and Back to the menu |
 | A quantity changed or a line removed | Priced again (the running request is cancelled, D30). Typing a note doesn't ask again: notes never change a price |
 | A line that can't be ordered (sold out, gone) | Marked on the line with Remove; the button is off with "Remove the unavailable items to continue." |
-| The cafe closed, or last orders passed (15 minutes before closing) | A warning with the next opening; the button is off with "Available when the cafe is open." The menu's Review order button is off while closed |
+| The cafe closed, its online orders paused by the counter (D199), or last orders passed (15 minutes before closing) | A warning with the next opening; the button is off, under it "Available when the cafe is open." when closed, otherwise the server's reason ("… isn't taking online orders right now. Back at 3:30 PM.", "Online orders close 15 minutes before … closes."). The menu's Review order button is off while closed or paused |
 | Signed out, or a guest (D156) | "Your name" above the order (filled in from a guest's earlier order) and "Have an account? Sign in" (back to `/checkout` with the order still there). Place order without a name: "Enter your name" on the field, which takes the focus; nothing is sent |
 | Place order with no account and no guest yet | The browser becomes a guest (`/api/auth/sign-in/anonymous`), then the order is placed with the name. Later orders on this browser are the same guest's |
 | An account, verified or not | Places under its own name: no name field (D156: verification no longer gates ordering) |
@@ -354,8 +354,8 @@ Tests: e2e `shop-checkout.test.ts` (on the seeded database: the gates, a note, a
 | Cancelled by the cafe or not paid in time | "Cancelled by the cafe: item unavailable." / "Not paid within 30 minutes", and "$9.75 returned in cash." when a payment went back. Never the staff's own note (D106) |
 | Order again (completed orders) | The lines still on the branch's menu (same version and add-ons, notes kept) go into the order in this browser, then the menu: "Added 2 items to your order", and "Banana Bread isn't available now." for the rest. The table isn't carried over |
 | Your orders | In progress (cards), then Past (20 at a time, Load more; a refresh reads every page shown again). Empty: "No orders yet" and Browse the menu. Signed out: Sign in, then back |
-| The menu, signed in, an order in progress | A bar above the first section: "Order 042 · Preparing · View" (green "Order 042 is ready"); several: "2 orders in progress", to Your orders. Read every 10 s only while an order is in progress |
-| The menu, signed out | No bar and no request for orders |
+| The menu, signed in or a guest (D156), an order in progress | A bar above the first section: "Order 042 · Preparing · View" (green "Order 042 is ready"); several: "2 orders in progress", to Your orders. Read every 10 s only while an order is in progress |
+| The menu, signed out and not a guest | No bar and no request for orders |
 
 Tests: e2e `shop-tracking.test.ts` (on the seeded database: the counter moves the order and the page follows, a dropped connection (D150), Order again, cancel on a phone, the race with a payment, another's order, the bar and Your orders, no request signed out); unit `app/features/orders/tests/order.test.ts`, `app/features/menu/tests/menu.test.ts` (Order again).
 
@@ -380,6 +380,8 @@ Tests: e2e `shop-tracking.test.ts` (on the seeded database: the counter moves th
 | "Pay by" | From the server's clock (the queue carries it); amber in the last 5 minutes; past it, the order leaves the queue (the server refuses its payment) |
 | Take payment: amount received less than the total | "Short by $x"; Confirm waits. Nothing typed means exact |
 | Cash in riel | The total at the rate in force, rounded up to ៛100; no rate set: a warning, take dollars or KHQR |
+| KHQR (once an admin set it up, D130) | A QR made by the server for this order: the total, "Order 042" and the minutes left by the server's clock; USD or riel when both are offered. Expired: it fades and New QR makes another; Confirm stays (the customer may have paid at the last second) |
+| KHQR with the automatic check (a Bakong token saved, D131) | The panel asks the server every 5 seconds until 5 minutes after the QR expired. Paid as asked: recorded as this cashier and the panel closes. Something else arrived (wrong amount or account, or the order was paid another way): said on the panel, nothing recorded. Bakong unavailable or rate limited: said on the panel, Confirm by hand meanwhile |
 | Another cashier (or tab) paid, or the rate changed, first | The panel says what the order is now (409 `ORDER_CHANGED`, `EXCHANGE_RATE_CHANGED`) with Reload; nothing is recorded |
 | No answer while paying or cancelling | "We couldn't confirm the payment. Try again: it won't be recorded twice." Try again sends the same `Idempotency-Key` |
 | Mark ready / Complete tapped twice, or while another command runs on the order | One request (the order's lock); the card shows a spinner |
