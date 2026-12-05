@@ -303,18 +303,34 @@ Test by **risk**: pick the scenarios that can actually break in this feature, in
 
 ## 9. Worked example: Categories
 
-How the reference feature maps to this standard:
+How the reference feature maps to this standard, top to bottom. Copy these files' patterns for a new feature; the [full stack recipe](guides/development.md#adding-a-full-stack-feature) gives the order.
+
+**Server** ([server standard](server/README.md)):
+
+| Layer | Categories |
+|---|---|
+| Table | `menuCategories` in [`menu.schema.ts`](../server/features/menu/menu.schema.ts) (`tenant_id`, `unique(tenant_id, id)` for composite keys, status check); created in [`0003_menu_categories.sql`](../server/db/migrations/sqlite/0003_menu_categories.sql), moved into the cafe by [`0025_menu_tenants.sql`](../server/db/migrations/sqlite/0025_menu_tenants.sql) |
+| Contract | [`menu-categories.ts`](../shared/contracts/menu-categories.ts): `adminCategoriesContract` (method, `/c/{slug}/admin/menu/categories…` path, Valibot input and output) and the schemas the app's form reuses; registered as `categories` in [`api.ts`](../shared/contracts/api.ts) |
+| Procedures | `adminCategoriesProcedures` in [`menu.procedures.ts`](../server/features/menu/menu.procedures.ts): `.use(admin({ menu: ['write'] }))`, then one service call; loaded by [`server/orpc/router.ts`](../server/orpc/router.ts); permissions listed in `ADMIN_PERMISSIONS` ([`api-contract.test.ts`](../server/tests/api-contract.test.ts)) |
+| Service | [`categories.service.ts`](../server/features/menu/categories.service.ts): load with the actor's `tenantId`, check version and state, one batch with `requireOneChange` and `auditStatement`, unique-name and stale errors mapped |
+| Repository | [`categories.repository.ts`](../server/features/menu/categories.repository.ts): reads take `tenantId`; writes return statements (`updateAtVersion`); guards as statements (`requireNoChildren`) |
+| Errors | [`categories.errors.ts`](../server/features/menu/categories.errors.ts): one factory per code (`categoryChanged()`, `categoryNameTaken(name)`) |
+| Tests | [`categories.service.test.ts`](../server/features/menu/tests/categories.service.test.ts) (rules, each error, simultaneous writes); two-cafe isolation in [`menu.tenants.test.ts`](../server/features/menu/tests/menu.tenants.test.ts) |
+
+**App:**
 
 | Standard | Categories |
 |---|---|
 | Structure | [`app/features/categories/`](../app/features/categories/), route [`app/pages/c/[slug]/admin/categories/index.vue`](../app/pages/c/[slug]/admin/categories/index.vue) |
-| Public API | [`index.ts`](../app/features/categories/index.ts): `CategorySelect`, `useCategoryOptions`, `categoriesNavigation` |
+| Public API | [`index.ts`](../app/features/categories/index.ts): `CategorySelect`, `useCategoryOptions`, `categoriesNavigation`, `categoriesSearch` |
 | Behavior | [`useCategories.ts`](../app/features/categories/composables/useCategories.ts): `useCategoryMutations` (create keyed by parent and name, update/archive/restore by id with a shared `lock`, `invalidate: ['categories', 'products']`, batch archive with sub-categories first, reorder one level per request), `isBusy`; [`useCategoryTree.ts`](../app/features/categories/composables/useCategoryTree.ts): the tree, filters and ordering |
 | Form rules + mapping | [`category-form.ts`](../app/features/categories/schemas/category-form.ts) (create and update bodies, `version`, `null` makes it a main category), tests in [`category-form.test.ts`](../app/features/categories/tests/category-form.test.ts) |
 | Form | [`CategoryFormModal.vue`](../app/features/categories/components/CategoryFormModal.vue): unsaved guard, Reopen draft, Ctrl/⌘+Enter |
 | List | [`CategoryListPage.vue`](../app/features/categories/components/CategoryListPage.vue) |
 | Picker | [`CategorySelect.vue`](../app/features/categories/components/CategorySelect.vue) + [`useCategoryOptions.ts`](../app/features/categories/composables/useCategoryOptions.ts) |
-| Tests | [`test/e2e/categories.test.ts`](../test/e2e/categories.test.ts), plus shared-behavior e2e on Categories (`list-page`, `unsaved-changes`, `shortcuts`, `freshness`) |
+| Tests | Unit tests in [`app/features/categories/tests/`](../app/features/categories/tests/) (form mapping, tree, sort, display); [`test/e2e/categories.test.ts`](../test/e2e/categories.test.ts), plus shared-behavior e2e on Categories (`list-page`, `unsaved-changes`, `shortcuts`, `freshness`) |
+| Calls | `apiClient.admin.categories.*` inside `useApiQuery` / `useMutation` (no `$fetch`, no hand-written paths) |
+| Docs | [Feature reference](reference/features.md#categories), the assistant's [help page](../server/features/assistant/help/categories.md), the tester page [`02.menu-libraries.md`](../tester-docs/content/3.areas/02.menu-libraries.md) (D295) |
 
 **Gaps against this standard:**
 - (none since 3.8b part 3: it runs on the new menu API, D69.)
