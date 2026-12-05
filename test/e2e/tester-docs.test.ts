@@ -23,13 +23,17 @@ describe('tester docs', () => {
     await page.getByRole('main').getByRole('link', { name: 'Roles and permissions' }).first().click()
     await page.getByRole('heading', { level: 1, name: 'Roles and permissions' }).waitFor()
     expect(new URL(page.url()).pathname).toBe('/docs/concepts/roles-and-permissions')
-    await page.getByRole('cell', { name: 'ROLE-E1', exact: true }).waitFor()
+    await page.getByRole('cell', { name: 'ROLE-T1', exact: true }).waitFor()
 
     // The search (Ctrl/⌘+K) finds a section of another page and opens it.
     await page.keyboard.press('ControlOrMeta+k')
     await page.getByPlaceholder(/^Type a command or search/).fill('Refunds (Admin)')
     await page.getByRole('option', { name: /Refunds \(Admin\)/ }).first().click()
     await page.getByRole('heading', { level: 1, name: 'Order to payment' }).waitFor()
+
+    // A `mermaid` block is drawn as a diagram under the docs CSP (DocsPre), not left as code.
+    await page.locator('[data-slot="docs-diagram"] svg').first().waitFor()
+    await page.getByText('Waiting for payment', { exact: true }).first().waitFor()
   })
 
   it('answers an unknown docs address with the not-found page', async () => {

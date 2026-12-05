@@ -3,7 +3,12 @@
  * One tester docs page (D295): the Markdown at this address, its trust line (status, checked on,
  * commit), its table of contents and the previous and next pages.
  */
+import { DocsPre } from '#components'
+
 definePageMeta({ layout: 'docs' })
+
+/** A `mermaid` code block draws as a diagram (DocsPre); only on these pages. */
+const proseComponents = { pre: DocsPre }
 
 // The app's first middleware already drops a trailing slash (D208), so the path is the page's own.
 // Each docs address renders a new instance of this page (NuxtPage keys it by path).
@@ -41,6 +46,7 @@ useHead({ title: () => (page.value ? `${page.value.title} · Tester docs` : 'Tes
 
       <ContentRenderer
         :value="page"
+        :components="proseComponents"
       />
 
       <USeparator v-if="surround?.some(Boolean)" />

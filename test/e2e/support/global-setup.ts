@@ -24,8 +24,14 @@ declare module 'vitest' {
 
 const rootDir = fileURLToPath(new URL('../../..', import.meta.url))
 
-/** Everything the production build reads. Tests aren't in it: editing a test never needs a rebuild. */
-const BUILD_INPUTS = ['app', 'server', 'shared', 'public', 'nuxt.config.ts', '.nuxtrc', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', '.env']
+/**
+ * Everything the production build reads. Tests aren't in it: editing a test never needs a rebuild.
+ * The tester docs layer (D295) is part of this build, so its files are too (not its tests).
+ */
+const BUILD_INPUTS = [
+  'app', 'server', 'shared', 'public', 'nuxt.config.ts', '.nuxtrc', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', '.env',
+  'tester-docs/app', 'tester-docs/content', 'tester-docs/nuxt.config.ts', 'tester-docs/content.config.ts', 'tester-docs/schema.ts',
+]
 /**
  * The e2e build keeps its data (database, uploads) apart from the dev server's (`nuxt.config.ts` →
  * `hub.dir`), so tests never touch the database a developer works with (D95).
