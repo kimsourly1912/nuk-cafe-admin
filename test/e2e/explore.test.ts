@@ -77,12 +77,13 @@ describe('Explore', () => {
     await map.waitFor({ state: 'hidden' })
     await page.getByText('Waypoint: Demo café').waitFor()
 
-    // Walk to the door: the context button offers to open it.
+    // Walk to the door and open it from its context button. Letting go of W and pressing E as two
+    // Playwright calls raced: on a busy machine a slow frame could carry the player past the door
+    // in between, so E found nothing to open. approachAndInteract does both in one browser task.
     const action = (label: string) => page.getByRole('button', { name: label })
-    await holdUntil(page, 'w', () => action('Open door').waitFor({ timeout: 120_000 }))
-    await shot(page, 'desktop-door')
-    await page.keyboard.press('e')
+    await approachAndInteract(page, ['KeyW'], 'Open door', 120_000)
     await action('Close door').waitFor()
+    await shot(page, 'desktop-door')
 
     // Through it: the status says where, and the waypoint is reached.
     await holdUntil(page, 'w', () => page.getByText('Demo café · Ground').waitFor({ timeout: 120_000 }))
