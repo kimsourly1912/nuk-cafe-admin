@@ -206,16 +206,23 @@ const { data: branches } = useBranchOptions() // `data`: BranchOption[] | undefi
 
 The shop designer's three.js builders for another feature's 3D view (Explore, D275): one renderer for the editor and Explore. A dynamic import, so three.js joins only the chunk that awaits it, never the bundles that import the index (the admin shell does).
 
-```ts
-import type { Stage } from '~/features/branches'
+```ts check
+import type { SceneKit, Stage } from '~/features/branches'
 import { loadSceneKit } from '~/features/branches'
+
+declare const canvas: HTMLCanvasElement
+declare const scene: Parameters<SceneKit['buildScene']>[1] // { layout, tables, looks, itemLooks? }
+declare const seed: string
+
 const kit = await loadSceneKit()
-const stage: Stage = kit.createStage({ canvas, dark, orbit: false }) // orbit: false, the caller moves the camera
-const built = kit.buildScene(stage.context, { layout, tables, looks })
-const street = kit.buildSurroundings(stage.materials, layout, 'neighborhood-lane', seed) // dispose its `context`
+const stage: Stage = kit.createStage({ canvas, dark: false, orbit: false }) // orbit: false, the caller moves the camera
+const built = kit.buildScene(stage.context, scene)
+const street = kit.buildSurroundings(stage.materials, scene.layout, 'neighborhood-lane', seed) // `null` for another preset; dispose its `context`
+stage.scene.add(built.root)
+if (street) stage.scene.add(street.root)
 ```
 
-- `kit`: `createStage`, `buildScene`, `buildSurroundings`, `createBuildContext`, `disposeBuildContext`, `cm`, `yRotation`. Types (`Stage`, `BuiltScene`, `BuiltSurroundings`, `BuildContext`, `MaterialLibrary`) are type exports of the index.
+- `kit`: `createStage`, `buildScene`, `buildSurroundings`, `createBuildContext`, `disposeBuildContext`, `cm`, `yRotation`. Types (`SceneKit`, `Stage`, `StageDetails`, `StageStats`, `BuiltScene`, `BuiltSurroundings`, `BuildContext`, `MaterialLibrary`, `SurroundingsPlan`, `FrameSummary`) are type exports of the index.
 - `createStage({ orbit: false })` keeps the orbit controls disabled and never updates them: their `update()` turns the camera toward their target even when disabled.
 - A door's leaf and handle carry `userData.doorId` (the opening's id), to hinge them.
-- Pure helpers exported beside it, no three.js: `chairPoses`, `placementExtent`, `rectCorners`, `outwardNormal`, `DOOR_HEIGHT_CM`, `RAILING_HEIGHT_CM`, `SLAB_THICKNESS_CM`, `BUILT_IN_LOOKS`, `findLook`, `ITEM_SPECS`, `pieceHeight`, `planLane`, `toPlan`, `summarizeFrames`.
+- Pure helpers exported beside it, no three.js: `chairPoses`, `placementExtent`, `rectCorners`, `outwardNormal`, `openingSpan`, `pointInPolygon`, `wallFacesOut`, `wallHeight`, `wallOutward`, `DOOR_HEIGHT_CM`, `RAILING_HEIGHT_CM`, `SLAB_THICKNESS_CM`, `BUILT_IN_LOOKS`, `findLook`, `ITEM_SPECS`, `pieceHeight`, `planLane`, `toPlan`, `summarizeFrames`.
