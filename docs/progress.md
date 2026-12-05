@@ -2,6 +2,12 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Security: cross-spawn 7.1.1 (2026-12-05)
+
+Branch `claude/cross-spawn-7-1-1` from main `deaab93`. `pnpm audit --audit-level high` failed on main with GHSA-w3gc-668g-rf8f (cross-spawn below 7.1.1, command injection on Windows), because the workspace override pinned `cross-spawn@7: 7.1.0`. The override is now 7.1.1 (published 2026-11-28, past the one-day release age, D292); the lockfile changes only cross-spawn.
+
+- **How to verify.** `pnpm audit --audit-level high` passes (4 low, 12 moderate remain, none high). `pnpm lint`, `pnpm typecheck`, `pnpm test:unit` passed.
+
 ### Tester docs: simple-first pages, diagrams and plain labels (D295, 2026-12-05)
 
 Branch `claude/zen-fermi-ssap26` from `48d838b`, [#342](https://github.com/kimsourly1912/nuk-cafe-admin/pull/342). The owner found the pages hard to picture and the IDs (`TENANT-R1`) meaningless. All 18 pages now go simple to detailed: one sentence, a picture (Mermaid, a comparison or an example), steps to follow on staging, then the reference. Labels are plain (`CAFE-R1`, `ORDER-T1`, last column). [Plan → Page format](plans/tester-docs.md#page-format), [D295 amendment](decisions.md#d295-tester-docs-at-docs-a-nuxt-content-layer-for-dev-e2e-and-staging-only-2026-12-04). One commit per page.
