@@ -32,7 +32,7 @@ Classify the change **before editing** and read applicable sections below. Combi
 | New feature/new screens | [Feature standard](docs/feature-standard.md), domain plan, applicable routes above. No mockup round by default (D245): design from the UI standard and page patterns, the owner reviews on staging; offer mockups only for a new page pattern or a large workflow change |
 | Resume work | [Current-state navigation](docs/current-state.md), then the [plans index](docs/plans/README.md) row, the relevant progress entry, [open questions](docs/open-questions.md) and plan |
 | Investigate/change old pattern | Search [decision index](docs/decision-index.md), read matching decision and follow-ups before changing it |
-| Documentation only | [Documentation index](docs/README.md) and affected sections; check imports, preservation and scope. `test/unit/docs.test.ts` checks links, anchors, the decision index and the feature reference |
+| Documentation only | [Documentation index](docs/README.md) and affected sections; check imports, preservation and scope. `test/unit/docs.test.ts` checks links, anchors, named files and endpoints, the decision index and the feature reference |
 
 ## Verification and completion
 

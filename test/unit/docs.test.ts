@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { apiContract } from '#shared/contracts/api'
 import { CHECKED_FENCES, exampleFileName, extractDocsExamples } from '../../modules/docs-examples'
 
 /**
@@ -26,6 +27,21 @@ const FILES = [
   ...markdownFiles(join(ROOT, '.claude')),
   ...['AGENTS.md', 'CLAUDE.md'].map(name => join(ROOT, name)),
 ]
+/**
+ * The pages agents copy code from. Decisions, progress, history, reviews and plans are records:
+ * they may name files and endpoints that were removed since.
+ */
+const CURRENT_PAGES = FILES.filter((path) => {
+  const name = relative(ROOT, path).replaceAll('\\', '/')
+  return /^docs\/(reference|guides|server)\//.test(name) || ['AGENTS.md', 'docs/README.md', 'docs/feature-standard.md'].includes(name)
+})
+
+/**
+ * Endpoints of features that aren't built, used on purpose in illustrative snippets. A file path
+ * for one is exempt when its line says "illustrative": `// features/rewards/… (illustrative)`.
+ */
+const ILLUSTRATIVE_ENDPOINTS = new Set(['admin.rewards'])
+
 const read = (path: string) => readFileSync(path, 'utf8').replaceAll('\r\n', '\n')
 
 /** Lines outside fenced code blocks, with their 1-based line numbers. */
@@ -132,5 +148,45 @@ describe('agent documentation (D296)', () => {
     expect(examples.filter(example => !example.code.trim()).map(example => example.source)).toEqual([])
     const names = examples.map(exampleFileName)
     expect(new Set(names).size).toBe(names.length)
+  })
+
+  it('names only files that exist in the pages agents copy from', () => {
+    // `app/…`, `server/…` and friends from the repository root; `features/…` and the other app
+    // folders as the app reference writes them. Placeholders (`<feature>`, `*`, `…`) are skipped.
+    const missing: string[] = []
+    for (const file of CURRENT_PAGES) {
+      read(file).split('\n').forEach((line, index) => {
+        if (/illustrative/i.test(line)) return
+        const names = [
+          ...[...line.matchAll(/`([^`\s]+)`/g)].map(match => match[1]!),
+          ...[...line.matchAll(/^\s*(?:\/\/|<!--)\s*(\S+\.(?:ts|vue))\b/g)].map(match => match[1]!),
+        ]
+        for (const name of names) {
+          const path = name.replace(/[:#].*$/, '').replace(/[/.,]+$/, '')
+          const root = /^(?:app|server|shared|test|modules|ops|scripts|tester-docs|docs)\//.test(path)
+          const app = /^(?:features|composables|components|utils|pages|layouts)\//.test(path)
+          if ((!root && !app) || /[<*{[…]|\.\.\./.test(path)) continue
+          if (!existsSync(join(ROOT, app ? `app/${path}` : path)))
+            missing.push(`${relative(ROOT, file)}:${index + 1} → ${path}`)
+        }
+      })
+    }
+    expect(missing).toEqual([])
+  })
+
+  it('calls only endpoints the API contract has', () => {
+    const missing: string[] = []
+    for (const file of CURRENT_PAGES) {
+      read(file).split('\n').forEach((line, index) => {
+        for (const match of line.matchAll(/\bapiClient((?:\.[a-z]\w*)+)/gi)) {
+          const segments = match[1]!.slice(1).split('.')
+          if (ILLUSTRATIVE_ENDPOINTS.has(segments.slice(0, 2).join('.'))) continue
+          let node: unknown = apiContract
+          for (const segment of segments) node = node && typeof node === 'object' ? (node as Record<string, unknown>)[segment] : undefined
+          if (node === undefined) missing.push(`${relative(ROOT, file)}:${index + 1} → apiClient${match[1]}`)
+        }
+      })
+    }
+    expect(missing).toEqual([])
   })
 })
