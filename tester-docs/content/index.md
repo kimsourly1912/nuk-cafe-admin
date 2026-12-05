@@ -93,14 +93,14 @@ The parts, as pages use them:
 | See it in the app, Flow | The normal path, step by step, with what you should see after each step. |
 | Rules | Numbered business rules, for example `ORDER-R3`. A rule is what must always be true. |
 | States | The statuses a record moves through, and which moves are allowed. |
-| Cases | Numbered test cases, for example `ORDER-E12`: the setup, what you do and the exact expected result. |
+| Cases | Numbered test cases, for example `ORDER-T12`: the setup, what you do and the exact expected result. |
 | Open questions | Behaviour the owner hasn't decided yet. Don't report it as a bug. Ask. |
 
 ## When the app doesn't match a page
 
 1. Check the page's date and commit. If the feature changed since, the page may be out of date: say so in your report.
 2. Write the finding as the QA process describes, from the [QA standard](https://github.com/kimsourly1912/nuk-cafe-admin/blob/main/docs/qa/STANDARD.md) and its [issue template](https://github.com/kimsourly1912/nuk-cafe-admin/blob/main/docs/qa/_templates/ISSUE.md).
-3. **Name the rule or case ID** you tested (for example "Fails `ORDER-E7`"). Then the fixer knows exactly what was expected.
+3. **Name the rule or case ID** you tested (for example "Fails `ORDER-T7`"). Then the fixer knows exactly what was expected.
 4. Add evidence: the address, the account's role, the cafe, the time, and a screenshot or recording.
 
 A message from the app is part of the expected result. When a case quotes a message, a different message is a finding too.

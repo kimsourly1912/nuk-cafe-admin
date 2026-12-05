@@ -23,7 +23,7 @@ describe('tester docs', () => {
     await page.getByRole('main').getByRole('link', { name: 'Roles and permissions' }).first().click()
     await page.getByRole('heading', { level: 1, name: 'Roles and permissions' }).waitFor()
     expect(new URL(page.url()).pathname).toBe('/docs/concepts/roles-and-permissions')
-    await page.getByRole('cell', { name: 'ROLE-E1', exact: true }).waitFor()
+    await page.getByRole('cell', { name: 'ROLE-T1', exact: true }).waitFor()
 
     // The search (Ctrl/⌘+K) finds a section of another page and opens it.
     await page.keyboard.press('ControlOrMeta+k')

@@ -39,10 +39,10 @@ function prose(body: string) {
 
 const docs = readDocs()
 const decisions = new Set(readFileSync(`${rootDir}docs/decision-index.md`, 'utf8').match(/\[D\d+\]/g)?.map(ref => ref.slice(1, -1)))
-/** A rule (`ORDER-R3`) or case (`ORDER-E12`) ID. */
-const ID = /\b[A-Z]{2,10}-[RE]\d+\b/g
-/** An ID is defined where it starts a table row: `| ORDER-E12 | …`. */
-const DEFINITION = /^\|\s*([A-Z]{2,10}-[RE]\d+)\s*\|/gm
+/** A rule (`ORDER-R3`) or test case (`ORDER-T12`) label. */
+const ID = /\b[A-Z]{2,10}-[RT]\d+\b/g
+/** A label is defined in the last cell of a table row, as code so it never wraps: ``| … | `ORDER-T12` |``. */
+const DEFINITION = /^\|.*\|\s*`([A-Z]{2,10}-[RT]\d+)`\s*\|\s*$/gm
 
 describe('tester docs content', () => {
   it('has pages, and a start page at /docs', () => {
