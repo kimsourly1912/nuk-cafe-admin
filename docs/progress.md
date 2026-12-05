@@ -2,6 +2,12 @@
 
 > **Selective retrieval:** for resumption start with [current-state navigation](current-state.md), then the relevant phase, open question or verification section here. Older rows retain evidence from their date; this log is not automatically imported.
 
+### Security: cross-spawn 7.1.1 (2026-12-05)
+
+Branch `claude/cross-spawn-7-1-1` from main `deaab93`. `pnpm audit --audit-level high` failed on main with GHSA-w3gc-668g-rf8f (cross-spawn below 7.1.1, command injection on Windows), because the workspace override pinned `cross-spawn@7: 7.1.0`. The override is now 7.1.1 (published 2026-11-28, past the one-day release age, D292); the lockfile changes only cross-spawn.
+
+- **How to verify.** `pnpm audit --audit-level high` passes (4 low, 12 moderate remain, none high). `pnpm lint`, `pnpm typecheck`, `pnpm test:unit` passed.
+
 ### Tester docs: simple-first page format, pilot (D295, 2026-12-05)
 
 Branch `claude/zen-fermi-ssap26` from `48d838b`. The owner found the concept pages hard to picture (the Cafes and branches text tree). New page order, from Diátaxis (explanation before reference) and progressive disclosure: **In one sentence**, **Picture it** (comparison, cards, an example table), **See it in the app** / **Flow** as numbered `::steps` with what to do and what you should see, then the unchanged rules, cases and open questions. [Plan → Page format](plans/tester-docs.md#page-format). Piloted on Cafes and branches, Order to payment and Start here; the other 15 pages wait for the owner's review. Diagrams with Mermaid need a new dependency: owner decision, not added.
