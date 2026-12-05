@@ -39,6 +39,8 @@ async function draw() {
       // small boxes with three-line names.
       themeVariables: { fontSize: '16px' },
       flowchart: { wrappingWidth: 280 },
+      // Sequence diagrams size their own text; no second row of actors at the bottom.
+      sequence: { actorFontSize: 16, messageFontSize: 16, noteFontSize: 15, mirrorActors: false },
     })
     const result = await mermaid.render(`${diagramId}-${current}`, props.code)
     if (current !== renders) return
@@ -61,12 +63,16 @@ watch(() => colorMode.value, draw)
 <template>
   <figure
     v-if="props.language === 'mermaid' && !failed"
-    class="my-5 flex justify-center overflow-x-auto rounded-md border border-default bg-default p-4 [&_svg]:h-auto [&_svg]:max-w-full"
+    class="my-5 overflow-x-auto rounded-md border border-default bg-default p-4"
     data-slot="docs-diagram"
   >
     <!-- Mermaid's own output, sanitized by it under securityLevel 'strict'. -->
-    <!-- eslint-disable-next-line vue/no-v-html -->
-    <div v-html="svg" />
+    <!-- eslint-disable vue/no-v-html -->
+    <div
+      class="w-full [&_svg]:mx-auto [&_svg]:block [&_svg]:h-auto [&_svg]:max-w-full"
+      v-html="svg"
+    />
+    <!-- eslint-enable vue/no-v-html -->
   </figure>
 
   <template v-else>
