@@ -30,6 +30,10 @@ describe('tester docs', () => {
     await page.getByPlaceholder(/^Type a command or search/).fill('Refunds (Admin)')
     await page.getByRole('option', { name: /Refunds \(Admin\)/ }).first().click()
     await page.getByRole('heading', { level: 1, name: 'Order to payment' }).waitFor()
+
+    // A `mermaid` block is drawn as a diagram under the docs CSP (DocsPre), not left as code.
+    await page.locator('[data-slot="docs-diagram"] svg').first().waitFor()
+    await page.getByText('Waiting for payment', { exact: true }).first().waitFor()
   })
 
   it('answers an unknown docs address with the not-found page', async () => {
