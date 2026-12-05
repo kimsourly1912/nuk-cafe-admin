@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import * as v from 'valibot'
@@ -44,6 +45,25 @@ const ID = /\b[A-Z]{2,10}-[RT]\d+\b/g
 /** A label is defined in the last cell of a table row, as code so it never wraps: ``| … | `ORDER-T12` |``. */
 const DEFINITION = /^\|.*\|\s*`([A-Z]{2,10}-[RT]\d+)`\s*\|\s*$/gm
 
+/** Sources that record status and plans, reworded often without changing a rule: not a reason to re-verify. */
+const STATUS_PAGES = /^docs\/(?:plans\/|current-state\.md$|progress\.md$)/
+
+/** The last commit that changed `path` (a file or folder), or undefined when none has. */
+function lastCommit(path: string) {
+  return execFileSync('git', ['log', '-1', '--format=%H', '--', path], { cwd: rootDir, encoding: 'utf8' }).trim() || undefined
+}
+
+/** Whether `ancestor` is `commit` or comes before it. */
+function isAncestor(ancestor: string, commit: string) {
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', ancestor, commit], { cwd: rootDir, stdio: 'ignore' })
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
 describe('tester docs content', () => {
   it('has pages, and a start page at /docs', () => {
     expect(docs.map(doc => doc.path)).toContain('/docs')
@@ -54,6 +74,27 @@ describe('tester docs content', () => {
     expect(typeof doc.data.description === 'string' && doc.data.description.length > 0, 'description').toBe(true)
     const result = v.safeParse(docsPageSchema, doc.data)
     expect(result.issues?.map(issue => `${issue.path?.map(item => item.key).join('.')}: ${issue.message}`) ?? []).toEqual([])
+  })
+
+  it('has the git history the staleness check needs', () => {
+    // A depth-1 checkout gives every file the same commit, so the check below would pass blindly.
+    const commits = Number(execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: rootDir, encoding: 'utf8' }))
+    expect(commits, 'Check out the full history (CI: fetch-depth: 0)').toBeGreaterThan(1)
+  })
+
+  it.each(docs.map(doc => [doc.file, doc] as const))('%s is edited again after a change to one of its sources', (_, doc) => {
+    // A commit that changed a source after the page's last edit may have changed what the page
+    // states. Read the page against it, fix what moved and update verifiedOn and verifiedCommit,
+    // in the same commit or a later one. Needs the history: CI's unit job checks out every commit.
+    const page = lastCommit(`tester-docs/content/${doc.file}`)
+    if (!page) return // a new page, not committed yet
+    const changed = (doc.data.sources as string[])
+      .filter(source => !/^D\d+$/.test(source) && !STATUS_PAGES.test(source))
+      .flatMap((source) => {
+        const commit = lastCommit(source)
+        return commit && !isAncestor(commit, page) ? [`${source} (${commit.slice(0, 8)})`] : []
+      })
+    expect(changed).toEqual([])
   })
 
   it.each(docs.map(doc => [doc.file, doc] as const))('%s names sources that exist', (_, doc) => {

@@ -34,7 +34,7 @@ if (!await confirm({ title: 'Discard changes?', confirmLabel: 'Discard', danger:
 
 ### Type
 
-```ts
+```ts signature
 function useConfirm(): (options: ConfirmOptions) => Promise<boolean>
 
 interface ConfirmOptions {
@@ -94,7 +94,9 @@ const selection = useTableSelection(rows, c => c.id!, { resetOn: [query] })
 
 ### Type
 
-```ts
+```ts signature
+import type { Reactive, WatchSource } from 'vue'
+
 function useTableSelection<T>(
   rows: MaybeRefOrGetter<T[]>,
   getKey: (row: T) => string | number,
@@ -106,11 +108,11 @@ function useTableSelection<T>(
   count: number
   allSelected: boolean                   // every row in `rows` (and at least one)
   someSelected: boolean                  // some but not all: an "indeterminate" select-all
-  isSelected(row: T): boolean
-  toggle(row: T, value?: boolean): void  // flips when `value` is omitted
-  toggleAll(value: boolean): void        // every row in `rows`
-  clear(): void
-  select(keys: (string | number)[]): void // replace the selection
+  isSelected: (row: T) => boolean
+  toggle: (row: T, value?: boolean) => void // flips when `value` is omitted
+  toggleAll: (value: boolean) => void       // every row in `rows`
+  clear: () => void
+  select: (keys: (string | number)[]) => void // replace the selection
 }>
 ```
 
@@ -297,8 +299,8 @@ Text helpers for confirmations and summaries.
 
 Source: `app/utils/text.ts`
 
-```ts
-function previewList(items: string[], max = 5): string
+```ts signature
+function previewList(items: string[], max?: number): string // max: 5
 function pluralize(count: number, [one, many]: [string, string]): string
 ```
 
@@ -382,7 +384,7 @@ Source: `app/components/ListEmptyState.vue`
 
 Source: `app/composables/useShortcuts.ts`, `app/components/ShortcutsHelp.vue`. Built on Nuxt UI `defineShortcuts`: keys like `n`, `/`, `meta_enter` (`meta` = ⌘ on macOS, Ctrl elsewhere). Every shortcut and its cases: [App-wide behavior → Keyboard shortcuts](./app-behavior.md#keyboard-shortcuts).
 
-```ts
+```ts signature
 function usePageShortcuts(config: Record<string, () => void>): void
 function useSubmitShortcut(submit: () => void): void
 const SHORTCUTS: readonly { kbds: readonly string[], label: string }[]

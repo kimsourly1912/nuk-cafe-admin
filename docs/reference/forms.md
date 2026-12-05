@@ -100,11 +100,11 @@ Implementation traps (each one broke something once, see [D19](../decisions.md))
 
 For forms that live on a page. Route changes, logout and tab close are covered by the global guard, so nothing else is needed.
 
-```ts
+```ts signature
 function useUnsavedChanges<T extends object>(
   state: MaybeRefOrGetter<T>,
   options?: UnsavedChangesOptions<T>,
-): { isDirty: ComputedRef<boolean>, markClean: () => void, markSaved: () => void, draft: FormDraftOffer }
+): { isDirty: ComputedRef<boolean>, markClean: (saved?: T) => void, markSaved: () => void, draft: FormDraftOffer }
 
 interface UnsavedChangesOptions<T> {
   initial?: T                          // what counts as saved; default: `state` when called
@@ -164,14 +164,21 @@ async function onSubmit() {
 
 `useUnsavedChanges` plus asking before the modal closes. It works for `AppModal`, `AppSlideover` and `AppDrawer` (they share the `update:open` API). Back reaches it through the same `update:open` (D201).
 
-```ts
+```ts signature
 function useModalUnsavedChanges<T extends object>(
   state: MaybeRefOrGetter<T>,
-  options: { initial?: T, paused?: MaybeRefOrGetter<boolean>, close: () => void },
-): { isDirty, markClean, requestClose: () => Promise<void>, onOpenChange: (open: boolean) => void }
+  options: Omit<UnsavedChangesOptions<T>, 'onDiscard'> & { close: () => void },
+): {
+  isDirty: ComputedRef<boolean>
+  markClean: (saved?: T) => void
+  markSaved: () => void
+  draft: FormDraftOffer
+  requestClose: () => Promise<void>
+  onOpenChange: (open: boolean) => void
+}
 ```
 
-`close` is how the modal really closes (`emit('close', false)`). On Discard from a route change, it's also called to close the modal.
+Every `useUnsavedChanges` option but `onDiscard`: `close` is how the modal really closes (`emit('close', false)`). On Discard from a route change, it's also called to close the modal.
 
 ### Wiring (three places)
 
@@ -220,7 +227,7 @@ async function onSubmit() {
 
 The app-wide check. You rarely call it: the route middleware, the tab-close plugin and `logout()` already do.
 
-```ts
+```ts signature
 function useLeaveGuard(): {
   hasUnsavedChanges: ComputedRef<boolean>
   confirmLeave: () => Promise<boolean> // true: nothing unsaved, or user chose Discard (forms are discarded)
@@ -247,7 +254,7 @@ Concurrent calls share one dialog and one answer.
 
 D151. The guard above only helps while the page is alive. A **long** form (minutes of input: the menu item editor, branch settings) also keeps its unsaved input in `localStorage`, and offers it back the next time it opens: after a crash, a dead battery, a phone dropping the tab, a force reload or an expired session.
 
-```ts
+```ts signature
 interface UnsavedDraftOptions {
   /** Who, which form, which record (the cafe is added); null while unknown or read-only. Fixed once known. */
   key: MaybeRefOrGetter<{ owner: string, form: string, record: string } | null>
