@@ -50,16 +50,20 @@ export function useCategoryMutations() {
 }
 ```
 
-```vue
+```vue check
 <script setup lang="ts">
+import type { MenuCategory } from '#shared/contracts/menu-categories'
+import { useCategoryMutations } from '~/features/categories/composables/useCategories'
+
+const props = defineProps<{ category: MenuCategory }>()
 const { remove, isBusy } = useCategoryMutations()
 </script>
 
 <template>
   <UButton
     label="Delete"
-    :loading="isBusy(category.id!)"
-    @click="remove.execute(category)"
+    :loading="isBusy(props.category.id)"
+    @click="remove.execute(props.category)"
   />
 </template>
 ```
@@ -187,7 +191,14 @@ The backend has no bulk endpoints, so a batch is N single calls:
 - **Prefiltering is not the guarantee.** The early checks (before a confirmation, before a batch) only avoid asking about work that can't run. `isBusy` in the UI is a display. The guarantee is the check-and-reserve at request start.
 - Tests: `test/unit/mutation.test.ts` → "record locks across mutations"; `test/e2e/list-bulk.test.ts` (bulk delete during a pending edit, which fails without `lock`).
 
-```ts
+```ts check
+import type { MenuCategory } from '#shared/contracts/menu-categories'
+import { useCategoryMutations } from '~/features/categories/composables/useCategories'
+
+declare const categories: Ref<MenuCategory[]>
+const { remove } = useCategoryMutations()
+const selection = useTableSelection(categories, category => category.id)
+
 async function removeSelected() {
   const result = await remove.executeMany(selection.selected)
   // Keep only what still needs attention selected.
@@ -199,7 +210,16 @@ async function removeSelected() {
 
 #### Create / edit form modal
 
-```ts
+```vue check
+<script setup lang="ts">
+import type { FormSubmitEvent } from '@nuxt/ui'
+import type { MenuCategory } from '#shared/contracts/menu-categories'
+import type { CategoryForm } from '~/features/categories/schemas/category-form'
+import { useCategoryMutations } from '~/features/categories/composables/useCategories'
+import { toCreateCategoryBody, toUpdateCategoryBody } from '~/features/categories/schemas/category-form'
+
+const props = defineProps<{ category?: MenuCategory }>()
+const emit = defineEmits<{ close: [saved: boolean] }>()
 const { create, update } = useCategoryMutations()
 const saving = ref(false)
 
@@ -211,6 +231,7 @@ async function onSubmit({ data }: FormSubmitEvent<CategoryForm>) {
   saving.value = false
   if (result.ok) emit('close', true)
 }
+</script>
 ```
 
 Definitions:
@@ -239,13 +260,23 @@ const update = useMutation(
 
 The save keeps running after the modal closes. If it then fails, offer to reopen the form with the user's input. `errorActions` is evaluated **when the error happens**, so it can check whether the modal is still open:
 
-```ts
+```ts check
+import type { MenuCategory } from '#shared/contracts/menu-categories'
+import type { CategoryForm } from '~/features/categories/schemas/category-form'
+import CategoryFormModal from '~/features/categories/components/CategoryFormModal.vue'
+import { useCategoryMutations } from '~/features/categories/composables/useCategories'
+import { toUpdateCategoryBody } from '~/features/categories/schemas/category-form'
+
+declare const category: MenuCategory
+declare const state: CategoryForm
+const { update } = useCategoryMutations()
+
 let closed = false
 onUnmounted(() => { closed = true })
 const overlay = useOverlay()
 
 const draft = { ...state }
-await update.execute({ id, body }, {
+await update.execute({ id: category.id, name: state.name, body: toUpdateCategoryBody(state, category) }, {
   errorActions: () => closed
     ? [{ label: 'Reopen', onClick: () => overlay.create(CategoryFormModal, { destroyOnClose: true }).open({ category, draft }) }]
     : [],
@@ -259,13 +290,13 @@ See `features/categories/components/CategoryFormModal.vue` for the full version,
 Expose `isBusy(id)` from the feature, combining every mutation that acts on an item, and use it to block the row's actions in the UI. This is a **display**; the exclusion itself comes from `lock` (see [Concurrency guarantee and current limits](#concurrency-guarantee-and-current-limits)).
 
 ```ts
-return { create, update, remove, isBusy: (id: number) => update.isPending(id) || remove.isPending(id) }
+return { create, update, remove, isBusy: (id: string) => update.isPending(id) || remove.isPending(id) }
 ```
 
 ```vue
-<UTable :meta="{ class: { tr: row => (isBusy(row.original.id!) ? 'opacity-50 pointer-events-none' : '') } }">
+<UTable :meta="{ class: { tr: row => (isBusy(row.original.id) ? 'opacity-50 pointer-events-none' : '') } }">
   <template #actions-cell="{ row }">
-    <UIcon v-if="isBusy(row.original.id!)" name="i-lucide-loader-circle" class="animate-spin" />
+    <UIcon v-if="isBusy(row.original.id)" name="i-lucide-loader-circle" class="animate-spin" />
     <UDropdownMenu v-else :items="rowActions(row.original)">…</UDropdownMenu>
   </template>
 </UTable>
@@ -274,7 +305,7 @@ return { create, update, remove, isBusy: (id: number) => update.isPending(id) ||
 #### Hide deleted rows immediately
 
 ```ts
-const rows = computed(() => (data.value?.content ?? []).filter(c => !remove.isRemoved(c.id!)))
+const rows = computed(() => (data.value?.items ?? []).filter(c => !remove.isRemoved(c.id)))
 ```
 
 The row disappears **after** the backend confirms the delete, and stays hidden until the refreshed list arrives. A failed delete never hides it.
@@ -286,8 +317,8 @@ batch: {
   noun: ['category', 'categories'],
   verb: ['Deleting', 'deleted'],
   phases: categories => [
-    categories.filter(c => c.mainCategoryId !== undefined), // sub-categories first
-    categories.filter(c => c.mainCategoryId === undefined), // then main categories
+    categories.filter(c => c.parentId !== null), // sub-categories first
+    categories.filter(c => c.parentId === null), // then top-level categories
   ],
 }
 ```
@@ -307,8 +338,8 @@ const setStatus = useMutation(
     batch: { noun: ['reward', 'rewards'], verb: ['Updating', 'updated'] },
   },
 )
-// bulk: setStatus.executeMany(selection.selected.map(r => ({ id: r.id!, title: r.title, status: 'INACTIVE' as const })))
-// (`as const`: inside .map() TypeScript would otherwise widen 'INACTIVE' to string)
+// bulk: setStatus.executeMany(selection.selected.map(r => ({ id: r.id, title: r.title, status: 'inactive' as const })))
+// (`as const`: inside .map() TypeScript would otherwise widen 'inactive' to string)
 ```
 
 #### Skip the confirmation for one call

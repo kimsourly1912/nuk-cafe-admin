@@ -2,6 +2,15 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Docs test: codes and members; more checked examples (D296 follow-up, 2026-12-05)
+
+Branch `ccr-7a54a728-9rwt4y` from main `00bdd2bc` (after PR #345). The owner chose items 1 and 2 of the suggestions after the reference sweep.
+
+- **Changed.** `test/unit/docs.test.ts` gains two checks over the pages agents copy from: every backticked `UPPER_SNAKE` code exists in our code, workflows, ops or config (outside services' codes listed in `EXTERNAL_CODES` with their source; `NUXT_*` skipped), and every table row naming a member under a heading for one composable or component names something in its file or the app and shared modules it imports. Ten more examples are fenced ` ```ts check ` / ` ```vue check `: mutations (the button, Select mode removal, the form modal, Reopen) and forms (the page form, the modal wiring, `switchTab`, the kept draft). The unchecked category fragments beside them were fixed by hand.
+- **Found.** `verification.md` still said to remove files from `REPOSITORIES_TO_CLEAN` (the migration finished; the technique stays, the step went). `ui-helpers.md` had a leftover `<BulkActionsBar>` props table, with an `@clear` event the component no longer has, under `useSelectSearch`. The mutation examples used the old API: `data.value?.content`, `id!`, numeric ids, `mainCategoryId`, `'INACTIVE'`; the forms page example navigated without `useTenantPath`. Two pages named removed codes as history (`SCHEDULE_IN_USE`, `OWNER_EXISTS`); dropped.
+- **How to verify.** `pnpm vitest run --project unit test/unit/docs.test.ts` (10). Each new check failed with drift put back (`REPOSITORIES_TO_CLEAN`, an `@clear` row, a `parallelism` option) and passed once restored. `pnpm typecheck` checks 13 examples; `isBusy(1)` and `mainCategoryId` put back in two of them failed it.
+- **Not changed.** Signature sketches (`function useApiQuery<…>(…)`, `class ApiError`) stay unchecked: the member-table check covers what they list. A test for every backticked camelCase name was left out: about as many false alarms as finds.
+
 ### Documentation cleanup for agents (D296, 2026-12-05)
 
 Branch `ccr-7a54a728-9rwt4y` from main `572e70a`. The owner asked for a full check of the docs for staleness and agent effectiveness. [Decision](decisions.md#d296-living-lists-out-of-the-progress-log-a-plans-index-and-a-docs-check-2026-12-05).
