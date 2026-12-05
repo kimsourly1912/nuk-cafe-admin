@@ -5,7 +5,7 @@ export { escapeHtml, secretMatches, telegramMembershipChangedAt } from './notifi
 export { telegramOff } from './notifications.errors'
 export { telegramSettingsFrom } from './notifications.settings'
 export type { TelegramSettings } from './notifications.settings'
-export { deliverDue, deliverySnapshot, listDeliveries, oldestDueNotification, purgeDeliveries, queueClosingSummaries, queueBakongTokenReminder, queueOrderAlert, queueServerErrorAlert, queueSupportOpenedAlert, retryDelivery, setNotificationRule, telegramDeliveryHealth } from './notifications.delivery'
+export { deliverDue, deliverySnapshot, listDeliveries, oldestDueNotification, purgeDeliveries, queueClosingSummaries, queueBakongTokenReminder, queueKhqrReviewAlert, queueOrderAlert, queueServerErrorAlert, queueSupportOpenedAlert, retryDelivery, setNotificationRule, telegramDeliveryHealth } from './notifications.delivery'
 export { eraseOrderAlertNamesStatements } from './notifications.deliveries.repository'
 export { createOrderReadyLink, deliverOrderReadyDue, orderReadyAlert, purgeOrderReadyAlerts, sendOrderReadyAlert } from './notifications.customers'
 export { sendReport } from './notifications.reports'

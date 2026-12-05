@@ -42,7 +42,9 @@ Each shows the order, the branch, what arrived and when, and who found it (a cou
 
 - **Bakong is limiting automatic checks:** the page shows when checks can resume for your cafe. Check your bank app for a payment you are waiting for.
 - **Overdue KHQR checks:** open checks that have waited at least five minutes past their eligible time. The page shows when the oldest was due. Check the bank app for payments that have yet to appear.
-- **N QRs couldn't be checked with Bakong in the last 30 days:** recovery ended without a conclusive answer. Check your bank app for payments that may be missing here.
+- **N QRs couldn't be checked with Bakong in the last 30 days:** recovery ended without a conclusive answer (no token, an expired or refused token, Bakong unreachable). Fix the cause first, for example replace the token, then press **Check again**: the server asks Bakong once more about up to 25 of them within a few minutes ("Checking N QRs with Bakong again"), and a payment it finds is recorded or listed here like any other. Without a token saved the button says to add one first. Pressing again while they are checked adds nothing. Also check your bank app for payments that may be missing here.
+
+When a payment needs review, Telegram tells the chats that get **Server errors and reminders** (see Telegram): the order, branch and amounts, with an **Open Payments** button.
 
 "**This payment to review was changed by someone else**": another owner recorded it first. Press **Reload**.
 

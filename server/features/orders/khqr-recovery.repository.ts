@@ -1,10 +1,10 @@
-import { and, asc, count, desc, eq, gt, isNotNull, isNull, lte, ne, notExists, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, notExists, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import type { KhqrCurrency, KhqrReviewReason, KhqrReviewStatus, OrderStatus, ReturnMethod } from '#shared/contracts/orders'
 import { KHQR_RECOVERY_HOURS } from '#shared/contracts/orders'
 import { branches, user } from '#server/db/tables'
 import type { Db, Statement } from '#server/utils/batch'
-import { updateAtVersion } from '#server/utils/batch'
+import { requireCount, updateAtVersion } from '#server/utils/batch'
 import type { WorkClaim } from '#server/utils/claims'
 import { availableLease, claimAttempt } from '#server/utils/claims'
 import { byId, firstRow, inTenant } from '#server/utils/query'
@@ -106,19 +106,64 @@ export function finishRecoveryStatement(db: Db, tenantId: string, id: string, va
 }
 
 /**
- * Payments' count: the cafe's QRs whose checks ended since `since` without Bakong ever answering
- * the last one (no token, refused, errors). Uses `khqr_charges_tenant_recovery_idx`.
+ * The cafe's QRs whose checks ended since `since` without Bakong ever answering the last one (no
+ * token, refused, errors): Payments' unchecked count, and what Check again sends back (D298). Uses
+ * `khqr_charges_tenant_recovery_idx`.
  */
+const uncheckedCharge = (tenantId: string, since: Date) => inTenant(
+  khqrCharges,
+  tenantId,
+  eq(khqrCharges.recoveryState, 'stopped'),
+  gt(khqrCharges.expiresAt, since),
+  isNotNull(khqrCharges.recoveryProblem),
+  // Bakong answered those: the money went to another account (logged), not unchecked.
+  ne(khqrCharges.recoveryProblem, 'account_mismatch'),
+)
+
 function countUncheckedCharges(db: Db, tenantId: string, since: Date) {
-  return db.select({ count: count() }).from(khqrCharges).where(inTenant(
-    khqrCharges,
-    tenantId,
-    eq(khqrCharges.recoveryState, 'stopped'),
-    gt(khqrCharges.expiresAt, since),
-    isNotNull(khqrCharges.recoveryProblem),
-    // Bakong answered those: the money went to another account (logged), not unchecked.
-    ne(khqrCharges.recoveryProblem, 'account_mismatch'),
-  ))
+  return db.select({ count: count() }).from(khqrCharges).where(uncheckedCharge(tenantId, since))
+}
+
+/**
+ * Open checks past the 24-hour window: QRs Check again sent back (D298) that the server hasn't
+ * asked about yet. A QR's own last check is due at the window's end too, so one can count here for
+ * the minute before its run settles it.
+ */
+function rechecking(db: Db, tenantId: string, now: Date) {
+  return db.select({ count: count() }).from(khqrCharges)
+    .where(inTenant(khqrCharges, tenantId, openRecovery, lte(recoveryEndsAt, now.getTime())))
+}
+
+export async function countRechecking(db: Db, tenantId: string, now: Date): Promise<number> {
+  return (await rechecking(db, tenantId, now))[0]?.count ?? 0
+}
+
+/**
+ * A guard after `recheckStatement`: aborts the batch unless it reopened every QR it named. Two
+ * presses at once pick the same newest QRs, so the second reopens nothing (nor audits).
+ */
+export function recheckedAllGuard(db: Db, count: number): Statement {
+  return requireCount(db, sql`changes()`, count)
+}
+
+/** The newest unchecked QRs since `since`, at most `limit`: the ones Check again sends back first. */
+export async function uncheckedChargeIds(db: Db, tenantId: string, since: Date, limit: number): Promise<string[]> {
+  const rows = await db.select({ id: khqrCharges.id }).from(khqrCharges)
+    .where(uncheckedCharge(tenantId, since))
+    .orderBy(desc(khqrCharges.expiresAt), desc(khqrCharges.id))
+    .limit(limit)
+  return rows.map(row => row.id)
+}
+
+/**
+ * Check again (D298): these QRs' checks open once more, due at `nextAt`. Past the window, the
+ * server's run asks Bakong once and settles them as usual (a payment, a review case, not found, or
+ * unchecked again). Only QRs still unchecked: one that changed meanwhile is left as it is.
+ */
+export function recheckStatement(db: Db, tenantId: string, ids: string[], since: Date, nextAt: Date): Statement {
+  return db.update(khqrCharges)
+    .set({ recoveryState: 'open', recoveryNextAt: nextAt, recoveryClaimToken: null })
+    .where(and(uncheckedCharge(tenantId, since), inArray(khqrCharges.id, ids)))
 }
 
 /** Overdue starts after both the normal due time and any required wait, up to the recovery deadline. */
@@ -241,14 +286,16 @@ export async function reviewCaseRows(db: Db, tenantId: string, criteria: {
   unchecked: number
   overdue: { count: number, oldestAt: Date } | null
   bakongRetryAt: Date | null
+  rechecking: number
 }> {
-  const [open, returned, [unchecked], [overdue], [cooldown]] = await db.batch([
+  const [open, returned, [unchecked], [overdue], [cooldown], [recheck]] = await db.batch([
     selectReviews(db).where(inTenant(khqrReviewCases, tenantId, eq(khqrReviewCases.status, 'open'))).orderBy(asc(khqrReviewCases.foundAt), asc(khqrReviewCases.id)),
     selectReviews(db).where(inTenant(khqrReviewCases, tenantId, eq(khqrReviewCases.status, 'returned'))).orderBy(desc(khqrReviewCases.foundAt), desc(khqrReviewCases.id)).limit(criteria.returnedLimit),
     countUncheckedCharges(db, tenantId, criteria.uncheckedSince),
     overdueCharges(db, tenantId, criteria.overdueBefore),
     db.select({ retryAt: bakongTokens.retryAt }).from(bakongTokens)
       .where(inTenant(bakongTokens, tenantId, gt(bakongTokens.retryAt, criteria.now))),
+    rechecking(db, tenantId, criteria.now),
   ])
   return {
     open,
@@ -256,6 +303,7 @@ export async function reviewCaseRows(db: Db, tenantId: string, criteria: {
     unchecked: unchecked?.count ?? 0,
     overdue: overdue?.oldestAt == null ? null : { count: overdue.count, oldestAt: new Date(overdue.oldestAt) },
     bakongRetryAt: cooldown?.retryAt ?? null,
+    rechecking: recheck?.count ?? 0,
   }
 }
 

@@ -14,6 +14,8 @@ export const ORDER_EVENTS = {
   paid: 'orders.paid',
   /** The counter marked it ready: `{ orderId }` (the customer's Telegram message, D157). */
   ready: 'orders.ready',
+  /** A KHQR payment the order couldn't take became a review case: `{ reviewId }` (the owners' alert, D298). */
+  khqrReview: 'orders.khqr_review',
 } as const
 
 /**

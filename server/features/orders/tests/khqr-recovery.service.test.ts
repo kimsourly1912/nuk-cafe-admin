@@ -12,9 +12,13 @@ import { expireUnpaidOrders } from '#server/features/orders/expiry.service'
 import { checkKhqrCharge } from '#server/features/orders/khqr-check.service'
 import { claimBakongCheck } from '#server/features/orders/khqr.repository'
 import { claimRecovery, dueRecoveryCharges, rescheduleRecovery } from '#server/features/orders/khqr-recovery.repository'
-import { listKhqrReviews, nextRecoveryCheck, openReviewCase, recordKhqrReturn, recoverKhqrPayments } from '#server/features/orders/khqr-recovery.service'
+import { checkKhqrAgain, listKhqrReviews, nextRecoveryCheck, openReviewCase, recordKhqrReturn, recoverKhqrPayments } from '#server/features/orders/khqr-recovery.service'
 import { createKhqrCharge, saveKhqrSettings } from '#server/features/orders/khqr.service'
-import { counterPayments, khqrCharges, khqrReviewCases, orderEvents, orders } from '#server/features/orders/orders.schema'
+import { bakongTokens, counterPayments, khqrCharges, khqrReviewCases, orderEvents, orders } from '#server/features/orders/orders.schema'
+import { ORDER_EVENTS } from '#server/features/orders/orders.events'
+import { queueKhqrReviewAlert } from '#server/features/notifications/notifications.delivery'
+import { notificationDeliveries, notificationRules, telegramDestinations } from '#server/features/notifications/notifications.schema'
+import { interleaved } from '#server/tests/support/interleave'
 import { placeOrder } from '#server/features/orders/orders.service'
 import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
@@ -504,5 +508,171 @@ describe('the owner\'s review', () => {
 
   it('is closed to a platform support visit', () => {
     expect(isSupportReadable({ payment: ['review'] })).toBe(false)
+  })
+})
+
+describe('Check again (D298)', () => {
+  const SETUP = { apiUrl: 'https://bakong.example', encryptionKey: btoa('1'.repeat(32)) }
+  /** The day after the window: the QRs made at 12:02 Monday are unchecked by then. */
+  const TUESDAY = new Date('2026-09-29T13:00:00+07:00')
+
+  /** `count` QRs whose checks ended without a token (`not_set_up`), then the owner saves one. */
+  async function uncheckedQrs(target: Cafe, count: number) {
+    // One order each (the counter reuses an order's open QR); a customer has at most 2 unpaid orders.
+    if (count > 2) throw new Error('At most 2: copy rows for more')
+    const charges = []
+    for (let i = 0; i < count; i++) {
+      const orderId = await target.place()
+      const { id } = await createKhqrCharge(db, target.cashier, orderId, { currency: 'USD' }, monday('12:02'))
+      charges.push({ orderId, id, md5: (await chargeRow(id)).md5 })
+    }
+    await recoverKhqrPayments(db, async () => null, monday('12:03'))
+    await recoverKhqrPayments(db, async () => null, new Date('2026-09-29T12:17:00+07:00'))
+    await saveBakongToken(db, target.owner, { version: 0, token: `token-${target.tenantId}` }, SETUP, TUESDAY)
+    return charges
+  }
+  const audits = () => db.select().from(auditEvents).where(eq(auditEvents.action, 'orders.khqr_recovery.check_again'))
+
+  it('sends unchecked QRs back once; the next run asks Bakong once about each and settles them as usual', async () => {
+    const [found, missing] = await uncheckedQrs(cafe, 2)
+    await expireUnpaidOrders(db, monday('12:40'))
+    expect(await listKhqrReviews(db, cafe.tenantId, TUESDAY)).toMatchObject({ unchecked: 2, rechecking: 0 })
+
+    expect(await checkKhqrAgain(db, cafe.owner, TUESDAY)).toEqual({ queued: 2, rechecking: 2 })
+    expectOutput(apiContract.admin.khqr.reviews.checkAgain, { queued: 2, rechecking: 2 })
+    expect(await listKhqrReviews(db, cafe.tenantId, TUESDAY)).toMatchObject({ unchecked: 0, rechecking: 2 })
+    expect(await audits()).toMatchObject([{ actorId: cafe.owner.userId, metadata: { count: 2 } }])
+    // Pressed again while they wait: nothing more, no second audit.
+    expect(await checkKhqrAgain(db, cafe.owner, TUESDAY)).toEqual({ queued: 0, rechecking: 2 })
+    expect(await audits()).toHaveLength(1)
+
+    const bakong = fakeBakong(md5 => (md5 === found!.md5 ? paid() : notFound))
+    await recoverKhqrPayments(db, bakong.clients, new Date(TUESDAY.getTime() + MINUTE))
+    expect(bakong.asked.toSorted()).toEqual([found!.md5, missing!.md5].toSorted())
+    // The order was cancelled by its expiry: a review case, never a reopened order.
+    expect(await casesOf(found!.orderId)).toMatchObject([{ reason: 'order_cancelled', chargeId: found!.id }])
+    expect(await chargeRow(missing!.id)).toMatchObject({ recoveryState: 'stopped', recoveryProblem: null })
+    expect(await listKhqrReviews(db, cafe.tenantId, TUESDAY)).toMatchObject({ unchecked: 0, rechecking: 0 })
+    await recoverKhqrPayments(db, bakong.clients, new Date(TUESDAY.getTime() + 10 * MINUTE))
+    expect(bakong.asked).toHaveLength(2)
+  })
+
+  it('a QR Bakong still can\'t answer is unchecked again, and can be sent back again', async () => {
+    const [charge] = await uncheckedQrs(cafe, 1)
+    await checkKhqrAgain(db, cafe.owner, TUESDAY)
+    await recoverKhqrPayments(db, fakeBakong({ kind: 'unavailable', problem: 'token', detail: 'expired' }).clients, TUESDAY)
+    expect(await chargeRow(charge!.id)).toMatchObject({ recoveryState: 'stopped', recoveryProblem: 'token' })
+    expect(await checkKhqrAgain(db, cafe.owner, TUESDAY)).toEqual({ queued: 1, rechecking: 1 })
+  })
+
+  it('sends back at most 25 at a time, newest first', async () => {
+    const [first] = await uncheckedQrs(cafe, 1)
+    // 25 more unchecked QRs of the same order, each a minute newer (rows copied: the counter reuses an open QR).
+    const row = await chargeRow(first!.id)
+    for (let i = 0; i < 25; i++) {
+      await db.insert(khqrCharges).values({ ...row, id: newId(), md5: `md5-${i}`, billNumber: `${row.billNumber}-${i}`, expiresAt: new Date(row.expiresAt.getTime() + (i + 1) * MINUTE) })
+    }
+    expect(await checkKhqrAgain(db, cafe.owner, TUESDAY)).toEqual({ queued: 25, rechecking: 25 })
+    expect(await chargeRow(first!.id)).toMatchObject({ recoveryState: 'stopped' })
+    expect(await listKhqrReviews(db, cafe.tenantId, TUESDAY)).toMatchObject({ unchecked: 1, rechecking: 25 })
+    // The last one waits until these are asked: one cafe's backlog holds up others for a run at most.
+    expect(await checkKhqrAgain(db, cafe.owner, TUESDAY)).toEqual({ queued: 0, rechecking: 25 })
+  })
+
+  it('waits for a Bakong rate limit to end before asking', async () => {
+    await uncheckedQrs(cafe, 1)
+    const retryAt = new Date(TUESDAY.getTime() + 30 * MINUTE)
+    await db.update(bakongTokens).set({ retryAt }).where(eq(bakongTokens.tenantId, cafe.tenantId))
+    await checkKhqrAgain(db, cafe.owner, TUESDAY)
+    const bakong = fakeBakong(notFound)
+    await recoverKhqrPayments(db, bakong.clients, new Date(TUESDAY.getTime() + 5 * MINUTE))
+    expect(bakong.asked).toEqual([])
+    await recoverKhqrPayments(db, bakong.clients, retryAt)
+    expect(bakong.asked).toHaveLength(1)
+  })
+
+  it('refuses without a Bakong token: the server would have nothing to ask with', async () => {
+    const orderId = await cafe.place()
+    await createKhqrCharge(db, cafe.cashier, orderId, { currency: 'USD' }, monday('12:02'))
+    await recoverKhqrPayments(db, async () => null, new Date('2026-09-29T12:17:00+07:00'))
+    await expectApiError(() => checkKhqrAgain(db, cafe.owner, TUESDAY), 409, 'KHQR_NOT_SET_UP')
+    expect((await listKhqrReviews(db, cafe.tenantId, TUESDAY)).unchecked).toBe(1)
+  })
+
+  it('two owners pressing at once send them back once, with one audit', async () => {
+    await uncheckedQrs(cafe, 2)
+    const second: Actor = { ...cafe.owner, userId: (await createUser(db, 'second-owner@example.com', 'Lina')).id }
+    // The other press commits between this one's reads and its write: only the batch's guard sees it.
+    const racing = interleaved(db, () => checkKhqrAgain(db, second, TUESDAY))
+    expect(await checkKhqrAgain(racing, cafe.owner, TUESDAY)).toEqual({ queued: 0, rechecking: 2 })
+    expect(await audits()).toMatchObject([{ actorId: second.userId }])
+  })
+
+  it('keeps cafes apart: another cafe\'s unchecked QRs are neither sent back nor counted', async () => {
+    const other = await openCafe('tenant-2')
+    const [theirs] = await uncheckedQrs(other, 1)
+    await uncheckedQrs(cafe, 1)
+    expect(await checkKhqrAgain(db, cafe.owner, TUESDAY)).toEqual({ queued: 1, rechecking: 1 })
+    expect(await chargeRow(theirs!.id)).toMatchObject({ recoveryState: 'stopped' })
+    expect(await listKhqrReviews(db, other.tenantId, TUESDAY)).toMatchObject({ unchecked: 1, rechecking: 0 })
+  })
+})
+
+describe('the owners\' Telegram alert for a new case (D298)', () => {
+  const CAFE_URL = 'https://cafe.example/c/nuk'
+
+  async function alertChat(target = cafe, kind: 'server_error' | 'payment' = 'server_error') {
+    const id = newId()
+    await db.insert(telegramDestinations).values({ id, tenantId: target.tenantId, chatId: `chat-${id}`, kind: 'private', title: 'Owner', connectedBy: target.owner.userId })
+    await db.insert(notificationRules).values({ tenantId: target.tenantId, kind, destinationId: id })
+    return id
+  }
+  const events = () => db.select().from(outboxMessages).where(eq(outboxMessages.kind, ORDER_EVENTS.khqrReview))
+
+  it('a case writes one event in its own batch; the same case opened twice writes one', async () => {
+    const orderId = await cafe.place()
+    const charge = await createKhqrCharge(db, cafe.cashier, orderId, { currency: 'USD' }, monday('12:02'))
+    const found = { reason: 'paid_otherwise' as const, currency: 'USD' as const, amount: 875, transaction: transaction(), at: monday('12:05') }
+    const owned = { id: charge.id, tenantId: cafe.tenantId, orderId, branchId: cafe.branchId }
+    await Promise.all([openReviewCase(db, owned, { ...found, by: null }), openReviewCase(db, owned, { ...found, by: cafe.cashier.userId })])
+    const [review] = await casesOf(orderId)
+    expect(await events()).toMatchObject([{ tenantId: cafe.tenantId, payload: { reviewId: review!.id } }])
+  })
+
+  it('goes once to each chat that gets "Server errors and reminders", with the order, branch and amounts only', async () => {
+    const chat = await alertChat()
+    await alertChat(cafe, 'payment')
+    const orderId = await cafe.place()
+    await createKhqrCharge(db, cafe.cashier, orderId, { currency: 'USD' }, monday('12:02'))
+    await recoverKhqrPayments(db, fakeBakong(paid({ amount: 9 })).clients, monday('12:03'))
+    const [review] = await casesOf(orderId)
+
+    expect(await queueKhqrReviewAlert(db, cafe.tenantId, review!.id, CAFE_URL, monday('12:04'))).toHaveLength(1)
+    expect(await queueKhqrReviewAlert(db, cafe.tenantId, review!.id, CAFE_URL, monday('12:05'))).toEqual([])
+    const rows = await db.select().from(notificationDeliveries)
+    expect(rows).toMatchObject([{ kind: 'server_error', destinationId: chat, dedupeKey: `khqr_review:${review!.id}` }])
+    const { html, button } = rows[0]!.message
+    expect(html).toContain('<b>A KHQR payment needs your review</b>')
+    expect(html).toContain(`Riverside ${cafe.tenantId}`)
+    expect(html).toContain('$9.00 arrived; the QR asked $8.75.')
+    expect(html).toContain('Found by the automatic check.')
+    expect(html).not.toContain('Sokha')
+    expect(html).not.toContain('100FT36931627892')
+    expect(button).toEqual({ text: 'Open Payments', url: `${CAFE_URL}/admin/payments` })
+  })
+
+  it('never reaches another cafe\'s chats', async () => {
+    const other = await openCafe('tenant-2')
+    await alertChat(other)
+    const ours = await alertChat()
+    const orderId = await cafe.place()
+    await createKhqrCharge(db, cafe.cashier, orderId, { currency: 'USD' }, monday('12:02'))
+    await payOrder(db, cafe.colleague, orderId, { version: 1, method: 'cash_usd' }, crypto.randomUUID(), monday('12:02'))
+    await recoverKhqrPayments(db, fakeBakong(paid()).clients, monday('12:03'))
+    const [review] = await casesOf(orderId)
+    await queueKhqrReviewAlert(db, cafe.tenantId, review!.id, CAFE_URL)
+    // Another cafe asking about our case finds nothing.
+    expect(await queueKhqrReviewAlert(db, other.tenantId, review!.id, CAFE_URL)).toEqual([])
+    expect((await db.select().from(notificationDeliveries)).map(row => row.destinationId)).toEqual([ours])
   })
 })

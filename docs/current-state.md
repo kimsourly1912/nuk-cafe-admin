@@ -4,7 +4,7 @@ Checked against `main` `e95630d` and GitHub on 2026-12-05: one pull request is o
 
 ## In review
 
-- **#348:** tester area pages name the screens they describe as sources, with a test (D295 follow-up). [Progress](progress.md#tester-area-pages-name-their-screens-as-sources-d295-follow-up-2026-12-05).
+- **#349:** KHQR **Check again** for unchecked QRs and the owners' Telegram alert for a new review case (D298). [Progress](progress.md#khqr-check-again-and-the-review-alert-d298-2026-12-05). Also the docs checked against the code ([progress](progress.md#docs-checked-against-the-code-app-and-server-2026-12-05)).
 
 ## Waiting on the owner
 
@@ -24,7 +24,6 @@ Checked against `main` `e95630d` and GitHub on 2026-12-05: one pull request is o
 
 Each is its own step and branch.
 
-- **KHQR recovery follow-ups (D266):** an owner "check again" action on a review case and a Telegram alert when a new review case appears. Rules exist (D266, D231); no new owner decision needed. [Plan](plans/khqr-recovery.md).
 - **Two-step required for owners** after a grace period (account security Q1's second half; the owner sets the period). [Plan](plans/account-security.md).
 - **CSP `script-src 'unsafe-inline'`:** needs a hash policy and its own decision first. The customer menu is server-rendered and edge-cached (`swr`), so per-request nonces don't fit ([security → Request protection](server/security.md)).
 - **First-load rule (D238):** check other pages against the UI checklist item, one page per branch ([progress](progress.md#review-orders-first-load-and-the-first-load-rule-d238-2026-10-30)).

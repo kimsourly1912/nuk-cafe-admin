@@ -1,4 +1,4 @@
-import type { BakongTokenInput, KhqrReview, KhqrSettings, KhqrSettingsInput, RecordKhqrReturnInput, RemoveBakongTokenInput, SetExchangeRateInput } from '#shared/contracts/orders'
+import type { BakongTokenInput, KhqrCheckAgain, KhqrReview, KhqrSettings, KhqrSettingsInput, RecordKhqrReturnInput, RemoveBakongTokenInput, SetExchangeRateInput } from '#shared/contracts/orders'
 import { reviewOrderNumber } from '../utils/khqr-review'
 
 /** The riel rate in force and its history (`/api/admin/exchange-rates`, D101). */
@@ -80,6 +80,24 @@ export function testBakongConnection() {
  */
 export function useKhqrReviews() {
   return useApiQuery('exchange-rates:khqr-reviews', request => apiClient.admin.khqr.reviews.list(undefined, request))
+}
+
+/**
+ * Check again (D298): the owner sends unchecked QRs back to the server's check. A second press
+ * while they wait queues nothing, so it needs no key; the answer says what happened.
+ */
+export function useCheckKhqrAgain() {
+  return useMutation(
+    () => apiClient.admin.khqr.reviews.checkAgain(),
+    {
+      id: 'exchange-rates:khqr-check-again',
+      successMessage: (result: KhqrCheckAgain) => (result.queued
+        ? `Checking ${result.queued} QR${result.queued === 1 ? '' : 's'} with Bakong again`
+        : 'Earlier QRs are still being checked'),
+      errorMessage: 'Could not check again',
+      invalidate: ['exchange-rates'],
+    },
+  )
 }
 
 export interface RecordKhqrReturnRequest {

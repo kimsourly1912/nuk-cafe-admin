@@ -2,7 +2,7 @@ import type { WeeklyWindow } from '#shared/contracts/common'
 import { MINUTES_PER_DAY } from '#shared/contracts/common'
 import type { NotificationKind } from '#shared/contracts/notifications'
 import { BAKONG_TOKEN_WARNING_DAYS, BUSINESS_DAY_START_MINUTE } from '#shared/contracts/orders'
-import type { OrderAlert } from '#server/features/orders'
+import type { KhqrReviewAlert, OrderAlert } from '#server/features/orders'
 import { addDays, zonedInstant } from '#server/utils/weekly-windows'
 import { escapeHtml } from './notifications.rules'
 import type { StoredMessage } from './notifications.schema'
@@ -111,6 +111,34 @@ export function supportOpenedMessage(info: SupportOpenedInfo, cafeUrl?: string):
 }
 
 export const orderNumber = (pickupNumber: number) => `#${String(pickupNumber).padStart(3, '0')}`
+
+// --- A KHQR payment to review (D298) ---
+
+const REVIEW_REASONS: Record<KhqrReviewAlert['reason'], string> = {
+  paid_otherwise: 'Paid twice: the order was already paid another way.',
+  order_cancelled: 'Paid after the order was cancelled.',
+  amount_mismatch: 'Paid a different amount than the QR asked.',
+}
+const khqrMoney = (paid: KhqrReviewAlert['received']) => (paid.currency === 'USD' ? money(paid.amount) : riel(paid.amount))
+
+/**
+ * Tells the owners' chats that Bakong confirmed a KHQR payment the order couldn't take. Order number,
+ * branch and amounts only: no customer, no bank reference (Payments shows those to the owners).
+ */
+export function khqrReviewMessage(alert: KhqrReviewAlert, cafeUrl?: string): StoredMessage {
+  const lines = [
+    `💸 <b>A KHQR payment needs your review</b> · Order ${orderNumber(alert.pickupNumber)} · ${escapeHtml(alert.branchName)}`,
+    REVIEW_REASONS[alert.reason],
+    alert.reason === 'amount_mismatch'
+      ? `${khqrMoney(alert.received)} arrived; the QR asked ${khqrMoney(alert.expected)}.`
+      : `${khqrMoney(alert.received)} arrived.`,
+    alert.foundByCounter ? 'Found by the counter\'s check.' : 'Found by the automatic check.',
+    '',
+    'Give the money back to the customer, then record it on Payments. Nothing was sent back automatically.',
+  ]
+  const button = cafeUrl?.startsWith('https://') ? { text: 'Open Payments', url: `${cafeUrl}/admin/payments` } : undefined
+  return { html: lines.join('\n'), button }
+}
 
 /**
  * Telegram only accepts buttons with a public https address: none on a local machine (R2's

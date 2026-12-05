@@ -2,6 +2,25 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Docs checked against the code, app and server (2026-12-05)
+
+Same branch, after D298. The owner asked to check that the docs match the app and server as built.
+
+- **Checked by script, both ways.** Every `METHOD /api/…` in the living docs against the real contract (walked from `apiContract`, 234 routes) and the file routes: all match once the documented shorthand `/api/admin/…` = `/api/c/<slug>/admin/…` is applied. Tables and columns in `data-model.md` against the latest migration snapshot. Scheduled jobs in `operations.md` against `shared/scheduled-tasks.ts`. `NUXT_*` variables against `runtimeConfig` and the Wrangler vars. The role grants in `security.md` against `identity.permissions.ts`. App and server feature folders against the project map. Backticked constants against their values.
+- **Fixed.** `operations.md`: `marketing:deliver-posts` was missing from the jobs table and `loyalty:expire-vouchers` (never built, D115) was listed; the config table lacked `NUXT_PUBLIC_SHOP_DESIGNER_SCENES`, `NUXT_PUBLIC_EXPLORE` and `NUXT_PUBLIC_CAFE_TIME_ZONE`. `security.md`: no row for `support: ['grant']`, staff reset password missing from the staff row, `account: ['two-factor-off']` missing from the platform grants, and `requireTenant` still described the single-tenant days (now: the slug's cafe, 404 unknown, 403 `TENANT_SUSPENDED`). `data-model.md`: the `organization` row lacked `suspended_reason` (D142) and `logo_asset_id` (D143) and said Better Auth's organization endpoints answer members (they are closed by the HTTP allowlist); `notification_deliveries` said "the three" kinds (four); the intro now says route tables aren't the full list (the contract is). `nuxt.config.ts`: a comment still named the Resend key.
+- **Not drift.** The data-model route tables list about a third of the routes on purpose; the rest are in the contract and `/api/docs`. Better Auth's own tables are described by their additional fields only. Seven tester pages that list these docs as sources were re-read where it mattered (roles and permissions covers the new rows) and re-marked.
+- **How to verify.** `pnpm vitest run --project unit test/unit/docs.test.ts tester-docs/tests/content.test.ts`, `pnpm lint`.
+
+### KHQR check again and the review alert (D298, 2026-12-05)
+
+Branch `ccr-7a54a728-9rwt4y` from main `c564b389` (after PR #348). The two D266 follow-ups; the rules already existed, so no owner question.
+
+- **Check again.** Payments → **KHQR payments to review** gets **Check again** on the "N QRs couldn't be checked" warning. `POST /api/c/{slug}/admin/khqr/reviews/check-again` (`payment: ['review']`) reopens the newest 25 unchecked QRs, due now or when the Bakong cooldown ends; none while earlier ones wait (the card says "Checking N QRs with Bakong again" and hides the button); `409 KHQR_NOT_SET_UP` without a token. One guarded batch with its audit.
+- **Review alert.** A new review case writes `orders.khqr_review`; the outbox handler queues a Telegram message to the **Server errors and reminders** chats (order, branch, reason, amounts, **Open Payments**; no customer or bank reference).
+- **Docs.** D298; data-model (route, recovery, outbox, `server_error`), operations, the help pages for Payments and Telegram, tester pages Payments and KHQR (`PAYMENT-R10`, `R11`, `T25`–`T27`) and Telegram, the plan, plans index and current state.
+- **How to verify.** `pnpm vitest run --project server server/features/orders/tests/khqr-recovery.service.test.ts` (36), `server/tests/api-contract.test.ts`, `pnpm vitest run --project e2e test/e2e/payments.test.ts`. Each guard was removed and a test failed: the changes guard, one batch at a time, the cooldown, the token check, the alert event, reopening only unchecked QRs.
+- **Not covered.** A real Bakong answer after **Check again** (staging only, Bakong may refuse outside Cambodia); a real Telegram delivery.
+
 ### Tester area pages name their screens as sources (D295 follow-up, 2026-12-05)
 
 Branch `ccr-7a54a728-9rwt4y` from main `e95630da` (after PR #347).

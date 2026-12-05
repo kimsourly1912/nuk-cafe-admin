@@ -84,6 +84,7 @@ const KHQR_REVIEWS = {
   unchecked: 1,
   overdue: { count: 2, oldestAt: '2026-11-05T05:03:00.000Z' },
   bakongRetryAt: '2026-11-05T05:13:00.000Z',
+  rechecking: 0,
 }
 
 const ADMIN_MOCKS = {

@@ -7,17 +7,24 @@
  * that some payments may not have been seen. Nothing here sends money.
  */
 import type { KhqrReview } from '#shared/contracts/orders'
-import { useKhqrReviews } from '../composables/useExchangeRates'
+import { KHQR_CHECK_AGAIN_LIMIT } from '#shared/contracts/orders'
+import { useCheckKhqrAgain, useKhqrReviews } from '../composables/useExchangeRates'
 import { khqrAmount, RETURN_METHODS_SHOWN, REVIEW_REASONS, reviewOrderNumber } from '../utils/khqr-review'
 import KhqrReturnModal from './KhqrReturnModal.vue'
 
 const { data, error, loading, refresh } = useKhqrReviews()
+const checkAgain = useCheckKhqrAgain()
 const overlay = useOverlay()
 const returnModal = overlay.create(KhqrReturnModal)
 
 const open = computed(() => data.value?.open ?? [])
 const returned = computed(() => data.value?.returned ?? [])
-const isRecovering = computed(() => Boolean(data.value?.overdue || data.value?.bakongRetryAt))
+const isRecovering = computed(() => Boolean(data.value?.overdue || data.value?.bakongRetryAt || data.value?.rechecking))
+
+// Check again (D298): the server's next runs ask Bakong once more, so look again in a minute.
+const uncheckedActions = computed(() => (data.value?.rechecking
+  ? []
+  : [{ label: 'Check again', color: 'warning' as const, variant: 'outline' as const, loading: checkAgain.pending, onClick: () => void checkAgain.execute(undefined) }]))
 
 function recordReturn(review: KhqrReview) {
   void returnModal.open({ review })
@@ -86,12 +93,21 @@ const foundBy = (review: KhqrReview) => (review.foundBy ? `Found by ${review.fou
         :description="`The oldest was due at ${formatDateTime(data.overdue.oldestAt)}. Check the bank app for payments that haven't appeared yet.`"
       />
       <UAlert
+        v-if="data?.rechecking"
+        color="info"
+        variant="subtle"
+        icon="i-lucide-refresh-cw"
+        :title="`Checking ${data.rechecking} QR${data.rechecking === 1 ? '' : 's'} with Bakong again`"
+        description="The server asks Bakong about each one within a few minutes. A payment it finds appears here or on its order."
+      />
+      <UAlert
         v-if="data?.unchecked"
         color="warning"
         variant="subtle"
         icon="i-lucide-triangle-alert"
         :title="`${data.unchecked} QR${data.unchecked === 1 ? '' : 's'} couldn't be checked with Bakong in the last 30 days`"
-        description="The checks ended without a conclusive answer from Bakong. Check the bank app for payments that may be missing here."
+        :description="`The checks ended without a conclusive answer from Bakong. Fix the token if it was the cause, then check again (up to ${KHQR_CHECK_AGAIN_LIMIT} at a time), or look in the bank app.`"
+        :actions="uncheckedActions"
       />
 
       <ul

@@ -187,7 +187,7 @@ export const DEFAULT_HANDLERS: Record<string, MockHandler> = {
   'GET /admin/exchange-rates': () => ({ current: null, history: [] }),
   'GET /admin/khqr': () => ({ version: 1, enabled: false, accountId: null, merchantName: null, merchantCity: null, currencies: ['USD'], updatedAt: null, updatedBy: null, automaticCheck: false, token: null, tokenStorage: false }),
   // KHQR payments to review (D266): none.
-  'GET /admin/khqr/reviews': () => ({ open: [], returned: [], unchecked: 0, overdue: null, bakongRetryAt: null }),
+  'GET /admin/khqr/reviews': () => ({ open: [], returned: [], unchecked: 0, overdue: null, bakongRetryAt: null, rechecking: 0 }),
   'GET /admin/telegram': () => ({ enabled: false, botUsername: null, destinations: [], rules: [] }),
   'GET /admin/staff': () => pageOf([]),
   'GET /admin/cafe': () => ({ ...NUK_PROFILE, logoAssetId: null, version: 1 }),

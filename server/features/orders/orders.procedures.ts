@@ -1,6 +1,6 @@
 import { admin, answerWithStatus, api, branch, confirmed, customer, idempotencyKey, publicCafe, signedIn, telegram } from '#server/orpc/base'
 import { createOrderReadyLink, listDestinations, orderReadyAlert, sendReport } from '#server/features/notifications'
-import { getExchangeRates, getKhqrSettings, listKhqrReviews, recordKhqrReturn, removeBakongToken, saveBakongToken, saveKhqrSettings, setExchangeRate, testBakongConnection, cancelMyOrder, cancelOrderAtCounter, checkKhqrCharge, completeOrder, createKhqrCharge, getCheckoutQuote, getCounterOrder, getCounterOrderHistory, getOrder, itemSalesExport, itemSalesReport, listCounterQueue, listFinishedToday, listMyOrders, markOrderReady, orderHistory, orderHistoryDetail, orderHistoryExport, payOrder, placeOrder, refundOrder, reportBranches, reportMessage, reportSummary, reportToday, summaryExport } from '#server/features/orders'
+import { checkKhqrAgain, getExchangeRates, getKhqrSettings, listKhqrReviews, recordKhqrReturn, removeBakongToken, saveBakongToken, saveKhqrSettings, setExchangeRate, testBakongConnection, cancelMyOrder, cancelOrderAtCounter, checkKhqrCharge, completeOrder, createKhqrCharge, getCheckoutQuote, getCounterOrder, getCounterOrderHistory, getOrder, itemSalesExport, itemSalesReport, listCounterQueue, listFinishedToday, listMyOrders, markOrderReady, orderHistory, orderHistoryDetail, orderHistoryExport, payOrder, placeOrder, refundOrder, reportBranches, reportMessage, reportSummary, reportToday, summaryExport } from '#server/features/orders'
 
 const orderIdOf = (event: Parameters<typeof readIdParam>[0]) => readIdParam(event, 'orderId', 'This order')
 
@@ -298,6 +298,11 @@ export const adminKhqrProcedures = api.admin.khqr.router({
     list: api.admin.khqr.reviews.list
       .use(admin({ payment: ['review'] }))
       .handler(({ context }) => listKhqrReviews(useDb(), context.actor.tenantId)),
+
+    /** Owners only, like the list (D298). Not money: a second press reopens nothing, so no key. */
+    checkAgain: api.admin.khqr.reviews.checkAgain
+      .use(admin({ payment: ['review'] }))
+      .handler(({ context }) => checkKhqrAgain(useDb(), context.actor)),
 
     recordReturn: api.admin.khqr.reviews.recordReturn
       .use(admin({ payment: ['review'] }))
