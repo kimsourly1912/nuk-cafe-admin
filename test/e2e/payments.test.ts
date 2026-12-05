@@ -17,7 +17,7 @@ const HISTORY = [rate(4100, '2026-09-29T02:00:00.000Z'), rate(4080, '2026-09-28T
 const WITH_TOKEN: KhqrSettings = { version: 1, enabled: true, accountId: 'nukcafe@aclb', merchantName: 'NUK Cafe', merchantCity: 'Phnom Penh', currencies: ['USD'], updatedAt: '2026-10-01T05:00:00.000Z', updatedBy: { name: 'Kim' }, automaticCheck: true, token: { version: 3, expiresAt: new Date(Date.now() + 80 * 86_400_000).toISOString(), setAt: '2026-10-01T05:00:00.000Z', setBy: { name: 'Kim' } }, tokenStorage: true }
 const KHQR_OFF: KhqrSettings = { version: 0, enabled: false, accountId: null, merchantName: null, merchantCity: null, currencies: [], updatedAt: null, updatedBy: null, automaticCheck: false, token: null, tokenStorage: true }
 
-async function open(start: ExchangeRates, khqr: KhqrSettings = KHQR_OFF, options: { conflictOnce?: boolean, bakongTest?: BakongConnectionTest[], refuseToken?: boolean, confirmOnce?: boolean } = {}) {
+async function open(start: ExchangeRates, khqr: KhqrSettings = KHQR_OFF, options: { conflictOnce?: boolean, bakongTest?: BakongConnectionTest[], refuseToken?: boolean, confirmOnce?: boolean, hold?: Promise<void> } = {}) {
   let state = start
   let khqrState = khqr
   let conflict = options.conflictOnce ?? false
@@ -33,7 +33,10 @@ async function open(start: ExchangeRates, khqr: KhqrSettings = KHQR_OFF, options
   const page = await createPage()
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockApi(page, {
-    'GET /admin/khqr': () => khqrState,
+    'GET /admin/khqr': async () => {
+      await options.hold
+      return khqrState
+    },
     'PUT /admin/khqr': ({ body }) => {
       saved.push(body)
       needsConfirmation()
@@ -66,7 +69,10 @@ async function open(start: ExchangeRates, khqr: KhqrSettings = KHQR_OFF, options
       khqrState = { ...khqrState, automaticCheck: false, token: null }
       return khqrState
     },
-    'GET /admin/exchange-rates': () => state,
+    'GET /admin/exchange-rates': async () => {
+      await options.hold
+      return state
+    },
     'POST /admin/exchange-rates': ({ body }) => {
       posted.push(body)
       const next = rate((body as { khrPerUsd: number }).khrPerUsd, '2026-09-29T05:00:00.000Z', 'Admin')
@@ -95,6 +101,27 @@ describe('Payments', () => {
     await toast(page, 'Riel rate set to ៛4,150 per $1').waitFor()
     expect(posted).toEqual([{ khrPerUsd: 4150 }])
     await expect.poll(() => page.locator('tbody tr').count()).toBe(3)
+  })
+
+  it('first load (D238): the rate field and the KHQR card wait as skeletons shaped like them; the rate card doesn\'t move when they arrive', async () => {
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { page } = await open({ current: HISTORY[0]!, history: HISTORY }, WITH_TOKEN, { hold })
+    await page.getByText('Nothing to review.').waitFor()
+    await page.getByTestId('khqr-settings-skeleton').waitFor()
+    // Not an empty field that fills in later, and no KHQR form yet.
+    expect(await page.getByRole('spinbutton', { name: 'Riel per $1' }).count()).toBe(0)
+    expect(await page.getByRole('button', { name: 'Save KHQR settings' }).count()).toBe(0)
+    const heading = page.getByRole('heading', { name: 'Riel exchange rate' })
+    const before = (await heading.boundingBox())!.y
+    release()
+    await expect.poll(() => page.getByRole('spinbutton', { name: 'Riel per $1' }).inputValue()).toBe('4,100')
+    await page.locator('#khqr-automatic-check').waitFor()
+    const after = (await heading.boundingBox())!.y
+    // Skeletons shaped like what replaces them: within a line's height (it was 168 px without them).
+    expect(Math.abs(after - before)).toBeLessThan(16)
   })
 
   it('without a rate, says the counter can\'t take riel; the first rate is saved', async () => {

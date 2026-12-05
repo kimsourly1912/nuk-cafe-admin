@@ -109,8 +109,19 @@ const columns: TableColumn<ExchangeRate>[] = [
                 />
               </div>
 
+              <!-- First load (D238): the field would show empty, then the current rate. -->
+              <div
+                v-if="loading"
+                class="space-y-3"
+              >
+                <USkeleton class="h-4 w-24" />
+                <USkeleton class="h-8 w-full" />
+                <USkeleton class="h-4 w-full" />
+                <USkeleton class="h-4 w-2/3" />
+                <USkeleton class="h-8 w-24" />
+              </div>
               <UForm
-
+                v-else
                 id="rate-form"
                 ref="form"
                 :schema="setExchangeRateSchema"

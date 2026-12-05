@@ -2,6 +2,15 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Payments first load, and old connect links in the daily jobs (D238, N9, 2026-12-05)
+
+Branch `ccr-7a54a728-9rwt4y` from main `461a5237` (after PR #349). The owner chose these two next steps.
+
+- **Old connect links (audit N9).** Making a Telegram link or a channel `/connect` code deleted every cafe's codes a day past expiry, up to 500, inside that cafe's request. Now nothing in a Connect request touches other cafes: `purgeExpiredLinks` runs in the daily `notifications:purge-deliveries`, and the new daily `marketing:purge-links` runs `purgeExpiredChannelLinks` (System health: "Clean up expired channel codes"). Both drain in batches of 500 within 2.5 seconds. An expired code was already refused when used, so a later delete changes nothing a person sees.
+- **Payments first load (D238).** Before the answers came, the **Riel per $1** field showed empty and then filled in, and the KHQR card's skeleton was shorter than its form and had no footer, so the automatic-check section arrived late and pushed the riel cards down by 168 px. Now the rate field waits as a skeleton, and the KHQR card's skeleton is shaped like its form and footer (8 px left).
+- **How to verify.** `server/features/notifications/tests/notifications.tenants.test.ts` and `server/features/marketing/tests/marketing.service.test.ts` ("a Connect request deletes none (N9)") failed with the request-time delete put back. `test/e2e/payments.test.ts` → "first load (D238)" holds the rate and KHQR answers: it failed with the field shown while loading (an empty field) and with the footer skeleton removed (261 px).
+- **Not covered.** The rate history table still grows from its loading row to its rows (its length is the data's); the reviews card's height depends on what it holds.
+
 ### Docs checked against the code, app and server (2026-12-05)
 
 Same branch, after D298. The owner asked to check that the docs match the app and server as built.

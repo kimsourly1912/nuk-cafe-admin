@@ -136,10 +136,23 @@ const currencyItems: { label: string, value: KhqrCurrency }[] = [
       title="Could not load the KHQR settings"
       @retry="refresh()"
     />
-    <USkeleton
+    <!-- First load (D238): shaped like the form, and the footer below keeps its place too. -->
+    <div
       v-else-if="loading"
-      class="h-48 w-full"
-    />
+      class="space-y-4"
+      data-testid="khqr-settings-skeleton"
+    >
+      <USkeleton class="h-6 w-56" />
+      <div
+        v-for="field in 5"
+        :key="field"
+        class="space-y-2"
+      >
+        <USkeleton class="h-4 w-32" />
+        <USkeleton class="h-8 w-full" />
+      </div>
+      <USkeleton class="h-8 w-40" />
+    </div>
     <UForm
       v-else
       id="khqr-form"
@@ -230,10 +243,19 @@ const currencyItems: { label: string, value: KhqrCurrency }[] = [
     </UForm>
 
     <template
-      v-if="data"
+      v-if="data || (loading && !error)"
       #footer
     >
+      <div
+        v-if="!data"
+        class="space-y-3"
+      >
+        <USkeleton class="h-5 w-64" />
+        <USkeleton class="h-40 w-full" />
+        <USkeleton class="h-8 w-48" />
+      </div>
       <section
+        v-else
         aria-labelledby="khqr-automatic-check"
         class="space-y-3"
       >
