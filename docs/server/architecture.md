@@ -59,7 +59,7 @@ Endpoints are procedures of the API contract (D291, below; the few that stay fil
 | `/api/webhooks/**` (platform) | external services | signature, no session | `POST /api/webhooks/telegram` |
 
 Rules:
-- **Resources are plural nouns, kebab-case:** `/api/admin/menu/items`, `/api/admin/voucher-templates`. Nest only for ownership (`/menu/items/{itemId}/variations`), at most two levels.
+- **Resources are plural nouns, kebab-case:** `/api/admin/menu/items`, `/api/admin/menu/option-sets`. Nest only for ownership (`/menu/items/{itemId}/variations`), at most two levels.
 - **CRUD maps to methods:** `GET` list/read, `POST` create, `PATCH` partial update, `DELETE` archive-or-delete (see [Archiving](#archiving)).
 - **Business actions are sub-resources with `POST`**, named with a verb: `/orders/{orderId}/ready`, `/complete`, `/cancel`, `/vouchers/{voucherId}/redeem`. Never change state through `PATCH status`.
 - The branch in `/api/counter/{branchId}` comes from the path and is checked against the caller's membership. It is never read from a body field or trusted from the session alone.
@@ -355,7 +355,7 @@ HTTP 409
 | 404 | Not found, or not visible to this caller | `NOT_FOUND` |
 | 409 | Stale version, wrong state, still in use | `VERSION_CONFLICT`, `INVALID_STATE`, feature codes |
 | 413 / 415 | Upload too large / wrong type | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA` |
-| 422 | Understood but refused by a business rule | `IDEMPOTENCY_MISMATCH`, feature codes (`ITEM_SOLD_OUT`, `INSUFFICIENT_POINTS`) |
+| 422 | Understood but refused by a business rule | `IDEMPOTENCY_MISMATCH`, feature codes (`SELECTION_RULES`, `MEDIA_NOT_AVAILABLE`) |
 | 429 | Rate limited | `RATE_LIMITED` |
 | 5xx | Our fault | `INTERNAL` |
 

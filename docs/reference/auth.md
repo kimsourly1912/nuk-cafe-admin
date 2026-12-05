@@ -54,7 +54,7 @@ Only the cafe's **owners** may use the admin app (D52): branch managers and staf
 
 The state keys are `staff-session:*`, never `auth:*`: `@nuxtjs/better-auth` keeps its own session in `auth:user` and refetches it on startup and tab focus; sharing the key let it overwrite the admin session (e2e: auth.test.ts → "Better Auth refetching its own session…").
 
-Also exported: `CHANGE_PASSWORD_PATH` (`'/change-password'`), `loginRedirectTarget`.
+Also exported: `isAdminPath(path)` (whether a path is an admin page of a cafe), besides the path functions above.
 
 ### Example: login form
 
