@@ -133,6 +133,10 @@ Every rule and every test case has a short **label** in the last column of its t
 
 Write the label in your bug report, for example "Fails `ORDER-T1`". Then the developer knows exactly what you expected, without guessing.
 
+::note
+**Some tests say "call the API directly"** (the API is how the screens talk to our server). These tests skip the screen on purpose, to prove the **server** refuses even when the button is hidden. Ask a developer to show you how the first time: in the browser's developer tools, you copy a request the screen made and send it again with a change.
+::
+
 Some pages also have **Open questions**: behaviour the owner hasn't decided yet. Don't report it as a bug. Ask.
 
 ## When the app doesn't match a page
