@@ -4,7 +4,7 @@ Snapshot reviewed against main `ff2ca27` and GitHub's PR list, 2026-11-06. Read 
 
 ## In review
 
-- **Tester docs at `/docs` (D295):** the layer and pilot pages merged ([#340](https://github.com/kimsourly1912/nuk-cafe-admin/pull/340)). In review, branch `claude/trusting-noether-egvbn9`: every area, Shared behaviours and the AGENTS.md rule (steps 2–4). Owner check on staging: `/docs`, and the open questions (removing a branch, the assistant's "NUK Cafe" name, the support audit history). [Progress](progress.md#tester-docs-every-area-and-shared-behaviours-d295-steps-24-2026-12-04).
+- **Tester docs at `/docs` (D295):** the layer, every area and Shared behaviours merged ([#340](https://github.com/kimsourly1912/nuk-cafe-admin/pull/340), [#341](https://github.com/kimsourly1912/nuk-cafe-admin/pull/341)). In review, [#342](https://github.com/kimsourly1912/nuk-cafe-admin/pull/342): every page simple-first with Mermaid diagrams and plain labels (`CAFE-R1`). Owner check on staging: `/docs`, and the open questions (removing a branch, the assistant's "NUK Cafe" name, the support audit history). [Progress](progress.md#tester-docs-simple-first-pages-diagrams-and-plain-labels-d295-2026-12-05).
 
 - **Backup failure diagnostics (D227 follow-up).** Fixed codes and bounded provider responses keep raw provider text and signed URLs out of Workflow errors and Ops alerts. [Progress](progress.md#backup-failure-diagnostics-d227-follow-up-2026-12-04).
 

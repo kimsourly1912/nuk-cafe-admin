@@ -22,9 +22,22 @@ Request flow: `/docs/**` renders in the browser; Nuxt Content loads `/__nuxt_con
 
 ## Page format
 
-Pages go from simple to detailed (2026-12-05, owner's request: testers couldn't picture a concept from the text alone). Top of the page, to understand: **In one sentence** (a `::tip`), **Picture it** (a real-world comparison, `::card-group` cards, a concrete example table). Then, to try it: **See it in the app** or **Flow** as `::steps`, each step with **Do** and **You should see** (or who acts and what each screen shows), so the tester follows it on staging while reading. Then the reference below, unchanged. Nuxt UI's prose components only; a card's icon must be one the app already names (the root icon scan doesn't read Markdown; a content test checks). Piloted on Cafes and branches, Order to payment and Start here; the other pages move to it after the owner reviews the pilot.
+Pages go from simple to detailed (2026-12-05, owner's request: testers couldn't picture a concept from the text alone, nor tell what `TENANT-R1` meant). Model: Diátaxis (explanation before reference) and progressive disclosure.
 
-Every page: front matter (`title`, `description`, `status`, `verifiedOn`, `verifiedCommit`, `sources`), then as applicable: who can do what, flow, rules (`| AREA-R1 | … |`), states, cases (`| AREA-E1 | setup | do | expected |`, with the exact messages), open questions (owner decisions still open: never guessed). A message quoted in a case is copied from the code; example values (branch "Riverside", order "042") replace placeholders.
+1. **In one sentence** (`::tip`): the idea in one line.
+2. **Picture it**: a Mermaid diagram (status changes as `stateDiagram-v2`, hand-offs between people or systems as `sequenceDiagram`, structures as `flowchart`), a real-world comparison or a worked example table.
+3. **See it in the app** or **Flow** (`::steps`): steps to follow on staging while reading, each with **Do** and **You should see**.
+4. Reference: who can do what, rules, **Test cases**, open questions.
+
+Writing rules:
+
+- Plain words. Screen labels exactly as the app shows them (the sidebar groups: **Menu → Menu items**, **Cafe → Branches**, **Admin → Staff**). No code names (`awaiting_payment`, permission keys); a status code only as a hint in brackets, `(403)`. Role names are the app's: Admin, Manager, Staff, super admin. Example addresses (`/c/nuk`), never `<placeholders>`. Test cafes are **Cafe A** and **Cafe B**; branch names (Riverside) are only branches.
+- A checklist ("why doesn't my item show?") is `::steps`, not a flowchart: Mermaid fans each "no" sideways and the text shrinks. Keep diagrams narrow (`flowchart LR` for a short chain), without cross-links, which tangle the layout. Look at every diagram rendered before committing.
+- A card's icon must be one the app already names (the root icon scan doesn't read Markdown; a content test checks).
+
+Every page: front matter (`title`, `description`, `status`, `verifiedOn`, `verifiedCommit`, `sources`). Rules are ``| rule | `AREA-R1` |`` and tests ``| setup | do | expected | `AREA-T1` |``: the **label** is the last cell, as code so it never wraps (the content test reads it there). Prefixes are plain words: CAFE, ROLE, ORDER, ITEM, LIBRARY, BRANCH, TABLE, STAFF, PROMO, PAYMENT, TELEGRAM, REPORT, CUSTOMER, EXPLORE, STUDIO, ASSISTANT, SECURITY, PLATFORM, REQUEST, SHARED. A message quoted in a test is copied from the code.
+
+Diagrams: a `mermaid` code block is drawn by `tester-docs/app/components/DocsPre.vue` (Mermaid 12, `securityLevel: 'strict'`, loaded on demand, redrawn on colour mode change), handed to `ContentRenderer` as `pre` on the docs page only. A diagram that fails to parse shows a warning above its text.
 
 ## Steps
 
