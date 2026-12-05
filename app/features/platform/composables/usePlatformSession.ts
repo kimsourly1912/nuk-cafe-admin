@@ -159,6 +159,5 @@ export function usePlatformSession() {
     changePassword,
     signOut,
     requirePasswordChange,
-    clearSession: () => reset(true),
   }
 }

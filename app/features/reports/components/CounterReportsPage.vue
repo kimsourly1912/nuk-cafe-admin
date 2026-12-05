@@ -2,7 +2,8 @@
 /**
  * A manager's reports on the counter (`/counter/<branchId>/reports/<report>`, D198): the admin's
  * report pages for the branch in the path, on the counter's API (`report: ['read']` there). View
- * and print; no CSV or Telegram. Staff who open the address get the server's refusal.
+ * and print; no CSV or Telegram. Staff who open the address see No access to this page
+ * (`branchPermission`, the counter's route middleware); the server refuses them too.
  */
 import type { ReportPage } from '../composables/useReportSurface'
 import { provideCounterReportSurface } from '../composables/useReportSurface'

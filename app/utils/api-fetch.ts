@@ -39,7 +39,8 @@ interface CreateApiFetchOptions {
   baseFetch: $Fetch
   /**
    * Called when a response says the session is gone (401) or no longer grants admin access
-   * (403 NOT_ADMIN). `useAuth().clearSession()`: idempotent.
+   * (403 NOT_ADMIN). `plugins/api.ts` ends the whole identity (`useSessionIdentity().change('logout')`)
+   * when a workspace is signed in: idempotent.
    */
   onSessionLost: () => void
   /**
