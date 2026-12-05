@@ -62,11 +62,15 @@ Commit messages: say what changed in the subject (`Add cross-tab logout`, `Fix o
 ## Adding a full stack feature
 
 1. Start from the user journeys in [the system blueprint](../plans/system-blueprint.md) and write a plan with [docs/feature-standard.md](../feature-standard.md). Settle any unresolved business or permission rule first, or defer that behavior; never encode a guess.
-2. The server side per the [server standard](../server/README.md): contracts in `shared/contracts/<domain>.ts`; the feature in `server/features/<feature>/` (schema + migration, repository, service, errors, types); thin routes under the right surface; permissions in the identity feature.
-3. Server tests in the feature's `tests/` against SQLite built from the migrations: rules, each error code, permission cases, and a stale-version / race / replay case for every guarded or idempotent write (check that it fails with the guard removed).
+2. The server side per the [server standard](../server/README.md), in this order ([worked example](../feature-standard.md#9-worked-example-categories) links every file):
+   1. **Tables:** `server/features/<feature>/<feature>.schema.ts` with `tenant_id` and composite keys inside the cafe, then a migration in `server/db/migrations/` ([operations → Migrations](../server/operations.md#migrations)).
+   2. **Contract:** the endpoints in `shared/contracts/<domain>.ts` (`oc.route({ method, path: '/c/{slug}/admin/…' })`, Valibot input and output), added to `apiContract` in `shared/contracts/api.ts`. A new permission goes in `server/features/identity/identity.permissions.ts`.
+   3. **Repository, then service:** every query takes the `tenantId`; writes return statements; the service runs one `db.batch` with its guards and audit ([architecture → Features](../server/architecture.md#features), [repository standard](../server/repositories.md)).
+   4. **Procedures:** `<feature>.procedures.ts`, each `.use(admin({ … }))` (or `branch`, `publicCafe`, …) then one service call; register it in `server/orpc/router.ts` and list each admin procedure's permission in `ADMIN_PERMISSIONS` (`server/tests/api-contract.test.ts`). Never a new file under `server/api` (lint refuses it, D291).
+3. Server tests in the feature's `tests/` against SQLite built from the migrations: rules, each error code, permission cases, and a stale-version / race / replay case for every guarded or idempotent write (check that it fails with the guard removed). **A two-cafe isolation test** for every new table or query: create rows in two cafes and check that reads, updates and deletes from one never see or change the other's (model: `server/features/menu/tests/menu.tenants.test.ts`).
 4. The feature folder in `app/features/<feature>/` (copy Categories for composables/forms, Menu items for paginated lists), calling `apiClient` through `useApiQuery` / `useMutation`.
 5. Browser tests in `test/e2e/<feature>.test.ts` with `mockApi` and the typed fixtures in `test/e2e/support/mock-api.ts`.
-6. Update the server standard where it changed, the feature's reference page, progress.md and decisions.md.
+6. Update the server standard where it changed, the feature's reference page ([features.md](../reference/features.md) for its public API), the [plans index](../plans/README.md) row, progress.md and decisions.md. An admin screen also updates the assistant's help page (`server/features/assistant/help/`) and its tester page in `tester-docs/content/` (D295).
 
 ## Tests
 
