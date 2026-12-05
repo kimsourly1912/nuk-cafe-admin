@@ -49,7 +49,7 @@ Put the date and branch or PR next to the status.
 - Retest on the deployed app (staging), with a real mouse and trackpad, not only a test runner.
 - Follow the file's "How to verify" exactly. Capture new evidence under the same ID folder, named `retest-<app>-<nn>-<what>`.
 - `Verified` needs the tester's new evidence for every step in "How to verify". If one step fails, the issue is `Reopened`.
-- Keep [RETEST-QUEUE.md](../RETEST-QUEUE.md) current: remove an item when it is `Verified`.
+- Keep [RETEST-QUEUE.md](RETEST-QUEUE.md) current: remove an item when it is `Verified`.
 
 ## 6. Severity and type
 

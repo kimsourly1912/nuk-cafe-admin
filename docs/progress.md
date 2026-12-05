@@ -530,7 +530,7 @@ Documentation only. Branch `docs/qa-standard`. Replaces `qa/studio-figma` and `q
 
 ### Studio editing follows Figma: handles, shapes, flips (D280, 2026-11-13)
 
-Branch `ccr-37de3d9f-irv8nw`, one PR (owner: all findings together, Claude's recommendations). Builds the [Studio editor QA](qa/studio-editor-evidence/README.md) findings ED-01 to ED-11.
+Branch `ccr-37de3d9f-irv8nw`, one PR (owner: all findings together, Claude's recommendations). Builds the [Studio editor QA](qa/RETEST-QUEUE.md) findings ED-01 to ED-11.
 
 - **Built:** side resize and turn just outside a corner (ED-01, ED-02), handles at any zoom from `designer/handles.ts` (ED-03), a size badge under the selection (ED-04), corner radius for a block (ED-05), arc, start and ring for a round block (ED-06), Flip horizontal and vertical with Shift+H and Shift+V (ED-07), shape names that fit (ED-09), align one piece to its floor (ED-11). Radius, arc and flips are optional item fields in the floor's JSON (no migration) and 3D draws the same outline. Not built: frame constraints (ED-08, D280); ED-10 was correct.
 - **How to verify:** on staging, Studio 2D with a mouse: select a block, drag its right side (wider, left side stays), Shift+drag a side; drag from just outside a corner (it turns); zoom out until a 1 m piece is small and resize it from just outside a corner; read the size under it; align it left to the floor; drag a dot inside a corner (Radius label), type a Corner radius; Shift+H, Shift+V; on a round block drag the edge dot back (Sweep), the start dot, the middle dot (Ratio); open 3D (same shapes, flips mirrored).
@@ -538,7 +538,7 @@ Branch `ccr-37de3d9f-irv8nw`, one PR (owner: all findings together, Claude's rec
 
 ### Studio editor QA: Figma references compared with Studio (2026-11-13)
 
-Documentation only. The [Studio editor QA folder](qa/studio-editor-evidence/README.md) (RECT-01, CIRC-01, GUIDE-01 and the Position inspector reference) is taken from PR #306 alone; that branch's older copy of `qa/studio-figma` is left out. Claude ran each check's steps in Studio and filled in the Studio results with screenshots. Findings ED-01 to ED-11: edge resize missing; just outside a corner still resizes; no handles under 56 px on screen; no size badge; no corner radius, arc, flips or constraints; Shape names overflow small shapes; one piece can't align to its floor. Alt distances and drag guides match Figma.
+Documentation only. The [Studio editor QA folder](qa/RETEST-QUEUE.md) (RECT-01, CIRC-01, GUIDE-01 and the Position inspector reference) is taken from PR #306 alone; that branch's older copy of `qa/studio-figma` is left out. Claude ran each check's steps in Studio and filled in the Studio results with screenshots. Findings ED-01 to ED-11: edge resize missing; just outside a corner still resizes; no handles under 56 px on screen; no size badge; no corner radius, arc, flips or constraints; Shape names overflow small shapes; one piece can't align to its floor. Alt distances and drag guides match Figma.
 
 - **Evidence:** a throwaway e2e run (not committed) on the local e2e build of `main` at `36cc911`, Playwright's Chromium, cursors read with `elementFromPoint`. No real mouse or trackpad.
 - **Open:** `qa/studio-figma` stays until its fixed issues are retested (owner, 2026-11-13). Owner asked for radius, flips, arc and ring, constraints and more Figma features; build order and the constraints question are in the README's findings.
@@ -591,7 +591,7 @@ Branch `claude/bold-hypatia-sx8nkl` again, from main after PR #307 merged. The o
 
 ### Studio follows Figma QA: the small and medium steps in one PR (D278, 2026-11-13)
 
-Branch `claude/bold-hypatia-sx8nkl`. The owner asked to collect every small and medium step of the [Studio vs Figma work plan](qa/studio-figma/PLAN.md) into one PR, one commit each. The QA folder `docs/qa/studio-figma` is copied from branch `qa-studio-figma-evidence` (main did not have it). Each issue file has a "Work" note and its new status.
+Branch `claude/bold-hypatia-sx8nkl`. The owner asked to collect every small and medium step of the [Studio vs Figma work plan](qa/RETEST-QUEUE.md) into one PR, one commit each. The QA folder `docs/qa/studio-figma` is copied from branch `qa-studio-figma-evidence` (main did not have it). Each issue file has a "Work" note and its new status.
 
 - **Built (fixed, needs retest):** ISS-028 (camera: the view stays when a panel toggles), ISS-001 (wheel zoom speed), ISS-006 (Ctrl/⌘+0), ISS-003 (typed zoom), ISS-031 (10 cm grid apart from snap), ISS-032 (frames on the real edge), ISS-033 (turn from outside a corner, live angle), ISS-009 and ISS-010, ISS-029 (live size), ISS-011 (Shift+drag a selected piece), ISS-012 (Escape cancels a held gesture), ISS-013 (free turn, Shift 15°), ISS-015 (Shift ratio, Alt centre), ISS-014 (Alt copy live; modifier keys replay the last pointer move), ISS-017 (Shape and Room Shift/Alt live; round block as an ellipse), ISS-018 (free walls, Shift 45°, close the loop, Esc leaves), ISS-019 (free corners; a side's double-click adds a corner again), ISS-022 (copy and paste), ISS-025 (shortcut list from the menu), ISS-007 (Tab through the floor), ISS-026 (align).
 - **Not built here:** ISS-024 not reproduced (an e2e now covers it). ISS-020 deferred (21 fields in 6 components; the Shift step is the owner's). ISS-023 needs the owner's description. ISS-002, 004, 005 (range), 008, 016, 021, 027, 030 wait for the owner or the tester; ISS-034 and Phase 5 are large and get their own PRs.
@@ -601,7 +601,7 @@ Branch `claude/bold-hypatia-sx8nkl`. The owner asked to collect every small and 
 
 ### Studio vs Figma QA folder (2026-11-13)
 
-Documentation only. [docs/qa/studio-figma](qa/studio-figma/README.md) holds the standard test flow, an issue template, issue files ISS-001 to ISS-036 from manual testing of Figma and staging Studio, evidence images and the ordered [work plan](qa/studio-figma/PLAN.md). Values marked "from memory" are unverified.
+Documentation only. [docs/qa/studio-figma](qa/README.md) holds the standard test flow, an issue template, issue files ISS-001 to ISS-036 from manual testing of Figma and staging Studio, evidence images and the ordered [work plan](qa/RETEST-QUEUE.md). Values marked "from memory" are unverified.
 
 ### Studio canvas like Figma, PR 3: several at once (D278, 2026-11-12)
 

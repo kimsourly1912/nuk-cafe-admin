@@ -85,7 +85,7 @@ Issue files: [studio-builder/issues](studio-builder/issues/). Built from code an
 
 ## C. Studio builder: contract v2 and grid (ISS-040, 041, 045, 046, branch `ccr-e78bff39-u70ma7`)
 
-Owner decisions D1–D6 (2026-11-14) in the [plan](plans/studio-builder.md). Read with "How to verify" in each [issue file](studio-builder/issues/).
+Owner decisions D1–D6 (2026-11-14) in the [plan](../plans/studio-builder.md). Read with "How to verify" in each [issue file](studio-builder/issues/).
 
 | ID | What to retest | Steps and expected result |
 |---|---|---|
