@@ -179,6 +179,5 @@ export function useCounterSession() {
     signOut,
     requirePasswordChange,
     twoFactorChanged,
-    clearSession: () => reset(true),
   }
 }

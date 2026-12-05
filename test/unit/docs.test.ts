@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { apiContract } from '#shared/contracts/api'
@@ -42,7 +42,73 @@ const CURRENT_PAGES = FILES.filter((path) => {
  */
 const ILLUSTRATIVE_ENDPOINTS = new Set(['admin.rewards'])
 
+/** Codes the pages name that come from outside our code, with where they come from. */
+const EXTERNAL_CODES = new Map([
+  ['NODE_VERSION', 'a Cloudflare Workers Builds variable'],
+  ['PNPM_VERSION', 'a Cloudflare Workers Builds variable'],
+  ['E_SENDER_DOMAIN_NOT_AVAILABLE', 'a Cloudflare Email Service error'],
+  ['SQLITE_TOOBIG', 'a SQLite error'],
+  ['TOTP_ALREADY_ENABLED', 'a Better Auth error'],
+  ['DECRYPT_OK', 'printed by the restore drill\'s own command'],
+  ['UPPER_SNAKE', 'the naming style itself'],
+])
+
 const read = (path: string) => readFileSync(path, 'utf8').replaceAll('\r\n', '\n')
+
+/** Our code, workflows and config: where a name the docs quote must still exist. */
+const SOURCE_DIRS = ['app', 'server', 'shared', 'modules', 'test', 'ops', 'scripts', '.github', 'tester-docs']
+const SOURCE_FILE = /\.(?:ts|mts|vue|mjs|js|json|jsonc|ya?ml|toml|sh)$/
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) return SKIP_DIRS.has(name) ? [] : sourceFiles(path)
+    return SOURCE_FILE.test(name) ? [path] : []
+  })
+}
+
+let sourceText: string | undefined
+function allSource() {
+  sourceText ??= [
+    ...SOURCE_DIRS.flatMap(dir => sourceFiles(join(ROOT, dir))),
+    ...readdirSync(ROOT).filter(name => SOURCE_FILE.test(name) && statSync(join(ROOT, name)).isFile()).map(name => join(ROOT, name)),
+  ].map(read).join('\n')
+  return sourceText
+}
+
+/** A file's text plus the app and shared modules it imports, where its documented members may live. */
+function withImports(path: string) {
+  const text = read(path)
+  const imported = [...text.matchAll(/from '((?:~\/|#shared\/|\.)[^']+)'/g)].flatMap(([, spec]) => {
+    const base = spec!.startsWith('~/')
+      ? join(ROOT, 'app', spec!.slice(2))
+      : spec!.startsWith('#shared/') ? join(ROOT, 'shared', spec!.slice(8)) : resolve(dirname(path), spec!)
+    const file = [base, `${base}.ts`, join(base, 'index.ts')].find(candidate => existsSync(candidate) && statSync(candidate).isFile())
+    return file ? [read(file)] : []
+  })
+  return [text, ...imported].join('\n')
+}
+
+/** Where each composable (`useX`) and component (`<X>`) the reference documents is defined. */
+let definitions: { composables: Map<string, string>, components: Map<string, string> } | undefined
+function definitionsOf() {
+  if (definitions) return definitions
+  const composables = new Map<string, string>()
+  for (const path of [...sourceFiles(join(ROOT, 'app')), ...sourceFiles(join(ROOT, 'shared'))]) {
+    if (!path.endsWith('.ts') || /[/\\]tests[/\\]|\.test\.ts$/.test(path)) continue
+    for (const match of read(path).matchAll(/export (?:async )?function (use[A-Z]\w*)\b|export const (use[A-Z]\w*)\s*=/g))
+      composables.set((match[1] ?? match[2])!, path)
+  }
+  const byName = new Map<string, string[]>()
+  for (const path of sourceFiles(join(ROOT, 'app')).filter(path => path.endsWith('.vue'))) {
+    const name = basename(path, '.vue')
+    byName.set(name, [...byName.get(name) ?? [], path])
+  }
+  // A name two files share (a feature's own `ListPage`) is ambiguous: not checked.
+  const components = new Map([...byName].filter(([, paths]) => paths.length === 1).map(([name, paths]) => [name, paths[0]!]))
+  definitions = { composables, components }
+  return definitions
+}
 
 /** Lines outside fenced code blocks, with their 1-based line numbers. */
 function proseLines(text: string) {
@@ -187,6 +253,58 @@ describe('agent documentation (D296)', () => {
         }
       })
     }
+    expect(missing).toEqual([])
+  })
+
+  it('names only codes that exist in our code, workflows or config', () => {
+    // `UPPER_SNAKE` in backticks: error codes, constants, environment and workflow variables.
+    // `NUXT_*` variables are derived from the runtime config's keys, so they are not spelled in code.
+    const source = allSource()
+    const missing: string[] = []
+    for (const file of CURRENT_PAGES) {
+      read(file).split('\n').forEach((line, index) => {
+        if (/illustrative/i.test(line)) return
+        for (const [, code] of line.matchAll(/`([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)`/g)) {
+          if (code!.startsWith('NUXT_') || EXTERNAL_CODES.has(code!)) continue
+          if (!new RegExp(`\\b${code}\\b`).test(source)) missing.push(`${relative(ROOT, file)}:${index + 1} → ${code}`)
+        }
+      })
+    }
+    expect(missing).toEqual([])
+  })
+
+  it('documents only members a composable or component has', () => {
+    // A table row starting with a name (`execute(input)`, `count: number`, `@toggle-all`) under a
+    // heading that names one composable (`useMutation`) or component (`<BulkActionsBar>`), at any
+    // depth below it, must name something in that file or the app and shared modules it imports.
+    const { composables, components } = definitionsOf()
+    const missing: string[] = []
+    let rows = 0
+    for (const file of CURRENT_PAGES) {
+      let sections: { depth: number, path?: string, name?: string }[] = []
+      for (const { line, number } of proseLines(read(file))) {
+        const heading = line.match(/^(#{1,6})\s+(.*)$/)
+        if (heading) {
+          const depth = heading[1]!.length
+          const named = [
+            ...[...heading[2]!.matchAll(/`(use[A-Z]\w*)/g)].map(([, name]) => [name!, composables.get(name!)] as const),
+            ...[...heading[2]!.matchAll(/`<([A-Z]\w*)>`/g)].map(([, name]) => [name!, components.get(name!)] as const),
+          ].filter(([, path]) => path)
+          sections = [...sections.filter(section => section.depth < depth), named.length === 1 ? { depth, name: named[0]![0], path: named[0]![1] } : { depth }]
+          continue
+        }
+        const owner = sections.findLast(section => section.path)
+        const row = line.match(/^\| `[@#]?([a-zA-Z_$][\w$-]*)/)
+        if (!owner || !row) continue
+        rows++
+        const name = row[1]!
+        const camel = name.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase())
+        const text = withImports(owner.path!)
+        if (![name, camel].some(candidate => new RegExp(`(?<![\\w$])${candidate.replace('$', '\\$')}(?![\\w$])`).test(text)))
+          missing.push(`${relative(ROOT, file)}:${number} → ${owner.name}: ${name}`)
+      }
+    }
+    expect(rows).toBeGreaterThan(100)
     expect(missing).toEqual([])
   })
 })

@@ -3,7 +3,8 @@
  * A manager's dining tables on the counter (`/counter/<branchId>/tables`, D198): the Branch page's
  * Dining tables tab for the branch in the path, on the counter's API (`table: ['manage']` there,
  * `table: ['rotateQr']` for a new QR). Add, edit, archive and restore tables, show and download
- * their QR codes. Staff who open the address get the server's refusal.
+ * their QR codes. Staff who open the address see No access to this page (`branchPermission`, the
+ * counter's route middleware); the server refuses them too.
  */
 import BranchTablesTab from './BranchTablesTab.vue'
 

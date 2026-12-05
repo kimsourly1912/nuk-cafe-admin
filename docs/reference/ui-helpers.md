@@ -289,11 +289,6 @@ const searchInput = useSelectSearch({ placeholder: 'Search time zones…' }) // 
 <USelectMenu :search-input="searchInput" … />
 ```
 
----|---|
-| `count: number` | Number of selected rows. |
-| default slot | Action buttons. |
-| `@clear` | Clicked Clear. Usually `selection.clear()`. |
-
 ---
 
 ## `previewList` and `pluralize`

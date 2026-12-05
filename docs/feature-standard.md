@@ -341,4 +341,4 @@ How the reference feature maps to this standard, top to bottom. Copy these files
 Worth reusing (from Schedules, built on the former Spring API: [plans/schedules.md](plans/schedules.md), historical):
 - **Bulk action with ineligible rows:** only eligible rows are sent, the confirmation says how many were kept, and the kept rows stay selected.
 - **Detail for read-only relations:** when the list doesn't carry a relation (a schedule's menu items), the form loads the detail and shows it read-only; the save never sends it.
-- **Refused by the server, explained in the UI:** a 409 with a feature code (`SCHEDULE_IN_USE` then; today e.g. `CATEGORY_HAS_HISTORY` on deleting a category) is shown as the toast description; the row stays.
+- **Refused by the server, explained in the UI:** a 409 with a feature code (e.g. `CATEGORY_HAS_HISTORY` on deleting a category) is shown as the toast description; the row stays.

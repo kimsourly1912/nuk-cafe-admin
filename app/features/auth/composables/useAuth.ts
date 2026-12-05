@@ -157,10 +157,6 @@ export function useAuth() {
     await leaveSignedOut(slug ? loginPath(slug) : CAFES_PATH)
   }
 
-  function clearSession() {
-    reset(true)
-  }
-
   /**
    * Whether the signed-in admin may take an action, as `resource:action` (`staff:create`). For
    * hiding UI only: the server decides.
@@ -185,7 +181,6 @@ export function useAuth() {
     requirePasswordChange,
     twoFactorChanged,
     logout,
-    clearSession,
     can,
   }
 }

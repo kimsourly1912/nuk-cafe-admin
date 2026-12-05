@@ -91,7 +91,7 @@ Implementation traps (each one broke something once, see [D19](../decisions.md))
 - `isSameFormValue` must read **through** reactive proxies. `toRaw` makes the `computed` stop tracking, so `isDirty` never changes. A unit test guards this.
 - The modal component **must declare the `update:open` emit**. Otherwise the overlay's own `v-model:open` listener closes the modal before we can ask.
 - `useConfirm` creates one overlay per question with `destroyOnClose`. Calling it from middleware must not accumulate overlay entries.
-- **A server's field error can be wiped by the form's own check** (D149). `UForm` re-checks a field about 300 ms after it's typed into (`validate-on` `input`); when the save is pressed sooner (a pasted token saved at once) and the server answers first, that delayed check finds the field valid and removes the error `setErrors` just put there: the dialog stays open with no message. A form whose field is usually pasted and submitted at once checks it on `blur` and `change` only (`BakongTokenModal`); found by `payments.test.ts` under CPU load (2 in 12 runs, none after). The New cafe form (a modal then, now the Create a cafe page, D185) had the same race on a new owner's email (`OWNER_EXISTS`, now `ACCOUNT_EXISTS`), seen on CI (PR 100): `platform.test.ts` now submits with Enter right after typing and checks the error is still there 600 ms later (6 in 6 runs failed before the fix, none after).
+- **A server's field error can be wiped by the form's own check** (D149). `UForm` re-checks a field about 300 ms after it's typed into (`validate-on` `input`); when the save is pressed sooner (a pasted token saved at once) and the server answers first, that delayed check finds the field valid and removes the error `setErrors` just put there: the dialog stays open with no message. A form whose field is usually pasted and submitted at once checks it on `blur` and `change` only (`BakongTokenModal`); found by `payments.test.ts` under CPU load (2 in 12 runs, none after). The New cafe form (a modal then, now the Create a cafe page, D185) had the same race on a new owner's email (now `ACCOUNT_EXISTS`), seen on CI (PR 100): `platform.test.ts` now submits with Enter right after typing and checks the error is still there 600 ms later (6 in 6 runs failed before the fix, none after).
 - E2E: reach the page **through the sidebar**, not `page.goto`, before testing back/forward. `goto` loads a new document, so Back would leave the SPA (a full page load), not change the route.
 
 ---
@@ -126,20 +126,29 @@ interface UnsavedChangesOptions<T> {
 
 ### Example
 
-```vue
+```vue check
 <!-- features/products/components/ProductEditPage.vue (illustrative) -->
 <script setup lang="ts">
+import type { MutationResult } from '~/utils/mutation'
+
+interface Product { id: string, version: number, name: string }
+interface ProductForm { name: string }
+declare const product: Ref<Product>
+declare function toProductForm(product: Product): ProductForm
+declare const update: { execute: (input: { id: string, body: ProductForm }) => Promise<MutationResult<Product>> }
+
+const tenantPath = useTenantPath()
 const state = reactive(toProductForm(product.value))
 const saving = ref(false)
 const { markClean } = useUnsavedChanges(state, { paused: saving })
 
 async function onSubmit() {
   saving.value = true
-  const result = await update.execute({ id, body: toProductRequest(state, product.value) })
+  const result = await update.execute({ id: product.value.id, body: { ...state } })
   saving.value = false
   if (!result.ok) return
   markClean() // otherwise the redirect below asks "Discard unsaved changes?"
-  await navigateTo('/products')
+  await navigateTo(tenantPath('/admin/products'))
 }
 </script>
 ```
@@ -166,10 +175,16 @@ function useModalUnsavedChanges<T extends object>(
 
 ### Wiring (three places)
 
-```vue
+```vue check
 <script setup lang="ts">
+import type { MenuCategory } from '#shared/contracts/menu-categories'
+import type { CategoryForm } from '~/features/categories/schemas/category-form'
+import { toCategoryForm } from '~/features/categories/schemas/category-form'
+
+const props = defineProps<{ category?: MenuCategory, draft?: CategoryForm }>()
 // 1. Declare `update:open` so the overlay's listener doesn't close the modal directly.
 const emit = defineEmits<{ 'close': [saved: boolean], 'update:open': [open: boolean] }>()
+declare function save(form: CategoryForm): Promise<{ ok: boolean }>
 
 const state = reactive<CategoryForm>({ ...(props.draft ?? toCategoryForm(props.category)) })
 const saving = ref(false)
@@ -180,7 +195,7 @@ const unsaved = useModalUnsavedChanges(state, {
 })
 
 async function onSubmit() {
-  // ...
+  const result = await save(state)
   if (!result.ok) return
   unsaved.markClean()
   emit('close', true)
@@ -215,7 +230,8 @@ function useLeaveGuard(): {
 
 Call `confirmLeave()` before any other action that throws away open forms and isn't a route change, such as switching local-state tabs, or an action that calls the backend and then navigates (like logout):
 
-```ts
+```ts check
+declare const activeTab: Ref<string>
 const { confirmLeave } = useLeaveGuard()
 async function switchTab(tab: string) {
   if (!await confirmLeave()) return
@@ -240,10 +256,14 @@ interface UnsavedDraftOptions {
 }
 ```
 
-```vue
+```vue check
 <script setup lang="ts">
 import { useAuth } from '~/features/auth'
 
+interface BranchSettings { id: string, version: number, name: string }
+declare const saved: Ref<BranchSettings>
+const state = reactive({ name: saved.value.name })
+const saving = ref(false)
 const auth = useAuth()
 const unsaved = useUnsavedChanges(state, {
   paused: saving,
