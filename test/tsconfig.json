@@ -21,6 +21,9 @@
     // The tester docs layer's tests and schema (D295): outside the layer's app folder, so in no
     // generated project either.
     "../tester-docs/tests/**/*",
-    "../tester-docs/schema.ts"
+    "../tester-docs/schema.ts",
+    // Docs examples fenced as ```ts check or ```vue check, written here by modules/docs-examples.ts
+    // whenever Nuxt prepares types (D296).
+    "../.nuxt/docs-examples/**/*"
   ]
 }

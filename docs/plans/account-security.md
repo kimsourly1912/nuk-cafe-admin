@@ -1,6 +1,6 @@
 # Account security: two-step sign-in, session length, re-confirming dangerous actions
 
-Status: **step 1 done (D242, PR #231); step 2 done (D243, PR #232)**; step 3 done (D246, PR #234); step 3b done (D247, PR #235); step 4 built (D248, in review); step 5 built (2026-11-13, no new decision: Q4). No mockup rounds (step 1 waived; D245 made that the default). Follows the [workspace access plan](workspace-access.md) (done: D239 refusal panels, D240 page access, D241 the sign-ins' rules). Related: D45 (sessions), D52 (admin is owners only), D97 (one session per browser), D102 (counter), D135 (platform team never opens cafe data), D188 (two-step sign-in for super admins), D193 (support access).
+Status: **step 1 done (D242, PR #231); step 2 done (D243, PR #232)**; step 3 done (D246, PR #234); step 3b done (D247, PR #235); step 4 done (D248, PR #236); step 5 done (2026-11-13, PR #312, no new decision: Q4). Left: two-step required for owners after a grace period (checked 2026-12-05). No mockup rounds (step 1 waived; D245 made that the default). Follows the [workspace access plan](workspace-access.md) (done: D239 refusal panels, D240 page access, D241 the sign-ins' rules). Related: D45 (sessions), D52 (admin is owners only), D97 (one session per browser), D102 (counter), D135 (platform team never opens cafe data), D188 (two-step sign-in for super admins), D193 (support access).
 
 ## 1. Where we are (checked in the code, 2026-10-30)
 
@@ -41,7 +41,7 @@ Built as planned: the page per workspace, the shared `<TwoFactorSetupFrame>` (th
 - Tests: e2e setup and turn-off for an owner and a cashier (mocked API), the code asked at the next sign-in (real server, a seeded account), Staff shows the status, two-cafe isolation for the new field.
 - Decision: a new D (how setup is shared with the console; what owners see).
 
-### Step 2: session length by role, and "Your devices" ✅ (D243, in review)
+### Step 2: session length by role, and "Your devices" ✅ (D243, PR #232)
 
 Verified first, as asked: Better Auth 1.7.7 can set a per-session `expiresAt`, but its renewal would push a 1-day session to 7 days on the first read, and clamping renewals would write the session row on every request. Built instead: the day limit is checked on every workspace request (`workspaceSession`, `server/utils/access.ts`), from the session's own sign-in time; access gained mid-session therefore needs a new sign-in at the workspace. Your devices uses our own `GET /api/me/sessions` (Better Auth's `/list-sessions` returns tokens to the browser) and Better Auth's `/revoke-other-sessions`. It shows the sign-in time, not "last used" (Better Auth only updates a session when it renews it).
 

@@ -6,21 +6,34 @@ What each feature exports from its `index.ts` for **other features and the app s
 
 A feature's public API contains **building blocks only** (pickers, option data, types, navigation), never pages or forms. That's what lets features that reference each other use each other's pickers without import cycles. See `docs/decisions.md` D8.
 
+Admin features also export the shell's registrations, not repeated in the table: `<feature>Navigation` (the sidebar entry), `<feature>Search` (the admin search, collected in `app/utils/admin-search.ts`) and `<feature>Setup` (the setup checklist, collected in `app/utils/admin-setup.ts`).
+
 | Feature | Exports |
 |---|---|
-| `auth` | [`useAuth`](./auth.md#useauth), [`loginRedirectTarget`](./auth.md#loginredirecttarget), `SessionUser`; the password rules `passwordFormSchema`, `emptyPasswordForm`, `PasswordForm` (also the counter's change-password page, D102) |
-| `categories` | [`CategorySelect`](#categoryselect), [`useCategoryOptions`](#usecategoryoptions), `categoriesNavigation` |
-| `option-sets` | [`useOptionSetOptions`](#useoptionsetoptions), `optionSetsNavigation` ("Options") |
-| `modifier-groups` | [`useModifierGroupOptions`](#usemodifiergroupoptions), [`describeRules`, `formatDelta`](#describerules-formatdelta), `modifierGroupsNavigation` ("Add-ons") |
-| `availability-rules` | [`AvailabilityRuleSelect`](#availabilityruleselect), [`useAvailabilityRuleOptions`](#useavailabilityruleoptions), [`describeWindows`](#describewindows), `availabilityRulesNavigation` |
-| `products` | `productsNavigation` ("Menu items"). A `ProductSelect` waits for its first consumer |
-| `account` | `AccountButton`, `VerifyEmailBanner` (the store header); `useCustomerAccount` (the signed-in customer, browser only: `account`, `known`, `refresh`), `useResendVerification` (Resend with the shared 60 s wait), `ACCOUNT_PATHS`, `accountLink(path, returnTo)` (a sign-in or sign-up link that comes back). Used by Review order's gates (D97, D100) |
-| `orders` | `formatPickupNumber` ("007"), `tableName` ("Table T01" from "T01") (D100); `ActiveOrdersBar`, the menu's bar for an order in progress (mount it only for a signed-in customer: it reads `/api/shop/orders`, D114) |
-| `counter` | `useCounterSession` (the counter workspace's own session: `user` with its `branches`, `signIn`, `signOut`, `changePassword`, `clearSession`, `generation`), `isCounterPath`, `counterRedirectTarget`, `COUNTER_HOME_PATH`, `COUNTER_SIGN_IN_PATH`, `COUNTER_CHANGE_PASSWORD_PATH`: for the shell (middleware, the API plugin, tab titles) (D102) |
-| `menu` | `openingText` ("Opens tomorrow at 7:00 AM"; also the counter's closed banner, D102); `useOrderAgain()` → `orderAgain({ branchId, lines: PastLine[] })`: adds an earlier order's lines still on that branch's menu to the order in this browser, returns `{ added, skipped }` (D114); for Explore (D275 E4): `useMenuHandoff()` → `{ openMenu(branchId), chosenBranchId }` (chooses the branch and opens `/c/<slug>?explore=<branch>`, where the menu offers Back to café; a scanned table still wins, D141) and `useBranchOrderCount(branchId)` (a read-only item count of that branch's order) |
-| `exchange-rates` | `exchangeRatesNavigation` ("Payments", D102) |
-| `branches` | [`useBranchOptions`](#usebranchoptions), `branchesNavigation`, `branchesSetup`; for Explore (D275): [`loadSceneKit`](#loadscenekit) and the pure plan helpers beside it |
+| `auth` | [`useAuth`](./auth.md#useauth), [`loginRedirectTarget`](./auth.md#loginredirecttarget), `loginPath`, `changePasswordPath`, `adminHomePath`, `isAdminPath`, `SessionUser`, `Credentials`; the password rules `passwordFormSchema`, `emptyPasswordForm`, `PasswordForm` (also the counter's change-password page, D102) |
+| `categories` | [`CategorySelect`](#categoryselect), [`useCategoryOptions`](#usecategoryoptions) |
+| `option-sets` | [`useOptionSetOptions`](#useoptionsetoptions) (navigation label "Options") |
+| `modifier-groups` | [`useModifierGroupOptions`](#usemodifiergroupoptions), [`describeRules`, `formatDelta`](#describerules-formatdelta) (navigation label "Add-ons") |
+| `availability-rules` | [`AvailabilityRuleSelect`](#availabilityruleselect), [`useAvailabilityRuleOptions`](#useavailabilityruleoptions), [`describeWindows`](#describewindows) |
+| `products` | Registrations only, including `menuPhotosSetup` (navigation label "Menu items"). A `ProductSelect` waits for its first consumer |
+| `account` | `AccountButton`, `VerifyEmailBanner`, `AccountBrand` (the store header and the account layout's phone bar); `useCustomerAccount` (the signed-in customer, browser only: `account`, `known`, `refresh`), `useAccountActions` (Place order signing in a guest, D100, D156), `useResendVerification` (Resend with the shared 60 s wait), `useAccountSession` and `AccountIdentity` (who is signed in, without a cafe's profile: the platform's pages, D221), `useAccountHome` (the menu the account pages go back to, D141), `ACCOUNT_PATHS`, `accountLink(path, from)` (a sign-in or sign-up link that comes back), `initialsOf` |
+| `orders` | `formatPickupNumber` ("007"), `tableName` ("Table T01" from "T01") (D100); `ActiveOrdersBar`, the menu's bar for an order in progress (mount it only for a signed-in customer or a guest, D156: it reads `/api/shop/orders`, D114) |
+| `counter` | `useCounterSession` (the counter workspace's own session, the same lifecycle as `useAuth` (D258): `user` with its `branches`, `checked`, `sessionError`, `isSignedIn`, `can(branchId, permission)`, `signIn`, `finishSignIn`, `signOut`, `changePassword`, `twoFactorChanged`, `fetchSession`, `resetSession`, `generation`, `signingOut`; `clearSession` is unused), `isCounterPath`, `counterRedirectTarget`, `counterHomePath`, `counterSignInPath`, `counterChangePasswordPath`: for the shell (middleware, the API plugin, tab titles) (D102) |
+| `menu` | `openingText` ("Opens tomorrow at 7:00 AM"; also the counter's closed banner, D102); `useCheckoutAttempt` (the pending Place order kept for the same tab, cafe and buyer, D100 follow-up); `useOrderAgain()` → `orderAgain({ branchId, lines: PastLine[] })`: adds an earlier order's lines still on that branch's menu to the order in this browser, returns `{ added, skipped }` (D114); for Explore (D275 E4): `useMenuHandoff()` → `{ openMenu(branchId), chosenBranchId }` (chooses the branch and opens `/c/<slug>?explore=<branch>`, where the menu offers Back to café; a scanned table still wins, D141) and `useBranchOrderCount(branchId)` (a read-only item count of that branch's order) |
+| `exchange-rates` | `exchangeRatesNavigation`, `khqrSetup`, `rielRateSetup` (navigation label "Payments", D102) |
+| `branches` | [`useBranchOptions`](#usebranchoptions); for Explore (D275): [`loadSceneKit`](#loadscenekit) and the pure plan helpers beside it (`toPlan`, `planLane`, wall, slab and look helpers and their types) |
 | `explore` | Nothing yet: the route imports `ExplorePage.vue` (D275) |
+| `assistant` | `AssistantPanel` (an async component: its chunk carries the AI SDK, D254), `useAssistant` (`opened` decides when the shell mounts the panel). Only this feature calls `/api/admin/assistant` (D107, D109) |
+| `cafe` | `CafeSwitcher`, `useAccountCafes`, `usePlatformTeam` (Your cafes and the switcher, D144). The cafe's name and logo on every page are the root `useCafe()` and `<CafeLogo>` |
+| `errors` | `classifyError`, `PAGE_FORBIDDEN`, `ErrorKind`, `errorCopy`, `ErrorView`: what `app/error.vue` needs (D143). A new error page is a kind in `classifyError`, its words in `errorCopy` and its view in `ErrorView` |
+| `marketing` | `useMarketingChannels` (M2a, D164) |
+| `notifications` | Registrations only (navigation label "Telegram", D112) |
+| `platform` | `usePlatformSession`, `isPlatformPath`, `platformRedirectTarget` and the console's paths (`PLATFORM_HOME`, `PLATFORM_SIGN_IN`, `PLATFORM_TWO_FACTOR`, `PLATFORM_CHANGE_PASSWORD`, `CAFES_PATH`, `ACTIVITY_PATH`, `HEALTH_PATH`, `REQUESTS_PATH`) for the shell (D142); `useCafeRequestCounts` (D288) |
+| `promotions` | Registrations only (M1, D163) |
+| `reports` | `useReportAttempts` (the saved manual Telegram sends, D287) |
+| `sample-data` | Registrations only |
+| `staff` | Registrations only |
+| `support` | `SupportBanner` (the strip while platform support is on, P5, D193) |
 
 When you add a feature, add its section here. Pickers follow the contract in [feature-standard.md → Resource picker conventions](../feature-standard.md#6-resource-picker-conventions).
 
@@ -193,16 +206,23 @@ const { data: branches } = useBranchOptions() // `data`: BranchOption[] | undefi
 
 The shop designer's three.js builders for another feature's 3D view (Explore, D275): one renderer for the editor and Explore. A dynamic import, so three.js joins only the chunk that awaits it, never the bundles that import the index (the admin shell does).
 
-```ts
-import type { Stage } from '~/features/branches'
+```ts check
+import type { SceneKit, Stage } from '~/features/branches'
 import { loadSceneKit } from '~/features/branches'
+
+declare const canvas: HTMLCanvasElement
+declare const scene: Parameters<SceneKit['buildScene']>[1] // { layout, tables, looks, itemLooks? }
+declare const seed: string
+
 const kit = await loadSceneKit()
-const stage: Stage = kit.createStage({ canvas, dark, orbit: false }) // orbit: false, the caller moves the camera
-const built = kit.buildScene(stage.context, { layout, tables, looks })
-const street = kit.buildSurroundings(stage.materials, layout, 'neighborhood-lane', seed) // dispose its `context`
+const stage: Stage = kit.createStage({ canvas, dark: false, orbit: false }) // orbit: false, the caller moves the camera
+const built = kit.buildScene(stage.context, scene)
+const street = kit.buildSurroundings(stage.materials, scene.layout, 'neighborhood-lane', seed) // `null` for another preset; dispose its `context`
+stage.scene.add(built.root)
+if (street) stage.scene.add(street.root)
 ```
 
-- `kit`: `createStage`, `buildScene`, `buildSurroundings`, `createBuildContext`, `disposeBuildContext`, `cm`, `yRotation`. Types (`Stage`, `BuiltScene`, `BuiltSurroundings`, `BuildContext`, `MaterialLibrary`) are type exports of the index.
+- `kit`: `createStage`, `buildScene`, `buildSurroundings`, `createBuildContext`, `disposeBuildContext`, `cm`, `yRotation`. Types (`SceneKit`, `Stage`, `StageDetails`, `StageStats`, `BuiltScene`, `BuiltSurroundings`, `BuildContext`, `MaterialLibrary`, `SurroundingsPlan`, `FrameSummary`) are type exports of the index.
 - `createStage({ orbit: false })` keeps the orbit controls disabled and never updates them: their `update()` turns the camera toward their target even when disabled.
 - A door's leaf and handle carry `userData.doorId` (the opening's id), to hinge them.
-- Pure helpers exported beside it, no three.js: `chairPoses`, `placementExtent`, `rectCorners`, `outwardNormal`, `DOOR_HEIGHT_CM`, `RAILING_HEIGHT_CM`, `SLAB_THICKNESS_CM`, `BUILT_IN_LOOKS`, `findLook`, `ITEM_SPECS`, `pieceHeight`, `planLane`, `toPlan`, `summarizeFrames`.
+- Pure helpers exported beside it, no three.js: `chairPoses`, `placementExtent`, `rectCorners`, `outwardNormal`, `openingSpan`, `pointInPolygon`, `wallFacesOut`, `wallHeight`, `wallOutward`, `DOOR_HEIGHT_CM`, `RAILING_HEIGHT_CM`, `SLAB_THICKNESS_CM`, `BUILT_IN_LOOKS`, `findLook`, `ITEM_SPECS`, `pieceHeight`, `planLane`, `toPlan`, `summarizeFrames`.

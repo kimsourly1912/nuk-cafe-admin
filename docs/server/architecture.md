@@ -59,12 +59,12 @@ Endpoints are procedures of the API contract (D291, below; the few that stay fil
 | `/api/webhooks/**` (platform) | external services | signature, no session | `POST /api/webhooks/telegram` |
 
 Rules:
-- **Resources are plural nouns, kebab-case:** `/api/admin/menu/items`, `/api/admin/voucher-templates`. Nest only for ownership (`/menu/items/{itemId}/variations`), at most two levels.
+- **Resources are plural nouns, kebab-case:** `/api/admin/menu/items`, `/api/admin/menu/option-sets`. Nest only for ownership (`/menu/items/{itemId}/variations`), at most two levels.
 - **CRUD maps to methods:** `GET` list/read, `POST` create, `PATCH` partial update, `DELETE` archive-or-delete (see [Archiving](#archiving)).
-- **Business actions are sub-resources with `POST`**, named with a verb: `/orders/{orderId}/ready`, `/complete`, `/cancel`, `/vouchers/{voucherId}/redeem`. Never change state through `PATCH status`.
+- **Business actions are sub-resources with `POST`**, named with a verb: `/orders/{orderId}/ready`, `/complete`, `/cancel`, `/tables/{tableId}/rotate-qr`. Never change state through `PATCH status`.
 - The branch in `/api/counter/{branchId}` comes from the path and is checked against the caller's membership. It is never read from a body field or trusted from the session alone.
 - **Served by the API contract (D291):** account, platform and cafe feature APIs are declared in `shared/contracts/api.ts` and implemented in `<feature>.procedures.ts`. See the [file-route exceptions](../plans/api-contract.md#steps) for auth, webhooks, streaming, uploads and infrastructure.
-- File layout mirrors the URL: `server/api/c/[slug]/admin/menu/items/[itemId].patch.ts`. `server/tests/routes.test.ts` checks every route under `c/[slug]` resolves the cafe, every admin route checks access, and no route outside it acts in a cafe.
+- The few remaining file routes mirror the URL (`server/api/c/[slug]/admin/media/index.post.ts`). `server/tests/routes.test.ts` checks every file route under `c/[slug]` resolves the cafe and every admin file route checks access; `server/tests/api-contract.test.ts` checks the same for procedures and that nothing outside a cafe's address acts in one.
 
 ## Features
 
@@ -73,91 +73,109 @@ Server code is organized **by feature** (one business area each), like the app's
 ```
 server/
 ├── features/
-│   ├── identity/      # Better Auth config glue, roles, permissions, staff onboarding
-│   ├── branches/      # branches, dining tables, QR tokens
-│   ├── menu/          # categories, items, variations, modifiers, availability, sold-out
+│   ├── identity/      # Better Auth glue, accounts, roles and permissions, staff, guests, erasure
+│   ├── tenants/       # cafes, cafe requests, the console's activity and health
+│   ├── branches/      # branches, dining tables, QR tokens, the shop layout and its looks
+│   ├── menu/          # categories, items, options, add-ons, availability, sold-out, promotions, the public menu
 │   ├── media/         # uploads to R2, asset lifecycle
 │   ├── customers/     # customer profiles
-│   ├── loyalty/       # points ledger, voucher templates, vouchers, redemptions
-│   ├── orders/        # quote, checkout, order state, counter payments
-│   └── platform/      # audit events, idempotency keys, outbox
-├── api/               # thin route files, grouped by surface; api/[...].ts answers unknown paths with 404
+│   ├── orders/        # checkout, order state, counter payments, KHQR and its recovery, refunds
+│   ├── notifications/ # Telegram chats, alerts, reports and their delivery
+│   ├── marketing/     # channels and promotion posts
+│   ├── assistant/     # the admin's AI help
+│   ├── support/       # platform support visits (D193)
+│   ├── sample-data/   # test menus for local and staging
+│   └── platform/      # audit events, idempotency keys, outbox, job runs
+├── orpc/              # the API contract's server: base middlewares (admin(), branch(), …), router, OpenAPI
+├── api/               # file routes only for the exceptions the contract plan lists; api/[...].ts answers unknown paths with 404
+├── routes/            # non-API files: media delivery, web app manifests
 ├── tasks/             # scheduled jobs (Nitro tasks)
-├── middleware/        # 00.request-id.ts, 10.origin-check.ts, 25.trailing-slash.ts (run in file-name order)
+├── middleware/        # 00.request-id.ts, 10.origin-check.ts, 20.rate-limit.ts, 25.trailing-slash.ts, 31.cafe-pages.ts (file-name order)
 ├── utils/             # shared glue (auto-imported in routes; imported explicitly in features)
-├── tests/             # tests of the shared utils; tests/support: the SQLite test harness
+├── tests/             # tests of the shared utils and the contract; tests/support: the SQLite test harness
 └── error-handler.ts   # the /api error responses (registered in nuxt.config.ts)
-shared/contracts/      # request schemas and enums the app also uses (Valibot)
+shared/contracts/      # the API contract (api.ts) and each domain's endpoints, schemas and enums (Valibot), shared with the app
 ```
 
 ### Inside a feature
 
 ```
-server/features/loyalty/
-├── index.ts                  # PUBLIC API: what routes and other features may use
-├── loyalty.schema.ts         # Drizzle tables (registered with NuxtHub via the hub:db:schema:extend hook)
-├── loyalty.types.ts          # domain types: records, results returned to routes, command inputs
-├── loyalty.repository.ts     # all database access for this feature's tables
-├── loyalty.service.ts        # business rules and orchestration (the use cases)
-├── loyalty.errors.ts         # this feature's error codes and error factories
-├── loyalty.rules.ts          # optional: pure rules (point calculation, state machines), no I/O
-├── loyalty.mappers.ts        # optional: record → response shape, when it isn't trivial
+server/features/<feature>/
+├── index.ts                  # PUBLIC API: what other features may use
+├── <feature>.procedures.ts   # transport: implements the contract's endpoints (D291), checks access, calls the service
+├── <feature>.schema.ts       # Drizzle tables (registered with NuxtHub via the hub:db:schema:extend hook)
+├── <feature>.types.ts        # domain types: records, results, command inputs
+├── <feature>.repository.ts   # all database access for this feature's tables
+├── <feature>.service.ts      # business rules and orchestration (the use cases)
+├── <feature>.errors.ts       # this feature's error codes and error factories
+├── <feature>.rules.ts        # optional: pure rules (calculations, state machines), no I/O
+├── <feature>.mappers.ts      # optional: record → response shape, when it isn't trivial
 └── tests/
-    ├── loyalty.service.test.ts   # against SQLite built from the migrations (server project)
-    └── loyalty.rules.test.ts     # pure rules (unit project)
+    ├── <feature>.service.test.ts   # against SQLite built from the migrations (server project)
+    ├── <feature>.tenants.test.ts   # two-cafe isolation: nothing reads or changes another cafe's rows
+    └── <feature>.rules.test.ts     # pure rules (unit project)
 ```
+
+The endpoint itself is declared outside the feature, in `shared/contracts/<domain>.ts`, and added to `apiContract` (`shared/contracts/api.ts`); the procedures file is loaded lazily from `server/orpc/router.ts`. See [Anatomy of a route](#anatomy-of-a-route). The [worked example](../feature-standard.md#9-worked-example-categories) links every file of a real feature.
 
 A big feature splits each layer **by aggregate**, with the same suffixes: `menu/items.repository.ts`, `menu/items.service.ts`, `menu/categories.service.ts`, … Split when a file passes about 300 lines or mixes two aggregates. `index.ts` stays the only entry point.
 
 | Layer | Does | Must not |
 |---|---|---|
-| **`index.ts`** | Re-exports the service functions and types that routes and other features may use | Export the repository, the schema or anything internal |
-| **`*.types.ts`** | Domain types: records (`LoyaltyAccount`), results returned to routes (`VoucherDetail`), command inputs (usually inferred from `shared/contracts`), the `Actor` it receives | Import Drizzle table objects into types the app sees |
+| **`index.ts`** | Re-exports the service functions and types that procedures and other features may use | Export the repository, the schema or anything internal |
+| **`*.procedures.ts`** | Implements the contract's endpoints: `.use(admin({ menu: ['write'] }))` (or `branch(…)`, `publicCafe()`, …) for access, then **one service call** with `context.actor` and the validated input | Contain rules, SQL or more than one service call; read a tenant from the body (it comes from the path through the middleware) |
+| **`*.types.ts`** | Domain types: records (`CategoryRow`), results returned to procedures (`MenuCategory`), command inputs (usually inferred from `shared/contracts`), the `Actor` it receives | Import Drizzle table objects into types the app sees |
 | **`*.schema.ts`** | Drizzle tables, indexes, checks, foreign keys for **this feature's** tables | Define another feature's tables |
 | **`*.repository.ts`** | Every query of this feature's tables. **Reads** run and return typed records. **Writes** return **batch statements** (not executed), so the service can combine them with guards, audit and other features' statements into one atomic `db.batch`. Written as the [repository standard](./repositories.md) says (D194) | Contain business rules, throw business errors, call other features, or know about HTTP |
-| **`*.service.ts`** | The use cases (`exchangePoints`, `redeemVoucher`): load via repositories, apply rules, check state and versions, build the batch (with guards, audit, idempotency), run it, map the result | Write SQL or touch tables directly; read `event`, headers or cookies |
-| **`*.errors.ts`** | Error codes of this feature and small factories (`insufficientPoints(balance)`) that call `apiError` with the right status and a user-safe message | Hold messages in routes or services inline |
+| **`*.service.ts`** | The use cases (`updateCategory`, `archiveCategory`): load via repositories, apply rules, check state and versions, build the batch (with guards, audit, idempotency), run it, map the result | Write SQL or touch tables directly; read `event`, headers or cookies |
+| **`*.errors.ts`** | Error codes of this feature and small factories (`categoryChanged()`) that call `apiError` with the right status and a user-safe message | Hold messages in routes or services inline |
 | **`*.rules.ts`** | Pure functions: calculations, validations across fields, state machines | Do I/O |
 | **`*.mappers.ts`** | Turn records into response shapes (never return raw rows) | Query anything |
 
-Dependencies point one way: **route → service → repository → schema**. Types and errors are used by all of them.
+Dependencies point one way: **contract → procedure → service → repository → schema**. Types and errors are used by all of them.
 
 ### Rules
 
-1. **Routes call a feature's service through its `index.ts`, nothing else.** No SQL, rule or cross-table write in a route file.
+1. **Procedures (and the few file routes) call a feature's service, nothing else.** No SQL, rule or cross-table write in a procedure or route file.
 2. **Only a feature's repository writes its tables.** Services never write SQL. Another feature's repository may only **read** a few listed columns in a join (who did something, a branch's scope, a cafe's address), imported from `server/db/tables.ts` ([repositories.md → Other features' tables](./repositories.md#other-features-tables), D194); everything else goes through the owner's `index.ts`.
-3. **Features talk through `index.ts` only.** `orders` asks `menu` for current prices (`menu.priceLines(...)`), never its repository. A write that spans features stays atomic: the owner of the action (`orders.complete`) asks the other feature for its statements (`loyalty.earnStatements(...)`, a service function that validates and returns batch statements) and runs them in its own `db.batch`.
+3. **Features talk through `index.ts` only.** `orders` reads the current menu through `getPublicMenu` from `#server/features/menu`, never its repository. A write that spans features stays atomic: the owner of the action asks the other feature for its statements and runs them in its own `db.batch`. Checkout gets `captureCheckoutMenuGuard(...)` from `menu` (a statement that fails if the menu changed since the quote), and every feature gets `auditStatement(...)` from `platform`.
 4. **Services and repositories take `db` as their first parameter and use explicit imports** (no Nitro auto-imports), so tests run them against SQLite directly.
 5. **Nothing in a feature knows about HTTP** except by throwing errors from `*.errors.ts`. The `actor` comes in as a parameter.
-6. **Every file carries its feature's name** (`loyalty.service.ts`, not `service.ts`), so editor tabs, stack traces and search results are unambiguous.
+6. **Every file carries its feature's name** (`categories.service.ts`, not `service.ts`), so editor tabs, stack traces and search results are unambiguous.
 
 ### Example
 
-```ts
-// loyalty.repository.ts: queries run, writes return statements
-export function findAccount(db: Db, userId: string): Promise<LoyaltyAccount | undefined> { … }
-export function debitStatement(db: Db, account: LoyaltyAccount, points: number) {
-  return db.update(loyaltyAccounts)
-    .set({ balance: sql`${loyaltyAccounts.balance} - ${points}`, version: sql`${loyaltyAccounts.version} + 1` })
-    .where(and(eq(loyaltyAccounts.userId, account.userId), eq(loyaltyAccounts.version, account.version)))
-}
-export function entryStatement(db: Db, entry: NewLoyaltyEntry) { return db.insert(loyaltyEntries).values(entry) }
+The Categories update, trimmed from the real files (moving between levels and availability links left out). Every read and write names the cafe (`tenantId` from the actor, never from the body), the write is one batch with its version guard and audit, and a failed guard becomes the feature's own error.
 
-// loyalty.service.ts: rules + one atomic batch
-export async function exchangePoints(db: Db, actor: Actor, input: ExchangeInput, idempotencyKey: string): Promise<VoucherDetail> {
-  const account = await repo.findAccount(db, actor.userId)
-  const template = await repo.findTemplate(db, input.templateId)
-  if (!template || template.pointsCost === null) throw templateNotExchangeable()
-  if (!account || account.balance < template.pointsCost) throw insufficientPoints(account?.balance ?? 0)
-  const voucherId = newId()
-  await runBatch(db, [
-    repo.debitStatement(db, account, template.pointsCost),
+```ts
+// server/features/menu/menu.procedures.ts: access, then one service call
+update: api.admin.categories.update
+  .use(admin({ menu: ['write'] }))
+  .handler(({ context, input: { slug: _s, categoryId: _c, ...input } }) =>
+    updateCategory(useDb(), context.actor, categoryIdOf(context.event), input)),
+
+// server/features/menu/categories.repository.ts: reads run, writes return statements
+export function findCategory(db: Db, tenantId: string, id: string): Promise<CategoryRow | undefined> { … }
+/** Changes one category if it's still at `version`; follow it with `requireOneChange`. */
+export function updateCategoryStatement(db: Db, tenantId: string, id: string, version: number, changes: Partial<…>, now: Date): Statement {
+  return updateAtVersion(db, menuCategories, { tenantId, id, version }, { ...changes, updatedAt: now })
+}
+
+// server/features/menu/categories.service.ts: rules, then one atomic batch
+export async function updateCategory(db: Db, actor: Actor, id: string, input: UpdateCategoryInput): Promise<MenuCategory> {
+  const { tenantId } = actor
+  const current = await repo.findCategory(db, tenantId, id)
+  if (!current) throw categoryNotFound()
+  if (current.version !== input.version) throw categoryChanged()
+  if (current.status === 'archived') throw categoryArchived()
+
+  const changes = { …only the fields the input names… }
+  await runCategoryBatch(db, [
+    repo.updateCategoryStatement(db, tenantId, id, input.version, changes, new Date()),
     requireOneChange(db),                                   // changed meanwhile → nothing applies
-    repo.entryStatement(db, { … reason: 'exchange_voucher', idempotencyKey }),
-    repo.voucherStatement(db, { id: voucherId, … }),
-    platform.auditStatement(db, actor, 'loyalty.exchange', …),
-  ])
-  return toVoucherDetail(await repo.findVoucher(db, voucherId))
+    audit(db, actor, 'update', id, { fields: Object.keys(changes) }),
+  ], input.name ?? current.name, () => categoryChanged())  // unique name → 409 CATEGORY_NAME_TAKEN
+  return loadCategory(db, tenantId, id)
 }
 ```
 
@@ -181,8 +199,11 @@ Features keep explicit imports so plain Node tests do not depend on Nitro auto-i
 
 ## Anatomy of a route
 
+New endpoints are **contract procedures** (the second example). The first shows the file-route shape kept only for the exceptions in the [plan](../plans/api-contract.md#steps) (uploads, a photo's source, the assistant's stream); do not add a file route for anything else.
+
 ```ts
-// server/api/admin/menu/items/[itemId].patch.ts
+// Shape only: this endpoint is a contract procedure today.
+// server/api/c/[slug]/admin/menu/items/[itemId].patch.ts
 import { updateItemInput } from '#shared/contracts/menu'
 import { menu } from '#server/features/menu'
 
@@ -241,9 +262,8 @@ In development, `/api/docs` renders Scalar from `/api/openapi.json`. The generat
 | **Names** | Tables `snake_case` plural (`menu_items`); columns `snake_case` in SQL, `camelCase` in TypeScript and JSON (Drizzle `casing: 'snake_case'`). Enum values are lower `snake_case` strings (`dine_in`, `paid_at_counter`) with a `CHECK`. |
 | **Booleans** | Named as facts: `isDefault`, `soldOut`. Never a nullable boolean. |
 | **Responses** | The resource itself, no envelope. Nullable fields are always present (`null`, not missing). Never return a raw database row: map it to the response shape so internal columns can't leak. |
-| **Management lists** | `?page=1&pageSize=20` (max 100) → `{ items, page, pageSize, total }`. For admin tables with page numbers. |
-| **Feeds** | `?limit=50&cursor=…` → `{ items, nextCursor }` (keyset on the UUID v7 id or a timestamp). For orders history, the queue, ledgers and audit, which grow without bound. |
-| **Filters** | Query parameters named after fields (`?status=active&categoryId=…`); `q` for text search; `sort=name` / `sort=-createdAt`. Unknown parameters are rejected. |
+| **Lists** | `?page=1&pageSize=20` (max 100) → `{ items, page, pageSize, total, totalPages }` (`pageQuerySchema`, `pageSchema` in `shared/contracts/common.ts`). Every paged list uses it, orders history included. Not built: cursor feeds (`?cursor=…` → `nextCursor`); add one only when a list outgrows page numbers. |
+| **Filters** | Query parameters named after fields (`?status=active&categoryId=…`); `search` for text search; `sort` names a column from the contract's list (`sort=placed`) with a separate `direction`. Unknown query parameters are dropped (query schemas are not strict); write bodies reject them. |
 
 ## Writing data
 
@@ -334,7 +354,7 @@ HTTP 409
 | 404 | Not found, or not visible to this caller | `NOT_FOUND` |
 | 409 | Stale version, wrong state, still in use | `VERSION_CONFLICT`, `INVALID_STATE`, feature codes |
 | 413 / 415 | Upload too large / wrong type | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA` |
-| 422 | Understood but refused by a business rule | `IDEMPOTENCY_MISMATCH`, feature codes (`ITEM_SOLD_OUT`, `INSUFFICIENT_POINTS`) |
+| 422 | Understood but refused by a business rule | `IDEMPOTENCY_MISMATCH`, feature codes (`SELECTION_RULES`, `MEDIA_NOT_AVAILABLE`) |
 | 429 | Rate limited | `RATE_LIMITED` |
 | 5xx | Our fault | `INTERNAL` |
 

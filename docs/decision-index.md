@@ -15,7 +15,7 @@ History lookup only; do not read the full index or decisions log at startup. Sea
 | Reports/Telegram/marketing | D110–D113, D157, D163–D164, D287 |
 | AI assistant | D107–D109, D254 |
 | Operations/tests/deploy | D42, D53–D54, D83, D103, D120–D123, D133, D147, D172, D174, D175, D176, D177, D211, D212, D214, D244, D249, D251, D252, D253, D255, D256, D292, D293; production, CI pinning, e2e failure evidence, browser problems, hydration, Chrome DevTools MCP, bundle and Worker size, Nuxt Hints, HTML validation, domains, email, bot protection |
-| Documentation loading | D167, D295; tester docs |
+| Documentation loading | D167, D295, D296; tester docs, plans index, docs check |
 
 ## Entries by ID
 
@@ -290,9 +290,9 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 
 | [D258](decisions.md#d258-auth-pages-share-one-identity-boundary-and-stable-session-states-2026-11-02) | Auth pages share one identity boundary and stable session states, 2026-11-02 |
 
-| [D259](decisions.md#d259--google-creates-customer-accounts-without-implicit-linking-2026-11-03) | Google creates customer accounts without implicit linking, 2026-11-03 |
+| [D259](decisions.md#d259-google-creates-customer-accounts-without-implicit-linking-2026-11-03) | Google creates customer accounts without implicit linking, 2026-11-03 |
 
-| [D260](decisions.md#d260--verified-same-email-google-sign-in-reuses-the-account-2026-11-03) | Verified same-email Google sign-in reuses the account; D259 linking correction |
+| [D260](decisions.md#d260-verified-same-email-google-sign-in-reuses-the-account-2026-11-03) | Verified same-email Google sign-in reuses the account; D259 linking correction |
 
 | [D261](decisions.md#d261-google-account-sign-in-uses-a-popup-and-preserves-the-form-2026-11-04) | Google account popup; form styling, bounded errors, scope cleanup, consistent document policy (2026-11-05); centered popup that always closes with no callback screen (2026-11-06); Google's opener policy cuts the popup handle, so only the callback, Cancel or the timeout settle it (2026-11-06) |
 
@@ -342,3 +342,4 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D293](decisions.md#d293-type-check-testunit-and-teste2e-2026-12-03) | `test/unit` and `test/e2e` type-checked by `pnpm typecheck` through `test/tsconfig.json` (extends Nuxt's app project, referenced from the root); mocks fixed to the contract types; one `@types/node` through a pnpm override, 2026-12-03 |
 | [D294](decisions.md#d294-core-cafe-feature-reliability-batch-2026-12-03) | Guarded returns and refund replays, exact Bakong amounts, checkout eligibility, staff grants, protected credentials, upload reconciliation, and report destination checks. Two-cafe HTTP regression coverage, 2026-12-03. |
 | [D295](decisions.md#d295-tester-docs-at-docs-a-nuxt-content-layer-for-dev-e2e-and-staging-only-2026-12-04) | Tester docs at `/docs`: a Nuxt Content layer extended only for dev, the e2e build and staging (never `--envName prod`); browser-only pages on WebAssembly SQLite with the CSP exception on `/docs` only; trust front matter, rule and case IDs checked by tests; pilot content, 2026-12-04. Every area and Shared behaviours; AGENTS.md names the tester page, 2026-12-04. Simple-first pages, Mermaid diagrams (reverses text blocks) and plain labels (`CAFE-R1`, `ORDER-T1`), 2026-12-05 |
+| [D296](decisions.md#d296-living-lists-out-of-the-progress-log-a-plans-index-and-a-docs-check-2026-12-05) | Progress is the work log only; open questions, known limitations and verification pitfalls get their own pages; phase tables to history; a plans index with one status per plan; `test/unit/docs.test.ts` checks links, anchors, the decision index and the feature reference; decision headings always `### D<n>:`, 2026-12-05. Follow-up: the full stack recipe, layer table and worked example follow D291; lint refuses direct `useFetch`/`useAsyncData`/`$fetch` in `app/`; examples fenced ` ```ts check ` are type-checked; named files and `apiClient` endpoints must exist |

@@ -87,7 +87,7 @@ Manual payment uses `paymentClock` in the orders repository layer: database time
 
 QR generation captures the receiving-settings version before validation; both insert and reuse guard the same unpaid order version/branch, strict deadline, settings and optional riel rate. Reuse checks its minimum remaining minute at the guarded read. A conflict returns `ORDER_CHANGED`; an ordinary retry reads current state. Existing charges/receipts are not deleted or financially reinterpreted.
 
-Regression coverage: orders `counter.service.test.ts`, `khqr.service.test.ts`, and migrated local `checkout-d1.test.ts`. Guard-removal evidence is recorded in progress. Competing order commands (pay, cancel, ready, complete, refund) held at their write batch, and access removed in flight, are in `payment-commit.test.ts`. Access is checked when the request arrives, not again at commit; whether that should change is an [open owner question](../progress.md#open-questions--waiting-on-others).
+Regression coverage: orders `counter.service.test.ts`, `khqr.service.test.ts`, and migrated local `checkout-d1.test.ts`. Guard-removal evidence is recorded in progress. Competing order commands (pay, cancel, ready, complete, refund) held at their write batch, and access removed in flight, are in `payment-commit.test.ts`. Access is checked when the request arrives, not again at commit; whether that should change is an [open owner question](../open-questions.md).
 
 ## Consistent order and report responses (D267)
 

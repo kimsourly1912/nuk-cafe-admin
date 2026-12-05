@@ -29,8 +29,10 @@ It's built for async work. The user can confirm a delete, close the dialog and s
 
 Define mutations **once per feature**, inside `use<Feature>Mutations()`, and call them from components.
 
-```ts
+```ts check
 // features/categories/composables/useCategories.ts
+import type { MenuCategory } from '#shared/contracts/menu-categories'
+
 export function useCategoryMutations() {
   const remove = useMutation(
     (category: MenuCategory) => apiClient.admin.categories.delete({ categoryId: category.id, version: category.version }),
@@ -73,7 +75,7 @@ function useMutation<TInput, TResult>(
 
 - **`fn`** does the API call. It receives exactly what you pass to `execute(input)`, and its resolved value becomes `data`. Call the API with [`apiClient`](./data-fetching.md#apiclient). Let it throw: errors are caught and normalized to [`ApiError`](./errors.md#apierror).
 - **`scope: 'platform'`** is for a platform operation that a platform user can invoke from a read-only cafe support visit, such as closing their own visit. The platform endpoint checks the user's permissions. Cafe mutations keep the support-visit guard.
-- **`TInput`** is whatever the call needs. Use an object when there's more than one value, e.g. `{ id: string, name: string, body: UpdateCategoryBody }` (the name for the toasts).
+- **`TInput`** is whatever the call needs. Use an object when there's more than one value, e.g. `{ id: string, name: string, body: UpdateCategoryInput }` (the name for the toasts).
 
 ### Options
 
@@ -90,14 +92,14 @@ function useMutation<TInput, TResult>(
 | `removes` | `boolean` | `false` | The call deletes the item. On success `isRemoved(key)` is `true` until the invalidated data has refreshed, so the row disappears immediately. |
 | `onSuccess` | `(data, input) => void` | none | Runs after every successful call, **including each item of a batch**. |
 | `onError` | `(error: ApiError, input) => void` | none | Runs after every failed call, including each item of a batch. |
-| `batch` | `BatchOptions` | none | Configures [`executeMany`](#executemany). See below. |
+| `batch` | object (below) | none | Configures [`executeMany`](#executemany). See below. |
 
 #### `batch`
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `noun` | `[singular, plural]` | `['item', 'items']` | For progress and summary text: `['category', 'categories']`. |
-| `verb` | `[progressive, past]` | `['Processing', 'processed']` | `['Deleting', 'deleted']` produces "Deleting categories… 3/10" and "10 categories deleted". |
+| `noun` | `[singular, plural]` | required; `['item', 'items']` without `batch` | For progress and summary text: `['category', 'categories']`. |
+| `verb` | `[progressive, past]` | required; `['Processing', 'processed']` without `batch` | `['Deleting', 'deleted']` produces "Deleting categories… 3/10" and "10 categories deleted". |
 | `concurrency` | `number` | `4` | Maximum requests in flight at once. |
 | `confirm` | `(inputs) => ConfirmOptions` | none | One confirmation for the whole batch. It receives only the items that will actually run. |
 | `phases` | `(inputs) => TInput[][]` | one phase | Groups that run **one after another**, e.g. children before parents. Empty groups are ignored. |
@@ -213,7 +215,9 @@ async function onSubmit({ data }: FormSubmitEvent<CategoryForm>) {
 
 Definitions:
 
-```ts
+```ts check
+import type { CreateCategoryInput, UpdateCategoryInput } from '#shared/contracts/menu-categories'
+
 const create = useMutation((body: CreateCategoryInput) => apiClient.admin.categories.create(body), {
   id: 'categories:create',
   // Identifies the submission: a double submit is skipped, different creates run in parallel.

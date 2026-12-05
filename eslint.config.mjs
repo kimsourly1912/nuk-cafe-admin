@@ -58,6 +58,16 @@ const DATE_FORMAT_RESTRICTIONS = [
   'NewExpression[callee.object.name="Intl"][callee.property.name="DateTimeFormat"]',
 ].map(selector => ({ selector, message: DATE_FORMAT_MESSAGE }))
 
+// App reads go through useApiQuery, our API through apiClient (AGENTS.md, D291, data-fetching.md):
+// a bare useFetch/useAsyncData/$fetch skips the shared request state, errors, freshness and session
+// clearing. `ofetch` stays allowed for Better Auth and outside services. useApiQuery itself is exempt.
+const FETCH_MESSAGE = 'Read with useApiQuery and call our API through apiClient (docs/reference/data-fetching.md).'
+const FETCH_RESTRICTIONS = [
+  'CallExpression[callee.name=/^use(?:Lazy)?(?:Fetch|AsyncData)$/]',
+  'CallExpression[callee.name="$fetch"]',
+  'CallExpression[callee.object.name="$fetch"]',
+].map(selector => ({ selector, message: FETCH_MESSAGE }))
+
 export default withNuxt(
   // No `v-html` (D244): Vue escapes text, `v-html` doesn't, and the CSP still allows inline scripts
   // (security.md → Request protection), so one `v-html` of a cafe's or customer's text is stored XSS.
@@ -122,6 +132,7 @@ export default withNuxt(
         { selector: 'ImportSpecifier[imported.name=/^U(Modal|Slideover)$/]', message: 'Use AppModal / AppSlideover: Back closes them (D201).' },
         ...CAFE_LINK_RESTRICTIONS,
         ...DATE_FORMAT_RESTRICTIONS,
+        ...FETCH_RESTRICTIONS,
       ],
       // The same in templates (`{{ new Date(at).toLocaleString(…) }}`), which the rule above doesn't read.
       'vue/no-restricted-syntax': ['error', ...DATE_FORMAT_RESTRICTIONS],
@@ -132,6 +143,13 @@ export default withNuxt(
     // Features name their sidebar entries inside the cafe; the layout gives them its address.
     ignores: ['app/features/*/navigation.ts', 'app/utils/navigation.ts', 'app/**/tests/**'],
     rules: {
+      'no-restricted-syntax': ['error', ...CAFE_LINK_RESTRICTIONS, ...DATE_FORMAT_RESTRICTIONS, ...FETCH_RESTRICTIONS],
+    },
+  },
+  // useApiQuery is the one place that wraps useAsyncData.
+  {
+    files: ['app/composables/useApiQuery.ts'],
+    rules: {
       'no-restricted-syntax': ['error', ...CAFE_LINK_RESTRICTIONS, ...DATE_FORMAT_RESTRICTIONS],
     },
   },
@@ -139,7 +157,7 @@ export default withNuxt(
   {
     files: ['app/utils/date-format.ts', 'app/utils/timezones.ts'],
     rules: {
-      'no-restricted-syntax': ['error', ...CAFE_LINK_RESTRICTIONS],
+      'no-restricted-syntax': ['error', ...CAFE_LINK_RESTRICTIONS, ...FETCH_RESTRICTIONS],
     },
   },
   // Server imports (docs/server/architecture.md → Imports and aliases).

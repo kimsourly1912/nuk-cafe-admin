@@ -33,19 +33,25 @@ const { user, isLoggedIn, logout } = useAuth()
 | `isLoggedIn` | `ComputedRef<boolean>` | |
 | `mustChangePassword` | `ComputedRef<boolean>` | On a temporary password: only the change-password page is available. |
 | `checked` | `Readonly<Ref<boolean>>` | Whether the session has been checked against the server at least once. |
-| `fetchSession()` | `() => Promise<SessionUser \| null>` | Calls `GET /api/admin/me`. **Never throws.** Signed out (401) or signed in without admin access (403) makes the user `null`; a network failure keeps the current state (except on the very first check). |
-| `login(credentials)` | `({ email, password }) => Promise<PasswordStep>` | Signs in with Better Auth (`POST /api/auth/sign-in/email`, which sets the cookie), then reads `/api/admin/me`. Answers `'two-factor'` without reading it when the account has two-step sign-in (D188): the page shows `<TwoFactorCodeForm>`, then calls `finishLogin()`, which does the rest. **Throws `ApiError`**: "Incorrect email or password." (`kind: 'business'`), rate limiting, `WorkspaceRefusedError` (a 403 for an account that works somewhere: this cafe's counter or another cafe; or whose check of that failed, with `access: null` and Try again, Q4; it stays signed in and the page shows [`<WorkspaceRefused>`](./ui-helpers.md#your-cafes-and-the-switcher), D239, D241), or "This account doesn't have access to the admin app." (a 403 for an account that works nowhere, a customer, which is then signed out again). |
+| `fetchSession()` | `() => Promise<SessionUser \| null>` | Calls `GET /api/admin/me`. **Never throws.** Signed out (401) or signed in without admin access (403) makes the user `null`; any other failure keeps the user and sets `sessionError` (D258). Only the latest read for the current identity is applied. |
+| `sessionError` | `Readonly<Ref<ApiError \| undefined>>` | The last session read failed (network, server): the middleware doesn't read again by itself, and the sign-in page offers Retry. Cleared by a successful read |
+| `generation` | `Readonly<Ref<number>>` | The shared identity generation (`useSessionIdentity`, below) |
+| `resetSession(signedOut?)` | `(boolean?) => void` | Invalidates earlier reads and clears this workspace's session only; the session boundary calls it for the other workspaces on an identity change (D258) |
+| `login(credentials)` | `({ email, password }) => Promise<PasswordStep>` | Signs in with Better Auth (`POST /api/auth/sign-in/email`, which sets the cookie), then reads `/api/admin/me`. Answers `'two-factor'` without reading it when the account has two-step sign-in (D188): the page shows `<TwoFactorCodeForm>`, then calls `finishLogin()`. **Throws `ApiError`**: "Incorrect email or password." (`kind: 'business'`), rate limiting, `WorkspaceRefusedError` (a 403 for an account that works somewhere: this cafe's counter or another cafe; or whose check of that failed, with `access: null` and Try again, Q4; it stays signed in and the page shows [`<WorkspaceRefused>`](./ui-helpers.md#your-cafes-and-the-switcher), D239, D241), or "This account doesn't have access to the admin app." (a 403 for an account that works nowhere, a customer, which is then signed out again). |
+| `finishLogin()` | `() => Promise<void>` | After the password (or the two-step code, or Google): reads `/api/admin/me` and refuses like `login` does. Throws `ApiError` |
 | `changePassword(current, next)` | `(string, string) => Promise<void>` | Better Auth `POST /api/auth/change-password` with `revokeOtherSessions: true`, then reads the session again (the server has cleared a temporary-password flag). **Throws `ApiError`**: "Your current password is incorrect." (`INVALID_PASSWORD`), Better Auth's `PASSWORD_COMPROMISED` / length messages. |
 | `twoFactorChanged(enabled)` | `(boolean) => void` | Two-step sign-in was just turned on or off on the account security page (D242): sets `user.twoFactorEnabled` now and reads the session again in the background (the server swapped this browser's session). `useCounterSession` and `usePlatformSession` have the same. |
-| `requirePasswordChange()` | `() => void` | Marks the session as needing a new password (used by `apiFetch` on 403 `PASSWORD_CHANGE_REQUIRED`); `plugins/api.ts` then navigates to the change-password page. |
-| `logout()` | `() => Promise<void>` | If a form has unsaved changes, asks first and does nothing on "Keep editing" ([`useLeaveGuard`](./forms.md#useleaveguard)). Then `POST /api/auth/sign-out`, clears the user and goes to `/admin/login` (no `?redirect=`), even if the request fails. Cleared **first**: the login page sends a signed-in admin to the dashboard, which would load after the sign-out; `signingOut` keeps the session-lost redirect in `plugins/api.ts` out of it. The counter's and the console's `signOut()` do the same. Other open tabs go to login too (`plugins/auth-sync.client.ts`). e2e `session.test.ts`, `counter.test.ts`, `platform.test.ts` ("goes straight to …"). |
-| `signingOut` | `Readonly<Ref<boolean>>` | True while `logout()` is on its way to the login page. Read only by `plugins/api.ts`. |
-| `clearSession()` | `() => void` | Clears the user locally (used by `apiFetch` on a 401 or 403 `NOT_ADMIN`). |
+| `requirePasswordChange()` | `() => void` | Marks the session as needing a new password. `plugins/api.ts` calls it on every workspace's session when any request answers 403 `PASSWORD_CHANGE_REQUIRED`, then navigates to the change-password page. |
+| `logout()` | `() => Promise<void>` | If a form has unsaved changes, asks first and does nothing on "Keep editing" ([`useLeaveGuard`](./forms.md#useleaveguard)). Then `POST /api/auth/sign-out` (an aborted request stops here; any other failure signs out locally anyway), goes to `/admin/login` (no `?redirect=`; `/cafes` outside a cafe) and clears this identity **once that page is on screen** (`leaveSignedOut`): clearing first re-rendered the page being left without its data. Meanwhile `signingOut` keeps the login page's middleware from sending the still-known user back, and the session-lost watcher in `plugins/api.ts` from redirecting twice. The counter's and the console's `signOut()` do the same. Other open tabs go to login too (`plugins/auth-sync.client.ts`). e2e `session.test.ts`, `counter.test.ts`, `platform.test.ts` ("goes straight to …"). |
+| `signingOut` | `Readonly<Ref<boolean>>` | True while `logout()` is on its way to the login page. Read by `middleware/auth.global.ts` and `plugins/api.ts`. |
+| `clearSession()` | `() => void` | Clears the user locally. Nothing in the app calls it now: a 401 or 403 `NOT_ADMIN` ends the whole identity (`useSessionIdentity().change('logout')`), and the session boundary resets each workspace with `resetSession`. |
 | `can(permission)` | `(string) => boolean` | `'resource:action'` (`'staff:create'`), from the session's `permissions`. Read by the route middleware and the sidebar for each page's `permission` meta (D240). The server checks every request regardless. |
 
 ```ts
 type SessionUser = AdminSession
-// { userId, email, name, role: 'admin', permissions: string[], mustChangePassword, twoFactorEnabled } from #shared/contracts/identity
+// { userId, email, name, role: 'admin' | 'support', permissions: string[], mustChangePassword, twoFactorEnabled,
+//   support?: { tenantId, visitExpiresAt, grantExpiresAt }, supportAllowedUntil: string | null } from #shared/contracts/identity
+// 'support': a super admin's read-only visit the owner allowed (D193)
 ```
 
 Only the cafe's **owners** may use the admin app (D52): branch managers and staff get "No access to the admin app" at login, stay signed in, and are offered Open the counter (D239). `permissions` lists every `resource:action` the session's role grants (an owner's from `server/features/identity/identity.permissions.ts`, a support visit's from `supportPermissionList()`, D193).
@@ -54,7 +60,7 @@ Only the cafe's **owners** may use the admin app (D52): branch managers and staf
 
 The state keys are `staff-session:*`, never `auth:*`: `@nuxtjs/better-auth` keeps its own session in `auth:user` and refetches it on startup and tab focus; sharing the key let it overwrite the admin session (e2e: auth.test.ts → "Better Auth refetching its own session…").
 
-Also exported: `CHANGE_PASSWORD_PATH` (`'/change-password'`), `loginRedirectTarget`.
+Also exported: `isAdminPath(path)` (whether a path is an admin page of a cafe), besides the path functions above.
 
 ### Example: login form
 
@@ -137,15 +143,15 @@ definePageMeta({ public: true, layout: 'auth' })
 | Support visit (D193) | `useMutation` sends nothing in a read-only session ("Nothing was changed") | by `useMutation` |
 | Lost authenticator and backup codes | The platform team: the console's account page, **Turn off two-step sign-in** with a reason and the super admin's own password (D247); every session ends; the password alone signs in again | server `accounts.service.test.ts` (Better Auth sign-in asks for a code before, not after; guards: still on, version, super admin, own account; the secret deleted), `routes.test.ts`; e2e `platform-accounts.test.ts` (mocked) |
 | Your devices (D243) | `useAccountSessions` (`account-sessions:list`, `GET /api/me/sessions`): device, sign-in time, **This device**; a failed load is `<ApiErrorAlert>` with Retry. **Sign out N other devices**: `useSignOutOtherDevices` (`account-sessions:sign-out-others`, confirm, Better Auth `/revoke-other-sessions`). Turning two-step sign-in on or off refreshes the list | e2e `two-factor.test.ts` (mocked; real server with two browsers); server `sessions.service.test.ts` |
-| A workspace session a day old (D243) | Any admin, counter or console request answers 401 `SESSION_EXPIRED` and the session is deleted; the app's 401 handling goes to sign-in with `?redirect=` | server `workspace-session.test.ts`, `routes.test.ts` |
+| A workspace session a day old (D243), or 30 days for an owner who chose Keep me signed in (D286; never a super admin) | Any admin, counter or console request answers 401 `SESSION_EXPIRED` and the session is deleted (`requireWorkspaceSession`); the app's 401 handling goes to sign-in with `?redirect=` | server `workspace-session.test.ts`, `routes.test.ts` |
 | Staff | The **Two-step** column (On / Off), the phone row's "Two-step sign-in"; own cafe's people only | e2e `staff.test.ts`; server `staff.service.test.ts` (two cafes) |
 
 ## How the session works
 
 - Better Auth (`@nuxtjs/better-auth`, `server/auth.config.ts`) owns accounts and the session cookie (HttpOnly, same origin) and keeps it fresh itself: there is no token refresh in the app.
-- A Better Auth account is **not** admin access: customers and branch staff sign in through the same routes. Admin access is the platform role `admin` (`user.role`), checked by the server on every `/api/admin` request.
+- A Better Auth account is **not** admin access: customers and branch staff sign in through the same routes. Admin access is the account's role **in that cafe** (`member.role` owner, D135), checked by the server on every `/api/admin` request (`requirePermission`), plus a super admin's read-only support visit the owner allowed (D193). `user.role` (`customer` \| `superadmin`) is the platform role and grants no cafe access.
 - On the first navigation, the middleware calls `fetchSession()` once.
-- When any request answers 401 or 403 `NOT_ADMIN`, `apiFetch` clears the user and `plugins/api.ts` redirects to `/admin/login?redirect=…`. No retry. (Removing someone's admin role also deletes their sessions, so they usually get a 401.)
+- When any request answers 401 or 403 `NOT_ADMIN`, the API layer ends the identity (`useSessionIdentity().change('logout')`): the session boundary clears every workspace and its data, and `plugins/api.ts` redirects to `/admin/login?redirect=…`. No retry. (Changing someone's access, disabling them or resetting their password deletes all their sessions, so they usually get a 401.)
 - Session-expiry errors are never toasted ([`isSilentError`](./errors.md#issilenterror)).
 - **How long (D243, D286):** a customer's session lasts 90 days, renewed while used; a workspace's a day from sign-in, or 30 days for an owner who ticked **Keep me signed in on this device** on the admin's sign-in page. The page asks for it with `useKeepSignedIn()` (`app/features/auth/composables/useKeepSignedIn.ts`, `POST /api/me/keep-signed-in`) after a sign-in succeeded, on the password, two-step code and Google paths alike; a refusal is the toast "You're signed in for today only", and the sign-in still stands. Rules: [security → Sessions](../server/security.md#sessions).
 
@@ -176,18 +182,18 @@ The local setup on a fresh database, and for trying every role without onboardin
 ## `loginRedirectTarget`
 
 ```ts
-function loginRedirectTarget(redirect: unknown): string
+function loginRedirectTarget(redirect: unknown, slug: string): string
 ```
 
-Where to go after login: the `?redirect=` value if it's a path on this site (`/categories`), otherwise `/`. It rejects `//other-site.com` (protocol-relative, an open redirect) and absolute URLs. Used by `LoginPage`, `ChangePasswordPage` and `plugins/auth-sync.client.ts` when another tab logs in. Exported from `~/features/auth`.
+Where to go after login: the `?redirect=` value if it's an admin page of **this** cafe (`/c/<slug>/admin/…`) other than its login page, otherwise the cafe's dashboard (`adminHomePath(slug)`). Another cafe's page, the customer site, `//other-site.com` (protocol-relative, an open redirect) and absolute URLs all go to the dashboard. Used by `LoginPage`, `ChangePasswordPage`, `AccountSecurityPage`, `middleware/auth.global.ts` and `plugins/auth-sync.client.ts` when another tab logs in. Exported from `~/features/auth`.
 
 ## Across tabs
 
-`login()` and `logout()` fire the runtime hook `app:auth-changed`. `plugins/auth-sync.client.ts` forwards it to the app's other open tabs, so they log out (to `/admin/login?redirect=<their page>`) or continue from the login page. Cases: [App-wide behavior → Session loss](./app-behavior.md#session-loss).
+A login or logout goes through `useSessionIdentity().change()`, which fires the runtime hook `app:auth-changed`. `plugins/auth-sync.client.ts` forwards it to the app's other open tabs, so they log out (to `/admin/login?redirect=<their page>`) or continue from the login page. Cases: [App-wide behavior → Session loss](./app-behavior.md#session-loss).
 
 ## Identity generation
 
-`useAuth().generation` (read-only) increments whenever the signed-in identity changes: login, logout, expiry, or another staff member through another tab. It fires the runtime hook `app:session-changed` (`{ signedIn }`). The API layer uses it to discard responses from an earlier identity, and `plugins/session-boundary.client.ts` clears that identity's data, toasts, overlays and forms. Features don't use it directly. Contract: [App-wide behavior → Session-transition contract](./app-behavior.md#session-transition-contract) (D29).
+`useSessionIdentity().generation` (read-only; `useAuth`, `useCounterSession` and `usePlatformSession` expose the same value as `generation`) increments whenever the signed-in identity changes: login, logout, expiry, or another person through another tab. The change fires the runtime hook `app:session-changed` (`{ signedIn, source }`). The API layer uses it to discard responses from an earlier identity, and `plugins/session-boundary.client.ts` clears that identity's data, toasts, overlays and forms. Features don't use it directly. Contract: [App-wide behavior → Session-transition contract](./app-behavior.md#session-transition-contract) (D29).
 
 
 ## Account browser verification (D217)

@@ -1,5 +1,7 @@
 # UI standardization plan (temporary)
 
+> **Historical (2026-12-05).** Steps 1–6 below are done; the rules live in the reference pages, which win where this plan differs. Kept for the owner decisions of 2026-09-28 and the route inventory.
+
 _Started 2026-09-28. A rollout plan: delete it when the migration below is done and its lasting content lives in the reference documents._
 
 **Canonical rules** (this plan doesn't restate them):

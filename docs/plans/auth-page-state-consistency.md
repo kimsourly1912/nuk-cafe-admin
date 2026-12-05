@@ -1,10 +1,12 @@
 # Auth page state consistency
 
-Status: all findings implemented locally under D258 and ready for owner review, 2026-11-03. Full browser run: 823/826; after fixing its three failures, all 98 affected tests passed in a fresh build. See the D258 progress row for separate run evidence. The findings below preserve the original audit evidence.
+Status: **built and merged (D258, PR #249)**; checked against GitHub on 2026-12-05. The notes below record the original audit (2026-11-03).
+
+Original status (2026-11-03): all findings implemented locally under D258 and ready for owner review. Full browser run: 823/826; after fixing its three failures, all 98 affected tests passed in a fresh build. See the D258 progress row for separate run evidence. The findings below preserve the original audit evidence.
 
 Publishing update (2026-11-03): the owner authorized committing and pushing the reviewed current branch after excluding generated evidence; no PR or deployment requested.
 
-Requested branch: `claude/cafes-page-look`. Preserve its existing uncommitted Your cafes work. The owner explicitly requested the current branch for this audit; do not switch branches, commit unrelated work, push or deploy.
+Historical (2026-11-03): this audit ran on `claude/cafes-page-look`, now merged; its branch instructions applied to that session only.
 
 ## Scope and evidence
 

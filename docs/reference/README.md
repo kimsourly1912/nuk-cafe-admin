@@ -103,7 +103,7 @@ Reference for the shared building blocks of the NUK Cafe admin portal: the compo
 The minimal shape of a feature list page, with filters, pagination, load errors, delete with confirmation, busy rows and batch delete. Details are on each API's page.
 
 ```ts
-// features/rewards/composables/useRewards.ts
+// features/rewards/composables/useRewards.ts (illustrative)
 import type { Reward, RewardListQuery } from '#shared/contracts/rewards' // with `adminRewardsContract`, in `apiContract`
 
 export function useRewardList(query: MaybeRefOrGetter<RewardListQuery>) {
@@ -131,7 +131,7 @@ export function useRewardMutations() {
 ```
 
 ```vue
-<!-- features/rewards/components/RewardListPage.vue -->
+<!-- features/rewards/components/RewardListPage.vue (illustrative) -->
 <script setup lang="ts">
 import { useRewardList, useRewardMutations } from '../composables/useRewards'
 

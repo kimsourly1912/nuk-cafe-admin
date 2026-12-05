@@ -35,14 +35,14 @@ Not every unknown is the same kind.
 API mechanics (absent vs `null`, versions, error codes, ids, units) are **not** open: the [server standard](server/README.md) defines them.
 
 For each [Open] item:
-1. **Record the exact question and who can answer it** (the project owner for business rules and permissions; API semantics are ours to define in the server standard) in the plan and in [progress.md → Open questions](progress.md#open-questions--waiting-on-others).
+1. **Record the exact question and who can answer it** (the project owner for business rules and permissions; API semantics are ours to define in the server standard) in the plan and in [open questions](open-questions.md).
 2. **Settle it with a decision** recorded in [decisions.md](decisions.md) and, for the server, in the [server standard](server/README.md). Server behavior is evidenced by the feature's server tests and a real-server check, not by frontend code.
 3. **Continue the work that doesn't depend on it.** One open question doesn't stop a feature.
 4. **Defer the affected behavior**: don't offer it in the UI, or leave it visibly incomplete, and say so in progress.md.
 
 An illustrative proposal may be written down, labelled **awaiting approval**. It is not an implementation instruction.
 
-Evidence levels follow [progress.md → Verification levels](progress.md#verification-levels). Note that **e2e tests are browser-mock evidence** (real Chrome, mocked API); **server** and **real-server** evidence come from the server tests and from running against `pnpm dev` (or staging).
+Evidence levels follow [verification → Verification levels](guides/verification.md#verification-levels). Note that **e2e tests are browser-mock evidence** (real Chrome, mocked API); **server** and **real-server** evidence come from the server tests and from running against `pnpm dev` (or staging).
 
 ### Designing a UI step (the owner's workflow)
 
@@ -62,7 +62,7 @@ Evidence levels follow [progress.md → Verification levels](progress.md#verific
 
 ## 1. Feature planning template
 
-**[Required]** Before writing code, fill this in as `docs/plans/<feature>.md`. Keep it short: a line per item is fine. Mark each unknown as **[Choice]** (with the choice made) or **[Open]** (with the exact question and who can answer it), following [choices vs contracts](#open-questions-choices-vs-contracts). Add every [Open] item to [progress.md → Open questions](progress.md#open-questions--waiting-on-others).
+**[Required]** Before writing code, fill this in as `docs/plans/<feature>.md`. Keep it short: a line per item is fine. Mark each unknown as **[Choice]** (with the choice made) or **[Open]** (with the exact question and who can answer it), following [choices vs contracts](#open-questions-choices-vs-contracts). Add every [Open] item to [open questions](open-questions.md).
 
 ```markdown
 # <Feature> plan
@@ -275,7 +275,7 @@ What features must not do is **duplicate the engine**: no in-flight maps, double
 
 ## 8. Verification recipes and definition of done
 
-Test by **risk**: pick the scenarios that can actually break in this feature, instead of applying every row to every feature. Helpers: `mockApi` (strict: unmocked requests fail the test), `MockFailure`, `failures`, `deferred`, `paginatedHandler`, `pageOf`, `toast`, `gotoViaSidebar`, `beforeUnloadPrevented`, `openTabs`, `gotoHydrated` in [`test/e2e/support/mock-api.ts`](../test/e2e/support/mock-api.ts), and the pitfalls in [progress.md → How to verify](progress.md#how-to-verify).
+Test by **risk**: pick the scenarios that can actually break in this feature, instead of applying every row to every feature. Helpers: `mockApi` (strict: unmocked requests fail the test), `MockFailure`, `failures`, `deferred`, `paginatedHandler`, `pageOf`, `toast`, `gotoViaSidebar`, `beforeUnloadPrevented`, `openTabs`, `gotoHydrated` in [`test/e2e/support/mock-api.ts`](../test/e2e/support/mock-api.ts), and the pitfalls in [progress.md → How to verify](guides/verification.md#how-to-verify).
 
 | Scenario | When | How |
 |---|---|---|
@@ -292,7 +292,7 @@ Test by **risk**: pick the scenarios that can actually break in this feature, in
 | **Real server:** every route's happy path and its permission refusals | Before calling a feature "done" in progress.md | Against `pnpm dev` (and staging once it exists). Record as **real-server** evidence |
 
 **Definition of done** **[Required]**:
-- [ ] Plan in `docs/plans/<feature>.md`, with **[Open]** items listed in progress.md.
+- [ ] Plan in `docs/plans/<feature>.md`, with **[Open]** items listed in [open questions](open-questions.md).
 - [ ] Structure per §2. The public `index.ts` exports building blocks only.
 - [ ] Lists and forms behave per §4–§5. Pickers per §6.
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test` pass. Run `pnpm build` too when touching config, plugins or modules (e2e also builds).
@@ -303,18 +303,34 @@ Test by **risk**: pick the scenarios that can actually break in this feature, in
 
 ## 9. Worked example: Categories
 
-How the reference feature maps to this standard:
+How the reference feature maps to this standard, top to bottom. Copy these files' patterns for a new feature; the [full stack recipe](guides/development.md#adding-a-full-stack-feature) gives the order.
+
+**Server** ([server standard](server/README.md)):
+
+| Layer | Categories |
+|---|---|
+| Table | `menuCategories` in [`menu.schema.ts`](../server/features/menu/menu.schema.ts) (`tenant_id`, `unique(tenant_id, id)` for composite keys, status check); created in [`0003_menu_categories.sql`](../server/db/migrations/sqlite/0003_menu_categories.sql), moved into the cafe by [`0025_menu_tenants.sql`](../server/db/migrations/sqlite/0025_menu_tenants.sql) |
+| Contract | [`menu-categories.ts`](../shared/contracts/menu-categories.ts): `adminCategoriesContract` (method, `/c/{slug}/admin/menu/categories…` path, Valibot input and output) and the schemas the app's form reuses; registered as `categories` in [`api.ts`](../shared/contracts/api.ts) |
+| Procedures | `adminCategoriesProcedures` in [`menu.procedures.ts`](../server/features/menu/menu.procedures.ts): `.use(admin({ menu: ['write'] }))`, then one service call; loaded by [`server/orpc/router.ts`](../server/orpc/router.ts); permissions listed in `ADMIN_PERMISSIONS` ([`api-contract.test.ts`](../server/tests/api-contract.test.ts)) |
+| Service | [`categories.service.ts`](../server/features/menu/categories.service.ts): load with the actor's `tenantId`, check version and state, one batch with `requireOneChange` and `auditStatement`, unique-name and stale errors mapped |
+| Repository | [`categories.repository.ts`](../server/features/menu/categories.repository.ts): reads take `tenantId`; writes return statements (`updateAtVersion`); guards as statements (`requireNoChildren`) |
+| Errors | [`categories.errors.ts`](../server/features/menu/categories.errors.ts): one factory per code (`categoryChanged()`, `categoryNameTaken(name)`) |
+| Tests | [`categories.service.test.ts`](../server/features/menu/tests/categories.service.test.ts) (rules, each error, simultaneous writes); two-cafe isolation in [`menu.tenants.test.ts`](../server/features/menu/tests/menu.tenants.test.ts) |
+
+**App:**
 
 | Standard | Categories |
 |---|---|
 | Structure | [`app/features/categories/`](../app/features/categories/), route [`app/pages/c/[slug]/admin/categories/index.vue`](../app/pages/c/[slug]/admin/categories/index.vue) |
-| Public API | [`index.ts`](../app/features/categories/index.ts): `CategorySelect`, `useCategoryOptions`, `categoriesNavigation` |
+| Public API | [`index.ts`](../app/features/categories/index.ts): `CategorySelect`, `useCategoryOptions`, `categoriesNavigation`, `categoriesSearch` |
 | Behavior | [`useCategories.ts`](../app/features/categories/composables/useCategories.ts): `useCategoryMutations` (create keyed by parent and name, update/archive/restore by id with a shared `lock`, `invalidate: ['categories', 'products']`, batch archive with sub-categories first, reorder one level per request), `isBusy`; [`useCategoryTree.ts`](../app/features/categories/composables/useCategoryTree.ts): the tree, filters and ordering |
 | Form rules + mapping | [`category-form.ts`](../app/features/categories/schemas/category-form.ts) (create and update bodies, `version`, `null` makes it a main category), tests in [`category-form.test.ts`](../app/features/categories/tests/category-form.test.ts) |
 | Form | [`CategoryFormModal.vue`](../app/features/categories/components/CategoryFormModal.vue): unsaved guard, Reopen draft, Ctrl/⌘+Enter |
 | List | [`CategoryListPage.vue`](../app/features/categories/components/CategoryListPage.vue) |
 | Picker | [`CategorySelect.vue`](../app/features/categories/components/CategorySelect.vue) + [`useCategoryOptions.ts`](../app/features/categories/composables/useCategoryOptions.ts) |
-| Tests | [`test/e2e/categories.test.ts`](../test/e2e/categories.test.ts), plus shared-behavior e2e on Categories (`list-page`, `unsaved-changes`, `shortcuts`, `freshness`) |
+| Tests | Unit tests in [`app/features/categories/tests/`](../app/features/categories/tests/) (form mapping, tree, sort, display); [`test/e2e/categories.test.ts`](../test/e2e/categories.test.ts), plus shared-behavior e2e on Categories (`list-page`, `unsaved-changes`, `shortcuts`, `freshness`) |
+| Calls | `apiClient.admin.categories.*` inside `useApiQuery` / `useMutation` (no `$fetch`, no hand-written paths) |
+| Docs | [Feature reference](reference/features.md#categories), the assistant's [help page](../server/features/assistant/help/categories.md), the tester page [`02.menu-libraries.md`](../tester-docs/content/3.areas/02.menu-libraries.md) (D295) |
 
 **Gaps against this standard:**
 - (none since 3.8b part 3: it runs on the new menu API, D69.)
@@ -325,4 +341,4 @@ How the reference feature maps to this standard:
 Worth reusing (from Schedules, built on the former Spring API: [plans/schedules.md](plans/schedules.md), historical):
 - **Bulk action with ineligible rows:** only eligible rows are sent, the confirmation says how many were kept, and the kept rows stay selected.
 - **Detail for read-only relations:** when the list doesn't carry a relation (a schedule's menu items), the form loads the detail and shows it read-only; the save never sends it.
-- **Refused by the server, explained in the UI:** a 409 with a feature code (`SCHEDULE_IN_USE`) is shown as the toast description; the row stays.
+- **Refused by the server, explained in the UI:** a 409 with a feature code (`SCHEDULE_IN_USE` then; today e.g. `CATEGORY_HAS_HISTORY` on deleting a category) is shown as the toast description; the row stays.

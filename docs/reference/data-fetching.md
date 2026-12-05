@@ -70,9 +70,11 @@ Call it only inside `useApiQuery` (reads) and `useMutation` (writes).
 
 ## `useApiQuery`
 
-Reads data from the API (through [`apiFetch`](#apifetch)). A thin wrapper over Nuxt's [`useAsyncData`](https://nuxt.com/docs/api/composables/use-async-data) with boolean loading states and errors already normalized to [`ApiError`](./errors.md#apierror).
+Reads data from the API (through [`apiClient`](#apiclient); [`apiFetch`](#apifetch) only for the listed file routes). A thin wrapper over Nuxt's [`useAsyncData`](https://nuxt.com/docs/api/composables/use-async-data) with boolean loading states and errors already normalized to [`ApiError`](./errors.md#apierror).
 
 Source: `app/composables/useApiQuery.ts`
+
+**Enforced by lint:** in `app/`, a direct `useFetch`, `useLazyFetch`, `useAsyncData`, `useLazyAsyncData` or `$fetch` is an error (`FETCH_RESTRICTIONS` in `eslint.config.mjs`); only this file wraps `useAsyncData`. `ofetch` stays allowed for Better Auth and outside services.
 
 ### Usage
 
@@ -122,7 +124,11 @@ function useApiQuery<T, DefaultT = undefined>(
 
 **Paginated list with filters** (refetches when the query changes):
 
-```ts
+```ts check
+import type { ItemListQuery } from '#shared/contracts/menu-items'
+
+type ItemListFilters = Partial<Pick<ItemListQuery, 'search' | 'categoryId' | 'status' | 'page' | 'pageSize'>>
+
 export function useItemList(query: MaybeRefOrGetter<ItemListFilters>) {
   return useApiQuery('products:list', request => apiClient.admin.items.list(toValue(query), request), {
     watch: [() => ({ ...toValue(query) })],

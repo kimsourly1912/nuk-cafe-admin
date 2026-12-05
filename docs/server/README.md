@@ -20,8 +20,8 @@ Initial standard agreed with the owner on 2026-09-27 (D43; menu model D44); the 
 | Topic | Decision |
 |---|---|
 | Clients | One Nuxt app: customer website, admin workspace and cashier workspace share one origin, one session cookie and one deploy |
-| Routes | Nuxt-native, **unversioned**: cafe routes `/api/c/<slug>/<surface>/<resource>`; platform routes remain outside (D140); response types inferred by Nuxt's typed `$fetch` |
-| Code layout | **Features** in `server/features/<feature>/`, each with fixed layers: `index.ts`, `*.schema.ts`, `*.types.ts`, `*.repository.ts`, `*.service.ts`, `*.errors.ts`, optional `*.rules.ts` / `*.mappers.ts`, `tests/`; route files stay thin (revised 2026-09-27) |
+| Routes | **API contract (D291)**: every endpoint is an oRPC procedure declared once in `shared/contracts/` and implemented in `<feature>.procedures.ts`; the app calls it through the typed `apiClient`. **Unversioned**: cafe endpoints `/api/c/<slug>/<surface>/<resource>`, platform ones outside (D140). File routes only for the exceptions the [contract plan](../plans/api-contract.md#steps) lists |
+| Code layout | **Features** in `server/features/<feature>/`, each with fixed layers: `index.ts`, `*.procedures.ts`, `*.schema.ts`, `*.types.ts`, `*.repository.ts`, `*.service.ts`, `*.errors.ts`, optional `*.rules.ts` / `*.mappers.ts`, `tests/`; procedures stay thin: access, then one service call ([architecture → Features](./architecture.md#features)) |
 | Validation | **Valibot** (shared with the app's forms) |
 | Roles | Platform `superadmin` (`user.role`); cafe `owner`/`member` (`member.role`, organization = tenant); branch `manager`/`staff` in our `branch_staff` table (D135; [permissions](./security.md#roles-and-permissions)) |
 | Staff onboarding | An admin creates the account with a **temporary password**; the password must be changed at first sign-in |

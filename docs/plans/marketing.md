@@ -11,7 +11,7 @@ Built in two steps:
 | Step | What | Status |
 |---|---|---|
 | **M1** | **Promotions**: the discount on the menu, the checkout and the order; the poster; the admin's Promotions pages; the customer menu's Offers; results (D163) | built, merged |
-| **M2a** | **Post to a Telegram channel** (D164): connect it with a code, Post now or at a time, each post's result, orders counted per channel | built, awaiting review |
+| **M2a** | **Post to a Telegram channel** (D164): connect it with a code, Post now or at a time, each post's result, orders counted per channel | built, merged (PR #111) |
 | **M2b** | **Post to a Facebook Page**: needs Meta's App Review, Business Verification and a domain (QM1, Q4) | planned |
 
 ## M1: promotions (D163)

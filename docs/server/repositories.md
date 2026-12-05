@@ -54,7 +54,7 @@ A guard is a statement, but its name says what it checks, so it has no `Statemen
 
 - **A function that reads or writes a cafe's table takes `tenantId` and filters that table's own `tenant_id`**, even when it also filters by a parent id the service has already checked (`valuesOf(db, tenantId, setIds)`, not `valuesOf(db, setIds)`). Every cafe table has a `(tenant_id, id)` unique key, so the extra condition costs nothing. A parent check in the service is the first line; this is the second, and it is what the two-cafe tests prove.
 - **A joined cafe table** is reached through a composite foreign key or an explicit `eq(a.tenantId, b.tenantId)` in the join.
-- **A function that works across cafes on purpose** says so in its doc comment, starting with "Across cafes:". This is allowed for scheduled tasks (`dueX`, `claimX`, cleanup), webhooks that only know a code or a provider's id (`findLinkByCode`), the platform console (D186) and an account's own rows (`memberTenants`). Such a function never takes an optional `tenantId`: write two functions.
+- **A function that works across cafes on purpose** says so in its doc comment, starting with "Across cafes:". This is allowed for scheduled tasks (`dueX`, `claimX`, cleanup), webhooks that only know a code or a provider's id (`findLinkByCode`), the platform console (D186) and an account's own rows (`workspaceRoles`). Such a function never takes an optional `tenantId`: write two functions.
 - **Every new function on a cafe table gets a two-cafe test** through its service: seed two cafes, check the other cafe's rows are neither read nor changed, then remove the tenant filter and see the test fail.
 
 ## Other features' tables
@@ -76,7 +76,7 @@ Answered by the owner on 2026-10-20 (audit R7, D194). A join to another feature'
 
 ESLint's feature-boundary rule (`eslint.config.mjs`) refuses a repository's import of another feature's `*.schema` file, so `tables.ts` is the only way in. The column list is checked in review ([checklist](#checklist-for-a-repository-change)).
 
-**Shared owner conditions (step 5):** identity exports `accountCanSignIn` (not banned), `registeredAccount` (not anonymous), `ownerCanSignIn(db)` (a membership with role `owner` whose account is not banned), and `hasActiveOwner(db, cafeIdColumn)` (a cafe has such a membership). The latter builds the subquery inside identity, so tenants never reads `member` or `user.banned`. Tenants exports `activeCafe`; branches exports `activeBranch`. Legacy null account flags mean false; a null cafe status means active. An owner count keeps the existing ban rule: ban expiry is lifted by Better Auth at sign-in, not inferred here. These are SQL conditions, not permission checks. Cafe lookups and active-cafe enumeration live only in tenants; identity asks its public `index.ts`. The oldest-cafe fallback (D140) is unchanged.
+**Shared owner conditions (step 5):** identity exports `accountCanSignIn` (not banned, not erased), `registeredAccount` (not anonymous), `ownerCanSignIn(db)` (a membership with role `owner` whose account is not banned), and `hasActiveOwner(db, tenantColumn)` (a cafe has such a membership). The latter builds the subquery inside identity, so tenants never reads `member` or `user.banned`. Tenants exports `activeCafe`; branches exports `activeBranch`. Legacy null account flags mean false; a null cafe status means active. An owner count keeps the existing ban rule: ban expiry is lifted by Better Auth at sign-in, not inferred here. These are SQL conditions, not permission checks. Cafe lookups and active-cafe enumeration live only in tenants; identity asks its public `index.ts`. The oldest-cafe fallback (D140) is unchanged.
 
 `ownerCanSignIn(db)` uses a correlated `exists` lookup on the account's primary key. Keep that lookup: an `in (select user.id …)` of all unbanned accounts scans every cafe's customers even for a one-cafe owner count. The repository two-cafe suite checks its query plan, and fails if that scan returns.
 
@@ -253,7 +253,7 @@ export function renameSetStatement(db: Db, tenantId: string, id: string, version
 }
 ```
 
-**Enforced by lint** (`eslint.config.mjs`): in a `*.repository.ts`, `no-restricted-syntax` refuses `as Promise<…>`, `db.run`/`db.all`/`db.get`/`db.values`, and `.getTime()` inside an `sql` template; the feature-boundary rule already refuses another feature's `*.schema` file ([Other features' tables](#other-features-tables)). Repositories not yet cleaned up are listed in `REPOSITORIES_TO_CLEAN` there, and each clean-up step removes its own.
+**Enforced by lint** (`eslint.config.mjs`): in a `*.repository.ts`, `no-restricted-syntax` refuses `as Promise<…>`, `db.run`/`db.all`/`db.get`/`db.values`, and `.getTime()` inside an `sql` template; the feature-boundary rule already refuses another feature's `*.schema` file ([Other features' tables](#other-features-tables)). The rules apply to every feature's `*.repository.ts` (the D194 clean-up is finished; there is no exception list).
 
 ## D1 limits
 

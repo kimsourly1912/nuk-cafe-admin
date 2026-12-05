@@ -897,7 +897,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Alternatives:** `useMutation` for placing (its error toast would repeat the failure the page already shows next to the order); an "Accept changes" screen for new prices (rejected in the review: the struck price and the new total on the button say the same with one step less); server-rendering the two pages (they are per visitor; a server render would only show a skeleton); keeping the idempotency key for the page's lifetime (a changed order would replay the old one).
 - **Verified:** unit `checkout.test.ts` (7: notes only when placing, the 140 cut, the 30-line cap, what counts as a price change, each refusal's meaning), `order.test.ts` (3); e2e `shop-checkout.test.ts` (6, on the seeded database, no mocks: signed out → gate → sign in → back → note → placed → the order page, reload, the order emptied; the verify gate and "I've verified, continue"; a price changed in the database under the open page; dine-in by QR; a table archived under the open page → Switch to pickup; the phone bar and sheet); screenshots at 1440 and 390, light and dark. Found while testing: `shop-orders-api.test.ts` used the customer `shop-account.test.ts` verifies, so it failed when the account file ran first; it now has its own (`apiUnverified`).
 
-**Lost reply follow-up (2026-12-01).** Before sending Place order, keep the key, original total, branch and a fingerprint of the remaining request with the cafe and Better Auth user ID in this tab for up to 24 hours. The fingerprint covers guest name, notes, table token and source without storing those values in recovery. A reload can replay the exact request, including the original accepted total if the quote price has since changed. A different request gets a new key. Clear the pending attempt on a resolved placement, a definitive checkout refusal, an identity change or an explicitly emptied cart. A lost reply keeps the cart. The server still authorizes and replays by cafe, actor and key and commits the order and key in one batch. See [the open checkout editing question](progress.md#open-questions--waiting-on-others).
+**Lost reply follow-up (2026-12-01).** Before sending Place order, keep the key, original total, branch and a fingerprint of the remaining request with the cafe and Better Auth user ID in this tab for up to 24 hours. The fingerprint covers guest name, notes, table token and source without storing those values in recovery. A reload can replay the exact request, including the original accepted total if the quote price has since changed. A different request gets a new key. Clear the pending attempt on a resolved placement, a definitive checkout refusal, an identity change or an explicitly emptied cart. A lost reply keeps the cart. The server still authorizes and replays by cafe, actor and key and commits the order and key in one batch. See [the open checkout editing question](open-questions.md).
 
 **Fresh quote follow-up (2026-12-01).** A new placement requires a successful, unexpired quote for the pricing input still on screen. The cart and last prices remain visible on refresh failure, with the existing quote retry action. A matching pending placement is found before the quote check and sends its original request. Only a new placement needs a new quote.
 
@@ -1941,7 +1941,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Decision:** keep universal security, tenant, payment, session and architecture invariants plus task routing in AGENTS.md; CLAUDE.md imports only it. Preserve detailed recipes in five on-demand guides and existing standards. Navigate history through current-state and decision indexes with bounded section reads; preserve all earlier entries/IDs.
 - **Authority:** task reference/server standards own details; histories are evidence of past choices, not blanket current requirements. Unresolved documentation/status conflicts are flagged, not guessed. No implementation, dependency, test or deployment change.
 - **Alternatives:** splitting large files into unconditional imports (same context cost); duplicating Claude/Codex skills or nested rules (different discovery, maintenance cost); wholesale archive moves (unnecessary anchor churn).
-- **Verification:** sizes, loading behavior research, relocation coverage, links/import graph, eight scenario estimates and required repository checks are recorded in [context audit](context-audit.md). This is documentation evidence, not a live comparison of agent sessions.
+- **Verification:** sizes, loading behavior research, relocation coverage, links/import graph, eight scenario estimates and required repository checks are recorded in [context audit](reviews/agent-docs-audit-2026-10-13.md). This is documentation evidence, not a live comparison of agent sessions.
 
 ### D168: Architecture reliability: bounded requests, owned delivery and durable cleanup, 2026-10-14
 
@@ -2184,7 +2184,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Decision (owner, 2026-10-19):** keep allowing it. A super admin's account can be chosen as a cafe's first owner (D185), added as an owner or receive a transfer (D189); the console shows it like any owner. It then holds the cafe's owner role through its membership, as any owner, and its two-step sign-in (D188) applies to the cafe's admin too.
 - **Limits that stay:** a super admin never changes their **own** ownership from the console (D189: another super admin does it, audited with a reason); platform permissions still grant nothing inside a cafe (security → Roles and permissions).
 - **Alternatives:** excluding super admins from the owner search and refusing them on the server (separate accounts per role: more accounts for a small team, and the seed's first owner would need splitting).
-- **Where:** QT4 removed from the [open questions](progress.md#open-questions--waiting-on-others); D185, D188 and the [plan](plans/platform-console.md) point here.
+- **Where:** QT4 removed from the [open questions](open-questions.md); D185, D188 and the [plan](plans/platform-console.md) point here.
 
 ### D191: The console's Overview and Activity: counts, and the platform's own audit rows by action, 2026-10-19
 
@@ -2912,7 +2912,7 @@ This is a narrow exception to preferring builder operators for every expressible
 - **Alternatives:** independent per-surface generations (missed customer/cross-tab changes); keeping a sticky `known` flag beside cleared query data (wrong initial states); generic request errors treated as signed out; waiting arbitrary delays or adding transitions to hide flashes; shared/serialized reset-token state. None addresses the lifecycle directly.
 - **Verification:** see [progress](progress.md#auth-page-state-consistency-fixes-d258-2026-11-02) and [the plan](plans/auth-page-state-consistency.md). No push, PR or deployment is authorized by this decision.
 
-## D259 — Google creates customer accounts without implicit linking (2026-11-03)
+### D259: Google creates customer accounts without implicit linking (2026-11-03)
 
 **Owner:** add Google sign-in/sign-up; for the same-email question chose “Keep accounts protected”: existing password users keep their login method; explicit linking is deferred.
 
@@ -2921,7 +2921,7 @@ This is a narrow exception to preferring builder operators for every expressible
 **Boundary:** no change to cafe access, money, tenant profiles or guest-order-transfer rules. Not deployed or real-provider verified. [Plan/setup/evidence](plans/google-auth.md).
 
 
-## D260 — Verified same-email Google sign-in reuses the account (2026-11-03)
+### D260: Verified same-email Google sign-in reuses the account (2026-11-03)
 
 **Owner correction:** after staging setup, the owner expects an existing Gmail account to sign in through Google instead of seeing "account already exists". This supersedes only D259's no-link policy.
 
@@ -2932,7 +2932,7 @@ This is a narrow exception to preferring builder operators for every expressible
 D260 verification boundary: the e2e server preloads an offline password-range fixture so public fixture-password hash prefixes stay inside the runner and recovery flows do not depend on an external service. Only the spawned test server loads it. This resolves the existing Have I Been Pwned test-isolation follow-up; production checks remain intact.
 
 
-## D261: Google account sign-in uses a popup and preserves the form (2026-11-04)
+### D261: Google account sign-in uses a popup and preserves the form (2026-11-04)
 
 **Owner:** open Google in a popup from both account pages and fix the black/broken form during handoff.
 
@@ -3060,7 +3060,7 @@ Verification: migrated SQLite forced interleavings, populated local workerd/D1 r
 - **Reorder stays in the toolbar,** not on the section heading as in the mockup: D129 keeps a mode's toggle in one place, and it also reorders the main categories, so it must be reachable on a phone's list.
 - **Icon and photo for every category:** there's no field for either. The icon is the feature's own (ui §7). The photo (`latte-on-warm-ivory-light.webp`, from the owner's 2 MB PNG) is a **second owner-approved exception** to ui §1.7. It has a dark version (`latte-on-warm-ivory-dark.webp`), swapped by `UColorModeImage`, and the words follow the theme; the owner found the light photo too bright in dark mode. The photo fills the card at every width; narrow, a veil fades out behind the words (ui §1.7). Per-category icons and photos need a migration and form fields: later work if wanted.
 - **Buttons follow ui §9 (owner's review, 2026-11-07):** one primary (New category). Add subcategory, Add menu item and Manage items are secondary, `neutral` `outline`, with Manage in the form Add-ons' cards use; the mockup's dashed box isn't copied, since it needed per-button padding. Row and banner `⋮` are `ghost`; both bulk actions are `neutral` `subtle` as on Menu items; toolbar labels start at `xl` as on Menu items.
-- **Verified:** [progress](progress.md#categories-as-two-panels-d270-2026-11-06).
+- **Verified:** [progress](progress.md#categories-rolled-back-to-the-tree-d271-2026-11-10).
 - **Rolled back by [D271](#d271-categories-goes-back-to-the-tree-d270-is-rolled-back-2026-11-10) (2026-11-10).** The progress entry it links was removed with the revert; its text is in PR #274.
 
 ### D271: Categories goes back to the tree; D270 is rolled back (2026-11-10)
@@ -3206,7 +3206,7 @@ Verification: migrated SQLite forced interleavings, populated local workerd/D1 r
 
 - **Step E5 (2026-11-12).** A generated, player-driven moto runs on the fixed-step loop and plan colliders. Driving stays on the road. Dismount prefers the curb side and checks a clear step on either side. The map doubles as the pause sheet for Reset moto. A gateway loads the destination before moving the moto and rider. [Plan → Moto](plans/explore.md#moto-e5).
 
-## D276 Studio is the branch layout workspace (2026-11-12)
+### D276: Studio is the branch layout workspace (2026-11-12)
 
 The owner approved the Studio prototype. **Cafe → Studio** opens the only active branch or shows a branch picker. **Dining tables → Open Studio** opens the same workspace for the current branch. Legacy Design shop and 3D links open the corresponding Studio view.
 
@@ -3214,7 +3214,7 @@ In 2D, Floors, Tables and Assets open browsing panels, Properties follows the se
 
 Reuse the existing permission check, versioned save, conflict recovery, table and look editors, and 3D renderer. Save layout controls Explore publication.
 
-## D277 Studio editor revision (2026-11-12)
+### D277: Studio editor revision (2026-11-12)
 
 The owner reviewed an editor reference for Studio (D276) and approved Claude's recommendations on it. Studio keeps its layout draft, versioned save, conflict recovery, table and look editors, and 3D renderer. Only the workspace around them changes.
 
@@ -3226,7 +3226,7 @@ The owner reviewed an editor reference for Studio (D276) and approved Claude's r
 - **Floors** gets Find and Add floor. A new floor is selected with its name ready to edit.
 - **Resizable sidebar** comes last, and only if resizing keeps the canvas mounted. Built with `USplitter`: the sidebar panel is 232–430 px (default 288). Hide sidebar and screens narrower than 1024 px collapse that panel instead of removing it, so the plan is never mounted again. 3D shows its sidebar at the width last set in 2D. The width is not kept across reloads.
 
-## D278 Studio canvas follows Figma (2026-11-12)
+### D278: Studio canvas follows Figma (2026-11-12)
 
 The owner found the 2D plan hard to use and asked for Figma's flow, tools and shortcuts. Claude reviewed the canvas code and the owner agreed to every recommendation. [Plan](plans/shop-designer.md#studio-canvas-like-figma-d278-planned-2026-11-12).
 
@@ -3248,7 +3248,7 @@ The owner found the 2D plan hard to use and asked for Figma's flow, tools and sh
 
 - **Small items (2026-11-13, fifth QA PR):** a Shape click makes a 100 x 100 cm shape; the right-click menu adds Copy, Paste here (centred on the point clicked), Bring to front and Send to back (a piece's order in the floor's list), Hide and Lock; Paste to replace, Group, Flatten, components, Flip and Move to page were left out (no such objects or no use on a floor plan). Cursors: an arrow on pieces (Figma shows no move cursor), resize arrows turned with the piece, a curved-arrow turn cursor. Zoom 2 % to 25,600 % on every screen (D278's camera follow-up said 10–800 %).
 
-## D279 Studio saves itself, with a version history (2026-11-13)
+### D279: Studio saves itself, with a version history (2026-11-13)
 
 Replaces D277's "explicit save stays". The owner asked for Figma's saving (ISS-027, "very important for the user") and chose real autosave with history over a private draft autosave.
 
@@ -3257,9 +3257,9 @@ Replaces D277's "explicit save stays". The owner asked for Figma's saving (ISS-0
 - **Alternatives:** keep explicit save (rejected by the owner); autosave a private draft and publish with Save (rejected: more storage and a second save model, unlike Figma); a snapshot on every save (rejected: an autosave every few seconds would flood the history).
 - **Consequences:** customers and Explore see a change within seconds of it being made, half-finished layouts included (D277's concern, accepted by the owner). Two people editing at once meet the version conflict sooner; the conflict flow is unchanged. Each snapshot is at most one layout's size (≤ 10 floors of `LAYOUT_MAX_FLOOR_BYTES`), so a branch's history stays bounded by 50 of them.
 
-## D280 Studio editing follows Figma's handles, shapes and flips (2026-11-13)
+### D280: Studio editing follows Figma's handles, shapes and flips (2026-11-13)
 
-The [Studio editor QA](qa/studio-editor-evidence/README.md) compared Figma's Rectangle, Circle, guides and Position panel with Studio (findings ED-01 to ED-11). The owner asked for all of them in one PR, with Claude's recommendations on the two open questions.
+The [Studio editor QA](qa/RETEST-QUEUE.md) compared Figma's Rectangle, Circle, guides and Position panel with Studio (findings ED-01 to ED-11). The owner asked for all of them in one PR, with Claude's recommendations on the two open questions.
 
 - **Handles (ED-01 to ED-04):** a piece's handles come from one pure function (`designer/handles.ts`) in screen pixels: corner targets 16 px centred on the corners, side strips 8 px between them (a side resizes one way; Shift scales the other about the middle), the turn area from 8 px past a corner, so just outside a corner turns. Under 40 px on screen the corner targets sit outside the piece and there are no sides, so its middle still moves it; under 8 px it only moves and turns (was: no handles under 56 px). The size shows in a badge under the selection, live while resizing (the size beside the pointer is gone; the angle stays there).
 - **Shapes (ED-05, ED-06):** optional fields on the item in the floor's JSON (no migration): `radius` for a `block` (at most half its shorter side; kept within it after a resize), and `arcStart`, `arcSweep`, `arcInner` (percent) for a `block-round`. The plan and 3D draw the same outline (`shapeOutline`): an SVG path, and an extruded prism in 3D. Dots inside the shape drag them, with Figma's tooltip (Radius, Sweep, Start, Ratio); Properties has the fields. A sweep drag follows the pointer from the current sweep, so a drag back from a whole circle opens a wedge.
@@ -3270,7 +3270,7 @@ The [Studio editor QA](qa/studio-editor-evidence/README.md) compared Figma's Rec
 - **Alternatives:** a rounded box from `RoundedBoxGeometry` for the radius (rejected: it also rounds the top edges, unlike the plan); flips as a negative width (rejected: breaks the size limits and every reader of `width`); storing the arc in Figma's sweep percent (rejected: degrees match the plan's turns and Properties).
 - **Consequences:** older layouts read the same (all fields optional). Readers of items that draw them (3D, Explore) use `shapeOutline` and the flip scale; QR codes and orders ignore them.
 
-## D281 Studio guards the floor drawing in the editor and the contract (2026-11-14)
+### D281: Studio guards the floor drawing in the editor and the contract (2026-11-14)
 
 Studio builder QA Phase 0 ([plan](plans/studio-builder.md), ISS-037 to ISS-044). Amends D273's floor rules.
 
@@ -3282,7 +3282,7 @@ Studio builder QA Phase 0 ([plan](plans/studio-builder.md), ISS-037 to ISS-044).
 - **Alternatives:** refuse a street-door edit (the owner chose confirm); check limits at each add path (rejected: easy to miss one); repair crossing outlines on load (rejected: no shape-preserving repair exists).
 - **Consequences:** a layout that breaks a new rule cannot be saved until fixed; repeated ids are fixed for the owner, crossing outlines are not.
 
-## D282 Studio contract v2: floor surfaces and one wall list (2026-11-14)
+### D282: Studio contract v2: floor surfaces and one wall list (2026-11-14)
 
 Studio builder plan Phase 1 ([plan](plans/studio-builder.md), ISS-045, ISS-046; owner D1, D3, D6 on 2026-11-14). Amends D273's floor model: a floor was one outline whose edges were its outer walls, plus a separate list of inside walls.
 
@@ -3293,7 +3293,7 @@ Studio builder plan Phase 1 ([plan](plans/studio-builder.md), ISS-045, ISS-046; 
 - **Alternatives:** keep the outline and let it be empty, turning walls into inside walls when the surface goes (proposed by Claude as smaller and lower-risk; the owner chose the full model on 2026-11-14); a server migration rewriting every row (rejected: JSON rewrites in D1 are hard to check and the read upgrade is pure and tested); one slab per floor (rejected: Room and Cut needed several).
 - **Consequences:** old layouts read and draw the same (tested: upgraded bands equal the old outline bands). A v2 layout cannot be read by an app built before it: deploy the app before anyone saves. Studio's selection has `slab` instead of `edge`; the edge panel is gone (an outer wall uses the wall panel).
 
-## D283 Studio doors, windows and pieces built as wanted (2026-11-14)
+### D283: Studio doors, windows and pieces built as wanted (2026-11-14)
 
 Studio builder plan Phase 3 and part of Phase 4 (owner D3, "also structure"), on contract v2 (D282). Optional fields, so every saved layout reads the same.
 
@@ -3302,7 +3302,7 @@ Studio builder plan Phase 3 and part of Phase 4 (owner D3, "also structure"), on
 - **Explore:** a door's leaf carries its hinge and swing, and swings from that end, in or out; an open doorway has no door to push.
 - **Not built:** custom door and window shapes (the owner's "also structure" beyond sizes and swing): next, with free colours (D2), as they change the looks contract.
 
-## D284 Studio snap step, polygon shapes and saved groups (2026-11-14)
+### D284: Studio snap step, polygon shapes and saved groups (2026-11-14)
 
 The rest of the Studio builder plan's Phases 2, 4 and 5 except free colours, custom door shapes and the per-floor 3D rebuild.
 
@@ -3312,7 +3312,7 @@ The rest of the Studio builder plan's Phases 2, 4 and 5 except free colours, cus
 - **Alternatives:** a group per branch (rejected: looks are cafe-wide, and a cafe's branches share furniture); a group as a live link that edits every copy (rejected: needs references in the floor JSON and use tracking like looks; copies are what owners expect from a library); the snap step saved per person (not needed yet).
 - **Migration:** hand-written in the agent's container (the NuxtHub generator could not resolve the auth schema there), in drizzle-kit's form with its snapshot; expand only.
 
-## D285 Studio free colours, wall and floor finishes, door and window styles (2026-11-14)
+### D285: Studio free colours, wall and floor finishes, door and window styles (2026-11-14)
 
 The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builder.md)): owner D2 (free colours, for everything) and the rest of D3 ("also structure": door and window geometry). Optional fields and a wider finish, so every saved layout and look reads the same; no migration (looks keep finishes in JSON columns).
 
@@ -3499,3 +3499,19 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Verified:** `tester-docs/tests` (build per environment, content checks; the guards checked to fail with the layer in `prod` and with a bare placeholder), e2e `tester-docs.test.ts` (start page, client-side navigation and search under the real CSP, not-found, no WebAssembly elsewhere). [Plan](plans/tester-docs.md), [progress](progress.md#tester-docs-at-docs-d295-2026-12-04).
 - **Completed (steps 2–4, 2026-12-04):** every admin area, the customer site, account security and the platform console have a page under **Areas**, plus **Shared behaviours** for what every screen does the same way. AGENTS.md's completion rule now asks admin screen changes to update the tester page beside the assistant's help page. Area files use two-digit prefixes: Content sorts the tree by the file path as text (`10.` before `2.`), and a content test keeps one width per folder. [Progress](progress.md#tester-docs-every-area-and-shared-behaviours-d295-steps-24-2026-12-04).
 - **Amended (2026-12-05, owner):** pages go from simple to detailed: a one-sentence summary, a picture, steps to follow on staging, then the reference ([plan → Page format](plans/tester-docs.md#page-format)). **Diagrams are Mermaid**, reversing "text blocks, not Mermaid" above: the owner found the text drawings hard to read, and Mermaid draws statuses, hand-offs and structures that testers follow at a glance. `mermaid` 12 is a dependency of every install, loaded on demand only by `/docs` pages (`DocsPre`, `securityLevel: 'strict'`, no CSP change: it needs no `eval`). **Labels are plain:** `TENANT-R1` became `CAFE-R1`, case `E` became test `T`, prefixes are plain words, and the label is a table's last cell. Nothing outside the tester docs cited the old IDs. The e2e build fingerprint now includes the layer: a docs-only change reused a stale build. [Progress](progress.md#tester-docs-simple-first-pages-diagrams-and-plain-labels-d295-2026-12-05).
+
+### D296: Living lists out of the progress log, a plans index and a docs check (2026-12-05)
+
+- **Context:** the owner asked for a full check of the documentation for staleness and for how well it serves coding agents. Found on `main` `572e70a`: current-state listed about 25 items "in review" that were all merged (no PR was open), so the resume entry point sent agents after finished work; 10 broken links; 13 decisions with `## D276 Title` headings that the documented search `^### D276:` misses; 11 of 25 app features missing from the feature reference, and the counter's row naming exports that no longer exist; 43 plans, most without a status, several saying "awaiting review" for merged work, one still telling agents not to switch branches; the server standard leading its route anatomy with the file-route shape the API contract (D291) replaced, and naming a removed test. The owner questions, known limitations and test pitfalls every task needs sat at line 2,472 onward of a 650 KB log, after 79 KB of phase tables last maintained on 2026-10-17.
+- **Decision:**
+  - **`docs/progress.md` is the dated work log only (newest first).** Living lists move to their own pages: [open questions](open-questions.md), [known limitations](known-limitations.md) and [verification](guides/verification.md) (evidence labels, How to verify, the owner's local machine). The phase tables and the October "Current state" move to [roadmap history](history/roadmap-2026.md) under a historical notice. Every inbound link was rewritten by script; the moved text is unchanged.
+  - **A [plans index](plans/README.md)** gives every plan one status (Active, Built, Later, Historical) and what is left, checked against GitHub. Stale status lines inside plans are corrected.
+  - **`test/unit/docs.test.ts`** (unit project, so CI runs it) fails on a broken relative link or heading anchor in `docs/`, `.claude/`, `AGENTS.md` and `CLAUDE.md`; on a decision missing from the index (it prints the row to add); and on a feature with an `index.ts` missing from the feature reference. Decision headings are always `### D<n>: Title (date)`.
+  - **current-state is short and verified:** in review, waiting on the owner, open code follow-ups, recently merged in one line each.
+  - The 2026-10-13 agent-docs audit and baseline inventory move to `docs/reviews/` as dated records.
+- **Alternatives:** split the progress log and decisions log by month (smaller files, but agents search rather than read them whole, every inbound anchor would move again and the gain is small); generate current-state from GitHub (needs network and credentials in every session, and the owner-facing items are judgment, not data); check links in a separate CI job or a Markdown linter dependency (the unit project already runs in CI, and a few dozen lines need no new dependency).
+- **Consequences:** an agent resuming work reads current-state, the plans index row and open questions, all small. Adding a decision without its index row, renaming a heading someone links to, or adding a feature without documenting its public API now fails `pnpm test:unit`. The check covers links and presence only; whether a page's content is still true stays a review task.
+- **Verified:** the docs test failed on `main`'s docs (10 broken links, 11 missing features) and passes after the fixes; the split was checked line by line (sorted non-empty lines of the old log equal those of the five new files, apart from the four new titles and notices).
+- **Follow-up (2026-12-05): the patterns agents copy.** The [full stack recipe](guides/development.md#adding-a-full-stack-feature) and the server standard's layer table follow the API contract (D291): `*.procedures.ts` is a layer, the order is tables → contract → repository and service → procedures, and a two-cafe isolation test is required. The architecture example is the real Categories update instead of a tenant-less loyalty sketch. The [worked example](feature-standard.md#9-worked-example-categories) links every server file of Categories. **Lint** refuses `useFetch`, `useLazyFetch`, `useAsyncData`, `useLazyAsyncData` and `$fetch` in `app/` outside `useApiQuery.ts` (`ofetch` stays allowed for Better Auth and outside services): "reads go through `useApiQuery`" was prose only. The data model's Orders & payment section has subsections.
+- **Follow-up (2026-12-05): examples that compile.** "Examples must compile" was a rule nothing checked, and the examples had drifted: the `useNotify` example called a voucher lookup route that does not exist. A block fenced ` ```ts check ` or ` ```vue check ` in `docs/**` is now type-checked by `pnpm typecheck`: the local module `modules/docs-examples.ts` writes each one to `.nuxt/docs-examples/` while Nuxt prepares types, and `test/tsconfig.json` includes that folder, so examples use the app's config and auto-imports and nothing ships. Only marked blocks are checked: most blocks are deliberate sketches (`// ...`, signatures, illustrative features) that would need padding to compile. The docs test fails on a misspelled or indented marker and on duplicate generated names. Alternatives: extracting every `ts` block (hundreds of fragments, mostly noise); a Markdown type-check tool such as twoslash (a new dependency and its own config, while the app's config and auto-imports are what the examples need); checked-in example files included into the docs (the page an agent reads would no longer hold the code). [Development → conventions](guides/development.md#conventions).
+- **Follow-up (2026-12-05): names that still exist.** The links check showed pages were reachable, not true; most drift found was a name that had gone (`COUNTER_HOME_PATH`, the removed `admin-routes.test.ts`, the voucher lookup route). In the pages agents copy from (`docs/reference/`, `docs/guides/`, `docs/server/`, `docs/README.md`, `docs/feature-standard.md`, `AGENTS.md`), the docs test now fails on a backticked repository path (`app/…`, `server/…`, `shared/…`, `features/…` and the like, or a code block's file comment) that doesn't exist, and on an `apiClient.…` chain that `apiContract` doesn't have. Decisions, progress, history, reviews and plans are records and stay unchecked. A snippet for a feature that isn't built says "illustrative" on the line naming its file; its endpoints are listed in the test (`admin.rewards`). Found on the branch: 3 of 407 paths (the origin check's file is `10.origin-check.ts`; Nitro's static folder is under `.output/`; the rewards quick start, now marked illustrative); all 19 endpoint chains resolved. Alternative: checking identifiers (composable and component names) too, which needs Nuxt's auto-import list and many exceptions for prose; left until a stale name causes a real mistake.
