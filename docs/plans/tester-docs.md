@@ -37,7 +37,7 @@ Writing rules:
 
 Every page: front matter (`title`, `description`, `status`, `verifiedOn`, `verifiedCommit`, `sources`). Rules are ``| rule | `AREA-R1` |`` and tests ``| setup | do | expected | `AREA-T1` |``: the **label** is the last cell, as code so it never wraps (the content test reads it there). Prefixes are plain words: CAFE, ROLE, ORDER, ITEM, LIBRARY, BRANCH, TABLE, STAFF, PROMO, PAYMENT, TELEGRAM, REPORT, CUSTOMER, EXPLORE, STUDIO, ASSISTANT, SECURITY, PLATFORM, REQUEST, SHARED. A message quoted in a test is copied from the code.
 
-When a commit changes one of a page's `sources` (not a decision, plan, current-state or progress), the content test fails until the page is read against it and edited again: fix what moved and update `verifiedOn` and `verifiedCommit` (D295 follow-up). List the screens and server files a page describes as sources, so a change to them is noticed.
+When a commit changes one of a page's `sources` (not a decision, plan, current-state or progress), the content test fails until the page is read against it and edited again: fix what moved and update `verifiedOn` and `verifiedCommit` (D295 follow-up). List the screens and server files a page describes as sources, so a change to them is noticed: an area page must name at least one screen (a feature folder such as `app/features/staff/`, or the screen files when the folder is shared with other pages).
 
 Diagrams: a `mermaid` code block is drawn by `tester-docs/app/components/DocsPre.vue` (Mermaid 12, `securityLevel: 'strict'`, loaded on demand, redrawn on colour mode change), handed to `ContentRenderer` as `pre` on the docs page only. A diagram that fails to parse shows a warning above its text.
 

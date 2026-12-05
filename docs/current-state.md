@@ -1,10 +1,10 @@
 # Current-state navigation
 
-Checked against `main` `572e70a` and GitHub on 2026-12-05: **no pull request is open**; every branch this page named before is merged. Read only when resuming or planning work. This is a compact summary, not evidence: follow the links for verification and deployment details. Keep it short: when an item merges, move it to "Recently merged" in one line and drop the oldest lines there.
+Checked against `main` `e95630d` and GitHub on 2026-12-05: one pull request is open (below); every branch this page named before is merged. Read only when resuming or planning work. This is a compact summary, not evidence: follow the links for verification and deployment details. Keep it short: when an item merges, move it to "Recently merged" in one line and drop the oldest lines there.
 
 ## In review
 
-None.
+- **#348:** tester area pages name the screens they describe as sources, with a test (D295 follow-up). [Progress](progress.md#tester-area-pages-name-their-screens-as-sources-d295-follow-up-2026-12-05).
 
 ## Waiting on the owner
 
@@ -16,7 +16,7 @@ None.
 - **Closed without merging, no reason recorded:** #258 (time spent preparing/waiting for pickup) and #261 (account layout polish). Ask before redoing them.
 - **Security checklist (D244):** the owner works through the [owner security checklist](plans/cloudflare-improvements.md#owner-security-checklist-d244).
 - **Small owner items:** the platform page's contact line waits for the Telegram contact ([progress](progress.md#the-platforms-page-at--d221-follow-up-2026-10-27)); installable apps' iOS check and the platform logo ([progress](progress.md#installable-counter-and-admin-d202-2026-10-24)).
-- **Business decisions:** the [open questions](open-questions.md) (authorization at commit, unconfirmed Telegram report copies, manual KHQR returns, checkout recovery, QT2, QT3, QM1). Never build on a guess.
+- **Business decisions:** the [open questions](open-questions.md) (authorization at commit, unconfirmed Telegram report copies, manual KHQR returns, checkout recovery, QT2, QT3, QM1, QV2: the sign-in copy promises points). Never build on a guess.
 
 **Production** is live at `https://angder.app` since 2026-10-26 (staging `https://staging.angder.app`). Deploys are manual on `main` behind the `production` environment's reviewer ([operations → Production](server/operations.md#production-step-82-d211)).
 
@@ -37,7 +37,7 @@ Each is its own step and branch.
 
 ## Recently merged (for orientation)
 
-- **2026-12-05:** tester docs simple-first pages with diagrams (D295, #342, #344); cross-spawn 7.1.1 (#343).
+- **2026-12-05:** docs checks: stale tester pages, signature sketches and doc examples type-checked, codes and members, the Explore door test fixed, QV1 answered (D296, D295 follow-ups, D297; #345–#347); tester docs simple-first pages with diagrams (D295, #342, #344); cross-spawn 7.1.1 (#343).
 - **2026-12-04:** tester docs at `/docs` (D295, #340, #341); core cafe feature reliability batch: payment returns, Bakong confirmation, checkout eligibility, staff access, uploads, report delivery, two-cafe HTTP permissions, and the D227/D91/D149/D237/D112/D164/D193/D188 follow-ups (D294, #339).
 - **2026-12-03:** type-checked tests (D293, #338); backup restore drill runbook (#337); payment validation at commit reproduced (#336); install policy and server promise lint (D292, #334).
 - **2026-12-02:** checkout and API reliability audit fixes, OpenAPI constraints and error examples, typed idempotency keys, request IDs, overlapping refreshes (#332).

@@ -2,6 +2,14 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Tester area pages name their screens as sources (D295 follow-up, 2026-12-05)
+
+Branch `ccr-7a54a728-9rwt4y` from main `e95630da` (after PR #347).
+
+- **Changed.** Seven area pages listed no screen among their `sources`, so the staleness check missed changes to the labels and messages they quote: Menu libraries, Staff, Promotions, Payments and KHQR, Telegram and channels, Reports, Shop designer. Each now names its feature folders, or the screen files where the folder is shared with other pages (the cashier's payment panel, Studio). A content test requires at least one `app/` source on every area page.
+- **Why no re-read.** No file in these folders changed after the label and message check against the code (`15804a7f`, PR #346), except a comment in `CounterReportsPage.vue` (`cce0deb9`) already read in that PR.
+- **How to verify.** `pnpm vitest run --project unit tester-docs/tests/content.test.ts`; the new test failed on all seven pages before their sources were added.
+
 ### Explore door test, stale tester pages, checked signatures, QV1 (2026-12-05)
 
 Branch `ccr-7a54a728-9rwt4y` from main `a444c31b` (after PR #346). The owner chose all four suggestions after PR #346 and answered QV1.
