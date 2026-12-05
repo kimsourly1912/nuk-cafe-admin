@@ -10,7 +10,7 @@ import { deliverySnapshot, listDeliveries, queueOrderAlert, queueServerErrorAler
 import { sendReport } from '#server/features/notifications/notifications.reports'
 import { notificationDeliveries, telegramDestinations } from '#server/features/notifications/notifications.schema'
 import { auditEvents } from '#server/features/platform/platform.schema'
-import { cancelLink, confirmLink, createLink, disconnectDestination, getLink, handleUpdate, listDestinations, sendTestMessage, telegramOverview } from '#server/features/notifications/notifications.service'
+import { cancelLink, confirmLink, createLink, disconnectDestination, getLink, handleUpdate, listDestinations, purgeExpiredLinks, sendTestMessage, telegramOverview } from '#server/features/notifications/notifications.service'
 import type { TelegramSettings } from '#server/features/notifications/notifications.settings'
 import { createAdmin, createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
@@ -112,6 +112,18 @@ describe('telegram tenants', () => {
     await expectApiError(() => getLink(db, sameAccountElsewhere, link.id, now), 404, 'NOT_FOUND')
     await expectApiError(() => confirmLink(db, sameAccountElsewhere, link.id, now), 404, 'NOT_FOUND')
     expect((await getLink(db, ours, link.id, now)).status).toBe('waiting')
+  })
+
+  it('leaves every cafe\'s old links to the daily job: a Connect request deletes none (N9)', async () => {
+    const theirLink = await createLink(db, theirs, SETTINGS, { kind: 'group' }, now)
+    const twoDays = later(2 * 24 * 60)
+    const ourLink = await createLink(db, ours, SETTINGS, { kind: 'group' }, twoDays)
+    // Their code expired a day and more ago: refused, but its row is still there for their admin.
+    expect((await getLink(db, theirs, theirLink.id, twoDays)).status).toBe('expired')
+    expect(await purgeExpiredLinks(db, twoDays)).toBe(1)
+    await expectApiError(() => getLink(db, theirs, theirLink.id, twoDays), 404, 'NOT_FOUND')
+    expect((await getLink(db, ours, ourLink.id, twoDays)).status).toBe('waiting')
+    expect(await purgeExpiredLinks(db, twoDays)).toBe(0)
   })
 
   it('audits a chat connected from Telegram in the link\'s cafe (no session there, D139)', async () => {

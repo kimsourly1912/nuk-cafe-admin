@@ -13,6 +13,7 @@ import { isStaleWrite, requireOneChange, tryGuardedBatch, runBatch } from '#serv
 import { apiError, ErrorCodes } from '#server/utils/errors'
 import { newId } from '#server/utils/ids'
 import { log } from '#server/utils/log'
+import { maintenanceLimit } from '#server/utils/maintenance'
 import { toIso } from '#server/utils/time'
 import * as postRepo from './marketing.posts.repository'
 import * as linkRepo from './marketing.links.repository'
@@ -85,10 +86,17 @@ async function ensureChannelUpdates(api: Api, settings: TelegramSettings) {
   }
 }
 
-/** A one-time `/connect` code for the admin to post in the channel. The code is only in this answer. */
+/**
+ * Daily, across cafes (N9): deletes `/connect` codes a day past expiry that never connected, at most
+ * `limit` per pass. An expired code is refused whether or not its row is still here.
+ */
+export async function purgeExpiredChannelLinks(db: Db, now = new Date(), limit = 500): Promise<number> {
+  return linkRepo.deleteLinksBefore(db, new Date(now.getTime() - DAY), maintenanceLimit(limit))
+}
+
+/** A one-time `/connect` code for the admin to post in the channel. Old codes are the daily job's. */
 export async function createChannelLink(db: Db, api: Api, actor: Actor, settings: TelegramSettings, now = new Date()): Promise<NewChannelLink> {
   await ensureChannelUpdates(api, settings)
-  await linkRepo.deleteLinksBefore(db, new Date(now.getTime() - DAY))
   const code = newChannelCode()
   const id = newId()
   const expiresAt = new Date(now.getTime() + CHANNEL_LINK_MINUTES * MINUTE)

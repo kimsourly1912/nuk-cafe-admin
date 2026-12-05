@@ -18,7 +18,7 @@ import { promotionResults } from '#server/features/orders/reports.service'
 import * as postRepo from '#server/features/marketing/marketing.posts.repository'
 import { marketingChannelLinks, marketingChannels, marketingPosts } from '#server/features/marketing/marketing.schema'
 import { connectCode, postUrl } from '#server/features/marketing/marketing.rules'
-import { cancelChannelLink, cancelPost, confirmChannelLink, createChannelLink, createPosts, deliverDuePosts, disconnectChannel, getChannelLink, handleChannelUpdate, listChannels, listPosts, retryPost } from '#server/features/marketing/marketing.service'
+import { cancelChannelLink, cancelPost, confirmChannelLink, createChannelLink, createPosts, deliverDuePosts, disconnectChannel, getChannelLink, handleChannelUpdate, listChannels, listPosts, purgeExpiredChannelLinks, retryPost } from '#server/features/marketing/marketing.service'
 import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
 import { createAdmin, createTestDb, createUser, insertBranch, TEST_TENANT } from '#server/tests/support/db'
@@ -181,6 +181,17 @@ describe('connecting a channel', () => {
     expect(await listChannels(db, TEST_TENANT)).toHaveLength(1)
     // A code works once.
     await expectApiError(() => confirmChannelLink(db, admin, link.id, NOW), 409, 'CHANNEL_LINK_UNUSABLE')
+  })
+
+  it('leaves every cafe\'s old codes to the daily job: a Connect request deletes none (N9)', async () => {
+    const theirLink = await createChannelLink(db, telegram.api, theirs, SETTINGS, NOW)
+    const twoDays = later(2 * 24 * 60)
+    const ourLink = await createChannelLink(db, telegram.api, admin, SETTINGS, twoDays)
+    expect((await getChannelLink(db, theirs, theirLink.id, twoDays)).status).toBe('expired')
+    expect(await purgeExpiredChannelLinks(db, twoDays)).toBe(1)
+    await expectApiError(() => getChannelLink(db, theirs, theirLink.id, twoDays), 404, 'NOT_FOUND')
+    expect((await getChannelLink(db, admin, ourLink.id, twoDays)).status).toBe('waiting')
+    expect(await purgeExpiredChannelLinks(db, twoDays)).toBe(0)
   })
 
   it('waits while the bot can\'t post in the channel, and ignores a wrong, expired or repeated code', async () => {

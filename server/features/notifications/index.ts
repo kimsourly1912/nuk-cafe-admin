@@ -1,5 +1,5 @@
 // Public API of the notifications feature (Telegram, step 8.1c, D112).
-export { cancelLink, confirmLink, createLink, disconnectDestination, getLink, handleUpdate, listDestinations, sendTestMessage, telegramOverview } from './notifications.service'
+export { cancelLink, confirmLink, createLink, disconnectDestination, getLink, handleUpdate, listDestinations, purgeExpiredLinks, sendTestMessage, telegramOverview } from './notifications.service'
 export type { OutgoingMessage } from './notifications.service'
 export { escapeHtml, secretMatches, telegramMembershipChangedAt } from './notifications.rules'
 export { telegramOff } from './notifications.errors'
