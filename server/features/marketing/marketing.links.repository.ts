@@ -43,7 +43,7 @@ export function cancelLinkStatement(db: Db, tenantId: string, id: string): State
 
 // --- Background-task writes ---
 
-/** Across cafes: deletes at most 500 expired codes per pass, oldest first. */
-export function deleteLinksBefore(db: Db, before: Date): Promise<number> {
-  return deleteOldest(db, marketingChannelLinks, marketingChannelLinks.id, and(lt(marketingChannelLinks.expiresAt, before), ne(marketingChannelLinks.status, 'connected'))!, [asc(marketingChannelLinks.expiresAt), asc(marketingChannelLinks.id)], 500)
+/** Across cafes (the daily job only): deletes at most `limit` expired codes per pass, oldest first. */
+export function deleteLinksBefore(db: Db, before: Date, limit = 500): Promise<number> {
+  return deleteOldest(db, marketingChannelLinks, marketingChannelLinks.id, and(lt(marketingChannelLinks.expiresAt, before), ne(marketingChannelLinks.status, 'connected'))!, [asc(marketingChannelLinks.expiresAt), asc(marketingChannelLinks.id)], limit)
 }

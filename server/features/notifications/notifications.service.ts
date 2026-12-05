@@ -10,6 +10,7 @@ import { requireOneChange, runBatch, tryGuardedBatch } from '#server/utils/batch
 import { versionConflict } from '#server/utils/errors'
 import { newId } from '#server/utils/ids'
 import { log } from '#server/utils/log'
+import { maintenanceLimit } from '#server/utils/maintenance'
 import { toIso } from '#server/utils/time'
 import * as linkRepo from './notifications.links.repository'
 import { destinationBlocked, destinationNotFound, linkNotFound, linkUnusable } from './notifications.errors'
@@ -70,11 +71,18 @@ export async function listDestinations(db: Db, tenantId: string): Promise<Telegr
 // --- Connecting ---
 
 /**
+ * Daily, across cafes (N9): deletes connect links a day past expiry, at most `limit` per pass. A
+ * code is refused once expired whether or not its row is still here, so this is only tidying.
+ */
+export async function purgeExpiredLinks(db: Db, now = new Date(), limit = 500): Promise<number> {
+  return linkRepo.deleteLinksBefore(db, new Date(now.getTime() - DAY), maintenanceLimit(limit))
+}
+
+/**
  * A one-time link for the admin to open in Telegram. The code is only in this answer; the
- * database keeps its hash. Links of a day ago or more are cleared on the way.
+ * database keeps its hash. Old links are the daily job's (`purgeExpiredLinks`), never this cafe's request.
  */
 export async function createLink(db: Db, actor: Actor, settings: TelegramSettings, input: CreateTelegramLinkInput, now = new Date()): Promise<NewTelegramLink> {
-  await linkRepo.deleteLinksBefore(db, new Date(now.getTime() - DAY))
   const code = newLinkCode()
   const id = newId()
   const expiresAt = new Date(now.getTime() + TELEGRAM_LINK_MINUTES * MINUTE)

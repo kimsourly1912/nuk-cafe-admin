@@ -4,7 +4,7 @@ Checked against `main` `e95630d` and GitHub on 2026-12-05: one pull request is o
 
 ## In review
 
-- **#349:** KHQR **Check again** for unchecked QRs and the owners' Telegram alert for a new review case (D298). [Progress](progress.md#khqr-check-again-and-the-review-alert-d298-2026-12-05). Also the docs checked against the code ([progress](progress.md#docs-checked-against-the-code-app-and-server-2026-12-05)).
+- **#350:** old Telegram and channel connect links cleared by daily jobs instead of another cafe's Connect request (audit N9), and the Payments page's first load (D238). [Progress](progress.md#payments-first-load-and-old-connect-links-in-the-daily-jobs-d238-n9-2026-12-05).
 
 ## Waiting on the owner
 
@@ -26,9 +26,8 @@ Each is its own step and branch.
 
 - **Two-step required for owners** after a grace period (account security Q1's second half; the owner sets the period). [Plan](plans/account-security.md).
 - **CSP `script-src 'unsafe-inline'`:** needs a hash policy and its own decision first. The customer menu is server-rendered and edge-cached (`swr`), so per-request nonces don't fit ([security → Request protection](server/security.md)).
-- **First-load rule (D238):** check other pages against the UI checklist item, one page per branch ([progress](progress.md#review-orders-first-load-and-the-first-load-rule-d238-2026-10-30)).
+- **First-load rule (D238):** check other pages against the UI checklist item, one page per branch ([progress](progress.md#review-orders-first-load-and-the-first-load-rule-d238-2026-10-30)). Done: Review order, Payments ([progress](progress.md#payments-first-load-and-old-connect-links-in-the-daily-jobs-d238-n9-2026-12-05)).
 - **Left open after D253:** the menu's lazy-load candidates (measure first) and Wrangler's `Duplicate key "payload"` warning.
-- **Audit N9 remainder (low):** expired Telegram/marketing link cleanup is bounded (500 per call) but still runs in the Connect request across cafes, not in scheduled maintenance.
 - **Shop designer after the pilot:** 4a's finish (the flag removed, the storefront sign), then 4b–4d ([scenes plan](plans/shop-designer-scenes.md), D274); the Studio per-floor 3D rebuild after measuring on a real device ([Studio builder plan](plans/studio-builder.md)).
 - **AI assistant 9.2 and 9.3 (planned, never built):** menu item drafts from a description and improved wording ([plan](plans/ai-assistant.md)); only the feature names are reserved in `shared/contracts/assistant.ts`. Ask the owner whether they are still wanted before starting.
 - **API contract A6 (outside access):** waits for the owner's answers in the [plan](plans/api-contract.md).
@@ -36,6 +35,7 @@ Each is its own step and branch.
 
 ## Recently merged (for orientation)
 
+- **2026-12-05:** KHQR **Check again** and the review alert (D298), and the docs checked against the code (#349); tester pages name their screens (#348).
 - **2026-12-05:** docs checks: stale tester pages, signature sketches and doc examples type-checked, codes and members, the Explore door test fixed, QV1 answered (D296, D295 follow-ups, D297; #345–#347); tester docs simple-first pages with diagrams (D295, #342, #344); cross-spawn 7.1.1 (#343).
 - **2026-12-04:** tester docs at `/docs` (D295, #340, #341); core cafe feature reliability batch: payment returns, Bakong confirmation, checkout eligibility, staff access, uploads, report delivery, two-cafe HTTP permissions, and the D227/D91/D149/D237/D112/D164/D193/D188 follow-ups (D294, #339).
 - **2026-12-03:** type-checked tests (D293, #338); backup restore drill runbook (#337); payment validation at commit reproduced (#336); install policy and server promise lint (D292, #334).
