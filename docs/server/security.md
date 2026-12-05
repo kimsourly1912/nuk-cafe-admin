@@ -73,11 +73,11 @@ Permissions are **statements** (`resource: [actions]`) defined once in `server/f
 | payment | collect | ✔ | ✔ | ✔ |
 | payment | refund | ✔ | | |
 | payment | review: KHQR payments an order couldn't take, record their return (tenant permission, D266; never a support visit) | ✔ | | |
-| voucher | look up, redeem (not built, D115; QV1) | ✔ | ✔ | ✔ |
-| voucher | issue to a customer (not built, D115; QV1) | ✔ | ✔ | |
-| voucher template | manage (not built, D115; QV1) | ✔ | | |
+| voucher | look up, redeem (not built, D115; kept as phase 7's design, D297) | ✔ | ✔ | ✔ |
+| voucher | issue to a customer (not built, D115; kept as phase 7's design, D297) | ✔ | ✔ | |
+| voucher template | manage (not built, D115; kept as phase 7's design, D297) | ✔ | | |
 | settings | KHR exchange rate, branch hours | ✔ | | |
-| loyalty | adjust points (not built, D115; QV1) | ✔ | ✔ | |
+| loyalty | adjust points (not built, D115; kept as phase 7's design, D297) | ✔ | ✔ | |
 | report | read, export (the reports, their CSV and print, and sending them to Telegram; 8.1, D110) | ✔ | read, own branch (on the counter, D198; no CSV or Telegram) | |
 | audit | read | ✔ | own branch | |
 | assistant | use the AI assistant (phase 9, D107, D108) | ✔ | | |
