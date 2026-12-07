@@ -184,16 +184,20 @@ describe('Google accounts', () => {
     expect(await db.select().from(authSchema.user)).toHaveLength(1)
   })
 
+  // D299: each protected state names its own reason, so the page can say what to do instead.
   it.each([
-    { mustChangePassword: true },
-    { role: 'superadmin' },
-    { banned: true, banExpires: new Date(Date.now() + 86_400_000) },
-  ])('does not even link Google to a protected password account: %j', async (flags) => {
+    { flags: { mustChangePassword: true }, code: 'google_temporary_password' },
+    { flags: { role: 'superadmin' }, code: 'google_two_factor_setup_required' },
+    { flags: { banned: true, banExpires: new Date(Date.now() + 86_400_000) }, code: 'google_account_disabled' },
+    { flags: { banned: true, mustChangePassword: true }, code: 'google_account_disabled' },
+  ])('does not even link Google to a protected password account: $code', async ({ flags, code }) => {
     await mockGoogle()
     const created = await auth.api.signUpEmail({ body: { email, name: 'Existing Person', password: 'existing long password' } })
     await db.update(authSchema.user).set({ emailVerified: true, ...flags }).where(eq(authSchema.user.id, created.user.id))
     await db.delete(authSchema.session).where(eq(authSchema.session.userId, created.user.id))
-    expect((await login()).session).toBeNull()
+    const refused = await login()
+    expect(refused.session).toBeNull()
+    expect(new URL(refused.response.headers.get('location')!).searchParams.get('error')).toBe(code)
     expect(await db.select().from(authSchema.account).where(eq(authSchema.account.providerId, 'google'))).toHaveLength(0)
     expect(await db.select().from(authSchema.session)).toHaveLength(0)
   })
@@ -241,11 +245,13 @@ describe('Google accounts', () => {
     expect(await db.select().from(authSchema.user)).toHaveLength(0)
   })
 
+  // A ban may answer from Better Auth's admin plugin (BANNED_USER) or this guard, whichever hook runs
+  // first: the page maps both to the same message.
   it.each([
-    { mustChangePassword: true },
-    { role: 'superadmin' },
-    { banned: true, banExpires: new Date(Date.now() + 86_400_000) },
-  ])('never issues a Google session when the stored account is protected: %j', async (flags) => {
+    { flags: { mustChangePassword: true }, codes: ['GOOGLE_TEMPORARY_PASSWORD'] },
+    { flags: { role: 'superadmin' }, codes: ['GOOGLE_TWO_FACTOR_SETUP_REQUIRED'] },
+    { flags: { banned: true, banExpires: new Date(Date.now() + 86_400_000) }, codes: ['GOOGLE_ACCOUNT_DISABLED', 'BANNED_USER'] },
+  ])('never issues a Google session when the stored account is protected: $codes', async ({ flags, codes }) => {
     await mockGoogle()
     const first = await login()
     const userId = first.session!.user.id
@@ -254,7 +260,7 @@ describe('Google accounts', () => {
     const refused = await login()
     expect(refused.session).toBeNull()
     expect(await db.select().from(authSchema.session).where(eq(authSchema.session.userId, userId))).toHaveLength(0)
-    expect(new URL(refused.response.headers.get('location')!).searchParams.has('error')).toBe(true)
+    expect(codes).toContain(new URL(refused.response.headers.get('location')!).searchParams.get('error'))
   })
 
   it.each(['customer', 'superadmin'])('challenges a Google %s before issuing any usable session', async (role) => {

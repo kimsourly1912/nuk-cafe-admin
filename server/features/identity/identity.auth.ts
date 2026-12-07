@@ -46,6 +46,36 @@ const resetFor = new WeakMap<object, string>()
 const isSuperAdmin = (role: unknown) => typeof role === 'string' && role.split(',').some(r => r.trim() === 'superadmin')
 
 /**
+ * Why Google may not sign in to an account (D260, D299). The person has already proved the
+ * account's verified email at Google, so the reason is theirs to know: each code tells the sign-in
+ * page what to do instead. Better Auth forwards these codes as they are from the session hook; the
+ * link validation sends them lowercased. The descriptions never reach the page (D261).
+ */
+const GOOGLE_REFUSALS = {
+  GOOGLE_ACCOUNT_DISABLED: 'This account is disabled.',
+  GOOGLE_TEMPORARY_PASSWORD: 'Sign in with your email and temporary password to choose a new one first.',
+  GOOGLE_TWO_FACTOR_SETUP_REQUIRED: 'Sign in with your email and password to set up two-step sign-in first.',
+  GOOGLE_PASSWORD_REQUIRED: 'Use email and password to sign in to this account.',
+} as const
+type GoogleRefusal = keyof typeof GOOGLE_REFUSALS
+
+interface ProtectedAccountFlags {
+  twoFactorEnabled?: boolean
+  mustChangePassword?: boolean
+  role?: string
+  banned?: boolean | null
+  banExpires?: Date | string | null
+}
+
+/** A ban first (it outlasts the others), then a temporary password, then a super admin's missing two-step sign-in. */
+function googleRefusal(flags: ProtectedAccountFlags): GoogleRefusal | undefined {
+  if (flags.banned && (!flags.banExpires || new Date(flags.banExpires).getTime() > Date.now())) return 'GOOGLE_ACCOUNT_DISABLED'
+  if (flags.mustChangePassword) return 'GOOGLE_TEMPORARY_PASSWORD'
+  if (isSuperAdmin(flags.role) && !flags.twoFactorEnabled) return 'GOOGLE_TWO_FACTOR_SETUP_REQUIRED'
+  return undefined
+}
+
+/**
  * Our Better Auth configuration (docs/server/security.md, D45, D47). `server/auth.config.ts` passes
  * it to `defineServerAuth`; the identity tests run it against the real migration.
  */
@@ -91,7 +121,7 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
             const verifyingEmail = ctx.path === '/verify-email'
             if (!verifyingEmail && !ctx.path?.startsWith('/callback/') && ctx.path !== '/sign-in/social') return
             const user = await ctx.context.internalAdapter.findUserById(session.userId)
-            const flags = user as { twoFactorEnabled?: boolean, mustChangePassword?: boolean, role?: string } | null
+            const flags = user as ProtectedAccountFlags | null
             if (verifyingEmail) {
               // Check again at creation if enrollment changed during verification or Better Auth
               // reaches a different branch of this endpoint.
@@ -101,10 +131,11 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
               return
             }
             // Google uses the native two-factor challenge through googleTwoFactor. Other OAuth
-            // paths and platform accounts without configured two-factor remain refused.
-            if (!flags || flags.mustChangePassword || (isSuperAdmin(flags.role) && !flags.twoFactorEnabled)
-              || (flags.twoFactorEnabled && !isGoogleCallback(ctx))) {
-              throw new APIError('FORBIDDEN', { code: 'GOOGLE_PASSWORD_REQUIRED', message: 'Use email and password to sign in to this account.' })
+            // paths and protected accounts remain refused, each with its own reason (D299).
+            const refusal = flags ? googleRefusal(flags) : 'GOOGLE_PASSWORD_REQUIRED'
+            if (refusal) throw new APIError('FORBIDDEN', { code: refusal, message: GOOGLE_REFUSALS[refusal] })
+            if (flags?.twoFactorEnabled && !isGoogleCallback(ctx)) {
+              throw new APIError('FORBIDDEN', { code: 'GOOGLE_PASSWORD_REQUIRED', message: GOOGLE_REFUSALS.GOOGLE_PASSWORD_REQUIRED })
             }
           },
         },
@@ -180,13 +211,11 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
         }
         if (source.oauth?.providerId === 'google' && source.action === 'link-account') {
           const stored = user.id ? await ctx.context.internalAdapter.findUserById(user.id) : null
-          const flags = stored as { emailVerified?: boolean, twoFactorEnabled?: boolean, mustChangePassword?: boolean, role?: string, banned?: boolean, banExpires?: Date | null } | null
+          const flags = stored as (ProtectedAccountFlags & { emailVerified?: boolean }) | null
           // Refuse before creating the provider binding, as well as before issuing a session.
           if (!flags?.emailVerified) return { error: 'account_not_linked', errorDescription: 'Verify your account email before using Google.' }
-          if (flags.mustChangePassword || (isSuperAdmin(flags.role) && !flags.twoFactorEnabled)
-            || (flags.banned && (!flags.banExpires || flags.banExpires.getTime() > Date.now()))) {
-            return { error: 'google_password_required', errorDescription: 'Use email and password to sign in to this account.' }
-          }
+          const refusal = googleRefusal(flags)
+          if (refusal) return { error: refusal.toLowerCase(), errorDescription: GOOGLE_REFUSALS[refusal] }
         }
       },
       additionalFields: {

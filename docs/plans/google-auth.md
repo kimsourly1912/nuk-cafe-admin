@@ -91,7 +91,7 @@ Staging showed "Google sign-in was closed" after choosing an account (2026-11-06
 
 ### Protected-account callback error casing (2026-11-04)
 
-For an already-linked Google identity later protected by two-step sign-in, a temporary password or superadmin status, the session-create guard throws `GOOGLE_PASSWORD_REQUIRED`. Better Auth v1.7.7 forwards this exact code; pre-link validation returns its lowercase counterpart. Both must map to the same fixed password/two-step instruction. The popup passes only the normalized allowlisted code; raw upstream descriptions remain excluded. Server regression asserts the returning-account code, and browser checks cover both forms and both spellings. [Verification and live limits](../progress.md#google-protected-account-error-repair-d261-2026-11-04).
+For an already-linked Google identity later protected by two-step sign-in, a temporary password or superadmin status, the session-create guard throws `GOOGLE_PASSWORD_REQUIRED`. Better Auth v1.7.7 forwards this exact code; pre-link validation returns its lowercase counterpart. Both must map to the same fixed instruction. D299 (2026-12-07) splits that instruction by reason: temporary password, super admin without two-step sign-in, disabled account, or the generic password instruction; each code keeps both spellings and the allowlist. The popup passes only the normalized allowlisted code; raw upstream descriptions remain excluded. Server regression asserts the returning-account code, and browser checks cover both forms and both spellings. [Verification and live limits](../progress.md#google-protected-account-error-repair-d261-2026-11-04).
 
 
 ## Workspace Google sign-in (D262, 2026-11-04)
