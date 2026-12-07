@@ -254,6 +254,7 @@ const aside = { title: 'Welcome back', text: 'Sign in to manage your cafe.' }
       @submit="onSubmit"
       @error="focusFirstInvalid"
     >
+      <SignInEndedAlert />
       <div
         v-if="error"
         ref="errorAlert"

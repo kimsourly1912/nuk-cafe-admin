@@ -56,6 +56,15 @@ describe('createApiFetch', () => {
     expect(onSessionLost).toHaveBeenCalledTimes(2)
   })
 
+  it('tells the session-loss handler why: an ended workspace sign-in keeps its code and message (D299)', async () => {
+    const onSessionLost = vi.fn()
+    const { fetch } = fakeFetch(async () => {
+      throw httpError(401, errorBody('SESSION_EXPIRED', 'Your sign-in has ended. For security, sign in again to continue.'))
+    })
+    await createApiFetch({ baseFetch: fetch, onSessionLost })('/x').catch(() => {})
+    expect(onSessionLost).toHaveBeenCalledWith(expect.objectContaining({ code: 'SESSION_EXPIRED', detail: 'Your sign-in has ended. For security, sign in again to continue.' }))
+  })
+
   it('reports a required password change, which is not a lost session', async () => {
     const onSessionLost = vi.fn()
     const onPasswordChangeRequired = vi.fn()
