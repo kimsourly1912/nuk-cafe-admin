@@ -27,6 +27,44 @@ describe('auth', () => {
     expect(new URL(page.url()).searchParams.get('redirect')).toBe('/c/nuk/admin/categories')
   })
 
+  describe('an ended sign-in says why (D299)', () => {
+    const ENDED = 'Your sign-in has ended. For security, sign in again to continue.'
+    /** The server ends a day-old workspace session once (D243), then the cookie is gone. */
+    function endsOnce() {
+      let ended = false
+      return () => {
+        if (ended) throw failures.unauthorized()
+        ended = true
+        throw new MockFailure(401, 'SESSION_EXPIRED', ENDED)
+      }
+    }
+
+    it('on the first visit to the admin, e.g. from the menu\'s account menu', async () => {
+      const page = await createPage()
+      await mockApi(page, { 'GET /admin/me': endsOnce() })
+      await page.goto(url('/c/nuk/admin/categories'))
+      await expect.poll(() => new URL(page.url()).pathname).toBe('/c/nuk/admin/login')
+      await page.getByRole('status').filter({ hasText: ENDED }).waitFor()
+      expect(new URL(page.url()).searchParams.get('redirect')).toBe('/c/nuk/admin/categories')
+    })
+
+    it('not when the browser simply wasn\'t signed in', async () => {
+      const page = await createPage()
+      await mockApi(page, SIGNED_OUT)
+      await page.goto(url('/c/nuk/admin/categories'))
+      await page.getByLabel('Email').waitFor()
+      expect(await page.getByText('Your sign-in has ended').count()).toBe(0)
+    })
+
+    it('at the counter too', async () => {
+      const page = await createPage()
+      await mockApi(page, { 'GET /counter/me': endsOnce() })
+      await page.goto(url('/c/nuk/counter'))
+      await expect.poll(() => new URL(page.url()).pathname).toBe('/c/nuk/counter/sign-in')
+      await page.getByRole('status').filter({ hasText: ENDED }).waitFor()
+    })
+  })
+
   it('says so on a wrong email or password (Better Auth answers 401)', async () => {
     const page = await createPage()
     await mockApi(page, {

@@ -2,6 +2,16 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Google refusal reasons and the ended-sign-in notice (D299, 2026-12-07)
+
+Branch `claude/festive-hamilton-hrkkv0` from main `3e087c2`. The owner reported two staging problems and asked for a review of the whole sign-in flow.
+
+- **Google on staging.** "Use your email and password for this account. Complete two-step verification if it is enabled." is `GOOGLE_PASSWORD_REQUIRED`: the account is protected (temporary password, a super admin without two-step sign-in, or a ban). Platform- and admin-made accounts start on a temporary password, so that is the likely one; which account was used isn't known, and the staging database wasn't read. Better Auth's request context works on the Worker (every auth request runs in it), so it isn't the platform. Now each state has its own code and message (D299); the next try will tell.
+- **Menu → admin went to sign-in.** Not server rendering: workspaces are `ssr: false`. One session serves the customer site (90 days) and the workspaces (a day from sign-in, D243); opening Admin workspace with an older one deletes it (401 `SESSION_EXPIRED`). The sign-in page now says "Your sign-in has ended. For security, sign in again to continue." (`<SignInEndedAlert>`, admin, counter and console). The day limit itself is unchanged.
+- **Reviewed, not changed.** The route middleware, workspace sessions, identity generation, redirect allowlist, popup validation and two-step challenge. A popup the browser refuses to close falls back to the customer `/sign-in` even when it started at a workspace (rare; left as is). A real Google sign-in on staging is still unverified.
+- **How to verify.** `pnpm vitest run --project server server/features/identity/tests/google.auth.test.ts` (failed with the temporary password folded back into the general code), `pnpm vitest run --project unit app/features/account/tests/google-sign-in.test.ts test/unit/api-fetch.test.ts`, `pnpm vitest run --project e2e test/e2e/auth.test.ts test/e2e/session.test.ts test/e2e/google-account.test.ts`.
+- **Docs.** D299; auth reference, app behaviour (Session loss), project map, Google plan, help `general.md`, tester page Account security (`SECURITY-R11`, `R12`, `T36`–`T38`).
+
 ### Payments first load, and old connect links in the daily jobs (D238, N9, 2026-12-05)
 
 Branch `ccr-7a54a728-9rwt4y` from main `461a5237` (after PR #349). The owner chose these two next steps.

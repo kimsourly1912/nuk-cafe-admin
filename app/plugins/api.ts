@@ -20,6 +20,8 @@ export default defineNuxtPlugin({
     // So does the platform console (D142).
     const platform = usePlatformSession()
     const identity = useSessionIdentity()
+    // Why the sign-in page is on screen when a workspace's sign-in ran out (D299).
+    const signInEnded = useSignInEnded()
     const rechecking = useState('session-identity:rechecking', () => false)
     // The cafe whose API this app calls (D140, D141): the one in the page's address. Read from the
     // browser's address, not the router's: a route middleware calls the API before the router has
@@ -45,7 +47,8 @@ export default defineNuxtPlugin({
       // Fails as ApiError kind 'timeout' instead of hanging forever.
       // `/api`: the standard's routes (`/admin/me`, `/admin/menu/…`).
       baseFetch: ofetch.create({ baseURL: '/api' }),
-      onSessionLost: () => {
+      onSessionLost: (error) => {
+        signInEnded.report(error)
         if (identity.isSignedIn.value || auth.user.value || counter.user.value || platform.user.value) identity.change('logout', undefined, false)
       },
       onPasswordChangeRequired: () => {

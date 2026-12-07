@@ -188,7 +188,17 @@ describe('Google popup completion', () => {
   it.each(['/sign-in', '/sign-up'])('%s shows bounded provider errors in the original form and allows retry', async (path) => {
     const flow = await popupFlow(path)
     await flow.page.getByLabel('Email', { exact: true }).fill('kept@example.com')
-    for (const error of ['account_not_linked', 'google_password_required', 'GOOGLE_PASSWORD_REQUIRED', 'access_denied']) {
+    // Each refusal says what to do instead (D299); unknown codes get the generic line.
+    const messages = {
+      account_not_linked: 'verify your account email',
+      google_password_required: 'Use your email and password to sign in to this account.',
+      GOOGLE_PASSWORD_REQUIRED: 'Use your email and password to sign in to this account.',
+      google_temporary_password: 'This account still has a temporary password.',
+      GOOGLE_TEMPORARY_PASSWORD: 'This account still has a temporary password.',
+      BANNED_USER: 'This account is disabled.',
+      access_denied: 'Google sign-in did not finish.',
+    }
+    for (const [error, message] of Object.entries(messages)) {
       const opened = flow.page.waitForEvent('popup')
       await flow.page.getByRole('button', { name: 'Continue with Google' }).click()
       const popup = await opened
@@ -197,7 +207,7 @@ describe('Google popup completion', () => {
       failure.searchParams.set('error', error)
       failure.searchParams.set('error_description', 'DO_NOT_RENDER_PROVIDER_TEXT')
       await popup.goto(failure.toString(), { waitUntil: 'commit' })
-      await flow.page.getByRole('alert').waitFor()
+      await flow.page.getByRole('alert').filter({ hasText: message }).waitFor()
       await expect.poll(() => popup.isClosed()).toBe(true)
       expect(await flow.page.getByText('DO_NOT_RENDER_PROVIDER_TEXT').count()).toBe(0)
       expect(await flow.page.getByLabel('Email', { exact: true }).inputValue()).toBe('kept@example.com')

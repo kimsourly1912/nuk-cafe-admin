@@ -2,7 +2,7 @@ import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import { allowBrowserProblems, OFFLINE_MANIFEST_FETCH } from './support/browser-problems'
-import { ADMIN, beforeUnloadPrevented, categoryItem, menuCategoryOf, deferred, failures, gotoHydrated, mockApi, openTabs, setupE2e, MENU_TEA, toast } from './support/mock-api'
+import { ADMIN, beforeUnloadPrevented, categoryItem, menuCategoryOf, deferred, failures, gotoHydrated, MockFailure, mockApi, openTabs, setupE2e, MENU_TEA, toast } from './support/mock-api'
 
 // The session-transition contract (plugins/session-boundary.client.ts, useAuth generation,
 // createApiFetch). Cases: docs/reference/app-behavior.md → "Session loss".
@@ -56,6 +56,38 @@ describe('session expiry', () => {
     expect(await form(page).count()).toBe(0)
     expect(await toast(page, /Could not create/).count()).toBe(0)
     expect(await beforeUnloadPrevented(page)).toBe(false)
+  })
+
+  // D299: the sign-in page says why the person is there again; a later plain sign-out says nothing.
+  it('a workspace sign-in ending mid-use (SESSION_EXPIRED) says so on login, once', async () => {
+    const ended = 'Your sign-in has ended. For security, sign in again to continue.'
+    const page = await createPage()
+    const api = await mockApi(page, {
+      'POST /admin/menu/categories': () => {
+        throw new MockFailure(401, 'SESSION_EXPIRED', ended)
+      },
+    })
+    await page.goto(url('/c/nuk/admin/categories'), { waitUntil: 'hydration' })
+    await categoryItem(page, 'Tea').waitFor()
+    api.set({ 'GET /admin/me': () => {
+      throw failures.unauthorized()
+    } })
+    await openNewForm(page, 'Latte')
+    await form(page).getByRole('button', { name: 'Create' }).click()
+    await expect.poll(() => path(page)).toBe('/c/nuk/admin/login')
+    await page.getByRole('status').filter({ hasText: ended }).waitFor()
+
+    api.set({
+      'POST /auth/sign-in/email': () => ({ redirect: false, token: 't', user: { id: ALICE.userId, email: ALICE.email } }),
+      'GET /admin/me': () => ALICE,
+    })
+    await login(page, 'alice')
+    await expect.poll(() => path(page)).toBe('/c/nuk/admin/categories')
+    await categoryItem(page, 'Tea').waitFor()
+    await logout(page, 'alice')
+    await expect.poll(() => path(page)).toBe('/c/nuk/admin/login')
+    await page.getByLabel('Email').waitFor()
+    expect(await page.getByText('Your sign-in has ended').count()).toBe(0)
   })
 
   it('a 401 ends the session once: no refresh, no retry loop', async () => {

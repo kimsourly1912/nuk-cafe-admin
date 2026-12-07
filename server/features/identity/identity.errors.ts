@@ -33,7 +33,7 @@ export const IdentityErrorCodes = {
 } as const
 
 export const sessionExpired = () =>
-  apiError(401, IdentityErrorCodes.SESSION_EXPIRED, 'Your sign-in has ended. Sign in again.')
+  apiError(401, IdentityErrorCodes.SESSION_EXPIRED, 'Your sign-in has ended. For security, sign in again to continue.')
 
 export const keepSignedInTooLate = () =>
   apiError(403, IdentityErrorCodes.KEEP_SIGNED_IN_TOO_LATE, 'Keep me signed in is chosen when you sign in. This sign-in lasts a day.')

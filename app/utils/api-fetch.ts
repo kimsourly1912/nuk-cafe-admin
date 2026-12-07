@@ -40,9 +40,10 @@ interface CreateApiFetchOptions {
   /**
    * Called when a response says the session is gone (401) or no longer grants admin access
    * (403 NOT_ADMIN). `plugins/api.ts` ends the whole identity (`useSessionIdentity().change('logout')`)
-   * when a workspace is signed in: idempotent.
+   * when a workspace is signed in: idempotent. `error` says why (`SESSION_EXPIRED`: a workspace's
+   * sign-in ran out, D243, D299).
    */
-  onSessionLost: () => void
+  onSessionLost: (error: ApiError) => void
   /**
    * Called when a response says the account must change its temporary password first
    * (403 PASSWORD_CHANGE_REQUIRED). `useAuth().requirePasswordChange()`.
@@ -91,7 +92,7 @@ export function createApiFetch({ baseFetch, onSessionLost, onPasswordChangeRequi
     catch (error) {
       if (obsolete()) throw stale()
       const apiError = ApiError.from(error)
-      if (apiError.kind === 'unauthorized' || apiError.code === 'NOT_ADMIN') onSessionLost()
+      if (apiError.kind === 'unauthorized' || apiError.code === 'NOT_ADMIN') onSessionLost(apiError)
       else if (apiError.code === 'PASSWORD_CHANGE_REQUIRED') onPasswordChangeRequired?.()
       else if (apiError.code === CONFIRMATION_REQUIRED && mayAsk && onConfirmationRequired) {
         const confirmed = await onConfirmationRequired()
