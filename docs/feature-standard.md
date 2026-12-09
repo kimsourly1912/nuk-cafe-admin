@@ -330,7 +330,7 @@ How the reference feature maps to this standard, top to bottom. Copy these files
 | Picker | [`CategorySelect.vue`](../app/features/categories/components/CategorySelect.vue) + [`useCategoryOptions.ts`](../app/features/categories/composables/useCategoryOptions.ts) |
 | Tests | Unit tests in [`app/features/categories/tests/`](../app/features/categories/tests/) (form mapping, tree, sort, display); [`test/e2e/categories.test.ts`](../test/e2e/categories.test.ts), plus shared-behavior e2e on Categories (`list-page`, `unsaved-changes`, `shortcuts`, `freshness`) |
 | Calls | `apiClient.admin.categories.*` inside `useApiQuery` / `useMutation` (no `$fetch`, no hand-written paths) |
-| Docs | [Feature reference](reference/features.md#categories), the assistant's [help page](../server/features/assistant/help/categories.md), the tester page [`02.menu-libraries.md`](../tester-docs/content/3.areas/02.menu-libraries.md) (D295) |
+| Docs | [Feature reference](reference/features.md#categories), the assistant's [help page](../server/features/assistant/help/categories.md), the screen page [`03.categories.md`](../tester-docs/content/3.screens/4.admin/03.categories.md) (D295, D300) |
 
 **Gaps against this standard:**
 - (none since 3.8b part 3: it runs on the new menu API, D69.)

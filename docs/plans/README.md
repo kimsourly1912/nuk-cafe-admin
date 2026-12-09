@@ -22,6 +22,7 @@ Status of every plan, checked against GitHub and the code on 2026-12-05 (D296). 
 | [multi-tenant](multi-tenant.md) | Active | T0–T2 built; T3 (sign-up, plans, billing) waits for QT2 |
 | [cloudflare-improvements](cloudflare-improvements.md) | Active | The owner's security checklist (D244) |
 | [tester-docs](tester-docs.md) | Built | Owner check of `/docs` on staging; update a page when its admin screen changes (D295) |
+| [app-docs](app-docs.md) | Built | The whole app at `/docs`: 44 screen pages, behaviours, how it's built, demo script (D300); next: e2e screenshots, owner review, Cloudflare Access |
 | [release-check](release-check.md) | Built | Living checklist: the release scenarios and their tests |
 | [system-blueprint](system-blueprint.md) | Built | The product's actors, journeys and rules (what, not how) |
 | [account-erasure](account-erasure.md) | Built | D237 |

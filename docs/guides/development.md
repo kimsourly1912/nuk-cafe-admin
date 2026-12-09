@@ -70,7 +70,7 @@ Commit messages: say what changed in the subject (`Add cross-tab logout`, `Fix o
 3. Server tests in the feature's `tests/` against SQLite built from the migrations: rules, each error code, permission cases, and a stale-version / race / replay case for every guarded or idempotent write (check that it fails with the guard removed). **A two-cafe isolation test** for every new table or query: create rows in two cafes and check that reads, updates and deletes from one never see or change the other's (model: `server/features/menu/tests/menu.tenants.test.ts`).
 4. The feature folder in `app/features/<feature>/` (copy Categories for composables/forms, Menu items for paginated lists), calling `apiClient` through `useApiQuery` / `useMutation`.
 5. Browser tests in `test/e2e/<feature>.test.ts` with `mockApi` and the typed fixtures in `test/e2e/support/mock-api.ts`.
-6. Update the server standard where it changed, the feature's reference page ([features.md](../reference/features.md) for its public API), the [plans index](../plans/README.md) row, progress.md and decisions.md. An admin screen also updates the assistant's help page (`server/features/assistant/help/`) and its tester page in `tester-docs/content/` (D295).
+6. Update the server standard where it changed, the feature's reference page ([features.md](../reference/features.md) for its public API), the [plans index](../plans/README.md) row, progress.md and decisions.md. An admin screen also updates the assistant's help page (`server/features/assistant/help/`) and its screen page in `tester-docs/content/3.screens/` (D295, D300): what the screen does, its rules and cases, quoted messages, the verified date and commit.
 
 ## Tests
 

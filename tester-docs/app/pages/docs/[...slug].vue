@@ -21,7 +21,7 @@ const { data: surround } = await useAsyncData(`tester-docs:surround:${path}`, ()
 // errors plugin as an unexpected crash (a toast and a client error report).
 if (!page.value) showError({ status: 404, statusText: 'Page not found' })
 
-useHead({ title: () => (page.value ? `${page.value.title} · Tester docs` : 'Tester docs') })
+useHead({ title: () => (page.value ? `${page.value.title} · Angder docs` : 'Angder docs') })
 </script>
 
 <template>
