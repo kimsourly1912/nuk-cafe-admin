@@ -9,7 +9,7 @@ export default defineContentConfig({
   collections: {
     docs: defineCollection({
       type: 'page',
-      source: { include: '**/*.md', prefix: '/docs' },
+      source: { include: '**/{*.md,.navigation.yml}', prefix: '/docs' },
       schema: docsPageSchema,
     }),
   },

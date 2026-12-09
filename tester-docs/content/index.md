@@ -44,7 +44,7 @@ A customer's order on the customer site appears at the counter of that branch; t
 
 ## How these pages are organised
 
-From simple to deep. Read as far as you need.
+From simple to deep. Read as far as you need. Each section is a tab at the top of the page (on a phone, in the menu), and the column on the left lists that section's pages.
 
 | Section | What it holds | For |
 |---|---|---|
@@ -53,7 +53,7 @@ From simple to deep. Read as far as you need.
 | **Screens** | One page per screen: everything you can do there, how, and what you see | Everyone; testers read to the end |
 | **Behaviours** | What every screen does the same way: lists, forms, tabs, sessions, images… | Everyone |
 | **How it's built** | Architecture, data model, security, concurrency, decisions | Engineers |
-| **Demo script** and **Testing** | A guided tour; how to test and report | Demos; testers |
+| **Start**: this Overview, **Demo script** and **Testing** | The whole app on one page; a guided tour; how to test and report | Everyone; demos; testers |
 
 Every screen page has the same shape: **In one sentence**, where it is and who uses it, a **screen map**, **Everything you can do**, the flows, **When it goes wrong**, the behaviours it **Uses**, then its **Rules** and **Test cases**.
 

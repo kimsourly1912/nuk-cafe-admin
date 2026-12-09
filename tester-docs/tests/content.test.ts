@@ -150,6 +150,24 @@ describe('tester docs content', () => {
     expect(icons.filter(icon => !bundled.has(icon))).toEqual([])
   })
 
+  // Every folder is a section (a header tab) or a group in one (Screens → Admin). Its
+  // `.navigation.yml` names it and gives its icon (D301); without one the tab reads the folder name
+  // ("How Its Built") and shows no icon. The collection loads these files (`content.config.ts`).
+  it('names every folder in a .navigation.yml, with an icon the app bundles', () => {
+    const bundled = new Set(globSync('app/**/*.{vue,ts}', { cwd: rootDir, exclude: ['app/generated/**'] })
+      .flatMap(file => readFileSync(rootDir + file, 'utf8').match(/i-lucide-[a-z0-9-]+/g) ?? []))
+    const folders = [...new Set(docs.map(doc => doc.file.split('/').slice(0, -1).join('/')).filter(Boolean))]
+    const problems = folders.flatMap((folder) => {
+      const file = `${folder}/.navigation.yml`
+      if (!existsSync(contentDir + file)) return [`${file}: missing`]
+      const data = parse(readFileSync(contentDir + file, 'utf8')) as { title?: unknown, icon?: unknown }
+      if (typeof data?.title !== 'string' || !data.title) return [`${file}: no title`]
+      if (typeof data.icon !== 'string' || !bundled.has(data.icon)) return [`${file}: icon ${String(data.icon)} is not bundled`]
+      return []
+    })
+    expect(problems).toEqual([])
+  })
+
   it('defines every rule and case ID once, and references only defined ones', () => {
     const definitions = docs.flatMap(doc => [...prose(doc.body).matchAll(DEFINITION)].map(match => `${match[1]} (${doc.file})`))
     const ids = definitions.map(definition => definition.split(' ')[0]!)

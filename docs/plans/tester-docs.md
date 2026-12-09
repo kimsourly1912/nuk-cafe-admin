@@ -13,10 +13,13 @@ tester-docs/
   nuxt.config.ts        @nuxt/content, /docs ssr: false, Content's own SQLite file
   content.config.ts     collection `docs`: content/**/*.md at /docs/**, schema.ts
   schema.ts             status, verifiedOn, verifiedCommit, sources (Valibot)
-  app/layouts/docs.vue  header, search, navigation (Nuxt UI content components)
+  app/layouts/docs.vue  header with section tabs, search, the current section's pages (Nuxt UI, D301)
+  app/utils/docsSections.ts   the navigation as sections: Start (root pages) and one per folder
   app/pages/docs/[...slug].vue   one page, its trust line, table of contents, previous/next
-  content/              the pages; numbered folders and files set the order
-  tests/                build.test.ts (per environment), content.test.ts (front matter, links, IDs)
+  content/              the pages; numbered folders and files set the order; each folder's
+                        .navigation.yml gives its title and icon
+  tests/                build.test.ts (per environment), content.test.ts (front matter, links, IDs),
+                        sections.test.ts
 test/e2e/tester-docs.test.ts     the pages under the real CSP
 ```
 
