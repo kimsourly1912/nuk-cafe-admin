@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Tester docs feature detail (D295, 2026-12-09)
+
+Drafted on `codex/tester-docs-feature-detail` from the system walkthrough in PR #352. Expanded Menu items with URL state, browser view preference, photo framing and upload recovery. Shared behaviours explains explicit sign-out versus session expiry and when changes arrive in another tab or device. Cafe profile has its own logo and stale-edit examples.
+
+Evidence: checked the descriptions against the Menu items, Cafe profile, session and list implementation at `acaad3d`. The cases on these pages describe what to try when reviewing on staging.
+
 ### Tester docs system walkthrough (D295, 2026-12-09)
 
 Added the system overview, cafe setup to first sale and the five-minute interview demo. Start here links to each reader's entry point. The shared stale-edit case now matches Menu items, where Reload preserves the second person's input on top of the latest saved version. The new journey uses a fictional cafe and follows a cash test through order history and paid sales.
