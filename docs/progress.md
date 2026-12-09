@@ -2,6 +2,16 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### The docs describe the whole app (D300, 2026-12-09)
+
+The owner asked for `/docs` to explain every screen and behaviour in detail, for the owner, demos and interviews as well as testers, with every detail of each feature (search, filters and the URL, reorder, crop and zoom, tab sync, the 409 banner).
+
+- **Built.** 44 screen pages (Accounts 6, Customer site 6, Counter 6, Admin 19, Platform console 7), each with **Everything you can do** read from its components; 16 behaviour pages; 10 How it's built pages; journeys Set up a menu, Add a staff member, A new cafe joins; a Menu libraries concept page; Overview, Demo script and Testing pages. The area pages and Shared behaviours were split into them.
+- **Labels.** All 529 existing rule and test labels moved with their rows, word for word (placeholders expanded from the old files by script, checked: none missing, none twice); 220 new labels.
+- **Corrected while writing.** Facts checked against the code where they weren't quoted: the Staff page's actions (Add, Edit access, Reset password, Disable, with their confirm texts), pausing online orders (counter only; the Branch page shows and ends it), background work (an outbox with scheduled jobs, not Queues), console keys.
+- **How to verify.** `tester-docs/tests/content.test.ts`: 528 passed. Every Mermaid block rendered in headless Chrome with `DocsPre`'s settings; four too-wide diagrams narrowed. `docs.test.ts` links checked by script for the changed docs.
+- **Not done.** The Nuxt build and the `/docs` e2e test weren't run (Node 24 couldn't be installed in the session): run `pnpm test` and look at `/docs` on staging. Screenshots from the e2e tests are a separate task. Pages stay `draft` until the owner reviews them.
+
 ### Google refusal reasons and the ended-sign-in notice (D299, 2026-12-07)
 
 Branch `claude/festive-hamilton-hrkkv0` from main `3e087c2`. The owner reported two staging problems and asked for a review of the whole sign-in flow.

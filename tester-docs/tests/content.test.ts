@@ -97,7 +97,7 @@ describe('tester docs content', () => {
     expect(changed).toEqual([])
   })
 
-  it.each(docs.filter(doc => doc.file.startsWith('3.areas/')).map(doc => [doc.file, doc] as const))('%s names the screens it describes as sources', (_, doc) => {
+  it.each(docs.filter(doc => doc.file.startsWith('3.screens/')).map(doc => [doc.file, doc] as const))('%s names the screens it describes as sources', (_, doc) => {
     // Without a screen among its sources, a change to the labels and messages it quotes goes
     // unnoticed by the check above. A feature folder (`app/features/staff/`) or the screen files.
     expect((doc.data.sources as string[]).some(source => source.startsWith('app/'))).toBe(true)

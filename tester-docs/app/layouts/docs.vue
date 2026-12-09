@@ -13,7 +13,7 @@ const sections = computed(() => navigation.value?.find(item => item.path === '/d
 <template>
   <div>
     <UHeader
-      title="Angder tester docs"
+      title="Angder docs"
       to="/docs"
     >
       <template #right>

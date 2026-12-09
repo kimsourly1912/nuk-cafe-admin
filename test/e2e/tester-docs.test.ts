@@ -14,10 +14,10 @@ describe('tester docs', () => {
     const response = await page.goto(url('/docs'), { waitUntil: 'hydration' })
     expect(response?.headers()['content-security-policy']).toContain(`'wasm-unsafe-eval'`)
 
-    await page.getByRole('heading', { level: 1, name: 'Start here' }).waitFor()
+    await page.getByRole('heading', { level: 1, name: 'Overview' }).waitFor()
     await page.getByText('Draft: rules not reviewed yet').waitFor()
     await page.getByText(/Checked against the code on \d{4}-\d{2}-\d{2} at commit/).waitFor()
-    expect(await page.title()).toBe('Start here · Tester docs')
+    expect(await page.title()).toBe('Overview · Angder docs')
 
     // A link in the page: client-side navigation, the next page queried in the browser.
     await page.getByRole('main').getByRole('link', { name: 'Roles and permissions' }).first().click()

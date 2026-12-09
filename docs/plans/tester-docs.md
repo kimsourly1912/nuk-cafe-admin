@@ -1,5 +1,7 @@
 # Tester docs plan (D295)
 
+> **Extended by D300 (2026-12-09):** the docs now describe the whole app for the owner, demos and interviews too, one page per screen, with Behaviours, How it's built, a demo script and a testing page. The structure and template are in [app-docs.md](app-docs.md); this page keeps the layer, the guards and the history.
+
 _2026-12-04. Owner decisions: the docs are for the internal test team, detailed enough to test edge cases; in the app at `/docs` (not a separate site), on staging and local only, never production; English only; staging may stay public until the owner sets up Cloudflare Access (D244's checklist); the pilot journey is order to payment._
 
 ## Where it lives
@@ -45,7 +47,7 @@ Diagrams: a `mermaid` code block is drawn by `tester-docs/app/components/DocsPre
 
 1. **Decision, layer, guards, pilot (this PR):** D295, the layer and its tests, the e2e test; Start here, Cafes and branches, Roles and permissions, Order to payment. **Then the team reviews the format on staging.**
 2. **Remaining areas** (under **Areas**), done: Menu items (with sold out), Menu libraries (categories, options, add-ons, availability), Branches and tables (hours, pausing online orders, tables and QR codes), Staff, Promotions, Payments and KHQR, Telegram and channels, Reports, Customer site and Explore, Shop designer (Studio), Assistant, Account security, Platform console and cafe requests. One PR, at the owner's request.
-3. **Behaviour every feature shares**, done: [Shared behaviours](../../tester-docs/content/4.shared-behaviours.md): changed by someone else (409), retries and idempotency, two-cafe isolation, permission refusals (403 and 404), session transitions, network loss, phone layout, light and dark.
+3. **Behaviour every feature shares**, done (since D300 split into the **Behaviours** pages, `tester-docs/content/4.behaviours/`): changed by someone else (409), retries and idempotency, two-cafe isolation, permission refusals (403 and 404), session transitions, network loss, phone layout, light and dark.
 4. **Keeping it current**, done: AGENTS.md's completion rule names the tester page beside the assistant's help page.
 
 After the owner reviews the business rules on staging, a page's `status` becomes `reviewed`. New screens get their tester page with the code (step 4's rule).
