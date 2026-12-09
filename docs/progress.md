@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Tester docs cafe operations (D295, 2026-12-09)
+
+Added the owner’s Overview and Sample data guide and a Counter shift journey. The first-sale walkthrough links to setup. The order and payments pages cover changed quotes, retry, cancellations, refunds and recorded KHQR returns. The reports page explains the branch and period, phone filters and dates for placement and payment.
+
+Evidence: checked the screen descriptions against the application source at `acaad3d` and cross-checked the related cases. The workflows described here are ready for a staging rehearsal when the docs are deployed.
+
 ### Tester docs feature detail (D295, 2026-12-09)
 
 Drafted on `codex/tester-docs-feature-detail` from the system walkthrough in PR #352. Expanded Menu items with URL state, browser view preference, photo framing and upload recovery. Shared behaviours explains explicit sign-out versus session expiry and when changes arrive in another tab or device. Cafe profile has its own logo and stale-edit examples.

@@ -105,6 +105,8 @@ Never write a password in an issue, a screenshot or these pages. Keep them in yo
 
 ### Load test data
 
+See [Overview and sample data](/docs/areas/overview-and-sample-data) for setup steps, interrupted loads, and what the reset removes.
+
 In your test cafe's admin, open **Admin → Sample data** (marked **Test**):
 
 - **Load sample menu**: Small (12 items), Standard (40) or Large (150), including drafts, archived and sold-out items.

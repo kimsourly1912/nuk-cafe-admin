@@ -21,7 +21,7 @@ Status of every plan, checked against GitHub and the code on 2026-12-05 (D296). 
 | [marketing](marketing.md) | Active | M1 and M2a merged (PRs #110, #111); M2b Facebook blocked on QM1 |
 | [multi-tenant](multi-tenant.md) | Active | T0–T2 built; T3 (sign-up, plans, billing) waits for QT2 |
 | [cloudflare-improvements](cloudflare-improvements.md) | Active | The owner's security checklist (D244) |
-| [tester-docs](tester-docs.md) | Active | System walkthrough in review. Menu items, shared behaviours and Cafe profile detail drafted (D295) |
+| [tester-docs](tester-docs.md) | Active | System walkthrough, feature detail and cafe operations in review. Specialist flows and staging rehearsal follow (D295) |
 | [release-check](release-check.md) | Built | Living checklist: the release scenarios and their tests |
 | [system-blueprint](system-blueprint.md) | Built | The product's actors, journeys and rules (what, not how) |
 | [account-erasure](account-erasure.md) | Built | D237 |

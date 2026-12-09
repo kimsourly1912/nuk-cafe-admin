@@ -6,6 +6,7 @@ Checked against `main` `acaad3d` and GitHub on 2026-12-09. Read only when resumi
 
 - **Tester docs system walkthrough (D295):** overview, cafe setup to first sale, interview demo and the corrected stale-edit case. Signed-in staging rehearsal follows deployment. [Plan](plans/tester-docs.md#system-walkthrough-expansion).
 - **Tester docs feature detail (D295):** Menu items lists and photos, shared tab and URL behaviour, and Cafe profile are drafted for review. [Plan](plans/tester-docs.md#system-walkthrough-expansion).
+- **Tester docs cafe operations (D295):** Overview and Sample data, the counter shift, and checkout, payment and report details are in the walkthrough review. [Plan](plans/tester-docs.md#system-walkthrough-expansion).
 
 ## Waiting on the owner
 
