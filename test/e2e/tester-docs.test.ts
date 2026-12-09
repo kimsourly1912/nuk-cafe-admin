@@ -41,10 +41,11 @@ describe('tester docs', () => {
     await page.goto(url('/docs'), { waitUntil: 'hydration' })
 
     const main = page.getByRole('main')
-    await main.getByRole('link', { name: /Understand the system/ }).click()
+    // The prose card uses a stretched child for its visible click target.
+    await main.getByRole('link', { name: 'Understand the system', exact: true }).locator('span[aria-hidden="true"]').click({ timeout: 5000 })
     await page.getByRole('heading', { level: 1, name: 'System overview' }).waitFor()
     expect(new URL(page.url()).pathname).toBe('/docs/system-overview')
-    await main.locator('[data-slot="docs-diagram"] svg').waitFor()
+    await main.locator('[data-slot="docs-diagram"] svg').waitFor({ timeout: 5000 })
 
     await main.getByRole('link', { name: 'From cafe setup to first sale', exact: true }).first().click()
     await page.getByRole('heading', { level: 1, name: 'From cafe setup to first sale' }).waitFor()
