@@ -1,10 +1,10 @@
 # Current-state navigation
 
-Checked against `main` `e95630d` and GitHub on 2026-12-05: one pull request is open (below); every branch this page named before is merged. Read only when resuming or planning work. This is a compact summary, not evidence: follow the links for verification and deployment details. Keep it short: when an item merges, move it to "Recently merged" in one line and drop the oldest lines there.
+Checked against `main` `acaad3d` and GitHub on 2026-12-09. Read only when resuming or planning work. Follow the links for verification and deployment details. Keep it short and move merged work to **Recently merged**.
 
 ## In review
 
-- **#350:** old Telegram and channel connect links cleared by daily jobs instead of another cafe's Connect request (audit N9), and the Payments page's first load (D238). [Progress](progress.md#payments-first-load-and-old-connect-links-in-the-daily-jobs-d238-n9-2026-12-05).
+- **Tester docs system walkthrough (D295):** overview, cafe setup to first sale, interview demo and the corrected stale-edit case. Signed-in staging rehearsal follows deployment. [Plan](plans/tester-docs.md#system-walkthrough-expansion).
 
 ## Waiting on the owner
 
@@ -35,6 +35,8 @@ Each is its own step and branch.
 
 ## Recently merged (for orientation)
 
+- **2026-12-07:** Google refusal and ended sign-in explanations (D299, #351).
+- **2026-12-05:** Payment first-load and Telegram connect-link cleanup (D238, audit N9, #350).
 - **2026-12-05:** KHQR **Check again** and the review alert (D298), and the docs checked against the code (#349); tester pages name their screens (#348).
 - **2026-12-05:** docs checks: stale tester pages, signature sketches and doc examples type-checked, codes and members, the Explore door test fixed, QV1 answered (D296, D295 follow-ups, D297; #345–#347); tester docs simple-first pages with diagrams (D295, #342, #344); cross-spawn 7.1.1 (#343).
 - **2026-12-04:** tester docs at `/docs` (D295, #340, #341); core cafe feature reliability batch: payment returns, Bakong confirmation, checkout eligibility, staff access, uploads, report delivery, two-cafe HTTP permissions, and the D227/D91/D149/D237/D112/D164/D193/D188 follow-ups (D294, #339).

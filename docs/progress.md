@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Tester docs system walkthrough (D295, 2026-12-09)
+
+Added the system overview, cafe setup to first sale and the five-minute interview demo. Start here links to each reader's entry point. The shared stale-edit case now matches Menu items, where Reload preserves the second person's input on top of the latest saved version. The new journey uses a fictional cafe and follows a cash test through order history and paid sales.
+
+Evidence: the content was checked against main `acaad3d`. The existing public staging docs opened, search reached the refunds section and its diagram rendered during the audit. The new route and diagram are covered by the updated docs browser scenario. The owner and cashier walkthrough with the new docs still needs a signed-in staging rehearsal after deployment.
+
 ### Google refusal reasons and the ended-sign-in notice (D299, 2026-12-07)
 
 Branch `claude/festive-hamilton-hrkkv0` from main `3e087c2`. The owner reported two staging problems and asked for a review of the whole sign-in flow.

@@ -36,6 +36,26 @@ describe('tester docs', () => {
     await page.getByText('Waiting for payment', { exact: true }).first().waitFor()
   })
 
+  it('follows the system overview, first sale and interview demo from Start here', async () => {
+    const page = await createPage()
+    await page.goto(url('/docs'), { waitUntil: 'hydration' })
+
+    const main = page.getByRole('main')
+    await main.getByRole('link', { name: /Understand the system/ }).click()
+    await page.getByRole('heading', { level: 1, name: 'System overview' }).waitFor()
+    expect(new URL(page.url()).pathname).toBe('/docs/system-overview')
+    await main.locator('[data-slot="docs-diagram"] svg').waitFor()
+
+    await main.getByRole('link', { name: 'From cafe setup to first sale', exact: true }).first().click()
+    await page.getByRole('heading', { level: 1, name: 'From cafe setup to first sale' }).waitFor()
+    expect(new URL(page.url()).pathname).toBe('/docs/journeys/from-cafe-setup-to-first-sale')
+    await main.getByRole('cell', { name: 'SALE-T3', exact: true }).waitFor()
+
+    await main.getByRole('link', { name: 'Interview demo', exact: true }).first().click()
+    await page.getByRole('heading', { level: 1, name: 'Interview demo' }).waitFor()
+    expect(new URL(page.url()).pathname).toBe('/docs/interview-demo')
+  })
+
   it('answers an unknown docs address with the not-found page', async () => {
     const page = await createPage()
     await page.goto(url('/docs/no-such-page'), { waitUntil: 'hydration' })

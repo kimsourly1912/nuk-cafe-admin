@@ -1,9 +1,9 @@
 ---
 title: Start here
-description: What the app is, where to test it, how to get accounts and data, and how to read and report against these pages.
+description: Understand NUK Cafe, follow a staging journey, rehearse the interview demo or find feature test cases.
 status: draft
-verifiedOn: 2026-12-05
-verifiedCommit: bf556ce
+verifiedOn: 2026-12-09
+verifiedCommit: acaad3d
 sources:
   - nuxt.config.ts
   - server/features/assistant/help/sample-data.md
@@ -16,7 +16,23 @@ sources:
 ---
 
 ::tip
-**In one sentence:** these pages explain how the app is supposed to work, so you can check that it really does. They exist only on staging and on a developer's computer, never in production.
+**In one sentence** · These pages explain how NUK Cafe works, show you how to demonstrate it, and give testers the steps and results to check. They are available on staging and for local development.
+::
+
+## Choose where to start
+
+::card-group
+  :::card{title="Understand the system" icon="i-lucide-layers" to="/docs/system-overview"}
+  See how the four workspaces fit together and follow one order from cafe setup to reporting.
+  :::
+
+  :::card{title="Test a feature" icon="i-lucide-shield" to="/docs#read-these-first"}
+  Find the concepts, feature pages and shared rules. Start with the examples below.
+  :::
+
+  :::card{title="Run the interview demo" icon="i-lucide-coffee" to="/docs/interview-demo"}
+  Follow the five-minute staging script with one order and a two-editor example.
+  :::
 ::
 
 ## The app in one picture
