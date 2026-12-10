@@ -1,4 +1,4 @@
-# Explaining a flow (D302, D303)
+# Explaining a flow (D302, D303, D304)
 
 How an agent writes a page in `/docs` that explains a flow **exactly as the code runs it**, in plain English, so the owner can explain it to a team, demo it, and find bugs from it. The reference example is [Table QR](../../tester-docs/content/3.screens/2.customer-site/2.table-qr.md): when in doubt, copy its shape.
 
@@ -10,6 +10,7 @@ This standard is for **flow pages**: a screen page's flow, a journey, a behaviou
 2. **Plain English.** Short sentences, one idea each, everyday words first. Code names come second, in backticks.
 3. **Terms explained apart.** A technical term is named where it is used and explained in the page's **Words used on this page** part, never inline.
 4. **One journey.** The reader goes top to bottom once and never has to jump between a diagram, a list and a table to rebuild the story.
+5. **Quick to see.** The page opens with a map of every step; a click on a step opens its detail, so the reader chooses how deep to go.
 
 ## Part 1: research before writing
 
@@ -31,24 +32,25 @@ Parts marked *every page* are required. The others are added when they apply.
 | # | Part | When | What goes in it |
 |---|---|---|---|
 | 1 | **In one sentence** (`::tip`) | every page | What happens, in plain English, true to the code. |
-| 2 | **The parts involved** | every page | A table: each person, screen, server piece and database table that takes part, one plain line each. |
-| 3 | **The whole flow** | every page | One Mermaid `sequenceDiagram` of the main path, drawn to the [diagram rules](#part-4-diagrams). A second one only for a separate phase (Table QR: adding a table, where its code comes from). |
-| 4 | **The journey, step by step** | every page | `::steps{level="3"}`: one `###` heading per step, in code order, each written as the block below. |
-| 5 | **Data before and after** | every page | One `###` per table the flow reads or writes: a sentence on **why the flow reads it**, then a table of its columns with **what the code does with each**. Then a sample row before and after for writes. A flow that only reads says so. See [data rules](#part-5-data). |
-| 6 | **Constants and settings** | every page | Name, value, where it's defined, what changing it does. |
-| 7 | **Who can do it** | every page | Each step's permission check (or "public, no session") and what someone without it gets. |
-| 8 | **Edge cases and races** | every page | Two people at once, double taps, a lost answer, a reload, another tab, an old link, a clock limit: what the code does and which function handles it. |
-| 9 | **Every outcome** | every page | A summary table to look things up: when, what the person sees (exact words), what state things are in after. Each row also appears at its step. |
-| 10 | **Tests** | every page | Per step: test file and test name. **No test** rows in bold. |
-| 11 | **State diagram** | the flow changes a status | Mermaid `stateDiagram-v2` with only the moves the code allows. |
-| 12 | **Logged and audited** | the flow writes audit entries, logs or alerts | What is recorded, and what is deliberately kept out (tokens, passwords). |
-| 13 | **Cost of one request** | public or busy flows | Queries per request, what is cached, rate limits. |
-| 14 | **Why it's built this way** | a decision shaped it | Decision number, the choice, the rejected option, in two lines each. |
-| 15 | **If you change this** | a setting or design choice has side effects | What else breaks or must change. |
-| 16 | **Try it yourself** | every screen or journey page | Steps on staging to reach each outcome. |
-| 17 | **Findings** | every page | Possible bugs, gaps and improvements found while reading. The only place for opinion (rules below). |
-| 18 | **Words used on this page** | every page | `::card-group` of `:::docs-term-card{id="…"}` cards, one per term, each with the page's own "in this flow" sentence ([terms](#part-8-terms)). |
-| 19 | **Rules** and **Test cases** | screen pages | The labelled tables the tester docs plan requires. Keep every existing label. |
+| 2 | **The flow at a glance** | every page | `## The flow at a glance`, then `:docs-flow-map` alone on a line: the map of every step, drawn from the page's `flowMap` front matter ([flow map](#part-4b-the-flow-map)). |
+| 3 | **The parts involved** | every page | A table: each person, screen, server piece and database table that takes part, one plain line each. |
+| 4 | **The whole flow** | every page | One Mermaid `sequenceDiagram` of the main path, drawn to the [diagram rules](#part-4-diagrams). A second one only for a separate phase (Table QR: adding a table, where its code comes from). |
+| 5 | **The journey, step by step** | every page | `::steps{level="3"}`: one `###` heading per step, in code order, each written as the block below. |
+| 6 | **Data before and after** | every page | One `###` per table the flow reads or writes: a sentence on **why the flow reads it**, then a table of its columns with **what the code does with each**. Then a sample row before and after for writes. A flow that only reads says so. See [data rules](#part-5-data). |
+| 7 | **Constants and settings** | every page | Name, value, where it's defined, what changing it does. |
+| 8 | **Who can do it** | every page | Each step's permission check (or "public, no session") and what someone without it gets. |
+| 9 | **Edge cases and races** | every page | Two people at once, double taps, a lost answer, a reload, another tab, an old link, a clock limit: what the code does and which function handles it. |
+| 10 | **Every outcome** | every page | A summary table to look things up: when, what the person sees (exact words), what state things are in after. Each row also appears at its step. |
+| 11 | **Tests** | every page | Per step: test file and test name. **No test** rows in bold. |
+| 12 | **State diagram** | the flow changes a status | Mermaid `stateDiagram-v2` with only the moves the code allows. |
+| 13 | **Logged and audited** | the flow writes audit entries, logs or alerts | What is recorded, and what is deliberately kept out (tokens, passwords). |
+| 14 | **Cost of one request** | public or busy flows | Queries per request, what is cached, rate limits. |
+| 15 | **Why it's built this way** | a decision shaped it | Decision number, the choice, the rejected option, in two lines each. |
+| 16 | **If you change this** | a setting or design choice has side effects | What else breaks or must change. |
+| 17 | **Try it yourself** | every screen or journey page | Steps on staging to reach each outcome. |
+| 18 | **Findings** | every page | Possible bugs, gaps and improvements found while reading. The only place for opinion (rules below). |
+| 19 | **Words used on this page** | every page | `::card-group` of `:::docs-term-card{id="…"}` cards, one per term, each with the page's own "in this flow" sentence ([terms](#part-8-terms)). |
+| 20 | **Rules** and **Test cases** | screen pages | The labelled tables the tester docs plan requires. Keep every existing label. |
 
 ## Part 3: one step
 
@@ -110,6 +112,52 @@ A diagram shows the whole conversation, not only the happy path's outgoing arrow
 - **Name the diagram** in the fence: ` ```mermaid [The scan] `. The name heads the diagram and its modal; a click or **Open** shows it large, to zoom and drag.
 - **Words, not symbols, in messages:** Mermaid breaks on some characters (`;`, `#`, angle brackets). Write "the code" for a placeholder.
 
+## Part 4b: the flow map
+
+The map is the page's first picture: one column per part (a person, the phone, the server, D1), one box per step in the column that does it, lines between them, and a red branch where a step can fail. A box, a failure or a pin opens the step in a side panel with the step's own words from the page, previous and next, and **Show in page**. The buttons above the map show one phase alone.
+
+The map is front matter; the steps' words stay in the `::steps` block. From [Table QR](../../tester-docs/content/3.screens/2.customer-site/2.table-qr.md):
+
+```yaml
+flowMap:
+  lanes:                       # left to right; kind: person, phone, server, database or service
+    - { id: staff, label: Manager or Admin, kind: person }
+    - { id: phone, label: Phone, kind: phone }
+    - { id: server, label: Server, kind: server }
+    - { id: d1, label: D1 (database), kind: database }
+  phases:
+    - { id: add, label: Adding a table }
+    - { id: scan, label: The scan }
+  art: table-qr                # optional: pictures in tester-docs/app/flow-art/
+  steps:
+    - id: code                 # names the step for the pictures
+      title: The table gets its code   # its ### heading, exactly
+      lane: server
+      phase: add
+      fails: "500"             # the status of its "If it fails here"
+      notes:                   # beside the step, in another column
+        - { lane: staff, kind: call, text: "Adds table T7: POST …/tables" }
+        - { lane: d1, kind: data, text: "insert table + hash, audit" }
+```
+
+| Field | Rule |
+|---|---|
+| `lanes` | The same parts as the badges and the diagram's columns. Two to five. |
+| `phases` | Parts a reader may want alone: the setup, the main path, what happens later. One is fine. |
+| `steps[].title` | Exactly the step's `###` heading. Rename both together. |
+| `steps[].lane` | Who does the step: the step's first badge. |
+| `steps[].fails` | Only and always when the step has a `:::warning` **If it fails here**: its status code. |
+| `notes` | `call`: the request that starts the step, from another column (the person's action and the route). `reply`: the answer back to that column. `data`: what the step reads or writes in D1. A short line each, in another column than the step's. |
+
+**Pictures** are optional and come last, once the steps are right. They live in `tester-docs/app/flow-art/`: a module per flow (`table-qr.ts`) built from the shared shapes in `shapes.ts` (phone, QR, server, database, arrow, text, box), listed in `index.ts` under the name `flowMap.art` gives. A flow has:
+
+- a **scene**: the flow drawn as things (a table, a phone, the server, D1), with a numbered **pin** on each step it shows: `pin(x, y, 'shape')` places step `shape`'s number, which opens the step;
+- a **drawing per step** (360 × 150), keyed by the step's `id`, for the steps a picture explains better than words: a check as slots, a hash as a funnel, three tables joined into one row.
+
+Draw only what the step's text says, with the page's example values (`T7`, `Xk3f…`). Colours come from `C` in `shapes.ts`, so drawings follow light and dark.
+
+**The content test** refuses a map whose titles differ from the `###` headings or their order, a `fails` without a warning (or a warning without `fails`), an unknown lane or phase, a repeated id, a note in the step's own column, and a drawing or pin for a step the map doesn't have.
+
 ## Part 5: data
 
 The **Data before and after** part answers "why does the code touch this?" for every table and every column.
@@ -165,6 +213,7 @@ The **Data before and after** part answers "why does the code touch this?" for e
 
 ## Checklist before the page is done
 
+- [ ] The page has `:docs-flow-map` under **The flow at a glance**, and its `flowMap` lists every step, its column, phase, failure and notes.
 - [ ] Every step names a file and function, and they exist.
 - [ ] Every `if`, `throw`, `catch` and guard on the path appears as a step, an **If it fails here**, or an outcome.
 - [ ] Every message the person can see is quoted exactly, and found in the code.
@@ -189,3 +238,4 @@ These happened while writing the order map (2026-12-10):
 - **One-way diagrams** (2026-12-10): "Save the table" with no reply from D1 and no answer to the Admin, no permission or validation checks, no failures. Fixed by the diagram rules.
 - **Data without reasons:** "it reads three tables" with no word on why each one, or what each column is for. Fixed by the data rules.
 - **A journey in pieces:** a diagram, then 13 notes in a grid in another order, then a separate outcomes table. The step block keeps each failure at the point where it happens.
+- **A page too long to see whole** (2026-12-10): fourteen detailed steps with no overview. Fixed by the flow map, which shows them all and opens any one.

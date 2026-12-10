@@ -2,6 +2,15 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Flow pages open with a map drawn from their own steps (D304, 2026-12-10)
+
+The owner asked for one picture of a flow that is quick to understand, where a click goes into the detail, and approved the Table QR preview with its drawings.
+
+- **Built.** `flowMap` front matter (columns, phases, steps with their column, phase, failure and notes); `:docs-flow-map` draws the scene with numbered pins, phase buttons, the columns and boxes joined by lines, and red failure branches; a box, pin or failure opens the step in a side panel with the step's own Markdown, previous and next (arrow keys too) and **Show in page**. Table QR's scene and 14 step drawings in `tester-docs/app/flow-art/`. The content test keeps map and steps the same. The standard's Part 4b says how to write a map.
+- **How to verify.** `pnpm lint`, `pnpm typecheck`; `pnpm vitest run --project unit tester-docs/tests test/unit/docs.test.ts` (the map test fails when a title differs from its heading, and when a step's `fails` and its warning disagree); `pnpm vitest run --project e2e test/e2e/tester-docs.test.ts` (8, one new: open step 6, Next to step 7, the phase filter). Dev server screenshots in light and dark: scene, map, panel; no console errors.
+- **Found.** A space between two inline marks is lost when a page renders: "**If it fails here:** **404**" shows as "here:404" (the whitespace-only text between them is dropped). On the page and in the panel alike; about 30 places across six pages. Not fixed here.
+- **Not done.** Maps for other flow pages (each comes with its rewrite to the standard); the app map that links them.
+
 ### Flow pages: zoomable diagrams, coloured code, steps, data reasons, terms in place (D303, 2026-12-10)
 
 The owner's six changes after reading the Table QR page (D302).

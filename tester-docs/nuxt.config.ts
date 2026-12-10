@@ -37,7 +37,11 @@ export default defineNuxtConfig({
   // own icons are added here, so they exist wherever the docs do and nowhere else.
   icon: {
     clientBundle: {
-      icons: ['lucide:maximize', 'lucide:zoom-in', 'lucide:zoom-out', 'lucide:book-open-text'],
+      icons: [
+        'lucide:maximize', 'lucide:zoom-in', 'lucide:zoom-out', 'lucide:book-open-text',
+        // The flow map's columns and its step panel (D304).
+        'lucide:user', 'lucide:smartphone', 'lucide:server', 'lucide:database', 'lucide:cloud', 'lucide:arrow-left', 'lucide:arrow-right',
+      ],
     },
   },
 })

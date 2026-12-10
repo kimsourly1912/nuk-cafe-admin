@@ -250,7 +250,7 @@ Done in one batch (owner, 2026-12-09): steps 1 to 6. Step 7 is next.
 4. **Admin screens**, then Counter, Customer site, Platform console, Site and accounts. Each existing area page is split into its screen pages; rule and test labels (`ITEM-R1`, `SHARED-T3`) keep their names so QA files that cite them still work.
 5. **Behaviour pages**, the **Uses** box on every screen page, and the grid on the Overview (checked by hand per page).
 6. **How it's built**, then the demo script (a 5-minute tour and a 15-minute deep dive, with the test data they need).
-7. **Flow depth (D302).** Every flow page rewritten to the [flow docs standard](../guides/flow-docs.md), one area per PR: Table QR done (the reference example), Review order next, then the rest of the order flow.
+7. **Flow depth (D302).** Every flow page rewritten to the [flow docs standard](../guides/flow-docs.md), one area per PR: Table QR done (the reference example, with its flow map and pictures, D304), Review order next, then the rest of the order flow. Later: one app map linking every flow's map.
 8. **Screenshots from the e2e tests** for what moves (crop and zoom, banners, the queue), so they're regenerated when the screens change.
 
 ## Open questions

@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url'
 import * as v from 'valibot'
 import { parse } from 'yaml'
 import { describe, expect, it } from 'vitest'
-import { docsPageSchema } from '../schema'
+import { flowArt } from '../app/flow-art'
+import { docsFlowMapSchema, docsPageSchema } from '../schema'
 
 /**
  * The tester docs content (D295). Testers write bugs against a page's rule and case IDs and trust
@@ -180,6 +181,48 @@ describe('tester docs content', () => {
     const problems = globSync('terms/*.yml', { cwd: contentDir }).flatMap((file) => {
       const data = parse(readFileSync(contentDir + file, 'utf8')) as Record<string, unknown>
       return ['title', 'what', 'why', 'example'].filter(key => typeof data?.[key] !== 'string' || !(data[key] as string).trim()).map(key => `${file}: no ${key}`)
+    })
+    expect(problems).toEqual([])
+  })
+
+  // A flow map (D304) is drawn from front matter beside the steps it opens: it must stay the same
+  // steps, in the same order, failing exactly where a step has its "If it fails here".
+  it('keeps every flow map the same as its page\'s steps', () => {
+    const problems = docs.filter(doc => doc.data.flowMap).flatMap((doc) => {
+      const map = v.parse(docsFlowMapSchema, doc.data.flowMap)
+      const found: string[] = []
+      const fail = (problem: string) => found.push(`${doc.file}: ${problem}`)
+      if (!/^:docs-flow-map$/m.test(doc.body)) fail('has flowMap but no :docs-flow-map line')
+      const block = /^::steps[^\n]*\n([\s\S]*?)^::$/m.exec(doc.body)
+      const sections = block ? block[1]!.split(/^### /m).slice(1) : []
+      const headings = sections.map(section => section.split('\n')[0]!.trim())
+      const titles = map.steps.map(step => step.title)
+      if (titles.join('\n') !== headings.join('\n')) fail(`map steps ${JSON.stringify(titles)} differ from the ::steps headings ${JSON.stringify(headings)}`)
+      map.steps.forEach((step, index) => {
+        const warns = /^:::warning/m.test(sections[index] ?? '')
+        if (Boolean(step.fails) !== warns) fail(`step ${index + 1} ${step.fails ? 'fails on the map but has no :::warning' : 'has a :::warning but no fails on the map'}`)
+      })
+      const lanes = new Set(map.lanes.map(lane => lane.id))
+      const phases = new Set(map.phases.map(part => part.id))
+      const ids = map.steps.map(step => step.id)
+      ids.filter((id, index) => ids.indexOf(id) !== index).forEach(id => fail(`step id ${id} twice`))
+      for (const step of map.steps) {
+        if (!lanes.has(step.lane)) fail(`step ${step.id}: no lane ${step.lane}`)
+        if (!phases.has(step.phase)) fail(`step ${step.id}: no phase ${step.phase}`)
+        for (const note of step.notes ?? []) if (!lanes.has(note.lane) || note.lane === step.lane) fail(`step ${step.id}: a note needs another lane than the step's (${note.lane})`)
+      }
+      if (map.art) {
+        const art = flowArt[map.art]
+        if (!art) fail(`no pictures named ${map.art} in app/flow-art/index.ts`)
+        else {
+          Object.keys(art.steps).filter(id => !ids.includes(id)).forEach(id => fail(`a drawing for step ${id}, which the map doesn't have`))
+          art.scene((_x, _y, id) => {
+            if (!ids.includes(id)) fail(`a pin in the scene for step ${id}, which the map doesn't have`)
+            return ''
+          })
+        }
+      }
+      return found
     })
     expect(problems).toEqual([])
   })

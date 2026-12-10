@@ -3598,3 +3598,14 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternatives:** a pan-zoom library (one more dependency for about 100 lines); terms kept as Markdown headings on the Terms page and parsed for the popover (fragile); per-page term text only (the same word explained differently on each page); keeping the wrapped code Nuxt UI's prose block uses elsewhere.
 - **Consequences:** docs icons are bundled by the docs layer only (`tester-docs/nuxt.config.ts` → `icon.clientBundle.icons`), since the root scan covers `app/**`. A language not in the Shiki list shows uncoloured. Pages written before D302 keep their old shape until rewritten.
 
+### D304: Flow pages open with a map drawn from their own steps (2026-12-10)
+
+- **Context:** a flow page written to D302 and D303 is long. The owner asked for one picture that shows the whole flow quickly, where a click goes into the detail (owner, 2026-12-10), and approved a preview of Table QR's map with drawings.
+- **Decision:**
+  - **The map's data is front matter:** `flowMap` in the page (`docsFlowMapSchema`): its columns (`lanes`, each a `kind` that picks the icon and colour), its `phases`, and per step its `id`, `title` (the step's `###` heading), column, phase, `fails` (the status of its **If it fails here**) and `notes` beside it (a request from another column, the reply to it, or what it reads or writes there).
+  - **The step's words stay in the Markdown:** `:docs-flow-map` draws the boxes, lines and red failure branches (`DocsFlowMap`); a box opens the step in a side panel (`DocsFlowStep`) that renders the step's own part of the page body (`flowStepBodies`), with previous and next and **Show in page**. Nothing is written twice.
+  - **Pictures are optional, in code:** a scene with numbered pins and a small drawing per step, in `tester-docs/app/flow-art/` (shared shapes in `shapes.ts`, one module per flow, named by `flowMap.art`). They use the page's colour tokens, so they follow light and dark.
+  - **The content test keeps them the same:** map titles equal the `###` headings in order; `fails` exactly where a step has a `:::warning`; lanes, phases and ids exist; every drawing and pin names a step.
+  - The [flow docs standard](guides/flow-docs.md) adds the map as part 2 of every flow page, and its Part 4b says how to write it.
+- **Alternatives:** generating the map from the Markdown (badges and warnings), which can't place a step's column, notes or phase; a hand-made artifact per flow (drifts from the page); copying each step's text into the map (written twice); a map library (a dependency for a grid and a few lines).
+- **Consequences:** a page's map and steps change together, or the content test fails. Pictures are hand-drawn SVG strings, so a step's drawing is updated with the step; a flow may have a map and no pictures. Below about 720 px wide the map scrolls sideways.
