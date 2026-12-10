@@ -97,6 +97,27 @@ describe('tester docs', () => {
     await page.getByRole('dialog').getByText('A pattern that text must match, written in a short notation.').waitFor()
   })
 
+  // The flow map (D304): a step opens with the page's own words for it, walks to the next one,
+  // and a phase shows its part of the flow alone.
+  it('opens a flow map step in a side panel, and filters the map by phase', async () => {
+    const page = await createPage()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(url('/docs/screens/customer-site/table-qr'), { waitUntil: 'hydration' })
+
+    await page.getByRole('button', { name: 'Step 6: The server checks the code\'s shape' }).click()
+    const panel = page.getByRole('dialog', { name: 'The server checks the code\'s shape' })
+    await panel.getByText('Step 6 of 14 · Server').waitFor()
+    await panel.getByText('a mistyped or cut-off link can\'t be a real code').waitFor()
+    await panel.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('dialog', { name: 'The server hashes the code' }).getByText('Step 7 of 14 · Server').waitFor()
+    await page.keyboard.press('Escape')
+
+    const map = page.locator('[data-step]')
+    expect(await map.count()).toBe(14)
+    await page.getByRole('button', { name: 'Adding a table (steps 1–2)' }).click()
+    await expect.poll(() => map.count()).toBe(2)
+  })
+
   it('lists every term on Terms, and a link opens at its card', async () => {
     const page = await createPage()
     await page.goto(url('/docs/concepts/terms#join'), { waitUntil: 'hydration' })

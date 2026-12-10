@@ -35,7 +35,8 @@ Each is its own step and branch.
 
 ## Recently merged (for orientation)
 
-- **2026-12-10 (branch, not merged):** flow pages read in steps, diagrams open to zoom, coloured code, data with reasons, terms in place (D303).
+- **2026-12-10 (branch, not merged):** flow pages open with a map drawn from their own steps: boxes per step, failure branches, a side panel with the step's words, pictures for Table QR (D304).
+- **2026-12-10:** flow pages read in steps, diagrams open to zoom, coloured code, data with reasons, terms in place (D303, #356).
 - **2026-12-10:** a standard for explaining flows exactly as the code runs them, Table QR rewritten as its example, a shared Terms page (D302, #355, [flow docs](guides/flow-docs.md)). Next: Review order to the standard.
 - **2026-12-09:** `/docs` layout like the Nuxt docs: section tabs in the header, the left column lists only the current section (D301, #354).
 - **2026-12-09:** `/docs` describes the whole app: 44 screen pages, 16 behaviours, How it's built, journeys, a demo script (D300, #353, [plan](plans/app-docs.md)). Next: e2e screenshots; the owner's review on staging.

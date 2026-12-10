@@ -13,16 +13,21 @@ tester-docs/
   nuxt.config.ts        @nuxt/content, /docs ssr: false, Content's own SQLite file, Shiki themes
                         and languages, the docs' own icons (D303)
   content.config.ts     collections `docs` (content/**/*.md at /docs/**) and `terms` (content/terms/*.yml)
-  schema.ts             page front matter; a term's title, what, why, example (Valibot)
+  schema.ts             page front matter (with a flow page's `flowMap`, D304); a term's title,
+                        what, why, example (Valibot)
   app/layouts/docs.vue  header with section tabs, search, the current section's pages (Nuxt UI, D301)
   app/utils/docsSections.ts   the navigation as sections: Start (root pages) and one per folder
   app/pages/docs/[...slug].vue   one page, its trust line, table of contents, previous/next
   app/components/       DocsPre (code, diagrams + Open), DocsDiagramModal, DocsTerm (popover),
-                        DocsTermCard, DocsTermList, DocsInline (D303)
+                        DocsTermCard, DocsTermList, DocsInline (D303); DocsFlowMap (the map),
+                        DocsFlowStep (a step in the side panel) (D304)
   app/composables/      usePanZoom (the diagram modal), useDocsTerms (the terms collection)
+  app/utils/            docsProseComponents (the docs' Markdown components), flowStepBodies (a
+                        page's steps cut from its body, D304)
+  app/flow-art/         pictures for flow maps: shapes.ts (shared), one module per flow, index.ts
   content/              the pages; numbered folders and files set the order; each folder's
                         .navigation.yml gives its title and icon; terms/ one YAML per term
-  tests/                build.test.ts (per environment), content.test.ts (front matter, links, IDs),
+  tests/                build.test.ts (per environment), content.test.ts (front matter, links, IDs, flow maps),
                         sections.test.ts
 test/e2e/tester-docs.test.ts     the pages under the real CSP
 ```
