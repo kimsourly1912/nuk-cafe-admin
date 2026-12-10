@@ -1,0 +1,4 @@
+title: "Route"
+what: "An address on the server that does one job, called with a method: `GET` reads, `POST` does something, `PUT` replaces, `DELETE` removes."
+why: "Each screen's work is a set of routes."
+example: "`GET /api/tables/` followed by a code finds a table; `POST /api/c/nuk/shop/orders` places an order."

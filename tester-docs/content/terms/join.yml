@@ -1,0 +1,4 @@
+title: "Join"
+what: "Reading rows from several tables in one query, matched by a shared column."
+why: "Related facts live in different tables; a join gets them in one trip to the database."
+example: "The scan joins `dining_tables` to `branches` (by branch id) and `organization` (by cafe id), so one row answers which table, which branch and which cafe."

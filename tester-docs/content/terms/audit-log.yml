@@ -1,0 +1,4 @@
+title: "Audit log"
+what: "A record the server keeps of who changed what and when. It is written in the same step as the change, so a change can't happen without its record."
+why: "To answer \"who did this?\" later, for money, staff and security changes."
+example: "A Manager presses New QR on table T7: the audit log gets `table.rotate_qr` with the new QR version, who did it and when. It never stores the QR code itself."

@@ -1,0 +1,4 @@
+title: "HTTP status codes"
+what: "The number every server answer starts with, saying how it went."
+why: "The page decides what to show from it."
+example: "200 done (the scan found the table) \u00b7 201 created (an order was placed) \u00b7 400 the request is wrong \u00b7 403 not allowed \u00b7 404 not found (a table code that doesn't work) \u00b7 409 refused because something changed or a rule says no \u00b7 429 too many requests \u00b7 500 the server failed."

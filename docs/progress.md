@@ -2,6 +2,14 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Flow pages: zoomable diagrams, coloured code, steps, data reasons, terms in place (D303, 2026-12-10)
+
+The owner's six changes after reading the Table QR page (D302).
+
+- **Built.** Diagrams: a header with the name and **Open**; a full-screen modal that zooms and moves (`usePanZoom`, `DocsDiagramModal`). Both Table QR diagrams redrawn with every reply, every check before a write and an `alt` per failure. Code: Shiki for light and dark; `DocsPre` forwards Shiki's class (the colours never applied before) and stops wrapping. Steps in `::steps` with badges, notes, warnings and **Next**. **Data before and after** says why each table is read and what each column does; two unused fields went to Findings. Terms: one YAML file each (`terms` collection), a popover in steps, cards on the page, the Terms page as cards, search entries. The standard covers all six.
+- **How to verify.** `pnpm lint`, `pnpm typecheck`; `pnpm vitest run --project unit tester-docs/tests test/unit/docs.test.ts` (555, with two new terms checks; removing a term file makes the first fail); `pnpm vitest run --project e2e test/e2e/tester-docs.test.ts` (7, two new: the modal, colours and popover; Terms at a card). Dev server screenshots: the modal at 51% and zoomed, a popover, the cards, dark mode, Terms at `#join`, a phone.
+- **Not done.** Other pages keep their old shape until rewritten; Review order is next.
+
 ### A standard for explaining flows, Table QR as its example (D302, 2026-12-10)
 
 The owner asked for `/docs` pages that explain each flow exactly as the code runs it, in plain English, with technical terms explained apart, so they can explain it to a team and find bugs from it.

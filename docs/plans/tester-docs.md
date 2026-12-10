@@ -10,14 +10,18 @@ _2026-12-04. Owner decisions: the docs are for the internal test team, detailed 
 nuxt.config.ts
   $development / $production (e2e) / $env.staging ── extends ──► tester-docs/   (never $env.prod)
 tester-docs/
-  nuxt.config.ts        @nuxt/content, /docs ssr: false, Content's own SQLite file
-  content.config.ts     collection `docs`: content/**/*.md at /docs/**, schema.ts
-  schema.ts             status, verifiedOn, verifiedCommit, sources (Valibot)
+  nuxt.config.ts        @nuxt/content, /docs ssr: false, Content's own SQLite file, Shiki themes
+                        and languages, the docs' own icons (D303)
+  content.config.ts     collections `docs` (content/**/*.md at /docs/**) and `terms` (content/terms/*.yml)
+  schema.ts             page front matter; a term's title, what, why, example (Valibot)
   app/layouts/docs.vue  header with section tabs, search, the current section's pages (Nuxt UI, D301)
   app/utils/docsSections.ts   the navigation as sections: Start (root pages) and one per folder
   app/pages/docs/[...slug].vue   one page, its trust line, table of contents, previous/next
+  app/components/       DocsPre (code, diagrams + Open), DocsDiagramModal, DocsTerm (popover),
+                        DocsTermCard, DocsTermList, DocsInline (D303)
+  app/composables/      usePanZoom (the diagram modal), useDocsTerms (the terms collection)
   content/              the pages; numbered folders and files set the order; each folder's
-                        .navigation.yml gives its title and icon
+                        .navigation.yml gives its title and icon; terms/ one YAML per term
   tests/                build.test.ts (per environment), content.test.ts (front matter, links, IDs),
                         sections.test.ts
 test/e2e/tester-docs.test.ts     the pages under the real CSP

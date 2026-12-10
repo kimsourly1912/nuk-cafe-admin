@@ -1,0 +1,4 @@
+title: "Referrer policy"
+what: "A header that controls what a page tells another site about where the visitor came from, when they follow a link."
+why: "Addresses can hold codes that must not leak to other sites."
+example: "`referrer-policy: strict-origin` sends only `https://angder.app`, never the rest of the address."

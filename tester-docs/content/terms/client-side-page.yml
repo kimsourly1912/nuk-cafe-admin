@@ -1,0 +1,4 @@
+title: "Client-side page"
+what: "A page the browser builds itself after loading, instead of receiving it already built from the server."
+why: "Some pages work with things only the browser has, like a tab's memory."
+example: "The table page is set to `ssr: false`: it remembers the table in the tab, then opens the menu."

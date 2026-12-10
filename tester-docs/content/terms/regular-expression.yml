@@ -1,0 +1,4 @@
+title: "Regular expression"
+what: "A pattern that text must match, written in a short notation."
+why: "To reject text that can't be valid before doing any work."
+example: "`/^[\\w-]{22}$/` means: from the start (`^`) to the end (`$`), exactly 22 (`{22}`) characters, each a letter, digit, `_` or `-` (`[\\w-]`). `Xk3fQ9aB0cD1eF2gH3iJ4k` matches; `Xk3f` doesn't."

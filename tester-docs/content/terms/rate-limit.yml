@@ -1,0 +1,4 @@
+title: "Rate limit"
+what: "A cap on how many requests one internet address may make in a time window. Over it, the server refuses without doing the work."
+why: "To stop scripts from hammering public routes, while real customers never notice."
+example: "Public routes, the table scan included, allow 600 requests a minute per address. A cafe's Wi-Fi is one address for many customers, so the cap is high."

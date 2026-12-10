@@ -168,6 +168,22 @@ describe('tester docs content', () => {
     expect(problems).toEqual([])
   })
 
+  // A term a page names (`:docs-term{id="hmac"}`, `::docs-term-card{id="hmac"}`, D303) must have its
+  // file in `content/terms/`, or the popover and the card show only the bare id.
+  it('names only terms that have their file in content/terms/', () => {
+    const terms = new Set(globSync('terms/*.yml', { cwd: contentDir }).map(file => file.slice('terms/'.length, -'.yml'.length)))
+    const unknown = docs.flatMap(doc => [...doc.body.matchAll(/:docs-term(?:-card)?\{id="([^"]+)"\}/g)].map(match => match[1]!).filter(id => !terms.has(id)).map(id => `${id} (${doc.file})`))
+    expect(unknown).toEqual([])
+  })
+
+  it('gives every term a title, what it is, why the app needs it and an example', () => {
+    const problems = globSync('terms/*.yml', { cwd: contentDir }).flatMap((file) => {
+      const data = parse(readFileSync(contentDir + file, 'utf8')) as Record<string, unknown>
+      return ['title', 'what', 'why', 'example'].filter(key => typeof data?.[key] !== 'string' || !(data[key] as string).trim()).map(key => `${file}: no ${key}`)
+    })
+    expect(problems).toEqual([])
+  })
+
   it('defines every rule and case ID once, and references only defined ones', () => {
     const definitions = docs.flatMap(doc => [...prose(doc.body).matchAll(DEFINITION)].map(match => `${match[1]} (${doc.file})`))
     const ids = definitions.map(definition => definition.split(' ')[0]!)

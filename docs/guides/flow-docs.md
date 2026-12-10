@@ -1,4 +1,4 @@
-# Explaining a flow (D302)
+# Explaining a flow (D302, D303)
 
 How an agent writes a page in `/docs` that explains a flow **exactly as the code runs it**, in plain English, so the owner can explain it to a team, demo it, and find bugs from it. The reference example is [Table QR](../../tester-docs/content/3.screens/2.customer-site/2.table-qr.md): when in doubt, copy its shape.
 
@@ -32,9 +32,9 @@ Parts marked *every page* are required. The others are added when they apply.
 |---|---|---|---|
 | 1 | **In one sentence** (`::tip`) | every page | What happens, in plain English, true to the code. |
 | 2 | **The parts involved** | every page | A table: each person, screen, server piece and database table that takes part, one plain line each. |
-| 3 | **The whole flow** | every page | One Mermaid `sequenceDiagram` of the main path, with real routes. A second one only for a separate phase (Table QR: where the token comes from). |
-| 4 | **The journey, step by step** | every page | Numbered steps in code order. Each step uses the block below. |
-| 5 | **Data before and after** | every page | Each table the flow reads or writes: the columns that matter, a sample row before and after. A flow that only reads says so. |
+| 3 | **The whole flow** | every page | One Mermaid `sequenceDiagram` of the main path, drawn to the [diagram rules](#part-4-diagrams). A second one only for a separate phase (Table QR: adding a table, where its code comes from). |
+| 4 | **The journey, step by step** | every page | `::steps{level="3"}`: one `###` heading per step, in code order, each written as the block below. |
+| 5 | **Data before and after** | every page | One `###` per table the flow reads or writes: a sentence on **why the flow reads it**, then a table of its columns with **what the code does with each**. Then a sample row before and after for writes. A flow that only reads says so. See [data rules](#part-5-data). |
 | 6 | **Constants and settings** | every page | Name, value, where it's defined, what changing it does. |
 | 7 | **Who can do it** | every page | Each step's permission check (or "public, no session") and what someone without it gets. |
 | 8 | **Edge cases and races** | every page | Two people at once, double taps, a lost answer, a reload, another tab, an old link, a clock limit: what the code does and which function handles it. |
@@ -47,40 +47,81 @@ Parts marked *every page* are required. The others are added when they apply.
 | 15 | **If you change this** | a setting or design choice has side effects | What else breaks or must change. |
 | 16 | **Try it yourself** | every screen or journey page | Steps on staging to reach each outcome. |
 | 17 | **Findings** | every page | Possible bugs, gaps and improvements found while reading. The only place for opinion (rules below). |
-| 18 | **Words used on this page** | every page | Each term from the page, explained (rules below). |
+| 18 | **Words used on this page** | every page | `::card-group` of `:::docs-term-card{id="…"}` cards, one per term, each with the page's own "in this flow" sentence ([terms](#part-8-terms)). |
 | 19 | **Rules** and **Test cases** | screen pages | The labelled tables the tester docs plan requires. Keep every existing label. |
 
 ## Part 3: one step
 
-Every step in the journey has these five parts, in this order. Leave a part out only when it has nothing to say (a step that can't fail has no **If it fails here**).
+The journey is a `::steps{level="3"}` block: Nuxt UI numbers each `###` heading and joins them with a line, so the reader sees where they are. The heading is the step in plain words, with no "Step 3:" in it. Inside, every step has the same parts in the same order; leave one out only when it has nothing to say (a step that can't fail has no warning).
 
-```markdown
-### Step 3: The server checks the token's shape
+````markdown
+::steps{level="3"}
 
-**What happens:** Before looking anything up, the server checks that the token looks like one of
-ours: exactly 22 characters, using only letters, digits, `-` and `_`. If it doesn't, the server
-answers "not found" and never asks the database.
+### The server checks the code's shape
 
-**Why:** a typo or a cut-off link can't be a real token, so a database read would be wasted.
+:badge[Server]{color="primary" variant="subtle"}
 
-**In the code:** `server/features/branches/branches.qr.ts` → `isTokenShaped()`
+The server checks the code is exactly 22 characters, each a letter, a digit, `-` or `_`.
+If not, it answers "not found" and never asks the database.
 
-    export const isTokenShaped = (token: string) => /^[\w-]{22}$/.test(token)
+:::note
+**Why:** a mistyped or cut-off link can't be a real code; a database read would be wasted.
+:::
 
-`scanTableToken()` calls it first; `false` means no row, so it throws `tableNotFound()`: **404**.
-
-**If it fails here:** the page shows "This table's QR code doesn't work".
-
-**Terms:** [regular expression](/docs/concepts/terms#regular-expression) · [404](/docs/concepts/terms#http-status-codes)
+```ts [server/features/branches/branches.qr.ts]
+export const isTokenShaped = (token: string) => /^[\w-]{22}$/.test(token)
 ```
 
-- **What happens** describes behaviour, not code: "checks the token is 22 characters", not "calls `isTokenShaped`".
-- **Why** gives the reason the code does it. If no reason can be found in the code, a comment or a decision, write **Why: not recorded** rather than inventing one.
-- **In the code** names the file and function, shows only the lines that matter (at most about ten), and says what runs next. No line numbers: they go stale; function names are searchable.
-- **If it fails here** gives the condition, the response (status and code), and the exact words the person sees, quoted.
-- **Terms** links each technical term used in the step to its explanation.
+**Next:** `scanTableToken()` starts with this check; `false` means no table.
 
-## Part 4: writing rules
+:::warning
+**If it fails here:** **404** `NOT_FOUND`, "This table was not found." The page shows
+"This table's QR code doesn't work".
+:::
+
+**Terms:** :docs-term{id="regular-expression"}
+
+### The server hashes the code
+…
+
+::
+````
+
+| Part | How | Rule |
+|---|---|---|
+| **Who acts** | `:badge[Server]` (primary), `:badge[Phone]`, `:badge[D1]` and the like (neutral), right under the heading | The same names as the diagram's columns. |
+| **What happens** | Plain paragraphs, no label | Behaviour, not code: "checks the code is 22 characters", not "calls `isTokenShaped`". |
+| **Why** | `:::note` starting **Why:** | The reason the code does it. None found in the code, a comment or a decision: **Why: not recorded**. |
+| **The code** | A fenced block with its file in brackets: ` ```ts [path/to/file.ts → function()] ` | Only the lines that matter. Over about 10 lines: wrap it in `:::code-collapse`. No line numbers: they go stale. |
+| **Next** | One line starting **Next:** | What runs next or what calls what, so the reader can follow the chain in the code. |
+| **If it fails here** | `:::warning` starting **If it fails here:** | The condition, the status and code, the exact words the person sees. |
+| **Terms** | **Terms:** then `:docs-term{id="…"}` per term | A tap shows what it means without leaving the step. |
+
+Inside `::steps`, components take three colons (`:::note`); the block closes with `::`.
+
+## Part 4: diagrams
+
+A diagram shows the whole conversation, not only the happy path's outgoing arrows. A reader should be able to point at any arrow and find its reply.
+
+- **Every request gets its reply.** Server to D1 and back (`D-->>S: the branch`), page to server and back, server to the person. A one-way arrow is only for something that has no answer (a notification).
+- **Every check before a write is drawn,** in the order the code runs it: finding the cafe, session and permission, validating the body, settings, reads, limits.
+- **Every failure is an `alt` block at the point it happens,** with the status, the code and what the person sees: `alt not found, or archived` → `S-->>M: 404 This branch was not found`.
+- **Real names:** the route as the code calls it (`POST /api/c/nuk/admin/branches/{branchId}/tables`), the error codes as the code spells them.
+- **Name the diagram** in the fence: ` ```mermaid [The scan] `. The name heads the diagram and its modal; a click or **Open** shows it large, to zoom and drag.
+- **Words, not symbols, in messages:** Mermaid breaks on some characters (`;`, `#`, angle brackets). Write "the code" for a placeholder.
+
+## Part 5: data
+
+The **Data before and after** part answers "why does the code touch this?" for every table and every column.
+
+- **One `###` per table**, named by the table and its role: "`branches`: the table's branch".
+- **First, why the flow reads it:** one or two sentences. "A table row only holds its branch's id. The branch's name and status are here."
+- **Then each column with what the code does with it:** the search, a check (and its failure), sent back and where it shows, a join key. A column read but not used goes in **Findings**.
+- **The same for browser storage:** each field and what reads it.
+- **Writes:** before and after values, with a **Why it changes** column.
+- No table or column appears without its reason.
+
+## Part 6: writing rules
 
 | Rule | Instead of | Write |
 |---|---|---|
@@ -92,22 +133,31 @@ answers "not found" and never asks the database.
 | Numbers with their unit and source | "a few minutes" | "30 minutes (`PAYMENT_WINDOW_MINUTES`)" |
 | Present tense, active voice | "The order will be checked" | "The server checks the order" |
 | No hedging about what the code does | "it probably caches" | Trace it, or write **Not traced:** |
+| Code in a fenced block with its file, never a long inline chip | "`isTokenShaped(token) ? await repo.findTableByTokenHash(…) : undefined`" mid-sentence | A ` ```ts [file → function()] ` block, then a plain sentence about it |
 
-## Part 5: terms
+## Part 7: code blocks
+
+- **Always the language and the file:** ` ```ts [server/features/branches/branches.qr.ts] `. Add `→ function()` when the file is long. The block shows the file in its header, with a copy button.
+- **Colours** come from Shiki at build time, for light and dark (`tester-docs/nuxt.config.ts` lists the languages: `ts`, `vue`, `js`, `json`, `sql`, `bash`, `yaml`, `diff`). A language not in the list shows uncoloured: add it there.
+- **Lines don't wrap:** a long line scrolls sideways, because wrapped code reads as different code. Keep quoted lines short where you can.
+- **Copy the code as it is.** Shorten with `…` only inside an argument list, and never change what a line does.
+
+## Part 8: terms
 
 - **What counts as a term:** any word a person who doesn't write code might not know: hash, HMAC, join, index, 404, rate limit, `sessionStorage`, idempotency key, batch, guard, version (as a lock), tenant.
-- **In the text:** use the term plainly and link it in the step's **Terms** line. Don't explain it inline.
-- **On the page:** the **Words used on this page** part lists every term the page uses, in the order they first appear. Each entry is: the term, one plain sentence of what it is, why this flow needs it, and a tiny example.
-- **Shared:** a term used on more than one page is explained once on [Terms](../../tester-docs/content/1.concepts/4.terms.md); the page entry is then one line plus the link. Add new shared terms there in alphabetical order.
+- **One file per term** in `tester-docs/content/terms/`, named by its id (`hash-sha-256.yml`), with `title`, `what` (what it is), `why` (why the app needs it) and `example` (a small example from NUK Cafe). Plain sentences; code in backticks. The [Terms](../../tester-docs/content/1.concepts/4.terms.md) page shows them all as cards, and search finds them.
+- **In a step:** `:docs-term{id="hmac"}` on the step's **Terms** line. A tap shows the term's `what` in a popover, with a link to its full entry. Don't explain a term inline.
+- **On the page:** **Words used on this page** is a `::card-group` with one `:::docs-term-card{id="…"}` per term the page uses, in the order they first appear. Inside each card, one sentence on what the term does **in this flow**; the card shows the title and what it is from the term's file.
+- **The content test** refuses an id with no file, and a term file missing any of its four fields.
 
-## Part 6: findings
+## Part 9: findings
 
 - A finding is something noticed while tracing: a possible bug, a missing test, a gap, an improvement.
 - Each finding says what happens, where in the code, why it matters, and its status: **Verified** (traced in the code, or a test shows it) or **To check** (needs a run or the owner's answer).
 - A finding never changes how a step is described: steps describe what the code does today, even when that looks wrong.
 - A finding that needs an owner decision also goes in [open questions](../open-questions.md); a bug becomes its own fix, not part of the docs change.
 
-## Part 7: keeping it true
+## Part 10: keeping it true
 
 - **Sources:** the front matter lists every file the page states a fact from, and the decisions it quotes. The content test then flags the page whenever one of them changes. A page that quotes a broad file (like `nuxt.config.ts`) gets flagged more often; quote such a file only for facts that matter to the flow.
 - **verifiedOn** and **verifiedCommit** are set when the page was last checked against the code, not when it was last edited.
@@ -121,7 +171,10 @@ answers "not found" and never asks the database.
 - [ ] Every constant shows its value and where it's defined.
 - [ ] Every table the flow touches is in **Data before and after**.
 - [ ] Every step has a test or a bold **No test**.
-- [ ] Every technical term is linked and explained in **Words used on this page**.
+- [ ] Every technical term has its file in `tester-docs/content/terms/`, a `:docs-term` in its step, and a card in **Words used on this page**.
+- [ ] Every diagram arrow has its reply, every check before a write is drawn, and every failure is an `alt` at its point; each diagram is named.
+- [ ] Every table and column in **Data before and after** says why the code reads or writes it.
+- [ ] Every code block names its language and file.
 - [ ] No sentence summarises an idea the code doesn't literally do.
 - [ ] Findings are separate, each **Verified** or **To check**.
 - [ ] Sources list every file quoted; the content test passes.
@@ -133,4 +186,6 @@ These happened while writing the order map (2026-12-10):
 - **"The token names the cafe, the branch and the table."** False: the token is a signature that holds no names; the cafe is found by a database lookup of the token's hash. A summary written before tracing.
 - **"The server prices it again."** A name for an idea, with no meaning: which request, which checks in what order, what if the total differs. [Review order](../../tester-docs/content/3.screens/2.customer-site/3.review-order.md) still reads this way; it is next to be rewritten to this standard.
 - **Terms used inline:** "HMAC-SHA256, first 16 bytes, base64url" in the middle of a sentence. Correct, but unreadable without explanation.
+- **One-way diagrams** (2026-12-10): "Save the table" with no reply from D1 and no answer to the Admin, no permission or validation checks, no failures. Fixed by the diagram rules.
+- **Data without reasons:** "it reads three tables" with no word on why each one, or what each column is for. Fixed by the data rules.
 - **A journey in pieces:** a diagram, then 13 notes in a grid in another order, then a separate outcomes table. The step block keeps each failure at the point where it happens.

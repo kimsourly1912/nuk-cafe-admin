@@ -1,0 +1,4 @@
+title: "Hash (SHA-256)"
+what: "A one-way fingerprint of some text. The same text always gives the same fingerprint, and the fingerprint can't be turned back into the text. SHA-256 gives 64 hexadecimal characters."
+why: "To store something that can be checked without storing the thing itself."
+example: "The database keeps only the hash of each table's code, so a copied database contains no working QR code."

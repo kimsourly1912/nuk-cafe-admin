@@ -1,0 +1,4 @@
+title: "Query"
+what: "A question sent to the database, written in SQL."
+why: "Every read and write goes through one."
+example: "\"The table whose `qr_token_hash` is this value, with its branch and cafe.\""

@@ -73,6 +73,38 @@ describe('tester docs', () => {
     expect(new URL(page.url()).pathname).toBe('/docs/screens/counter/queue')
   })
 
+  // D303: a diagram opens large to zoom and move; code is coloured; a step's term explains itself.
+  it('opens a diagram large, colours code, and explains a term in place', async () => {
+    const page = await createPage()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(url('/docs/screens/customer-site/table-qr'), { waitUntil: 'hydration' })
+    await page.getByRole('heading', { level: 1, name: 'Table QR' }).waitFor()
+
+    await page.getByRole('button', { name: 'Open The scan large' }).click()
+    const dialog = page.getByRole('dialog', { name: 'The scan' })
+    await dialog.getByRole('img', { name: 'The scan' }).locator('svg').waitFor()
+    const before = await dialog.getByText(/^\d+%$/).textContent()
+    await dialog.getByRole('button', { name: 'Zoom in' }).click()
+    expect(await dialog.getByText(/^\d+%$/).textContent()).not.toBe(before)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+
+    // Shiki's class reaches the block, so its colours apply (DocsPre forwards it).
+    expect(await page.locator('main pre.shiki').count()).toBeGreaterThan(0)
+
+    // The same words are on the term's card further down: look inside the popover.
+    await page.getByRole('button', { name: 'Regular expression' }).first().click()
+    await page.getByRole('dialog').getByText('A pattern that text must match, written in a short notation.').waitFor()
+  })
+
+  it('lists every term on Terms, and a link opens at its card', async () => {
+    const page = await createPage()
+    await page.goto(url('/docs/concepts/terms#join'), { waitUntil: 'hydration' })
+    await page.getByRole('heading', { level: 1, name: 'Terms' }).waitFor()
+    await page.locator('#join').getByText('Reading rows from several tables in one query, matched by a shared column.').waitFor()
+    expect(await page.locator('#hmac').count()).toBe(1)
+  })
+
   it('answers an unknown docs address with the not-found page', async () => {
     const page = await createPage()
     await page.goto(url('/docs/no-such-page'), { waitUntil: 'hydration' })

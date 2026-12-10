@@ -1,0 +1,4 @@
+title: "Version lock"
+what: "Every row has a `version` number that goes up on every change. A change says which version it read, and is refused if the row has moved on."
+why: "Two people changing the same thing at once can't overwrite each other unseen."
+example: "Two Managers press New QR on T7 at the same moment. Both read version 3. The first wins and makes it 4; the second is refused with \"This table was changed by someone else. Reload it and try again.\""

@@ -3585,3 +3585,16 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Consequences:** flow pages are longer and list more sources, so the content test flags them more often when code changes; that is the point. Other pages are rewritten to the standard one area per PR, Review order next. The order map artifact follows the pages, not the other way round.
 - **Found while tracing:** a failed table scan keeps an earlier scanned table in the tab (Table QR, Findings). Not fixed here: a docs change.
 
+### D303: Flow pages are read in steps, with diagrams to zoom, coloured code and terms explained in place (2026-12-10)
+
+- **Context:** the owner read the Table QR page written to D302 and asked for six changes (owner, 2026-12-10): big diagrams get small, so open them in a modal to zoom and drag; colour the code and stop it wrapping; diagrams miss the replies and the checks before each write; the step-by-step section is hard to read; **Data before and after** lists tables without saying why each is read; the words section is a long run of headings.
+- **Decision:**
+  - **Diagrams:** a name from the fence (` ```mermaid [The scan] `) heads each diagram with an **Open** button; a click opens it in a full-screen `UModal` that zooms (wheel, pinch, buttons, + − 0) and moves (drag, arrow keys) with a CSS transform (`usePanZoom`, `DocsDiagramModal`). Every request has its reply, every check before a write is drawn, and every failure is an `alt` block where it happens.
+  - **Code:** Shiki colours code at build time for light and dark (`github-light`, `github-dark`; all three theme keys set, since Nuxt UI adds its own `light`). `DocsPre` forwards the block's `class`, which carries `shiki` (it was dropped, so no colour applied), and keeps lines whole with sideways scroll. Every block names its file.
+  - **Steps:** `::steps{level="3"}` numbers the steps on a line; each step has who acts (badges), plain text, **Why** in a note, the code block, **Next**, **If it fails here** in a warning, and its terms.
+  - **Data:** each table read gets why it's read, and each column what the code does with it; unused data goes to Findings.
+  - **Terms as data:** one YAML file per term in `tester-docs/content/terms/` (a `terms` collection: title, what, why, example). `:docs-term{id}` shows a term's meaning in a popover inside a step; `::docs-term-card{id}` cards in a `::card-group` replace the headings; the Terms page draws every term as a card, and search gets them from the layout. The content test refuses an unknown id or a term file missing a field.
+  - The [flow docs standard](guides/flow-docs.md) carries all six: Part 3 (step block), Part 4 (diagrams), Part 5 (data), Part 7 (code blocks), Part 8 (terms), and the checklist.
+- **Alternatives:** a pan-zoom library (one more dependency for about 100 lines); terms kept as Markdown headings on the Terms page and parsed for the popover (fragile); per-page term text only (the same word explained differently on each page); keeping the wrapped code Nuxt UI's prose block uses elsewhere.
+- **Consequences:** docs icons are bundled by the docs layer only (`tester-docs/nuxt.config.ts` → `icon.clientBundle.icons`), since the root scan covers `app/**`. A language not in the Shiki list shows uncoloured. Pages written before D302 keep their old shape until rewritten.
+
