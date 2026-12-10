@@ -1,0 +1,4 @@
+title: "Unique index"
+what: "A sorted list the database keeps on a column, to find values fast. \"Unique\" means it also refuses a second row with the same value."
+why: "Fast lookups, and a guarantee the code can't break by accident."
+example: "`dining_tables_qr_token_hash_idx` on `qr_token_hash`: a code finds at most one table, quickly."

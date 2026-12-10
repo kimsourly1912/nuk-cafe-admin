@@ -17,7 +17,13 @@ import type { NavigationMenuItem } from '@nuxt/ui'
 const route = useRoute()
 
 const { data: navigation } = await useAsyncData('tester-docs:navigation', () => queryCollectionNavigation('docs'))
-const { data: files } = useLazyAsyncData('tester-docs:search', () => queryCollectionSearchSections('docs'), { server: false })
+const { data: pageSections } = useLazyAsyncData('tester-docs:search', () => queryCollectionSearchSections('docs'), { server: false })
+// The Terms page draws its entries from the terms collection (D303), so search gets them here.
+const { terms } = useDocsTerms()
+const files = computed(() => [
+  ...(pageSections.value ?? []),
+  ...terms.value.map(term => ({ id: termPath(term.id), title: term.title, titles: ['Terms'], level: 2, content: `${term.what} ${term.why} ${term.example}` })),
+])
 
 const tree = computed(() => docsTree(navigation.value))
 const sections = computed(() => docsSections(tree.value))
@@ -100,7 +106,7 @@ const tabs = computed<NavigationMenuItem[]>(() => sections.value.map(section => 
 
     <ClientOnly>
       <UContentSearch
-        :files="files ?? []"
+        :files="files"
         :navigation="tree"
         :fuse="{ resultLimit: 30 }"
       />

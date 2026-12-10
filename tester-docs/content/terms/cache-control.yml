@@ -1,0 +1,4 @@
+title: "Cache-Control"
+what: "A header on a server's answer that tells browsers and caches whether they may keep a copy. `no-store` means never keep it; `no-transform` means never change it."
+why: "Pages whose address holds a secret code must never be copied anywhere."
+example: "Every `/table/` page is sent with `cache-control: no-store, no-transform`."

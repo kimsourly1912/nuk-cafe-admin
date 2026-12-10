@@ -1,0 +1,4 @@
+title: "HMAC"
+what: "A way to sign a piece of text with a secret key. The signature looks random, the same text and key always give the same signature, and without the key nobody can make it."
+why: "To make codes that only the server can produce, and can produce again when needed."
+example: "A table's code is the HMAC of the table's id and QR version with `NUXT_QR_SECRET`, shortened to 16 bytes."

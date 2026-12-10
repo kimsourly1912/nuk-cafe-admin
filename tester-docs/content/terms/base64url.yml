@@ -1,0 +1,4 @@
+title: "Base64url"
+what: "A way to write raw bytes using only letters, digits, `-` and `_`. Every 3 bytes become 4 characters."
+why: "Raw bytes can't go in a web address; these characters can, without escaping."
+example: "A table code is 16 bytes, written as 22 characters, like `Xk3fQ9aB0cD1eF2gH3iJ4k`."

@@ -1,0 +1,4 @@
+title: "Token"
+what: "A hard-to-guess string that proves something just by being known."
+why: "To let someone in without a password, for one narrow job."
+example: "The 22-character code in a table's QR proves \"I'm at this table\". It is 128 bits: far too many possibilities to guess."

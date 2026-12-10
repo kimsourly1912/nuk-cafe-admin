@@ -1,0 +1,4 @@
+title: "sessionStorage"
+what: "A small store in the browser that belongs to one tab. It survives a reload and is cleared when the tab closes. Another tab can't see it."
+why: "To remember things that belong to what the customer is doing in this tab only."
+example: "The scanned table is kept under `nuk-cafe:table`, so a second tab of the same menu orders pickup."

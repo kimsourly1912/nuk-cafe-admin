@@ -13,3 +13,18 @@ export const docsPageSchema = v.object({
   verifiedCommit: v.pipe(v.string(), v.regex(/^[0-9a-f]{7,40}$/)),
   sources: v.array(v.pipe(v.string(), v.nonEmpty())),
 })
+
+/**
+ * A technical word the docs explain (D303), one file per term in `content/terms/`: the file name is
+ * its id (`hash-sha-256` → `/docs/concepts/terms#hash-sha-256`). Plain sentences; `code` in backticks.
+ * The Terms page, the term cards on flow pages and the popover on a step's terms all read these.
+ */
+export const docsTermSchema = v.object({
+  title: v.pipe(v.string(), v.nonEmpty()),
+  /** What it is, in one or two plain sentences. */
+  what: v.pipe(v.string(), v.nonEmpty()),
+  /** Why the app needs it. */
+  why: v.pipe(v.string(), v.nonEmpty()),
+  /** A small example from NUK Cafe. */
+  example: v.pipe(v.string(), v.nonEmpty()),
+})

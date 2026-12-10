@@ -17,9 +17,27 @@ export default defineNuxtConfig({
     database: { type: 'sqlite', filename: '.data/content/runtime.sqlite' },
     // The build reads the Markdown into Node's own `node:sqlite` (Node 24), not `better-sqlite3`.
     experimental: { sqliteConnector: 'native' },
+    // Code in flow pages (D303): coloured for light and dark, in the languages the pages quote.
+    // Shiki runs at build time; the page receives coloured HTML, no highlighter in the browser.
+    build: {
+      markdown: {
+        highlight: {
+          // All three keys: Nuxt UI adds its own `light` theme otherwise, which wins on the light page.
+          theme: { default: 'github-light', light: 'github-light', dark: 'github-dark' },
+          langs: ['ts', 'vue', 'js', 'json', 'sql', 'bash', 'yaml', 'diff'],
+        },
+      },
+    },
   },
   routeRules: {
     '/docs': { ssr: false },
     '/docs/**': { ssr: false },
+  },
+  // The root build bundles only icons named in `app/**` (provider 'none'). The docs components'
+  // own icons are added here, so they exist wherever the docs do and nowhere else.
+  icon: {
+    clientBundle: {
+      icons: ['lucide:maximize', 'lucide:zoom-in', 'lucide:zoom-out', 'lucide:book-open-text'],
+    },
   },
 })

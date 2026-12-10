@@ -5,12 +5,15 @@
  */
 import type { ContentNavigationItem } from '@nuxt/content'
 import { findPageHeadline } from '@nuxt/content/utils'
-import { DocsPre } from '#components'
+import { DocsPre, DocsTerm, DocsTermCard, DocsTermList } from '#components'
 
 definePageMeta({ layout: 'docs' })
 
-/** A `mermaid` code block draws as a diagram (DocsPre); only on these pages. */
-const proseComponents = { pre: DocsPre }
+/**
+ * Only on these pages: a `mermaid` code block draws as a diagram (DocsPre), and the terms
+ * components (D303): `:docs-term` (a popover in a step), `::docs-term-card` and `::docs-term-list`.
+ */
+const proseComponents = { 'pre': DocsPre, 'docs-term': DocsTerm, 'docs-term-card': DocsTermCard, 'docs-term-list': DocsTermList }
 
 // The app's first middleware already drops a trailing slash (D208), so the path is the page's own.
 // Each docs address renders a new instance of this page (NuxtPage keys it by path).

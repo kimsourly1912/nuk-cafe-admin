@@ -1,0 +1,4 @@
+title: "Tenant"
+what: "The code's word for a cafe. Everything a cafe owns carries its `tenant_id`, and every query names it, so one cafe never sees another's data."
+why: "Many cafes share one server and one database."
+example: "The table scan is the one lookup not limited to a cafe, because it is how the code finds its cafe."
