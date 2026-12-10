@@ -2,6 +2,15 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### A standard for explaining flows, Table QR as its example (D302, 2026-12-10)
+
+The owner asked for `/docs` pages that explain each flow exactly as the code runs it, in plain English, with technical terms explained apart, so they can explain it to a team and find bugs from it.
+
+- **Built.** [docs/guides/flow-docs.md](guides/flow-docs.md): research method, page parts, the step block, writing rules, terms, findings, checklist, and the mistakes it was written to stop. [Table QR](../tester-docs/content/3.screens/2.customer-site/2.table-qr.md) rewritten to it: 14 steps from making the code (HMAC of the table id and QR version, stored only as a SHA-256 hash) through the scan (rate limit, shape check, one joined query, one 404 for every failure) to the check again at Place order and **New QR**, with data, constants, permissions, edge cases, outcomes, tests per step and findings. A shared [Terms](../tester-docs/content/1.concepts/4.terms.md) page. AGENTS.md and the docs index route to the standard.
+- **Finding.** A failed scan keeps an earlier scanned table in the tab (`TablePage.vue` never clears it). Recorded on the page; not fixed here.
+- **How to verify.** `pnpm vitest run --project unit tester-docs/tests test/unit/docs.test.ts`; every function, message, constant and test name on the page was checked against the code at `571679ef`.
+- **Not done.** The other flow pages; Review order is next. The order map artifact keeps its current text until the pages it follows are rewritten.
+
 ### Docs layout: section tabs, one section beside the page (D301, 2026-12-09)
 
 The owner asked for the `/docs` layout of the Nuxt docs (a screenshot of `nuxt.com/docs`), with Nuxt UI components: the left column held the whole tree, with Screens two levels deep.
