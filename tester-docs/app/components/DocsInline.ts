@@ -1,4 +1,4 @@
-import { ProseCode } from '#components'
+import { DocsCode } from '#components'
 
 /**
  * A term's sentence with its `code` parts shown as code (D303). Text only, never HTML. A render
@@ -8,6 +8,6 @@ export default defineComponent({
   name: 'DocsInline',
   props: { text: { type: String, required: true } },
   setup(props) {
-    return () => inlineParts(props.text).map(part => (part.code ? h(ProseCode, () => part.text) : part.text))
+    return () => inlineParts(props.text).map(part => (part.code ? h(DocsCode, () => part.text) : part.text))
   },
 })

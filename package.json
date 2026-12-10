@@ -59,6 +59,8 @@
     "nuxt": "^4.7.0",
     "ofetch": "^1.5.1",
     "polygon-clipping": "0.15.7",
+    "prettier": "^3.9.9",
+    "shiki": "^4.6.0",
     "sortablejs": "^1.15.7",
     "tailwindcss": "^4.3.3",
     "three": "0.187.0",
@@ -71,6 +73,7 @@
   "devDependencies": {
     "@iconify-json/circle-flags": "^1.2.12",
     "@iconify-json/lucide": "^1.2.136",
+    "@iconify-json/vscode-icons": "^1.2.105",
     "@libsql/client": "^0.18.0",
     "@nuxt/eslint": "^1.17.0",
     "@nuxt/test-utils": "^4.3.2",

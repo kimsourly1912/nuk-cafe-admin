@@ -33,9 +33,10 @@ export const docsFlowMapSchema = v.object({
     fails: v.optional(v.pipe(v.string(), v.regex(/^\d{3}$/))),
     /**
      * Beside the step on its row: a request coming in from another column (`call`), the answer
-     * going back to it (`reply`), or what the step reads or writes there (`data`).
+     * going back to it (`reply`), or what the step reads or writes there (`data`). `text` says it in
+     * words (who does what, where); `detail`, under it in code type, is the exact request or rows.
      */
-    notes: v.optional(v.array(v.object({ lane: slug, kind: v.picklist(['call', 'reply', 'data']), text: line }))),
+    notes: v.optional(v.array(v.object({ lane: slug, kind: v.picklist(['call', 'reply', 'data']), text: line, detail: v.optional(line) }))),
   })), v.minLength(1)),
 })
 

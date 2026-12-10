@@ -1,17 +1,23 @@
 <script setup lang="ts">
 /**
- * A diagram opened large (D303): the same drawing in a full-screen modal, moved and zoomed with
+ * A diagram opened large (D303): the same drawing in a large modal with no header, moved and zoomed with
  * `usePanZoom` (drag, wheel, pinch, the buttons, + − 0 and the arrow keys). Opens fitted to the
- * screen. The drawing is Mermaid's own sanitized SVG, the same string the page shows.
+ * screen. The drawing is Mermaid's own sanitized SVG, the same string the page shows, or the default
+ * slot's content (the flow map, D304), whose buttons stay clickable: a drag starts only on a move.
  */
-const props = defineProps<{ svg: string, title: string }>()
+const props = defineProps<{ svg?: string, title: string }>()
 const open = defineModel<boolean>('open', { default: false })
+const slots = useSlots()
 
 const viewport = ref<HTMLElement | null>(null)
 const content = ref<HTMLElement | null>(null)
 
-/** The SVG's own size (its viewBox), shown at 1:1 before zooming. */
+/** The drawing's own size, shown at 1:1 before zooming: the SVG's viewBox, or the slot's layout box. */
 function contentSize() {
+  if (slots.default) {
+    const el = content.value
+    return el?.offsetWidth ? { width: el.offsetWidth, height: el.offsetHeight } : null
+  }
   const svg = content.value?.querySelector('svg')
   const box = svg?.viewBox?.baseVal
   if (!svg || !box?.width) return null
@@ -38,13 +44,46 @@ watch(open, async (isOpen) => {
 <template>
   <UModal
     v-model:open="open"
-    fullscreen
     :title="props.title"
     description="Drag to move · scroll or pinch to zoom · 0 fits it to the screen"
-    :ui="{ body: 'p-0 sm:p-0 flex flex-col' }"
+    :ui="{ content: 'w-screen max-w-none h-dvh max-h-none rounded-none ring-0 shadow-none sm:w-[calc(100vw-8rem)] sm:h-[calc(100dvh-8rem)] sm:rounded-lg sm:ring sm:shadow-lg' }"
   >
-    <template #body>
-      <div class="flex flex-wrap items-center gap-2 border-b border-default px-4 py-2">
+    <!-- The #content slot drops the header: Nuxt UI keeps title and description for screen readers. -->
+    <template #content="{ close }">
+      <div
+        ref="viewport"
+        class="relative size-full cursor-grab touch-none overflow-hidden bg-default outline-none select-none active:cursor-grabbing"
+        tabindex="0"
+        :role="slots.default ? 'group' : 'img'"
+        :aria-label="props.title"
+        @wheel="panZoom.onWheel"
+        @pointerdown="panZoom.onPointerDown"
+        @pointermove="panZoom.onPointerMove"
+        @pointerup="panZoom.onPointerUp"
+        @pointercancel="panZoom.onPointerUp"
+        @keydown="panZoom.onKeydown"
+      >
+        <div
+          v-if="slots.default"
+          ref="content"
+          class="absolute top-0 left-0 w-max origin-top-left"
+          :style="{ transform: panZoom.transform.value }"
+        >
+          <slot />
+        </div>
+        <!-- Mermaid's own output, sanitized by it under securityLevel 'strict'. -->
+        <!-- eslint-disable vue/no-v-html -->
+        <div
+          v-else
+          ref="content"
+          class="absolute top-0 left-0 origin-top-left"
+          :style="{ transform: panZoom.transform.value }"
+          v-html="props.svg"
+        />
+        <!-- eslint-enable vue/no-v-html -->
+      </div>
+      <!-- Outside the viewport, so pressing a control never starts a drag. -->
+      <div class="absolute top-3 right-3 flex items-center gap-2 rounded-md bg-default/80 p-1 backdrop-blur">
         <UButton
           icon="i-lucide-zoom-out"
           color="neutral"
@@ -70,29 +109,14 @@ watch(open, async (isOpen) => {
           variant="outline"
           @click="panZoom.fit()"
         />
-      </div>
-      <div
-        ref="viewport"
-        class="relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden bg-default outline-none select-none focus-visible:ring-2 focus-visible:ring-primary active:cursor-grabbing"
-        tabindex="0"
-        role="img"
-        :aria-label="props.title"
-        @wheel="panZoom.onWheel"
-        @pointerdown="panZoom.onPointerDown"
-        @pointermove="panZoom.onPointerMove"
-        @pointerup="panZoom.onPointerUp"
-        @pointercancel="panZoom.onPointerUp"
-        @keydown="panZoom.onKeydown"
-      >
-        <!-- Mermaid's own output, sanitized by it under securityLevel 'strict'. -->
-        <!-- eslint-disable vue/no-v-html -->
-        <div
-          ref="content"
-          class="absolute top-0 left-0 origin-top-left"
-          :style="{ transform: panZoom.transform.value }"
-          v-html="props.svg"
+        <UButton
+          icon="i-lucide-x"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          aria-label="Close"
+          @click="close"
         />
-        <!-- eslint-enable vue/no-v-html -->
       </div>
     </template>
   </UModal>

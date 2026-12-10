@@ -1,3 +1,5 @@
+import type { QrImage } from '../../../app/utils/qr-code'
+
 /**
  * Drawing pieces for flow pages' pictures (D304): a phone, a QR, a server, a database, arrows and
  * text, as SVG strings. Colours are the page's own tokens, so every drawing follows light and dark.
@@ -57,13 +59,10 @@ export function arrow(x1: number, y1: number, x2: number, y2: number, color: str
   return `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${color}" stroke-width="2" fill="none"${dashed ? ' stroke-dasharray="6 5"' : ''}/><path d="M${head(0.45)}L${x2} ${y2}L${head(-0.45)}z" fill="${color}"/>`
 }
 
-/** A QR code's look (not a real code); `crossed` adds a red cross for a code that stopped working. */
-export function qr(x: number, y: number, size: number, crossed = false) {
-  const cell = size / 7
-  const cells = [[0, 0], [1, 0], [2, 0], [0, 1], [2, 1], [0, 2], [1, 2], [2, 2], [4, 0], [5, 0], [6, 0], [4, 1], [6, 1], [4, 2], [5, 2], [6, 2], [0, 4], [1, 4], [2, 4], [0, 5], [2, 5], [0, 6], [1, 6], [2, 6], [4, 4], [6, 4], [5, 5], [4, 6], [6, 6]]
-  const squares = cells.map(([i, j]) => `<rect x="${x + 2 + i! * cell * 0.92}" y="${y + 2 + j! * cell * 0.92}" width="${cell * 0.82}" height="${cell * 0.82}" fill="${C.ink}"/>`).join('')
+/** A printed QR stays black on white in both themes. A cross marks a retired code. */
+export function qr(x: number, y: number, size: number, image: QrImage, crossed = false) {
   const cross = crossed ? `<path d="M${x - 4} ${y - 4}L${x + size + 4} ${y + size + 4}M${x + size + 4} ${y - 4}L${x - 4} ${y + size + 4}" stroke="${C.red}" stroke-width="4" stroke-linecap="round"/>` : ''
-  return `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="3" fill="${C.bg}" stroke="${C.ink}" stroke-width="1.5"/>${squares}${cross}`
+  return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 ${image.size} ${image.size}" shape-rendering="crispEdges" aria-hidden="true"><rect width="${image.size}" height="${image.size}" fill="#fff"/><path d="${image.path}" fill="#000"/></svg>${cross}`
 }
 
 /** A phone with an empty screen, then `screen` drawn on top of it. */
@@ -97,4 +96,19 @@ export interface FlowArt {
   scene: (pin: (x: number, y: number, stepId: string) => string) => string
   /** Small drawings (viewBox 360 × 150) by step id. A step may have none. */
   steps: Record<string, () => string>
+  /**
+   * Larger drawings placed in the page's text with `:docs-flow-figure{art name}`, for an idea a step
+   * explains in several parts (how a code is made). Each opens large in the zoom modal.
+   */
+  figures?: Record<string, FlowFigure>
+}
+
+export interface FlowFigure {
+  /** The figure's heading on the page and in the modal. */
+  title: string
+  /** What it shows, for screen readers. */
+  label: string
+  /** The viewBox width and height. */
+  size: [number, number]
+  draw: () => string
 }

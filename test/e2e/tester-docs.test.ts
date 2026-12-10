@@ -89,12 +89,39 @@ describe('tester docs', () => {
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
 
-    // Shiki's class reaches the block, so its colours apply (DocsPre forwards it).
-    expect(await page.locator('main pre.shiki').count()).toBeGreaterThan(0)
+    // A flow page doesn't show its journey: a step is read in the map's panel (D304), which opens
+    // its source excerpt on demand, with Shiki's colours intact.
+    expect(await page.locator('[data-slot="docs-steps"]').count()).toBe(0)
+    // Step 1 has no pin in the drawing (it happens before the scan), so it opens from its box.
+    await page.locator('[data-slot="docs-flow-map"] button[data-step="0"]').click()
+    const firstStep = page.getByRole('dialog', { name: 'The table gets its code' })
+    const excerpt = firstStep.locator('pre.shiki').first()
+    await excerpt.waitFor({ state: 'hidden' })
+    await firstStep.getByRole('button', { name: 'Show code', exact: true }).click()
+    await excerpt.waitFor()
+    await page.keyboard.press('Escape')
+    await firstStep.waitFor({ state: 'hidden' })
 
-    // The same words are on the term's card further down: look inside the popover.
-    await page.getByRole('button', { name: 'Regular expression' }).first().click()
-    await page.getByRole('dialog').getByText('A pattern that text must match, written in a short notation.').waitFor()
+    // A link to a step (from Every outcome) opens it in the panel. A term there shows its meaning in
+    // a popover: the same words are on the term's card further down, so count them.
+    await page.getByRole('link', { name: 'step 6', exact: true }).click()
+    const shapeStep = page.getByRole('dialog', { name: 'The server checks the code\'s shape' })
+    const meaning = page.getByText('A pattern that text must match, written in a short notation.')
+    const cards = await meaning.count()
+    await shapeStep.getByRole('button', { name: 'Regular expression' }).click()
+    await expect.poll(() => meaning.count()).toBe(cards + 1)
+    // A closing popover still takes Escape, so the panel's Escape waits until it is gone.
+    await page.keyboard.press('Escape')
+    await expect.poll(() => meaning.count()).toBe(cards)
+    await page.keyboard.press('Escape')
+    await shapeStep.waitFor({ state: 'hidden' })
+    await page.getByRole('link', { name: 'CUSTOMER-T23', exact: true }).click()
+    await expect.poll(() => new URL(page.url()).hash).toBe('#customer-t23')
+    const caseAnchor = page.locator('#customer-t23')
+    await expect.poll(() => caseAnchor.evaluate((el) => {
+      const top = el.getBoundingClientRect().top
+      return top >= 112 && top < window.innerHeight
+    })).toBe(true)
   })
 
   // The flow map (D304): a step opens with the page's own words for it, walks to the next one,
@@ -112,10 +139,27 @@ describe('tester docs', () => {
     await page.getByRole('dialog', { name: 'The server hashes the code' }).getByText('Step 7 of 14 · Server').waitFor()
     await page.keyboard.press('Escape')
 
-    const map = page.locator('[data-step]')
-    expect(await map.count()).toBe(14)
+    const map = page.locator('[data-slot="docs-flow-map"]')
+    const steps = map.locator('button[data-step]')
+    expect(await steps.count()).toBe(14)
     await page.getByRole('button', { name: 'Adding a table (steps 1–2)' }).click()
-    await expect.poll(() => map.count()).toBe(2)
+    await expect.poll(() => steps.count()).toBe(2)
+
+    await page.setViewportSize({ width: 320, height: 780 })
+    const firstStep = steps.first()
+    await firstStep.getByText('Server', { exact: true }).waitFor()
+    expect(await map.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    const testTable = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Test file', exact: true }) })
+    expect(await testTable.locator('tbody code').first().evaluate(el => getComputedStyle(el).whiteSpace)).toBe('nowrap')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+    await firstStep.focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('dialog', { name: 'The table gets its code' }).getByText('Step 1 of 14 · Server').waitFor()
+
+    // A page without a map still shows its steps; on a phone each number sits beside its heading.
+    await page.goto(url('/docs/journeys/order-to-payment'), { waitUntil: 'hydration' })
+    const firstHeading = page.locator('[data-slot="docs-steps"] > h3').first()
+    expect(await firstHeading.evaluate(el => getComputedStyle(el, '::before').position)).toBe('static')
   })
 
   it('lists every term on Terms, and a link opens at its card', async () => {

@@ -38,7 +38,8 @@ const tabs = computed<NavigationMenuItem[]>(() => sections.value.map(section => 
 </script>
 
 <template>
-  <div class="lg:[--ui-header-height:--spacing(28)]">
+  <div class="[--ui-container:96rem] lg:[--ui-header-height:--spacing(28)]">
+    <!-- Wider than Nuxt UI's 80rem container: the docs' code blocks and diagrams need the room. -->
     <UHeader
       title="Angder docs"
       to="/docs"

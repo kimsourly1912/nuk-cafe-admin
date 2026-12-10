@@ -3,8 +3,8 @@ import type { FlowArt } from '../flow-art'
 
 /**
  * One step of a flow map, opened in a side panel (D304): its drawing, then the step's own Markdown
- * from the page (`flowStepBodies`), so the panel and the page never differ. Previous and next (or
- * the arrow keys) walk the flow; **Show in page** closes the panel and scrolls to the step.
+ * from the page's source (`flowStepBodies`); the page itself doesn't show the journey, so this panel
+ * is where a step is read. Previous and next (or the arrow keys) walk the flow.
  */
 interface PanelStep { id: string, title: string, lane: string }
 
@@ -36,19 +36,6 @@ defineShortcuts({
   arrowleft: () => go(-1),
   arrowright: () => go(1),
 })
-
-// The page can only scroll once the panel has gone (it locks scrolling while open).
-let pendingAnchor: string | undefined
-function showInPage() {
-  pendingAnchor = body.value?.anchor
-  index.value = null
-}
-async function afterLeave() {
-  if (!pendingAnchor) return
-  const hash = `#${pendingAnchor}`
-  pendingAnchor = undefined
-  await navigateTo({ hash })
-}
 </script>
 
 <template>
@@ -57,7 +44,6 @@ async function afterLeave() {
     :title="step?.title ?? ''"
     :description="description"
     :ui="{ content: 'sm:max-w-xl', body: 'flex flex-col gap-4' }"
-    @after:leave="afterLeave"
   >
     <template #body>
       <!-- eslint-disable vue/no-v-html -->
@@ -94,13 +80,6 @@ async function afterLeave() {
           variant="outline"
           :disabled="index === null || index >= steps.length - 1"
           @click="go(1)"
-        />
-        <UButton
-          label="Show in page"
-          color="neutral"
-          variant="ghost"
-          class="ms-auto"
-          @click="showInPage"
         />
       </div>
     </template>

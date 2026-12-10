@@ -2,6 +2,46 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Table QR in plain words, the journey read in the map only, and a fresher flow standard (2026-12-10)
+
+- Rewrote **The table gets its code**: a table of the three inputs, **How signing works** (same inputs, same code; new version, new code; no secret, no code) and **Why the code needs a version**. The Why note keeps only the reasons. Redrew the step's picture and the **How T7's code is made** figure as illustrations, with fewer words in larger text and a with/without-the-secret comparison.
+- Simplified steps 2 to 14 the same way (tables and lists in place of long sentences, history left to the decisions) and replaced code names in five step pictures with plain words. Removed Table QR's **Quick start**: it repeated **Try it yourself**, which now also checks Review order; the flow-docs guide says a page with a map skips it.
+- A page with a flow map no longer shows its journey (D304, `withoutFlowSteps`): the steps stay in the Markdown for the map's panel and the content test, and leave the page and its table of contents. A link to a step's heading (Every outcome, a search result) opens the step's panel; the panel's **Show in page** is gone.
+- Reviewed Table QR against the code and the standard, and fixed: step 9's "paused cafe" (status `suspended`, not a branch's **Pause online orders**, D199); the tested closed-branch case added to step 12, Every outcome and Tests; Every outcome links the staff's outcomes on Branches; sources gain D121, D199, `security.md`, `operations.md`, the rate-limit middleware and `useCheckout.ts`; `siteUrl` in Constants; Findings statuses written as **Verified:** or **To check:**; T7 in the reproduction; `base64url` dropped as no step names it; **If you change this** merged into Constants and Edge cases; parts reordered (reference, then testers, then words). verifiedCommit is `3c263437`, the commit whose code was checked.
+- Updated the [flow docs standard](guides/flow-docs.md): five goals (map first, said once), the parts' order and groups, no Quick start on flow pages, step limits, a new idea explained once, picture rules, new writing rules, findings and sources formats, a longer checklist, and today's mistakes.
+- Passed the docs, diagram and flow-map tests (`tester-docs/tests/flow-map.test.ts`), ESLint and `nuxt typecheck`. Checked by hand that the map's 14 titles and failures still match the steps, since `content.test.ts` and `build.test.ts` fail on this Windows checkout (CRLF front matter, `\` paths) on files this step did not touch. Updated the e2e test (steps read in the panel, a step link opens its panel, step numbers on phones checked on a journey page) but did not run it; nothing here has been checked in a browser yet.
+
+### Table QR quick start and test navigation (2026-12-10)
+
+- Added a quick scan walkthrough, clarified D1 hash storage and browser tab storage, and linked the outcomes to their steps and test cases. The journey’s 14 code excerpts open on demand in the page and in the step panel.
+- Quoted the description in the page’s front matter so the flow map data loads alongside the description.
+- Documented how to reproduce the previous-table state after a failed scan and recorded the behavior decision in [open questions](open-questions.md). The reproduction remains a code trace until it is checked with a browser fixture.
+- Checked the rendered page’s links, test-row scrolling, code disclosures and phone layout in Chrome. Passed 79 docs and diagram tests and 65 existing branch and rate-limit tests. The full e2e suite requires the local `pnpm` cache, which failed its version check.
+
+### Tester docs on narrow screens (2026-12-10)
+
+- Put each numbered step marker beside its heading on phones so prose and code use the full text column. Long inline code wraps, and code captions wrap within the space beside Format and Copy.
+- The Table QR page fits at 320, 390, 768, 1024 and 1440 px and in 844 × 390 landscape in Chrome. Checked the compact step markers, the example URL, code captions and the Format control in the step panel.
+- Kept inline code in tables on one line. Chrome verified that the test file path reads as one line, the table can scroll at narrow widths, and the example URL still wraps in the journey.
+
+### Table QR flow map layout (2026-12-10)
+
+- Added tinted lane headers and consistent insets in all four phase views. Failure codes that share a step card sit below its title. On narrow surfaces each step carries its lane label, notes and failure actions. The phase controls wrap and **Open map** sits next to the instructions.
+- Checked all four phases in Chrome in light and dark mode at desktop width, plus the scan map at 320, 390, 768, 1024 and 1440 px and at 844 × 390. The map fit its container. Keyboard opening, mobile failure selection and selection in the zoomed map passed.
+- Focused ESLint, app TypeScript and docs-link tests passed. The e2e suite was skipped after `pnpm` failed its version check because Corepack could not read its local cache. The page still has two Mermaid parse errors outside the map and existing horizontal overflow at phone widths outside the map.
+
+### Table QR step illustrations (2026-12-10)
+
+- Redesigned the 14 step illustrations on Table QR. The D1 lookup shows three tables feeding one result, and the validation, response and checkout drawings show what happens for each outcome.
+- Checked every illustration in the local Chrome step panel in light and dark mode. No text clipped or overlapped. Checked the lookup at 320, 390, 768, 1024 and 1440 px, plus landscape at 844 × 390. Next, Previous and Escape worked, with no browser errors or failed local requests.
+
+### Table QR overview illustration (2026-12-10)
+
+- Reworked the Table QR SVG into scan, server and database panels. The request and reply arrows show where the code goes, and the bottom row follows a successful scan through tab storage to dine-in at T7.
+- Enlarged the printed and phone QR drawings and used the app's QR encoder with example text. Chrome confirmed that the QR stays black on white in both themes, the replacement uses a different pattern, and the drawings render in the step panels and zoom view.
+- Checked the local page in Chrome in light and dark mode and inspected it at 320, 390, 768, 1024 and 1440 px, plus landscape at 844 × 390. All ten pins opened their numbered steps by click or keyboard. On a phone-width screen, **Open** and zoom enlarged the drawing. The final run on the configured local origin had no browser errors or failed local requests.
+- Focused ESLint, TypeScript and docs-link checks passed. The tester-docs content suite stopped at its front matter parser because this Windows checkout uses CRLF. The e2e build was outside this visual check.
+
 ### Flow pages open with a map drawn from their own steps (D304, 2026-12-10)
 
 The owner asked for one picture of a flow that is quick to understand, where a click goes into the detail, and approved the Table QR preview with its drawings.

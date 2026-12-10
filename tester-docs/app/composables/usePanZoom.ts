@@ -72,8 +72,15 @@ export function usePanZoom(options: PanZoomOptions): PanZoom {
     zoomAround(event.deltaY < 0 ? 1.15 : 1 / 1.15, at.x, at.y)
   }
 
+  /**
+   * The box takes the pointer only once it moves past DRAG_START: a press that doesn't move stays a
+   * click on what is under it (a step's box in the flow map), since a captured pointer's click goes
+   * to the box instead.
+   */
+  const DRAG_START = 4
+  const dragging = new Set<number>()
+
   function onPointerDown(event: PointerEvent) {
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
     pinchDistance = 0
   }
@@ -81,6 +88,11 @@ export function usePanZoom(options: PanZoomOptions): PanZoom {
   function onPointerMove(event: PointerEvent) {
     const previous = pointers.get(event.pointerId)
     if (!previous) return
+    if (!dragging.has(event.pointerId)) {
+      if (Math.hypot(event.clientX - previous.x, event.clientY - previous.y) < DRAG_START) return
+      dragging.add(event.pointerId);
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+    }
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
     if (pointers.size === 1) {
       x.value += event.clientX - previous.x
@@ -99,6 +111,7 @@ export function usePanZoom(options: PanZoomOptions): PanZoom {
 
   function onPointerUp(event: PointerEvent) {
     pointers.delete(event.pointerId)
+    dragging.delete(event.pointerId)
     pinchDistance = 0
   }
 

@@ -263,6 +263,12 @@ importers:
       polygon-clipping:
         specifier: 0.15.7
         version: 0.15.7
+      prettier:
+        specifier: ^3.9.9
+        version: 3.9.9
+      shiki:
+        specifier: ^4.6.0
+        version: 4.6.0
       sortablejs:
         specifier: ^1.15.7
         version: 1.15.7
@@ -294,6 +300,9 @@ importers:
       '@iconify-json/lucide':
         specifier: ^1.2.136
         version: 1.2.136
+      '@iconify-json/vscode-icons':
+        specifier: ^1.2.105
+        version: 1.2.105
       '@libsql/client':
         specifier: ^0.18.0
         version: 0.18.0
@@ -1589,6 +1598,9 @@ packages:
 
   '@iconify-json/lucide@1.2.136':
     resolution: {integrity: sha512-Wk+OeDVKkw+1LELZqRR3gXWIy5jNx5XjNMvVc9KoygJYmGqclv36FYqseRuJuxBIKDggdoZWNBxNRrOkiRbtwQ==}
+
+  '@iconify-json/vscode-icons@1.2.105':
+    resolution: {integrity: sha512-NHiHqkRCptAYUNxIw+MoEab9BJciZI+f7opqslEWpHEFCTwALI87haHRzkwDf7j2l+FyKo8aFhkiB4lYQjVd6Q==}
 
   '@iconify/collections@1.0.770':
     resolution: {integrity: sha512-+sCpHxSI25IQlsZVBwK9VQz2o2vz6/vovbCoa3afLZGc0uLPdG4HqnWO1zNhVPAW+VwCx3OatRaCU4/gXiutfQ==}
@@ -10233,6 +10245,10 @@ snapshots:
       '@iconify/types': 2.0.0
 
   '@iconify-json/lucide@1.2.136':
+    dependencies:
+      '@iconify/types': 2.0.0
+
+  '@iconify-json/vscode-icons@1.2.105':
     dependencies:
       '@iconify/types': 2.0.0
 
