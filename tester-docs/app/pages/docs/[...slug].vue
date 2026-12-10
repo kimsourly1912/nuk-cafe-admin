@@ -28,6 +28,21 @@ if (!page.value) showError({ status: 404, statusText: 'Page not found' })
 const { data: navigation } = useNuxtData<ContentNavigationItem[]>('tester-docs:navigation')
 const headline = computed(() => findPageHeadline(docsTree(navigation.value), path))
 
+// A flow page (one with a map) leaves its journey out, here and in the table of contents: a step is
+// read in the map's panel, which reads the page's own, whole body.
+const shown = computed(() => {
+  const current = page.value
+  if (!current) return undefined
+  const tocLinks = current.body?.toc?.links ?? []
+  const nodes = (current.body as { value?: MinimarkNode[] } | undefined)?.value
+  if (!current.flowMap || !nodes) return { page: current, tocLinks }
+  const { nodes: kept, headingId } = withoutFlowSteps(nodes)
+  return {
+    page: { ...current, body: { ...current.body, value: kept } } as typeof current,
+    tocLinks: tocLinks.filter(link => link.id !== headingId),
+  }
+})
+
 useHead({ title: () => (page.value ? `${page.value.title} · Angder docs` : 'Angder docs') })
 </script>
 
@@ -53,8 +68,10 @@ useHead({ title: () => (page.value ? `${page.value.title} · Angder docs` : 'Ang
       </p>
 
       <ContentRenderer
-        :value="page"
+        v-if="shown"
+        :value="shown.page"
         :components="proseComponents"
+        class="[&_.docs-case-anchor]:scroll-mt-36"
       />
 
       <USeparator v-if="surround?.some(Boolean)" />
@@ -62,10 +79,10 @@ useHead({ title: () => (page.value ? `${page.value.title} · Angder docs` : 'Ang
     </UPageBody>
 
     <template
-      v-if="page.body?.toc?.links?.length"
+      v-if="shown?.tocLinks.length"
       #right
     >
-      <UContentToc :links="page.body.toc.links" />
+      <UContentToc :links="shown.tocLinks" />
     </template>
   </UPage>
 </template>
