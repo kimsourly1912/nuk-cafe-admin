@@ -3573,3 +3573,15 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Consequences:** `tester-docs/app/utils/docsSections.ts` turns the navigation into sections (unit test `tester-docs/tests/sections.test.ts`). A new top-level folder becomes a tab; it needs a `.navigation.yml`. The e2e test opens a section from its tab and the phone menu.
 - **Verified:** dev server under Node 22 at 1440, 1024, 800 and 390 px (screenshots, phone menu open); `test/e2e/tester-docs.test.ts` (5 passed); `pnpm typecheck`, `pnpm lint`, `pnpm test:unit`.
 
+### D302: A standard for explaining flows exactly as the code runs them (2026-12-10)
+
+- **Context:** the owner wants `/docs` to explain each flow so they can explain it to a team, demo it and find bugs from it. Three tries at the order map's steps (2026-12-10) missed: summaries that were wrong ("the token names the cafe"), names without meaning ("the server prices it again"), technical terms used inline, and a journey split across a diagram, a list and a table. The owner's goals: technical terms named and explained in a separate part; plain English; the flow exactly as the code does it; a journey easy to follow (owner, 2026-12-10).
+- **Decision:**
+  - [docs/guides/flow-docs.md](guides/flow-docs.md) is the standard: how to trace a flow before writing (entry point, every call, every branch, constants, data, tests, decisions, **Not traced** for gaps), the page's parts in order, the five-part step block (**What happens**, **Why**, **In the code**, **If it fails here**, **Terms**), writing rules with before and after examples, the terms rule, findings, and a checklist.
+  - Every flow page adds, beyond the step list: data before and after, constants and settings, who can do it, edge cases and races, every outcome, tests per step with **No test** rows, findings (the only place for opinion, each **Verified** or **To check**), and **Words used on this page**. State diagrams, logging and audit, cost, why it's built this way, if you change this, and try it yourself when they apply (owner, 2026-12-10).
+  - A shared [Terms](../tester-docs/content/1.concepts/4.terms.md) page explains each term once; pages link to it.
+  - [Table QR](../tester-docs/content/3.screens/2.customer-site/2.table-qr.md) is rewritten to the standard as its reference example. AGENTS.md routes "explaining a flow" to the standard.
+- **Alternatives:** a richer template only (it doesn't stop an agent summarising before tracing); a per-page glossary only (the same term explained differently on each page); the visual map as the place for depth (pages are what the tests keep true against the code).
+- **Consequences:** flow pages are longer and list more sources, so the content test flags them more often when code changes; that is the point. Other pages are rewritten to the standard one area per PR, Review order next. The order map artifact follows the pages, not the other way round.
+- **Found while tracing:** a failed table scan keeps an earlier scanned table in the tab (Table QR, Findings). Not fixed here: a docs change.
+
