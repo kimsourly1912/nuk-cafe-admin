@@ -35,7 +35,8 @@ Each is its own step and branch.
 
 ## Recently merged (for orientation)
 
-- **2026-12-09 (branch, not merged):** `/docs` describes the whole app: 44 screen pages, 16 behaviours, How it's built, journeys, a demo script (D300, [plan](plans/app-docs.md)). Next: e2e screenshots; the owner's review on staging.
+- **2026-12-09 (branch, not merged):** `/docs` layout like the Nuxt docs: section tabs in the header, the left column lists only the current section (D301).
+- **2026-12-09:** `/docs` describes the whole app: 44 screen pages, 16 behaviours, How it's built, journeys, a demo script (D300, #353, [plan](plans/app-docs.md)). Next: e2e screenshots; the owner's review on staging.
 - **2026-12-05:** KHQR **Check again** and the review alert (D298), and the docs checked against the code (#349); tester pages name their screens (#348).
 - **2026-12-05:** docs checks: stale tester pages, signature sketches and doc examples type-checked, codes and members, the Explore door test fixed, QV1 answered (D296, D295 follow-ups, D297; #345–#347); tester docs simple-first pages with diagrams (D295, #342, #344); cross-spawn 7.1.1 (#343).
 - **2026-12-04:** tester docs at `/docs` (D295, #340, #341); core cafe feature reliability batch: payment returns, Bakong confirmation, checkout eligibility, staff access, uploads, report delivery, two-cafe HTTP permissions, and the D227/D91/D149/D237/D112/D164/D193/D188 follow-ups (D294, #339).

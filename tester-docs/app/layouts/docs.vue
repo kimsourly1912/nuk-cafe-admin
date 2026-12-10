@@ -1,31 +1,81 @@
 <script setup lang="ts">
 /**
- * The tester docs' shell (D295): Nuxt UI's documentation layout. A header with search (Ctrl/⌘+K)
- * and the colour mode, the page tree on the left. No session and no cafe: the docs are global.
+ * The docs' shell (D295, D301): Nuxt UI's documentation layout, arranged like the Nuxt docs.
+ *
+ * - Expanded (≥ lg): the header's first row holds the name, search (Ctrl/⌘+K) and colour mode; its
+ *   second row the section tabs. The left column lists only the current section's pages, the right
+ *   column the page's contents.
+ * - Compact and medium: one header row; its menu holds the section tabs, then the current section's
+ *   pages. The page's contents fold into "On this page" above it (UContentToc).
+ *
+ * The second row makes the header taller from lg, so `--ui-header-height` (Nuxt UI's theme variable,
+ * which the sticky left column and contents use) grows with it here: 4rem row + 3rem tabs.
+ * No session and no cafe: the docs are global.
  */
+import type { NavigationMenuItem } from '@nuxt/ui'
+
+const route = useRoute()
+
 const { data: navigation } = await useAsyncData('tester-docs:navigation', () => queryCollectionNavigation('docs'))
 const { data: files } = useLazyAsyncData('tester-docs:search', () => queryCollectionSearchSections('docs'), { server: false })
 
-/** The tree below `/docs`: the collection's root is the Start page, its folders the sections. */
-const sections = computed(() => navigation.value?.find(item => item.path === '/docs')?.children ?? navigation.value ?? [])
+const tree = computed(() => docsTree(navigation.value))
+const sections = computed(() => docsSections(tree.value))
+const current = computed(() => currentDocsSection(sections.value, route.path))
+
+const tabs = computed<NavigationMenuItem[]>(() => sections.value.map(section => ({
+  label: section.title,
+  icon: section.icon,
+  to: section.to,
+  active: section.path === current.value?.path,
+})))
 </script>
 
 <template>
-  <div>
+  <div class="lg:[--ui-header-height:--spacing(28)]">
     <UHeader
       title="Angder docs"
       to="/docs"
+      :ui="{ container: 'h-16' }"
     >
       <template #right>
-        <UContentSearchButton :collapsed="false" />
+        <UContentSearchButton
+          :collapsed="false"
+          class="max-sm:hidden"
+        />
+        <UContentSearchButton class="sm:hidden" />
         <UColorModeButton />
       </template>
 
+      <template #bottom>
+        <div class="hidden border-t border-default lg:block">
+          <UContainer>
+            <UNavigationMenu
+              :items="tabs"
+              highlight
+              class="-mx-2.5 h-12"
+              aria-label="Docs sections"
+            />
+          </UContainer>
+        </div>
+      </template>
+
       <template #body>
-        <UContentNavigation
-          :navigation="sections"
-          highlight
+        <UNavigationMenu
+          :items="tabs"
+          orientation="vertical"
+          class="-mx-2.5"
+          aria-label="Docs sections"
         />
+
+        <template v-if="current?.children.length">
+          <USeparator class="my-4" />
+          <UContentNavigation
+            :navigation="current.children"
+            :collapsible="false"
+            highlight
+          />
+        </template>
       </template>
     </UHeader>
 
@@ -35,7 +85,9 @@ const sections = computed(() => navigation.value?.find(item => item.path === '/d
           <template #left>
             <UPageAside>
               <UContentNavigation
-                :navigation="sections"
+                v-if="current"
+                :navigation="current.children"
+                :collapsible="false"
                 highlight
               />
             </UPageAside>
@@ -49,7 +101,7 @@ const sections = computed(() => navigation.value?.find(item => item.path === '/d
     <ClientOnly>
       <UContentSearch
         :files="files ?? []"
-        :navigation="sections"
+        :navigation="tree"
         :fuse="{ resultLimit: 30 }"
       />
     </ClientOnly>

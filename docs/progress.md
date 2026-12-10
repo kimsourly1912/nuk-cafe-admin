@@ -2,6 +2,14 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Docs layout: section tabs, one section beside the page (D301, 2026-12-09)
+
+The owner asked for the `/docs` layout of the Nuxt docs (a screenshot of `nuxt.com/docs`), with Nuxt UI components: the left column held the whole tree, with Screens two levels deep.
+
+- **Built.** Header tabs for the sections from `lg` (Start, Concepts, Journeys, Screens, Behaviours, How it's built); the left column lists the current section only, its groups as fixed headings; the section or group above each page title. On phones and tablets the menu holds the tabs, then the current section. Folder names and icons now load from `.navigation.yml` (they never did: "How Its Built", no icons); Concepts and Journeys use icons the app bundles.
+- **How to verify.** `pnpm vitest run --project unit tester-docs/tests` (532 passed, with the new `sections.test.ts` and the `.navigation.yml` check); `pnpm typecheck` passed; eslint on the changed files. The dev server ran under Node 22: screenshots at 1440, 1024 (scrolled, the left column stays below the taller header), 800 and 390 px with the menu open, no console errors; `pnpm vitest run --project e2e test/e2e/tester-docs.test.ts`: 5 passed (built under Node 22). Its first test had clicked the left column's Roles and permissions link; it now opens the Overview's card from the keyboard (the card's link is an empty overlay Playwright can't click), and two tests are new: a section opened from its tab, and the phone menu. `pnpm test:unit`: 3688 passed. `pnpm lint` passed.
+- **Not done.** The full e2e suite wasn't run here; CI runs it. In the local dev server, headings inside pages look small: a dev-only stylesheet sets `h2 { font-size: 13px }`; staging isn't affected.
+
 ### The docs describe the whole app (D300, 2026-12-09)
 
 The owner asked for `/docs` to explain every screen and behaviour in detail, for the owner, demos and interviews as well as testers, with every detail of each feature (search, filters and the URL, reorder, crop and zoom, tab sync, the 409 banner).

@@ -15,7 +15,7 @@ History lookup only; do not read the full index or decisions log at startup. Sea
 | Reports/Telegram/marketing | D110–D113, D157, D163–D164, D287 |
 | AI assistant | D107–D109, D254 |
 | Operations/tests/deploy | D42, D53–D54, D83, D103, D120–D123, D133, D147, D172, D174, D175, D176, D177, D211, D212, D214, D244, D249, D251, D252, D253, D255, D256, D292, D293; production, CI pinning, e2e failure evidence, browser problems, hydration, Chrome DevTools MCP, bundle and Worker size, Nuxt Hints, HTML validation, domains, email, bot protection |
-| Documentation loading | D167, D295, D296; tester docs, plans index, docs check |
+| Documentation loading | D167, D295, D296, D300, D301; tester docs, plans index, docs check |
 
 ## Entries by ID
 
@@ -347,3 +347,4 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D298](decisions.md#d298-khqr-check-again-and-the-owners-telegram-alert-for-review-cases-2026-12-05) | KHQR **Check again** reopens the newest 25 unchecked QRs (owners, cooldown kept, one batch at a time); a new review case alerts the Server errors and reminders chats |
 | [D299](decisions.md#d299-google-refusals-name-their-reason-an-ended-workspace-sign-in-says-why-2026-12-07) | Google refusals name their reason (temporary password, super admin without two-step sign-in, disabled); the admin, counter and console sign-ins say why a sign-in ended (`SESSION_EXPIRED`), 2026-12-07 |
 | [D300](decisions.md#d300-the-docs-describe-the-whole-app-one-page-per-screen-behaviours-how-its-built-2026-12-09) | `/docs` describes the whole app: 44 screen pages (everything each screen does), 16 behaviour pages, How it's built, journeys, a demo script; labels kept; never in production |
+| [D301](decisions.md#d301-the-docs-sections-are-header-tabs-the-left-column-lists-only-the-current-section-2026-12-09) | `/docs` sections are header tabs (Nuxt docs layout); the left column lists only the current section; folder names and icons from `.navigation.yml`, 2026-12-09 |

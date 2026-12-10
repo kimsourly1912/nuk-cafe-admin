@@ -3,6 +3,8 @@
  * One tester docs page (D295): the Markdown at this address, its trust line (status, checked on,
  * commit), its table of contents and the previous and next pages.
  */
+import type { ContentNavigationItem } from '@nuxt/content'
+import { findPageHeadline } from '@nuxt/content/utils'
 import { DocsPre } from '#components'
 
 definePageMeta({ layout: 'docs' })
@@ -21,6 +23,11 @@ const { data: surround } = await useAsyncData(`tester-docs:surround:${path}`, ()
 // errors plugin as an unexpected crash (a toast and a client error report).
 if (!page.value) showError({ status: 404, statusText: 'Page not found' })
 
+// Above the title, where the page sits: its section, or the group inside Screens (Admin…). The
+// layout loads the tree under this key.
+const { data: navigation } = useNuxtData<ContentNavigationItem[]>('tester-docs:navigation')
+const headline = computed(() => findPageHeadline(docsTree(navigation.value), path))
+
 useHead({ title: () => (page.value ? `${page.value.title} · Angder docs` : 'Angder docs') })
 </script>
 
@@ -28,6 +35,7 @@ useHead({ title: () => (page.value ? `${page.value.title} · Angder docs` : 'Ang
   <UPage v-if="page">
     <UPageHeader
       :title="page.title"
+      :headline="headline"
       :description="page.description"
     >
       <template #links>

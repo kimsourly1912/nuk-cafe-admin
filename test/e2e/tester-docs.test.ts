@@ -19,8 +19,12 @@ describe('tester docs', () => {
     await page.getByText(/Checked against the code on \d{4}-\d{2}-\d{2} at commit/).waitFor()
     expect(await page.title()).toBe('Overview · Angder docs')
 
-    // A link in the page: client-side navigation, the next page queried in the browser.
-    await page.getByRole('main').getByRole('link', { name: 'Roles and permissions' }).first().click()
+    // A card in the page: client-side navigation, the next page queried in the browser. The card's
+    // link is an empty overlay (named by aria-label, no box of its own), so it is opened from the
+    // keyboard. Before D301 this clicked the left column's link, which now lists only Start.
+    const card = page.getByRole('main').getByRole('link', { name: 'Roles and permissions' }).first()
+    await card.focus()
+    await page.keyboard.press('Enter')
     await page.getByRole('heading', { level: 1, name: 'Roles and permissions' }).waitFor()
     expect(new URL(page.url()).pathname).toBe('/docs/concepts/roles-and-permissions')
     await page.getByRole('cell', { name: 'ROLE-T1', exact: true }).waitFor()
@@ -34,6 +38,39 @@ describe('tester docs', () => {
     // A `mermaid` block is drawn as a diagram under the docs CSP (DocsPre), not left as code.
     await page.locator('[data-slot="docs-diagram"] svg').first().waitFor()
     await page.getByText('Waiting for payment', { exact: true }).first().waitFor()
+  })
+
+  // D301: the sections are header tabs; the left column lists only the current section's pages.
+  it('opens a section from its tab and lists only that section beside the page', async () => {
+    const page = await createPage()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(url('/docs'), { waitUntil: 'hydration' })
+    await page.getByRole('heading', { level: 1, name: 'Overview' }).waitFor()
+
+    const aside = page.locator('aside')
+    await aside.getByRole('link', { name: 'Demo script' }).waitFor()
+    expect(await aside.getByRole('link', { name: 'Cafes and branches' }).count()).toBe(0)
+
+    // A folder has no page of its own: its tab opens the section's first page.
+    await page.getByRole('navigation', { name: 'Docs sections' }).getByRole('link', { name: 'Screens' }).click()
+    await page.getByRole('heading', { level: 1, name: 'Site home' }).waitFor()
+    expect(new URL(page.url()).pathname).toBe('/docs/screens/accounts/site-home')
+    await aside.getByRole('link', { name: 'Menu items' }).waitFor()
+    expect(await aside.getByRole('link', { name: 'Demo script' }).count()).toBe(0)
+  })
+
+  it('puts the sections and the current section\'s pages in the menu on a phone', async () => {
+    const page = await createPage()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(url('/docs/screens/admin/menu-items'), { waitUntil: 'hydration' })
+    await page.getByRole('heading', { level: 1, name: 'Menu items' }).waitFor()
+
+    await page.getByRole('button', { name: /open menu/i }).click()
+    const menu = page.getByRole('dialog')
+    await menu.getByRole('link', { name: 'Concepts' }).waitFor()
+    await menu.getByRole('link', { name: 'Queue' }).click()
+    await page.getByRole('heading', { level: 1, name: 'Queue' }).waitFor()
+    expect(new URL(page.url()).pathname).toBe('/docs/screens/counter/queue')
   })
 
   it('answers an unknown docs address with the not-found page', async () => {
