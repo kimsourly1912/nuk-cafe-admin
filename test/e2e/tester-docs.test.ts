@@ -92,7 +92,8 @@ describe('tester docs', () => {
     // A flow page doesn't show its journey: a step is read in the map's panel (D304), which opens
     // its source excerpt on demand, with Shiki's colours intact.
     expect(await page.locator('[data-slot="docs-steps"]').count()).toBe(0)
-    await page.getByRole('button', { name: 'Step 1: The table gets its code' }).first().click()
+    // Step 1 has no pin in the drawing (it happens before the scan), so it opens from its box.
+    await page.locator('[data-slot="docs-flow-map"] button[data-step="0"]').click()
     const firstStep = page.getByRole('dialog', { name: 'The table gets its code' })
     const excerpt = firstStep.locator('pre.shiki').first()
     await excerpt.waitFor({ state: 'hidden' })
@@ -109,7 +110,9 @@ describe('tester docs', () => {
     const cards = await meaning.count()
     await shapeStep.getByRole('button', { name: 'Regular expression' }).click()
     await expect.poll(() => meaning.count()).toBe(cards + 1)
+    // A closing popover still takes Escape, so the panel's Escape waits until it is gone.
     await page.keyboard.press('Escape')
+    await expect.poll(() => meaning.count()).toBe(cards)
     await page.keyboard.press('Escape')
     await shapeStep.waitFor({ state: 'hidden' })
     await page.getByRole('link', { name: 'CUSTOMER-T23', exact: true }).click()
