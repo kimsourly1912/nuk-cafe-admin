@@ -2,6 +2,11 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Checkout gives dine-in counter collection instructions (2026-12-11)
+
+- Review order tells dine-in customers to collect their order at the counter when ready, matching the existing collection rule in D106. The page still shows the scanned table.
+- Compiled the updated Vue template and checked the text for dine-in and pickup. Added a counter collection assertion to the existing dine-in checkout browser test. The PR runs the repository checks.
+
 ### Invalid Table QR clears the previous table (D305, 2026-12-11)
 
 - Clear the old table when a scan returns 404. Preserve the cart and leave Retry available on temporary failures. This resolves the failed-scan behavior question.
