@@ -4,12 +4,13 @@
  * and the table (`GET /api/tables/{token}`, global: D140); this tab then orders for that table and
  * goes to the menu. A token that doesn't work (rotated, archived table or branch, mistyped) says so:
  * the reason is never told (the server answers 404 for all of them). Its cafe is unknown then, so
- * there's no link to any cafe's menu (D221): the staff help, or the cafe's own link.
+ * there's no link to any cafe's menu (D221): the staff help, or the cafe's own link. A 404 clears
+ * the previously scanned table. Other errors leave it available while the customer can retry.
  */
 import { useTableContext } from '../composables/useShopMenu'
 
 const route = useRoute()
-const { setTable } = useTableContext()
+const { table, clearTable, setTable } = useTableContext()
 const token = computed(() => String(route.params.token ?? ''))
 const { data, error, refresh } = useApiQuery('menu:table', request => apiClient.tables.scan({ token: token.value }, request))
 
@@ -21,6 +22,10 @@ watch(data, (scanned) => {
 }, { immediate: true })
 
 const notFound = computed(() => error.value?.kind === 'not_found')
+// The saved table can load on mount after a fast 404. Observe it as well as the scan result.
+watch([notFound, table], ([missing, selected]) => {
+  if (missing && selected) clearTable()
+}, { immediate: true })
 </script>
 
 <template>
