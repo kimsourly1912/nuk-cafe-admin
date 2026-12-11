@@ -2,6 +2,11 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Counter preserves cents entered for USD cash (2026-12-11)
+
+- Calculate change from the dollars and cents the cashier enters. The USD field's buttons still add or subtract $0.25.
+- The counter browser test now checks that $2.24 is one cent short of a $2.25 order and that $5.10 gives $2.85 in change. A focused component check reproduced both errors with the old setting and verified the corrected amounts and the $0.25 arrow-key increment.
+
 ### Checkout keeps temporary table lookup failures retryable (2026-12-11)
 
 - Convert the branch service's explicit table-not-found response to `TABLE_UNAVAILABLE`. Let other lookup errors reach the normal server error handler so the customer can retry at the same table.
