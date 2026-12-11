@@ -356,6 +356,8 @@ describe('dining tables', () => {
     expect(await dialog.getByLabel('QR link').inputValue()).toBe(T1.qrUrl)
     const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Download SVG' }).click()])
     expect(download.suggestedFilename()).toBe('table-01-qr.svg')
+    const [png] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Download PNG' }).click()])
+    expect(png.suggestedFilename()).toBe('table-01-qr.png')
   })
 
   it('adds a table with an area and its seats, and refuses a name another table has on its field', async () => {
