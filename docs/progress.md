@@ -2,6 +2,11 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Review order retries match the saved attempt (2026-12-11)
+
+- Offer **Retry order** when the current order input and buyer match the saved request. If the input changes and prices could not be checked, keep placement disabled and offer **Retry prices**. After an uncertain response, direct a customer with edited input to **Your orders** to check the earlier order.
+- A focused Vue check reproduced the no-op before the fix. It passed the edited note, retained quote, changed guest name, and matching retry cases using the real checkout fingerprint and saved key. Added the edited-input checks to the existing checkout browser tests.
+
 ### Four-module white border on QR images (2026-12-11)
 
 - Render a four-module white border around Table QR and counter KHQR images. Table SVG and PNG downloads use the same renderer, and the encoded data is unchanged.

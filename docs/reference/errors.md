@@ -141,7 +141,8 @@ Source: `app/components/ApiErrorAlert.vue`
 |---|---|---|---|
 | `error` | `unknown` | **required** | Anything. It's normalized with `ApiError.from`, so passing `useApiQuery`'s `error` is fine. |
 | `title` | `string` | `'Could not load data'` | Alert title. The description is the error message. |
-| `@retry` | `() => void` | none | Clicked Retry. Usually `refresh()`. |
+| `retryLabel` | `string` | `'Retry'` | Button label. Review order uses `'Retry prices'`. |
+| `@retry` | `() => void` | none | Clicked the retry button. Usually `refresh()`. |
 
 ---
 
