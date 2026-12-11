@@ -6,7 +6,8 @@ import { encode } from 'uqr'
  * themes: scanners need that contrast, so the colors are part of the image, not of the UI theme.
  */
 
-const QUIET_ZONE = 2
+// QR Code requires four blank modules on each side of the symbol.
+const QUIET_ZONE = 4
 
 export interface QrImage {
   /** Width and height in modules, quiet zone included. */

@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Four-module white border on QR images (2026-12-11)
+
+- Render a four-module white border around Table QR and counter KHQR images. Table SVG and PNG downloads use the same renderer, and the encoded data is unchanged.
+- Measured all four sides before and after the fix with the project's QR encoder. Rasterized the SVG to check its white border in pixels. Added a renderer regression test and a PNG download assertion to the branch browser test.
+- Physical scans of a printed table card and a banking app are pending. The PR runs the repository checks.
+
 ### Checkout gives dine-in counter collection instructions (2026-12-11)
 
 - Review order tells dine-in customers to collect their order at the counter when ready, matching the existing collection rule in D106. The page still shows the scanned table.
