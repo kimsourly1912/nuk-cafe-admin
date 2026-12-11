@@ -8,6 +8,7 @@
 const props = defineProps<{
   error: unknown
   title?: string
+  retryLabel?: string
 }>()
 
 const emit = defineEmits<{ retry: [] }>()
@@ -21,7 +22,7 @@ const apiError = computed(() => ApiError.from(props.error))
     variant="subtle"
     icon="i-lucide-circle-alert"
     :title="title ?? 'Could not load data'"
-    :actions="[{ label: 'Retry', icon: 'i-lucide-refresh-cw', onClick: () => emit('retry') }]"
+    :actions="[{ label: retryLabel ?? 'Retry', icon: 'i-lucide-refresh-cw', onClick: () => emit('retry') }]"
   >
     <template #description>
       <p>{{ apiError.message }}</p>

@@ -115,7 +115,17 @@ describe('placing an order', () => {
       await page.reload({ waitUntil: 'domcontentloaded' })
       const retryPlace = button(page, buyer === 'guest' ? 'Retry order' : 'Place order · $2.50')
       await retryPlace.waitFor()
-      if (buyer === 'guest') await expect.poll(() => page.getByLabel('Your name').inputValue()).toBe('Lost reply guest')
+      if (buyer === 'guest') {
+        await expect.poll(() => page.getByLabel('Your name').inputValue()).toBe('Lost reply guest')
+        await button(page, 'Add a note').click()
+        const note = page.getByLabel('Note for Banana Bread')
+        await note.fill('Changed while prices are unavailable')
+        await expect.poll(() => retryPlace.count()).toBe(0)
+        expect(await button(page, 'Place order').isDisabled()).toBe(true)
+        await button(page, 'Retry prices').waitFor()
+        await note.fill('')
+        await retryPlace.waitFor()
+      }
       const retry = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/c/nuk/shop/orders')
       await retryPlace.click()
       const response = await retry
@@ -288,8 +298,11 @@ describe('placing an order', () => {
     expect(await stored()).not.toMatch(/Retry original name|Keep this note/)
 
     await name.fill('Retry changed name')
+    const alert = page.getByRole('alert').filter({ hasText: 'Check Your orders for your earlier order.' })
+    await alert.getByRole('link', { name: 'Your orders' }).waitFor()
     await place.click()
     await expect.poll(() => keys.length).toBe(2)
+    await page.getByText(/couldn't confirm your order/i).waitFor()
     await expect.poll(() => place.isEnabled()).toBe(true)
     expect(keys[1]).not.toBe(keys[0])
     expect(await stored()).toContain(keys[1])
