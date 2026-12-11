@@ -288,7 +288,7 @@ useSeoMeta({ robots: 'noindex' })
                   </template>
                 </p>
                 <p class="text-sm text-muted">
-                  {{ checkout.table.value ? `We'll bring it to your table${branch ? ` at ${branch.name}` : ''}.` : 'As soon as possible' }}
+                  {{ checkout.table.value ? 'Collect your order at the counter when ready.' : 'As soon as possible' }}
                 </p>
               </div>
               <UButton
