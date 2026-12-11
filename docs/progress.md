@@ -2,6 +2,11 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Counter clears the payment retry once the order is paid (2026-12-11)
+
+- Keep the same request key while an unpaid order can be retried. When the queue shows the payment, remove the retry and use the existing **Paid meanwhile** acknowledgement before the cashier can mark the order ready.
+- A focused Vue check reproduced the stale retry and verified that a late failure is also hidden after the queue shows the payment. The counter browser test drops the first request, then commits the retry and drops its response before refreshing the queue.
+
 ### Counter preserves cents entered for USD cash (2026-12-11)
 
 - Calculate change from the dollars and cents the cashier enters. The USD field's buttons still add or subtract $0.25.

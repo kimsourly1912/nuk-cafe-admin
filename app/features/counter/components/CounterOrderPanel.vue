@@ -14,7 +14,7 @@
  * - **Cancel order** (not once ready): the cancel dialog.
  *
  * A refused payment says why here: changed meanwhile (Reload), the 30 minutes over, or no answer
- * (Try again with the same key: never recorded twice).
+ * (Try again with the same key while the order still awaits payment).
  *
  * The queue refreshes underneath an open panel. If the order moves on meanwhile (another cashier
  * paid it or marked it ready), the panel says so and offers the next action only after OK:
@@ -113,7 +113,7 @@ const formatAmount = (amount: number) => (method.value === 'cash_khr' ? formatRi
 
 const body = computed<PayOrderInput | null>(() => {
   const order = props.order
-  if (!order) return null
+  if (order?.status !== 'awaiting_payment') return null
   if (method.value === 'cash_usd') return { version: order.version, method: 'cash_usd' }
   if (method.value === 'cash_khr') return props.khrRate ? { version: order.version, method: 'cash_khr', khrPerUsd: props.khrRate.khrPerUsd } : null
   if (props.khqr && !khqrCharge.value) return null
@@ -239,7 +239,7 @@ const busy = computed(() => (props.order ? actions.isBusy(props.order) : false))
           />
         </div>
         <div
-          v-if="failure"
+          v-if="order.status === 'awaiting_payment' && failure"
           role="alert"
         >
           <UAlert

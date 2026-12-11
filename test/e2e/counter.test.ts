@@ -535,6 +535,47 @@ describe('the counter', () => {
     await panel(page).getByText(/by Sophea · Cash USD \$2\.25/).waitFor()
   })
 
+  it('offers a same-key payment retry only until the queue shows the order as paid', { timeout: 60_000 }, async () => {
+    allowBrowserProblems(/request failed: POST \/api\/c\/nuk\/counter\/[\w-]+\/orders\/[\w-]+\/pay \(net::ERR_FAILED\)/)
+    const order = await placeOrder(seed.customers.counterShopperA)
+    const { page } = await cashierAtCounter(1180, page => page.clock.install())
+    const queueUrl = url(`/api/c/nuk/counter/${seed.openBranchId}/orders`)
+    const payUrl = `${queueUrl}/${order.id}/pay`
+    await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+    const sheet = panel(page)
+    const confirm = sheet.getByRole('button', { name: 'Confirm payment · $2.25' })
+    const retry = sheet.getByRole('button', { name: 'Try again', exact: true })
+
+    // Keep the queue on the last unpaid snapshot until the cashier has seen the lost response.
+    const unpaidQueue = await page.request.get(queueUrl)
+    expect(unpaidQueue.ok()).toBe(true)
+    await page.route(queueUrl, route => route.fulfill({ response: unpaidQueue }))
+    const paymentKeys: (string | undefined)[] = []
+    await page.route(payUrl, async (route) => {
+      paymentKeys.push(route.request().headers()['idempotency-key'])
+      if (paymentKeys.length === 2) {
+        const paid = await route.fetch()
+        expect(paid.status()).toBe(200)
+      }
+      // The first request never reaches the server. The second commits and loses its response.
+      await route.abort()
+    })
+
+    await confirm.click()
+    await retry.click()
+    await retry.waitFor()
+    expect(paymentKeys[0]).toBeTruthy()
+    expect(paymentKeys).toEqual([paymentKeys[0], paymentKeys[0]])
+
+    await page.unroute(queueUrl)
+    await page.clock.runFor('00:11')
+    await sheet.getByText('Paid meanwhile by Sophea: it\'s being prepared.').waitFor()
+    expect(await retry.count()).toBe(0)
+    expect(await sheet.getByRole('button', { name: 'Mark ready' }).count()).toBe(0)
+    await sheet.getByRole('button', { name: 'OK', exact: true }).click()
+    await sheet.getByRole('button', { name: 'Mark ready' }).waitFor()
+  })
+
   it('`?order=` (Telegram\'s Open order, D113) opens that order, then leaves the URL', async () => {
     const order = await placeOrder(seed.customers.counterShopperA)
     try {
