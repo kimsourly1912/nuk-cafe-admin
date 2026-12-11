@@ -763,9 +763,9 @@ const section = useUrlTab(ITEM_FORM_SECTIONS.map(s => s.value), 'section')
 
 ## `<QrCode>`
 
-A QR code as an inline SVG, dark on light in both themes (scanners need the contrast, so the colors belong to the image): a table's link (D91), an order's KHQR at the counter (D130). `role="img"` named by `label`. The drawing is `qrImage(value)` (`uqr`, error correction M, a 2-module quiet zone); `qrSvg(value)` gives a standalone SVG file (the table downloads).
+A QR code as an inline SVG, dark on light in both themes (scanners need the contrast, so the colors belong to the image): a table's link (D91), an order's KHQR at the counter (D130). `role="img"` named by `label`. The drawing is `qrImage(value)` (`uqr`, error correction M, a four-module quiet zone); `qrSvg(value)` gives a standalone SVG file (the table downloads).
 
-Source: `app/components/QrCode.vue`, `app/utils/qr-code.ts` (both auto-imported).
+Source: `app/components/QrCode.vue`, `app/utils/qr-code.ts` (both auto-imported). Tests: `test/unit/qr-code.test.ts`.
 
 ```vue
 <QrCode :value="charge.qr" :label="`KHQR for order 042, $8.75`" class="w-56" />
