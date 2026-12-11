@@ -1,9 +1,10 @@
 import { eq, sql } from 'drizzle-orm'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CreateItemInput, MenuItem } from '#shared/contracts/menu-items'
 import type { ModifierGroup } from '#shared/contracts/menu-modifiers'
 import type { OrderLineInput, PlaceOrderInput } from '#shared/contracts/orders'
 import { archiveTable, createTable, pauseBranch, resumeBranch, updateBranchSettings } from '#server/features/branches'
+import * as branchRepo from '#server/features/branches/branches.repository'
 import type { Actor, BranchActor } from '#server/features/identity'
 import { archiveItem, createAvailabilityRule, updateAvailabilityRule, updateModifier, updatePromotion, archiveModifier, archiveOptionValue, createPromotion, endPromotion, createCategory, createItem, createModifierGroup, createOptionSet, publishItem, setSoldOut, updateItem } from '#server/features/menu'
 import { orderEvents, orderLines, counterPayments, orders } from '#server/features/orders/orders.schema'
@@ -288,6 +289,26 @@ describe('dine-in (Q42)', () => {
     const table = await createTable(db, admin, branchId, { label: 'T12', area: null, seats: 2 }, qr)
     const order = await placed(sokha, { tableToken: tokenOf(table.qrUrl) })
     expect(order).toMatchObject({ orderType: 'dine_in', table: { label: 'T12' } })
+  })
+
+  it('keeps a failed table lookup retryable and places one dine-in order on retry', async () => {
+    const table = await createTable(db, admin, branchId, { label: 'T7', area: null, seats: 2 }, qr)
+    const body = { tableToken: tokenOf(table.qrUrl) }
+    const key = crypto.randomUUID()
+    const timeout = new Error('Injected table lookup timeout')
+    const lookup = vi.spyOn(branchRepo, 'findTableByTokenHash').mockRejectedValueOnce(timeout)
+    try {
+      await expect(place(sokha, body, NOON, key)).rejects.toBe(timeout)
+      expect(await orderCount()).toBe(0)
+    }
+    finally {
+      lookup.mockRestore()
+    }
+
+    const { orderId } = await place(sokha, body, NOON, key)
+    expect(await getOrder(db, sokha, orderId)).toMatchObject({ orderType: 'dine_in', table: { label: 'T7' } })
+    expect(await place(sokha, body, NOON, key)).toEqual({ orderId, replayed: true })
+    expect(await orderCount()).toBe(1)
   })
 
   it('refuses a token of another branch, an archived table or a made-up token: never pickup instead', async () => {
