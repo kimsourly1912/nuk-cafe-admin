@@ -29,7 +29,7 @@ const QUOTE_SETTLE_MS = 400
  * Placing keeps its own `placing` state, like the account forms (D97): its failures are shown on
  * the page, next to the order, never as a toast.
  */
-export function useCheckout() {
+export function useCheckout(guestName: Ref<string>) {
   const shop = useShopBranch()
   const branchId = computed(() => shop.requestedBranchId.value ?? shop.branches.value[0]?.id)
   const cart = useCart(branchId)
@@ -112,6 +112,38 @@ export function useCheckout() {
   const { account, guest, userId, known } = useCustomerAccount()
   const { signInAsGuest } = useAccountActions()
   const orderSource = useOrderSource()
+
+  function placementInput(body: NonNullable<typeof placeBody.value>) {
+    const source = orderSource.current()
+    return {
+      ...(account.value ? body : { ...body, guestName: guestName.value.trim() }),
+      ...(source ? { source } : {}),
+    }
+  }
+
+  const hasPendingPlacement = computed(() => Boolean(userId.value && attempt.hasPending(branchId.value)))
+  const retryContext = computed(() => {
+    const body = placeBody.value
+    const user = userId.value
+    if (!hasPendingPlacement.value || !body || !user) return null
+    return { input: placementInput(body), slug: slug.value, user }
+  })
+  const checkedRetry = shallowRef<{ context: NonNullable<typeof retryContext.value>, fingerprint: string }>()
+  watch(retryContext, async (context, _, onCleanup) => {
+    if (!context) return
+    let current = true
+    onCleanup(() => {
+      current = false
+    })
+    const fingerprint = await checkoutFingerprint(context.input, context.slug, context.user)
+    if (current) checkedRetry.value = { context, fingerprint }
+  }, { immediate: true })
+  // Disable retry as soon as the input changes, before its asynchronous hash completes.
+  const canRetryPlacement = computed(() => {
+    const checked = checkedRetry.value
+    return Boolean(checked && checked.context === retryContext.value && attempt.match(checked.fingerprint))
+  })
+
   watch([known, userId], ([ready, id]) => {
     if (ready && !id) attempt.clear()
   }, { immediate: true })
@@ -131,8 +163,8 @@ export function useCheckout() {
       && Date.parse(result.quote.expiresAt) > Date.now()) return result
   }
 
-  /** Places the order; resolves to it, or `null` with `failure` set. `guestName`: without an account. */
-  async function place(options: { guestName?: string } = {}): Promise<Order | null> {
+  /** Places the order. Resolves to it, or returns `null` if placement cannot continue. */
+  async function place(): Promise<Order | null> {
     if (placing.value || placed.value || !known.value || Date.now() < waitUntil.value || failure.value?.kind === 'keyConflict') return null
     // The last refusal stays on screen while placing again: clearing it here would collapse the
     // banner and shift the page, then bring it back when the server refuses again. It is replaced
@@ -148,8 +180,7 @@ export function useCheckout() {
       const body = placeBody.value
       if (!body) return null
       const pricingKey = quoteKey.value
-      const source = orderSource.current()
-      const input = { ...(account.value ? body : { ...body, guestName: options.guestName }), ...(source ? { source } : {}) }
+      const input = placementInput(body)
       let user = userId.value
       let fingerprint = user ? await checkoutFingerprint(input, slug.value, user) : undefined
       assertCurrent()
@@ -235,7 +266,8 @@ export function useCheckout() {
     retryQuote: () => {
       if (Date.now() >= quoteWaitUntil.value) return quote.refresh()
     },
-    canRetryPlacement: computed(() => Boolean(userId.value && attempt.hasPending(branchId.value))),
+    hasPendingPlacement,
+    canRetryPlacement,
     change,
     placing,
     placed,

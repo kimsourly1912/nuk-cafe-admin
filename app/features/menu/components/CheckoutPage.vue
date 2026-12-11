@@ -33,14 +33,18 @@ const tenantPath = useTenantPath()
 const { name: cafeName, logoUrl } = useCafe()
 
 const mounted = useMounted()
-const checkout = useCheckout()
+const guestName = ref('')
+const checkout = useCheckout(guestName)
 const { cart, quote, quoteSettling, change, placing, placed, failure, waitSeconds, quoteWaitSeconds } = checkout
 const { account, guest, known } = useCustomerAccount()
 const route = useRoute()
 
 const lines = computed(() => cart.lines.value)
 const quoted = computed(() => quote.data.value ?? null)
-const retryWithoutQuote = computed(() => checkout.canRetryPlacement.value && !quoted.value?.orderable)
+const retryWithoutQuote = computed(() => checkout.canRetryPlacement.value && (!quoted.value?.orderable || Boolean(quote.error.value)))
+const editedAttempt = computed(() => checkout.hasPendingPlacement.value && !checkout.canRetryPlacement.value)
+const needsPricesForEditedOrder = computed(() => editedAttempt.value && Boolean(quote.error.value))
+const checkPreviousOrder = computed(() => failure.value?.kind === 'keyConflict' || (failure.value?.kind === 'retry' && editedAttempt.value))
 // By key, not position: removing a line keeps the others' prices while the new quote comes.
 const quotedLine = (cartLine: CartLine) =>
   quoted.value?.lines.find(line => lineKey(line.variationId, line.modifierIds) === cartLine.key)
@@ -62,7 +66,6 @@ const loading = computed(() => !mounted.value || !known.value || checkout.shop.l
 const shopError = computed(() => (checkout.shop.branches.value.length ? undefined : checkout.shop.error.value))
 
 // --- Without an account: the name the counter calls (D156) ---
-const guestName = ref('')
 // A guest's earlier name, once known ("Guest" is the placeholder before their first order).
 watch(guest, (next) => {
   if (next && next.name !== 'Guest' && !guestName.value) guestName.value = next.name
@@ -77,7 +80,7 @@ async function submit() {
     nameInput.value?.inputRef?.focus()
     return
   }
-  const order = await checkout.place({ guestName: guestName.value.trim() })
+  const order = await checkout.place()
   if (order) await navigateTo(tenantPath(`/orders/${order.id}`), { replace: true })
 }
 
@@ -88,7 +91,7 @@ const action = computed(() => {
   const repricing = !retryWithoutQuote.value && (quoteSettling.value || quote.pending.value)
   return {
     label: placing.value ? 'Placing order…' : retryWithoutQuote.value ? 'Retry order' : `Place order${total}`,
-    disabled: (!quoted.value?.orderable && !retryWithoutQuote.value) || placing.value || waitSeconds.value > 0 || failure.value?.kind === 'keyConflict',
+    disabled: (!quoted.value?.orderable && !retryWithoutQuote.value) || needsPricesForEditedOrder.value || placing.value || waitSeconds.value > 0 || failure.value?.kind === 'keyConflict',
     loading: placing.value || repricing,
   }
 })
@@ -238,13 +241,13 @@ useSeoMeta({ robots: 'noindex' })
               color="error"
               variant="subtle"
               icon="i-lucide-circle-alert"
-              :title="failure.kind === 'rateLimit' ? checkoutWaitMessage(waitSeconds) : failure.message"
+              :title="checkPreviousOrder && failure.kind === 'retry' ? 'Check Your orders for your earlier order.' : failure.kind === 'rateLimit' ? checkoutWaitMessage(waitSeconds) : failure.message"
               :actions="failure.kind === 'table'
                 ? [{ label: 'Switch to pickup', color: 'neutral', variant: 'outline', disabled: placing, onClick: switchToPickup }]
-                : failure.kind === 'keyConflict'
+                : checkPreviousOrder
                   ? [{ label: 'Your orders', color: 'neutral', variant: 'outline', to: tenantPath('/orders') }]
                   : failure.kind === 'retry' || failure.kind === 'rateLimit'
-                    ? [{ label: 'Try again', color: 'neutral', variant: 'outline', disabled: placing || waitSeconds > 0, onClick: submit }]
+                    ? [{ label: 'Try again', color: 'neutral', variant: 'outline', disabled: action.disabled || action.loading, onClick: submit }]
                     : undefined"
             />
           </div>
@@ -267,6 +270,7 @@ useSeoMeta({ robots: 'noindex' })
             v-else-if="quote.error.value"
             :error="quote.error.value"
             title="Couldn't check the prices"
+            retry-label="Retry prices"
             @retry="quote.refresh()"
           />
         </div>
