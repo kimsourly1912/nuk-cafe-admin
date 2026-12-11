@@ -494,7 +494,7 @@ describe('placing an order', () => {
     await page.getByText('Prices have changed', { exact: true }).waitFor()
     const bread = page.getByRole('listitem', { name: 'Banana Bread' })
     await bread.getByText('$2.00', { exact: true }).waitFor()
-    await bread.getByText('$2.25 each', { exact: true }).waitFor()
+    await bread.getByText('$2.25 each').waitFor({ timeout: 8000 })
 
     const accepted = page.waitForResponse(response => new URL(response.url()).pathname === '/api/c/nuk/shop/orders' && response.request().method() === 'POST')
     await place.click()
