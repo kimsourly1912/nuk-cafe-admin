@@ -27,7 +27,9 @@ export async function validateCheckout(db: Db, tenantId: string, input: PlaceOrd
     }
     catch (error) {
       // A failed lookup must remain retryable. Only a confirmed missing table is unavailable.
-      if (!isError(error) || error.statusCode !== 404 || error.data?.code !== ErrorCodes.NOT_FOUND) throw error
+      if (!isError(error) || error.statusCode !== 404) throw error
+      const data = error.data
+      if (!data || typeof data !== 'object' || !('code' in data) || data.code !== ErrorCodes.NOT_FOUND) throw error
     }
     if (!table) throw tableUnavailable()
   }
