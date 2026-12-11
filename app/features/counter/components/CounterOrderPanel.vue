@@ -323,6 +323,7 @@ const busy = computed(() => (props.order ? actions.isBusy(props.order) : false))
                 v-model="receivedUsd"
                 :min="0"
                 :step="0.25"
+                :step-snapping="false"
                 :format-options="{ style: 'currency', currency: 'USD' }"
                 placeholder="Exact"
                 :disabled="submitting"

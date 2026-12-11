@@ -4,6 +4,8 @@ Checked against `main` `e95630d` and GitHub on 2026-12-05: one pull request is o
 
 ## In review
 
+- **Counter cash:** the USD field preserves typed cents when calculating change. [Progress](progress.md#counter-preserves-cents-entered-for-usd-cash-2026-12-11).
+
 - **Table QR (D305):** rejected scans clear the previous table selection. [Progress](progress.md#invalid-table-qr-clears-the-previous-table-d305-2026-12-11).
 - **#350:** old Telegram and channel connect links cleared by daily jobs instead of another cafe's Connect request (audit N9), and the Payments page's first load (D238). [Progress](progress.md#payments-first-load-and-old-connect-links-in-the-daily-jobs-d238-n9-2026-12-05).
 

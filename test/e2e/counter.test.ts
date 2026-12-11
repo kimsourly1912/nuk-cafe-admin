@@ -237,15 +237,21 @@ describe('the counter', () => {
     const sheet = panel(page)
     await sheet.getByText('1 × Banana Bread').waitFor()
     await sheet.getByText('Warm it up').waitFor()
-    // Short: Confirm waits.
-    await sheet.getByRole('spinbutton').fill('1')
-    await sheet.getByRole('spinbutton').blur()
+    // One cent short still blocks confirmation.
+    const received = sheet.getByRole('spinbutton')
+    await received.fill('2.24')
+    await received.blur()
     await sheet.getByText('Short by').waitFor()
+    await sheet.getByText('$0.01', { exact: true }).waitFor()
     expect(await sheet.getByRole('button', { name: 'Confirm payment · $2.25' }).isDisabled()).toBe(true)
     // A quick amount: the change to give.
     await sheet.getByRole('button', { name: '$5.00' }).click()
     await sheet.getByText('Change (USD)').waitFor()
     await sheet.getByText('$2.75').waitFor()
+    // A typed amount keeps the cents when the field loses focus.
+    await received.fill('5.10')
+    await received.blur()
+    await sheet.getByText('$2.85', { exact: true }).waitFor()
     await sheet.getByRole('button', { name: 'Confirm payment · $2.25' }).click()
     await toast(page, `Order ${number(order)} paid`).waitFor()
 
