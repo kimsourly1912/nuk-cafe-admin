@@ -9,6 +9,7 @@ interface CheckoutAttempt {
   fingerprint: string
   branchId: string
   expectedTotalMinor: number
+  expectedUnitPricesMinor?: number[]
   expiresAt: number
 }
 
@@ -55,7 +56,14 @@ export function useCheckoutAttempt() {
 
   function start(body: PlaceOrderInput, fingerprint: string) {
     const key = crypto.randomUUID()
-    write({ key, fingerprint, branchId: body.branchId, expectedTotalMinor: body.expectedTotalMinor, expiresAt: Date.now() + ATTEMPT_MS })
+    write({
+      key,
+      fingerprint,
+      branchId: body.branchId,
+      expectedTotalMinor: body.expectedTotalMinor,
+      expectedUnitPricesMinor: body.expectedUnitPricesMinor,
+      expiresAt: Date.now() + ATTEMPT_MS,
+    })
     return key
   }
 
@@ -67,7 +75,7 @@ export function useCheckoutAttempt() {
   return { match, start, hasPending, clear, clearCart }
 }
 
-export async function checkoutFingerprint(body: Omit<PlaceOrderInput, 'expectedTotalMinor'>, slug: string, userId: string): Promise<string> {
+export async function checkoutFingerprint(body: Omit<PlaceOrderInput, 'expectedTotalMinor' | 'expectedUnitPricesMinor'>, slug: string, userId: string): Promise<string> {
   const bytes = new TextEncoder().encode(JSON.stringify([slug, userId, body]))
   const digest = await crypto.subtle.digest('SHA-256', bytes)
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')

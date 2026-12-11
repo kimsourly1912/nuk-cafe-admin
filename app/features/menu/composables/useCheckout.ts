@@ -21,7 +21,7 @@ const QUOTE_SETTLE_MS = 400
  *   and the order can't be placed.
  * - **Price changes** the customer didn't cause (a new quote with other unit prices) are kept
  *   until the order is placed, so the page can show the old prices struck through.
- * - **Placing** keeps a pending key and the accepted total across reloads. A retry of the same
+ * - **Placing** keeps a pending key and the accepted prices across reloads. A retry of the same
  *   input in the same cafe and session sends the original request.
  * - **Without an account** (D156): placing signs this browser in as a guest first and sends the
  *   name the customer gave; an account sends none (it has its name).
@@ -186,6 +186,7 @@ export function useCheckout(guestName: Ref<string>) {
       assertCurrent()
       const previous = fingerprint ? attempt.match(fingerprint) : undefined
       let total = previous?.expectedTotalMinor
+      let expectedUnitPricesMinor = previous?.expectedUnitPricesMinor
       let priced: typeof quoteQuery.data.value
       if (!previous) {
         if (!quote.data.value?.orderable || quote.pending.value || quoteSettling.value || Date.now() < quoteWaitUntil.value) return null
@@ -200,7 +201,10 @@ export function useCheckout(guestName: Ref<string>) {
         }
         priced = freshQuote(pricingKey)
         if (!priced?.quote.orderable) return null
+        const unitPrices = priced.quote.lines.map(line => line.unitPriceMinor)
+        if (!unitPrices.every(price => price !== null)) return null
         total = priced.quote.totalMinor
+        expectedUnitPricesMinor = unitPrices
 
         // Start a guest session only after the new order has a usable quote.
         if (!account.value && !guest.value) await signInAsGuest()
@@ -219,7 +223,12 @@ export function useCheckout(guestName: Ref<string>) {
       if (!user || !fingerprint) throw new ApiError('Sign in to continue.', { kind: 'unauthorized', status: 401 })
       if (total === undefined || JSON.stringify(placeBody.value) !== JSON.stringify(body)) return null
       if (!previous && (!priced || freshQuote(pricingKey) !== priced)) return null
-      const pendingBody = { ...input, expectedTotalMinor: total }
+      const pendingBody = {
+        ...input,
+        expectedTotalMinor: total,
+        // Older pending requests never sent the line prices. Replay their original body.
+        ...(expectedUnitPricesMinor ? { expectedUnitPricesMinor } : {}),
+      }
       sentKey = previous?.key ?? attempt.start(pendingBody, fingerprint)
       const order = await apiClient.shop.orders.place(pendingBody, { idempotencyKey: sentKey })
       assertBuyer()

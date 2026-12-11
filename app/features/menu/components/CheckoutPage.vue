@@ -230,7 +230,7 @@ useSeoMeta({ robots: 'noindex' })
             variant="subtle"
             icon="i-lucide-triangle-alert"
             title="Prices have changed"
-            description="The cafe updated some prices since you added these items. Check the new total before placing your order."
+            description="The cafe updated some prices since you added these items. Review the updated item prices before placing your order."
           />
           <!-- A refusal for new prices is the warning above; this says the rest -->
           <div

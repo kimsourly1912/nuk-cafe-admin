@@ -159,6 +159,18 @@ describe('placing an order', () => {
     expect(await orderCount()).toBe(0)
   })
 
+  it('refuses changed unit prices before placement even though the total matches', async () => {
+    await updateItem(db, admin, bread.id, { version: bread.version, variations: [{ valueIds: [], priceMinor: 300, status: 'active' }] })
+    await updateModifier(db, admin, milk.id, oat(), { version: milk.version, name: 'Oat milk', priceDeltaMinor: 25, isDefault: false })
+
+    await expectApiError(() => place(sokha, { expectedUnitPricesMinor: [375, 250] }), 409, 'PRICES_CHANGED')
+    expect(await orderCount()).toBe(0)
+
+    const accepted = await placed(sokha, { expectedUnitPricesMinor: [350, 300] })
+    expect(accepted.totalMinor).toBe(1000)
+    expect(accepted.lines.map(line => line.unitPriceMinor)).toEqual([350, 300])
+  })
+
   it('refuses a line that can\'t be ordered now', async () => {
     const staff: BranchActor = { userId: 'staff-1', tenantId: TEST_TENANT, role: 'customer', branchId, branchRole: 'staff' }
     await setSoldOut(db, staff, { variationIds: [bread.variations[0]!.id], soldOut: true })
