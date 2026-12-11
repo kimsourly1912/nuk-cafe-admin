@@ -2,6 +2,11 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Checkout keeps temporary table lookup failures retryable (2026-12-11)
+
+- Convert the branch service's explicit table-not-found response to `TABLE_UNAVAILABLE`. Let other lookup errors reach the normal server error handler so the customer can retry at the same table.
+- The focused check reproduced the old 409 for an injected timeout, then verified that the fix preserves the underlying error, refuses invalid or wrong-branch tables, and accepts a valid retry. The server regression checks that the failed attempt creates no order and the same key places one dine-in order after recovery. The browser regression checks **Try again** and the retained table.
+
 ### Review order checks each item price before placement (2026-12-11)
 
 - Compare the quoted unit price of each line as well as the total. If two prices move in opposite directions, Review order shows the changes before the customer can place the order.

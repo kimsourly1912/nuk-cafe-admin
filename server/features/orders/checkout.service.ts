@@ -1,5 +1,7 @@
+import { isError } from 'h3'
 import type { PlaceOrderInput } from '#shared/contracts/orders'
 import type { Db } from '#server/utils/batch'
+import { ErrorCodes } from '#server/utils/errors'
 import { getPublicMenu } from '#server/features/menu'
 import { resolveTableToken } from '#server/features/branches'
 import { orderingClosed, orderNotOrderable, pricesChanged, tableUnavailable } from './orders.errors'
@@ -23,8 +25,11 @@ export async function validateCheckout(db: Db, tenantId: string, input: PlaceOrd
       const found = await resolveTableToken(db, tenantId, input.tableToken)
       if (found.branch.id === menu.branch.id) table = found.table
     }
-    catch {
-      // Unknown, rotated or archived: never change dine-in to pickup (Q42).
+    catch (error) {
+      // A failed lookup must remain retryable. Only a confirmed missing table is unavailable.
+      if (!isError(error) || error.statusCode !== 404) throw error
+      const data = error.data
+      if (!data || typeof data !== 'object' || !('code' in data) || data.code !== ErrorCodes.NOT_FOUND) throw error
     }
     if (!table) throw tableUnavailable()
   }

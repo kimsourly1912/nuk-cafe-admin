@@ -565,6 +565,28 @@ describe('dine-in', () => {
     await button(page, 'Order type: Table K01').waitFor()
   })
 
+  it('offers retry on a temporary placement failure and keeps the scanned table', async () => {
+    const { page } = await open(`/table/${seed.openTableToken}`)
+    await addToOrder(page, 'Banana Bread')
+    await reviewOrder(page)
+    await page.getByLabel('Your name').fill('Dine-in retry guest')
+
+    allowBrowserProblems(/POST \/api\/c\/nuk\/shop\/orders → 500/)
+    await page.route('**/api/c/nuk/shop/orders', route => route.fulfill({
+      status: 500,
+      json: { statusCode: 500, data: { code: 'INTERNAL' } },
+    }), { times: 1 })
+    await button(page, 'Place order · $2.25').click()
+    const notice = page.getByRole('alert').filter({ hasText: /couldn't confirm your order/i })
+    await notice.getByRole('button', { name: 'Try again' }).waitFor()
+    expect(await notice.getByRole('button', { name: 'Switch to pickup' }).count()).toBe(0)
+    await page.getByText('Dine-in · Table T01').waitFor()
+
+    await notice.getByRole('button', { name: 'Try again' }).click()
+    await page.waitForURL(onOrderPage)
+    await page.getByText('Table T01 order').waitFor()
+  })
+
   it('keeps the scanned table on the order and gives counter collection instructions at checkout', async () => {
     const { page } = await signedIn(seed.customers.shopperC)
     await page.goto(url(`/table/${seed.openTableToken}`), { waitUntil: 'hydration' })
