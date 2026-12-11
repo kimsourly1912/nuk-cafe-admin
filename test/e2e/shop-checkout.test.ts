@@ -516,12 +516,13 @@ describe('dine-in', () => {
     await button(page, 'Order type: Table K01').waitFor()
   })
 
-  it('a table\'s QR code orders to that table; the order page says to collect it at the counter', async () => {
+  it('keeps the scanned table on the order and gives counter collection instructions at checkout', async () => {
     const { page } = await signedIn(seed.customers.shopperC)
     await page.goto(url(`/table/${seed.openTableToken}`), { waitUntil: 'hydration' })
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
     await page.getByText('Dine-in · Table T01').waitFor()
+    await page.getByText('Collect your order at the counter when ready.', { exact: true }).waitFor()
     await button(page, 'Place order · $2.25').click()
     await page.waitForURL(onOrderPage)
     // No table service (D106): a table order is collected at the counter too.
