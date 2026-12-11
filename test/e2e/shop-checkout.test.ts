@@ -2,7 +2,7 @@ import type { Page } from 'playwright-core'
 import type { NuxtPage } from '@nuxt/test-utils/e2e'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
-import type { Order } from '#shared/contracts/orders'
+import type { CheckoutQuote, Order } from '#shared/contracts/orders'
 import type { SeedCustomer } from './support/seed'
 import { e2eDatabase } from './support/database'
 import { setupE2e } from './support/mock-api'
@@ -91,8 +91,10 @@ describe('placing an order', () => {
     allowBrowserProblems(/POST \/api\/c\/nuk\/shop\/orders → 503/)
     let first: Order | undefined
     let firstKey: string | undefined
+    let firstPrices: number[] | undefined
     await page.route('**/api/c/nuk/shop/orders', async (route) => {
       firstKey = route.request().headers()['idempotency-key']
+      firstPrices = route.request().postDataJSON().expectedUnitPricesMinor
       const response = await route.fetch()
       expect(response.status()).toBe(201)
       first = await response.json() as Order
@@ -102,6 +104,7 @@ describe('placing an order', () => {
     await place.click()
     await page.getByText(/couldn't confirm your order/i).waitFor()
     expect(first?.id).toBeTruthy()
+    expect(firstPrices).toEqual([buyer === 'guest' ? 225 : 200])
 
     // Also verify replay after a fresh quote reads a price changed since the real commit.
     if (buyer === 'customer') await setMuffinPrice(250)
@@ -141,6 +144,7 @@ describe('placing an order', () => {
           status: 200, path: `/c/nuk/orders/${first!.id}`, ids: [first!.id],
         })
         expect(response.request().headers()['idempotency-key']).toBe(firstKey)
+        expect(response.request().postDataJSON().expectedUnitPricesMinor).toEqual(firstPrices)
         expect((await response.json() as Order).totalMinor).toBe(first!.totalMinor)
       }
       finally {
@@ -466,6 +470,38 @@ describe('placing an order', () => {
     await page.goto(url('/c/nuk/orders'), { waitUntil: 'hydration' })
     await page.locator(`a[href="${orderPath}"]`).first().waitFor({ timeout: 8000 })
     expect(await page.getByText('Your orders are kept on this device').count()).toBe(0)
+  })
+
+  it('asks the guest to review changed item prices even when the total stays the same', async () => {
+    const { page } = await open('/c/nuk')
+    await addToOrder(page, 'Banana Bread')
+    await addToOrder(page, 'Blueberry Muffin')
+    await page.route('**/api/c/nuk/public/checkout/quote', async (route) => {
+      const response = await route.fetch()
+      const quote = await response.json() as CheckoutQuote
+      const lines = quote.lines.map((line) => {
+        const unitPriceMinor = line.name === 'Banana Bread' ? 200 : 225
+        return { ...line, unitPriceMinor, totalMinor: unitPriceMinor * line.quantity }
+      })
+      await route.fulfill({ response, json: { ...quote, lines } })
+    }, { times: 1 })
+    await reviewOrder(page)
+    await page.getByLabel('Your name').fill('Same total guest')
+    const place = button(page, 'Place order · $4.25')
+    const refused = page.waitForResponse(response => new URL(response.url()).pathname === '/api/c/nuk/shop/orders' && response.request().method() === 'POST')
+    await place.click()
+    expect((await refused).status()).toBe(409)
+    await page.getByText('Prices have changed', { exact: true }).waitFor()
+    const bread = page.getByRole('listitem', { name: 'Banana Bread' })
+    await bread.getByText('$2.00', { exact: true }).waitFor()
+    await bread.getByText('$2.25 each').waitFor({ timeout: 8000 })
+
+    const accepted = page.waitForResponse(response => new URL(response.url()).pathname === '/api/c/nuk/shop/orders' && response.request().method() === 'POST')
+    await place.click()
+    const response = await accepted
+    expect(response.status()).toBe(201)
+    expect((await response.json() as Order).totalMinor).toBe(425)
+    await page.waitForURL(onOrderPage)
   })
 
   it('a price changed since the quote: the order is refused, the new price is shown next to the old one, and placing again accepts it', async () => {

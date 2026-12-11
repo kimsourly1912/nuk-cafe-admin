@@ -12,6 +12,11 @@ export async function validateCheckout(db: Db, tenantId: string, input: PlaceOrd
   if (quote.problems[0]) throw orderingClosed(quote.problems[0].message)
   if (!quote.orderable) throw orderNotOrderable()
   if (quote.totalMinor !== input.expectedTotalMinor) throw pricesChanged()
+  const expectedUnitPrices = input.expectedUnitPricesMinor
+  if (expectedUnitPrices && (
+    expectedUnitPrices.length !== quote.lines.length
+    || quote.lines.some((line, index) => line.unitPriceMinor !== expectedUnitPrices[index])
+  )) throw pricesChanged()
   let table = null
   if (input.tableToken) {
     try {

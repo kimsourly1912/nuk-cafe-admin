@@ -161,15 +161,21 @@ export const GUEST_NAME_MAX = 40
 /**
  * `POST /api/shop/orders` (header `Idempotency-Key`): places the order for the signed-in customer:
  * an account, or a guest naming themselves (`guestName`, D156). The lines are priced again;
- * `expectedTotalMinor` is the total the page showed, and a different one is refused
- * (`PRICES_CHANGED`), so a price is never charged unseen. `tableToken`: the table's QR token for
- * dine-in; without it, pickup.
+ * `expectedTotalMinor` and, when provided, `expectedUnitPricesMinor` are the prices shown to the
+ * customer. A mismatch is refused (`PRICES_CHANGED`). `tableToken` names the table for dine-in; an
+ * order without one is pickup.
  */
 export const placeOrderSchema = v.strictObject({
   branchId: idSchema,
   tableToken: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(100))), null),
   lines: checkoutQuoteSchema.entries.lines,
   expectedTotalMinor: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  /** Quoted unit prices in the same order as `lines`. Older clients can send only the total. */
+  expectedUnitPricesMinor: v.optional(v.pipe(
+    v.array(v.pipe(v.number(), v.integer(), v.minValue(0))),
+    v.minLength(1),
+    v.maxLength(ORDER_MAX_LINES),
+  )),
   /** A guest's name for the counter to call (D156); required from a guest, ignored from an account. */
   guestName: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1, 'Enter your name'), v.maxLength(GUEST_NAME_MAX, `At most ${GUEST_NAME_MAX} characters`))),
   /** Where the customer came from: a channel post's link (`?src=telegram`, M2a, D164). */
@@ -772,7 +778,7 @@ export const shopOrdersContract = {
     path: '/c/{slug}/shop/orders',
     tags: SHOP,
     summary: 'Place an order',
-    description: 'A different total than `expectedTotalMinor` is 409 `PRICES_CHANGED`.',
+    description: 'A mismatch with `expectedTotalMinor` or the supplied `expectedUnitPricesMinor` is 409 `PRICES_CHANGED`.',
     successStatus: 201,
     spec: operation => ({
       ...operation,
