@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Invalid Table QR clears the previous table (D305, 2026-12-11)
+
+- Clear the old table when a scan returns 404. Preserve the cart and leave Retry available on temporary failures. This resolves the failed-scan behavior question.
+- Reproduced the earlier behavior in a local browser during the audit. A focused Vue harness using the actual table storage composable reproduced the failure before the fix and passed immediate 404, delayed 404, temporary failure and successful retry after the fix.
+- Added browser regressions in `test/e2e/shop-checkout.test.ts` for the 404 and retry paths. Local pnpm setup could not fetch the pinned package manager. The PR runs the repository checks on its exact revision.
+
 ### Table QR in plain words, the journey read in the map only, and a fresher flow standard (2026-12-10)
 
 - Rewrote **The table gets its code**: a table of the three inputs, **How signing works** (same inputs, same code; new version, new code; no secret, no code) and **Why the code needs a version**. The Why note keeps only the reasons. Redrew the step's picture and the **How T7's code is made** figure as illustrations, with fewer words in larger text and a with/without-the-secret comparison.

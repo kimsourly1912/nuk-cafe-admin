@@ -3610,3 +3610,9 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - The [flow docs standard](guides/flow-docs.md) adds the map as part 2 of every flow page, and its Part 4b says how to write it.
 - **Alternatives:** generating the map from the Markdown (badges and warnings), which can't place a step's column, notes or phase; a hand-made artifact per flow (drifts from the page); copying each step's text into the map (written twice); a map library (a dependency for a grid and a few lines). For the journey: keeping it on the page folded to one line per step (shorter, but still a second list of the map's steps); moving the steps' words into the front matter (no Markdown, code blocks or terms in a step).
 - **Consequences:** a page's map and steps change together, or the content test fails. Pictures are hand-drawn SVG strings, so a step's drawing is updated with the step; a flow may have a map and no pictures. On narrow surfaces the map presents an ordered list with lane labels, notes and failures. The zoom modal keeps the columns and connections for the selected phase.
+
+### D305: An invalid Table QR clears the previous table (2026-12-11)
+
+- A failed scan could leave the earlier table selected. A customer who moved seats could return to the menu and order for the earlier table.
+- When the scan returns 404, clear the table in this browser tab and keep the cart. The regular menu can take pickup orders. A temporary scan failure retains the earlier selection while the customer can retry. A successful scan selects the table named by the code.
+- The scan page observes the stored selection as well as the error because the browser can finish loading the saved table after the 404 arrives.
