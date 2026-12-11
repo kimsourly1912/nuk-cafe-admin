@@ -484,6 +484,38 @@ describe('placing an order', () => {
 })
 
 describe('dine-in', () => {
+  it('an invalid QR clears the earlier table and keeps the cart for pickup', async () => {
+    const { page } = await open(`/table/${seed.openTableToken}`)
+    await button(page, 'Order type: Table T01').waitFor()
+    await addToOrder(page, 'Banana Bread')
+
+    await page.goto(url(`/table/${seed.openTableToken.slice(0, -1)}`), { waitUntil: 'hydration' })
+    await heading(page, 'This table\'s QR code doesn\'t work').waitFor()
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('nuk-cafe:table'))).toBeNull()
+
+    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    await reviewOrder(page)
+    await page.getByText('Pickup at Riverside', { exact: true }).waitFor()
+    await page.getByText('Banana Bread', { exact: true }).waitFor()
+  })
+
+  it('a temporary scan failure keeps the earlier table and retry opens the newly scanned table', async () => {
+    const { page } = await open(`/table/${seed.openTableToken}`)
+    await button(page, 'Order type: Table T01').waitFor()
+
+    allowBrowserProblems(/GET \/api\/tables\/[\w-]+ → 503/)
+    await page.route(url(`/api/tables/${seed.closedTableToken}`), route => route.fulfill({
+      status: 503,
+      json: { statusCode: 503, message: 'Service unavailable' },
+    }), { times: 1 })
+    await page.goto(url(`/table/${seed.closedTableToken}`), { waitUntil: 'hydration' })
+    await page.getByText('Could not open your table', { exact: true }).waitFor()
+    expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('nuk-cafe:table') ?? 'null')?.label)).toBe('T01')
+
+    await button(page, 'Retry').click()
+    await button(page, 'Order type: Table K01').waitFor()
+  })
+
   it('a table\'s QR code orders to that table; the order page says to collect it at the counter', async () => {
     const { page } = await signedIn(seed.customers.shopperC)
     await page.goto(url(`/table/${seed.openTableToken}`), { waitUntil: 'hydration' })
