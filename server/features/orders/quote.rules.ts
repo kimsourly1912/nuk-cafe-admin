@@ -1,6 +1,7 @@
 import type { CheckoutQuote, OrderLineInput, QuoteLine, QuoteLineProblem } from '#shared/contracts/orders'
 import { LAST_ORDERS_MINUTES, QUOTE_TTL_MINUTES, savingsOf } from '#shared/contracts/orders'
 import type { PublicMenu, PublicMenuItem } from '#shared/contracts/public-menu'
+import { modifierChoiceProblem } from '#shared/utils/modifier-choice'
 import { localTime } from '#server/utils/weekly-windows'
 
 /**
@@ -14,27 +15,6 @@ const MINUTE = 60_000
 
 export const menuItems = (menu: PublicMenu): PublicMenuItem[] =>
   menu.categories.flatMap(category => [...category.items, ...category.categories.flatMap(sub => sub.items)])
-
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
-
-/** What's wrong with the add-ons chosen for `item`, if anything. */
-function choiceProblem(item: PublicMenuItem, modifierIds: string[]): QuoteLineProblem | null {
-  const offered = new Map(item.modifierGroups.flatMap(group => group.modifiers.map(m => [m.id, group.id] as const)))
-  const gone = modifierIds.filter(id => !offered.has(id))
-  if (gone.length) {
-    return { code: 'ADD_ON_UNAVAILABLE', message: gone.length === 1 ? 'An add-on you chose is no longer available.' : 'Some add-ons you chose are no longer available.', modifierIds: gone }
-  }
-  for (const group of item.modifierGroups) {
-    const chosen = modifierIds.filter(id => offered.get(id) === group.id).length
-    if (chosen < group.minSelect) {
-      return { code: 'CHOICE_INVALID', message: `Choose ${group.maxSelect === group.minSelect ? '' : 'at least '}${plural(group.minSelect, 'option', 'options')} for ${group.name}.` }
-    }
-    if (group.maxSelect !== null && chosen > group.maxSelect) {
-      return { code: 'CHOICE_INVALID', message: `Choose up to ${plural(group.maxSelect, 'option', 'options')} for ${group.name}.` }
-    }
-  }
-  return null
-}
 
 /** One line against the menu: priced, or with the first problem found. */
 export function quoteLine(items: ReadonlyMap<string, PublicMenuItem>, line: OrderLineInput): QuoteLine {
@@ -51,7 +31,7 @@ export function quoteLine(items: ReadonlyMap<string, PublicMenuItem>, line: Orde
   // In menu order, whatever order they were sent in.
   const chosen = [...addOns.values()].filter(m => line.modifierIds.includes(m.id)).map(m => ({ id: m.id, name: m.name, priceDeltaMinor: m.priceDeltaMinor }))
   const detail = [version.label, chosen.map(m => m.name).join(', ')].filter(Boolean).join(' · ')
-  const problem = choiceProblem(item, line.modifierIds)
+  const problem = modifierChoiceProblem(item, line.modifierIds)
   if (problem) return unpriced(problem, item, detail, chosen)
   if (version.soldOut) return unpriced({ code: 'SOLD_OUT', message: 'Sold out.' }, item, detail, chosen)
 

@@ -151,6 +151,37 @@ describe('following an order', () => {
     expect(new URL(page.url()).pathname).toBe(path)
   })
 
+  it('Order again asks the customer to choose newly required add-ons before adding an item', async () => {
+    const order = await placeOrder(seed.customers.followerA)
+    await counter(order, 'pay', 1)
+    await counter(order, 'ready', 2)
+    await counter(order, 'complete', 3)
+    const path = `/c/nuk/orders/${order.id}`
+    const { page } = await signedIn(seed.customers.followerA, path)
+    const menuUrl = url(`/api/c/nuk/public/menu?branchId=${seed.openBranchId}`)
+    // Change the menu seen by this shopper only. Other tests use the same seeded cafe.
+    await page.route(menuUrl, async (route) => {
+      const response = await route.fetch()
+      const menu = await response.json() as PublicMenu
+      const item = menu.categories.flatMap(c => [...c.items, ...c.categories.flatMap(s => s.items)]).find(i => i.id === order.lines[0]!.itemId)!
+      item.modifierGroups = [{
+        id: crypto.randomUUID(),
+        name: 'Milk',
+        minSelect: 1,
+        maxSelect: 1,
+        modifiers: [{ id: crypto.randomUUID(), name: 'Whole milk', priceDeltaMinor: 0, isDefault: true }],
+      }]
+      await route.fulfill({ response, json: menu })
+    }, { times: 1 })
+
+    await button(page, 'Order again').click()
+    await page.getByText('No items added to your order', { exact: true }).waitFor()
+    await page.getByText('Choose add-ons again for Banana Bread.', { exact: true }).waitFor()
+    expect(new URL(page.url()).pathname).toBe(path)
+    await page.getByRole('link', { name: 'Back to the menu', exact: true }).click()
+    await page.getByRole('article', { name: 'Banana Bread', exact: true }).getByRole('button', { name: 'Add Banana Bread to order' }).filter({ visible: true }).waitFor()
+  })
+
   it('a completed order the owner refunded stays completed and says the money went back (D234)', async () => {
     const order = await placeOrder(seed.customers.followerD)
     await counter(order, 'pay', 1)
