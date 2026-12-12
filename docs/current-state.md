@@ -4,7 +4,7 @@ Checked against `main` `e95630d` and GitHub on 2026-12-05: one pull request is o
 
 ## In review
 
-- **Customer order tracking:** the cancel sheet shows the paid or cancelled status after tracking refreshes. [Progress](progress.md#customer-cancel-sheet-follows-the-current-order-status-2026-12-12).
+- **Order again:** the toast counts only the units that fit in the cart. [Progress](progress.md#order-again-reports-how-many-items-fit-2026-12-12).
 
 - **Table QR (D305):** rejected scans clear the previous table selection. [Progress](progress.md#invalid-table-qr-clears-the-previous-table-d305-2026-12-11).
 - **#350:** old Telegram and channel connect links cleared by daily jobs instead of another cafe's Connect request (audit N9), and the Payments page's first load (D238). [Progress](progress.md#payments-first-load-and-old-connect-links-in-the-daily-jobs-d238-n9-2026-12-05).
@@ -37,6 +37,8 @@ Each is its own step and branch.
 - **Not scheduled on purpose:** live updates (pushes) wait until the counter's 10-second delay is a real complaint or polling volume matters ([plan](plans/live-updates.md#when-to-do-it)); self sign-up and billing wait for QT2.
 
 ## Recently merged (for orientation)
+
+- **2026-12-12:** the customer cancel sheet shows the current paid or cancelled status (#369). [Progress](progress.md#customer-cancel-sheet-follows-the-current-order-status-2026-12-12).
 
 - **2026-12-12:** the menu keeps in-stock combinations reachable and late stock saves preserve other rows (#368). [Progress](progress.md#sold-out-keeps-available-choices-and-concurrent-switches-accurate-2026-12-12).
 

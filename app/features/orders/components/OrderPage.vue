@@ -79,13 +79,19 @@ async function again(from: Order) {
       name: line.itemName,
     }))
     const result = await orderAgain({ branchId: from.branch.id, lines })
-    if (!result.added) {
+    if (!result.added && !result.didNotFit) {
       toast.add({ title: 'Nothing from this order is available now', description: `${previewList(result.skipped)} ${result.skipped.length === 1 ? 'isn\'t' : 'aren\'t'} on the menu now.`, color: 'warning', icon: 'i-lucide-triangle-alert' })
       return
     }
-    const skipped = result.skipped.length ? ` ${previewList(result.skipped)} ${result.skipped.length === 1 ? 'isn\'t' : 'aren\'t'} available now.` : ''
-    toast.add({ title: `Added ${pluralize(result.added, ['item', 'items'])} to your order`, description: skipped.trim() || undefined, color: result.skipped.length ? 'warning' : 'success', icon: 'i-lucide-shopping-bag' })
-    await navigateTo(tenantPath('/'))
+    const skipped = result.skipped.length ? `${previewList(result.skipped)} ${result.skipped.length === 1 ? 'isn\'t' : 'aren\'t'} available now.` : ''
+    const didNotFit = result.didNotFit ? `${pluralize(result.didNotFit, ['item', 'items'])} couldn't fit in your order.` : ''
+    toast.add({
+      title: result.added ? `Added ${pluralize(result.added, ['item', 'items'])} to your order` : 'No items added to your order',
+      description: [didNotFit, skipped].filter(Boolean).join(' ') || undefined,
+      color: result.didNotFit || result.skipped.length ? 'warning' : 'success',
+      icon: 'i-lucide-shopping-bag',
+    })
+    if (result.added) await navigateTo(tenantPath('/'))
   }
   catch (error) {
     notify.error('Couldn\'t load the menu', error)
