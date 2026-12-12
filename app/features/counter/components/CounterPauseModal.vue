@@ -9,7 +9,7 @@ import type { PauseChoice } from '#shared/contracts/branches'
 import { PAUSE_REASON_MAX } from '#shared/contracts/branches'
 import { useBranchPause } from '../composables/useBranchPause'
 
-const props = defineProps<{ branchId: string }>()
+const props = defineProps<{ branchId: string, hasClosingTime?: boolean }>()
 const emit = defineEmits<{ 'close': [paused: boolean], 'update:open': [open: boolean] }>()
 
 const CHOICES: { value: PauseChoice, label: string }[] = [
@@ -18,6 +18,10 @@ const CHOICES: { value: PauseChoice, label: string }[] = [
   { value: '1h', label: '1 hour' },
   { value: 'closing', label: 'Until closing' },
 ]
+
+const choices = computed(() => CHOICES.map(choice => (choice.value === 'closing' && props.hasClosingTime === false
+  ? { ...choice, disabled: true }
+  : choice)))
 
 const state = reactive<{ choice: PauseChoice, reason: string }>({ choice: '15m', reason: '' })
 const { isCompact: fullscreen } = useLayoutContext()
@@ -64,10 +68,13 @@ useSubmitShortcut(submit)
           title="Not paused"
           :description="lastError"
         />
-        <UFormField label="How long">
+        <UFormField
+          label="How long"
+          :help="hasClosingTime === false ? 'No closing time is scheduled.' : undefined"
+        >
           <URadioGroup
             v-model="state.choice"
-            :items="CHOICES"
+            :items="choices"
             variant="card"
             legend="How long"
             :ui="{ legend: 'sr-only', fieldset: 'grid grid-cols-2 gap-2' }"

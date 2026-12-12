@@ -2,6 +2,11 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Until closing requires a scheduled closing time (2026-12-12)
+
+- An always-open branch has no closing time. The counter disables **Until closing** for it and the server refuses the choice before writing or auditing a pause.
+- The focused check reproduced the old 10,080-minute pause and verified that the refusal writes nothing. The browser and server regressions check the 24/7 branch and the normal timed choices.
+
 ### Order again checks the current add-on rules (2026-12-12)
 
 - Use the same add-on checks as checkout before adding past lines to the cart. If a required choice is missing or the new maximum is lower, name the item and ask the customer to choose its add-ons again.

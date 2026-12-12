@@ -231,6 +231,18 @@ describe('pausing online orders (D199)', () => {
     expect((await getPublicBranch(db, TEST_TENANT, branch, new Date('2026-09-29T01:00:00Z'))).pausedUntil).toBeNull()
   })
 
+  it('an always-open branch has no closing time and accepts timed pauses', async () => {
+    const settings = await getBranchSettings(db, TEST_TENANT, branch)
+    await updateBranchSettings(db, actor, branch, { version: settings.version, hours: allDay.map(({ weekday }) => w(weekday, 0, 1440)) })
+
+    expect(await getPublicBranch(db, TEST_TENANT, branch, MONDAY_10AM)).toMatchObject({ openNow: true, closesInMinutes: null })
+    await expectApiError(() => pauseBranch(db, manager, branch, { for: 'closing', reason: null }, MONDAY_10AM), 409, 'BRANCH_NO_CLOSING_TIME')
+    expect((await getBranchPause(db, TEST_TENANT, branch, MONDAY_10AM)).pausedUntil).toBeNull()
+    expect((await auditOf(branch)).filter(row => row.action === 'branch.pause')).toHaveLength(0)
+
+    expect((await pauseBranch(db, manager, branch, { for: '15m', reason: null }, MONDAY_10AM)).pausedUntil).toBe(at('10:15').toISOString())
+  })
+
   it('pausing again replaces the pause; resuming ends it at once, audited once', async () => {
     await pauseBranch(db, manager, branch, { for: '15m', reason: 'Rush' }, MONDAY_10AM)
     const owner: Actor = { ...actor, userId: (await createUser(db, 'owner@example.com', 'Owner')).id }

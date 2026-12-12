@@ -153,8 +153,8 @@ export const publicBranchSchema = v.object({
   timezone: v.string(),
   openNow: v.boolean(),
   /**
-   * While open: minutes until it closes (through back-to-back windows); `null` while closed. Online
-   * orders stop `LAST_ORDERS_MINUTES` before (D99).
+   * Minutes until closing, including consecutive opening windows. `null` when closed or always
+   * open. Online orders stop `LAST_ORDERS_MINUTES` before closing (D99).
    */
   closesInMinutes: v.nullable(v.number()),
   /** While closed: when it opens next; `null` while open, or with no opening hours at all. */
