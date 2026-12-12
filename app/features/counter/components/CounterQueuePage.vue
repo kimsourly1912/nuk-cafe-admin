@@ -108,6 +108,12 @@ function afterCancel() {
 
 const reload = () => query.refresh()
 
+async function reloadOrder(orderId: string) {
+  await reload()
+  const order = selected.value
+  if (query.status.value === 'success' && order?.id === orderId) return order.status
+}
+
 // `?order=<id>`: Telegram's "Open order" (D113, R2). Opens it once the queue has loaded, then leaves
 // the URL, so a reload doesn't open it again. An order no longer in the queue opens on Finished
 // today (step 10.2), whose panel reads any of the branch's orders.
@@ -369,8 +375,8 @@ useSeoMeta({ robots: 'noindex' })
       :khr-rate="queue?.khrRate ?? null"
       :khqr="queue?.khqr ?? null"
       :server-offset="serverOffset"
+      :reload-order="reloadOrder"
       @cancel="askCancel"
-      @reload="reload()"
     />
     <CounterCancelModal
       v-model:open="cancelOpen"
