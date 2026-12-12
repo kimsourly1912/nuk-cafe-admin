@@ -6,6 +6,7 @@ export const BranchErrorCodes = {
   BRANCH_HOURS: 'BRANCH_HOURS',
   BRANCH_LIMIT: 'BRANCH_LIMIT',
   BRANCH_CLOSED: 'BRANCH_CLOSED',
+  BRANCH_NO_CLOSING_TIME: 'BRANCH_NO_CLOSING_TIME',
   BRANCH_NAME_TAKEN: 'BRANCH_NAME_TAKEN',
   UNKNOWN_TIMEZONE: 'UNKNOWN_TIMEZONE',
   TABLE_LABEL_TAKEN: 'TABLE_LABEL_TAKEN',
@@ -34,6 +35,9 @@ export const branchLimit = () =>
 /** Pausing a branch that's closed now (D199): nothing to pause until it opens. */
 export const branchClosedNow = (name: string) =>
   apiError(409, BranchErrorCodes.BRANCH_CLOSED, `${name} is closed now: there are no orders to pause.`)
+
+export const branchNoClosingTime = (name: string) =>
+  apiError(409, BranchErrorCodes.BRANCH_NO_CLOSING_TIME, `${name} has no scheduled closing time. Choose a timed pause instead.`)
 
 export const branchNameTaken = (name: string) =>
   apiError(409, BranchErrorCodes.BRANCH_NAME_TAKEN, `There is already a branch named "${name}".`, {

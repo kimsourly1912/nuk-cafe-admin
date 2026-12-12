@@ -7,7 +7,7 @@ import { MINUTES_PER_DAY } from '#shared/contracts/common'
  * before it starts runs past midnight, and Sunday night runs into Monday morning.
  */
 
-const MINUTES_PER_WEEK = 7 * MINUTES_PER_DAY
+export const MINUTES_PER_WEEK = 7 * MINUTES_PER_DAY
 const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 /** A moment as the branch's wall clock shows it. */

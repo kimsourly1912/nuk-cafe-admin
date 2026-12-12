@@ -7,10 +7,10 @@ import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils
 import { newId } from '#server/utils/ids'
 import { notFound } from '#server/utils/errors'
 import { toIso } from '#server/utils/time'
-import { isInWindow, isKnownTimeZone, localDate, localTime, minutesUntilClosed, nextStart, sortWindows, windowsProblem } from '#server/utils/weekly-windows'
+import { isInWindow, isKnownTimeZone, localDate, localTime, MINUTES_PER_WEEK, minutesUntilClosed, nextStart, sortWindows, windowsProblem } from '#server/utils/weekly-windows'
 import type { Actor } from '#server/features/identity'
 import { auditStatement } from '#server/features/platform'
-import { branchArchived, branchChanged, branchClosedNow, branchHoursProblem, branchLimit, branchNameTaken, branchNotFound, tableArchived, tableChanged, tableHasOrders, tableLabelTaken, tableLimit, tableNotArchived, tableNotFound, unknownTimezone } from './branches.errors'
+import { branchArchived, branchChanged, branchClosedNow, branchHoursProblem, branchLimit, branchNameTaken, branchNoClosingTime, branchNotFound, tableArchived, tableChanged, tableHasOrders, tableLabelTaken, tableLimit, tableNotArchived, tableNotFound, unknownTimezone } from './branches.errors'
 import type { QrConfig } from './branches.qr'
 import { isTokenShaped, tableQrUrl, tableToken, tokenHash } from './branches.qr'
 import * as layoutRepo from './branches.layout.repository'
@@ -90,6 +90,7 @@ export async function listActiveBranchClocks(db: Db, tenantId: string): Promise<
 function toPublicBranch(branch: BranchRow, hours: WeeklyWindow[], now: Date): PublicBranch {
   const at = localTime(now, branch.timezone)
   const openNow = hours.some(window => isInWindow(window, at))
+  const closesInMinutes = openNow ? minutesUntilClosed(hours, at) : null
   return {
     id: branch.id,
     name: branch.name,
@@ -97,7 +98,7 @@ function toPublicBranch(branch: BranchRow, hours: WeeklyWindow[], now: Date): Pu
     phone: branch.phone ?? null,
     timezone: branch.timezone,
     openNow,
-    closesInMinutes: openNow ? minutesUntilClosed(hours, at) : null,
+    closesInMinutes: closesInMinutes === MINUTES_PER_WEEK ? null : closesInMinutes,
     nextOpening: openNow ? null : nextStart(hours, at),
     pausedUntil: openNow ? activePause(branch, now) : null,
   }
@@ -155,6 +156,7 @@ export async function pauseBranch(db: Db, actor: Actor, branchId: string, input:
   const branch = await loadActiveBranch(db, tenantId, branchId)
   const closesIn = minutesUntilClosed(await repo.hoursOf(db, tenantId, branchId), localTime(now, branch.timezone))
   if (closesIn === null) throw branchClosedNow(branch.name)
+  if (input.for === 'closing' && closesIn === MINUTES_PER_WEEK) throw branchNoClosingTime(branch.name)
   const minutes = input.for === 'closing' ? closesIn : Math.min(PAUSE_MINUTES[input.for], closesIn)
   const until = new Date(now.getTime() + minutes * 60_000)
   await runPauseBatch(db, [

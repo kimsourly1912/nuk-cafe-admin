@@ -90,6 +90,23 @@ describe('pausing online orders at the counter (D199)', () => {
     expect((await quote()).orderable).toBe(true)
   })
 
+  it('offers timed pauses and refuses Until closing for a branch with no closing time', async () => {
+    const page = await atCounter()
+    await page.getByText('Open', { exact: true }).first().waitFor()
+    await page.getByRole('button', { name: 'Manage' }).click()
+    await page.getByRole('menuitem', { name: 'Pause online orders' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Pause online orders' })
+    expect(await dialog.getByRole('radio', { name: 'Until closing' }).isDisabled()).toBe(true)
+    expect(await dialog.getByRole('radio', { name: '15 minutes' }).isEnabled()).toBe(true)
+    await dialog.getByText('No closing time is scheduled.', { exact: true }).waitFor()
+
+    const cookie = await cookieOf(seed.customers.popupManager)
+    const refused = await post(`${branchId}/pause`, cookie, { for: 'closing' })
+    expect(refused.status).toBe(409)
+    expect(await refused.json()).toMatchObject({ data: { code: 'BRANCH_NO_CLOSING_TIME' } })
+    expect((await quote()).orderable).toBe(true)
+  })
+
   it('the server: staff 403, a manager of another branch 404, and the pause read back (customers see only its end)', async () => {
     const cashier = await cookieOf(seed.customers.cashier)
     const riverside = await cookieOf(seed.customers.manager)

@@ -33,7 +33,9 @@ const tenantPath = useTenantPath()
 // The branch, whether it's open and the chime setting come from here, so every page passes only the branch.
 const branch = computed(() => user.value?.branches.find(b => b.id === props.branchId) ?? null)
 const status = useApiQuery('counter:branch-status', request => apiClient.public.branches.list(undefined, request), { server: false })
-const openNow = computed(() => status.data.value?.find(b => b.id === props.branchId)?.openNow ?? null)
+const branchStatus = computed(() => status.data.value?.find(b => b.id === props.branchId))
+const openNow = computed(() => branchStatus.value?.openNow ?? null)
+const hasClosingTime = computed(() => branchStatus.value?.openNow ? branchStatus.value.closesInMinutes !== null : undefined)
 const soldOutTo = computed(() => (props.soldOutButton && branch.value ? tenantPath(`/counter/${branch.value.id}/sold-out`) : undefined))
 // Online orders paused (D199): the badge says so to everyone at the counter.
 const { pausedUntil, resume } = useBranchPause(() => props.branchId)
@@ -51,7 +53,7 @@ const manage = computed<DropdownMenuItem[][]>(() => {
     ? []
     : [pausedUntil.value
         ? { label: 'Resume online orders', icon: 'i-lucide-play', onSelect: () => void resume.execute(props.branchId) }
-        : { label: 'Pause online orders', icon: 'i-lucide-pause', disabled: openNow.value === false, onSelect: () => void pauseModal.open({ branchId: props.branchId }) }]
+        : { label: 'Pause online orders', icon: 'i-lucide-pause', disabled: openNow.value === false, onSelect: () => void pauseModal.open({ branchId: props.branchId, hasClosingTime: hasClosingTime.value }) }]
   const pages: DropdownMenuItem[] = [
     { label: 'Reports', icon: 'i-lucide-chart-column', to: tenantPath(`/counter/${branch.value.id}/reports/summary`) },
     { label: 'Dining tables', icon: 'i-lucide-armchair', to: tenantPath(`/counter/${branch.value.id}/tables`) },
