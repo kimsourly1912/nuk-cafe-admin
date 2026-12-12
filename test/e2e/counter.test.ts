@@ -918,8 +918,11 @@ describe('sold out at the counter (D105)', () => {
     try {
       await switches[0]!.click()
       await firstSaved.promise
+      const secondSaved = page.waitForResponse(response => response.url() === stock && response.request().method() === 'PUT')
       const refreshed = page.waitForResponse(response => response.url() === stock && response.request().method() === 'GET')
       await switches[1]!.click()
+      expect((await secondSaved).ok()).toBe(true)
+      await expect.poll(() => switches[1]!.isEnabled()).toBe(true)
       expect((await refreshed).ok()).toBe(true)
 
       // Hold the refresh after the older response to check that the response itself preserves both rows.
