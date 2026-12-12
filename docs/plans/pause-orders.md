@@ -26,7 +26,7 @@ orderProblems → ORDERING_PAUSED "Riverside isn't taking online orders right no
 ## Rules and edge cases
 
 - **Not versioned.** A pause is a state the counter sets, like sold out (D105): the branch's `version` (its settings and hours) doesn't move, so an owner's save never conflicts with it. The last pause wins; pausing again replaces the end time.
-- **The server computes the end:** the choice from now, capped at today's closing (`minutesUntilClosed`). A closed branch is refused (409 `BRANCH_CLOSED`). No job: an end in the past means not paused.
+- **The server computes the end:** the choice from now, capped at today's closing (`minutesUntilClosed`). A closed branch is refused (409 `BRANCH_CLOSED`). A branch open around the clock offers timed pauses. Its **Until closing** choice is disabled, and the server refuses that choice with 409 `BRANCH_NO_CLOSING_TIME`. An expired pause is ignored on the next read.
 - **Public vs staff:** customers see only `pausedUntil`; who paused and the reason are in `BranchPause` (staff routes).
 - **Orders already placed** carry on. A pause landing between an order's check and its save lets that one order through, as closing time does.
 - Resume when not paused changes nothing and audits nothing. An archived branch is refused. Another cafe's branch is 404.
