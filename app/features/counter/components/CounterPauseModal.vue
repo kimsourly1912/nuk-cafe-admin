@@ -20,7 +20,7 @@ const CHOICES: { value: PauseChoice, label: string }[] = [
 ]
 
 const choices = computed(() => CHOICES.map(choice => (choice.value === 'closing' && props.hasClosingTime === false
-  ? { ...choice, disabled: true, description: 'No closing time is scheduled.' }
+  ? { ...choice, disabled: true }
   : choice)))
 
 const state = reactive<{ choice: PauseChoice, reason: string }>({ choice: '15m', reason: '' })
@@ -68,7 +68,10 @@ useSubmitShortcut(submit)
           title="Not paused"
           :description="lastError"
         />
-        <UFormField label="How long">
+        <UFormField
+          label="How long"
+          :help="hasClosingTime === false ? 'No closing time is scheduled.' : undefined"
+        >
           <URadioGroup
             v-model="state.choice"
             :items="choices"
