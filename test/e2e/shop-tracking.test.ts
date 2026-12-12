@@ -127,13 +127,15 @@ describe('following an order', () => {
     await counter(order, 'complete', 3)
     const line = order.lines[0]!
     const path = `/c/nuk/orders/${order.id}`
-    const { page } = await signedIn(seed.customers.followerA, path, 1440, page => page.addInitScript(({ branchId, line }) => {
-      const key = 'nuk-cafe:cart'
-      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ [branchId]: [line] }))
-    }, {
-      branchId: order.branch.id,
-      line: { itemId: line.itemId, variationId: line.variationId, modifierIds: [], quantity: 19, name: line.itemName },
-    }))
+    const { page } = await signedIn(seed.customers.followerA, path, 1440, async (page) => {
+      await page.addInitScript(({ branchId, line }) => {
+        const key = 'nuk-cafe:cart'
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ [branchId]: [line] }))
+      }, {
+        branchId: order.branch.id,
+        line: { itemId: line.itemId, variationId: line.variationId, modifierIds: [], quantity: 19, name: line.itemName },
+      })
+    })
 
     await button(page, 'Order again').click()
     await page.waitForURL(u => u.pathname === '/c/nuk')
