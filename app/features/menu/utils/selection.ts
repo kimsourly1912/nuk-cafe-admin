@@ -35,14 +35,9 @@ export function variationOf(item: PublicMenuItem, selection: Selection): PublicM
   return item.variations.find(v => v.valueIds.every((id, index) => selection.values[index] === id))
 }
 
-/**
- * Whether choosing `valueId` for the option set at `setIndex` can give an orderable version, with
- * the other sets' current choices. With one option set: whether that version isn't sold out.
- */
-export function isValueOrderable(item: PublicMenuItem, selection: Selection, setIndex: number, valueId: string): boolean {
-  return item.variations.some(v => orderable(v)
-    && v.valueIds[setIndex] === valueId
-    && v.valueIds.every((id, index) => index === setIndex || selection.values[index] === undefined || selection.values[index] === id))
+/** Whether any orderable version uses this value. Choosing it can adjust the other sets. */
+export function isValueOrderable(item: PublicMenuItem, setIndex: number, valueId: string): boolean {
+  return item.variations.some(v => orderable(v) && v.valueIds[setIndex] === valueId)
 }
 
 /**

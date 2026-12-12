@@ -106,13 +106,10 @@ describe('choices in the item detail', () => {
     expect(unitPriceOf(latte, selection)).toBe(400)
   })
 
-  it('offers a value only when it gives an orderable version with the other choice', () => {
-    const small = defaultSelection(latte)
-    // Small Iced isn't in the grid; Large Iced is sold out.
-    expect(isValueOrderable(latte, small, 1, 'iced')).toBe(false)
-    expect(isValueOrderable(latte, small, 0, 'l')).toBe(true)
-    const large = chooseValue(latte, small, 0, 'l')
-    expect(isValueOrderable(latte, large, 1, 'iced')).toBe(false)
+  it('offers any value with stock and disables a value with no sellable version', () => {
+    // Small Iced isn't in the grid and Large Iced is sold out.
+    expect(isValueOrderable(latte, 1, 'iced')).toBe(false)
+    expect(isValueOrderable(latte, 0, 'l')).toBe(true)
   })
 
   it('moves the other choice when a value doesn\'t go with it', () => {
@@ -126,8 +123,11 @@ describe('choices in the item detail', () => {
         { id: 'l-iced', valueIds: ['l', 'iced'], label: 'Large, Iced', priceMinor: 450, soldOut: false, regularPriceMinor: null, promotion: null },
       ],
     })
-    const moved = chooseValue(allSizes, defaultSelection(allSizes), 1, 'iced')
-    expect(moved.values).toEqual(['l', 'iced'])
+    const small = defaultSelection(allSizes)
+    expect(isValueOrderable(allSizes, 0, 'l')).toBe(true)
+    expect(isValueOrderable(allSizes, 1, 'iced')).toBe(true)
+    expect(chooseValue(allSizes, small, 0, 'l').values).toEqual(['l', 'iced'])
+    expect(chooseValue(allSizes, small, 1, 'iced').values).toEqual(['l', 'iced'])
   })
 
   it('toggles add-ons within the group\'s limits, in menu order', () => {
