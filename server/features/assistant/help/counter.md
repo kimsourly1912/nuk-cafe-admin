@@ -37,12 +37,16 @@ Branch staff, managers and admins use the **counter app** at `/counter` (its own
 
 If another cashier pays or moves the order while you have it open, the panel says so (for example "Paid meanwhile by Sophea") and shows the next step only after you press **OK**.
 
+When the 30 minutes to pay are over, the cash form and **Confirm payment** are disabled, even if the queue still shows the order. If you open another order while a payment is still being confirmed, a successful response shows the paid order number and leaves the current panel open.
+
 ## Cancel an order
 
 1. Open it and press **Cancel order**.
 2. Choose the reason: **The customer changed their mind**, **An item isn't available**, or **Other** (then say what happened).
 3. If it was already paid, give the full payment back and choose **Cash** or **KHQR** to record how it went back. The dialog shows the recorded currency and amount for an issued KHQR.
 4. Press the red cancel button. **Keep order** closes without cancelling.
+
+If the queue shows a payment while the cancellation dialog is open, close the dialog and review the payment. Open **Cancel order** again to record how the money went back.
 
 A ready or completed order can't be cancelled here: give the money back, then the cafe's owner records it with **Refund order** in **Reports → Order history** (within 30 days).
 

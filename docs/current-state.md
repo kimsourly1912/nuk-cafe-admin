@@ -4,7 +4,7 @@ Checked against `main` `e95630d` and GitHub on 2026-12-05: one pull request is o
 
 ## In review
 
-- **Pause online orders:** **Until closing** is available only when the branch has a scheduled closing time. [Progress](progress.md#until-closing-requires-a-scheduled-closing-time-2026-12-12).
+- **Counter payment and cancellation:** cash stops at pay-by, delayed payment responses stay scoped to their order, and stale cancellations ask the cashier to review. [Progress](progress.md#counter-payment-and-cancellation-follow-the-current-order-2026-12-12).
 
 - **Table QR (D305):** rejected scans clear the previous table selection. [Progress](progress.md#invalid-table-qr-clears-the-previous-table-d305-2026-12-11).
 - **#350:** old Telegram and channel connect links cleared by daily jobs instead of another cafe's Connect request (audit N9), and the Payments page's first load (D238). [Progress](progress.md#payments-first-load-and-old-connect-links-in-the-daily-jobs-d238-n9-2026-12-05).
@@ -37,6 +37,8 @@ Each is its own step and branch.
 - **Not scheduled on purpose:** live updates (pushes) wait until the counter's 10-second delay is a real complaint or polling volume matters ([plan](plans/live-updates.md#when-to-do-it)); self sign-up and billing wait for QT2.
 
 ## Recently merged (for orientation)
+
+- **2026-12-12:** the counter offers **Until closing** only when a branch has a scheduled closing time (#372). [Progress](progress.md#until-closing-requires-a-scheduled-closing-time-2026-12-12).
 
 - **2026-12-12:** reorders check the current add-on rules (#371). [Progress](progress.md#order-again-checks-the-current-add-on-rules-2026-12-12).
 

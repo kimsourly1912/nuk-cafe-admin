@@ -23,7 +23,7 @@ Status of every plan, checked against GitHub and the code on 2026-12-05 (D296). 
 | [cloudflare-improvements](cloudflare-improvements.md) | Active | The owner's security checklist (D244) |
 | [tester-docs](tester-docs.md) | Built | Owner check of `/docs` on staging; update a page when its admin screen changes (D295) |
 | [app-docs](app-docs.md) | Built | The whole app at `/docs`: 44 screen pages, behaviours, how it's built, demo script (D300); section tabs layout (D301); flow docs standard, Table QR as its example (D302); zoomable diagrams, coloured code, steps and terms in place (D303); a flow map on each flow page (D304); next: Review order to the standard, e2e screenshots, owner review, Cloudflare Access |
-| [release-check](release-check.md) | Built | Living checklist: the release scenarios and their tests |
+| [release-check](release-check.md) | Built | Release scenarios and tests, including counter deadlines and concurrent actions |
 | [system-blueprint](system-blueprint.md) | Built | The product's actors, journeys and rules (what, not how) |
 | [account-erasure](account-erasure.md) | Built | D237 |
 | [admin-refund](admin-refund.md) | Built | D233, D234 |
