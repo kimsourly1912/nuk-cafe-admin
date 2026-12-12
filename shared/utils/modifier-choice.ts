@@ -21,4 +21,3 @@ export function modifierChoiceProblem(item: PublicMenuItem, modifierIds: readonl
   }
   return null
 }
-
