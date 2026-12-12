@@ -60,8 +60,8 @@ async function cashierAtCounter(width = 1180, prepare?: (page: Page) => Promise<
 }
 
 /** A counter command over HTTP, as the cashier. */
-async function command(order: Order, action: 'pay' | 'ready' | 'complete' | 'cancel', body: Record<string, unknown>) {
-  const cookie = await signInOverHttp(seed.customers.cashier)
+async function command(order: Order, action: 'pay' | 'ready' | 'complete' | 'cancel', body: Record<string, unknown>, cashier = seed.customers.cashier) {
+  const cookie = await signInOverHttp(cashier)
   const response = await fetch(url(`/api/c/nuk/counter/${seed.openBranchId}/orders/${order.id}/${action}`), {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin, cookie, 'idempotency-key': crypto.randomUUID() },
@@ -604,6 +604,82 @@ describe('the counter', () => {
     expect(await sheet.getByRole('button', { name: 'Mark ready' }).count()).toBe(0)
     await sheet.getByRole('button', { name: 'OK', exact: true }).click()
     await sheet.getByRole('button', { name: 'Mark ready' }).waitFor()
+  })
+
+  it('stops taking cash at pay-by while the queue still shows the unpaid order', async () => {
+    const order = await placeOrder(seed.customers.counterShopperA)
+    const { page } = await cashierAtCounter(1180, page => page.clock.install())
+    await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+    const confirm = panel(page).getByRole('button', { name: 'Confirm payment · $2.25' })
+    expect(await confirm.isEnabled()).toBe(true)
+
+    const release = Promise.withResolvers<undefined>()
+    await page.route(`**/api/c/nuk/counter/${seed.openBranchId}/orders`, async (route) => {
+      await release.promise
+      await route.continue()
+    })
+    try {
+      const now = await page.evaluate(() => Date.now())
+      await page.clock.fastForward(Date.parse(order.paymentDueAt) - now + 1_000)
+      await panel(page).getByRole('alert').getByText('The 30 minutes to pay are over').waitFor()
+      expect(await confirm.isDisabled()).toBe(true)
+      expect(await panel(page).getByRole('spinbutton').isDisabled()).toBe(true)
+    }
+    finally {
+      release.resolve(undefined)
+    }
+    await command(order, 'cancel', { version: 1, reason: 'customer_changed_mind' })
+  })
+
+  it('a delayed payment response leaves the next order panel open and usable', async () => {
+    const first = await placeOrder(seed.customers.counterShopperA)
+    const second = await placeOrder(seed.customers.counterShopperB)
+    const { page } = await cashierAtCounter()
+    const paid = Promise.withResolvers<number>()
+    const release = Promise.withResolvers<undefined>()
+    await page.route(`**/orders/${first.id}/pay`, async (route) => {
+      const response = await route.fetch()
+      paid.resolve(response.status())
+      await release.promise
+      await route.fulfill({ response })
+    })
+    try {
+      await page.getByRole('button', { name: `Take payment: order ${number(first)}` }).click()
+      await panel(page).getByRole('button', { name: 'Confirm payment · $2.25' }).click()
+      expect(await paid.promise).toBe(200)
+      await page.keyboard.press('Escape')
+      await panel(page).waitFor({ state: 'hidden' })
+      await page.getByRole('button', { name: `Take payment: order ${number(second)}` }).click()
+      const nextPanel = page.getByRole('dialog', { name: new RegExp(number(second)) })
+      const confirm = nextPanel.getByRole('button', { name: 'Confirm payment · $2.25' })
+      expect(await confirm.isEnabled()).toBe(true)
+      release.resolve(undefined)
+      await toast(page, `Order ${number(first)} paid`).waitFor()
+      expect(await nextPanel.isVisible()).toBe(true)
+      await confirm.click()
+      await toast(page, `Order ${number(second)} paid`).waitFor()
+    }
+    finally {
+      release.resolve(undefined)
+    }
+  })
+
+  it('asks the cashier to review the payment when an unpaid cancellation is open', { timeout: 30_000 }, async () => {
+    const order = await placeOrder(seed.customers.counterShopperA)
+    const { page } = await cashierAtCounter()
+    await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+    await panel(page).getByRole('button', { name: 'Cancel order', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: `Cancel order ${number(order)}?` })
+    await dialog.getByRole('button', { name: 'Cancel order', exact: true }).waitFor()
+
+    await command(order, 'pay', { version: 1, method: 'cash_usd' }, seed.customers.manager)
+    await dialog.getByText('This order was paid. Review the payment before cancelling.').waitFor({ timeout: 20_000 })
+    expect(await dialog.getByRole('button', { name: /Cancel order|Cancel and return/ }).count()).toBe(0)
+    await dialog.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: 'Close' }).click()
+    await panel(page).getByRole('button', { name: 'OK', exact: true }).click()
+    await panel(page).getByRole('button', { name: 'Cancel order', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Cancel and return $2.25' }).click()
+    await toast(page, `Order ${number(order)} cancelled`).waitFor()
   })
 
   it('`?order=` (Telegram\'s Open order, D113) opens that order, then leaves the URL', async () => {
