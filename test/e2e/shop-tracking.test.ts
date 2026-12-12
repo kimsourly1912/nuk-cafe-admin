@@ -185,8 +185,8 @@ describe('following an order', () => {
     const { page } = await signedIn(seed.customers.followerB, `/c/nuk/orders/${order.id}`)
 
     await button(page, 'Cancel order').click()
-    const dialog = page.getByRole('dialog', { name: `Cancel order ${number(order)}?` })
-    await dialog.waitFor()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('heading', { name: `Cancel order ${number(order)}?` }).waitFor()
     await counter(order, 'pay', 1)
     await dialog.getByRole('button', { name: 'Cancel order' }).click()
 
@@ -194,6 +194,40 @@ describe('following an order', () => {
     await dialog.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: 'Close' }).click()
     await expect.poll(() => page.getByText(PREPARING).isVisible()).toBe(true)
     expect(await button(page, 'Cancel order').count()).toBe(0)
+  })
+
+  it.each(['paid', 'cancelled'] as const)('removes cancellation retry after tracking shows the order is %s', async (status) => {
+    allowBrowserProblems(/request failed: POST \/api\/c\/nuk\/shop\/orders\/[\w-]+\/cancel \(net::ERR_FAILED\)/)
+    const order = await placeOrder(seed.customers.followerB)
+    const { page } = await signedIn(seed.customers.followerB, `/c/nuk/orders/${order.id}`, 390, page => page.clock.install())
+    const orderUrl = url(`/api/c/nuk/shop/orders/${order.id}`)
+    const sheet = page.getByRole('dialog')
+    await button(page, 'Cancel order').click()
+    await sheet.getByText('You haven\'t paid, so nothing is charged.').waitFor()
+
+    // Keep the last unpaid read on screen until the client sees the missing cancel response.
+    const unpaid = await page.request.get(orderUrl)
+    expect(unpaid.ok()).toBe(true)
+    await page.route(orderUrl, route => route.fulfill({ response: unpaid }))
+    await page.route(`${orderUrl}/cancel`, async (route) => {
+      if (status === 'cancelled') expect((await route.fetch()).status()).toBe(200)
+      await route.abort()
+    }, { times: 1 })
+    await sheet.getByRole('button', { name: 'Cancel order', exact: true }).click()
+    const retry = sheet.getByRole('button', { name: 'Try again', exact: true })
+    await retry.waitFor()
+
+    if (status === 'paid') await counter(order, 'pay', order.version)
+    await page.unroute(orderUrl)
+    await page.clock.runFor('00:11')
+    await sheet.getByText(status === 'paid'
+      ? `Order ${number(order)} is paid now, so it can't be cancelled here. Ask at the counter.`
+      : `Order ${number(order)} is already cancelled.`).waitFor()
+    expect(await retry.count()).toBe(0)
+    expect(await sheet.getByRole('button', { name: 'Cancel order', exact: true }).count()).toBe(0)
+    expect(await sheet.getByText('You haven\'t paid, so nothing is charged.').count()).toBe(0)
+    await sheet.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: 'Close' }).click()
+    await page.getByText(status === 'paid' ? PREPARING : 'You cancelled this order').waitFor()
   })
 
   it('another customer\'s order is not found', async () => {
