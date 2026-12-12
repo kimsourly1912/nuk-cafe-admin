@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Customer cancel sheet follows the current order status (2026-12-12)
+
+- The cancel sheet shows the paid or cancelled status once tracking confirms it. The customer can close the sheet and see the updated order.
+- A retry on an unpaid order reuses the original version and request key. A response from a previous opening cannot affect the current sheet.
+- The focused check reproduced the old retry after a paid or cancelled update. The browser regressions lose a cancellation response and check both outcomes from the real tracking poll.
+
 ### Sold out keeps available choices and concurrent switches accurate (2026-12-12)
 
 - A menu option stays selectable whenever at least one in-stock version uses it. Choosing it keeps compatible selections or moves the other options to an available version.
