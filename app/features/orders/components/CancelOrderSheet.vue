@@ -2,15 +2,14 @@
 /**
  * "Cancel order 042?" (the 6.5 frames, D114): a bottom sheet on phones, a dialog from `sm`, with
  * Keep order as the main button. Only while the order is unpaid (D45, D106). The sheet keeps its
- * own state: a refusal (paid meanwhile, or already cancelled) is shown here in the server's words
- * and the page reloads the order; a failed request can be tried again with the same key, so it
- * never cancels twice.
+ * own state: a refusal is shown here and the page reloads the order. While it is still unpaid,
+ * Try again sends the same request. A paid or cancelled update removes the cancel action.
  */
 import type { Order } from '#shared/contracts/orders'
 import { cancelOrder } from '../composables/useOrders'
 import { formatPickupNumber } from '../utils/order'
 
-const props = defineProps<{ order: Pick<Order, 'id' | 'version' | 'pickupNumber'> }>()
+const props = defineProps<{ order: Pick<Order, 'id' | 'version' | 'pickupNumber' | 'status'> }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ cancelled: [order: Order], changed: [] }>()
 
@@ -21,28 +20,40 @@ const Drawer = resolveComponent('AppDrawer')
 const number = computed(() => formatPickupNumber(props.order.pickupNumber))
 const saving = ref(false)
 const error = ref<ApiError | null>(null)
-/** The order changed underneath (paid or cancelled elsewhere): nothing to try again. */
-const refused = computed(() => error.value?.kind === 'conflict')
-let key = crypto.randomUUID()
+const refused = computed(() => props.order.status !== 'awaiting_payment' || error.value?.kind === 'conflict')
+const message = computed(() => {
+  if (error.value?.kind === 'conflict') return getErrorMessage(error.value)
+  if (props.order.status === 'cancelled') return `Order ${number.value} is already cancelled.`
+  if (props.order.status !== 'awaiting_payment') return `Order ${number.value} is paid now, so it can't be cancelled here. Ask at the counter.`
+  return error.value ? getErrorMessage(error.value) : null
+})
 
-// A new attempt each time the sheet opens; the same one for Try again.
-watch(open, (value) => {
-  if (!value) return
-  key = crypto.randomUUID()
+let attempt: Pick<Order, 'id' | 'version'> & { key: string } | undefined
+watch([open, () => props.order.id], () => {
+  attempt = undefined
   error.value = null
+})
+onScopeDispose(() => {
+  attempt = undefined
 })
 
 async function confirm() {
+  if (!open.value || saving.value || refused.value) return
+  const { id, version } = props.order
+  // A retry sends the original version and key, even if the page refreshed.
+  const request = attempt ??= { id, version, key: crypto.randomUUID() }
   saving.value = true
   error.value = null
   try {
-    const cancelled = await cancelOrder(props.order, key)
+    const cancelled = await cancelOrder(request, request.key)
+    if (attempt !== request) return
     open.value = false
     emit('cancelled', cancelled)
   }
   catch (failure) {
+    if (attempt !== request) return
     error.value = ApiError.from(failure)
-    if (refused.value) emit('changed')
+    if (error.value?.kind === 'conflict') emit('changed')
   }
   finally {
     saving.value = false
@@ -54,18 +65,18 @@ async function confirm() {
   <component
     :is="isCompact ? Drawer : Modal"
     v-model:open="open"
-    :title="`Cancel order ${number}?`"
-    description="You haven't paid, so nothing is charged."
+    :title="refused ? `Order ${number}` : `Cancel order ${number}?`"
+    :description="refused ? message ?? undefined : 'You haven\'t paid, so nothing is charged.'"
     :dismissible="!saving"
   >
     <template #body>
       <div class="space-y-4">
         <UAlert
-          v-if="error"
-          :color="refused ? 'neutral' : 'error'"
+          v-if="message && !refused"
+          color="error"
           variant="subtle"
-          :icon="refused ? 'i-lucide-info' : 'i-lucide-circle-alert'"
-          :title="getErrorMessage(error)"
+          icon="i-lucide-circle-alert"
+          :title="message"
         />
         <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <template v-if="refused">
