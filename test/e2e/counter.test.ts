@@ -894,21 +894,21 @@ describe('sold out at the counter (D105)', () => {
     const variationIds = versions.map(version => version.id)
     const switches = versions.map(version => page.getByRole('switch', { name: `Coconut Coffee · ${version.label}: available` }))
     const stock = url(`/api/c/nuk/counter/${seed.openBranchId}/sold-out`)
-    const firstSaved = Promise.withResolvers<void>()
-    const deliverFirst = Promise.withResolvers<void>()
-    const refreshStarted = Promise.withResolvers<void>()
-    const finishRefresh = Promise.withResolvers<void>()
+    const firstSaved = Promise.withResolvers<undefined>()
+    const deliverFirst = Promise.withResolvers<undefined>()
+    const refreshStarted = Promise.withResolvers<undefined>()
+    const finishRefresh = Promise.withResolvers<undefined>()
     let holdRefresh = false
     await page.route(stock, async (route) => {
       if (route.request().method() === 'GET' && holdRefresh) {
-        refreshStarted.resolve()
+        refreshStarted.resolve(undefined)
         await finishRefresh.promise
         return route.continue()
       }
       if (route.request().method() === 'PUT' && route.request().postDataJSON().variationIds[0] === variationIds[0]) {
         const response = await route.fetch()
         expect(response.status()).toBe(200)
-        firstSaved.resolve()
+        firstSaved.resolve(undefined)
         await deliverFirst.promise
         return route.fulfill({ response })
       }
@@ -927,14 +927,14 @@ describe('sold out at the counter (D105)', () => {
 
       // Hold the refresh after the older response to check that the response itself preserves both rows.
       holdRefresh = true
-      deliverFirst.resolve()
+      deliverFirst.resolve(undefined)
       await refreshStarted.promise
       expect(await switches[0]!.isChecked()).toBe(false)
       expect(await switches[1]!.isChecked()).toBe(false)
     }
     finally {
-      deliverFirst.resolve()
-      finishRefresh.resolve()
+      deliverFirst.resolve(undefined)
+      finishRefresh.resolve(undefined)
       const restored = await page.request.put(stock, {
         headers: { origin },
         data: { variationIds, soldOut: false },
