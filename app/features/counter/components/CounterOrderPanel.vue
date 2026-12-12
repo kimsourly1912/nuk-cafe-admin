@@ -33,13 +33,14 @@ const props = defineProps<{
   order: CounterOrder | null
   branchId: string
   khrRate: ExchangeRate | null
+  reloadOrder: (orderId: string) => Promise<OrderStatus | undefined>
   /** KHQR at the counter: the currencies offered, or `null` while it isn't set up (D130). */
   khqr: { currencies: KhqrCurrency[], automaticCheck: boolean } | null
   /** The server's clock minus this tablet's. */
   serverOffset: number
 }>()
 const open = defineModel<boolean>('open', { required: true })
-const emit = defineEmits<{ cancel: [order: CounterOrder], reload: [] }>()
+const emit = defineEmits<{ cancel: [order: CounterOrder] }>()
 
 const { isCompact } = useLayoutContext()
 const Slideover = resolveComponent('AppSlideover')
@@ -74,9 +75,11 @@ watch([open, method], ([visible, paymentMethod]) => {
 })
 
 // --- A change by someone else while the panel is open ---
-/** The status this panel last showed as the starting point: on opening, after its own action, after OK. */
+/** The status the cashier has seen on opening, after an action or reload, or after OK. */
 const seenStatus = ref<OrderStatus | null>(null)
-watch([open, () => props.order?.id], () => {
+let panelRevision = 0
+watch([open, () => props.branchId, () => props.order?.id], () => {
+  panelRevision++
   seenStatus.value = props.order?.status ?? null
 }, { immediate: true })
 const changedMeanwhile = computed(() => {
@@ -91,13 +94,6 @@ const changedMeanwhile = computed(() => {
 function acknowledgeChange() {
   seenStatus.value = props.order?.status ?? null
 }
-// Reload is the cashier asking for the order as it is now: what it brings needs no OK.
-let reloading = false
-watch(() => props.order?.status, (status) => {
-  if (!reloading || !status) return
-  seenStatus.value = status
-  reloading = false
-})
 
 const totalMinor = computed(() => props.order?.totalMinor ?? 0)
 const totalKhr = computed(() => (props.khrRate ? toRiel(totalMinor.value, props.khrRate.khrPerUsd) : null))
@@ -173,10 +169,13 @@ function onKhqrRefund(check: Extract<KhqrCheck, { status: 'refund_needed' }>) {
   void invalidate('counter')
 }
 
-function reload() {
+async function reload() {
+  if (!open.value || !props.order) return
+  const revision = panelRevision
   failure.value = null
-  reloading = true
-  emit('reload')
+  // Acknowledge the status from this reload. Later queue changes still need OK.
+  const status = await props.reloadOrder(props.order.id)
+  if (status && revision === panelRevision) seenStatus.value = status
 }
 
 const nextAction = computed(() => {

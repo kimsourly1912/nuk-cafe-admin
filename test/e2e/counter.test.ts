@@ -1,7 +1,7 @@
 import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
-import type { CheckoutQuote, CounterOrder, Order } from '#shared/contracts/orders'
+import type { CheckoutQuote, CounterOrder, CounterQueue, Order } from '#shared/contracts/orders'
 import type { PublicMenu } from '#shared/contracts/public-menu'
 import { allowBrowserProblems } from './support/browser-problems'
 import type { SeedCustomer } from './support/seed'
@@ -533,6 +533,36 @@ describe('the counter', () => {
     await panel(page).getByRole('button', { name: 'OK', exact: true }).click()
     await panel(page).getByRole('button', { name: 'Mark ready' }).waitFor()
     await panel(page).getByText(/by Sophea · Cash USD \$2\.25/).waitFor()
+  })
+
+  it('a reload that leaves the order unpaid still warns about a later payment', { timeout: 60_000 }, async () => {
+    const order = await placeOrder(seed.customers.counterShopperA)
+    const { page } = await cashierAtCounter(1180, page => page.clock.install())
+    const queueUrl = url(`/api/c/nuk/counter/${seed.openBranchId}/orders`)
+    const message = 'The riel rate changed. Check the new amount and confirm again.'
+    // Keep the real queue and order. Simulate a payment refusal that leaves the status unchanged.
+    await page.route(`${queueUrl}/${order.id}/pay`, route => route.fulfill({
+      status: 409,
+      json: { statusCode: 409, message, data: { code: 'EXCHANGE_RATE_CHANGED', message } },
+    }), { times: 1 })
+
+    await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+    const sheet = panel(page)
+    await sheet.getByRole('button', { name: 'Confirm payment · $2.25' }).click()
+    await sheet.getByText(message).waitFor()
+
+    const refreshed = page.waitForResponse(queueUrl)
+    await sheet.getByRole('button', { name: 'Reload', exact: true }).click()
+    const response = await refreshed
+    const queue = await response.json() as CounterQueue
+    expect(queue.orders.find(current => current.id === order.id)?.status).toBe('awaiting_payment')
+
+    await command(order, 'pay', { version: 1, method: 'cash_usd' })
+    await page.clock.runFor('00:11')
+    await sheet.getByText('Paid meanwhile by Sophea: it\'s being prepared.').waitFor()
+    expect(await sheet.getByRole('button', { name: 'Mark ready' }).count()).toBe(0)
+    await sheet.getByRole('button', { name: 'OK', exact: true }).click()
+    await sheet.getByRole('button', { name: 'Mark ready' }).waitFor()
   })
 
   it('offers a same-key payment retry only until the queue shows the order as paid', { timeout: 60_000 }, async () => {
