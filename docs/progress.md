@@ -2,6 +2,11 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Counter keeps later payment warnings after Reload (2026-12-12)
+
+- **Reload** acknowledges the order status returned by that refresh. If the order is paid on a later refresh, the panel shows **Paid meanwhile** and waits for **OK** before offering **Mark ready**.
+- The counter browser test reloads an unpaid order after a payment refusal, records payment through another session, and checks the warning and acknowledgement. The existing browser test covers a reload that already finds the order paid.
+
 ### Counter clears the payment retry once the order is paid (2026-12-11)
 
 - Keep the same request key while an unpaid order can be retried. When the queue shows the payment, remove the retry and use the existing **Paid meanwhile** acknowledgement before the cashier can mark the order ready.
