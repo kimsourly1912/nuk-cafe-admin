@@ -2,6 +2,11 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Order again reports how many items fit (2026-12-12)
+
+- Count the units added to the cart and report how many could not fit. If none fit, the customer stays on the previous order and sees a warning.
+- The browser regression starts with 19 units in the cart, reorders two, checks the cart reaches 20 and reports one added, then checks a reorder with no space left.
+
 ### Customer cancel sheet follows the current order status (2026-12-12)
 
 - The cancel sheet shows the paid or cancelled status once tracking confirms it. The customer can close the sheet and see the updated order.
