@@ -85,6 +85,7 @@ const panelOpen = ref(false)
 const selected = computed(() => queue.value?.orders.find(order => order.id === selectedId.value) ?? null)
 const cancelOpen = ref(false)
 const cancelTarget = ref<CounterOrder | null>(null)
+const currentCancelTarget = computed(() => queue.value?.orders.find(order => order.id === cancelTarget.value?.id) ?? null)
 
 function openOrder(order: CounterOrder) {
   selectedId.value = order.id
@@ -371,6 +372,7 @@ useSeoMeta({ robots: 'noindex' })
     <CounterOrderPanel
       v-model:open="panelOpen"
       :order="selected"
+      :order-id="selectedId"
       :branch-id="branchId"
       :khr-rate="queue?.khrRate ?? null"
       :khqr="queue?.khqr ?? null"
@@ -381,6 +383,7 @@ useSeoMeta({ robots: 'noindex' })
     <CounterCancelModal
       v-model:open="cancelOpen"
       :order="cancelTarget"
+      :current-order="currentCancelTarget"
       :branch-id="branchId"
       @cancelled="afterCancel"
       @reload="reload()"

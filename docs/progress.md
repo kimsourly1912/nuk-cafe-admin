@@ -2,6 +2,13 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Counter payment and cancellation follow the current order (2026-12-12)
+
+- Cash confirmation stops at the pay-by time even with a stale queue. The payment panel displays the deadline warning beside the disabled button.
+- A delayed payment keeps its own order's pending state and result. The next order stays open and can be paid while the first response is pending.
+- The cancellation dialog asks for review when the queue shows a new order version. A cashier who opened an unpaid cancellation must review the payment before recording its return.
+- Added browser regressions for all three audit findings using local data and controlled response timing.
+
 ### Until closing requires a scheduled closing time (2026-12-12)
 
 - An always-open branch has no closing time. The counter disables **Until closing** for it and the server refuses the choice before writing or auditing a pause.

@@ -12,7 +12,7 @@ import { useCounterActions } from '../composables/useCounterActions'
 import type { CommandFailure } from '../utils/counter'
 import { commandFailure, orderNumber } from '../utils/counter'
 
-const props = defineProps<{ order: CounterOrder | null, branchId: string }>()
+const props = defineProps<{ order: CounterOrder | null, currentOrder: CounterOrder | null, branchId: string }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ cancelled: [], reload: [] }>()
 
@@ -49,6 +49,16 @@ watch(open, (isOpen) => {
 })
 
 const paid = computed(() => props.order?.status === 'preparing')
+const changedMeanwhile = computed(() => {
+  const order = props.order
+  const current = props.currentOrder
+  if (!order) return null
+  if (!current || current.id !== order.id) return 'This order isn\'t in the queue anymore.'
+  if (current.version === order.version) return null
+  if (!paid.value && current.status === 'preparing') return 'This order was paid. Review the payment before cancelling.'
+  if (current.status === 'ready') return 'This order is ready. An owner can refund it in Reports.'
+  return 'This order changed. Review it before cancelling.'
+})
 const refund = computed(() => {
   const payment = props.order?.payment
   if (!payment) return ''
@@ -59,13 +69,13 @@ const body = computed<CancelOrderInput | null>(() => (props.order
   ? { version: props.order.version, reason: reason.value, note: note.value.trim() || null, returnMethod: paid.value ? returnMethod.value : null }
   : null))
 const key = ref(crypto.randomUUID())
-watch(() => JSON.stringify(body.value), () => {
+watch(() => JSON.stringify([props.order?.id, body.value]), () => {
   key.value = crypto.randomUUID()
 })
 
 async function submit() {
   const order = props.order
-  if (!order || !body.value) return
+  if (!open.value || !order || !body.value || submitting.value || changedMeanwhile.value) return
   if (reason.value === 'other' && !note.value.trim()) {
     noteError.value = 'Say why the order is cancelled'
     return
@@ -98,12 +108,23 @@ function reload() {
     :is="isCompact ? Drawer : Modal"
     v-model:open="open"
     :title="order ? `Cancel order ${orderNumber(order)}?` : 'Cancel order?'"
-    :description="paid ? 'Choose a reason and record how the money went back.' : 'Choose a reason. This can\'t be undone.'"
+    :description="changedMeanwhile ? undefined : paid ? 'Choose a reason and record how the money went back.' : 'Choose a reason. This can\'t be undone.'"
     :dismissible="!submitting"
     :ui="{ footer: 'flex gap-2 justify-end' }"
   >
     <template #body>
-      <div class="space-y-4">
+      <UAlert
+        v-if="changedMeanwhile"
+        role="alert"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+        :title="changedMeanwhile"
+      />
+      <div
+        v-else
+        class="space-y-4"
+      >
         <div
           v-if="failure"
           role="alert"
@@ -170,7 +191,7 @@ function reload() {
 
     <template #footer>
       <UButton
-        label="Keep order"
+        :label="changedMeanwhile ? 'Close' : 'Keep order'"
         color="neutral"
         variant="outline"
         :disabled="submitting"
@@ -178,6 +199,7 @@ function reload() {
         @click="open = false"
       />
       <UButton
+        v-if="!changedMeanwhile"
         :label="paid ? `Cancel and return ${refund}` : 'Cancel order'"
         color="error"
         :loading="submitting"

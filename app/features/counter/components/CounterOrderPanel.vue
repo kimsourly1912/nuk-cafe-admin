@@ -31,6 +31,7 @@ import { changeDue, commandFailure, firstName, orderNumber, orderTypeText, PAYME
 
 const props = defineProps<{
   order: CounterOrder | null
+  orderId: string | null
   branchId: string
   khrRate: ExchangeRate | null
   reloadOrder: (orderId: string) => Promise<OrderStatus | undefined>
@@ -57,11 +58,12 @@ const receivedKhr = ref<number | null>(null)
 const reference = ref('')
 /** The QR on screen (KHQR set up), which the payment names. */
 const khqrCharge = ref<KhqrCharge | null>(null)
-const submitting = ref(false)
+const pendingPayments = reactive(new Set<string>())
+const submitting = computed(() => props.order !== null && pendingPayments.has(props.order.id))
 const failure = ref<{ kind: CommandFailure, message: string } | null>(null)
 
 // A new order in the panel starts a new form.
-watch([() => props.branchId, () => props.order?.id], () => {
+watch([() => props.branchId, () => props.orderId], () => {
   method.value = 'cash_usd'
   receivedUsd.value = null
   receivedKhr.value = null
@@ -78,10 +80,15 @@ watch([open, method], ([visible, paymentMethod]) => {
 /** The status the cashier has seen on opening, after an action or reload, or after OK. */
 const seenStatus = ref<OrderStatus | null>(null)
 let panelRevision = 0
-watch([open, () => props.branchId, () => props.order?.id], () => {
+let disposed = false
+watch([open, () => props.branchId, () => props.orderId], () => {
   panelRevision++
   seenStatus.value = props.order?.status ?? null
 }, { immediate: true })
+onScopeDispose(() => {
+  disposed = true
+})
+const isCurrentPanel = (revision: number) => !disposed && open.value && revision === panelRevision
 const changedMeanwhile = computed(() => {
   const order = props.order
   if (!order || seenStatus.value === null || order.status === seenStatus.value) return null
@@ -97,6 +104,19 @@ function acknowledgeChange() {
 
 const totalMinor = computed(() => props.order?.totalMinor ?? 0)
 const totalKhr = computed(() => (props.khrRate ? toRiel(totalMinor.value, props.khrRate.khrPerUsd) : null))
+
+// The queue may still show the order after pay-by. Use its server clock to stop taking cash.
+const cashDeadline = computed(() => props.order?.status === 'awaiting_payment' ? Date.parse(props.order.paymentDueAt) : null)
+const deadlinePassed = ref(false)
+watch([open, cashDeadline, () => props.serverOffset], ([visible, deadline, offset], _, onCleanup) => {
+  deadlinePassed.value = visible && deadline !== null && deadline <= Date.now() + offset
+  if (!visible || deadline === null || deadlinePassed.value) return
+  const timer = setTimeout(() => {
+    deadlinePassed.value = true
+  }, deadline - Date.now() - offset)
+  onCleanup(() => clearTimeout(timer))
+}, { immediate: true })
+const cashExpired = computed(() => method.value !== 'khqr' && (deadlinePassed.value || failure.value?.kind === 'expired'))
 
 const methodItems = (Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map(value => ({ label: PAYMENT_METHOD_LABELS[value], value }))
 
@@ -128,24 +148,33 @@ const confirmLabel = computed(() => {
   }
   return `Confirm payment · ${formatMinor(totalMinor.value)}`
 })
-const canConfirm = computed(() => Boolean(body.value) && change.value.kind !== 'short' && !submitting.value)
+const canConfirm = computed(() => Boolean(body.value) && change.value.kind !== 'short' && !submitting.value && !cashExpired.value)
 
 async function confirmPayment() {
   const order = props.order
-  if (!open.value || !order || !body.value || !canConfirm.value) return
-  submitting.value = true
+  const input = body.value
+  if (!open.value || !order || !input || !canConfirm.value) return
+  if (input.method !== 'khqr' && Date.parse(order.paymentDueAt) <= Date.now() + props.serverOffset) {
+    deadlinePassed.value = true
+    return
+  }
+  const revision = panelRevision
+  pendingPayments.add(order.id)
   failure.value = null
   try {
-    await actions.pay(order, body.value, key.value)
-    seenStatus.value = 'preparing'
+    await actions.pay(order, input, key.value)
+    if (disposed) return
     toast.add({ title: `Order ${orderNumber(order)} paid`, description: 'It\'s now being prepared.', color: 'success', icon: 'i-lucide-circle-check' })
-    open.value = false
+    if (isCurrentPanel(revision)) {
+      seenStatus.value = 'preparing'
+      open.value = false
+    }
   }
   catch (error) {
-    failure.value = commandFailure(error, 'payment')
+    if (isCurrentPanel(revision)) failure.value = commandFailure(error, 'payment')
   }
   finally {
-    submitting.value = false
+    pendingPayments.delete(order.id)
   }
 }
 
@@ -175,7 +204,7 @@ async function reload() {
   failure.value = null
   // Acknowledge the status from this reload. Later queue changes still need OK.
   const status = await props.reloadOrder(props.order.id)
-  if (status && revision === panelRevision) seenStatus.value = status
+  if (status && isCurrentPanel(revision)) seenStatus.value = status
 }
 
 const nextAction = computed(() => {
@@ -185,8 +214,9 @@ const nextAction = computed(() => {
 })
 async function runNext() {
   const action = nextAction.value
+  const revision = panelRevision
   const result = await action?.run()
-  if (result?.ok) {
+  if (result?.ok && isCurrentPanel(revision)) {
     seenStatus.value = props.order?.status ?? null
     open.value = false
   }
@@ -238,7 +268,7 @@ const busy = computed(() => (props.order ? actions.isBusy(props.order) : false))
           />
         </div>
         <div
-          v-if="order.status === 'awaiting_payment' && failure"
+          v-if="order.status === 'awaiting_payment' && failure && !cashExpired"
           role="alert"
         >
           <UAlert
@@ -325,7 +355,7 @@ const busy = computed(() => (props.order ? actions.isBusy(props.order) : false))
                 :step-snapping="false"
                 :format-options="{ style: 'currency', currency: 'USD' }"
                 placeholder="Exact"
-                :disabled="submitting"
+                :disabled="submitting || cashExpired"
                 class="w-full"
               />
             </UFormField>
@@ -336,14 +366,14 @@ const busy = computed(() => (props.order ? actions.isBusy(props.order) : false))
                 :label="formatMinor(amount)"
                 color="neutral"
                 variant="outline"
-                :disabled="submitting"
+                :disabled="submitting || cashExpired"
                 @click="receivedUsd = fromMinor(amount)"
               />
               <UButton
                 label="Exact"
                 color="neutral"
                 variant="outline"
-                :disabled="submitting"
+                :disabled="submitting || cashExpired"
                 @click="receivedUsd = null"
               />
             </div>
@@ -373,7 +403,7 @@ const busy = computed(() => (props.order ? actions.isBusy(props.order) : false))
                   :min="0"
                   :step="100"
                   placeholder="Exact"
-                  :disabled="submitting"
+                  :disabled="submitting || cashExpired"
                   class="w-full"
                 />
               </UFormField>
@@ -384,14 +414,14 @@ const busy = computed(() => (props.order ? actions.isBusy(props.order) : false))
                   :label="formatRiel(amount)"
                   color="neutral"
                   variant="outline"
-                  :disabled="submitting"
+                  :disabled="submitting || cashExpired"
                   @click="receivedKhr = amount"
                 />
                 <UButton
                   label="Exact"
                   color="neutral"
                   variant="outline"
-                  :disabled="submitting"
+                  :disabled="submitting || cashExpired"
                   @click="receivedKhr = null"
                 />
               </div>
@@ -464,6 +494,15 @@ const busy = computed(() => (props.order ? actions.isBusy(props.order) : false))
       v-if="order && order.status !== 'completed' && order.status !== 'cancelled' && !changedMeanwhile"
       #footer
     >
+      <UAlert
+        v-if="order.status === 'awaiting_payment' && cashExpired && !submitting"
+        role="alert"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-clock"
+        title="The 30 minutes to pay are over"
+        description="Do not take cash for this order. The customer can place a new one."
+      />
       <UButton
         v-if="order.status === 'awaiting_payment'"
         :label="confirmLabel"

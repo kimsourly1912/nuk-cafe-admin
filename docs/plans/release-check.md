@@ -21,6 +21,8 @@ The two loyalty rows (points awarded once, exchanging points for a voucher, the 
 
 **Two guards, not one (found in 10.5):** an order's status change is guarded by the version check in the batch (`requireOneChange`) **and** by the unique index `order_events_version_idx` (one event per order and version). With the first removed, the race test of row 7 still passes: the second writer fails on the index and is told the order changed.
 
+The `counter.test.ts` browser checks also cover cash confirmation at pay-by with a stale queue, a payment response arriving after a different order opens, and the cancellation dialog updating after another cashier pays. See [Take payment and cancel](../../tester-docs/content/3.screens/3.counter/3.take-payment-and-cancel.md#test-cases).
+
 ## The hand check on staging (the owner, about 20 minutes)
 
 What the tests can't see: real phones, the real Worker and D1, two real devices. Use a verified customer account (staging sends real email from `staging@mail.angder.app`, D212) and the counter on a second device or window.
