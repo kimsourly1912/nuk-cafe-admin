@@ -227,7 +227,22 @@ describe('Order again (step 6.5b, D114)', () => {
     expect(result).toEqual({
       lines: [{ itemId: 'latte', variationId: 's-hot', modifierIds: ['Oat', 'Shot'], quantity: 2, name: 'Latte', note: 'Less ice' }],
       skipped: [],
+      needsAddOnChoices: [],
     })
+  })
+
+  it('leaves lines with changed add-on limits out of the cart', () => {
+    const tea = item('tea', { name: 'Tea', modifierGroups: [group('Milk', 1, 1, ['Whole', 'Oat'], ['Whole'])] })
+    const coffee = item('coffee', { name: 'Coffee', modifierGroups: [group('Extras', 0, 1, ['Shot', 'Vanilla'])] })
+    const bread = item('bread', { name: 'Bread' })
+    const result = reorderLines([
+      past('tea', 'tea-v', [], 'Tea'),
+      past('coffee', 'coffee-v', ['Shot', 'Vanilla'], 'Coffee'),
+      past('bread', 'bread-v'),
+    ], [tea, coffee, bread])
+    expect(result.needsAddOnChoices).toEqual(['Tea', 'Coffee'])
+    expect(result.skipped).toEqual([])
+    expect(result.lines.map(line => line.itemId)).toEqual(['bread'])
   })
 
   it('skips an item gone from the menu, a version gone or sold out, and a line with an add-on no longer offered', () => {

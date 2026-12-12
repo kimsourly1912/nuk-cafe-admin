@@ -2,6 +2,11 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Order again checks the current add-on rules (2026-12-12)
+
+- Use the same add-on checks as checkout before adding past lines to the cart. If a required choice is missing or the new maximum is lower, name the item and ask the customer to choose its add-ons again.
+- The regression covers both changed limits and keeps valid lines and their notes. The browser test gives the shopper a menu with a newly required add-on and checks that the old line stays out of the cart.
+
 ### Order again reports how many items fit (2026-12-12)
 
 - Count the units added to the cart and report how many could not fit. If none fit, the customer stays on the previous order and sees a warning.

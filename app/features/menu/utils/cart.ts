@@ -1,6 +1,7 @@
 import type { MenuImage } from '#shared/contracts/media'
 import { LINE_MAX_QUANTITY, LINE_NOTE_MAX, ORDER_MAX_LINES } from '#shared/contracts/orders'
 import type { PublicMenuItem } from '#shared/contracts/public-menu'
+import { modifierChoiceProblem } from '#shared/utils/modifier-choice'
 
 /**
  * The customer's order before checkout (D93): lines of one version with its add-ons, kept in this
@@ -143,22 +144,28 @@ export interface PastLine {
 }
 
 /**
- * Order again: the lines still on the menu as they were (the item, the same version not sold out,
- * every add-on still offered), with their notes, ready to add; the others are named as skipped.
- * Add-ons are put in menu order, like a line added from the menu.
+ * Order again keeps the available versions whose saved add-ons still meet the menu's rules.
+ * Notes stay with the line and add-ons follow the current menu order.
  */
-export function reorderLines(lines: PastLine[], items: PublicMenuItem[]): { lines: Omit<CartLine, 'key'>[], skipped: string[] } {
+export function reorderLines(lines: PastLine[], items: PublicMenuItem[]): { lines: Omit<CartLine, 'key'>[], skipped: string[], needsAddOnChoices: string[] } {
   const byId = new Map(items.map(item => [item.id, item]))
   const kept: Omit<CartLine, 'key'>[] = []
-  const skipped: string[] = []
+  const skipped = new Set<string>()
+  const needsAddOnChoices = new Set<string>()
   for (const line of lines) {
     const item = byId.get(line.itemId)
     const version = item?.variations.find(v => v.id === line.variationId)
-    const offered = item?.modifierGroups.flatMap(g => g.modifiers.map(m => m.id)) ?? []
-    if (!item || !version || version.soldOut || !line.modifierIds.every(id => offered.includes(id))) {
-      if (!skipped.includes(line.name)) skipped.push(line.name)
+    if (!item || !version || version.soldOut) {
+      skipped.add(line.name)
       continue
     }
+    const problem = modifierChoiceProblem(item, line.modifierIds)
+    if (problem) {
+      if (problem.code === 'CHOICE_INVALID') needsAddOnChoices.add(line.name)
+      else skipped.add(line.name)
+      continue
+    }
+    const offered = item.modifierGroups.flatMap(group => group.modifiers.map(modifier => modifier.id))
     kept.push({
       itemId: item.id,
       variationId: version.id,
@@ -168,5 +175,5 @@ export function reorderLines(lines: PastLine[], items: PublicMenuItem[]): { line
       note: line.note,
     })
   }
-  return { lines: kept, skipped }
+  return { lines: kept, skipped: [...skipped], needsAddOnChoices: [...needsAddOnChoices] }
 }

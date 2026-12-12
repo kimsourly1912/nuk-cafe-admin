@@ -7,7 +7,7 @@ import { useCart, useShopBranch } from './useShopMenu'
  * Order again (step 6.5b, D114): the lines of an earlier order that are still on its branch's menu
  * go into the order in this browser for that branch, and the menu shows that branch next. The
  * table isn't carried over: the new order is pickup unless this tab scanned the table's QR.
- * Reports how many units fit and the names skipped. Throws `ApiError` if the menu can't be read.
+ * Reports what fit, what was unavailable and what needs new add-on choices. Throws if the menu can't be read.
  */
 export function useOrderAgain() {
   const branchId = ref<string>()
@@ -27,7 +27,7 @@ export function useOrderAgain() {
     const added = cartQuantity() - before
     const requested = result.lines.reduce((sum, line) => sum + line.quantity, 0)
     choose(order.branchId)
-    return { added, didNotFit: requested - added, skipped: result.skipped }
+    return { added, didNotFit: requested - added, skipped: result.skipped, needsAddOnChoices: result.needsAddOnChoices }
   }
 
   return { orderAgain }
