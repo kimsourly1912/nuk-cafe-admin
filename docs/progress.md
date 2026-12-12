@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Sold out keeps available choices and concurrent switches accurate (2026-12-12)
+
+- A menu option stays selectable whenever at least one in-stock version uses it. Choosing it keeps compatible selections or moves the other options to an available version.
+- Each counter switch updates its own row from the saved response. An older response can no longer replace another row that has already saved.
+- The regressions cover choosing an available combination across two changed options and receiving two successful counter responses in reverse order while the follow-up refresh is held.
+
 ### Counter keeps later payment warnings after Reload (2026-12-12)
 
 - **Reload** acknowledges the order status returned by that refresh. If the order is paid on a later refresh, the panel shows **Paid meanwhile** and waits for **OK** before offering **Mark ready**.

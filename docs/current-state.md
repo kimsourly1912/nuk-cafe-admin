@@ -4,7 +4,7 @@ Checked against `main` `e95630d` and GitHub on 2026-12-05: one pull request is o
 
 ## In review
 
-- **Counter order panel:** Reload acknowledges the status from that refresh. Later payments still show the acknowledgement. [Progress](progress.md#counter-keeps-later-payment-warnings-after-reload-2026-12-12).
+- **Sold out:** customers can choose all in-stock versions and counter switches keep their own saved state. [Progress](progress.md#sold-out-keeps-available-choices-and-concurrent-switches-accurate-2026-12-12).
 
 - **Table QR (D305):** rejected scans clear the previous table selection. [Progress](progress.md#invalid-table-qr-clears-the-previous-table-d305-2026-12-11).
 - **#350:** old Telegram and channel connect links cleared by daily jobs instead of another cafe's Connect request (audit N9), and the Payments page's first load (D238). [Progress](progress.md#payments-first-load-and-old-connect-links-in-the-daily-jobs-d238-n9-2026-12-05).
@@ -37,6 +37,8 @@ Each is its own step and branch.
 - **Not scheduled on purpose:** live updates (pushes) wait until the counter's 10-second delay is a real complaint or polling volume matters ([plan](plans/live-updates.md#when-to-do-it)); self sign-up and billing wait for QT2.
 
 ## Recently merged (for orientation)
+
+- **2026-12-12:** the counter still warns about payments that arrive after a reload (#367). [Progress](progress.md#counter-keeps-later-payment-warnings-after-reload-2026-12-12).
 
 - **2026-12-11:** the counter clears the payment retry once a refresh shows the order is paid (#366). [Progress](progress.md#counter-clears-the-payment-retry-once-the-order-is-paid-2026-12-11).
 

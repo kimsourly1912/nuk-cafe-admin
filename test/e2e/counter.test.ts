@@ -885,6 +885,64 @@ describe('sold out at the counter (D105)', () => {
     expect(problems.filter(p => !p.includes('500'))).toEqual([])
   })
 
+  it('keeps both switches sold out when their responses arrive out of order', { timeout: 60_000 }, async () => {
+    const { page } = await cashierAtCounter()
+    await page.goto(url(`/c/nuk/counter/${seed.openBranchId}/sold-out`), { waitUntil: 'hydration' })
+    const versions = (await coconut()).variations.slice(0, 2)
+    expect(versions).toHaveLength(2)
+    expect(versions.every(version => !version.soldOut)).toBe(true)
+    const variationIds = versions.map(version => version.id)
+    const switches = versions.map(version => page.getByRole('switch', { name: `Coconut Coffee · ${version.label}: available` }))
+    const stock = url(`/api/c/nuk/counter/${seed.openBranchId}/sold-out`)
+    const firstSaved = Promise.withResolvers<undefined>()
+    const deliverFirst = Promise.withResolvers<undefined>()
+    const refreshStarted = Promise.withResolvers<undefined>()
+    const finishRefresh = Promise.withResolvers<undefined>()
+    let holdRefresh = false
+    await page.route(stock, async (route) => {
+      if (route.request().method() === 'GET' && holdRefresh) {
+        refreshStarted.resolve(undefined)
+        await finishRefresh.promise
+        return route.continue()
+      }
+      if (route.request().method() === 'PUT' && route.request().postDataJSON().variationIds[0] === variationIds[0]) {
+        const response = await route.fetch()
+        expect(response.status()).toBe(200)
+        firstSaved.resolve(undefined)
+        await deliverFirst.promise
+        return route.fulfill({ response })
+      }
+      return route.continue()
+    })
+
+    try {
+      await switches[0]!.click()
+      await firstSaved.promise
+      const secondSaved = page.waitForResponse(response => response.url() === stock && response.request().method() === 'PUT')
+      const refreshed = page.waitForResponse(response => response.url() === stock && response.request().method() === 'GET')
+      await switches[1]!.click()
+      expect((await secondSaved).ok()).toBe(true)
+      await expect.poll(() => switches[1]!.isEnabled()).toBe(true)
+      expect((await refreshed).ok()).toBe(true)
+
+      // Hold the refresh after the older response to check that the response itself preserves both rows.
+      holdRefresh = true
+      deliverFirst.resolve(undefined)
+      await refreshStarted.promise
+      expect(await switches[0]!.isChecked()).toBe(false)
+      expect(await switches[1]!.isChecked()).toBe(false)
+    }
+    finally {
+      deliverFirst.resolve(undefined)
+      finishRefresh.resolve(undefined)
+      const restored = await page.request.put(stock, {
+        headers: { origin },
+        data: { variationIds, soldOut: false },
+      })
+      expect(restored.status()).toBe(200)
+    }
+  })
+
   it('on a phone: the category chips scroll, and each row keeps its switch', async () => {
     const { page } = await cashierAtCounter(390)
     await page.goto(url(`/c/nuk/counter/${seed.openBranchId}/sold-out`), { waitUntil: 'hydration' })

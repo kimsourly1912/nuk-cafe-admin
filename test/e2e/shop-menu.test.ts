@@ -2,6 +2,7 @@ import type { Page } from 'playwright-core'
 import { createPage, getBrowser, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
 import type { PublicMenu } from '#shared/contracts/public-menu'
+import { clientHeaders } from './support/client-address'
 import { setupE2e } from './support/mock-api'
 
 await setupE2e()
@@ -219,6 +220,50 @@ describe('the customer menu', () => {
   it('shows a sold-out item as sold out, not orderable', async () => {
     const { page } = await open()
     expect(await visible(card(page, 'Cheese Foam Cold Brew').getByRole('button', { name: 'Sold out' })).isDisabled()).toBe(true)
+  })
+
+  it('can choose an in-stock version that differs in both options', async () => {
+    const { page } = await open()
+    const response = await page.request.get(url(`/api/c/nuk/public/menu?branchId=${seed.openBranchId}`))
+    const menu = await response.json() as PublicMenu
+    const tea = menu.categories.flatMap(c => [...c.items, ...c.categories.flatMap(s => s.items)]).find(i => i.name === 'Earl Grey')!
+    const unavailable = tea.variations.filter(version => ['Regular, Iced', 'Large, Hot'].includes(version.label))
+    expect(unavailable).toHaveLength(2)
+    expect(unavailable.every(version => !version.soldOut)).toBe(true)
+
+    // Set stock as the counter on a separate request context from the customer.
+    const staff = await getBrowser()
+    const context = await staff.newContext({ extraHTTPHeaders: { origin: new URL(url('/')).origin, ...clientHeaders() } })
+    try {
+      const signIn = await context.request.post(url('/api/auth/sign-in/email'), {
+        data: { email: seed.customers.cashier.email, password: seed.customers.cashier.password },
+      })
+      expect(signIn.status()).toBe(200)
+      const stock = url(`/api/c/nuk/counter/${seed.openBranchId}/sold-out`)
+      const variationIds = unavailable.map(version => version.id)
+      try {
+        const switched = await context.request.put(stock, { data: { variationIds, soldOut: true } })
+        expect(switched.status()).toBe(200)
+        await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+        await card(page, 'Earl Grey').getByRole('button', { name: 'Earl Grey', exact: true }).click()
+        const choices = dialog(page)
+        const radio = (name: string) => choices.getByRole('radio', { name: new RegExp(`^${name}\\b`) })
+        expect(await radio('Regular').isChecked()).toBe(true)
+        expect(await radio('Hot').isChecked()).toBe(true)
+        expect(await radio('Iced').isEnabled()).toBe(true)
+        await radio('Large').click()
+        expect(await radio('Iced').isChecked()).toBe(true)
+        await choices.getByRole('button', { name: /^Add to order/ }).click()
+        await panel(page).getByText('Large, Iced', { exact: true }).waitFor()
+      }
+      finally {
+        const restored = await context.request.put(stock, { data: { variationIds, soldOut: false } })
+        expect(restored.status()).toBe(200)
+      }
+    }
+    finally {
+      await context.close()
+    }
   })
 
   it('keeps the order across a reload, after the page has hydrated', async () => {

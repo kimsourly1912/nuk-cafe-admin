@@ -59,7 +59,7 @@ function valueItems(setIndex: number) {
   const set = props.item.optionSets[setIndex]!
   const single = props.item.optionSets.length === 1
   return set.values.map((value) => {
-    const orderable = isValueOrderable(props.item, selection.value, setIndex, value.id)
+    const orderable = isValueOrderable(props.item, setIndex, value.id)
     // With one option set a value is a version: its price is known. With two it depends on both,
     // so the version is the one this value gives with the other set's current choice.
     const version = single ? props.item.variations.find(v => v.valueIds[0] === value.id) : variationOf(props.item, chooseValue(props.item, selection.value, setIndex, value.id))

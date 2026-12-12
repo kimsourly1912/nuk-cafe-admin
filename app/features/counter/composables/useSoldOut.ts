@@ -8,7 +8,7 @@ import type { SoldOutRow } from '../utils/sold-out'
  * two people at once, or a retry, end in the state asked for, so it needs no version.
  *
  * A switch moves at once (D152): `toggle` shows the state asked for until the server answers, then
- * takes the server's list from the answer; a refusal puts the switch back and says why (a toast).
+ * reconciles that version from the answer. A refusal puts the switch back and says why (a toast).
  */
 export function useSoldOut(branchId: MaybeRefOrGetter<string>) {
   const menu = useApiQuery(
@@ -46,7 +46,20 @@ export function useSoldOut(branchId: MaybeRefOrGetter<string>) {
   async function toggle(row: SoldOutRow, soldOut: boolean) {
     asked.value = { ...asked.value, [row.variationId]: soldOut }
     const result = await set.execute({ row, soldOut })
-    if (result.ok) list.data.value = result.data
+    if (result.ok && result.data.branchId === toValue(branchId)) {
+      const current = list.data.value
+      const updated = result.data
+      // Other rows can have newer results than this request's snapshot.
+      list.data.value = current?.branchId === updated.branchId
+        ? {
+            ...current,
+            variations: [
+              ...current.variations.filter(item => item.variationId !== row.variationId),
+              ...updated.variations.filter(item => item.variationId === row.variationId),
+            ],
+          }
+        : updated
+    }
     asked.value = Object.fromEntries(Object.entries(asked.value).filter(([id]) => id !== row.variationId))
   }
 
