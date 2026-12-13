@@ -1,7 +1,7 @@
 import type { LocationQuery } from 'vue-router'
 import type { ItemSalesQueryInput, OrderHistoryDetail, OrderHistoryQueryInput, ReportBranch, ReportPeriodQuery } from '#shared/contracts/reports'
 import { csvFilename } from '#shared/contracts/reports'
-import type { ReportMessageInput, SendReportInput } from '#shared/contracts/notifications'
+import type { ReportPreviewInput, SendReportInput } from '#shared/contracts/notifications'
 import type { RefundOrderInput } from '#shared/contracts/orders'
 import type { ApiFetchOptions } from '~/utils/api-fetch'
 import { orderNumber } from '../utils/display'
@@ -217,11 +217,10 @@ export function queryText(query: Record<string, unknown>): Record<string, string
 }
 
 /** The message the server would send, as text (the preview is the real message). */
-export function useTelegramPreview(report: MaybeRefOrGetter<ReportMessageInput>) {
+export function useTelegramPreview(report: MaybeRefOrGetter<ReportPreviewInput>) {
   return useApiQuery(
-    () => `reports:telegram-preview:${toValue(report).kind}`,
+    () => `reports:telegram-preview:${JSON.stringify(toValue(report))}`,
     request => apiClient.admin.reports.telegramPreview(toValue(report), request),
-    { watch: [() => JSON.stringify(toValue(report))] },
   )
 }
 

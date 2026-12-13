@@ -1,4 +1,4 @@
-import { REPORT_DELIVERY_IN_PROGRESS, REPORT_DELIVERY_UNCERTAIN } from '#shared/contracts/notifications'
+import { REPORT_DELIVERY_IN_PROGRESS, REPORT_DELIVERY_UNCERTAIN, REPORT_DESTINATION_UNAVAILABLE } from '#shared/contracts/notifications'
 import { apiError, ErrorCodes, notFound } from '#server/utils/errors'
 
 /** Error codes of Telegram (step 8.1c, D112). */
@@ -22,6 +22,9 @@ export const telegramNotConfigured = (problem: string) =>
   apiError(500, NotificationErrorCodes.TELEGRAM_NOT_CONFIGURED, `Telegram's settings are incomplete: ${problem}`)
 
 export const destinationNotFound = () => notFound('This Telegram chat')
+/** Only before a report was reserved. The sender can safely choose another chat. */
+export const reportDestinationUnavailable = () =>
+  apiError(404, REPORT_DESTINATION_UNAVAILABLE, 'This Telegram chat is no longer available. Choose another chat.')
 export const linkNotFound = () => notFound('This link')
 
 export const linkUnusable = () =>

@@ -9,7 +9,7 @@ import { newId } from '#server/utils/ids'
 import { log } from '#server/utils/log'
 import { toIso } from '#server/utils/time'
 import * as deliveries from './notifications.deliveries.repository'
-import { destinationBlocked, destinationNotFound, reportDeliveryInProgress, reportDeliveryUncertain, telegramRateLimited } from './notifications.errors'
+import { destinationBlocked, destinationNotFound, reportDeliveryInProgress, reportDeliveryUncertain, reportDestinationUnavailable, telegramRateLimited } from './notifications.errors'
 import * as destinations from './notifications.repository'
 import { isBlockedError, sendFailure } from './notifications.rules'
 import type { StoredMessage } from './notifications.schema'
@@ -45,8 +45,7 @@ export async function sendReport(
     request,
     async () => {
       const destination = await destinations.findDestination(db, actor.tenantId, request.destinationId)
-      if (!destination || destination.status === 'disconnected') throw destinationNotFound()
-      if (destination.status !== 'connected') throw destinationBlocked(destination.title)
+      if (destination?.status !== 'connected') throw reportDestinationUnavailable()
       const { subject, audit, ...message } = await build()
       const id = newId()
       return {

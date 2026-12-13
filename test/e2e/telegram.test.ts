@@ -1,10 +1,11 @@
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
-import type { NewTelegramLink, NotificationDelivery, NotificationRule, SetNotificationRuleInput, TelegramDestination, TelegramLink, TelegramOverview } from '../../shared/contracts/notifications'
+import type { NewTelegramLink, NotificationDelivery, NotificationRule, ReportMessagePreview, ReportPreviewReceipt, SetNotificationRuleInput, TelegramDestination, TelegramLink, TelegramOverview } from '../../shared/contracts/notifications'
 import type { ReportBranch, ReportSummary } from '../../shared/contracts/reports'
 import type { MockHandler } from './support/mock-api'
 import { MockFailure, mockApi, setupE2e, toast } from './support/mock-api'
 import { expectHttpError } from './support/api-errors'
+import { allowBrowserProblems } from './support/browser-problems'
 import { e2eDatabase } from './support/database'
 import { signInHttp } from './support/http-auth'
 
@@ -31,19 +32,33 @@ describe('Telegram reports over HTTP', () => {
       }
 
       const read = (cafe: typeof nuk, path: string, cookie = cafe.cookie) => fetch(new URL(`/api/c/${cafe.slug}/admin${path}`, origin), { headers: { cookie } })
-      const send = (cafe: typeof nuk, destinationId: string, key: string, cookie = cafe.cookie) => fetch(new URL(`/api/c/${cafe.slug}/admin/reports/send`, origin), {
+      const report = (cafe: typeof nuk) => ({ kind: 'summary', query: { branchId: cafe.branchId, from: '2026-09-30', to: '2026-09-30' } })
+      const postReport = (cafe: typeof nuk, action: string, body: unknown, key: string, cookie = cafe.cookie) => fetch(new URL(`/api/c/${cafe.slug}/admin/reports/${action}`, origin), {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'idempotency-key': key, origin, cookie },
-        body: JSON.stringify({ destinationId, attachCsv: true, report: { kind: 'summary', query: { branchId: cafe.branchId, from: '2026-09-30', to: '2026-09-30' } } }),
+        body: JSON.stringify(body),
       })
+      const preview = async (cafe: typeof nuk, attachCsv: boolean) => {
+        const response = await postReport(cafe, 'telegram-preview', { ...report(cafe), attachCsv }, crypto.randomUUID())
+        expect(response.status).toBe(200)
+        return (await response.json() as ReportMessagePreview).receipt
+      }
+      const send = (cafe: typeof nuk, destinationId: string, key: string, receipt?: ReportPreviewReceipt, cookie = cafe.cookie) =>
+        postReport(cafe, 'send', { destinationId, attachCsv: true, report: report(cafe), preview: receipt }, key, cookie)
       const calls = async () => await (await fetch(`${telegram}/__test/calls`)).json() as string[]
       const before = (await calls()).length
       const key = crypto.randomUUID()
+      await expectHttpError(await send(nuk, nuk.destinationId, key), 409, 'REPORT_PREVIEW_CHANGED')
+      await expectHttpError(await send(nuk, nuk.destinationId, key, await preview(nuk, false)), 409, 'REPORT_PREVIEW_CHANGED')
+      expect((await db.execute({ sql: 'select id from idempotency_keys where key = ?', args: [key] })).rows).toEqual([])
+      const history = await (await read(nuk, '/telegram/deliveries')).json() as { deliveries: NotificationDelivery[] }
+      expect(history.deliveries.some(row => row.destination.id === nuk.destinationId)).toBe(false)
+      expect((await calls()).slice(before)).toEqual([])
       for (const cafe of [nuk, bean]) {
         const destinations = await read(cafe, '/reports/destinations')
         expect(destinations.status).toBe(200)
         expect(await destinations.json()).toMatchObject({ destinations: [{ id: cafe.destinationId }] })
-        const sent = await send(cafe, cafe.destinationId, key)
+        const sent = await send(cafe, cafe.destinationId, key, await preview(cafe, true))
         expect(sent.status).toBe(200)
         expect(await sent.json()).toMatchObject({ destination: { id: cafe.destinationId } })
       }
@@ -61,8 +76,8 @@ describe('Telegram reports over HTTP', () => {
       await expectHttpError(await read(nuk, savedPath), 404, 'NOT_FOUND')
 
       const refused = crypto.randomUUID()
-      await expectHttpError(await send(nuk, bean.destinationId, refused), 404, 'NOT_FOUND')
-      await expectHttpError(await send(bean, bean.destinationId, refused, nukOwner), 403, 'FORBIDDEN')
+      await expectHttpError(await send(nuk, bean.destinationId, refused), 404, 'REPORT_DESTINATION_UNAVAILABLE')
+      await expectHttpError(await send(bean, bean.destinationId, refused, undefined, nukOwner), 403, 'FORBIDDEN')
       expect((await db.execute({ sql: 'select id from idempotency_keys where key = ?', args: [refused] })).rows).toEqual([])
       expect(await (await read(bean, savedPath)).json()).toEqual(snapshot)
       expect(await (await read(bean, '/telegram/deliveries')).json()).toEqual({ deliveries })
@@ -206,6 +221,7 @@ describe('Telegram page', () => {
 
 describe('Send to Telegram', () => {
   const TODAY = '2026-09-30'
+  const receipt: ReportPreviewReceipt = { asOf: '2026-09-30T07:35:00.000Z', fingerprint: 'a'.repeat(64) }
   const BRANCH: ReportBranch = { id: 'branch-1', name: 'Riverside', timeZone: 'Asia/Phnom_Penh', today: TODAY }
   const summary = {
     branch: { id: BRANCH.id, name: BRANCH.name, timeZone: BRANCH.timeZone },
@@ -234,7 +250,7 @@ describe('Send to Telegram', () => {
       'GET /admin/reports/destinations': () => ({ enabled: true, destinations: [GROUP, PRIVATE_BLOCKED] }),
       'POST /admin/reports/telegram-preview': ({ body }) => {
         previews.push(body)
-        return { text: 'Summary · Riverside\nWed 30 Sep 2026\n\nPaid sales $41.00 · 5 orders' }
+        return { text: 'Summary · Riverside\nWed 30 Sep 2026\n\nPaid sales $41.00 · 5 orders', receipt }
       },
       'POST /admin/reports/send': ({ body, headers }) => {
         sends.push({ body, key: headers['idempotency-key'] })
@@ -247,7 +263,7 @@ describe('Send to Telegram', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByText('Send Summary · Today (Wed 30 Sep 2026)').waitFor()
     await dialog.getByText('Paid sales $41.00 · 5 orders').waitFor()
-    expect(previews).toEqual([{ kind: 'summary', query: { branchId: 'branch-1', from: TODAY, to: TODAY } }])
+    expect(previews).toEqual([{ kind: 'summary', query: { branchId: 'branch-1', from: TODAY, to: TODAY }, attachCsv: false }])
     await dialog.getByText('Everyone in NUK Riverside Staff will see these figures.').waitFor()
     expect(await dialog.getByRole('radio', { name: /Sokha Chan/ }).isDisabled()).toBe(true)
 
@@ -264,10 +280,11 @@ describe('Send to Telegram', () => {
     await expect.poll(() => page.getByRole('dialog').count()).toBe(0)
 
     expect(sends).toHaveLength(2)
-    expect(sends[0]!.body).toEqual({ report: { kind: 'summary', query: { branchId: 'branch-1', from: TODAY, to: TODAY } }, destinationId: 'dest-1', attachCsv: true })
+    const input = { report: { kind: 'summary', query: { branchId: 'branch-1', from: TODAY, to: TODAY } }, destinationId: 'dest-1', attachCsv: true }
+    expect(sends[0]!.body).toEqual({ ...input, preview: receipt })
     expect(sends[0]!.key).toMatch(/^[0-9a-f-]{36}$/)
     expect(sends[1]!.key).toBe(sends[0]!.key)
-    expect(sends[1]!.body).toEqual({ ...sends[0]!.body as object, recover: true })
+    expect(sends[1]!.body).toEqual({ ...input, recover: true })
     await page.getByRole('button', { name: 'Send to Telegram' }).click()
     await dialog.getByRole('button', { name: 'Send another copy' }).click()
     await page.getByRole('button', { name: 'Send copy', exact: true }).click()
@@ -289,6 +306,83 @@ describe('Send to Telegram', () => {
     expect(await page.getByRole('button', { name: 'Send to Telegram' }).count()).toBe(0)
   })
 
+  it('requires a successful current preview and refreshes a changed report for review', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/reports\/telegram-preview → 500/)
+    let reviewed = { text: 'Paid sales $41.00', receipt }
+    let previewUnavailable = true
+    const sends: { body: unknown, key: string | undefined }[] = []
+    const page = await createPage()
+    await mockApi(page, {
+      'GET /admin/reports/branches': () => [BRANCH],
+      'GET /admin/reports/summary': () => summary,
+      'GET /admin/reports/destinations': () => ({ enabled: true, destinations: [GROUP] }),
+      'POST /admin/reports/telegram-preview': () => {
+        if (previewUnavailable) throw new MockFailure(500, 'INTERNAL_ERROR', 'Something went wrong.')
+        return reviewed
+      },
+      'POST /admin/reports/send': ({ body, headers }) => {
+        sends.push({ body, key: headers['idempotency-key'] })
+        if (sends.length === 1) {
+          reviewed = { text: 'Paid sales $43.25', receipt: { ...receipt, fingerprint: 'b'.repeat(64) } }
+          throw new MockFailure(409, 'REPORT_PREVIEW_CHANGED', 'The report has changed. Review the new preview before sending.')
+        }
+        return { destination: { id: GROUP.id, title: GROUP.title }, sentAt: '2026-09-30T07:36:00.000Z' }
+      },
+    })
+    await page.goto(url('/c/nuk/admin/reports/summary'), { waitUntil: 'hydration' })
+    await page.getByRole('button', { name: 'Send to Telegram' }).click()
+    const dialog = page.getByRole('dialog')
+    const send = dialog.getByRole('button', { name: 'Send', exact: true })
+    await dialog.getByText('Could not build the message').waitFor()
+    expect(await send.isDisabled()).toBe(true)
+    expect(sends).toHaveLength(0)
+    previewUnavailable = false
+    await dialog.getByRole('button', { name: 'Retry', exact: true }).click()
+    await dialog.locator('pre').filter({ hasText: 'Paid sales $41.00' }).waitFor()
+    await send.click()
+    await dialog.locator('pre').filter({ hasText: 'Paid sales $43.25' }).waitFor()
+    expect(sends).toHaveLength(1)
+    await send.click()
+    await toast(page, 'Sent to NUK Riverside Staff').waitFor()
+    expect(sends[1]!.key).not.toBe(sends[0]!.key)
+    expect(sends[1]!.body).toMatchObject({ preview: reviewed.receipt })
+  })
+
+  it('unlocks the dialog and reloads its chats when one disappears before delivery', async () => {
+    const alternate = destinationOf('dest-3', 'Other staff group')
+    let destinations = [GROUP, alternate]
+    const sends: { body: unknown, key: string | undefined }[] = []
+    const page = await createPage()
+    await mockApi(page, {
+      'GET /admin/reports/branches': () => [BRANCH],
+      'GET /admin/reports/summary': () => summary,
+      'GET /admin/reports/destinations': () => ({ enabled: true, destinations }),
+      'POST /admin/reports/telegram-preview': () => ({ text: 'Summary · Riverside', receipt }),
+      'POST /admin/reports/send': ({ body, headers }) => {
+        sends.push({ body, key: headers['idempotency-key'] })
+        if (sends.length === 1) {
+          destinations = [alternate]
+          throw new MockFailure(404, 'REPORT_DESTINATION_UNAVAILABLE', 'This Telegram chat is no longer connected.')
+        }
+        return { destination: { id: alternate.id, title: alternate.title }, sentAt: '2026-09-30T07:36:00.000Z' }
+      },
+    })
+    await page.goto(url('/c/nuk/admin/reports/summary'), { waitUntil: 'hydration' })
+    await page.getByRole('button', { name: 'Send to Telegram' }).click()
+    const dialog = page.getByRole('dialog')
+    const send = dialog.getByRole('button', { name: 'Send', exact: true })
+    await send.click()
+    await dialog.getByText('This Telegram chat is no longer connected.').waitFor()
+    await dialog.getByRole('radio', { name: /NUK Riverside Staff/ }).waitFor({ state: 'hidden' })
+    expect(await send.isDisabled()).toBe(true)
+    await dialog.getByRole('radio', { name: /Other staff group/ }).check()
+    expect(await dialog.getByRole('checkbox', { name: 'Attach CSV' }).isEnabled()).toBe(true)
+    await send.click()
+    await toast(page, 'Sent to Other staff group').waitFor()
+    expect(sends[1]!.key).not.toBe(sends[0]!.key)
+    expect(sends[1]!.body).toMatchObject({ destinationId: alternate.id, preview: receipt })
+  })
+
   it('recovers a pending or uncertain send after close and reload without a new key', async () => {
     const requests: { key: string | undefined, body: unknown }[] = []
     const page = await createPage()
@@ -296,7 +390,7 @@ describe('Send to Telegram', () => {
       'GET /admin/reports/branches': () => [BRANCH],
       'GET /admin/reports/summary': () => summary,
       'GET /admin/reports/destinations': () => ({ enabled: true, destinations: [GROUP] }),
-      'POST /admin/reports/telegram-preview': () => ({ text: 'Summary · Riverside' }),
+      'POST /admin/reports/telegram-preview': () => ({ text: 'Summary · Riverside', receipt }),
       'POST /admin/reports/send': ({ headers, body }) => {
         requests.push({ key: headers['idempotency-key'], body })
         if (requests.length === 1) throw new MockFailure(409, 'REPORT_DELIVERY_IN_PROGRESS', 'This report is still being sent.')
@@ -323,7 +417,9 @@ describe('Send to Telegram', () => {
     await dialog.getByText('Telegram may have received', { exact: false }).waitFor()
     expect(requests).toHaveLength(3)
     expect(requests[0]!.key).toMatch(/^[0-9a-f-]{36}$/)
-    expect(requests.slice(1)).toEqual(Array.from({ length: 2 }, () => ({ key: requests[0]!.key, body: { ...requests[0]!.body as object, recover: true } })))
+    const { preview, ...input } = requests[0]!.body as { preview: ReportPreviewReceipt }
+    expect(preview).toEqual(receipt)
+    expect(requests.slice(1)).toEqual(Array.from({ length: 2 }, () => ({ key: requests[0]!.key, body: { ...input, recover: true } })))
   })
 })
 

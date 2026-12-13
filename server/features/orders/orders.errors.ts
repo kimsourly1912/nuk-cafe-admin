@@ -1,4 +1,5 @@
 import type { OrderStatus } from '#shared/contracts/orders'
+import { REPORT_PREVIEW_CHANGED } from '#shared/contracts/notifications'
 import { MAX_UNPAID_ORDERS } from '#shared/contracts/orders'
 import { apiError, ErrorCodes, notFound, versionConflict } from '#server/utils/errors'
 
@@ -86,6 +87,9 @@ export function orderNotRefundable(status: OrderStatus, refunded: boolean, picku
 
 export const refundTooLate = (days: number) =>
   apiError(409, OrderErrorCodes.REFUND_TOO_LATE, `This order was paid more than ${days} days ago, so it can't be refunded here.`)
+
+export const reportPreviewChanged = () =>
+  apiError(409, REPORT_PREVIEW_CHANGED, 'The report preview is out of date. Review an updated preview before sending.')
 
 export const noExchangeRate = () =>
   apiError(409, OrderErrorCodes.NO_EXCHANGE_RATE, 'No riel rate is set yet. An admin sets it on the Payments page; take dollars or KHQR meanwhile.')

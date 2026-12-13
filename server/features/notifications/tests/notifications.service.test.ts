@@ -499,9 +499,14 @@ describe('sending a report', () => {
     expect(telegram.sent()).toHaveLength(before + 1)
   })
 
-  it('an unknown or disconnected chat is 404', async () => {
+  it('refuses a disconnected chat before reserving the attempt', async () => {
     const destination = await connectedGroup()
     await disconnectDestination(db, telegram.api, admin, destination.id, destination.version, later(3))
-    await expectApiError(() => sendReport(db, telegram.api, admin, crypto.randomUUID(), { destinationId: destination.id, report: {}, attachCsv: false }, build(), later(4)), 404, 'NOT_FOUND')
+    const key = crypto.randomUUID()
+    const before = telegram.sent().length
+    await expectApiError(() => sendReport(db, telegram.api, admin, key, { destinationId: destination.id, report: {}, attachCsv: false }, build(), later(4)), 404, 'REPORT_DESTINATION_UNAVAILABLE')
+    expect(await db.select().from(idempotencyKeys).where(eq(idempotencyKeys.key, key))).toHaveLength(0)
+    expect(await db.select().from(notificationDeliveries)).toHaveLength(0)
+    expect(telegram.sent()).toHaveLength(before)
   })
 })
