@@ -126,7 +126,8 @@ export async function getCounterOrderHistory(db: Db, actor: BranchActor, orderId
   const order = toCounterOrder(row, lines, payment)
   return {
     order,
-    timeline: events.map(event => ({
+    // A completed refund is already shown from the returned payment. Only map status changes.
+    timeline: events.filter(event => event.fromStatus !== event.toStatus).map(event => ({
       at: toIso(event.at),
       toStatus: event.toStatus,
       by: event.actorId === null

@@ -13,7 +13,9 @@ import * as v from 'valibot'
 import type { ReturnMethod } from '#shared/contracts/orders'
 import { CANCEL_NOTE_MAX, REFUND_DAYS, refundOrderSchema } from '#shared/contracts/orders'
 import type { OrderHistoryDetail } from '#shared/contracts/reports'
+import type { RefundRequest } from '../composables/useReports'
 import { useRefundOrder } from '../composables/useReports'
+import { useRefundWindow } from '../composables/useRefundWindow'
 import { orderNumber } from '../utils/display'
 
 const props = defineProps<{ order: OrderHistoryDetail }>()
@@ -43,27 +45,42 @@ const amount = computed(() => {
 })
 const ready = computed(() => props.order.status === 'ready')
 
-// A new key for a changed request; the same one for a retry of the same request.
-const key = ref(crypto.randomUUID())
-watch(() => JSON.stringify(state), () => {
-  key.value = crypto.randomUUID()
-})
-
 const refund = useRefundOrder()
-/** The last refused refund, shown here: toasts are out of reach while the modal is open. */
-const lastError = ref<{ message: string, changed: boolean }>()
+const { expired, checkExpired } = useRefundWindow(() => props.order.payment.collectedAt)
+const lastError = shallowRef<ApiError>()
+// A missing reply can hide a committed refund. Keep the original body and key for the check.
+const unconfirmed = shallowRef<RefundRequest>()
+const windowClosed = computed(() => expired.value || lastError.value?.code === 'REFUND_TOO_LATE')
+const reloadNeeded = computed(() => lastError.value?.code === 'ORDER_CHANGED' || lastError.value?.code === 'ORDER_NOT_REFUNDABLE')
+const blocked = computed(() => Boolean(unconfirmed.value) || windowClosed.value || reloadNeeded.value)
 
 async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof schema>>) {
-  lastError.value = undefined
+  if (saving.value || blocked.value || checkExpired()) return
+  await record({ order: props.order, body: { version: props.order.version, ...data }, idempotencyKey: crypto.randomUUID() })
+}
+
+async function record(request: RefundRequest) {
+  if (saving.value) return
   saving.value = true
-  const result = await refund.execute({ order: props.order, body: { version: props.order.version, ...data }, idempotencyKey: key.value })
-  saving.value = false
-  if (!result.ok) {
-    if (result.status === 'error') lastError.value = { message: result.error.message, changed: result.error.code === 'ORDER_CHANGED' }
-    return
+  try {
+    const result = await refund.execute(request)
+    if (result.ok) {
+      unsaved.markClean()
+      emit('close', result.data)
+    }
+    else if (result.status === 'error') {
+      lastError.value = result.error
+      if (result.error.retryable) unconfirmed.value = request
+      else if (reloadNeeded.value || result.error.code === 'REFUND_TOO_LATE') unconfirmed.value = undefined
+    }
   }
-  unsaved.markClean()
-  emit('close', result.data)
+  finally {
+    saving.value = false
+  }
+}
+
+function checkRefund() {
+  if (unconfirmed.value) return record(unconfirmed.value)
 }
 
 /** The order changed meanwhile: close, and the panel reads it again. */
@@ -76,10 +93,12 @@ function reload() {
 <template>
   <AppModal
     :title="`Refund order ${orderNumber(order.pickupNumber)}?`"
-    :description="ready
+    :description="blocked ? undefined : ready
       ? 'Record the money you gave back. The order is also cancelled and leaves the counter.'
       : 'Record the money you gave back. The order stays completed.'"
     :fullscreen="fullscreen"
+    :dismissible="!saving"
+    :close="!saving"
     :ui="{ footer: 'pb-[max(env(safe-area-inset-bottom),1rem)]' }"
     @update:open="unsaved.onOpenChange"
   >
@@ -90,22 +109,43 @@ function reload() {
         :schema="schema"
         :state="state"
         :validate-on="['input', 'change']"
-        :disabled="saving"
+        :disabled="saving || blocked"
         class="space-y-4"
         @submit="onSubmit"
         @error="focusFirstInvalid"
       >
         <UAlert
-          v-if="lastError"
+          v-if="unconfirmed"
           role="alert"
-          :color="lastError.changed ? 'warning' : 'error'"
+          color="warning"
           variant="subtle"
           icon="i-lucide-circle-alert"
-          title="Not refunded"
-          :description="lastError.message"
-          :actions="lastError.changed ? [{ label: 'Reload', color: 'neutral', variant: 'outline', onClick: reload }] : undefined"
+          title="Couldn’t confirm the refund"
+          description="The refund may already be recorded. Check the original request before returning any more money."
         />
-        <p class="text-sm">
+        <UAlert
+          v-else-if="windowClosed && !reloadNeeded"
+          role="alert"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-clock"
+          title="Refund window closed"
+          :description="`Refunds can be recorded within ${REFUND_DAYS} days of payment.`"
+        />
+        <UAlert
+          v-else-if="lastError"
+          role="alert"
+          :color="reloadNeeded ? 'warning' : 'error'"
+          variant="subtle"
+          icon="i-lucide-circle-alert"
+          :title="reloadNeeded ? 'Review the order' : 'Refund request refused'"
+          :description="lastError.message"
+          :actions="reloadNeeded ? [{ label: 'Reload', color: 'neutral', variant: 'outline', onClick: reload }] : undefined"
+        />
+        <p
+          v-if="!blocked"
+          class="text-sm"
+        >
           Give back <span class="font-semibold text-highlighted">{{ amount }}</span>, the full payment.
           <span class="text-muted">Refunds are recorded within {{ REFUND_DAYS }} days of payment and count in reports on the day you record them.</span>
         </p>
@@ -118,6 +158,7 @@ function reload() {
             v-model="state.returnMethod"
             :items="returnItems"
             :content="false"
+            :disabled="saving || blocked"
             aria-label="How the money went back"
           />
         </UFormField>
@@ -143,7 +184,7 @@ function reload() {
     <template #footer>
       <div class="flex w-full justify-end gap-2">
         <UButton
-          label="Keep order"
+          :label="blocked ? 'Close' : 'Keep order'"
           color="neutral"
           variant="outline"
           :disabled="saving"
@@ -151,11 +192,20 @@ function reload() {
           @click="unsaved.requestClose()"
         />
         <UButton
+          v-if="unconfirmed"
+          label="Check refund"
+          :loading="saving"
+          class="max-sm:flex-1 max-sm:justify-center"
+          @click="checkRefund"
+        />
+        <UButton
+          v-else
           type="submit"
           form="refund-order-form"
           :label="`Refund ${amount}`"
           color="error"
           :loading="saving"
+          :disabled="blocked"
           class="max-sm:flex-1 max-sm:justify-center"
         />
       </div>

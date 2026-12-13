@@ -7,10 +7,10 @@
  * or completed order on the admin's surface (D233, `RefundOrderModal`); the server checks it again.
  */
 import { formatRecordedPayment } from '~/utils/money'
-import { REFUND_DAYS } from '#shared/contracts/orders'
 import type { OrderHistoryDetail } from '#shared/contracts/reports'
 import { useOrderHistoryDetail } from '../composables/useReports'
 import { useReportSurface } from '../composables/useReportSurface'
+import { useRefundWindow } from '../composables/useRefundWindow'
 import RefundOrderModal from './RefundOrderModal.vue'
 import {
   clockIn,
@@ -39,16 +39,15 @@ const order = computed(() => detail.data.value ?? undefined)
 
 const surface = useReportSurface()
 const refundModal = useOverlay().create(RefundOrderModal)
-/** Ready or completed, paid, not refunded, paid within REFUND_DAYS: what the server accepts (D233). */
-const refundable = computed(() => {
+const refundablePaymentTime = computed(() => {
   const current = order.value
-  if (!surface.refunds || !current || (current.status !== 'ready' && current.status !== 'completed')) return false
-  const paidAt = current.payment.state === 'paid' ? current.payment.collectedAt : null
-  return Boolean(paidAt) && Date.now() - new Date(paidAt!).getTime() <= REFUND_DAYS * 24 * 60 * 60 * 1000
+  if (!open.value || !surface.refunds || !current || (current.status !== 'ready' && current.status !== 'completed')) return null
+  return current.payment.state === 'paid' ? current.payment.collectedAt : null
 })
+const { expired, checkExpired } = useRefundWindow(() => refundablePaymentTime.value)
 
 async function openRefund() {
-  if (!order.value) return
+  if (!order.value || checkExpired()) return
   await refundModal.open({ order: order.value }).result
   // Refunded (the mutation read every report again) or changed meanwhile: show it as it is now.
   await detail.refresh()
@@ -205,7 +204,7 @@ const timeline = computed(() => (order.value?.timeline ?? []).map((event, index)
             </p>
           </div>
           <UButton
-            v-if="refundable"
+            v-if="!expired"
             label="Refund order"
             icon="i-lucide-undo-2"
             color="error"

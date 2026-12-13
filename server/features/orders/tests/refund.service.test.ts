@@ -8,7 +8,7 @@ import type { Actor, BranchActor } from '#server/features/identity'
 import { createCategory, createItem, publishItem } from '#server/features/menu'
 import { auditEvents, idempotencyKeys } from '#server/features/platform/platform.schema'
 import { hashRequest } from '#server/features/platform/platform.rules'
-import { cancelOrderAtCounter, completeOrder, listCounterQueue, markOrderReady, payOrder } from '#server/features/orders/counter.service'
+import { cancelOrderAtCounter, completeOrder, getCounterOrderHistory, listCounterQueue, markOrderReady, payOrder } from '#server/features/orders/counter.service'
 import { counterPayments, orderEvents, orders } from '#server/features/orders/orders.schema'
 import { placeOrder } from '#server/features/orders/orders.service'
 import { refundOrder } from '#server/features/orders/refund.service'
@@ -118,6 +118,15 @@ describe('a completed order', () => {
 
     expect(detail).toMatchObject({ id, status: 'completed', version: 5, payment: { state: 'refunded', returnMethod: 'khqr', returnedBy: 'Kim Owner', returnedAt: at(TUE, '09:00').toISOString() } })
     expectOutput(apiContract.admin.reports.orders.refund, detail)
+
+    const history = await getCounterOrderHistory(db, cashier, id)
+    expect(history.timeline.map(step => [step.toStatus, step.at])).toEqual([
+      ['awaiting_payment', at(MON, '12:00').toISOString()],
+      ['preparing', at(MON, '12:05').toISOString()],
+      ['ready', at(MON, '12:10').toISOString()],
+      ['completed', at(MON, '12:15').toISOString()],
+    ])
+    expect(history.order.payment).toMatchObject({ returnMethod: 'khqr', returnedAt: at(TUE, '09:00').toISOString() })
   })
 
   it('counts in reports on the day the money went back; the day it was paid keeps its sales', async () => {
