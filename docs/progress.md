@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Telegram reports use the reviewed preview (2026-12-13)
+
+- A new send waits for a successful preview for the report and CSV choice. A changed report refreshes the preview and asks the exporter to review it before sending again.
+- A chat that became unavailable before reservation clears the new attempt. The dialog refreshes the chat list and asks the exporter to choose a recipient. An interrupted delivery still recovers its original snapshot and key.
+- Local Chromium and the real application API with a test Telegram receiver covered a new payment after preview, a disconnected chat, a failed preview, and recovery after a lost send reply. The HTTP test also checks cross-cafe destinations and refuses a missing preview or mismatched CSV choice before creating a delivery. Staging and live Telegram were outside these checks.
+
 ### Owner refund recovery and cutoff (2026-12-13)
 
 - When a refund reply is missing, the dialog offers **Check refund** with the original request and idempotency key, including after the refund window closes.

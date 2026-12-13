@@ -1,13 +1,10 @@
 # Current-state navigation
 
-Checked against `main` `e95630d` and GitHub on 2026-12-05: one pull request is open (below); every branch this page named before is merged. Read only when resuming or planning work. This is a compact summary, not evidence: follow the links for verification and deployment details. Keep it short: when an item merges, move it to "Recently merged" in one line and drop the oldest lines there.
+Checked against `main` `afd70f91` and GitHub on 2026-12-13. Read only when resuming or planning work. This is a compact summary. Follow the links for verification and deployment details.
 
 ## In review
 
-- **Owner refunds:** check an uncertain reply, stop issuing new refunds at the cutoff, and show the return once on the counter timeline. [Progress](progress.md#owner-refund-recovery-and-cutoff-2026-12-13).
-
-- **Table QR (D305):** rejected scans clear the previous table selection. [Progress](progress.md#invalid-table-qr-clears-the-previous-table-d305-2026-12-11).
-- **#350:** old Telegram and channel connect links cleared by daily jobs instead of another cafe's Connect request (audit N9), and the Payments page's first load (D238). [Progress](progress.md#payments-first-load-and-old-connect-links-in-the-daily-jobs-d238-n9-2026-12-05).
+- **Manual Telegram reports (D287):** require a current preview for new sends and let the exporter choose a different chat after a refusal before reservation. [Progress](progress.md#telegram-reports-use-the-reviewed-preview-2026-12-13).
 
 ## Waiting on the owner
 
@@ -38,6 +35,8 @@ Each is its own step and branch.
 
 ## Recently merged (for orientation)
 
+- **2026-12-13:** owners can check an uncertain refund, the cutoff blocks new refunds, and the counter timeline shows the return once (#374). [Progress](progress.md#owner-refund-recovery-and-cutoff-2026-12-13).
+
 - **2026-12-12:** cash stops at pay-by, delayed responses stay scoped to their order, and stale cancellations ask the cashier to review (#373). [Progress](progress.md#counter-payment-and-cancellation-follow-the-current-order-2026-12-12).
 
 - **2026-12-12:** the counter offers **Until closing** only when a branch has a scheduled closing time (#372). [Progress](progress.md#until-closing-requires-a-scheduled-closing-time-2026-12-12).
@@ -56,11 +55,13 @@ Each is its own step and branch.
 
 - **2026-12-11:** the counter keeps typed USD cents when calculating change (#365). [Progress](progress.md#counter-preserves-cents-entered-for-usd-cash-2026-12-11).
 
+- **2026-12-11:** rejected table QR scans clear the previous table selection (D305, #359). [Progress](progress.md#invalid-table-qr-clears-the-previous-table-d305-2026-12-11).
 - **2026-12-10 (branch, not merged):** flow pages open with a map drawn from their own steps: boxes per step, failure branches, a side panel with the step's words, pictures for Table QR (D304).
 - **2026-12-10:** flow pages read in steps, diagrams open to zoom, coloured code, data with reasons, terms in place (D303, #356).
 - **2026-12-10:** a standard for explaining flows exactly as the code runs them, Table QR rewritten as its example, a shared Terms page (D302, #355, [flow docs](guides/flow-docs.md)). Next: Review order to the standard.
 - **2026-12-09:** `/docs` layout like the Nuxt docs: section tabs in the header, the left column lists only the current section (D301, #354).
 - **2026-12-09:** `/docs` describes the whole app: 44 screen pages, 16 behaviours, How it's built, journeys, a demo script (D300, #353, [plan](plans/app-docs.md)). Next: e2e screenshots; the owner's review on staging.
+- **2026-12-05:** daily jobs clear old connect links, and Payments shows its first-load state (#350). [Progress](progress.md#payments-first-load-and-old-connect-links-in-the-daily-jobs-d238-n9-2026-12-05).
 - **2026-12-05:** KHQR **Check again** and the review alert (D298), and the docs checked against the code (#349); tester pages name their screens (#348).
 - **2026-12-05:** docs checks: stale tester pages, signature sketches and doc examples type-checked, codes and members, the Explore door test fixed, QV1 answered (D296, D295 follow-ups, D297; #345–#347); tester docs simple-first pages with diagrams (D295, #342, #344); cross-spawn 7.1.1 (#343).
 - **2026-12-04:** tester docs at `/docs` (D295, #340, #341); core cafe feature reliability batch: payment returns, Bakong confirmation, checkout eligibility, staff access, uploads, report delivery, two-cafe HTTP permissions, and the D227/D91/D149/D237/D112/D164/D193/D188 follow-ups (D294, #339).
