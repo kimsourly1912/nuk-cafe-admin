@@ -6,7 +6,7 @@
  */
 import type { RadioGroupItem } from '@nuxt/ui'
 import type { SendableReport } from '#shared/contracts/notifications'
-import { REPORT_DELIVERY_IN_PROGRESS, REPORT_DELIVERY_UNCERTAIN } from '#shared/contracts/notifications'
+import { REPORT_DELIVERY_IN_PROGRESS, REPORT_DELIVERY_UNCERTAIN, REPORT_DESTINATION_UNAVAILABLE, REPORT_PREVIEW_CHANGED } from '#shared/contracts/notifications'
 import { useAuth } from '~/features/auth'
 import { reportAttemptScope, useReportAttempts } from '../composables/useReportAttempts'
 import { useReportDestinations, useSendReport, useTelegramPreview } from '../composables/useReports'
@@ -25,12 +25,12 @@ const emit = defineEmits<{ close: [sent: boolean] }>()
 const { isCompact } = useLayoutContext()
 const destinations = useReportDestinations()
 const report = computed(() => ({ kind: props.kind, query: props.query }))
-const preview = useTelegramPreview(report)
+const attachCsv = ref(false)
+const preview = useTelegramPreview(() => ({ ...report.value, attachCsv: attachCsv.value }))
 const send = useSendReport()
 
 const connected = computed(() => (destinations.data.value?.destinations ?? []))
 const destinationId = ref<string>()
-const attachCsv = ref(false)
 const { user } = useAuth()
 const identity = useSessionIdentity()
 const slug = useTenantSlug()
@@ -53,11 +53,11 @@ watch([slug, () => user.value?.userId, identity.generation, report], async ([caf
 const attempt = computed(() => scope.value ? attempts.entries.value[scope.value] : undefined)
 const recovering = computed(() => Boolean(attempt.value && attempt.value.state !== 'sent'))
 watch([scope, attempt], ([key, saved], previous) => {
-  if (saved) {
+  if (saved && (saved.state !== 'sent' || key !== previous?.[0])) {
     destinationId.value = saved.destinationId
     attachCsv.value = saved.attachCsv
   }
-  else if (key !== previous?.[0] || !destinationId.value) {
+  else if (key !== previous?.[0]) {
     failure.value = undefined
     destinationId.value = connected.value.find(d => d.status === 'connected')?.id
     attachCsv.value = false
@@ -65,10 +65,14 @@ watch([scope, attempt], ([key, saved], previous) => {
 }, { immediate: true })
 
 watch(connected, (list) => {
-  if (!destinationId.value) destinationId.value = list.find(d => d.status === 'connected')?.id
+  if (!recovering.value && destinationId.value === undefined) {
+    destinationId.value = list.find(d => d.status === 'connected')?.id
+  }
 }, { immediate: true })
 
 const chosen = computed(() => connected.value.find(d => d.id === destinationId.value))
+const currentPreview = computed(() => preview.status.value === 'success' ? preview.data.value : undefined)
+const canSendNew = computed(() => destinations.status.value === 'success' && chosen.value?.status === 'connected' && Boolean(currentPreview.value?.receipt))
 const items = computed<RadioGroupItem[]>(() => connected.value.map(d => ({
   value: d.id,
   label: d.title,
@@ -88,7 +92,7 @@ const locked = computed(() => send.pending || reviewing.value || recovering.valu
 const confirm = useConfirm()
 const attemptTitle = computed(() => {
   const state = attempt.value?.state
-  if (state === 'sent') return 'Report sent'
+  if (state === 'sent' && !failure.value) return 'Report sent'
   if (state === 'failed') return 'Delivery incomplete'
   if (state === 'checking' || state === 'uncertain') return 'Delivery unconfirmed'
   return undefined
@@ -111,8 +115,7 @@ async function submit() {
   const startedIn = identity.generation.value
   const previous = attempt.value
   const recover = Boolean(previous && previous.state !== 'sent')
-  const id = recover ? previous?.destinationId : destinationId.value
-  if (!reportScope || !id || send.pending || reviewing.value || (!recover && chosen.value?.status !== 'connected')) return
+  if (!reportScope || send.pending || reviewing.value || (!recover && !canSendNew.value)) return
   const isCurrent = () => open && startedIn === identity.generation.value && scope.value === reportScope
   if (previous?.state === 'sent') {
     reviewing.value = true
@@ -122,9 +125,11 @@ async function submit() {
     finally {
       reviewing.value = false
     }
-    if (!isCurrent() || send.pending || attempt.value?.key !== previous.key) return
+    if (!isCurrent() || send.pending || attempt.value?.key !== previous.key || !canSendNew.value) return
   }
 
+  const id = recover ? previous!.destinationId : destinationId.value
+  if (!id) return
   const saved = {
     key: recover ? previous!.key : crypto.randomUUID(),
     destinationId: id,
@@ -138,7 +143,7 @@ async function submit() {
   }
   const result = await send.execute({
     report: report.value, destinationId: id, attachCsv: saved.attachCsv, key: saved.key,
-    ...(recover ? { recover: true } : {}),
+    ...(recover ? { recover: true } : { preview: currentPreview.value?.receipt }),
   })
   if (startedIn !== identity.generation.value || attempts.entries.value[reportScope]?.key !== saved.key) return
   if (result.ok) {
@@ -147,6 +152,18 @@ async function submit() {
   }
   else if (result.status === 'error') {
     const error = result.error
+    if (error.code === REPORT_DESTINATION_UNAVAILABLE || error.code === REPORT_PREVIEW_CHANGED) {
+      const cleared = previous?.state === 'sent' ? attempts.save(reportScope, previous) : attempts.remove(reportScope)
+      if (!isCurrent()) return
+      failure.value = cleared ? error.message : 'Could not reset the delivery attempt in this tab. Check your browser storage and try again.'
+      if (error.code === REPORT_DESTINATION_UNAVAILABLE) {
+        // An empty selection keeps a refresh from silently picking another recipient.
+        destinationId.value = ''
+        await destinations.refresh()
+      }
+      else await preview.refresh()
+      return
+    }
     const state = error.code === REPORT_DELIVERY_UNCERTAIN
       ? 'uncertain'
       : error.code === REPORT_DELIVERY_IN_PROGRESS || error.retryable ? 'checking' : 'failed'
@@ -227,18 +244,18 @@ async function submit() {
           @retry="preview.refresh()"
         />
         <USkeleton
-          v-else-if="!preview.data.value"
+          v-else-if="!currentPreview"
           class="h-40"
         />
         <pre
           v-else
           class="max-h-72 overflow-y-auto rounded-md bg-elevated/50 p-3 font-sans text-sm whitespace-pre-wrap text-default"
-        >{{ preview.data.value.text }}</pre>
+        >{{ currentPreview.text }}</pre>
       </section>
 
       <UAlert
         v-if="attemptTitle || failure"
-        :color="attempt?.state === 'sent' ? 'success' : attempt?.state === 'failed' || !attempt ? 'error' : 'warning'"
+        :color="attemptTitle === 'Report sent' ? 'success' : attempt?.state === 'failed' || !recovering ? 'error' : 'warning'"
         variant="subtle"
         icon="i-lucide-circle-alert"
         :title="attemptTitle ?? 'Could not start delivery'"
@@ -258,7 +275,7 @@ async function submit() {
           :label="submitLabel"
           icon="i-lucide-send"
           :loading="send.pending"
-          :disabled="!scope || reviewing || (!recovering && chosen?.status !== 'connected')"
+          :disabled="!scope || reviewing || (!recovering && !canSendNew)"
           @click="submit()"
         />
       </div>

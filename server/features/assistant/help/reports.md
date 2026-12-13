@@ -1,6 +1,6 @@
 # Reports
 
-**Reports** in the sidebar shows how the cafe is doing: **Summary**, **Sales by item** and **Order history**. Admins only. Reports only read, except an order's **Refund order** (below).
+**Reports** in the sidebar shows how the cafe is doing: **Summary**, **Sales by item** and **Order history**. Admins only. Reports also let you send to Telegram or record an order refund.
 
 ## Choosing the period
 
@@ -35,7 +35,8 @@ Press an order's number to open it: its items with options, add-ons and notes, t
 - **Download CSV** saves a spreadsheet file with every matching row (not only the page shown), with the page's filters and order. It opens in Excel or Google Sheets.
 - **Print** prints the report in black and white on A4, with the branch, the period, when it was printed and by whom, and how the numbers are counted.
 
-- **Send to Telegram** (Summary and Sales by item, once Telegram is set up): choose a connected chat, check the **Preview** (it's exactly the message sent), tick **Attach CSV** for the file too, and press **Send**. Choosing a group warns that everyone in it will see the figures. If Telegram refuses, **Try again** sends only the outstanding part. If the report is still being sent, choose **Check delivery**. The same report restores its previous attempt after closing it or reloading in the same tab. When delivery is unconfirmed, check the Telegram chat. After a confirmed send, **Send another copy** asks before starting a separate delivery. Admin → Telegram → Delivery history shows the result.
+- **Send to Telegram** (Summary and Sales by item, once Telegram is set up). Choose a connected chat and tick **Attach CSV** if you want the file. Review the **Preview** before pressing **Send**. If the figures change, review the updated preview and press **Send** again. If the chat is no longer available, choose another chat. Choosing a group warns that everyone in it will see the figures. If a preview fails to load, press **Retry** under **Preview** before sending.
+- After a delivery starts, **Try again** sends only the part Telegram refused. **Check delivery** checks the same attempt if it is still going or the reply was lost. Closing or reloading in the same tab keeps the attempt. When delivery is unconfirmed, check the Telegram chat. After a confirmed send, **Send another copy** asks before starting a separate delivery. Admin → Telegram → Delivery history shows the result.
 
 On a phone these are in the **⋯** (Actions) menu.
 

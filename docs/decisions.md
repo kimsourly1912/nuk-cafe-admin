@@ -3351,6 +3351,8 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 
 - **Dialog recovery (2026-12-01):** session storage retains opaque attempt metadata scoped to cafe, exporter and report filters. It clears on identity change. Recovery uses the original idempotency key to check or continue the reserved report snapshot. Missing keys return an unconfirmed result before reservation. After confirmation, sending an additional copy asks for a separate confirmation. The owner decides whether an additional copy can be sent while delivery is unresolved.
 
+- **Preview before a new delivery (2026-12-13).** A new send requires a successful preview for the current report filters and CSV choice. The preview receipt hashes the formatted message and optional CSV. New sends rebuild using current data and the preview's timestamp, then compare before reserving. A changed preview or unavailable chat during reservation setup lets the sender start a fresh attempt. An already reserved delivery uses its saved payload and original key to recover.
+
 ### D288: Cafe requests: a verified account asks, a super admin approves (2026-11-28)
 
 - **Context:** cafes are onboarded by hand (QT2 deferred, 2026-10-30): the details come by chat and a super admin retypes them into New cafe. Self sign-up stays T3.

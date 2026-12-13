@@ -20,9 +20,7 @@ export function useReportAttempts() {
     }
   })
 
-  /** Persist before dispatch, so an interrupted attempt cannot become a new send on reload. */
-  function save(scope: string, attempt: ReportAttempt) {
-    const next = { ...entries.value, [scope]: attempt }
+  function write(next: Record<string, ReportAttempt>) {
     try {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next))
       entries.value = next
@@ -31,6 +29,14 @@ export function useReportAttempts() {
     catch {
       return false
     }
+  }
+
+  /** Persist before dispatch, so an interrupted attempt cannot become a new send on reload. */
+  const save = (scope: string, attempt: ReportAttempt) => write({ ...entries.value, [scope]: attempt })
+
+  function remove(scope: string) {
+    const { [scope]: _, ...remaining } = entries.value
+    return write(remaining)
   }
 
   function clear() {
@@ -43,7 +49,7 @@ export function useReportAttempts() {
     }
   }
 
-  return { entries, save, clear }
+  return { entries, save, remove, clear }
 }
 
 /** Bind the attempt to the signed-in exporter, cafe, and report filters without storing those fields. */

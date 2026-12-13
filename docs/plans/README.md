@@ -37,7 +37,7 @@ Status of every plan, checked against GitHub and the code on 2026-12-05 (D296). 
 | [pause-orders](pause-orders.md) | Built | D199 |
 | [platform-console](platform-console.md) | Built | P1–P5 merged (PRs #140–#145) |
 | [platform-root](platform-root.md) | Built | D221 |
-| [reports](reports.md) | Built | Step 8.1, D110–D113 |
+| [reports](reports.md) | Built, Telegram follow-up in review | Step 8.1, D110–D113, D287 |
 | [request-reduction](request-reduction.md) | Built | Steps 1–7 merged; the service worker section is not scheduled |
 | [workspace-access](workspace-access.md) | Built | D239–D241 |
 | [live-updates](live-updates.md) | Later | Pushes when the counter's delay is a real complaint ([when](live-updates.md#when-to-do-it)) |

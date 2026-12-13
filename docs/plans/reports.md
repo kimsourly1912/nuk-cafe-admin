@@ -72,4 +72,6 @@ Money is summed as integer cents (and whole riel) in SQL; never floats.
 
 ## Manual report delivery (D287)
 
+For a new send, choose the chat and whether to attach a CSV, then wait for **Preview**. The preview endpoint returns the message text and a receipt for the formatted message and optional CSV. The send endpoint rebuilds from current report data using the preview time. If they differ, it returns `REPORT_PREVIEW_CHANGED` before a reservation and the dialog loads a new preview for review. If the selected chat became unavailable before reservation, it returns `REPORT_DESTINATION_UNAVAILABLE`, reloads the chat list, and asks the sender to choose. After either refusal, the sender can start a fresh attempt.
+
 **Send to Telegram** reserves the report in delivery history before sending. A repeated request checks the same delivery. If Telegram has definitely refused the text or CSV, **Try again** sends the outstanding part. When the result of an attempt is unknown, **Delivery unconfirmed** asks the owner to check the chat. An unconfirmed report has no Retry action. The report text and CSV are separate Telegram messages. The server records a confirmed text send before it starts the CSV, then removes the CSV contents from the saved snapshot once both reach Telegram.

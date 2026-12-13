@@ -78,7 +78,7 @@ describe('telegram tenants', () => {
     const key = crypto.randomUUID()
     const build = async () => ({ subject: 'Summary', html: 'Report', audit: {} })
     const send = (actor: Actor, destinationId: string) => sendReport(db, telegram.api, actor, key, { destinationId, report: {}, attachCsv: false }, build, now)
-    await expectApiError(() => send(theirs, ourChat), 404, 'NOT_FOUND')
+    await expectApiError(() => send(theirs, ourChat), 404, 'REPORT_DESTINATION_UNAVAILABLE')
     expect((await send(ours, ourChat)).destination.id).toBe(ourChat)
     expect((await send(theirs, theirChat)).destination.id).toBe(theirChat)
     const [ourReport] = await listDeliveries(db, TEST_TENANT)

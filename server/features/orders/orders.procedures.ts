@@ -1,6 +1,6 @@
 import { admin, answerWithStatus, api, branch, confirmed, customer, idempotencyKey, publicCafe, signedIn, telegram } from '#server/orpc/base'
 import { createOrderReadyLink, listDestinations, orderReadyAlert, sendReport } from '#server/features/notifications'
-import { checkKhqrAgain, getExchangeRates, getKhqrSettings, listKhqrReviews, recordKhqrReturn, removeBakongToken, saveBakongToken, saveKhqrSettings, setExchangeRate, testBakongConnection, cancelMyOrder, cancelOrderAtCounter, checkKhqrCharge, completeOrder, createKhqrCharge, getCheckoutQuote, getCounterOrder, getCounterOrderHistory, getOrder, itemSalesExport, itemSalesReport, listCounterQueue, listFinishedToday, listMyOrders, markOrderReady, orderHistory, orderHistoryDetail, orderHistoryExport, payOrder, placeOrder, refundOrder, reportBranches, reportMessage, reportSummary, reportToday, summaryExport } from '#server/features/orders'
+import { checkKhqrAgain, getExchangeRates, getKhqrSettings, listKhqrReviews, recordKhqrReturn, removeBakongToken, saveBakongToken, saveKhqrSettings, setExchangeRate, testBakongConnection, cancelMyOrder, cancelOrderAtCounter, checkKhqrCharge, completeOrder, createKhqrCharge, getCheckoutQuote, getCounterOrder, getCounterOrderHistory, getOrder, itemSalesExport, itemSalesReport, listCounterQueue, listFinishedToday, listMyOrders, markOrderReady, orderHistory, orderHistoryDetail, orderHistoryExport, payOrder, placeOrder, previewTelegramReport, refundOrder, reportBranches, reportSummary, reportToday, reviewedTelegramReport, summaryExport } from '#server/features/orders'
 
 const orderIdOf = (event: Parameters<typeof readIdParam>[0]) => readIdParam(event, 'orderId', 'This order')
 
@@ -230,20 +230,18 @@ export const adminReportsProcedures = api.admin.reports.router({
   telegramPreview: api.admin.reports.telegramPreview
     .use(telegram())
     .use(admin({ report: ['export'] }))
-    .handler(async ({ context, input: { slug: _slug, ...report } }) => {
-      const { text } = await reportMessage(useDb(), context.actor.tenantId, report, { attachCsv: false })
-      return { text }
-    }),
+    .handler(({ context, input: { slug: _slug, attachCsv, ...report } }) =>
+      previewTelegramReport(useDb(), context.actor.tenantId, report, attachCsv)),
 
   /** The server builds the message from the report's query, never the page (D112). */
   send: api.admin.reports.send
     .use(telegram())
     .use(admin({ report: ['export'] }))
     .use(idempotencyKey())
-    .handler(({ context, input: { slug: _slug, recover, ...input } }) => {
+    .handler(({ context, input: { slug: _slug, recover, preview, ...input } }) => {
       const db = useDb()
       return sendReport(db, context.telegram.api, context.actor, context.idempotencyKey, input, async () => {
-        const message = await reportMessage(db, context.actor.tenantId, input.report, { attachCsv: input.attachCsv })
+        const message = await reviewedTelegramReport(db, context.actor.tenantId, input.report, input.attachCsv, preview)
         return {
           subject: message.subject,
           html: message.html,

@@ -62,11 +62,25 @@ export const reportMessageSchema = v.object({
 })
 export type ReportMessageInput = v.InferOutput<typeof reportMessageSchema>
 
+export const reportPreviewInputSchema = v.object({
+  ...reportMessageSchema.entries,
+  attachCsv: v.optional(v.boolean(), false),
+})
+export type ReportPreviewInput = v.InferInput<typeof reportPreviewInputSchema>
+
+const reportPreviewReceiptSchema = v.object({
+  asOf: v.pipe(v.string(), v.isoTimestamp()),
+  fingerprint: v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/)),
+})
+export type ReportPreviewReceipt = v.InferOutput<typeof reportPreviewReceiptSchema>
+
 export const sendReportSchema = v.object({
   report: reportMessageSchema,
   destinationId: v.pipe(v.string(), v.minLength(1)),
   /** Also send the report's CSV as a file. */
   attachCsv: v.optional(v.boolean(), false),
+  /** Required for a new delivery. Recovery uses the original, saved report. */
+  preview: v.optional(reportPreviewReceiptSchema),
   /** Continue an existing attempt. An unknown key cannot queue a new report. */
   recover: v.optional(v.boolean()),
 })
@@ -79,6 +93,8 @@ export type ReportSent = v.InferOutput<typeof reportSentSchema>
 
 export const REPORT_DELIVERY_IN_PROGRESS = 'REPORT_DELIVERY_IN_PROGRESS'
 export const REPORT_DELIVERY_UNCERTAIN = 'REPORT_DELIVERY_UNCERTAIN'
+export const REPORT_DESTINATION_UNAVAILABLE = 'REPORT_DESTINATION_UNAVAILABLE'
+export const REPORT_PREVIEW_CHANGED = 'REPORT_PREVIEW_CHANGED'
 
 // --- Notifications and their delivery (step 8.1d, D113) ---
 
@@ -174,7 +190,7 @@ export const telegramDestinationSchema = v.object({
 })
 
 /** The message as Telegram shows it, as plain text for the preview (the server sends it formatted). */
-export const reportMessagePreviewSchema = v.object({ text: v.string() })
+export const reportMessagePreviewSchema = v.object({ text: v.string(), receipt: reportPreviewReceiptSchema })
 
 export const reportSentSchema = v.object({
   destination: v.object({ id: v.string(), title: v.string() }),

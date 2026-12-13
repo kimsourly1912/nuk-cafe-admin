@@ -1,7 +1,7 @@
 import type { PromotionResults } from '#shared/contracts/menu-promotions'
 import type { PaymentMethod } from '#shared/contracts/orders'
 import { PAYMENT_METHODS } from '#shared/contracts/orders'
-import type { ReportMessageInput } from '#shared/contracts/notifications'
+import type { ReportMessageInput, ReportMessagePreview, ReportPreviewReceipt } from '#shared/contracts/notifications'
 import type { ItemSalesQuery, ItemSalesReport, ReportBranch, OrderHistory, OrderHistoryDetail, OrderHistoryQuery, OrderHistoryRow, ReportContext, ReportPeriodQuery, ReportSummary, ReportToday } from '#shared/contracts/reports'
 import { itemSalesQuerySchema, REPORT_BEST_SELLERS, reportPeriodQuerySchema } from '#shared/contracts/reports'
 import { slicePage, toPage } from '#shared/contracts/common'
@@ -9,8 +9,9 @@ import type { Db } from '#server/utils/batch'
 import { apiError, ErrorCodes, notFound } from '#server/utils/errors'
 import { toIso } from '#server/utils/time'
 import { findBranchClock, listActiveBranchClocks } from '#server/features/branches'
+import { hashRequest } from '#server/features/platform'
 import { parseInput } from '#server/utils/validation'
-import { orderNotFound } from './orders.errors'
+import { orderNotFound, reportPreviewChanged } from './orders.errors'
 import { csvFilename, itemsCsv, ordersCsv, summaryCsv } from './reports.csv'
 import { itemsMessage, periodText, plainText, summaryMessage } from './reports.message'
 import * as repo from './reports.repository'
@@ -234,6 +235,21 @@ export interface ReportMessage {
   csv: CsvFile | null
   /** What was sent, for the audit trail: the report and its period, never figures. */
   audit: Record<string, unknown>
+}
+
+const fingerprintOf = (message: ReportMessage) => hashRequest({ html: message.html, csv: message.csv })
+
+export async function previewTelegramReport(db: Db, tenantId: string, report: ReportMessageInput, attachCsv: boolean, now = new Date()): Promise<ReportMessagePreview> {
+  const message = await reportMessage(db, tenantId, report, { attachCsv }, now)
+  return { text: message.text, receipt: { asOf: toIso(now), fingerprint: await fingerprintOf(message) } }
+}
+
+/** Rebuild using the preview's clock so the timestamp alone cannot invalidate the reviewed figures. */
+export async function reviewedTelegramReport(db: Db, tenantId: string, report: ReportMessageInput, attachCsv: boolean, preview?: ReportPreviewReceipt): Promise<ReportMessage> {
+  if (!preview) throw reportPreviewChanged()
+  const message = await reportMessage(db, tenantId, report, { attachCsv }, new Date(preview.asOf))
+  if (preview.fingerprint !== await fingerprintOf(message)) throw reportPreviewChanged()
+  return message
 }
 
 /**

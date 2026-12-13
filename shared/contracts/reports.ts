@@ -1,7 +1,7 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
 import { cafeSlugParam, counterPath, idempotencyErrors, idempotent, nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pathIdParam, textFileDownload, withPath, withPathPipe } from './common'
-import { reportMessagePreviewSchema, reportMessageSchema, reportSentSchema, sendReportSchema, telegramDestinationSchema } from './notifications'
+import { REPORT_DESTINATION_UNAVAILABLE, REPORT_PREVIEW_CHANGED, reportMessagePreviewSchema, reportPreviewInputSchema, reportSentSchema, sendReportSchema, telegramDestinationSchema } from './notifications'
 import { CANCEL_REASONS as CANCEL_REASON_VALUES, ORDER_STATUSES, ORDER_TYPES, PAYMENT_METHODS, recordedKhqrAmountSchema, REFUND_DAYS, refundOrderSchema, RETURN_METHODS } from './orders'
 
 /**
@@ -381,10 +381,15 @@ export const adminReportsContract = {
   /** A read, as a POST because the page's query travels in the body (8.1c, D112). */
   telegramPreview: oc
     .route({ method: 'POST', path: '/c/{slug}/admin/reports/telegram-preview', tags: ADMIN_REPORTS, summary: 'The message Send to Telegram would send, as text' })
-    .input(withPath(adminPath, reportMessageSchema))
+    .input(withPath(adminPath, reportPreviewInputSchema))
     .output(reportMessagePreviewSchema),
   send: idempotent({ method: 'POST', path: '/c/{slug}/admin/reports/send', tags: ADMIN_REPORTS, summary: 'Send a report to a connected chat' })
     .input(withPath(adminPath, sendReportSchema))
+    .errors({
+      ...idempotencyErrors,
+      [REPORT_DESTINATION_UNAVAILABLE]: { status: 404, message: 'This Telegram chat is no longer available. Choose another chat.' },
+      [REPORT_PREVIEW_CHANGED]: { status: 409, message: 'The report preview is out of date. Review an updated preview before sending.' },
+    })
     .output(reportSentSchema),
 }
 
