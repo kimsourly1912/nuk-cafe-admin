@@ -244,13 +244,13 @@ async function submit() {
           @retry="preview.refresh()"
         />
         <USkeleton
-        v-else-if="!currentPreview"
+          v-else-if="!currentPreview"
           class="h-40"
         />
         <pre
           v-else
           class="max-h-72 overflow-y-auto rounded-md bg-elevated/50 p-3 font-sans text-sm whitespace-pre-wrap text-default"
-          >{{ currentPreview.text }}</pre>
+        >{{ currentPreview.text }}</pre>
       </section>
 
       <UAlert
