@@ -26,7 +26,7 @@ Status of every plan, checked against GitHub and the code on 2026-12-05 (D296). 
 | [release-check](release-check.md) | Built | Release scenarios and tests, including counter deadlines and concurrent actions |
 | [system-blueprint](system-blueprint.md) | Built | The product's actors, journeys and rules (what, not how) |
 | [account-erasure](account-erasure.md) | Built | D237 |
-| [admin-refund](admin-refund.md) | Built | D233, D234 |
+| [admin-refund](admin-refund.md) | Built | D233, D234. Refund reply recovery and the live cutoff are in review |
 | [auth-page-state-consistency](auth-page-state-consistency.md) | Built | D258 (PR #249) |
 | [branch-settings](branch-settings.md) | Built | Step 5.1, D91 |
 | [cafe-requests](cafe-requests.md) | Built | D288 (PR #323); owner check on staging |
