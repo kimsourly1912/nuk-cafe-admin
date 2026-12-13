@@ -398,7 +398,10 @@ describe('Reports: an owner\'s refund (D233)', () => {
     const detail = paidAgo(30 * 24 * HOUR - 60_000)
     const { page } = await open('/c/nuk/admin/reports/orders?order=ord-1', {
       'GET /admin/reports/orders/{id}': () => detail,
-      'POST /admin/branches/{id}/orders/{id}/refund': () => { posts++; return detail },
+      'POST /admin/branches/{id}/orders/{id}/refund': () => {
+        posts++
+        return detail
+      },
     }, 1440, page => page.clock.install())
     await page.getByRole('button', { name: 'Refund order', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Refund order #042?' })
