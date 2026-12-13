@@ -2,6 +2,13 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Owner refund recovery and cutoff (2026-12-13)
+
+- When a refund reply is missing, the dialog offers **Check refund** with the original request and idempotency key, including after the refund window closes.
+- The refund panel and dialog track the 30-day cutoff. The dialog removes the instruction to hand back money and disables a new refund when the window closes.
+- Finished today shows the original completion and the returned payment as separate steps. The owner still sees the refund and reason in Order history.
+- Added browser coverage for the lost reply and cutoff and a server regression for the counter timeline.
+
 ### Counter payment and cancellation follow the current order (2026-12-12)
 
 - Cash confirmation stops at the pay-by time even with a stale queue. The payment panel displays the deadline warning beside the disabled button.

@@ -138,7 +138,7 @@ export function useRefundOrder() {
       id: 'reports:refund',
       key: input => input.order.id,
       successMessage: (order: OrderHistoryDetail) => `Order ${orderNumber(order.pickupNumber)} refunded`,
-      errorMessage: input => `Couldn't refund order ${orderNumber(input.order.pickupNumber)}`,
+      errorMessage: input => `Couldn't confirm the refund for order ${orderNumber(input.order.pickupNumber)}`,
       invalidate: [key],
     },
   )

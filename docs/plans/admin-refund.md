@@ -35,6 +35,8 @@ The order page of a refunded **completed** order says "$X refunded in cash/by KH
 
 Admin → Reports → Orders → an order: a **Refund** button when the order can be refunded (admin surface only). The dialog: "Refund $X.XX", how the money went back (Cash or KHQR), why (required, ≤ 200), the 30-day rule; Refund and Cancel. On success the panel shows "Money returned (method) by …" and, for a ready order, "Cancelled". The counter's 409 message names where to refund.
 
+When the window closes with the dialog open, it shows **Refund window closed** and disables a new refund. If a reply is missing, **Check refund** resends the original body and key. It can still recover an earlier saved refund after the cutoff. In Finished today, the timeline shows the original completion and a separate money-return step.
+
 ## Tests
 
 Server: completed stays completed with its completion time; ready → cancelled and out of the queue; each refusal writes nothing; 30 days and 30 days + 1 minute; replay and mismatch; two cafes; the payment guard and the status guard each removed fail a test; the report counts the refund on its own day. Browser (mocked API): the button only where it applies, the dialog's validation, the request body and key, the panel after success. Help page: the assistant's Reports page.

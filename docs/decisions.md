@@ -2638,6 +2638,8 @@ This is a narrow exception to preferring builder operators for every expressible
 
 **Recorded KHQR amounts (2026-12-01).** Payment detail includes the issued charge’s recorded currency and amount when the same order and cafe own the charge. Counter cancellation, owner refunds and customer payment and return messages use it. Reports continue to sum the USD order totals. Legacy and manual KHQR payments without a charge still show the USD order total. Their tendered currency and amount require a separate owner decision.
 
+**Refund recovery (2026-12-13).** The dialog offers **Check refund** after an uncertain response, preserving the original body and key. An open dialog disables new refunds when the 30-day window closes. The counter history shows status changes and the return from the payment, so a completed refund adds only a money-return step there.
+
 ### D234: The customer sees the owner's refund of a completed order (2026-10-30)
 
 - **Context:** D233 left open whether a customer sees the refund of a **completed** order (it stays completed, so the order page read Completed and Paid). The owner (2026-10-30): show it.

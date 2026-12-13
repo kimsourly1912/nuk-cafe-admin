@@ -96,7 +96,7 @@ const DETAIL: OrderHistoryDetail = {
 
 const params = (u: URL) => u.searchParams
 
-async function open(path: string, handlers: Record<string, MockHandler> = {}, width = 1440) {
+async function open(path: string, handlers: Record<string, MockHandler> = {}, width = 1440, prepare?: (page: Page) => Promise<void>) {
   const requests: URLSearchParams[] = []
   const record = (build: (q: URLSearchParams) => unknown): MockHandler => ({ url: u }) => {
     requests.push(params(u))
@@ -104,6 +104,7 @@ async function open(path: string, handlers: Record<string, MockHandler> = {}, wi
   }
   const page = await createPage()
   await page.setViewportSize({ width, height: 900 })
+  await prepare?.(page)
   const api = await mockApi(page, {
     'GET /admin/reports/branches': () => [BRANCH],
     'GET /admin/reports/summary': record(q => summaryOf(q.get('from')!, q.get('to')!)),
@@ -361,6 +362,56 @@ describe('Reports: an owner\'s refund (D233)', () => {
     await dialog.getByRole('textbox', { name: 'Why' }).waitFor()
     await dialog.getByRole('button', { name: 'Reload' }).click()
     await expect.poll(() => page.getByRole('dialog', { name: 'Refund order #042?' }).count()).toBe(0)
+  })
+
+  it('checks a refund with its original request and key after a lost reply, even after the cutoff', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/branches\/branch-1\/orders\/ord-1\/refund → 500/)
+    let detail = paidAgo(30 * 24 * HOUR - 60_000)
+    const calls: { body: unknown, key: string | undefined }[] = []
+    const { page } = await open('/c/nuk/admin/reports/orders?order=ord-1', {
+      'GET /admin/reports/orders/{id}': () => detail,
+      'POST /admin/branches/{id}/orders/{id}/refund': ({ body, headers }) => {
+        calls.push({ body, key: headers['idempotency-key'] })
+        if (calls.length === 1) {
+          detail = { ...detail, version: 5, payment: { ...detail.payment, state: 'refunded', returnMethod: 'khqr', returnedAt: new Date().toISOString(), returnedBy: 'Kim' } }
+          throw failures.server()
+        }
+        return detail
+      },
+    }, 1440, page => page.clock.install())
+    await page.getByRole('button', { name: 'Refund order', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Refund order #042?' })
+    await dialog.getByRole('textbox', { name: 'Why' }).fill('Wrong drink')
+    await dialog.getByRole('button', { name: 'Refund $6.50' }).click()
+    await dialog.getByText('Couldn’t confirm the refund', { exact: true }).waitFor()
+    expect(await dialog.getByRole('textbox', { name: 'Why' }).isDisabled()).toBe(true)
+    expect(await dialog.getByText(/Give back/).count()).toBe(0)
+    await page.clock.fastForward(61_000)
+    await dialog.getByRole('button', { name: 'Check refund' }).click()
+    await toast(page, 'Order #042 refunded').waitFor()
+    expect(calls[0]).toMatchObject({ key: expect.any(String), body: { version: 4, returnMethod: 'khqr', note: 'Wrong drink' } })
+    expect(calls).toEqual([calls[0], calls[0]])
+  })
+
+  it('removes the instruction to return cash when the refund window closes in an open dialog', async () => {
+    let posts = 0
+    const detail = paidAgo(30 * 24 * HOUR - 60_000)
+    const { page } = await open('/c/nuk/admin/reports/orders?order=ord-1', {
+      'GET /admin/reports/orders/{id}': () => detail,
+      'POST /admin/branches/{id}/orders/{id}/refund': () => {
+        posts++
+        return detail
+      },
+    }, 1440, page => page.clock.install())
+    await page.getByRole('button', { name: 'Refund order', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Refund order #042?' })
+    const submit = dialog.getByRole('button', { name: 'Refund $6.50' })
+    await dialog.getByText(/Give back/).waitFor()
+    await page.clock.fastForward(61_000)
+    await dialog.getByText('Refund window closed').waitFor()
+    expect(await submit.isDisabled()).toBe(true)
+    expect(await dialog.getByText(/Give back/).count()).toBe(0)
+    expect(posts).toBe(0)
   })
 
   it('isn\'t offered for an order that isn\'t ready or completed, already refunded, or paid more than 30 days ago', async () => {
