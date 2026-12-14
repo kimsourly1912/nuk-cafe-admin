@@ -116,7 +116,7 @@ describe('placing an order', () => {
     }
     try {
       await page.reload({ waitUntil: 'domcontentloaded' })
-      const retryPlace = button(page, buyer === 'guest' ? 'Retry order' : 'Place order · $2.50')
+      let retryPlace = button(page, buyer === 'guest' ? 'Retry order' : 'Place order · $2.50')
       await retryPlace.waitFor()
       if (buyer === 'guest') {
         await expect.poll(() => page.getByLabel('Your name').inputValue()).toBe('Lost reply guest')
@@ -125,9 +125,16 @@ describe('placing an order', () => {
         await note.fill('Changed while prices are unavailable')
         await expect.poll(() => retryPlace.count()).toBe(0)
         expect(await button(page, 'Place order').isDisabled()).toBe(true)
-        await button(page, 'Retry prices').waitFor()
-        await note.fill('')
+        const recovery = page.getByRole('alert').filter({ hasText: 'Check Your orders for your earlier order.' })
+        await recovery.getByRole('link', { name: 'Your orders' }).waitFor()
+        await button(page, 'Retry prices').click()
+        retryPlace = button(page, 'Place order · $2.25')
         await retryPlace.waitFor()
+        expect(await retryPlace.isDisabled()).toBe(true)
+
+        // Restoring the sent details offers recovery, even after prices returned successfully.
+        await note.fill('')
+        await expect.poll(() => retryPlace.isEnabled()).toBe(true)
       }
       const retry = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/c/nuk/shop/orders')
       await retryPlace.click()
@@ -304,6 +311,18 @@ describe('placing an order', () => {
     await name.fill('Retry changed name')
     const alert = page.getByRole('alert').filter({ hasText: 'Check Your orders for your earlier order.' })
     await alert.getByRole('link', { name: 'Your orders' }).waitFor()
+    expect(await place.isDisabled()).toBe(true)
+    expect(keys).toHaveLength(1)
+
+    await alert.getByRole('button', { name: 'Continue with a new order' }).click()
+    expect(keys).toHaveLength(1)
+    await expect.poll(() => place.isEnabled()).toBe(true)
+
+    // Approval belongs to the details that were reviewed. Editing them asks again.
+    await name.fill('Another changed name')
+    await alert.getByRole('link', { name: 'Your orders' }).waitFor()
+    expect(await place.isDisabled()).toBe(true)
+    await alert.getByRole('button', { name: 'Continue with a new order' }).click()
     await place.click()
     await expect.poll(() => keys.length).toBe(2)
     await page.getByText(/couldn't confirm your order/i).waitFor()

@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Checkout reviews edits after a lost placement reply (2026-12-14)
+
+- Recover the original placement key when the details match, including after reload. An edited checkout points to **Your orders** and asks customers to continue explicitly before enabling a new placement.
+- Preserve the pending attempt when the cart is emptied. Approval covers the details the customer reviewed and is reset when those details change.
+- Browser regressions cover a real order committed before its reply was lost, a reload with edited details and refreshed prices, and approval before using a new key.
+
 ### Telegram reports use the reviewed preview (2026-12-13)
 
 - A new send waits for a successful preview for the report and CSV choice. A changed report refreshes the preview and asks the exporter to review it before sending again.

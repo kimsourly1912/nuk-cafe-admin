@@ -22,7 +22,8 @@ const QUOTE_SETTLE_MS = 400
  * - **Price changes** the customer didn't cause (a new quote with other unit prices) are kept
  *   until the order is placed, so the page can show the old prices struck through.
  * - **Placing** keeps a pending key and the accepted prices across reloads. A retry of the same
- *   input in the same cafe and session sends the original request.
+ *   input in the same cafe and session sends the original request. Changed details need the
+ *   customer's confirmation before they can replace that attempt.
  * - **Without an account** (D156): placing signs this browser in as a guest first and sends the
  *   name the customer gave; an account sends none (it has its name).
  *
@@ -121,14 +122,14 @@ export function useCheckout(guestName: Ref<string>) {
     }
   }
 
-  const hasPendingPlacement = computed(() => Boolean(userId.value && attempt.hasPending(branchId.value)))
   const retryContext = computed(() => {
     const body = placeBody.value
     const user = userId.value
-    if (!hasPendingPlacement.value || !body || !user) return null
+    if (!body || !user || !attempt.hasPending(body.branchId)) return null
     return { input: placementInput(body), slug: slug.value, user }
   })
   const checkedRetry = shallowRef<{ context: NonNullable<typeof retryContext.value>, fingerprint: string }>()
+  const approvedReplacement = shallowRef<typeof checkedRetry.value>()
   watch(retryContext, async (context, _, onCleanup) => {
     if (!context) return
     let current = true
@@ -138,11 +139,20 @@ export function useCheckout(guestName: Ref<string>) {
     const fingerprint = await checkoutFingerprint(context.input, context.slug, context.user)
     if (current) checkedRetry.value = { context, fingerprint }
   }, { immediate: true })
-  // Disable retry as soon as the input changes, before its asynchronous hash completes.
-  const canRetryPlacement = computed(() => {
+  const placementRecovery = computed(() => {
+    const context = retryContext.value
+    if (!context) return 'none'
     const checked = checkedRetry.value
-    return Boolean(checked && checked.context === retryContext.value && attempt.match(checked.fingerprint))
+    if (checked?.context !== context) return 'checking'
+    if (attempt.match(checked.fingerprint)) return 'retry'
+    return approvedReplacement.value === checked ? 'approved' : 'review'
   })
+
+  function approveNewPlacement() {
+    if (placing.value || placementRecovery.value !== 'review' || failure.value?.kind === 'keyConflict') return
+    approvedReplacement.value = checkedRetry.value
+    if (failure.value?.kind === 'retry') failure.value = null
+  }
 
   watch([known, userId], ([ready, id]) => {
     if (ready && !id) attempt.clear()
@@ -153,6 +163,7 @@ export function useCheckout(guestName: Ref<string>) {
     quoteWaitUntil.value = 0
     pause()
     placed.value = false
+    approvedReplacement.value = undefined
   })
 
   // A failed refresh may retain data for display. Submission requires a successful,
@@ -222,7 +233,11 @@ export function useCheckout(guestName: Ref<string>) {
       assertBuyer()
       if (!user || !fingerprint) throw new ApiError('Sign in to continue.', { kind: 'unauthorized', status: 401 })
       if (total === undefined || JSON.stringify(placeBody.value) !== JSON.stringify(body)) return null
-      if (!previous && (!priced || freshQuote(pricingKey) !== priced)) return null
+      if (!previous) {
+        if (!priced || freshQuote(pricingKey) !== priced) return null
+        if (attempt.hasPending(body.branchId)
+          && (placementRecovery.value !== 'approved' || approvedReplacement.value?.fingerprint !== fingerprint)) return null
+      }
       const pendingBody = {
         ...input,
         expectedTotalMinor: total,
@@ -275,8 +290,8 @@ export function useCheckout(guestName: Ref<string>) {
     retryQuote: () => {
       if (Date.now() >= quoteWaitUntil.value) return quote.refresh()
     },
-    hasPendingPlacement,
-    canRetryPlacement,
+    placementRecovery,
+    approveNewPlacement,
     change,
     placing,
     placed,

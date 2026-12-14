@@ -45,10 +45,6 @@ export function useCheckoutAttempt() {
     if (!key || read()?.key === key) write(null)
   }
 
-  function clearCart(branchId: string) {
-    if (read()?.branchId === branchId) clear()
-  }
-
   function match(fingerprint: string) {
     const previous = read()
     if (previous && previous.expiresAt > Date.now() && previous.fingerprint === fingerprint) return previous
@@ -72,7 +68,7 @@ export function useCheckoutAttempt() {
     return Boolean(previous && previous.branchId === branchId && previous.expiresAt > Date.now())
   }
 
-  return { match, start, hasPending, clear, clearCart }
+  return { match, start, hasPending, clear }
 }
 
 export async function checkoutFingerprint(body: Omit<PlaceOrderInput, 'expectedTotalMinor' | 'expectedUnitPricesMinor'>, slug: string, userId: string): Promise<string> {
