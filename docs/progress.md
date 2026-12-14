@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Counter cancellations recover when a reply is lost (2026-12-14)
+
+- Keep the submitted reason, return method and retry key together. The cashier can retry even after a queue refresh removes the order.
+- Keep the reason and return method locked while the outcome is unknown. A successful response confirms the amount and method recorded.
+- Browser regressions cover a dropped request before commit and a lost reply after commit on the real test server.
+
 ### Finished today refreshes while the counter is open (2026-12-14)
 
 - The visible finished list refreshes every 30 seconds, so a completion or cancellation from another device appears while the cashier stays on this page.
