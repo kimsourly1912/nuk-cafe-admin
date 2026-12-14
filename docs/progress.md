@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Guest names stay with their orders at the counter (2026-12-14)
+
+- A new guest order keeps the name entered at checkout. The guest profile still supplies the default for the next order. Older orders use their existing profile-name lookup.
+- Account linking uses the account name and drops the guest name from the order. Anonymization clears saved order names in the same database write across cafes.
+- Regression coverage checks two orders from one guest, registered checkout and account linking, cross-cafe idle-guest cleanup, and the migration on local D1.
+
 ### Checkout reviews edits after a lost placement reply (2026-12-14)
 
 - Recover the original placement key when the details match, including after reload. An edited checkout points to **Your orders** and asks customers to continue explicitly before enabling a new placement.
