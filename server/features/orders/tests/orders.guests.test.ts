@@ -7,7 +7,7 @@ import { customerProfiles } from '#server/features/customers/customers.schema'
 import { authorizeCustomer, authorizeSignedIn, guestNameStatement } from '#server/features/identity'
 import type { Actor, SessionUser } from '#server/features/identity'
 import { createCategory, createItem, publishItem } from '#server/features/menu'
-import { listCounterQueue } from '#server/features/orders/counter.service'
+import { getCounterOrder, listCounterQueue } from '#server/features/orders/counter.service'
 import { orders } from '#server/features/orders/orders.schema'
 import { getOrder, listMyOrders, moveGuestOrders, placeOrder } from '#server/features/orders/orders.service'
 import { createTestAuth, sessionHeaders } from '#server/tests/support/auth'
@@ -91,6 +91,20 @@ describe('a guest (D156)', () => {
     await expectApiError(() => getOrder(db, other, orderId), 404, 'NOT_FOUND')
   })
 
+  it('keeps the name entered for each order when the same guest orders again', async () => {
+    const guest = await signInAsGuest()
+    const first = await place(guest.actor, { guestName: '  Dara  ' })
+    const second = await place(guest.actor, { guestName: 'Sophea' })
+    const counter = { ...admin, branchId }
+    const queue = await listCounterQueue(db, counter, NOON)
+    expect(Object.fromEntries(queue.orders.map(order => [order.id, order.customer.name]))).toEqual({
+      [first.orderId]: 'Dara',
+      [second.orderId]: 'Sophea',
+    })
+    expect((await getCounterOrder(db, counter, first.orderId)).customer.name).toBe('Dara')
+    expect(await nameOf(guest.actor.userId)).toBe('Sophea')
+  })
+
   it('must give a name; nothing is stored without one', async () => {
     const guest = await signInAsGuest()
     await expectApiError(() => place(guest.actor), 400, 'VALIDATION_FAILED')
@@ -99,8 +113,9 @@ describe('a guest (D156)', () => {
 
   it('a name sent by an account never renames it (only a guest is named by an order)', async () => {
     const account: Actor = { userId: (await createUser(db, 'dara@example.com', 'Dara')).id, tenantId: TEST_TENANT, role: 'customer' }
-    await place(account, { guestName: 'Someone Else' })
+    const { orderId } = await place(account, { guestName: 'Someone Else' })
     expect(await nameOf(account.userId)).toBe('Dara')
+    expect((await getCounterOrder(db, { ...admin, branchId }, orderId)).customer.name).toBe('Dara')
   })
 
   it('the rename itself only touches a guest, whoever asks (the database guard behind the service)', async () => {
@@ -124,6 +139,8 @@ describe('a guest (D156)', () => {
     const account = await authorizeSignedIn(db, response.user as SessionUser, TEST_TENANT)
 
     expect((await getOrder(db, account, orderId)).id).toBe(orderId)
+    expect((await getCounterOrder(db, { ...admin, branchId }, orderId)).customer.name).toBe('Srey Neang')
+    expect(await db.select({ guestName: orders.guestName }).from(orders).where(eq(orders.id, orderId))).toEqual([{ guestName: null }])
     expect((await listMyOrders(db, guest.actor, { page: 1, pageSize: 20 })).inProgress).toEqual([])
     // The guest stays (its orders were the reason it can't be deleted), with nothing.
     expect(await nameOf(guest.actor.userId)).toBe('Srey')

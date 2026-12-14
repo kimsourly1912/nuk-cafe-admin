@@ -24,6 +24,8 @@ export const orders = sqliteTable('orders', {
   // Branches and accounts are archived or disabled, never deleted while orders point at them.
   branchId: text().notNull(),
   customerId: text().notNull().references(() => authSchema!.user.id, { onDelete: 'restrict' }),
+  /** The name entered for this guest order, cleared on account linking or anonymization. */
+  guestName: text(),
   /** The branch's business day (`YYYY-MM-DD`, starting at 4:00 local time, D99). */
   businessDate: text().notNull(),
   /** 1, 2, 3 … per branch and business day; shown as "042". */

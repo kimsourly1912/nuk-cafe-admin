@@ -58,7 +58,8 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
     input,
     async () => {
       // A guest names themselves for the counter (D156); an account has its name.
-      if (actor.guest && !input.guestName?.trim()) {
+      const guestName = actor.guest ? input.guestName?.trim() || null : null
+      if (actor.guest && !guestName) {
         throw apiError(400, ErrorCodes.VALIDATION_FAILED, 'Some of the submitted data is invalid.', { fieldErrors: { guestName: ['Enter your name'] } })
       }
       const clock = await checkoutClock(db, now)
@@ -74,6 +75,7 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
         tenantId: actor.tenantId,
         branchId: menu.branch.id,
         customerId: actor.userId,
+        guestName,
         businessDate: businessDateAt(at, menu.branch.timezone),
         orderType: table ? 'dine_in' : 'pickup',
         tableId: table?.id ?? null,
@@ -107,8 +109,8 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
       return {
         statements: [
           checkoutCafeGuard(db, actor.tenantId), checkoutBuyerGuard(db, actor.userId), menuGuard, branchGuard,
-          // Ignored for an account (the statement only renames a guest).
-          ...(actor.guest && input.guestName ? [guestNameStatement(db, actor.userId, input.guestName.trim(), at)] : []),
+          // Prefill the guest's next checkout. The order keeps its own name.
+          ...(guestName ? [guestNameStatement(db, actor.userId, guestName, at)] : []),
           repo.insertOrderStatement(db, order),
           ...repo.insertLinesStatements(db, actor.tenantId, orderId, lines),
           repo.eventStatement(db, { tenantId: actor.tenantId, orderId, toVersion: 1, actorId: actor.userId, fromStatus: null, toStatus: 'awaiting_payment', at }),

@@ -40,8 +40,8 @@ export function idleGuests(db: Db, cutoff: Date, after: GuestCursor | null, limi
 
 /**
  * Empties these guests (at most `IDS_PER_STATEMENT`), each only if still idle: the name becomes
- * "Guest" (orders read the customer's name from the account), `anonymized_at` is set, and its
- * sessions (address, browser) and any sign-in go, so it can never be used again. The row stays:
+ * "Guest", setting `anonymized_at` clears saved checkout names through the database trigger, and
+ * its sessions (address, browser) and sign-ins are removed. The row stays because
  * orders reference it (`restrict`). The update returns the ids it emptied; the deletes follow it.
  */
 export function emptyGuestsStatements(db: Db, ids: string[], cutoff: Date, now: Date): [Statement, ...Statement[]] {

@@ -55,16 +55,25 @@ const userRow = async (id: string) => (await db.select().from(user).where(eq(use
 const sessionsOf = async (id: string) => (await db.select().from(session).where(eq(session.userId, id))).length
 
 describe('emptying idle guests', () => {
-  it('empties a guest unused for 90 days: "Guest", its sessions gone, its orders in both cafes kept', async () => {
+  it('empties a guest unused for 90 days and removes its saved order names in both cafes', async () => {
     const dara = await guest('Dara', 120)
     const ours = await order(dara, 100)
     const theirs = await order(dara, 95, OTHER)
+    const other = await guest('Sophea', 10)
+    const unrelated = await order(other, 1, OTHER)
+    await db.update(orders).set({ guestName: 'Dara' }).where(eq(orders.customerId, dara))
+    await db.update(orders).set({ guestName: 'Sophea' }).where(eq(orders.id, unrelated))
 
     expect(await run()).toEqual({ emptied: 1, kept: 0 })
     expect(await userRow(dara)).toMatchObject({ name: 'Guest', isAnonymous: true, anonymizedAt: NOW, updatedAt: NOW })
     expect(await sessionsOf(dara)).toBe(0)
-    const kept = await db.select({ id: orders.id, customerId: orders.customerId }).from(orders)
-    expect(kept.sort((a, b) => a.id.localeCompare(b.id))).toEqual([{ id: ours, customerId: dara }, { id: theirs, customerId: dara }].sort((a, b) => a.id.localeCompare(b.id)))
+    const kept = await db.select({ id: orders.id, customerId: orders.customerId, guestName: orders.guestName }).from(orders)
+    expect(kept).toHaveLength(3)
+    expect(kept).toEqual(expect.arrayContaining([
+      { id: ours, customerId: dara, guestName: null },
+      { id: theirs, customerId: dara, guestName: null },
+      { id: unrelated, customerId: other, guestName: 'Sophea' },
+    ]))
   })
 
   it('keeps a guest used within 90 days: a recent change, a recent session, or a recent order in either cafe', async () => {
