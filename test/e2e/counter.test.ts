@@ -709,8 +709,8 @@ describe('the counter', () => {
     await command(order, 'pay', { version: 1, method: 'cash_usd' })
     const { page, problems } = await cashierAtCounter(1180, page => page.clock.install())
     const cancellationUrl = url(`/api/c/nuk/counter/${seed.openBranchId}/orders/${order.id}/cancel`)
-    const first = Promise.withResolvers<void>()
-    const release = Promise.withResolvers<void>()
+    const first = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
     const requests: { key: string | undefined, body: unknown }[] = []
     await page.route(cancellationUrl, async (route) => {
       requests.push({ key: route.request().headers()['idempotency-key'], body: route.request().postDataJSON() })
@@ -719,7 +719,7 @@ describe('the counter', () => {
         const response = await route.fetch()
         expect(response.status()).toBe(200)
       }
-      first.resolve()
+      first.resolve(undefined)
       await release.promise
       await route.abort()
     })
@@ -732,7 +732,7 @@ describe('the counter', () => {
       await dialog.getByRole('button', { name: 'Cancel and return $2.25' }).click()
       await first.promise
       expect(await dialog.getByRole('tab', { name: 'KHQR' }).isDisabled()).toBe(true)
-      release.resolve()
+      release.resolve(undefined)
       const retry = dialog.getByRole('button', { name: 'Try again', exact: true })
       await retry.waitFor()
       if (scenario === 'reply lost after commit') {
@@ -755,7 +755,7 @@ describe('the counter', () => {
       expect(problems).toEqual([])
     }
     finally {
-      release.resolve()
+      release.resolve(undefined)
     }
   })
 
