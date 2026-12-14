@@ -732,6 +732,39 @@ describe('the counter', () => {
     expect(problems).toEqual([])
   })
 
+  it('refreshes Finished today for another cashier and keeps the list during a connection failure', async () => {
+    allowBrowserProblems(/request failed: GET \/api\/c\/nuk\/counter\/[\w-]+\/orders\/finished \(net::ERR_FAILED\)/)
+    const order = await placeOrder(seed.customers.counterShopperB)
+    await command(order, 'pay', { version: 1, method: 'cash_usd' })
+    await command(order, 'ready', { version: 2 })
+    const { page, problems } = await cashierAtCounter(1180, page => page.clock.install())
+    const branchPath = `/c/nuk/counter/${seed.openBranchId}`
+    const finishedUrl = url(`/api${branchPath}/orders/finished`)
+    await page.goto(url(`${branchPath}/finished`), { waitUntil: 'hydration' })
+    const search = page.getByPlaceholder('Search number or name')
+    await search.fill(number(order))
+    const completed = page.getByRole('button', { name: /^Completed/ })
+    await completed.click()
+    await page.getByText(/^(No matching orders|No finished orders yet today)$/).waitFor()
+
+    const orderButton = page.getByRole('button', { name: `Order ${number(order)}`, exact: true })
+    await command(order, 'complete', { version: 3 }, seed.customers.manager)
+    await page.clock.runFor('00:31')
+    await orderButton.waitFor({ timeout: 8_000 })
+    expect(await search.inputValue()).toBe(number(order))
+    expect(await completed.getAttribute('aria-pressed')).toBe('true')
+
+    await page.route(finishedUrl, route => route.abort(), { times: 1 })
+    await page.clock.runFor('00:31')
+    const warning = page.getByRole('status').filter({ hasText: 'Finished orders may be out of date' })
+    await warning.waitFor({ timeout: 8_000 })
+    expect(await orderButton.isVisible()).toBe(true)
+    await warning.getByRole('button', { name: 'Retry' }).click()
+    await warning.waitFor({ state: 'hidden', timeout: 8_000 })
+    expect(await orderButton.isVisible()).toBe(true)
+    expect(problems).toEqual([])
+  })
+
   it('Finished today on a phone: rows, and the order full screen', async () => {
     const order = await placeOrder(seed.customers.counterShopperA)
     await command(order, 'pay', { version: 1, method: 'cash_usd' })
