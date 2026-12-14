@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getPlatformProxy } from 'wrangler'
 import type { PlatformProxy } from 'wrangler'
 import type { Db } from '#server/utils/batch'
+import { requireOneChange } from '#server/utils/batch'
 import { user } from '#server/db/tables'
 import type { Actor, BranchActor } from '#server/features/identity'
 import { deleteAccount } from '#server/features/identity'
@@ -87,7 +88,10 @@ describe('checkout on local workerd/D1 with every migration', { tags: ['slow'] }
     expect((await getCounterOrder(db, c.staff, first.orderId)).customer.name).toBe('Dara')
     expect((await getCounterOrder(db, c.staff, second.orderId)).customer.name).toBe('Sophea')
 
-    await db.update(user).set({ name: 'Guest', anonymizedAt: noon }).where(eq(user.id, guest.userId))
+    await db.batch([
+      db.update(user).set({ name: 'Guest', anonymizedAt: noon }).where(eq(user.id, guest.userId)),
+      requireOneChange(db),
+    ])
     expect(await db.select({ guestName: orders.guestName }).from(orders).where(eq(orders.customerId, guest.userId))).toEqual([
       { guestName: null },
       { guestName: null },

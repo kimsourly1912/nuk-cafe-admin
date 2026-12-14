@@ -43,7 +43,7 @@ export interface NewOrder {
   tenantId: string
   branchId: string
   customerId: string
-  guestName: string | null
+  guestName?: string | null
   businessDate: string
   orderType: OrderType
   tableId: string | null
