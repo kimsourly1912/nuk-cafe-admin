@@ -43,6 +43,7 @@ export interface NewOrder {
   tenantId: string
   branchId: string
   customerId: string
+  guestName?: string | null
   businessDate: string
   orderType: OrderType
   tableId: string | null
@@ -135,7 +136,7 @@ const orderColumns = {
   branchName: sql<string>`${branches.name}`.as('branch_name'),
   branchTimeZone: branches.timezone,
   customerId: orders.customerId,
-  customerName: sql<string>`${user.name}`.as('customer_name'),
+  customerName: sql<string>`coalesce(${orders.guestName}, ${user.name})`.as('customer_name'),
   pickupNumber: orders.pickupNumber,
   businessDate: orders.businessDate,
   status: orders.status,
@@ -536,9 +537,9 @@ export async function customersWithOrdersSince(db: Db, customerIds: readonly str
   return rows.map(row => row.customerId)
 }
 
-/** Across cafes: every order of one customer handed to another (a guest's to their account, D156). */
+/** Across cafes: a guest's orders move to their account and use its name (D156). */
 export function moveOrdersStatement(db: Db, fromCustomerId: string, toCustomerId: string): Statement {
-  return db.update(orders).set({ customerId: toCustomerId }).where(eq(orders.customerId, fromCustomerId))
+  return db.update(orders).set({ customerId: toCustomerId, guestName: null }).where(eq(orders.customerId, fromCustomerId))
 }
 
 /** Due unpaid orders, for the refusal after an atomic checkout guard rolls back. */

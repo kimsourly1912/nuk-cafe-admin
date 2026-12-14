@@ -185,7 +185,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D153](decisions.md#d153-someone-else-saved-first-reload-keeps-your-input-on-top-part-by-part-2026-10-10) | Someone else saved first: Reload keeps your input on top, part by part, 2026-10-10 |
 | [D154](decisions.md#d154-duplicate-a-menu-item-2026-10-10) | Duplicate a menu item, 2026-10-10 |
 | [D155](decisions.md#d155-the-admins-home-page-today-set-up-your-cafe-shortcuts-2026-10-10) | The admin's home page: today, "Set up your cafe", shortcuts, 2026-10-10 |
-| [D156](decisions.md#d156-customers-order-without-an-account-guests-and-without-verifying-their-email-2026-10-10) | Customers order without an account (guests), and without verifying their email, 2026-10-10 |
+| [D156](decisions.md#d156-customers-order-without-an-account-guests-and-without-verifying-their-email-2026-10-10) | Customers order without an account (guests) or email verification, 2026-10-10. A guest order keeps the name entered for it, 2026-12-14. |
 | [D157](decisions.md#d157-your-order-is-ready-on-telegram-for-customers-2026-10-10) | "Your order is ready" on Telegram, for customers, 2026-10-10 |
 | [D158](decisions.md#d158-menu-photos-a-photo-editor-a-square-and-a-43-file-blurred-placeholders-2026-10-10) | Menu photos: a photo editor, a square and a 4:3 file, blurred placeholders, 2026-10-10 |
 | [D159](decisions.md#d159-a-menu-photo-uploads-in-the-form-not-in-the-editor-2026-10-11) | A menu photo uploads in the form, not in the editor, 2026-10-11 |

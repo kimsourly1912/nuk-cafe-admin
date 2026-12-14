@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getPlatformProxy } from 'wrangler'
 import type { PlatformProxy } from 'wrangler'
 import type { Db } from '#server/utils/batch'
+import { requireOneChange } from '#server/utils/batch'
+import { user } from '#server/db/tables'
 import type { Actor, BranchActor } from '#server/features/identity'
 import { deleteAccount } from '#server/features/identity'
 import { createCategory, createItem, publishItem, setSoldOut, updateItem } from '#server/features/menu'
@@ -76,6 +78,27 @@ function beforeCommit(work: () => Promise<unknown>): Db {
 const counts = () => Promise.all([orders, orderLines, orderEvents, counterPayments, idempotencyKeys, auditEvents, outboxMessages].map(table => db.select({ count: sql<number>`count(*)` }).from(table)))
 
 describe('checkout on local workerd/D1 with every migration', { tags: ['slow'] }, () => {
+  it('keeps each guest order name until the guest is anonymized', async () => {
+    const c = await cafe()
+    const guest: Actor = { ...c.customer, guest: true }
+    await db.update(user).set({ isAnonymous: true }).where(eq(user.id, guest.userId))
+    const first = await placeOrder(db, guest, { ...c.input, guestName: 'Dara' }, crypto.randomUUID(), noon)
+    const second = await placeOrder(db, guest, { ...c.input, guestName: 'Sophea' }, crypto.randomUUID(), noon)
+
+    expect((await getCounterOrder(db, c.staff, first.orderId)).customer.name).toBe('Dara')
+    expect((await getCounterOrder(db, c.staff, second.orderId)).customer.name).toBe('Sophea')
+
+    await db.batch([
+      db.update(user).set({ name: 'Guest', anonymizedAt: noon }).where(eq(user.id, guest.userId)),
+      requireOneChange(db),
+    ])
+    expect(await db.select({ guestName: orders.guestName }).from(orders).where(eq(orders.customerId, guest.userId))).toEqual([
+      { guestName: null },
+      { guestName: null },
+    ])
+    expect((await getCounterOrder(db, c.staff, first.orderId)).customer.name).toBe('Guest')
+  })
+
   for (const scenario of ['sold out', 'price', 'pause'] as const) {
     it(`rolls back checkout when ${scenario} commits after validation`, async () => {
       const c = await cafe()
