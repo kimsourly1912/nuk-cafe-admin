@@ -154,6 +154,16 @@ useSeoMeta({ robots: 'noindex' })
             </UButton>
           </div>
 
+          <UAlert
+            v-if="query.error.value && query.data.value"
+            role="status"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-wifi-off"
+            title="Finished orders may be out of date"
+            description="Showing the last list that loaded."
+            :actions="[{ label: 'Retry', color: 'neutral', variant: 'outline', loading: query.pending.value, onClick: () => query.refresh() }]"
+          />
           <ApiErrorAlert
             v-if="query.error.value && !query.data.value"
             :error="query.error.value"

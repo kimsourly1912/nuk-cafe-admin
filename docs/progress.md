@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Finished today refreshes while the counter is open (2026-12-14)
+
+- The visible finished list refreshes every 30 seconds, so a completion or cancellation from another device appears while the cashier stays on this page.
+- A failed refresh keeps the last list and offers **Retry**. Search and filters stay in place.
+- The browser regression uses a real completion from a second cashier and a controlled connection failure during a later refresh.
+
 ### Guest names stay with their orders at the counter (2026-12-14)
 
 - A new guest order keeps the name entered at checkout. The guest profile still supplies the default for the next order. Older orders use their existing profile-name lookup.

@@ -146,7 +146,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D114](decisions.md#d114-order-tracking-pages-polled-live-pushes-planned-for-later-step-65b-2026-09-30) | Order tracking pages, polled; live pushes planned for later (step 6.5b), 2026-09-30 |
 | [D115](decisions.md#d115-points-and-vouchers-deferred-launch-essentials-first-an-admin-resets-a-staff-password-step-101-2026-09-30) | Points and vouchers deferred; launch essentials first; an admin resets a staff password (step 10.1), 2026-09-30 |
 | [D116](decisions.md#d116-consistent-nuxt-server-import-aliases-2026-10-01) | Consistent Nuxt server import aliases, 2026-10-01 |
-| [D117](decisions.md#d117-the-counters-finished-orders-today-step-102-2026-09-30) | The counter's finished orders today (step 10.2), 2026-09-30 |
+| [D117](decisions.md#d117-the-counters-finished-orders-today-step-102-2026-09-30) | The counter's finished orders today (step 10.2), 2026-09-30. The visible list refreshes every 30 seconds, 2026-12-14. |
 | [D118](decisions.md#d118-reorder-menu-items-within-a-category-step-103-2026-09-30) | Reorder menu items within a category (step 10.3), 2026-09-30 |
 | [D119](decisions.md#d119-server-error-alerts-on-telegram-and-the-restore-drill-runbook-step-104-2026-09-30) | Server error alerts on Telegram and the restore drill runbook (step 10.4), 2026-09-30 |
 | [D120](decisions.md#d120-the-release-check-step-105-2026-10-01) | The release check (step 10.5), 2026-10-01 |
