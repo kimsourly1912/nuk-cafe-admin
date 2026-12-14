@@ -703,6 +703,62 @@ describe('the counter', () => {
     }
   })
 
+  it.each(['reply lost after commit', 'request dropped before commit'])('retries the original paid cancellation after a %s', async (scenario) => {
+    allowBrowserProblems(/request failed: POST \/api\/c\/nuk\/counter\/[\w-]+\/orders\/[\w-]+\/cancel \(net::ERR_FAILED\)/)
+    const order = await placeOrder(seed.customers.counterShopperB)
+    await command(order, 'pay', { version: 1, method: 'cash_usd' })
+    const { page, problems } = await cashierAtCounter(1180, page => page.clock.install())
+    const cancellationUrl = url(`/api/c/nuk/counter/${seed.openBranchId}/orders/${order.id}/cancel`)
+    const first = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    const requests: { key: string | undefined, body: unknown }[] = []
+    await page.route(cancellationUrl, async (route) => {
+      requests.push({ key: route.request().headers()['idempotency-key'], body: route.request().postDataJSON() })
+      if (requests.length > 1) return route.continue()
+      if (scenario === 'reply lost after commit') {
+        const response = await route.fetch()
+        expect(response.status()).toBe(200)
+      }
+      first.resolve(undefined)
+      await release.promise
+      await route.abort()
+    })
+
+    const heading = `Cancel order ${number(order)}?`
+    try {
+      await column(page, 'Preparing').getByRole('button', { name: `Open order ${number(order)}` }).click()
+      await panel(page).getByRole('button', { name: 'Cancel order' }).click()
+      const dialog = page.getByRole('dialog', { name: heading, exact: true })
+      await dialog.getByRole('button', { name: 'Cancel and return $2.25' }).click()
+      await first.promise
+      expect(await dialog.getByRole('tab', { name: 'KHQR' }).isDisabled()).toBe(true)
+      release.resolve(undefined)
+      const retry = dialog.getByRole('button', { name: 'Try again', exact: true })
+      await retry.waitFor()
+      if (scenario === 'reply lost after commit') {
+        await page.clock.runFor('00:11')
+        await card(page, order).waitFor({ state: 'detached' })
+      }
+      expect(await dialog.getByRole('tab', { name: 'KHQR' }).isDisabled()).toBe(true)
+      await retry.click()
+      await toast(page, `Order ${number(order)} cancelled`).waitFor()
+      await page.getByText('$2.25 returned in cash.', { exact: true }).waitFor()
+      expect(requests).toHaveLength(2)
+      expect(requests[0]?.key).toBeTruthy()
+      expect(requests[0]?.body).toMatchObject({ version: 2, returnMethod: 'cash' })
+      expect(requests[1]).toEqual(requests[0])
+
+      const cookie = await signInOverHttp(seed.customers.counterShopperB)
+      const response = await fetch(url(`/api/c/nuk/shop/orders/${order.id}`), { headers: { cookie } })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({ status: 'cancelled', version: 3, payment: { returnMethod: 'cash' } })
+      expect(problems).toEqual([])
+    }
+    finally {
+      release.resolve(undefined)
+    }
+  })
+
   it('Finished today (step 10.2): a completed order is listed with its payment; its panel shows each step and who took it; the chips and search filter', async () => {
     const order = await placeOrder(seed.customers.counterShopperB)
     await command(order, 'pay', { version: 1, method: 'khqr' })

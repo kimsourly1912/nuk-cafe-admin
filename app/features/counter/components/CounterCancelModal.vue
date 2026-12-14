@@ -3,7 +3,7 @@
  * "Cancel order 042?" (D102, the owner's frames): a reason (words required with "Other"). A paid
  * order being prepared also records how the money went back, cash or KHQR; the amount is the full
  * payment, shown as text (the server always returns all of it, Q36). A dialog; a bottom sheet on
- * phones. A refusal (changed meanwhile, no answer) is shown here, with Reload or Try again.
+ * phones. A changed order asks for Reload. After a lost reply, Try again sends the original request.
  */
 import { formatRecordedPayment } from '~/utils/money'
 import type { CancelOrderInput, CancelReason, CounterOrder, ReturnMethod } from '#shared/contracts/orders'
@@ -35,11 +35,14 @@ const returnItems: { value: ReturnMethod, label: string }[] = [
 const reason = ref<CancelReason>('customer_changed_mind')
 const note = ref('')
 const returnMethod = ref<ReturnMethod>('cash')
+const attempt = shallowRef<{ order: CounterOrder, input: CancelOrderInput, key: string } | null>(null)
+const returnTabs = computed(() => returnItems.map(item => ({ ...item, disabled: attempt.value !== null })))
 const submitting = ref(false)
 const failure = ref<{ kind: CommandFailure, message: string } | null>(null)
 const noteError = ref<string>()
 
-watch(open, (isOpen) => {
+watch([open, () => props.branchId, () => props.order?.id], ([isOpen]) => {
+  attempt.value = null
   if (!isOpen) return
   reason.value = 'customer_changed_mind'
   note.value = ''
@@ -47,12 +50,16 @@ watch(open, (isOpen) => {
   failure.value = null
   noteError.value = undefined
 })
+onScopeDispose(() => {
+  attempt.value = null
+})
 
 const paid = computed(() => props.order?.status === 'preparing')
 const changedMeanwhile = computed(() => {
   const order = props.order
   const current = props.currentOrder
-  if (!order) return null
+  // A queue refresh can remove a cancellation that saved while its reply was lost.
+  if (!order || attempt.value) return null
   if (!current || current.id !== order.id) return 'This order isn\'t in the queue anymore.'
   if (current.version === order.version) return null
   if (!paid.value && current.status === 'preparing') return 'This order was paid. Review the payment before cancelling.'
@@ -68,28 +75,38 @@ const refund = computed(() => {
 const body = computed<CancelOrderInput | null>(() => (props.order
   ? { version: props.order.version, reason: reason.value, note: note.value.trim() || null, returnMethod: paid.value ? returnMethod.value : null }
   : null))
-const key = ref(crypto.randomUUID())
-watch(() => JSON.stringify([props.order?.id, body.value]), () => {
-  key.value = crypto.randomUUID()
-})
 
 async function submit() {
   const order = props.order
-  if (!open.value || !order || !body.value || submitting.value || changedMeanwhile.value) return
-  if (reason.value === 'other' && !note.value.trim()) {
+  const input = body.value
+  if (!open.value || !order || !input || submitting.value || changedMeanwhile.value) return
+  if (!attempt.value && input.reason === 'other' && !input.note) {
     noteError.value = 'Say why the order is cancelled'
     return
   }
+
+  const request = attempt.value ??= { order, input, key: crypto.randomUUID() }
   submitting.value = true
   failure.value = null
   try {
-    await actions.cancel(order, body.value, key.value)
-    toast.add({ title: `Order ${orderNumber(order)} cancelled`, color: 'neutral', icon: 'i-lucide-circle-x' })
+    const cancelled = await actions.cancel(request.order, request.input, request.key)
+    if (attempt.value !== request) return
+    const payment = cancelled.payment
+    toast.add({
+      title: `Order ${orderNumber(cancelled)} cancelled`,
+      description: payment?.returnMethod
+        ? `${formatRecordedPayment(payment)} returned ${payment.returnMethod === 'cash' ? 'in cash' : 'by KHQR'}.`
+        : undefined,
+      color: 'neutral',
+      icon: 'i-lucide-circle-x',
+    })
     open.value = false
     emit('cancelled')
   }
   catch (error) {
+    if (attempt.value !== request) return
     failure.value = commandFailure(error, 'cancellation')
+    if (failure.value.kind !== 'retry') attempt.value = null
   }
   finally {
     submitting.value = false
@@ -108,7 +125,7 @@ function reload() {
     :is="isCompact ? Drawer : Modal"
     v-model:open="open"
     :title="order ? `Cancel order ${orderNumber(order)}?` : 'Cancel order?'"
-    :description="changedMeanwhile ? undefined : paid ? 'Choose a reason and record how the money went back.' : 'Choose a reason. This can\'t be undone.'"
+    :description="changedMeanwhile || attempt ? undefined : paid ? 'Choose a reason and record how the money went back.' : 'Choose a reason. This can\'t be undone.'"
     :dismissible="!submitting"
     :ui="{ footer: 'flex gap-2 justify-end' }"
   >
@@ -134,9 +151,7 @@ function reload() {
             variant="subtle"
             icon="i-lucide-circle-alert"
             :title="failure.message"
-            :actions="failure.kind === 'retry'
-              ? [{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: submit }]
-              : failure.kind === 'changed' ? [{ label: 'Reload', color: 'neutral', variant: 'outline', onClick: reload }] : undefined"
+            :actions="failure.kind === 'changed' ? [{ label: 'Reload', color: 'neutral', variant: 'outline', onClick: reload }] : undefined"
           />
         </div>
 
@@ -145,7 +160,7 @@ function reload() {
           :items="reasons"
           variant="card"
           legend="Reason"
-          :disabled="submitting"
+          :disabled="Boolean(attempt)"
         />
         <UFormField
           v-if="reason === 'other'"
@@ -159,7 +174,7 @@ function reload() {
             :maxlength="CANCEL_NOTE_MAX"
             :rows="2"
             autoresize
-            :disabled="submitting"
+            :disabled="Boolean(attempt)"
             class="w-full"
             @update:model-value="noteError = undefined"
           />
@@ -178,12 +193,17 @@ function reload() {
           </h3>
           <UTabs
             v-model="returnMethod"
-            :items="returnItems"
+            :items="returnTabs"
             :content="false"
             aria-label="How the money went back"
           />
           <p class="text-sm text-muted">
-            Give back <span class="font-semibold text-highlighted">{{ refund }}</span>, the full payment.
+            <template v-if="attempt">
+              Return amount <span class="font-semibold text-highlighted">{{ refund }}</span>.
+            </template>
+            <template v-else>
+              Give back <span class="font-semibold text-highlighted">{{ refund }}</span>, the full payment.
+            </template>
           </p>
         </section>
       </div>
@@ -191,7 +211,7 @@ function reload() {
 
     <template #footer>
       <UButton
-        :label="changedMeanwhile ? 'Close' : 'Keep order'"
+        :label="changedMeanwhile || attempt ? 'Close' : 'Keep order'"
         color="neutral"
         variant="outline"
         :disabled="submitting"
@@ -200,7 +220,7 @@ function reload() {
       />
       <UButton
         v-if="!changedMeanwhile"
-        :label="paid ? `Cancel and return ${refund}` : 'Cancel order'"
+        :label="failure?.kind === 'retry' ? 'Try again' : paid ? `Cancel and return ${refund}` : 'Cancel order'"
         color="error"
         :loading="submitting"
         class="max-sm:flex-1 max-sm:justify-center"
