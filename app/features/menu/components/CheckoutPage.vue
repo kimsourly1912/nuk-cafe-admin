@@ -41,10 +41,10 @@ const route = useRoute()
 
 const lines = computed(() => cart.lines.value)
 const quoted = computed(() => quote.data.value ?? null)
-const retryWithoutQuote = computed(() => checkout.canRetryPlacement.value && (!quoted.value?.orderable || Boolean(quote.error.value)))
-const editedAttempt = computed(() => checkout.hasPendingPlacement.value && !checkout.canRetryPlacement.value)
-const needsPricesForEditedOrder = computed(() => editedAttempt.value && Boolean(quote.error.value))
-const checkPreviousOrder = computed(() => failure.value?.kind === 'keyConflict' || (failure.value?.kind === 'retry' && editedAttempt.value))
+const recovery = checkout.placementRecovery
+const retryWithoutQuote = computed(() => recovery.value === 'retry' && (!quoted.value?.orderable || Boolean(quote.error.value)))
+const reviewEarlierOrder = computed(() => !placing.value && recovery.value === 'review' && failure.value?.kind !== 'keyConflict')
+const needsPricesForEditedOrder = computed(() => recovery.value === 'approved' && Boolean(quote.error.value))
 // By key, not position: removing a line keeps the others' prices while the new quote comes.
 const quotedLine = (cartLine: CartLine) =>
   quoted.value?.lines.find(line => lineKey(line.variationId, line.modifierIds) === cartLine.key)
@@ -91,7 +91,9 @@ const action = computed(() => {
   const repricing = !retryWithoutQuote.value && (quoteSettling.value || quote.pending.value)
   return {
     label: placing.value ? 'Placing order…' : retryWithoutQuote.value ? 'Retry order' : `Place order${total}`,
-    disabled: (!quoted.value?.orderable && !retryWithoutQuote.value) || needsPricesForEditedOrder.value || placing.value || waitSeconds.value > 0 || failure.value?.kind === 'keyConflict',
+    disabled: (!quoted.value?.orderable && !retryWithoutQuote.value) || needsPricesForEditedOrder.value
+      || recovery.value === 'checking' || recovery.value === 'review' || placing.value
+      || waitSeconds.value > 0 || failure.value?.kind === 'keyConflict',
     loading: placing.value || repricing,
   }
 })
@@ -232,19 +234,32 @@ useSeoMeta({ robots: 'noindex' })
             title="Prices have changed"
             description="The cafe updated some prices since you added these items. Review the updated item prices before placing your order."
           />
+          <UAlert
+            v-if="reviewEarlierOrder"
+            role="alert"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-circle-alert"
+            title="Check Your orders for your earlier order."
+            description="The earlier order may already be at the counter. If you still want to send this edited order, continue with a new order."
+            :actions="[
+              { label: 'Your orders', color: 'neutral', variant: 'outline', to: tenantPath('/orders') },
+              { label: 'Continue with a new order', color: 'neutral', variant: 'outline', onClick: checkout.approveNewPlacement },
+            ]"
+          />
           <!-- A refusal for new prices is the warning above; this says the rest -->
           <div
-            v-if="failure && !(failure.kind === 'requote' && change)"
+            v-if="failure && !(failure.kind === 'requote' && change) && !(failure.kind === 'retry' && reviewEarlierOrder)"
             role="alert"
           >
             <UAlert
               color="error"
               variant="subtle"
               icon="i-lucide-circle-alert"
-              :title="checkPreviousOrder && failure.kind === 'retry' ? 'Check Your orders for your earlier order.' : failure.kind === 'rateLimit' ? checkoutWaitMessage(waitSeconds) : failure.message"
+              :title="failure.kind === 'rateLimit' ? checkoutWaitMessage(waitSeconds) : failure.message"
               :actions="failure.kind === 'table'
                 ? [{ label: 'Switch to pickup', color: 'neutral', variant: 'outline', disabled: placing, onClick: switchToPickup }]
-                : checkPreviousOrder
+                : failure.kind === 'keyConflict'
                   ? [{ label: 'Your orders', color: 'neutral', variant: 'outline', to: tenantPath('/orders') }]
                   : failure.kind === 'retry' || failure.kind === 'rateLimit'
                     ? [{ label: 'Try again', color: 'neutral', variant: 'outline', disabled: action.disabled || action.loading, onClick: submit }]
