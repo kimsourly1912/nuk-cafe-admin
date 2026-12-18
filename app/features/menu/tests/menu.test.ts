@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PublicMenu, PublicMenuItem, PublicMenuModifierGroup } from '#shared/contracts/public-menu'
-import { addLine, canAddLine, lineKey, MAX_LINE_QUANTITY, parseLines, quantityOfItem, reorderLines, resolveCart, setLineNote, setLineQuantity, simpleLine } from '../utils/cart'
+import { addLine, canAddLine, lineKey, MAX_LINE_QUANTITY, parseLines, quantityOfItem, remainingQuantity, reorderLines, resolveCart, setLineNote, setLineQuantity, simpleLine } from '../utils/cart'
 import { hasChoices, highlightParts, menuItems, menuSections, priceOf, searchMenu } from '../utils/menu'
 import { openingText, pausedText } from '../utils/opening'
 import { chooseValue, chosenModifierIds, defaultSelection, groupRule, isValueOrderable, refreshSelection, selectionProblems, toggleModifier, unitPriceOf, variationOf } from '../utils/selection'
@@ -182,6 +182,15 @@ describe('the order before checkout', () => {
     expect(resolveCart(lines, [latte]).subtotalMinor).toBe(1000)
   })
 
+  it('counts remaining units for the same choice, regardless of add-on order', () => {
+    const latte = add('latte', 'l-hot', ['Shot', 'Oat'], 19)
+    const lines = addLine([], latte)
+    expect(remainingQuantity(lines, { ...latte, modifierIds: ['Oat', 'Shot'] })).toBe(1)
+    expect(remainingQuantity(lines, { ...latte, note: 'Less ice' })).toBe(20)
+    expect(remainingQuantity(lines, { ...latte, modifierIds: ['Oat'] })).toBe(20)
+    expect(remainingQuantity(addLine(lines, { ...latte, quantity: 1 }), latte)).toBe(0)
+  })
+
   it('merges only matching notes and preserves independent rows across edits and reloads', () => {
     const plain = add('tea', 'tea-v', [])
     const warm = { ...plain, note: 'Warm' }
@@ -195,7 +204,8 @@ describe('the order before checkout', () => {
     expect(simpleLine(lines, 'tea-v')).toBeUndefined()
     expect(parseLines(lines).map(l => [l.key, l.note])).toEqual([[first, 'Cold'], [second, 'Warm']])
     lines = parseLines(setLineQuantity(lines, first!, 0))
-    expect(simpleLine(lines, 'tea-v')?.key).toBe(second)
+    expect(simpleLine(lines, 'tea-v')).toBeUndefined()
+    expect(lines[0]?.key).toBe(second)
     expect(addLine(lines, plain).map(l => l.quantity)).toEqual([2, 1])
   })
 
@@ -204,6 +214,8 @@ describe('the order before checkout', () => {
     const lines = parseLines(Array.from({ length: 30 }, (_, i) => ({ ...plain, note: String(i) })))
     expect(new Set(lines.map(l => l.key)).size).toBe(30)
     expect(canAddLine(lines, plain)).toBe(false)
+    expect(remainingQuantity(lines, plain)).toBe(0)
+    expect(remainingQuantity(lines, { ...plain, note: '1' })).toBe(19)
     expect(addLine(lines, plain)).toEqual(lines)
     expect(canAddLine(lines, { ...plain, note: '1' })).toBe(true)
     expect(addLine(lines, { ...plain, note: '1' })[1]?.quantity).toBe(2)

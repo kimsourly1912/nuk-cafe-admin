@@ -48,10 +48,16 @@ function freeKey(used: Set<string>, base: string, saved?: unknown): string {
   return key
 }
 
-/** The simple card adjusts a single line. With multiple notes it controls only plain units. */
+/** A manual addition must fit in full. Order again separately reports any partial addition. */
+export function remainingQuantity(lines: CartLine[], choice: Choice) {
+  const existing = matchingLine(lines, choice)
+  if (existing) return MAX_LINE_QUANTITY - existing.quantity
+  return lines.length < ORDER_MAX_LINES ? MAX_LINE_QUANTITY : 0
+}
+
+/** The menu card only controls plain units, even after another line is removed. */
 export function simpleLine(lines: CartLine[], variationId: string | undefined) {
-  const choices = lines.filter(line => line.variationId === variationId && !line.modifierIds.length)
-  return choices.length === 1 ? choices[0] : choices.find(line => !line.note?.trim())
+  return lines.find(line => line.variationId === variationId && !line.modifierIds.length && !line.note?.trim())
 }
 
 /** Whether another line can be added (an order holds at most `ORDER_MAX_LINES`, D98). */

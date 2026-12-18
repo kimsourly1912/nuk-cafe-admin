@@ -961,7 +961,7 @@ Source: `app/components/ListPagination.vue`. Used by Staff, Menu items, Sales by
 
 ## `<QuantityStepper>`
 
-A quantity: − the number + in a pill (D128), Nuxt UI buttons and input. The number stays within `min`–`max`; − is disabled at `min`, + at `max`. The field has `inputmode="none"`, so a tap on a phone or tablet doesn't open the keyboard (− and + are the way there); with a keyboard a number can be typed (applied on Enter or leaving the field, kept within the limits; anything else goes back) and ↑ / ↓ step it. The same markup for every visitor, so it's safe on server-rendered pages.
+A quantity: − the number + in a pill (D128), Nuxt UI buttons and input. The number stays within `min`–`max`; − is disabled at `min`, + at `max`. The field has `inputmode="none"`, so a tap on a phone or tablet doesn't open the keyboard (− and + are the way there); with a keyboard, enter whole digits (applied on Enter or leaving the field). Surrounding whitespace is ignored. Valid numbers stay within the limits, and mixed text, signs, decimals and blank input restore the previous quantity and ↑ / ↓ step it. The same markup for every visitor, so it's safe on server-rendered pages.
 
 **The number rolls (D264):** an `aria-hidden` copy over the field rises to the new value going up and falls going down (`.roll-up-*` / `.roll-down-*`), while the field's own text stays transparent; focusing the field (typing on a computer) hides the copy. Tests read the value with `inputValue()`, never the visible text.
 

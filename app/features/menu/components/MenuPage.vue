@@ -708,6 +708,7 @@ watch(detailOpen, (open) => {
       v-if="detailItem"
       v-model:open="detailOpen"
       :item="detailItem"
+      :lines="cartStore.lines.value"
       :closed="closed"
       :closed-note="closedNote"
       @add="addFromDetail"
