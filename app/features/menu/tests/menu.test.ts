@@ -3,7 +3,7 @@ import type { PublicMenu, PublicMenuItem, PublicMenuModifierGroup } from '#share
 import { addLine, lineKey, MAX_LINE_QUANTITY, parseLines, quantityOfItem, reorderLines, resolveCart, setLineQuantity } from '../utils/cart'
 import { hasChoices, highlightParts, menuItems, menuSections, priceOf, searchMenu } from '../utils/menu'
 import { openingText, pausedText } from '../utils/opening'
-import { chooseValue, chosenModifierIds, defaultSelection, groupRule, isValueOrderable, selectionProblems, toggleModifier, unitPriceOf, variationOf } from '../utils/selection'
+import { chooseValue, chosenModifierIds, defaultSelection, groupRule, isValueOrderable, refreshSelection, selectionProblems, toggleModifier, unitPriceOf, variationOf } from '../utils/selection'
 
 function item(id: string, overrides: Partial<PublicMenuItem> = {}): PublicMenuItem {
   return {
@@ -147,6 +147,14 @@ describe('choices in the item detail', () => {
     expect(selectionProblems(latte, { values: ['l', 'iced'], modifiers: { Milk: ['Oat'] } })[0]!.target).toBe('version')
   })
 
+  it('frees withdrawn choices and keeps surviving choices and size without applying new defaults', () => {
+    const old = { values: ['l', 'hot'], modifiers: { Milk: ['Oat'], Extras: ['Shot', 'Gone'], Removed: ['Old'] } }
+    const next = refreshSelection(latte, old)
+    expect(next).toEqual({ values: old.values, modifiers: { Milk: ['Oat'], Extras: ['Shot'] } })
+    expect(toggleModifier(latte.modifierGroups[1]!, next.modifiers.Extras!, 'Cream')).toEqual(['Shot', 'Cream'])
+    expect(selectionProblems(latte, { ...old, modifiers: { Milk: ['Gone'] } })[0]?.target).toBe('Milk')
+  })
+
   it('describes each group\'s rule', () => {
     expect([group('a', 1, 1, ['x']), group('b', 1, 2, ['x']), group('c', 2, null, ['x']), group('d', 0, 3, ['x']), group('e', 0, null, ['x'])].map(groupRule))
       .toEqual(['Required · choose 1', 'Required · choose 1–2', 'Required · choose at least 2', 'Optional · up to 3', 'Optional'])
@@ -156,6 +164,23 @@ describe('choices in the item detail', () => {
 describe('the order before checkout', () => {
   const tea = item('tea', { name: 'Tea' })
   const add = (itemId: string, variationId: string, modifierIds: string[], quantity = 1) => ({ itemId, variationId, modifierIds, quantity, name: itemId })
+
+  it('blocks changed limits in detail and cart until the choices meet the current rules', () => {
+    const selection = { values: ['s', 'hot'], modifiers: { Milk: ['Whole'], Extras: ['Shot', 'Cream'] } }
+    const lines = addLine([], add('latte', 's-hot', chosenModifierIds(latte, selection), 2))
+    for (const [min, max] of [[1, 1], [3, 3]] as const) {
+      const changed = { ...latte, modifierGroups: [latte.modifierGroups[0]!, group('Extras', min, max, ['Shot', 'Vanilla', 'Cream'])] }
+      const next = refreshSelection(changed, selection)
+      expect(next).toEqual(selection)
+      expect(selectionProblems(changed, next)[0]?.target).toBe('Extras')
+      const cart = resolveCart(lines, [changed])
+      expect(cart.lines[0]?.available).toBe(false)
+      expect(cart.lines[0]?.addOnProblem).toContain('Extras')
+      expect(cart.subtotalMinor).toBe(0)
+      expect(cart.count).toBe(0)
+    }
+    expect(resolveCart(lines, [latte]).subtotalMinor).toBe(1000)
+  })
 
   it('merges the same choice into one line and caps quantities', () => {
     let lines = addLine([], add('latte', 'l-hot', ['Oat', 'Shot']))

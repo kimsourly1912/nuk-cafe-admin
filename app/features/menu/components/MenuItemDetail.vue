@@ -10,7 +10,7 @@ import { AppDrawer, AppModal } from '#components'
 import type { PublicMenuItem, PublicMenuModifierGroup } from '#shared/contracts/public-menu'
 import { MAX_LINE_QUANTITY } from '../utils/cart'
 import type { Selection } from '../utils/selection'
-import { chooseValue, chosenModifierIds, defaultSelection, groupRule, isValueOrderable, selectionProblems, toggleModifier, unitPriceOf, variationOf } from '../utils/selection'
+import { chooseValue, chosenModifierIds, defaultSelection, groupRule, isValueOrderable, refreshSelection, selectionProblems, toggleModifier, unitPriceOf, variationOf } from '../utils/selection'
 
 const props = defineProps<{
   item: PublicMenuItem
@@ -28,6 +28,7 @@ const selection = ref<Selection>(defaultSelection(props.item))
 const quantity = ref(1)
 /** Set once the customer tried to add an incomplete choice: the missing groups say so. */
 const revealed = ref(false)
+const lostExtras = ref(false)
 
 // Every opening starts fresh (the same item again too: "Add another" is a new choice).
 // Menu refreshes replace the object. Keep this customer's choices, including an
@@ -37,6 +38,18 @@ watch([open, () => props.item.id], ([isOpen]) => {
   selection.value = defaultSelection(props.item)
   quantity.value = 1
   revealed.value = false
+  lostExtras.value = false
+})
+
+watch(() => props.item, (item, previous) => {
+  if (!open.value || item.id !== previous.id) return
+  const current = selection.value
+  const next = refreshSelection(item, current)
+  if (Object.values(next.modifiers).flat().length < Object.values(current.modifiers).flat().length) {
+    lostExtras.value = true
+    revealed.value = true
+  }
+  selection.value = next
 })
 
 const problems = computed(() => selectionProblems(props.item, selection.value))
@@ -80,7 +93,7 @@ const priceDelta = (minor: number) => (minor > 0 ? `+${formatMinor(minor)}` : 'F
 const radioUi = { fieldset: 'gap-y-2', item: 'p-3' }
 const checkboxUi = { root: 'p-3' }
 const chosenIn = (group: PublicMenuModifierGroup) => selection.value.modifiers[group.id] ?? []
-const isRadioGroup = (group: PublicMenuModifierGroup) => group.minSelect === 1 && group.maxSelect === 1
+const isRadioGroup = (group: PublicMenuModifierGroup) => group.minSelect === 1 && group.maxSelect === 1 && chosenIn(group).length <= 1
 
 function toggle(group: PublicMenuModifierGroup, modifierId: string) {
   selection.value = { ...selection.value, modifiers: { ...selection.value.modifiers, [group.id]: toggleModifier(group, chosenIn(group), modifierId) } }
@@ -259,6 +272,13 @@ function submit() {
 
     <template #footer>
       <div class="w-full space-y-2">
+        <p
+          v-if="lostExtras"
+          role="status"
+          class="text-sm text-warning"
+        >
+          Some add-ons are no longer available and were removed. Check your choices.
+        </p>
         <div class="flex w-full items-center gap-3">
           <QuantityStepper
             v-model="quantity"

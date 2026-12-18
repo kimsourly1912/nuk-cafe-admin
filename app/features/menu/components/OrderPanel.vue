@@ -59,6 +59,7 @@ const emit = defineEmits<{ 'set-quantity': [key: string, quantity: number], 'set
         :subtotal-minor="cart.subtotalMinor"
         :savings-minor="cart.savingsMinor"
         :count="cart.count"
+        :invalid-add-ons="cart.lines.some(line => !!line.addOnProblem)"
         :closed="closed"
         :closed-note="closedNote"
       />

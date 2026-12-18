@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Customer add-ons after menu refresh (2026-12-18)
+
+- Keep valid choices and quantity, warn when a selection disappears, and let customers correct lowered limits without picking a replacement for them.
+- Apply the checkout add-on rules to saved lines. Exclude invalid lines from totals and block review until corrected on both desktop and compact menus.
+- Isolated TypeScript fixtures passed for withdrawn extras, changed minimums and maximums, recovery, and normal pricing. The browser test simulates menu changes in one tab. Local pnpm and the stale clone blocked full checks, which run in PR CI.
+
 ### Sold-out changes across counter and customer screens (2026-12-18)
 
 - Read back uncertain switches before rollback and refresh visible counter stock every 15 seconds. Flag failed reads and block switches until recovery.
