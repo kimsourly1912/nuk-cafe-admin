@@ -163,6 +163,12 @@ function removeNote(line: ResolvedCart['lines'][number]) {
                   size="sm"
                   class="mt-1"
                 />
+                <p
+                  v-if="line.addOnProblem"
+                  class="mt-1 text-sm text-muted"
+                >
+                  {{ line.addOnProblem }} Remove this item and add it again.
+                </p>
               </div>
             </div>
 

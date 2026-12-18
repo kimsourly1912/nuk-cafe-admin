@@ -53,6 +53,15 @@ export function chooseValue(item: PublicMenuItem, selection: Selection, setIndex
   return fallback ? { ...selection, values: [...fallback.valueIds] } : next
 }
 
+/** Retain choices still offered in the same group. Never guess which extras to drop for a lower limit. */
+export function refreshSelection(item: PublicMenuItem, selection: Selection): Selection {
+  const modifiers = Object.fromEntries(item.modifierGroups.map(group => [
+    group.id,
+    group.modifiers.filter(m => selection.modifiers[group.id]?.includes(m.id)).map(m => m.id),
+  ]))
+  return { values: selection.values, modifiers }
+}
+
 /** Toggles an add-on: a group of one replaces the choice; others add up to their maximum. */
 export function toggleModifier(group: PublicMenuModifierGroup, chosen: string[], modifierId: string): string[] {
   if (chosen.includes(modifierId)) return chosen.filter(id => id !== modifierId)
@@ -90,7 +99,10 @@ export function selectionProblems(item: PublicMenuItem, selection: Selection): S
     problems.push({ target: 'version', action: 'Choose another option', message: 'This option is sold out.' })
   }
   for (const group of item.modifierGroups) {
-    const count = selection.modifiers[group.id]?.length ?? 0
+    const count = group.modifiers.filter(m => selection.modifiers[group.id]?.includes(m.id)).length
+    if (group.maxSelect !== null && count > group.maxSelect) {
+      problems.push({ target: group.id, action: `Review ${group.name}`, message: `Choose up to ${group.maxSelect}.` })
+    }
     if (count < group.minSelect) {
       const missing = group.minSelect - count
       problems.push({ target: group.id, action: `Choose ${group.name}`, message: `Choose ${missing} more.` })

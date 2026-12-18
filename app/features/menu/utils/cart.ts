@@ -70,8 +70,9 @@ export interface ResolvedLine extends CartLine {
   imageUrl: string | null
   /** The photo's files and placeholder (D158). */
   image: MenuImage | null
-  /** Still on the menu, its version not sold out, its add-ons still offered. */
+  /** Still on the menu, its version not sold out, its add-ons still valid. */
   available: boolean
+  addOnProblem?: string
 }
 
 export interface ResolvedCart {
@@ -92,9 +93,10 @@ export function resolveCart(lines: CartLine[], items: PublicMenuItem[]): Resolve
     const version = item?.variations.find(v => v.id === line.variationId)
     const offered = new Map(item?.modifierGroups.flatMap(g => g.modifiers).map(m => [m.id, m]) ?? [])
     const modifiers = line.modifierIds.map(id => offered.get(id))
-    if (!item || !version || modifiers.some(m => !m)) {
+    if (!item || !version) {
       return { ...line, detail: '', unitPriceMinor: 0, regularUnitPriceMinor: null, imageUrl: null, image: null, available: false }
     }
+    const problem = modifierChoiceProblem(item, line.modifierIds)
     const chosen = modifiers.filter(m => m !== undefined)
     const addOnsMinor = chosen.reduce((sum, m) => sum + m.priceDeltaMinor, 0)
     return {
@@ -105,7 +107,8 @@ export function resolveCart(lines: CartLine[], items: PublicMenuItem[]): Resolve
       regularUnitPriceMinor: version.regularPriceMinor === null ? null : version.regularPriceMinor + addOnsMinor,
       imageUrl: item.imageUrl,
       image: item.image,
-      available: !version.soldOut,
+      available: !version.soldOut && !problem,
+      addOnProblem: problem?.message,
     }
   })
   const counted = resolved.filter(line => line.available)

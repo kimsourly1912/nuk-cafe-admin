@@ -7,6 +7,7 @@ defineProps<{
   /** What promotions take off (M1, D163): "You save $1.40". */
   savingsMinor?: number
   count: number
+  invalidAddOns: boolean
   closed: boolean
   closedNote?: string
 }>()
@@ -33,7 +34,7 @@ defineProps<{
       :to="tenantPath('/checkout')"
       size="lg"
       block
-      :disabled="closed || !count"
+      :disabled="closed || !count || invalidAddOns"
     />
     <p
       v-if="closed"

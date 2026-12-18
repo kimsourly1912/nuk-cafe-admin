@@ -9,7 +9,7 @@ await setupE2e()
 
 // The customer menu, server-rendered (D93, D95), against the e2e server's seeded database
 // (support/seed.ts): the Standard sample menu (D94) at "Riverside" (open around the clock) and
-// "Zeta Kiosk" (no hours: closed). No API mocks here: the server renders what the database holds.
+// "Zeta Kiosk" (no hours: closed). The refresh test changes only its own tab’s menu response.
 // Items with a time rule (the croissants, Affogato) come and go with the clock: tests avoid them.
 
 const seed = inject('shopSeed')
@@ -42,7 +42,7 @@ async function openWithLongOrder(width: number, height = width < 640 ? 844 : 900
   const menu = await (await fetch(url(`/api/c/nuk/public/menu?branchId=${seed.openBranchId}`))).json() as PublicMenu
   const items = menu.categories.flatMap(c => [...c.items, ...c.categories.flatMap(sub => sub.items)]).filter(item => !item.soldOut).slice(0, 12)
   expect(items).toHaveLength(12)
-  const lines = items.map(item => ({ itemId: item.id, variationId: item.variations[0]!.id, modifierIds: [], quantity: 1, name: item.name }))
+  const lines = items.map(item => ({ itemId: item.id, variationId: item.variations.find(v => !v.soldOut)!.id, modifierIds: item.modifierGroups.flatMap(group => group.modifiers.slice(0, group.minSelect).map(m => m.id)), quantity: 1, name: item.name }))
   const page = await createPage()
   await page.addInitScript(([branch, stored]) => localStorage.setItem('nuk-cafe:cart', JSON.stringify({ [branch]: stored })), [seed.openBranchId, lines] as const)
   await page.setViewportSize({ width, height })
@@ -215,6 +215,43 @@ describe('the customer menu', () => {
     await dialog(page).getByRole('checkbox', { name: 'Vanilla' }).click()
     await dialog(page).getByRole('checkbox', { name: 'Caramel' }).click()
     expect(await dialog(page).getByRole('checkbox', { name: 'Hazelnut' }).isDisabled()).toBe(true)
+  })
+
+  it('releases withdrawn extras and blocks invalid choices in a mixed order after a refresh', async () => {
+    const page = await createPage()
+    await page.clock.install()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    await visible(card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' })).click()
+    await card(page, 'Latte').getByRole('button', { name: 'Latte', exact: true }).click()
+    await dialog(page).getByRole('radio', { name: /Oat milk/ }).click()
+    const syrup = (name: string) => dialog(page).getByRole('checkbox', { name })
+    await syrup('Vanilla').click()
+    await syrup('Caramel').click()
+    let limit = 2
+    await page.route('**/api/c/nuk/public/menu*', async (route) => {
+      const response = await route.fetch()
+      const menu = await response.json() as PublicMenu
+      const items = menu.categories.flatMap(c => [...c.items, ...c.categories.flatMap(sub => sub.items)])
+      const latte = items.find(item => item.name === 'Latte')!
+      const group = latte.modifierGroups.find(g => g.modifiers.some(m => m.name === 'Vanilla'))!
+      group.modifiers = group.modifiers.filter(m => m.name !== 'Caramel')
+      group.maxSelect = limit
+      await route.fulfill({ response, json: menu })
+    })
+    await page.clock.runFor('01:01')
+    await dialog(page).getByText(/Some add-ons are no longer available/).waitFor()
+    expect(await syrup('Vanilla').isChecked()).toBe(true)
+    await syrup('Hazelnut').click()
+    await dialog(page).getByRole('button', { name: /^Add to order/ }).click()
+    for (const extra of ['Oat milk', 'Vanilla', 'Hazelnut']) await panel(page).getByText(extra, { exact: false }).waitFor()
+    limit = 1
+    await page.clock.runFor('01:01')
+    await panel(page).getByText(/Remove this item and add it again/).waitFor()
+    await panel(page).getByText('1 item', { exact: true }).waitFor()
+    expect(await panel(page).getByText('Review order', { exact: true }).isDisabled()).toBe(true)
+    await panel(page).getByRole('button', { name: 'Remove Latte' }).click()
+    await expect.poll(() => panel(page).getByRole('link', { name: 'Review order' }).isEnabled()).toBe(true)
   })
 
   it('shows a sold-out item as sold out, not orderable', async () => {
