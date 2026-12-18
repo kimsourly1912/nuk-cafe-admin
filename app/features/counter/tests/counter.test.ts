@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CounterOrder } from '#shared/contracts/orders'
 import { ApiError } from '~/utils/api-error'
-import { changeDue, commandFailure, firstName, itemCount, itemNames, lastUpdatedText, matchesSearch, orderTypeText, payBySoon, queueLongStale, queueTitle, rielQuickAmounts, timeAgo, usdQuickAmounts } from '../utils/counter'
+import { changeDue, commandFailure, firstName, itemCount, itemNames, lastUpdatedText, matchesSearch, orderTypeText, payBySoon, queueLongStale, queueTitle, repeatedNumbers, rielQuickAmounts, timeAgo, usdQuickAmounts } from '../utils/counter'
 
 const order = (over: Partial<CounterOrder> = {}): CounterOrder => ({
   id: 'o1', version: 1, pickupNumber: 42, businessDate: '2026-09-29', status: 'awaiting_payment', orderType: 'pickup', table: null,
@@ -33,10 +33,18 @@ describe('what a card says (D102)', () => {
     expect(payBySoon(order(), at('03:26'))).toBe(true)
   })
 
+  it('flags only numbers that repeat in the active queue', () => {
+    const active = [order(), order({ pickupNumber: 43 }), order({ id: 'older', businessDate: '2026-09-28', status: 'ready' })]
+    expect([...repeatedNumbers(active)]).toEqual([42])
+    expect(repeatedNumbers(active.slice(0, 2)).size).toBe(0)
+  })
+
   it('search by number (with or without zeros) or name', () => {
     expect(matchesSearch(order(), '42')).toBe(true)
     expect(matchesSearch(order(), '042')).toBe(true)
     expect(matchesSearch(order(), '41')).toBe(false)
+    expect(matchesSearch(order({ customer: { name: '123' } }), '123')).toBe(true)
+    expect(matchesSearch(order({ customer: { name: 'Table 41' } }), '41')).toBe(true)
     expect(matchesSearch(order(), 'sok')).toBe(true)
     expect(matchesSearch(order(), '  ')).toBe(true)
   })

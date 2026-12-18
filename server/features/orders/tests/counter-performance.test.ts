@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createTestDb, createUser, insertBranch } from '#server/tests/support/db'
 import { insertPieces } from '#server/utils/batch'
-import { listCounterQueue } from '#server/features/orders/counter.service'
+import { listCounterQueue, listFinishedToday } from '#server/features/orders/counter.service'
 import { counterContext, counterQueueRows } from '#server/features/orders/orders.repository'
 import { bakongTokens, counterPayments, exchangeRates, khqrSettings, orderLines, orders } from '#server/features/orders/orders.schema'
 
@@ -28,6 +28,39 @@ async function fixture() {
   queries.length = 0
   return { db, queries, u, actor: { ...actor, userId: u.id }, add }
 }
+
+it('pages past 500 tied finish times without skipping, repeating or crossing branches', async () => {
+  const { db, actor, u, add } = await fixture()
+  const finished = Array.from({ length: 501 }, (_, i) => ({
+    id: `done-${String(i).padStart(3, '0')}`,
+    tenantId: 'a',
+    branchId: 'a-main',
+    customerId: u.id,
+    businessDate: '2026-10-14',
+    pickupNumber: i + 2,
+    orderType: 'pickup' as const,
+    subtotalMinor: 100,
+    totalMinor: 100,
+    placedAt: NOW,
+    paymentDueAt: NOW,
+    status: 'completed' as const,
+    completedAt: NOW,
+  }))
+  for (const piece of insertPieces(orders, finished)) await db.insert(orders).values(piece)
+  await db.insert(orderLines).values({ tenantId: 'a', orderId: 'done-000', position: 0, itemId: 'item', variationId: 'variation', itemName: 'Older tea', detail: '', modifiers: [], unitPriceMinor: 100, quantity: 1, totalMinor: 100 })
+  await add('elsewhere', 'a-other', 'a', 'completed')
+  await add('another-day', 'a-main', 'a', 'completed', NOW, '2026-10-13')
+  const first = await listFinishedToday(db, actor, NOW)
+  expect(first.orders).toHaveLength(500)
+  expect(first.orders.at(-1)?.id).toBe('done-001')
+  expect(first.nextCursor).toBeTruthy()
+  await db.insert(orders).values({ ...finished[0]!, id: 'new', pickupNumber: 503, completedAt: new Date(NOW.getTime() + 1) })
+  const last = await listFinishedToday(db, actor, NOW, first.nextCursor!)
+  expect(last.orders.map(o => o.id)).toEqual(['done-000'])
+  expect(last.orders[0]?.lines[0]?.itemName).toBe('Older tea')
+  expect(last.nextCursor).toBeNull()
+  await expect(listFinishedToday(db, { ...actor, tenantId: 'b' }, NOW, first.nextCursor!)).rejects.toMatchObject({ statusCode: 404 })
+})
 
 it('uses two database calls/five SQL reads per fresh poll, independent of queue ID count', async () => {
   const { db, queries, u, actor } = await fixture()

@@ -72,7 +72,7 @@ export const counterOrdersProcedures = api.counter.orders.router({
 
   finished: api.counter.orders.finished
     .use(branch({ order: ['read'] }))
-    .handler(({ context }) => listFinishedToday(useDb(), context.actor)),
+    .handler(({ context, input }) => listFinishedToday(useDb(), context.actor, new Date(), input.cursor)),
 
   get: api.counter.orders.get
     .use(branch({ order: ['read'] }))

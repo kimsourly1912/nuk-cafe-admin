@@ -700,6 +700,8 @@ export const counterFinishedOrdersSchema = v.object({
   /** `YYYY-MM-DD`: the business day shown (it starts at 4:00 in the branch's time zone). */
   businessDate: v.string(),
   orders: v.array(counterOrderSchema),
+  /** Older rows follow this finish time and order id. */
+  nextCursor: v.nullable(v.string()),
 })
 
 /** Who took a step: nobody (the system, e.g. the 30-minute expiry), the customer, or a staff member. */
@@ -826,7 +828,7 @@ export const counterOrdersContract = {
     .output(counterQueueSchema),
   finished: oc
     .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/orders/finished', tags: COUNTER, summary: 'Today\'s finished orders' })
-    .input(v.object(counterPath))
+    .input(v.object({ ...counterPath, cursor: v.optional(v.pipe(v.string(), v.regex(/^\d{1,15}:[\w-]{1,128}$/))) }))
     .output(counterFinishedOrdersSchema),
   get: oc
     .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/orders/{orderId}', tags: COUNTER, summary: 'One order' })

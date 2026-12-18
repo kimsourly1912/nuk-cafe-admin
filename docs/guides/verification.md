@@ -15,6 +15,8 @@ Every "done" item states how it was checked. Keep using these labels:
 
 ## How to verify
 
+- **Counter lookup:** Run `server/features/orders/tests/counter-performance.test.ts`, `app/features/counter/tests/counter.test.ts` and `test/e2e/counter.test.ts`. Check a tie at the page boundary and a completion between requests. The server fixture exercises the real 500-row boundary. Browser fixtures simulate two pages and an overnight collision. Search for a numeric name to hide one duplicate and check that the other still shows its business day.
+
 - **Menu quantities:** Run `app/features/menu/tests/menu.test.ts`, `test/e2e/shop-menu.test.ts` and `test/e2e/shop-tracking.test.ts`. Check a two-unit request with only one slot left, then change the add-ons. The menu card controls only plain copies. Read quantities with notes from the order panel. Try `0.5` on a card and `2x` on blur to catch partial parsing.
 
 - **Preparation notes:** Run `app/features/menu/tests/menu.test.ts`, `test/e2e/shop-tracking.test.ts` and `test/e2e/shop-checkout.test.ts`. Use matching notes for the 19 + 2 quantity test. For different instructions verify independent totals after reload and the notes in the placement response. Use two tabs in the same browser context for live cart changes.
