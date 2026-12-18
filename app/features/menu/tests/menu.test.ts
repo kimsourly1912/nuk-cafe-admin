@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PublicMenu, PublicMenuItem, PublicMenuModifierGroup } from '#shared/contracts/public-menu'
-import { addLine, lineKey, MAX_LINE_QUANTITY, parseLines, quantityOfItem, reorderLines, resolveCart, setLineQuantity } from '../utils/cart'
+import { addLine, canAddLine, lineKey, MAX_LINE_QUANTITY, parseLines, quantityOfItem, reorderLines, resolveCart, setLineNote, setLineQuantity, simpleLine } from '../utils/cart'
 import { hasChoices, highlightParts, menuItems, menuSections, priceOf, searchMenu } from '../utils/menu'
 import { openingText, pausedText } from '../utils/opening'
 import { chooseValue, chosenModifierIds, defaultSelection, groupRule, isValueOrderable, refreshSelection, selectionProblems, toggleModifier, unitPriceOf, variationOf } from '../utils/selection'
@@ -180,6 +180,33 @@ describe('the order before checkout', () => {
       expect(cart.count).toBe(0)
     }
     expect(resolveCart(lines, [latte]).subtotalMinor).toBe(1000)
+  })
+
+  it('merges only matching notes and preserves independent rows across edits and reloads', () => {
+    const plain = add('tea', 'tea-v', [])
+    const warm = { ...plain, note: 'Warm' }
+    let lines = addLine(addLine([], plain), warm)
+    lines = addLine(lines, { ...warm, note: ' Warm ' })
+    expect(lines.map(l => l.quantity)).toEqual([1, 2])
+    const [first, second] = lines.map(l => l.key)
+    expect(first).not.toBe(second)
+    expect(simpleLine(lines, 'tea-v')?.key).toBe(first)
+    lines = setLineNote(lines, first!, 'Cold')
+    expect(simpleLine(lines, 'tea-v')).toBeUndefined()
+    expect(parseLines(lines).map(l => [l.key, l.note])).toEqual([[first, 'Cold'], [second, 'Warm']])
+    lines = parseLines(setLineQuantity(lines, first!, 0))
+    expect(simpleLine(lines, 'tea-v')?.key).toBe(second)
+    expect(addLine(lines, plain).map(l => l.quantity)).toEqual([2, 1])
+  })
+
+  it('respects the line limit when only instructions differ', () => {
+    const plain = add('tea', 'tea-v', [])
+    const lines = parseLines(Array.from({ length: 30 }, (_, i) => ({ ...plain, note: String(i) })))
+    expect(new Set(lines.map(l => l.key)).size).toBe(30)
+    expect(canAddLine(lines, plain)).toBe(false)
+    expect(addLine(lines, plain)).toEqual(lines)
+    expect(canAddLine(lines, { ...plain, note: '1' })).toBe(true)
+    expect(addLine(lines, { ...plain, note: '1' })[1]?.quantity).toBe(2)
   })
 
   it('merges the same choice into one line and caps quantities', () => {

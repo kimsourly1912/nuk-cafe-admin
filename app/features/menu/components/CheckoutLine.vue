@@ -27,7 +27,13 @@ const emit = defineEmits<{
 
 const name = computed(() => props.quoted?.name ?? props.line.name)
 const problem = computed(() => props.quoted?.problem ?? null)
-const noteOpen = ref(Boolean(props.line.note))
+const editingNote = ref(false)
+const noteOpen = computed(() => editingNote.value || Boolean(props.line.note))
+
+function updateNote(value: string) {
+  editingNote.value = true
+  emit('set-note', value)
+}
 </script>
 
 <template>
@@ -79,11 +85,11 @@ const noteOpen = ref(Boolean(props.line.note))
             class="h-5 w-12 shrink-0"
           />
           <div
-            v-else-if="quoted && quoted.totalMinor !== null"
+            v-else-if="quoted && quoted.unitPriceMinor !== null"
             class="shrink-0 text-end"
           >
             <p class="font-medium text-highlighted">
-              {{ formatMinor(quoted.totalMinor) }}
+              {{ formatMinor(quoted.unitPriceMinor * line.quantity) }}
             </p>
             <s
               v-if="quoted.regularUnitPriceMinor !== null"
@@ -97,7 +103,7 @@ const noteOpen = ref(Boolean(props.line.note))
                 v-if="previousUnitPriceMinor !== undefined"
                 class="line-through"
               >{{ formatMinor(previousUnitPriceMinor) }}</span>
-              {{ formatMinor(quoted.unitPriceMinor!) }} each
+              {{ formatMinor(quoted.unitPriceMinor) }} each
             </p>
           </div>
         </div>
@@ -130,7 +136,7 @@ const noteOpen = ref(Boolean(props.line.note))
         size="sm"
         class="px-0"
         :disabled="disabled"
-        @click="noteOpen = true"
+        @click="editingNote = true"
       />
       <span v-else />
       <div class="flex items-center gap-1">
@@ -171,7 +177,7 @@ const noteOpen = ref(Boolean(props.line.note))
           placeholder="Add a note (optional), e.g. Less ice"
           :disabled="disabled"
           class="w-full"
-          @update:model-value="value => emit('set-note', String(value ?? ''))"
+          @update:model-value="value => updateNote(String(value ?? ''))"
         />
       </UFormField>
     </div>

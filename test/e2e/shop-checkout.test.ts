@@ -1,12 +1,12 @@
 import type { Page } from 'playwright-core'
 import type { NuxtPage } from '@nuxt/test-utils/e2e'
-import { createPage, url } from '@nuxt/test-utils/e2e'
+import { createPage, getBrowser, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
 import type { CheckoutQuote, Order } from '#shared/contracts/orders'
 import type { SeedCustomer } from './support/seed'
 import { e2eDatabase } from './support/database'
 import { setupE2e } from './support/mock-api'
-import { asNewVisitor } from './support/client-address'
+import { asNewVisitor, clientHeaders } from './support/client-address'
 import { allowBrowserProblems } from './support/browser-problems'
 
 await setupE2e()
@@ -361,6 +361,34 @@ describe('placing an order', () => {
     await page.waitForURL(at('/c/nuk/checkout'))
     await place.waitFor()
     expect(await stored()).toBeNull()
+  })
+
+  it('reveals a note added in another tab while checkout is already open', async () => {
+    const { page: menu } = await open('/c/nuk')
+    await addToOrder(menu, 'Banana Bread')
+    // Nuxt's createPage owns a single-page context. Open both checkout tabs in a shared one.
+    const context = await (await getBrowser()).newContext({
+      extraHTTPHeaders: clientHeaders(),
+      storageState: await menu.context().storageState(),
+    })
+    try {
+      const page = await context.newPage()
+      await page.goto(url('/c/nuk/checkout'))
+      await button(page, 'Add a note').waitFor()
+      const other = await context.newPage()
+      await other.goto(url('/c/nuk/checkout'))
+      await button(other, 'Add a note').click()
+      await other.getByLabel('Note for Banana Bread').fill('Keep cold')
+      const note = page.getByLabel('Note for Banana Bread')
+      await expect.poll(() => note.isVisible()).toBe(true)
+      expect(await note.inputValue()).toBe('Keep cold')
+      await note.fill('')
+      await note.fill('Toast lightly')
+      await expect.poll(() => other.getByLabel('Note for Banana Bread').inputValue()).toBe('Toast lightly')
+    }
+    finally {
+      await context.close()
+    }
   })
 
   it('signed out: Review order asks only for a name; Place order places it as a guest with a note, and the order page shows the number (D156)', async () => {
