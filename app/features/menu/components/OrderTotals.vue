@@ -2,7 +2,7 @@
 /** The order's subtotal and "Review order" (`/checkout`, D100; not while closed or empty). */
 const tenantPath = useTenantPath()
 
-defineProps<{
+const props = defineProps<{
   subtotalMinor: number
   /** What promotions take off (M1, D163): "You save $1.40". */
   savingsMinor?: number
@@ -11,6 +11,8 @@ defineProps<{
   closed: boolean
   closedNote?: string
 }>()
+
+const blocked = computed(() => props.closed || !props.count || props.invalidAddOns)
 </script>
 
 <template>
@@ -31,10 +33,10 @@ defineProps<{
     </div>
     <UButton
       label="Review order"
-      :to="tenantPath('/checkout')"
+      :to="blocked ? undefined : tenantPath('/checkout')"
       size="lg"
       block
-      :disabled="closed || !count || invalidAddOns"
+      :disabled="blocked"
     />
     <p
       v-if="closed"
