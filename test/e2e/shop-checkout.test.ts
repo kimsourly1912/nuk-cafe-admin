@@ -82,6 +82,31 @@ const setMuffinPrice = (price: number) => sql(
 )
 
 describe('placing an order', () => {
+  it('rechecks stock on an open review and keeps the guest draft through restocking', { timeout: 60_000 }, async () => {
+    const { page } = await open('/c/nuk')
+    await addToOrder(page, 'Banana Bread')
+    await page.clock.install()
+    await reviewOrder(page)
+    await page.getByLabel('Your name').fill('Stock check')
+    const place = button(page, 'Place order · $2.25')
+    await place.waitFor()
+    // Only this tab sees the stock change. Other suites also buy this item.
+    await page.route('**/api/c/nuk/public/checkout/quote', async (route) => {
+      const response = await route.fetch()
+      const quote = await response.json() as CheckoutQuote
+      const lines = quote.lines.map(line => ({
+        ...line, unitPriceMinor: null, totalMinor: null, problem: { code: 'SOLD_OUT', message: 'Sold out.' },
+      }))
+      await route.fulfill({ response, json: { ...quote, lines, orderable: false, subtotalMinor: 0, totalMinor: 0 } })
+    }, { times: 1 })
+    await page.clock.runFor('01:01')
+    await page.getByText('Sold out.', { exact: true }).first().waitFor()
+    expect(await button(page, /^Place order/).isDisabled()).toBe(true)
+    await page.clock.runFor('01:01')
+    await expect.poll(() => place.isEnabled()).toBe(true)
+    expect(await page.getByLabel('Your name').inputValue()).toBe('Stock check')
+  })
+
   it.each(['guest', 'customer'] as const)('recovers a %s order after a lost reply and reload', async (buyer) => {
     const { page } = buyer === 'guest' ? await open('/c/nuk') : await signedIn(seed.customers.applicant)
     await addToOrder(page, buyer === 'guest' ? 'Banana Bread' : 'Blueberry Muffin')

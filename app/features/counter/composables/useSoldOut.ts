@@ -1,3 +1,4 @@
+import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
 import { soldOutRows } from '../utils/sold-out'
 import type { SoldOutRow } from '../utils/sold-out'
 
@@ -21,6 +22,12 @@ export function useSoldOut(branchId: MaybeRefOrGetter<string>) {
     request => apiClient.counter.soldOut.list({ branchId: toValue(branchId) }, request),
     { server: false },
   )
+  // A second tablet can change stock independently of this browser's invalidations.
+  const visibility = useDocumentVisibility()
+  useIntervalFn(() => {
+    if (visibility.value === 'visible' && !list.pending.value) void list.refresh()
+  }, 15_000)
+
   /** Asked for and not answered yet, by version: shown at once. */
   const asked = ref<Record<string, boolean>>({})
   const rows = computed<SoldOutRow[] | null>(() => {
@@ -31,15 +38,30 @@ export function useSoldOut(branchId: MaybeRefOrGetter<string>) {
   })
 
   const set = useMutation(
-    (input: { row: SoldOutRow, soldOut: boolean }) => apiClient.counter.soldOut.set({ branchId: toValue(branchId), variationIds: [input.row.variationId], soldOut: input.soldOut }),
+    async (input: { row: SoldOutRow, soldOut: boolean }) => {
+      const id = toValue(branchId)
+      const variationId = input.row.variationId
+      try {
+        return await apiClient.counter.soldOut.set({ branchId: id, variationIds: [variationId], soldOut: input.soldOut })
+      }
+      catch (failure) {
+        // A lost reply can follow a committed write. Read the branch again before rolling
+        // back the switch. Never repeat a write over another cashier's newer decision.
+        if (!ApiError.from(failure).retryable || id !== toValue(branchId)) throw failure
+        await list.refresh()
+        const current = list.data.value
+        if (!current || current.branchId !== id || list.pending.value || list.error.value
+          || current.variations.some(item => item.variationId === variationId) !== input.soldOut) throw failure
+        return current
+      }
+    },
     {
       id: 'counter:sold-out',
       key: input => input.row.variationId,
       lock: input => `sold-out:${input.row.variationId}`,
       successMessage: false,
       errorMessage: input => `Couldn't mark ${input.row.label ? `${input.row.itemName} · ${input.row.label}` : input.row.itemName} ${input.soldOut ? 'sold out' : 'available'}`,
-      // The queue and this page (both `counter:`); the customer menu reads the server on its next load.
-      invalidate: ['counter'],
+      invalidate: ['counter', 'menu'],
     },
   )
 

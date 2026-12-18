@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Sold-out changes across counter and customer screens (2026-12-18)
+
+- Read back uncertain switches before rollback and refresh visible counter stock every 15 seconds. Flag failed reads and block switches until recovery.
+- Alternate visible branch checks with menu or quote reads, keeping the 30-second status check and updating availability every minute. Resolve the open item by id so selected options and quantity survive stock changes.
+- Isolated TypeScript checks passed for failed requests, lost replies, a second tablet, hidden tabs, sold-out selections and restocking. Browser coverage uses a dropped response after a real test-server write and a simulated checkout stock change. Full checks run in CI because the local clone is stale and lacks dependencies.
+
 ### Counter pauses and customer ordering (2026-12-18)
 
 - Visible menus and checkout check the public branch list every 30 seconds and reload affected data on a status change. A pause reaching last orders shows the next opening. Until closing ends at the exact closing minute.
