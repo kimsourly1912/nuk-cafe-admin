@@ -5,8 +5,7 @@
  * back (Q37, owner 2026-09-30), so the title is "Sold out", not "Sold out today". The switch reads
  * "Available" or "Sold out" as it is; a sold-out row says since when and by whom. Search and
  * "Sold out" (to show only those) on top, the menu's categories below as chips (they scroll on
- * phones). An item is a card in a grid, its versions the rows. The customer menu shows the change
- * on its next load.
+ * phones). An item is a card in a grid, its versions the rows. Visible customer menus refresh within a minute.
  */
 import { useSoldOut } from '../composables/useSoldOut'
 import { filterSoldOutRows, groupSoldOutRows, rowName, soldOutCategories } from '../utils/sold-out'
@@ -78,12 +77,12 @@ useSeoMeta({ robots: 'noindex' })
       </div>
 
       <ApiErrorAlert
-        v-if="error && !rows"
+        v-if="error"
         :error="error"
-        title="Couldn't load the menu"
+        :title="rows ? 'Stock may be out of date' : 'Could not load the menu'"
         @retry="refresh()"
       />
-      <template v-else>
+      <template v-if="rows || !error">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
           <SearchInput
             v-model="search"
@@ -228,7 +227,7 @@ useSeoMeta({ robots: 'noindex' })
                     :model-value="!row.soldOut"
                     :label="row.soldOut ? 'Sold out' : 'Available'"
                     :loading="set.isPending(row.variationId)"
-                    :disabled="set.isPending(row.variationId)"
+                    :disabled="!!error || set.isPending(row.variationId)"
                     :aria-label="`${rowName(row)}: available`"
                     :ui="{ label: ['max-sm:sr-only w-20', row.soldOut && 'font-medium text-error'] }"
                     class="shrink-0"
@@ -246,7 +245,7 @@ useSeoMeta({ robots: 'noindex' })
           {{ onlySoldOut && !search.trim() ? 'Nothing is sold out.' : 'No items match.' }}
         </p>
         <p class="text-sm text-muted">
-          Customers see the change the next time their menu loads.
+          Open customer menus check availability every minute.
         </p>
       </template>
     </main>
