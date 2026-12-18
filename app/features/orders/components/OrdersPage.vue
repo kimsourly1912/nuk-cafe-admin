@@ -5,7 +5,7 @@
  * menu and the menu's order bar. Browser-only, like the order page; signed out, it asks to sign in.
  * A guest (D156) is told their orders are kept on this device, with Create account to keep them.
  */
-import type { CustomerOrders, OrderSummary } from '#shared/contracts/orders'
+import type { OrderSummary } from '#shared/contracts/orders'
 import { accountLink, ACCOUNT_PATHS, useCustomerAccount } from '~/features/account'
 import { useCustomerOrders } from '../composables/useOrders'
 import { formatPickupNumber, itemsText, orderTypeText, placedText, statusBadge } from '../utils/order'
@@ -16,12 +16,8 @@ const tenantPath = useTenantPath()
 const route = useRoute()
 const { guest } = useCustomerAccount()
 const pages = ref(1)
-const query = useCustomerOrders({ pages })
-// "Load more" asks for one more page under a new key: the list shown stays until it arrives.
-const list = ref<CustomerOrders | null>(null)
-watch(() => query.data.value, (data) => {
-  if (data) list.value = data
-}, { immediate: true })
+const query = useCustomerOrders({ pages, poll: true })
+const list = query.data
 const errorKind = computed(() => query.error.value?.kind)
 const hasMore = computed(() => Boolean(list.value && list.value.past.items.length < list.value.past.total))
 const empty = computed(() => Boolean(list.value && !list.value.inProgress.length && !list.value.past.items.length))
@@ -52,6 +48,13 @@ useSeoMeta({ robots: 'noindex' })
         title="Your orders are kept on this device"
         description="Create an account to see them anywhere: your orders move to it."
         :actions="[{ label: 'Create account', color: 'neutral', variant: 'outline', to: accountLink(ACCOUNT_PATHS.signUp, route.fullPath) }]"
+      />
+
+      <ApiErrorAlert
+        v-if="list && query.error.value && errorKind !== 'unauthorized'"
+        :error="query.error.value"
+        title="Couldn't update your orders"
+        @retry="query.refresh()"
       />
 
       <div
@@ -204,12 +207,13 @@ useSeoMeta({ robots: 'noindex' })
             </ul>
           </UCard>
           <UButton
-            v-if="hasMore"
+            v-if="hasMore && !query.error.value"
             label="Load more"
             color="neutral"
             variant="outline"
             block
             :loading="query.pending.value"
+            :disabled="query.pending.value"
             @click="pages++"
           />
         </section>

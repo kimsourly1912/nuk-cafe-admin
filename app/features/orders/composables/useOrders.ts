@@ -41,32 +41,32 @@ export function useOrderTracking(id: MaybeRefOrGetter<string>) {
 
 /**
  * The customer's orders (`GET /api/shop/orders`, D106): in progress, then the past ones, 20 at a
- * time. "Load more" adds a page; a refresh reads every page shown again (in parallel), so the list
- * stays consistent when an order moves from In progress to Past, and a row that shifted between
- * pages is shown once.
+ * time. Keep a single query for the history screen so a failed expansion retains its rows.
  */
 export function useCustomerOrders(options: { poll?: boolean, pages?: Ref<number> } = {}) {
   const { poll = false, pages = ref(1) } = options
   const query = useApiQuery(
-    () => `orders:list:${pages.value}`,
+    options.pages ? 'orders:history' : 'orders:list:1',
     request => loadPages(pages.value, request),
-    { server: false },
+    { server: false, watch: [pages] },
   )
   if (poll) usePolling(() => Boolean(query.data.value?.inProgress.length), () => query.pending.value, query.refresh)
   return query
 }
 
 async function loadPages(count: number, request: ApiFetchOptions): Promise<CustomerOrders> {
-  const answers = await Promise.all(Array.from({ length: count }, (_, index) =>
-    apiClient.shop.orders.list({ page: index + 1, pageSize: PAST_PAGE_SIZE }, request)))
-  const first = answers[0]!
-  const seen = new Set<string>()
-  const items = answers.flatMap(answer => answer.past.items).filter((order) => {
-    if (seen.has(order.id)) return false
-    seen.add(order.id)
-    return true
-  })
-  return { inProgress: first.inProgress, past: { ...first.past, items } }
+  // Each page is a snapshot. Completing or cancelling an order increases the past total,
+  // shifting offsets. Retry the whole window once instead of displaying a gap or duplicate.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const answers = await Promise.all(Array.from({ length: count }, (_, index) =>
+      apiClient.shop.orders.list({ page: index + 1, pageSize: PAST_PAGE_SIZE }, request)))
+    const first = answers[0]!
+    if (answers.every(answer => answer.past.total === first.past.total)) {
+      const items = answers.flatMap(answer => answer.past.items)
+      return { inProgress: first.inProgress, past: { ...first.past, items } }
+    }
+  }
+  throw new Error('Order history changed while loading. Please retry.')
 }
 
 /**
