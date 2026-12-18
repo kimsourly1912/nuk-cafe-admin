@@ -180,7 +180,9 @@ describe('the customer menu', () => {
     await visible(bread.getByRole('button', { name: 'Decrease quantity of Banana Bread' })).click()
     await add.waitFor()
     await expect.poll(() => panel(page).getByRole('textbox', { name: 'Quantity of Banana Bread' }).count()).toBe(1)
-    expect(await panel(page).getByLabel('Note for Banana Bread').inputValue()).toBe('Warm')
+    // The departing row keeps its hidden note field until the leave animation finishes.
+    await expect.poll(() => panel(page).getByLabel('Note for Banana Bread').count()).toBe(1)
+    expect(await panel(page).getByRole('textbox', { name: 'Note for Banana Bread' }).inputValue()).toBe('Warm')
     expect(await panel(page).getByRole('textbox', { name: 'Quantity of Banana Bread' }).inputValue()).toBe('2')
   })
 
