@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Customer order tracking and history (2026-12-18)
+
+- Align the time left to pay with the server. Refresh visible orders every 10 seconds while any are active.
+- Retry a mixed history snapshot once. Keep the current list on connection failures and offer Retry for the same pages.
+- Isolated TypeScript checks passed for clock skew, polling registration, failed requests and shifting totals. The first CI run passed all 16 tracking browser cases but exposed extra menu reads and changing snapshots. Reuse the menu query for page one and send the clock only on the tracking GET.
+
 ### Counter cancellations recover when a reply is lost (2026-12-14)
 
 - Keep the submitted reason, return method and retry key together. The cashier can retry even after a queue refresh removes the order.

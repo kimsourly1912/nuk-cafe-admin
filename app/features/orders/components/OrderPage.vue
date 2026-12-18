@@ -32,12 +32,18 @@ const errorKind = computed(() => query.error.value?.kind)
 const badge = computed(() => (order.value ? statusBadge(order.value.status) : null))
 const number = computed(() => (order.value ? formatPickupNumber(order.value.pickupNumber) : ''))
 
-// This device's clock, for the countdown and "Updated …" (the server's expiry decides, D104).
+// Keep refresh age on local time. Align the countdown with each server response.
+const serverOffset = ref(0)
 const now = ref(Date.now())
 useIntervalFn(() => {
   now.value = Date.now()
 }, 15_000)
-const timeLeft = computed(() => (order.value?.status === 'awaiting_payment' ? countdown(order.value.paymentDueAt, now.value) : null))
+watch(order, (current) => {
+  const received = Date.now()
+  now.value = received
+  serverOffset.value = current?.serverTime ? Date.parse(current.serverTime) - received : 0
+}, { immediate: true })
+const timeLeft = computed(() => (order.value?.status === 'awaiting_payment' ? countdown(order.value.paymentDueAt, now.value + serverOffset.value) : null))
 const updatedText = computed(() => {
   const at = query.updatedAt.value
   if (!at) return ''

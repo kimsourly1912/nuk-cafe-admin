@@ -594,6 +594,8 @@ export const orderSchema = v.object({
   placedAt: v.string(),
   /** Pay at the counter before this, or the order is cancelled. */
   paymentDueAt: v.string(),
+  /** Time at the order read. Older responses may omit it. */
+  serverTime: v.optional(v.string()),
   paidAt: nullableString,
   readyAt: nullableString,
   completedAt: nullableString,

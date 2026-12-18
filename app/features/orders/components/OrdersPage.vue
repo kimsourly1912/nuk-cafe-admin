@@ -16,9 +16,13 @@ const tenantPath = useTenantPath()
 const route = useRoute()
 const { guest } = useCustomerAccount()
 const pages = ref(1)
-const query = useCustomerOrders({ pages })
-// "Load more" asks for one more page under a new key: the list shown stays until it arrives.
+const query = useCustomerOrders({ pages, poll: true })
+// Keep the previous window while a larger one loads or needs a retry.
 const list = ref<CustomerOrders | null>(null)
+watch(useSessionIdentity().generation, () => {
+  list.value = null
+  pages.value = 1
+}, { flush: 'sync' })
 watch(() => query.data.value, (data) => {
   if (data) list.value = data
 }, { immediate: true })
@@ -52,6 +56,13 @@ useSeoMeta({ robots: 'noindex' })
         title="Your orders are kept on this device"
         description="Create an account to see them anywhere: your orders move to it."
         :actions="[{ label: 'Create account', color: 'neutral', variant: 'outline', to: accountLink(ACCOUNT_PATHS.signUp, route.fullPath) }]"
+      />
+
+      <ApiErrorAlert
+        v-if="list && query.error.value && errorKind !== 'unauthorized'"
+        :error="query.error.value"
+        title="Couldn't update your orders"
+        @retry="query.refresh()"
       />
 
       <div
@@ -204,12 +215,13 @@ useSeoMeta({ robots: 'noindex' })
             </ul>
           </UCard>
           <UButton
-            v-if="hasMore"
+            v-if="hasMore && !query.error.value"
             label="Load more"
             color="neutral"
             variant="outline"
             block
             :loading="query.pending.value"
+            :disabled="query.pending.value"
             @click="pages++"
           />
         </section>

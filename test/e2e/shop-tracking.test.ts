@@ -88,7 +88,8 @@ describe('following an order', () => {
   // Three real 10-second polls: longer than the default 30 s.
   it('shows waiting for payment with the time to pay, then follows the counter to picked up; Order again refills the order', { timeout: 90_000 }, async () => {
     const order = await placeOrder(seed.customers.followerA)
-    const { page, problems } = await signedIn(seed.customers.followerA, `/c/nuk/orders/${order.id}`)
+    // Even a phone ahead of the entire payment window should show the server's time left.
+    const { page, problems } = await signedIn(seed.customers.followerA, `/c/nuk/orders/${order.id}`, 1440, page => page.clock.install({ time: new Date(Date.now() + 40 * 60_000) }))
 
     await page.getByRole('heading', { name: `Your number ${number(order)}` }).waitFor()
     await expect.poll(() => page.getByText('Waiting for payment', { exact: true }).isVisible()).toBe(true)
@@ -346,7 +347,7 @@ describe('a Telegram message when it\'s ready (D157)', () => {
 })
 
 describe('finding an order again', () => {
-  it('the menu shows a bar for an order in progress, green when it\'s ready; the account menu opens Your orders', async () => {
+  it('the menu shows a bar for an order in progress, green when it\'s ready; the account menu opens Your orders', { timeout: 60_000 }, async () => {
     const order = await placeOrder(seed.customers.followerC)
     const { page } = await signedIn(seed.customers.followerC, '/c/nuk', 390)
 
@@ -366,6 +367,48 @@ describe('finding an order again', () => {
     await page.getByRole('heading', { name: 'In progress' }).waitFor()
     await page.getByRole('link', { name: `Order ${number(order)}, Ready` }).waitFor()
     await counter(order, 'complete', 3)
+    await page.getByRole('link', { name: `Order ${number(order)}, Completed` }).waitFor(POLL)
+  })
+
+  it('retries the same history pages after a failure and reconciles a completion between reads', async () => {
+    const requested: number[] = []
+    let offline = false
+    let shifted = false
+    let retrying = false
+    const rows = Array.from({ length: 22 }, (_, index) => ({
+      id: crypto.randomUUID(), pickupNumber: index + 1, branch: { id: seed.openBranchId, name: 'Cafe' },
+      businessDate: '2026-12-18', status: 'completed', orderType: 'pickup', table: null, itemCount: 1,
+      totalMinor: 350, placedAt: new Date().toISOString(), paymentDueAt: new Date().toISOString(),
+    }))
+    allowBrowserProblems(/request failed: GET \/api\/c\/nuk\/shop\/orders\?.* \(net::ERR_FAILED\)/)
+    const { page } = await signedIn(seed.customers.followerC, '/c/nuk/orders', 390, async (browser) => {
+      await browser.route(address => address.pathname === '/api/c/nuk/shop/orders', async (route) => {
+        const pageNumber = Number(new URL(route.request().url()).searchParams.get('page'))
+        requested.push(pageNumber)
+        if (offline && pageNumber === 2) return route.abort()
+        // Page two sees the older snapshot once. The new first row shifted every offset.
+        const old = !retrying || (!shifted && pageNumber === 2)
+        if (pageNumber === 2) shifted = true
+        const history = old ? rows.slice(1) : rows
+        const items = history.slice((pageNumber - 1) * 20, pageNumber * 20)
+        await route.fulfill({ json: { inProgress: [], past: { items, page: pageNumber, pageSize: 20, total: history.length, totalPages: 2 } } })
+      })
+    })
+    const more = button(page, 'Load more')
+    await more.waitFor()
+    offline = true
+    await more.click()
+    await page.getByText('Couldn\'t update your orders').waitFor()
+    expect(await more.count()).toBe(0)
+    const completed = page.getByRole('link', { name: /^Order \d+, Completed$/ })
+    expect(await completed.count()).toBe(20)
+    offline = false
+    retrying = true
+    requested.length = 0
+    await button(page, 'Retry').click()
+    await expect.poll(() => completed.count()).toBe(22)
+    expect(requested.sort((a, b) => a - b)).toEqual([1, 1, 2, 2])
+    expect(await more.count()).toBe(0)
   })
 
   it('a signed-out visitor gets no bar and no orders request', async () => {
