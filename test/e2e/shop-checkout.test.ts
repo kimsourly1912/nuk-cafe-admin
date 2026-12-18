@@ -1,12 +1,12 @@
 import type { Page } from 'playwright-core'
 import type { NuxtPage } from '@nuxt/test-utils/e2e'
-import { createPage, url } from '@nuxt/test-utils/e2e'
+import { createPage, getBrowser, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
 import type { CheckoutQuote, Order } from '#shared/contracts/orders'
 import type { SeedCustomer } from './support/seed'
 import { e2eDatabase } from './support/database'
 import { setupE2e } from './support/mock-api'
-import { asNewVisitor } from './support/client-address'
+import { asNewVisitor, clientHeaders } from './support/client-address'
 import { allowBrowserProblems } from './support/browser-problems'
 
 await setupE2e()
@@ -364,12 +364,18 @@ describe('placing an order', () => {
   })
 
   it('reveals a note added in another tab while checkout is already open', async () => {
-    const { page } = await open('/c/nuk')
-    await addToOrder(page, 'Banana Bread')
-    await reviewOrder(page)
-    await button(page, 'Add a note').waitFor()
-    const other = await page.context().newPage()
+    const { page: menu } = await open('/c/nuk')
+    await addToOrder(menu, 'Banana Bread')
+    // Nuxt's createPage owns a single-page context. Open both checkout tabs in a shared one.
+    const context = await (await getBrowser()).newContext({
+      extraHTTPHeaders: clientHeaders(),
+      storageState: await menu.context().storageState(),
+    })
     try {
+      const page = await context.newPage()
+      await page.goto(url('/c/nuk/checkout'))
+      await button(page, 'Add a note').waitFor()
+      const other = await context.newPage()
       await other.goto(url('/c/nuk/checkout'))
       await button(other, 'Add a note').click()
       await other.getByLabel('Note for Banana Bread').fill('Keep cold')
@@ -381,7 +387,7 @@ describe('placing an order', () => {
       await expect.poll(() => other.getByLabel('Note for Banana Bread').inputValue()).toBe('Toast lightly')
     }
     finally {
-      await other.close()
+      await context.close()
     }
   })
 
