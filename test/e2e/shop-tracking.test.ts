@@ -374,6 +374,7 @@ describe('finding an order again', () => {
     const requested: number[] = []
     let offline = false
     let shifted = false
+    let retrying = false
     const rows = Array.from({ length: 22 }, (_, index) => ({
       id: crypto.randomUUID(), pickupNumber: index + 1, branch: { id: seed.openBranchId, name: 'Cafe' },
       businessDate: '2026-12-18', status: 'completed', orderType: 'pickup', table: null, itemCount: 1,
@@ -386,7 +387,7 @@ describe('finding an order again', () => {
         requested.push(pageNumber)
         if (offline && pageNumber === 2) return route.abort()
         // Page two sees the older snapshot once. The new first row shifted every offset.
-        const old = !shifted && (requested.length === 1 || pageNumber === 2)
+        const old = !retrying || (!shifted && pageNumber === 2)
         if (pageNumber === 2) shifted = true
         const history = old ? rows.slice(1) : rows
         const items = history.slice((pageNumber - 1) * 20, pageNumber * 20)
@@ -397,15 +398,16 @@ describe('finding an order again', () => {
     await more.waitFor()
     offline = true
     await more.click()
-    await page.getByText("Couldn't update your orders").waitFor()
+    await page.getByText('Couldn\'t update your orders').waitFor()
     expect(await more.count()).toBe(0)
     const completed = page.getByRole('link', { name: /^Order \d+, Completed$/ })
     expect(await completed.count()).toBe(20)
     offline = false
+    retrying = true
     requested.length = 0
     await button(page, 'Retry').click()
     await expect.poll(() => completed.count()).toBe(22)
-    expect(requested.sort()).toEqual([1, 1, 2, 2])
+    expect(requested.sort((a, b) => a - b)).toEqual([1, 1, 2, 2])
     expect(await more.count()).toBe(0)
   })
 
