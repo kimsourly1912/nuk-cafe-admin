@@ -8,12 +8,14 @@
  */
 import { AppDrawer, AppModal } from '#components'
 import type { PublicMenuItem, PublicMenuModifierGroup } from '#shared/contracts/public-menu'
-import { MAX_LINE_QUANTITY } from '../utils/cart'
+import type { CartLine } from '../utils/cart'
+import { canAddLine, MAX_LINE_QUANTITY, remainingQuantity } from '../utils/cart'
 import type { Selection } from '../utils/selection'
 import { chooseValue, chosenModifierIds, defaultSelection, groupRule, isValueOrderable, refreshSelection, selectionProblems, toggleModifier, unitPriceOf, variationOf } from '../utils/selection'
 
 const props = defineProps<{
   item: PublicMenuItem
+  lines: CartLine[]
   closed: boolean
   /** Why the branch is closed ("Opens today at 7:00 AM"), shown under the button. */
   closedNote?: string
@@ -63,9 +65,24 @@ const regularUnit = computed(() => {
   return unitPriceOf(props.item, selection.value) + version.regularPriceMinor - version.priceMinor
 })
 
+const choice = computed(() => {
+  const version = variationOf(props.item, selection.value)
+  if (!version || problems.value.length) return null
+  return { variationId: version.id, modifierIds: chosenModifierIds(props.item, selection.value) }
+})
+const remaining = computed(() => choice.value ? remainingQuantity(props.lines, choice.value) : MAX_LINE_QUANTITY)
+const exceedsLimit = computed(() => quantity.value > remaining.value)
+const limitMessage = computed(() => {
+  if (!choice.value || props.closed || remaining.value === MAX_LINE_QUANTITY) return
+  if (!canAddLine(props.lines, choice.value)) return 'Your order is full. Remove a line to add another choice.'
+  if (!remaining.value) return `You already have ${MAX_LINE_QUANTITY} of this choice in your order.`
+  return `You can add up to ${remaining.value} more of this choice.`
+})
+
 const buttonLabel = computed(() => {
   if (props.item.soldOut) return 'Sold out'
   if (props.closed) return 'Closed now'
+  if (exceedsLimit.value) return remaining.value ? 'Reduce quantity' : 'Limit reached'
   return problems.value[0]?.action ?? `Add to order · ${formatMinor(total.value)}`
 })
 
@@ -112,9 +129,8 @@ function submit() {
     section?.focus({ preventScroll: true })
     return
   }
-  const version = variationOf(props.item, selection.value)
-  if (!version) return
-  emit('add', { variationId: version.id, modifierIds: chosenModifierIds(props.item, selection.value), quantity: quantity.value })
+  if (!choice.value || exceedsLimit.value) return
+  emit('add', { ...choice.value, quantity: quantity.value })
   open.value = false
 }
 </script>
@@ -279,17 +295,25 @@ function submit() {
         >
           Some add-ons are no longer available and were removed. Check your choices.
         </p>
+        <p
+          v-if="limitMessage"
+          role="status"
+          class="text-sm"
+          :class="exceedsLimit ? 'text-warning' : 'text-muted'"
+        >
+          {{ limitMessage }}
+        </p>
         <div class="flex w-full items-center gap-3">
           <QuantityStepper
             v-model="quantity"
             :max="MAX_LINE_QUANTITY"
-            :disabled="item.soldOut || closed"
+            :disabled="item.soldOut || closed || !remaining"
             :label="item.name"
             class="shrink-0"
           />
           <UButton
             :label="buttonLabel"
-            :disabled="item.soldOut || closed"
+            :disabled="item.soldOut || closed || exceedsLimit"
             block
             class="flex-1"
             @click="submit"

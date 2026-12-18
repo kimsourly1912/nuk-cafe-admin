@@ -47,9 +47,9 @@ watch(quantity, (next, previous) => {
 
 /** A typed number, kept within the limits; anything else goes back to the current quantity. */
 function commit() {
-  const typed = Number.parseInt(draft.value, 10)
-  if (Number.isNaN(typed)) draft.value = String(quantity.value)
-  else set(typed)
+  const typed = draft.value.trim()
+  if (/^\d+$/.test(typed)) set(Number(typed))
+  else draft.value = String(quantity.value)
 }
 </script>
 

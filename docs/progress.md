@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Customer menu quantity controls (2026-12-18)
+
+- Check the whole quantity against the current cart before adding from detail. Show remaining room, keep the choice open when it cannot fit and preserve Order again's partial-fit feedback.
+- Restrict simple item cards to plain units. Reject partial numbers on Enter and blur.
+- Isolated TypeScript checks passed for 420 existing/requested quantity combinations, a full cart, plain versus noted copies and keyboard entry. Browser regressions cover the remaining allowance, choice changes, notes and malformed numbers. Local pnpm could not read Corepack and the clone lacks dependencies. Full checks run in PR CI.
+
 ### Preparation notes on repeat orders and in checkout (2026-12-18)
 
 - Merge matching versions and add-ons only when trimmed notes match. Keep separate editable lines through storage and price each quantity independently. Show a newly synced note on an open checkout.

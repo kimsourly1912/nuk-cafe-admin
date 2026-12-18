@@ -142,7 +142,7 @@ describe('following an order', () => {
     await page.waitForURL(u => u.pathname === '/c/nuk')
     await page.getByText('Added 1 item to your order', { exact: true }).waitFor()
     await page.getByText('1 item couldn\'t fit in your order.', { exact: true }).waitFor()
-    const quantity = page.getByRole('article', { name: 'Banana Bread', exact: true }).getByRole('textbox', { name: 'Quantity of Banana Bread' })
+    const quantity = page.getByRole('complementary', { name: 'Your order' }).getByRole('textbox', { name: 'Quantity of Banana Bread' })
     await expect.poll(() => quantity.inputValue()).toBe('20')
 
     await page.goto(url(path), { waitUntil: 'hydration' })
