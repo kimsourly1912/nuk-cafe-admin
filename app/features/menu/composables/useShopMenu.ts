@@ -1,6 +1,6 @@
-import { createSharedComposable, useLocalStorage, useSessionStorage } from '@vueuse/core'
-import type { PublicTable } from '#shared/contracts/branches'
-import { ORDER_MAX_LINES } from '#shared/contracts/orders'
+import { createSharedComposable, useDocumentVisibility, useIntervalFn, useLocalStorage, useSessionStorage } from '@vueuse/core'
+import type { PublicBranch, PublicTable } from '#shared/contracts/branches'
+import { LAST_ORDERS_MINUTES, ORDER_MAX_LINES } from '#shared/contracts/orders'
 import type { CartLine } from '../utils/cart'
 import { addLine, canAddLine, parseLines, setLineNote, setLineQuantity } from '../utils/cart'
 
@@ -96,6 +96,24 @@ export function useShopBranch() {
       chosen.value = id
     },
   }
+}
+
+export function lastOrdersPassed(branch: PublicBranch) {
+  return branch.openNow && branch.closesInMinutes !== null && branch.closesInMinutes <= LAST_ORDERS_MINUTES
+}
+
+/** Poll the small branch list while ordering. Only reload the menu or quote on a status change. */
+export function useOrderingStatus(shop: ReturnType<typeof useShopBranch>, current: () => PublicBranch | undefined, refresh: () => unknown) {
+  const visibility = useDocumentVisibility()
+  useIntervalFn(async () => {
+    if (visibility.value !== 'visible' || shop.pending.value || !current()) return
+    await shop.refresh()
+    const branch = current()
+    if (!branch || shop.error.value) return
+    const latest = shop.branches.value.find(item => item.id === branch.id)
+    if (latest && (latest.openNow !== branch.openNow || latest.pausedUntil !== branch.pausedUntil
+      || latest.pausedThroughCutoff !== branch.pausedThroughCutoff || lastOrdersPassed(latest) !== lastOrdersPassed(branch))) void refresh()
+  }, 30_000)
 }
 
 /** What the branch sells now, with its open status (`GET /api/public/menu`); the server's first branch without one. */
