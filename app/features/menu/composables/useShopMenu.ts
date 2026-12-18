@@ -102,11 +102,19 @@ export function lastOrdersPassed(branch: PublicBranch) {
   return branch.openNow && branch.closesInMinutes !== null && branch.closesInMinutes <= LAST_ORDERS_MINUTES
 }
 
-/** Poll the small branch list while ordering. Only reload the menu or quote on a status change. */
+/** Alternate a lightweight branch check with a full read. Only the menu or quote
+ * includes variation availability. Both reads include opening and pause status. */
 export function useOrderingStatus(shop: ReturnType<typeof useShopBranch>, current: () => PublicBranch | undefined, refresh: () => unknown) {
   const visibility = useDocumentVisibility()
+  let checkBranch = false
   useIntervalFn(async () => {
-    if (visibility.value !== 'visible' || shop.pending.value || !current()) return
+    if (visibility.value !== 'visible' || !current()) return
+    checkBranch = !checkBranch
+    if (!checkBranch) {
+      void refresh()
+      return
+    }
+    if (shop.pending.value) return
     await shop.refresh()
     const branch = current()
     if (!branch || shop.error.value) return

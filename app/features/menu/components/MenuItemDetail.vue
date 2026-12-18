@@ -30,7 +30,9 @@ const quantity = ref(1)
 const revealed = ref(false)
 
 // Every opening starts fresh (the same item again too: "Add another" is a new choice).
-watch([open, () => props.item], ([isOpen]) => {
+// Menu refreshes replace the object. Keep this customer's choices, including an
+// unavailable selection, so a refresh can never silently substitute another size.
+watch([open, () => props.item.id], ([isOpen]) => {
   if (!isOpen) return
   selection.value = defaultSelection(props.item)
   quantity.value = 1

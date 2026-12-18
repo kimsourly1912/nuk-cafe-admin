@@ -164,14 +164,18 @@ function setSimpleQuantity(item: PublicMenuItem, quantity: number) {
 }
 
 // --- Item detail ---
-const detailItem = shallowRef<PublicMenuItem>()
+const detailId = ref<string>()
+const detailItem = computed(() => allItems.value.find(item => item.id === detailId.value))
 const detailOpen = ref(false)
+watch(detailItem, (item) => {
+  if (!item && detailOpen.value) detailOpen.value = false
+})
 function openItem(item: PublicMenuItem) {
-  detailItem.value = item
+  detailId.value = item.id
   detailOpen.value = true
 }
 function addFromDetail(line: { variationId: string, modifierIds: string[], quantity: number }) {
-  if (!detailItem.value) return
+  if (!detailItem.value || closed.value || !detailItem.value.variations.some(v => v.id === line.variationId && !v.soldOut)) return
   cartStore.add({ ...line, itemId: detailItem.value.id, name: detailItem.value.name })
 }
 

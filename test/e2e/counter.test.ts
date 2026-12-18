@@ -1050,6 +1050,63 @@ describe('sold out at the counter (D105)', () => {
     expect(problems.filter(p => !p.includes('500'))).toEqual([])
   })
 
+  it('checks a lost PUT reply and follows another device restocking the same version', { timeout: 60_000 }, async () => {
+    allowBrowserProblems(/request failed: PUT \/api\/c\/nuk\/counter\/[\w-]+\/sold-out \(net::ERR_FAILED\)/)
+    const { page } = await cashierAtCounter(1180, page => page.clock.install())
+    await page.goto(url(`/c/nuk/counter/${seed.openBranchId}/sold-out`), { waitUntil: 'hydration' })
+    const item = await coconut()
+    const first = item.variations[0]!
+    const name = `Coconut Coffee · ${first.label}`
+    const row = page.getByRole('listitem', { name, exact: true })
+    const available = row.getByRole('switch')
+    await expect.poll(() => available.isChecked()).toBe(true)
+    const stock = url(`/api/c/nuk/counter/${seed.openBranchId}/sold-out`)
+    let writes = 0
+    await page.route(stock, async (route) => {
+      if (route.request().method() !== 'PUT') return route.continue()
+      writes++
+      const response = await route.fetch()
+      expect(response.status()).toBe(200)
+      await route.abort()
+    })
+
+    const customer = await createPage()
+    await asNewVisitor(customer)
+    await customer.clock.install()
+    await customer.goto(url(`/c/nuk?item=${item.id}`), { waitUntil: 'hydration' })
+    const dialog = customer.getByRole('dialog')
+    await dialog.getByRole('heading', { name: item.name }).waitFor()
+    const quantity = dialog.getByRole('textbox', { name: 'Quantity of Coconut Coffee' })
+    await dialog.getByRole('button', { name: 'Increase quantity of Coconut Coffee' }).click()
+    await expect.poll(() => quantity.inputValue()).toBe('2')
+    const unavailable = dialog.getByRole('button', { name: 'Choose another option' })
+    try {
+      await available.click()
+      await row.getByText(/^Since /).waitFor({ timeout: 8000 })
+      await expect.poll(() => available.isEnabled()).toBe(true)
+      expect(await available.isChecked()).toBe(false)
+      expect(writes).toBe(1)
+      await customer.clock.runFor('01:01')
+      await unavailable.waitFor()
+      await unavailable.click()
+      await dialog.getByText('This option is sold out.').waitFor()
+      expect(await quantity.inputValue()).toBe('2')
+    }
+    finally {
+      // An independent API write sends no browser invalidation to the open counter.
+      const response = await page.request.put(stock, {
+        headers: { origin },
+        data: { variationIds: [first.id], soldOut: false },
+      })
+      expect(response.status()).toBe(200)
+    }
+    await page.clock.runFor('00:16')
+    await expect.poll(() => available.isChecked()).toBe(true)
+    await customer.clock.runFor('01:01')
+    await unavailable.waitFor({ state: 'hidden' })
+    expect(await quantity.inputValue()).toBe('2')
+  })
+
   it('keeps both switches sold out when their responses arrive out of order', { timeout: 60_000 }, async () => {
     const { page } = await cashierAtCounter()
     await page.goto(url(`/c/nuk/counter/${seed.openBranchId}/sold-out`), { waitUntil: 'hydration' })
