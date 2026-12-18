@@ -286,7 +286,7 @@ export const counterPauseContract = {
     .output(branchPauseSchema),
   resume: oc
     .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/resume', tags: ['Counter: pause'], summary: 'Take online orders again' })
-    .input(v.object(counterPath))
+    .input(withPath(counterPath, v.strictObject({ expectedUntil: v.pipe(v.string(), v.maxLength(32), v.isoTimestamp()) })))
     .output(branchPauseSchema),
 }
 

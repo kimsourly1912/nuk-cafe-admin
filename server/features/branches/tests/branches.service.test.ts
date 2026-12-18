@@ -254,6 +254,17 @@ describe('pausing online orders (D199)', () => {
     expect((await auditOf(branch)).filter(r => r.action === 'branch.resume')).toHaveLength(1)
   })
 
+  it('keeps a replacement pause if resume was stale on arrival or lost the race at commit', async () => {
+    const first = await pauseBranch(db, manager, branch, { for: '15m', reason: null }, MONDAY_10AM)
+    const next = at('11:02')
+    const racing = interleaved(db, () => db.update(branches).set({ pausedUntil: next }).where(eq(branches.id, branch)))
+    for (const connection of [racing, db]) {
+      await expectApiError(() => resumeBranch(connection, manager, branch, at('10:03'), first.pausedUntil!), 409, 'VERSION_CONFLICT')
+      expect((await getBranchPause(db, TEST_TENANT, branch, at('10:04'))).pausedUntil).toBe(next.toISOString())
+    }
+    expect((await auditOf(branch)).filter(r => r.action === 'branch.resume')).toHaveLength(0)
+  })
+
   it('leaves the branch\'s version alone: an owner\'s settings save made before the pause still saves', async () => {
     const before = await getBranchSettings(db, TEST_TENANT, branch)
     await pauseBranch(db, manager, branch, { for: '30m', reason: null }, MONDAY_10AM)

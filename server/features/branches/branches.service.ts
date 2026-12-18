@@ -168,26 +168,27 @@ export async function pauseBranch(db: Db, actor: Actor, branchId: string, input:
 }
 
 /** Takes online orders again at once. Not paused: nothing to change, nothing audited. */
-export async function resumeBranch(db: Db, actor: Actor, branchId: string, now = new Date()): Promise<BranchPause> {
+export async function resumeBranch(db: Db, actor: Actor, branchId: string, now = new Date(), expectedUntil?: string): Promise<BranchPause> {
   const { tenantId } = actor
   await loadActiveBranch(db, tenantId, branchId)
   const current = await getBranchPause(db, tenantId, branchId, now)
   if (!current.pausedUntil) return current
+  if (expectedUntil !== undefined && current.pausedUntil !== expectedUntil) throw branchChanged()
   await runPauseBatch(db, [
-    repo.setPauseStatement(db, tenantId, branchId, null),
+    repo.resumePauseStatement(db, tenantId, branchId, new Date(current.pausedUntil)),
     requireOneChange(db),
     audit(db, actor, 'resume', 'branch', branchId, { until: current.pausedUntil }),
-  ])
+  ], branchChanged)
   return getBranchPause(db, tenantId, branchId, now)
 }
 
 /** A pause write; the branch archived meanwhile fails the guard. */
-async function runPauseBatch(db: Db, statements: Statement[]) {
+async function runPauseBatch(db: Db, statements: Statement[], stale = branchArchived) {
   try {
     await db.batch(statements as [Statement, ...Statement[]])
   }
   catch (error) {
-    if (isStaleWrite(error)) throw branchArchived()
+    if (isStaleWrite(error)) throw stale()
     throw error
   }
 }

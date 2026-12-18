@@ -124,13 +124,19 @@ describe('pausing online orders at the counter (D199)', () => {
     expect(branches.find(b => b.id === branchId)).toEqual(expect.objectContaining({ pausedUntil: body.pausedUntil }))
     expect(JSON.stringify(branches)).not.toContain('Rina')
 
-    expect((await post(`${branchId}/resume`, popup)).status).toBe(200)
+    const extended = await post(`${branchId}/pause`, popup, { for: '1h' })
+    const replacement = await extended.json() as { pausedUntil: string }
+    expect((await post(`${branchId}/resume`, popup, { expectedUntil: body.pausedUntil })).status).toBe(409)
+    expect((await quote()).orderable).toBe(false)
+    expect((await post(`${branchId}/resume`, popup, { expectedUntil: replacement.pausedUntil })).status).toBe(200)
     expect((await quote()).orderable).toBe(true)
   })
 
   it('customers see it on the menu: not taking online orders, back at the end, adding off; then open again', async () => {
     const popup = await cookieOf(seed.customers.popupManager)
-    expect((await post(`${branchId}/pause`, popup, { for: '15m' })).status).toBe(200)
+    const response = await post(`${branchId}/pause`, popup, { for: '15m' })
+    expect(response.status).toBe(200)
+    const { pausedUntil } = await response.json() as { pausedUntil: string }
     try {
       const page = await createPage()
       await asNewVisitor(page)
@@ -142,7 +148,7 @@ describe('pausing online orders at the counter (D199)', () => {
       expect(await add.isDisabled()).toBe(true)
     }
     finally {
-      expect((await post(`${branchId}/resume`, popup)).status).toBe(200)
+      expect((await post(`${branchId}/resume`, popup, { expectedUntil: pausedUntil })).status).toBe(200)
     }
     const page = await createPage()
     await asNewVisitor(page)
