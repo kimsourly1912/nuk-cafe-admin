@@ -2,6 +2,11 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Preparation notes on repeat orders and in checkout (2026-12-18)
+
+- Merge matching versions and add-ons only when trimmed notes match. Keep separate editable lines through storage and price each quantity independently. Show a newly synced note on an open checkout.
+- Isolated TypeScript checks passed for blank, matching and conflicting notes, independent edits, storage, 20 units per line and 30 lines per order. Added browser coverage for repeat order through placement and two open checkout tabs. Full checks run in PR CI because local pnpm cannot access Corepack and the old clone lacks dependencies.
+
 ### Customer add-ons after menu refresh (2026-12-18)
 
 - Keep valid choices and quantity, warn when a selection disappears, and let customers correct lowered limits without picking a replacement for them.
