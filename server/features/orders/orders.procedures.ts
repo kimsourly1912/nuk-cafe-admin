@@ -33,7 +33,11 @@ export const shopOrdersProcedures = api.shop.orders.router({
 
   get: api.shop.orders.get
     .use(signedIn())
-    .handler(({ context }) => getOrder(useDb(), context.actor, orderIdOf(context.event))),
+    .handler(async ({ context }) => {
+      const order = await getOrder(useDb(), context.actor, orderIdOf(context.event))
+      // Only tracking needs a clock. Keep snapshots and idempotent write replies stable.
+      return { ...order, serverTime: new Date().toISOString() }
+    }),
 
   /** While it's unpaid (D45), at the version the customer saw. */
   cancel: api.shop.orders.cancel
