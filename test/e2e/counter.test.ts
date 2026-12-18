@@ -1054,6 +1054,9 @@ describe('sold out at the counter (D105)', () => {
     allowBrowserProblems(/request failed: PUT \/api\/c\/nuk\/counter\/[\w-]+\/sold-out \(net::ERR_FAILED\)/)
     const { page } = await cashierAtCounter(1180, page => page.clock.install())
     await page.goto(url(`/c/nuk/counter/${seed.openBranchId}/sold-out`), { waitUntil: 'hydration' })
+    const search = page.getByRole('searchbox', { name: 'Find an item' })
+    await search.fill('coconut')
+    await search.press('Enter')
     const item = await coconut()
     const first = item.variations[0]!
     const name = `Coconut Coffee · ${first.label}`
@@ -1062,11 +1065,17 @@ describe('sold out at the counter (D105)', () => {
     await expect.poll(() => available.isChecked()).toBe(true)
     const stock = url(`/api/c/nuk/counter/${seed.openBranchId}/sold-out`)
     let writes = 0
+    let committed = false
+    let readBack = false
     await page.route(stock, async (route) => {
-      if (route.request().method() !== 'PUT') return route.continue()
+      if (route.request().method() !== 'PUT') {
+        if (committed) readBack = true
+        return route.continue()
+      }
       writes++
       const response = await route.fetch()
       expect(response.status()).toBe(200)
+      committed = true
       await route.abort()
     })
 
@@ -1082,7 +1091,9 @@ describe('sold out at the counter (D105)', () => {
     const unavailable = dialog.getByRole('button', { name: 'Choose another option' })
     try {
       await available.click()
-      await row.getByText(/^Since /).waitFor({ timeout: 8000 })
+      await expect.poll(() => committed).toBe(true)
+      await expect.poll(() => readBack).toBe(true)
+      await expect.poll(() => row.innerText()).toMatch(/Since .*by Sophea/)
       await expect.poll(() => available.isEnabled()).toBe(true)
       expect(await available.isChecked()).toBe(false)
       expect(writes).toBe(1)
