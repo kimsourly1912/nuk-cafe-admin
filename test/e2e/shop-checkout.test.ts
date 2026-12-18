@@ -363,6 +363,28 @@ describe('placing an order', () => {
     expect(await stored()).toBeNull()
   })
 
+  it('reveals a note added in another tab while checkout is already open', async () => {
+    const { page } = await open('/c/nuk')
+    await addToOrder(page, 'Banana Bread')
+    await reviewOrder(page)
+    await button(page, 'Add a note').waitFor()
+    const other = await page.context().newPage()
+    try {
+      await other.goto(url('/c/nuk/checkout'))
+      await button(other, 'Add a note').click()
+      await other.getByLabel('Note for Banana Bread').fill('Keep cold')
+      const note = page.getByLabel('Note for Banana Bread')
+      await expect.poll(() => note.isVisible()).toBe(true)
+      expect(await note.inputValue()).toBe('Keep cold')
+      await note.fill('')
+      await note.fill('Toast lightly')
+      await expect.poll(() => other.getByLabel('Note for Banana Bread').inputValue()).toBe('Toast lightly')
+    }
+    finally {
+      await other.close()
+    }
+  })
+
   it('signed out: Review order asks only for a name; Place order places it as a guest with a note, and the order page shows the number (D156)', async () => {
     const { page, problems } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')

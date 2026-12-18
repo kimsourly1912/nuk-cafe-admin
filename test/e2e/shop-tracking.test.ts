@@ -134,7 +134,7 @@ describe('following an order', () => {
         if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ [branchId]: [line] }))
       }, {
         branchId: order.branch.id,
-        line: { itemId: line.itemId, variationId: line.variationId, modifierIds: [], quantity: 19, name: line.itemName },
+        line: { itemId: line.itemId, variationId: line.variationId, modifierIds: [], quantity: 19, name: line.itemName, note: line.note },
       })
     })
 
@@ -150,6 +150,45 @@ describe('following an order', () => {
     await page.getByText('No items added to your order', { exact: true }).waitFor()
     await page.getByText('2 items couldn\'t fit in your order.', { exact: true }).waitFor()
     expect(new URL(page.url()).pathname).toBe(path)
+  })
+
+  it('Order again keeps different instructions separate through reload, pricing and placement', async () => {
+    const order = await placeOrder(seed.customers.followerA)
+    await counter(order, 'pay', 1)
+    await counter(order, 'ready', 2)
+    await counter(order, 'complete', 3)
+    const line = order.lines[0]!
+    const { page } = await signedIn(seed.customers.followerA, `/c/nuk/orders/${order.id}`, 1440, async (page) => {
+      await page.addInitScript(({ branchId, line }) => {
+        const key = 'nuk-cafe:cart'
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ [branchId]: [line] }))
+      }, {
+        branchId: order.branch.id,
+        line: { itemId: line.itemId, variationId: line.variationId, modifierIds: [], quantity: 1, name: line.itemName, note: 'Keep cold' },
+      })
+    })
+    await button(page, 'Order again').click()
+    await page.waitForURL(u => u.pathname === '/c/nuk')
+    const panel = page.getByRole('complementary', { name: 'Your order' })
+    await expect.poll(() => panel.getByLabel('Note for Banana Bread').count()).toBe(2)
+    await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
+    const notes = page.getByLabel('Note for Banana Bread')
+    await expect.poll(() => notes.first().inputValue()).toBe('Keep cold')
+    await expect.poll(() => notes.last().inputValue()).toBe('Warm please')
+    const rows = page.getByRole('list', { name: 'Your order' }).getByRole('listitem')
+    await rows.first().getByText('$2.25', { exact: true }).waitFor()
+    await rows.last().getByText('$4.50', { exact: true }).waitFor()
+    const placed = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/c/nuk/shop/orders')
+    await button(page, 'Place order · $6.75').click()
+    const saved = await (await placed).json() as Order
+    expect(saved.lines.map(l => [l.quantity, l.note])).toEqual([[1, 'Keep cold'], [2, 'Warm please']])
+    await page.waitForURL(u => u.pathname.startsWith('/c/nuk/orders/'))
+    const summary = page.getByRole('list', { name: 'Order summary' })
+    await summary.getByText('Keep cold').waitFor()
+    await summary.getByText('Warm please').waitFor()
+    await counter(saved, 'pay', 1)
+    await counter(saved, 'ready', 2)
+    await counter(saved, 'complete', 3)
   })
 
   it('Order again asks the customer to choose newly required add-ons before adding an item', async () => {

@@ -24,7 +24,7 @@ import { ACCOUNT_PATHS, AccountButton, accountLink, useCustomerAccount } from '~
 import { tableName } from '~/features/orders'
 import { useCheckout } from '../composables/useCheckout'
 import type { CartLine } from '../utils/cart'
-import { lineKey } from '../utils/cart'
+import { priceKey } from '../utils/cart'
 import { checkoutWaitMessage } from '../utils/checkout'
 import { openingText } from '../utils/opening'
 import CheckoutLine from './CheckoutLine.vue'
@@ -47,7 +47,7 @@ const reviewEarlierOrder = computed(() => !placing.value && recovery.value === '
 const needsPricesForEditedOrder = computed(() => recovery.value === 'approved' && Boolean(quote.error.value))
 // By key, not position: removing a line keeps the others' prices while the new quote comes.
 const quotedLine = (cartLine: CartLine) =>
-  quoted.value?.lines.find(line => lineKey(line.variationId, line.modifierIds) === cartLine.key)
+  quoted.value?.lines.find(line => priceKey(line) === priceKey(cartLine))
 // No price for a line yet means its quote is on its way, unless the quote failed (said above).
 const lineLoading = (cartLine: CartLine) => !quotedLine(cartLine) && !quote.error.value
 const linesLoading = computed(() => lines.value.some(lineLoading))
@@ -363,7 +363,7 @@ useSeoMeta({ robots: 'noindex' })
                   :line="line"
                   :quoted="quotedLine(line)"
                   :loading="lineLoading(line)"
-                  :previous-unit-price-minor="change?.previousUnitPrices.get(line.key)"
+                  :previous-unit-price-minor="change?.previousUnitPrices.get(priceKey(line))"
                   :disabled="placing"
                   @set-quantity="value => cart.setQuantity(line.key, value)"
                   @set-note="value => cart.setNote(line.key, value)"

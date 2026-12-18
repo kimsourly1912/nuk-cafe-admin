@@ -29,8 +29,8 @@ import { lastOrdersPassed, useOrderingStatus, usePublicMenu, useCart, useShopBra
 import { useScrollSpy } from '../composables/useScrollSpy'
 import { FROM_EXPLORE_QUERY } from '../composables/useMenuHandoff'
 import { useOrderSource } from '../composables/useOrderSource'
-import { lineKey, quantityOfItem, resolveCart } from '../utils/cart'
-import { menuItems, menuSections, searchMenu } from '../utils/menu'
+import { quantityOfItem, resolveCart, simpleLine } from '../utils/cart'
+import { hasChoices, menuItems, menuSections, searchMenu } from '../utils/menu'
 import { openingText, pausedText } from '../utils/opening'
 import MenuCategoryBar from './MenuCategoryBar.vue'
 import MenuItemDetail from './MenuItemDetail.vue'
@@ -135,7 +135,9 @@ const activeSubId = computed(() => (activeId.value && activeId.value !== activeM
 // --- The order ---
 const cartStore = useCart(branchId)
 const cart = computed(() => resolveCart(cartStore.lines.value, allItems.value))
-const quantityOf = (item: PublicMenuItem) => quantityOfItem(cartStore.lines.value, item.id)
+const quantityOf = (item: PublicMenuItem) => hasChoices(item)
+  ? quantityOfItem(cartStore.lines.value, item.id)
+  : simpleLine(cartStore.lines.value, item.variations[0]?.id)?.quantity ?? 0
 const orderOpen = ref(false)
 // The drawer's side: only its open content depends on it, never the server's page (closed there), so
 // this is the one width choice made in script (D95, D124).
@@ -160,7 +162,8 @@ function quickAdd(item: PublicMenuItem) {
   cartStore.add({ itemId: item.id, variationId: item.variations[0]!.id, modifierIds: [], quantity: 1, name: item.name })
 }
 function setSimpleQuantity(item: PublicMenuItem, quantity: number) {
-  cartStore.setQuantity(lineKey(item.variations[0]!.id, []), quantity)
+  const line = simpleLine(cartStore.lines.value, item.variations[0]?.id)
+  if (line) cartStore.setQuantity(line.key, quantity)
 }
 
 // --- Item detail ---

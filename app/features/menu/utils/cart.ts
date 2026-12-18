@@ -14,7 +14,7 @@ import { modifierChoiceProblem } from '#shared/utils/modifier-choice'
 export const MAX_LINE_QUANTITY = LINE_MAX_QUANTITY
 
 export interface CartLine {
-  /** The version and add-ons: the same choice twice is one line with a larger quantity. */
+  /** Stable while editing a note. Different instructions may share the same price key. */
   key: string
   itemId: string
   variationId: string
@@ -31,16 +31,39 @@ export const lineKey = (variationId: string, modifierIds: string[]) => `${variat
 
 const clamp = (quantity: number) => Math.min(MAX_LINE_QUANTITY, Math.max(0, Math.floor(quantity)))
 
+type Choice = Pick<CartLine, 'variationId' | 'modifierIds' | 'note'>
+
+export const priceKey = (line: Choice) => lineKey(line.variationId, line.modifierIds)
+
+function matchingLine(lines: CartLine[], choice: Choice) {
+  const key = priceKey(choice)
+  return lines.find(line => priceKey(line) === key && (line.note?.trim() || '') === (choice.note?.trim() || ''))
+}
+
+/** Keep note text out of keys and preserve the active input when a sibling is removed in another tab. */
+function freeKey(used: Set<string>, base: string, saved?: unknown): string {
+  if (typeof saved === 'string' && saved.startsWith(`${base}#`) && /^\d+$/.test(saved.slice(base.length + 1)) && !used.has(saved)) return saved
+  let key = base
+  for (let i = 1; used.has(key); i++) key = `${base}#${i}`
+  return key
+}
+
+/** The simple card adjusts a single line. With multiple notes it controls only plain units. */
+export function simpleLine(lines: CartLine[], variationId: string | undefined) {
+  const choices = lines.filter(line => line.variationId === variationId && !line.modifierIds.length)
+  return choices.length === 1 ? choices[0] : choices.find(line => !line.note?.trim())
+}
+
 /** Whether another line can be added (an order holds at most `ORDER_MAX_LINES`, D98). */
-export const canAddLine = (lines: CartLine[], line: Pick<CartLine, 'variationId' | 'modifierIds'>) =>
-  lines.length < ORDER_MAX_LINES || lines.some(l => l.key === lineKey(line.variationId, line.modifierIds))
+export const canAddLine = (lines: CartLine[], line: Choice) =>
+  lines.length < ORDER_MAX_LINES || Boolean(matchingLine(lines, line))
 
 /** Adds a line, or more of the same choice to its line; a new line past the limit is ignored. */
 export function addLine(lines: CartLine[], line: Omit<CartLine, 'key'>): CartLine[] {
-  const key = lineKey(line.variationId, line.modifierIds)
-  const existing = lines.find(l => l.key === key)
-  if (existing) return setLineQuantity(lines, key, existing.quantity + line.quantity)
-  if (!canAddLine(lines, line)) return lines
+  const existing = matchingLine(lines, line)
+  if (existing) return setLineQuantity(lines, existing.key, existing.quantity + line.quantity)
+  if (lines.length >= ORDER_MAX_LINES) return lines
+  const key = freeKey(new Set(lines.map(l => l.key)), priceKey(line))
   const quantity = clamp(line.quantity)
   return quantity ? [...lines, { ...line, key, quantity }] : lines
 }
@@ -123,6 +146,7 @@ export function resolveCart(lines: CartLine[], items: PublicMenuItem[]): Resolve
 /** Lines read back from storage: anything malformed is dropped rather than trusted. */
 export function parseLines(value: unknown): CartLine[] {
   if (!Array.isArray(value)) return []
+  const used = new Set<string>()
   return value.flatMap((raw): CartLine[] => {
     if (!raw || typeof raw !== 'object') return []
     const { itemId, variationId, modifierIds, quantity, name, note } = raw as Record<string, unknown>
@@ -131,7 +155,9 @@ export function parseLines(value: unknown): CartLine[] {
     const count = typeof quantity === 'number' ? clamp(quantity) : 0
     if (!count) return []
     const kept = typeof note === 'string' && note.trim() ? note.slice(0, LINE_NOTE_MAX) : null
-    return [{ key: lineKey(variationId, modifierIds), itemId, variationId, modifierIds, quantity: count, name, note: kept }]
+    const key = freeKey(used, lineKey(variationId, modifierIds), 'key' in raw ? raw.key : undefined)
+    used.add(key)
+    return [{ key, itemId, variationId, modifierIds, quantity: count, name, note: kept }]
   })
 }
 
