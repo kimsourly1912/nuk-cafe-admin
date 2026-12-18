@@ -168,6 +168,7 @@ export async function getOrder(db: Db, actor: Actor, id: string): Promise<Order>
     currency: 'USD',
     placedAt: toIso(row.placedAt),
     paymentDueAt: toIso(row.paymentDueAt),
+    serverTime: new Date().toISOString(),
     paidAt: row.paidAt ? toIso(row.paidAt) : null,
     readyAt: row.readyAt ? toIso(row.readyAt) : null,
     completedAt: row.completedAt ? toIso(row.completedAt) : null,
