@@ -71,7 +71,7 @@ export const counterPauseProcedures = api.counter.pause.router({
 
   resume: api.counter.pause.resume
     .use(branch({ branch: ['pause'] }))
-    .handler(({ context }) => resumeBranch(useDb(), context.actor, context.actor.branchId)),
+    .handler(({ context, input }) => resumeBranch(useDb(), context.actor, context.actor.branchId, new Date(), input.expectedUntil)),
 })
 
 const branchIdOf = (event: Parameters<typeof readIdParam>[0]) => readIdParam(event, 'branchId', 'This branch')

@@ -25,7 +25,7 @@ import { createReusableTemplate, useElementSize } from '@vueuse/core'
 import { AccountButton, useCustomerAccount, VerifyEmailBanner } from '~/features/account'
 import { ActiveOrdersBar } from '~/features/orders'
 import type { PublicMenuItem } from '#shared/contracts/public-menu'
-import { usePublicMenu, useCart, useShopBranch, useTableContext } from '../composables/useShopMenu'
+import { lastOrdersPassed, useOrderingStatus, usePublicMenu, useCart, useShopBranch, useTableContext } from '../composables/useShopMenu'
 import { useScrollSpy } from '../composables/useScrollSpy'
 import { FROM_EXPLORE_QUERY } from '../composables/useMenuHandoff'
 import { useOrderSource } from '../composables/useOrderSource'
@@ -47,11 +47,15 @@ const tenantPath = useTenantPath()
 const { account, guest } = useCustomerAccount()
 
 // --- Branch, table and menu ---
-const { branches, requestedBranchId, choose } = useShopBranch()
+const shop = useShopBranch()
+const { branches, requestedBranchId, choose } = shop
 const { table: storedTable, clearTable } = useTableContext()
 const menuQuery = usePublicMenu(requestedBranchId)
 const menu = computed(() => menuQuery.data.value ?? null)
 const branch = computed(() => menu.value?.branch)
+useOrderingStatus(shop, () => branch.value, () => {
+  if (!menuQuery.pending.value) return menuQuery.refresh()
+})
 /** The branch whose menu is shown (the order belongs to it). */
 const branchId = computed(() => branch.value?.id)
 /**
@@ -61,10 +65,15 @@ const branchId = computed(() => branch.value?.id)
 const table = computed(() => (storedTable.value && storedTable.value.branchId === branchId.value ? storedTable.value : null))
 // Paused by the counter (D199): open, but taking no online orders, like closed until it ends.
 const paused = computed(() => Boolean(branch.value && pausedText(branch.value)))
-const closed = computed(() => !branch.value?.openNow || paused.value)
-const closedNote = computed(() => (branch.value ? pausedText(branch.value) ?? openingText(branch.value) : undefined))
-/** Taking online orders now: open and not paused. */
-const ordering = computed(() => Boolean(branch.value?.openNow) && !paused.value)
+const afterCutoff = computed(() => Boolean(branch.value && lastOrdersPassed(branch.value)))
+const closed = computed(() => !branch.value?.openNow || paused.value || afterCutoff.value)
+const closedNote = computed(() => {
+  if (!branch.value) return undefined
+  if (paused.value) return pausedText(branch.value)
+  if (afterCutoff.value) return 'The cafe is still open, but online ordering has ended.'
+  return openingText(branch.value)
+})
+const ordering = computed(() => !closed.value)
 const loading = computed(() => menuQuery.loading.value)
 /** No active branch at all: the server has no menu to show yet. */
 const noBranch = computed(() => menuQuery.error.value?.kind === 'not_found')
@@ -265,7 +274,7 @@ watch(detailOpen, (open) => {
             class="size-2 rounded-full"
             :class="ordering ? 'bg-success' : 'bg-warning'"
           />
-          {{ ordering ? 'Open now' : paused ? 'Not taking online orders' : 'Closed now' }}
+          {{ ordering ? 'Open now' : paused || afterCutoff ? 'Not taking online orders' : 'Closed now' }}
         </p>
       </div>
     </DefineOrderType>
@@ -313,7 +322,7 @@ watch(detailOpen, (open) => {
                 <button
                   type="button"
                   class="flex max-w-full items-center gap-1.5 text-xs text-muted sm:hidden"
-                  :aria-label="`${orderType} at ${branch.name}${ordering ? '' : paused ? ', paused' : ', closed'}: change order type or branch`"
+                  :aria-label="`${orderType} at ${branch.name}${ordering ? '' : paused ? ', paused' : afterCutoff ? ', orders closed' : ', closed'}: change order type or branch`"
                 >
                   <span
                     class="size-1.5 shrink-0 rounded-full"
@@ -323,7 +332,7 @@ watch(detailOpen, (open) => {
                   <span
                     v-if="!ordering"
                     class="shrink-0 font-medium text-warning"
-                  >{{ paused ? 'Paused' : 'Closed' }}</span>
+                  >{{ paused ? 'Paused' : afterCutoff ? 'Orders closed' : 'Closed' }}</span>
                   <UIcon
                     name="i-lucide-chevron-down"
                     class="size-3.5 shrink-0"
@@ -354,7 +363,7 @@ watch(detailOpen, (open) => {
                     <span class="max-lg:hidden">Open now</span>
                   </template>
                   <template v-else>
-                    {{ paused ? 'Paused' : 'Closed' }}
+                    {{ paused ? 'Paused' : afterCutoff ? 'Orders closed' : 'Closed' }}
                   </template>
                 </UBadge>
               </p>
@@ -426,7 +435,7 @@ watch(detailOpen, (open) => {
           color="warning"
           variant="subtle"
           :icon="paused ? 'i-lucide-pause' : 'i-lucide-clock'"
-          :title="paused ? 'Not taking online orders right now' : 'Closed now'"
+          :title="paused || afterCutoff ? 'Not taking online orders right now' : 'Closed now'"
           :description="closedNote ?? 'Online ordering isn\'t available right now.'"
         />
         <ApiErrorAlert

@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Counter pauses and customer ordering (2026-12-18)
+
+- Visible menus and checkout check the public branch list every 30 seconds and reload affected data on a status change. A pause reaching last orders shows the next opening. Until closing ends at the exact closing minute.
+- Counter resume sends the displayed deadline. A changed deadline before validation or in the write batch leaves the newer pause and its audit history intact. Explicit pauses still replace earlier ones.
+- Isolated TypeScript checks covered open tabs, expiry, hidden tabs, closing time and interleaved writes. Removing either deadline check failed its race case. Repository checks run in CI because the local clone is older and lacks dependencies.
+
 ### Customer order tracking and history (2026-12-18)
 
 - Align the time left to pay with the server. Refresh visible orders every 10 seconds while any are active.

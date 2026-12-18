@@ -5,7 +5,7 @@ import type { PlaceFailure, PriceChange } from '../utils/checkout'
 import { checkoutRetrySeconds, orderLines, placeFailure, priceChange } from '../utils/checkout'
 import { checkoutFingerprint, useCheckoutAttempt } from './useCheckoutAttempt'
 import { useOrderSource } from './useOrderSource'
-import { useCart, useShopBranch, useTableContext } from './useShopMenu'
+import { useCart, useOrderingStatus, useShopBranch, useTableContext } from './useShopMenu'
 
 /** How long the order must stay unchanged before it is priced again. */
 const QUOTE_SETTLE_MS = 400
@@ -102,6 +102,12 @@ export function useCheckout(guestName: Ref<string>) {
     now.value = Date.now()
     if (!waitSeconds.value && !quoteWaitSeconds.value) pause()
   }, 1000, { immediate: false })
+
+  useOrderingStatus(shop, () => quote.data.value?.branch, () => {
+    if (!placing.value && !placed.value && !quote.pending.value && !quoteSettling.value && Date.now() >= quoteWaitUntil.value) {
+      return quote.refresh()
+    }
+  })
 
   watch(quote.error, (error) => {
     if (error?.kind !== 'rate_limited') return

@@ -223,13 +223,19 @@ export function insertBranchStatement(db: Db, row: { id: string, tenantId: strin
 }
 
 /**
- * Sets or clears the active branch's pause (D199). Not versioned: the last pause wins, like sold
- * out; the branch's `version` (its settings) stays. Follow it with `requireOneChange`.
+ * A pause replaces the previous pause. Resume only clears the deadline read by the service.
+ * Neither changes the settings version. Follow each write with requireOneChange.
  */
-export function setPauseStatement(db: Db, tenantId: string, id: string, pause: { until: Date, by: string, reason: string | null } | null): Statement {
+export function setPauseStatement(db: Db, tenantId: string, id: string, pause: { until: Date, by: string, reason: string | null }): Statement {
   return db.update(branches)
-    .set({ pausedUntil: pause?.until ?? null, pausedBy: pause?.by ?? null, pauseReason: pause?.reason ?? null })
+    .set({ pausedUntil: pause.until, pausedBy: pause.by, pauseReason: pause.reason })
     .where(inTenant(branches, tenantId, eq(branches.id, id), activeBranch))
+}
+
+export function resumePauseStatement(db: Db, tenantId: string, id: string, expectedUntil: Date): Statement {
+  return db.update(branches)
+    .set({ pausedUntil: null, pausedBy: null, pauseReason: null })
+    .where(inTenant(branches, tenantId, eq(branches.id, id), activeBranch, eq(branches.pausedUntil, expectedUntil)))
 }
 
 /** A guard for the batch that adds a branch: aborts it when the tenant would have more than `max` active branches. */

@@ -231,6 +231,19 @@ describe('pausing online orders (D199)', () => {
     expect((await getPublicBranch(db, TEST_TENANT, branch, new Date('2026-09-29T01:00:00Z'))).pausedUntil).toBeNull()
   })
 
+  it('caps at the closing minute and gives the next opening when a pause reaches last orders', async () => {
+    const now = new Date('2026-09-28T18:30:45+07:00')
+    const pause = await pauseBranch(db, manager, branch, { for: 'closing', reason: null }, now)
+    expect(pause.pausedUntil).toBe(at('19:00').toISOString())
+    expect(await getPublicBranch(db, TEST_TENANT, branch, now)).toMatchObject({
+      pausedThroughCutoff: true, nextOpening: { inDays: 1, weekday: 2, startMinute: 480 },
+    })
+    await pauseBranch(db, manager, branch, { for: '15m', reason: null }, at('18:30'))
+    expect((await getPublicBranch(db, TEST_TENANT, branch, at('18:31'))).pausedThroughCutoff).toBe(true)
+    await pauseBranch(db, manager, branch, { for: '15m', reason: null }, at('18:29'))
+    expect((await getPublicBranch(db, TEST_TENANT, branch, at('18:30'))).pausedThroughCutoff).toBeFalsy()
+  })
+
   it('an always-open branch has no closing time and accepts timed pauses', async () => {
     const settings = await getBranchSettings(db, TEST_TENANT, branch)
     await updateBranchSettings(db, actor, branch, { version: settings.version, hours: allDay.map(({ weekday }) => w(weekday, 0, 1440)) })
@@ -252,6 +265,17 @@ describe('pausing online orders (D199)', () => {
     // Not paused: nothing to do, nothing audited.
     await resumeBranch(db, manager, branch, at('10:11'))
     expect((await auditOf(branch)).filter(r => r.action === 'branch.resume')).toHaveLength(1)
+  })
+
+  it('keeps a replacement pause if resume was stale on arrival or lost the race at commit', async () => {
+    const first = await pauseBranch(db, manager, branch, { for: '15m', reason: null }, MONDAY_10AM)
+    const next = at('11:02')
+    const racing = interleaved(db, () => db.update(branches).set({ pausedUntil: next }).where(eq(branches.id, branch)))
+    for (const connection of [racing, db]) {
+      await expectApiError(() => resumeBranch(connection, manager, branch, at('10:03'), first.pausedUntil!), 409, 'VERSION_CONFLICT')
+      expect((await getBranchPause(db, TEST_TENANT, branch, at('10:04'))).pausedUntil).toBe(next.toISOString())
+    }
+    expect((await auditOf(branch)).filter(r => r.action === 'branch.resume')).toHaveLength(0)
   })
 
   it('leaves the branch\'s version alone: an owner\'s settings save made before the pause still saves', async () => {

@@ -27,11 +27,12 @@ export function useBranchPause(branchId: MaybeRefOrGetter<string>) {
 
   // Takes the branch, so its pending state can be read per branch (`isPending(branchId)`).
   const resume = useMutation(
-    (id: string) => apiClient.counter.pause.resume({ branchId: id }),
+    (input: { branchId: string, expectedUntil: string }) => apiClient.counter.pause.resume(input),
     {
       id: 'counter:resume',
-      key: id => id,
-      lock: id => `branch-pause:${id}`,
+      key: input => input.branchId,
+      lock: input => `branch-pause:${input.branchId}`,
+      onError: () => { void query.refresh() },
       successMessage: 'Online orders are on again',
       errorMessage: 'Could not resume online orders',
       onSuccess: (saved: BranchPause) => {
@@ -41,5 +42,12 @@ export function useBranchPause(branchId: MaybeRefOrGetter<string>) {
     },
   )
 
-  return { query, pausedUntil, pause, resume }
+  function resumeCurrent(id: string) {
+    const current = query.data.value
+    if (current?.branchId === id && current.pausedUntil) {
+      return resume.execute({ branchId: id, expectedUntil: current.pausedUntil })
+    }
+  }
+
+  return { query, pausedUntil, pause, resume: { isPending: resume.isPending, execute: resumeCurrent } }
 }

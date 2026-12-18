@@ -124,32 +124,40 @@ describe('pausing online orders at the counter (D199)', () => {
     expect(branches.find(b => b.id === branchId)).toEqual(expect.objectContaining({ pausedUntil: body.pausedUntil }))
     expect(JSON.stringify(branches)).not.toContain('Rina')
 
-    expect((await post(`${branchId}/resume`, popup)).status).toBe(200)
+    const extended = await post(`${branchId}/pause`, popup, { for: '1h' })
+    const replacement = await extended.json() as { pausedUntil: string }
+    expect((await post(`${branchId}/resume`, popup, { expectedUntil: body.pausedUntil })).status).toBe(409)
+    expect((await quote()).orderable).toBe(false)
+    expect((await post(`${branchId}/resume`, popup, { expectedUntil: replacement.pausedUntil })).status).toBe(200)
     expect((await quote()).orderable).toBe(true)
   })
 
-  it('customers see it on the menu: not taking online orders, back at the end, adding off; then open again', async () => {
+  it('updates a visible menu when the manager pauses and resumes without reloading the page', async () => {
     const popup = await cookieOf(seed.customers.popupManager)
-    expect((await post(`${branchId}/pause`, popup, { for: '15m' })).status).toBe(200)
+    const page = await createPage()
+    await asNewVisitor(page)
+    await page.clock.install()
+    await page.addInitScript(id => localStorage.setItem('nuk-cafe:branch', id), branchId)
+    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    const add = page.getByRole('button', { name: /^Add .+ to order$/ }).filter({ visible: true }).first()
+    const notice = page.getByText('Not taking online orders right now', { exact: true })
+    await add.waitFor()
+    expect(await add.isEnabled()).toBe(true)
+    const response = await post(`${branchId}/pause`, popup, { for: '15m' })
+    expect(response.status).toBe(200)
+    const { pausedUntil } = await response.json() as { pausedUntil: string }
     try {
-      const page = await createPage()
-      await asNewVisitor(page)
-      await page.addInitScript(id => localStorage.setItem('nuk-cafe:branch', id), branchId)
-      await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
-      await page.getByText('Not taking online orders right now', { exact: true }).waitFor()
+      await page.clock.runFor('00:31')
+      await notice.waitFor()
       await page.getByText(/^Back at \d{1,2}:\d{2} (AM|PM)$/).first().waitFor()
-      const add = page.getByRole('button', { name: /^Add .+ to order$/ }).filter({ visible: true }).first()
       expect(await add.isDisabled()).toBe(true)
     }
     finally {
-      expect((await post(`${branchId}/resume`, popup)).status).toBe(200)
+      expect((await post(`${branchId}/resume`, popup, { expectedUntil: pausedUntil })).status).toBe(200)
     }
-    const page = await createPage()
-    await asNewVisitor(page)
-    await page.addInitScript(id => localStorage.setItem('nuk-cafe:branch', id), branchId)
-    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
-    await page.getByRole('button', { name: /^Add .+ to order$/ }).filter({ visible: true }).first().waitFor()
-    expect(await page.getByText('Not taking online orders right now').count()).toBe(0)
+    await page.clock.runFor('00:31')
+    await notice.waitFor({ state: 'hidden' })
+    await expect.poll(() => add.isEnabled()).toBe(true)
   })
 
   const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')

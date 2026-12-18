@@ -55,6 +55,9 @@ function clockAt(iso: string, timeZone: string): string {
 export function orderProblems(branch: PublicMenu['branch']): CheckoutQuote['problems'] {
   if (!branch.openNow) return [{ code: 'BRANCH_CLOSED', message: `${branch.name} is closed now.` }]
   if (branch.pausedUntil) {
+    if (branch.pausedThroughCutoff) {
+      return [{ code: 'ORDERING_PAUSED', message: `${branch.name} has stopped taking online orders until the next opening.` }]
+    }
     return [{ code: 'ORDERING_PAUSED', message: `${branch.name} isn't taking online orders right now. Back at ${clockAt(branch.pausedUntil, branch.timezone)}.` }]
   }
   if (branch.closesInMinutes !== null && branch.closesInMinutes <= LAST_ORDERS_MINUTES) {

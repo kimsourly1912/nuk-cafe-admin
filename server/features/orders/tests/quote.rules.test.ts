@@ -169,6 +169,9 @@ describe('the order as a whole', () => {
     expect(quote.totalMinor).toBe(1375)
     expect(quote.problems).toEqual([{ code: 'ORDERING_PAUSED', message: 'Riverside isn\'t taking online orders right now. Back at 3:30 PM.' }])
     expect(quote.orderable).toBe(false)
+    const untilClosing = menu({ pausedUntil: '2026-09-29T08:30:00.000Z', closesInMinutes: 10 })
+    untilClosing.branch.pausedThroughCutoff = true
+    expect(quoteOrder(untilClosing, THE_ORDER).problems[0]!.message).toContain('until the next opening')
     // Paused within last orders: the pause is what customers are told.
     expect(quoteOrder(menu({ pausedUntil: '2026-09-29T08:30:00.000Z', closesInMinutes: 10 }), THE_ORDER).problems[0]!.code).toBe('ORDERING_PAUSED')
   })
