@@ -6,7 +6,7 @@
 
 - Align the time left to pay with the server. Refresh visible orders every 10 seconds while any are active.
 - Retry a mixed history snapshot once. Keep the current list on connection failures and offer Retry for the same pages.
-- Isolated TypeScript checks passed for clock skew, polling registration, failed requests and shifting totals. Browser tests added for CI. The local checkout lacked the current revision and dependencies.
+- Isolated TypeScript checks passed for clock skew, polling registration, failed requests and shifting totals. The first CI run passed all 16 tracking browser cases but exposed extra menu reads and changing snapshots. Reuse the menu query for page one and send the clock only on the tracking GET.
 
 ### Counter cancellations recover when a reply is lost (2026-12-14)
 
