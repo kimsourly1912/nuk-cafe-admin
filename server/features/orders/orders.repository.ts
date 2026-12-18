@@ -211,9 +211,9 @@ export async function counterQueueRows(db: Db, tenantId: string, branchId: strin
 }
 
 /** When an order left the queue: completed or cancelled. */
-const finishedAt = sql`coalesce(${orders.completedAt}, ${orders.cancelledAt})`
+const finishedAt = sql`coalesce(${orders.completedAt}, ${orders.cancelledAt}, ${orders.placedAt})`
 
-/** A business day's finished orders at a branch hold at most this many (a cafe's day is far fewer). */
+/** One page of finished orders. The extra row tells us whether another page exists. */
 export const FINISHED_LIMIT = 500
 
 /**
@@ -228,15 +228,20 @@ export function findFinishedOrders(db: Db, tenantId: string, branchId: string, b
 }
 
 /** Finished rows and their immutable lines/payment state, in one bounded snapshot. */
-export async function finishedOrderRows(db: Db, tenantId: string, branchId: string, businessDate: string) {
-  const where = inTenant(orders, tenantId, eq(orders.branchId, branchId), eq(orders.businessDate, businessDate), inArray(orders.status, ['completed', 'cancelled']))
+export async function finishedOrderRows(db: Db, tenantId: string, branchId: string, businessDate: string, before?: { time: number, id: string }) {
+  const where = inTenant(orders, tenantId,
+    eq(orders.branchId, branchId),
+    eq(orders.businessDate, businessDate),
+    inArray(orders.status, ['completed', 'cancelled']),
+    before ? sql`(${finishedAt}, ${orders.id}) < (${before.time}, ${before.id})` : undefined,
+  )
   const ids = db.select({ id: orders.id }).from(orders).where(where).orderBy(desc(finishedAt), desc(orders.id)).limit(FINISHED_LIMIT)
   const [rows, lines, payments] = await db.batch([
-    selectOrders(db).where(where).orderBy(desc(finishedAt), desc(orders.id)).limit(FINISHED_LIMIT),
+    selectOrders(db).where(where).orderBy(desc(finishedAt), desc(orders.id)).limit(FINISHED_LIMIT + 1),
     db.select().from(orderLines).where(inTenant(orderLines, tenantId, inArray(orderLines.orderId, ids))).orderBy(asc(orderLines.orderId), asc(orderLines.position)),
     selectPayments(db).where(inTenant(counterPayments, tenantId, inArray(counterPayments.orderId, ids))),
   ])
-  return { rows, lines, payments }
+  return { rows: rows.slice(0, FINISHED_LIMIT), lines, payments, hasMore: rows.length > FINISHED_LIMIT }
 }
 
 // --- The customer's orders (6.5, D106) ---
