@@ -41,14 +41,14 @@ export function useOrderTracking(id: MaybeRefOrGetter<string>) {
 
 /**
  * The customer's orders (`GET /api/shop/orders`, D106): in progress, then the past ones, 20 at a
- * time. Keep a single query for the history screen so a failed expansion retains its rows.
+ * time. Share page one with the menu bar. Each larger window has its own key.
  */
 export function useCustomerOrders(options: { poll?: boolean, pages?: Ref<number> } = {}) {
   const { poll = false, pages = ref(1) } = options
   const query = useApiQuery(
-    options.pages ? 'orders:history' : 'orders:list:1',
+    () => `orders:list:${pages.value}`,
     request => loadPages(pages.value, request),
-    { server: false, watch: [pages] },
+    { server: false },
   )
   if (poll) usePolling(() => Boolean(query.data.value?.inProgress.length), () => query.pending.value, query.refresh)
   return query

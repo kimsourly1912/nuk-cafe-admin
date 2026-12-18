@@ -5,7 +5,7 @@
  * menu and the menu's order bar. Browser-only, like the order page; signed out, it asks to sign in.
  * A guest (D156) is told their orders are kept on this device, with Create account to keep them.
  */
-import type { OrderSummary } from '#shared/contracts/orders'
+import type { CustomerOrders, OrderSummary } from '#shared/contracts/orders'
 import { accountLink, ACCOUNT_PATHS, useCustomerAccount } from '~/features/account'
 import { useCustomerOrders } from '../composables/useOrders'
 import { formatPickupNumber, itemsText, orderTypeText, placedText, statusBadge } from '../utils/order'
@@ -17,7 +17,15 @@ const route = useRoute()
 const { guest } = useCustomerAccount()
 const pages = ref(1)
 const query = useCustomerOrders({ pages, poll: true })
-const list = query.data
+// Keep the previous window while a larger one loads or needs a retry.
+const list = ref<CustomerOrders | null>(null)
+watch(useSessionIdentity().generation, () => {
+  list.value = null
+  pages.value = 1
+}, { flush: 'sync' })
+watch(() => query.data.value, (data) => {
+  if (data) list.value = data
+}, { immediate: true })
 const errorKind = computed(() => query.error.value?.kind)
 const hasMore = computed(() => Boolean(list.value && list.value.past.items.length < list.value.past.total))
 const empty = computed(() => Boolean(list.value && !list.value.inProgress.length && !list.value.past.items.length))
