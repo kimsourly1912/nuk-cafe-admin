@@ -2,6 +2,7 @@ import { captureSnapshotGuard } from '#server/utils/query'
 import type { BranchCounts, BranchPause, BranchSettings, CreateBranchInput, PauseBranchInput, PauseChoice, CreateTableInput, DiningTable, PublicBranch, PublicBranchListEntry, PublicTable, ScannedTable, TableListQuery, TableVersionInput, UpdateBranchSettingsInput, UpdateTableInput } from '#shared/contracts/branches'
 import { MAX_BRANCH_TABLES, MAX_BRANCHES } from '#shared/contracts/branches'
 import type { WeeklyWindow } from '#shared/contracts/common'
+import { LAST_ORDERS_MINUTES } from '#shared/contracts/orders'
 import type { Db, Statement } from '#server/utils/batch'
 import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
@@ -91,6 +92,15 @@ function toPublicBranch(branch: BranchRow, hours: WeeklyWindow[], now: Date): Pu
   const at = localTime(now, branch.timezone)
   const openNow = hours.some(window => isInWindow(window, at))
   const closesInMinutes = openNow ? minutesUntilClosed(hours, at) : null
+  const pausedUntil = openNow ? activePause(branch, now) : null
+  let nextOpening = openNow ? null : nextStart(hours, at)
+  // A pause ending during the last 15 minutes leaves no time to place an order.
+  const pausedThroughCutoff = pausedUntil !== null && closesInMinutes !== null && closesInMinutes !== MINUTES_PER_WEEK
+    && Date.parse(pausedUntil) >= minuteStart(now) + (closesInMinutes - LAST_ORDERS_MINUTES) * 60_000
+  if (pausedThroughCutoff && closesInMinutes !== null) {
+    // Skip adjacent windows. Keep the offset relative to today, including overnight hours.
+    nextOpening = nextStart(hours, { weekday: at.weekday, minute: at.minute + closesInMinutes })
+  }
   return {
     id: branch.id,
     name: branch.name,
@@ -99,8 +109,9 @@ function toPublicBranch(branch: BranchRow, hours: WeeklyWindow[], now: Date): Pu
     timezone: branch.timezone,
     openNow,
     closesInMinutes: closesInMinutes === MINUTES_PER_WEEK ? null : closesInMinutes,
-    nextOpening: openNow ? null : nextStart(hours, at),
-    pausedUntil: openNow ? activePause(branch, now) : null,
+    nextOpening,
+    pausedUntil,
+    ...(pausedThroughCutoff && { pausedThroughCutoff: true }),
   }
 }
 
@@ -136,6 +147,8 @@ export async function listPublicBranches(db: Db, tenantId: string, now = new Dat
 
 // --- Pausing online orders (D199) ---
 
+const minuteStart = (now: Date) => Math.floor(now.getTime() / 60_000) * 60_000
+
 const PAUSE_MINUTES: Record<Exclude<PauseChoice, 'closing'>, number> = { '15m': 15, '30m': 30, '1h': 60 }
 
 /** Who paused the branch's online orders, why and until when; all `null` when it isn't paused. */
@@ -158,7 +171,7 @@ export async function pauseBranch(db: Db, actor: Actor, branchId: string, input:
   if (closesIn === null) throw branchClosedNow(branch.name)
   if (input.for === 'closing' && closesIn === MINUTES_PER_WEEK) throw branchNoClosingTime(branch.name)
   const minutes = input.for === 'closing' ? closesIn : Math.min(PAUSE_MINUTES[input.for], closesIn)
-  const until = new Date(now.getTime() + minutes * 60_000)
+  const until = new Date((minutes === closesIn ? minuteStart(now) : now.getTime()) + minutes * 60_000)
   await runPauseBatch(db, [
     repo.setPauseStatement(db, tenantId, branchId, { until, by: actor.userId, reason: input.reason }),
     requireOneChange(db),

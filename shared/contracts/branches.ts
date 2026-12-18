@@ -157,7 +157,8 @@ export const publicBranchSchema = v.object({
    * open. Online orders stop `LAST_ORDERS_MINUTES` before closing (D99).
    */
   closesInMinutes: v.nullable(v.number()),
-  /** While closed: when it opens next; `null` while open, or with no opening hours at all. */
+  /** True if online orders cannot resume before the current opening ends. */
+  pausedThroughCutoff: v.optional(v.boolean()),
   nextOpening: v.nullable(nextOpeningSchema),
   /**
    * While open: online orders paused until then (ISO; D199), `null` when not paused. Who paused and

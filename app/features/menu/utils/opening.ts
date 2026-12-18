@@ -23,7 +23,11 @@ export function openingText(branch: Pick<PublicBranch, 'openNow' | 'nextOpening'
  * While the counter paused online orders (D199): "Back at 3:30 PM", on the branch's clock.
  * `undefined` when it isn't paused (or is closed anyway).
  */
-export function pausedText(branch: Pick<PublicBranch, 'openNow' | 'pausedUntil' | 'timezone'>): string | undefined {
+export function pausedText(branch: Pick<PublicBranch, 'openNow' | 'pausedUntil' | 'timezone' | 'pausedThroughCutoff'> & Partial<Pick<PublicBranch, 'nextOpening'>>): string | undefined {
   if (!branch.openNow || !branch.pausedUntil) return undefined
+  if (branch.pausedThroughCutoff) {
+    const next = openingText({ openNow: false, nextOpening: branch.nextOpening ?? null })
+    return next ? `Online orders are closed. ${next}.` : 'Online orders are closed.'
+  }
   return `Back at ${formatTime(branch.pausedUntil, { timeZone: branch.timezone })}`
 }

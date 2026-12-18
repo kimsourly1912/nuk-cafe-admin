@@ -213,6 +213,10 @@ describe('opening text', () => {
   it('says when a paused branch takes orders again, on its own clock (D199)', () => {
     // 08:30 UTC is 3:30 PM in Phnom Penh.
     expect(pausedText({ openNow: true, pausedUntil: '2026-09-29T08:30:00.000Z', timezone: 'Asia/Phnom_Penh' })).toBe('Back at 3:30 PM')
+    expect(pausedText({
+      openNow: true, pausedUntil: '2026-09-29T12:00:00.000Z', timezone: 'Asia/Phnom_Penh',
+      pausedThroughCutoff: true, nextOpening: { inDays: 1, weekday: 3, startMinute: 480 },
+    })).toBe('Online orders are closed. Opens tomorrow at 8:00 AM.')
     expect(pausedText({ openNow: true, pausedUntil: null, timezone: 'Asia/Phnom_Penh' })).toBeUndefined()
     expect(pausedText({ openNow: false, pausedUntil: '2026-09-29T08:30:00.000Z', timezone: 'Asia/Phnom_Penh' })).toBeUndefined()
   })

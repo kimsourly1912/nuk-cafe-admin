@@ -231,6 +231,19 @@ describe('pausing online orders (D199)', () => {
     expect((await getPublicBranch(db, TEST_TENANT, branch, new Date('2026-09-29T01:00:00Z'))).pausedUntil).toBeNull()
   })
 
+  it('caps at the closing minute and gives the next opening when a pause reaches last orders', async () => {
+    const now = new Date('2026-09-28T18:30:45+07:00')
+    const pause = await pauseBranch(db, manager, branch, { for: 'closing', reason: null }, now)
+    expect(pause.pausedUntil).toBe(at('19:00').toISOString())
+    expect(await getPublicBranch(db, TEST_TENANT, branch, now)).toMatchObject({
+      pausedThroughCutoff: true, nextOpening: { inDays: 1, weekday: 2, startMinute: 480 },
+    })
+    await pauseBranch(db, manager, branch, { for: '15m', reason: null }, at('18:30'))
+    expect((await getPublicBranch(db, TEST_TENANT, branch, at('18:31'))).pausedThroughCutoff).toBe(true)
+    await pauseBranch(db, manager, branch, { for: '15m', reason: null }, at('18:29'))
+    expect((await getPublicBranch(db, TEST_TENANT, branch, at('18:30'))).pausedThroughCutoff).toBeFalsy()
+  })
+
   it('an always-open branch has no closing time and accepts timed pauses', async () => {
     const settings = await getBranchSettings(db, TEST_TENANT, branch)
     await updateBranchSettings(db, actor, branch, { version: settings.version, hours: allDay.map(({ weekday }) => w(weekday, 0, 1440)) })
