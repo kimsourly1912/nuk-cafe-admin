@@ -4,6 +4,8 @@
 
 ### Payment retries and linked guest history (2026-12-21)
 
+- The first browser run caught a NaN progress value on a persistent warning. Disable progress for both indefinite payment warnings and retain browser console checks.
+
 - Read the payment response before telling the cashier what happened. Show recorded returns as a warning and distinguish preparation, pickup and completion.
 - Recognize the original guest and the current customer when displaying order events and counting unpaid cancellations. No event, payment or ownership writes changed.
 - Isolated Node checks replayed a lost payment reply after a cash return with simulated storage. SQLite checks covered guest, account, staff and system attribution. Added a browser regression and a server test covering account linking. Full checks run in CI because the local clone lacks dependencies and Corepack cannot start pnpm.
