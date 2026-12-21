@@ -14,6 +14,7 @@ Use the returned line numbers and stop at the next heading at the same level. Fo
 
 | Work | First relevant documents | Expand for |
 |---|---|---|
+| Feature audit | [Audit tracker](audit-tracker.md) and open PRs | Scenario history, rechecks and recording evidence |
 | UI copy/button | [UI](reference/ui.md): typography, actions, accessibility; [review checklist](reference/ui-review-checklist.md) affected items | Layout changes: page patterns and responsive rules |
 | Responsive UI | [Responsive layout](reference/responsive-layout.md), [page patterns](reference/page-patterns.md), UI, review checklist | [UI standardization plan](plans/ui-standardization.md) for rollout/owner decisions; shell section if touched |
 | Forms | [Forms](reference/forms.md), UI §17, [CRUD](guides/crud.md) | Mutations/errors, schema mapping and verification in [feature standard](feature-standard.md) |

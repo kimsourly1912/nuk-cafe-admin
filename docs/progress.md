@@ -2,6 +2,11 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Shared feature audit tracker (2026-12-21)
+
+- Route audits through the [audit tracker](audit-tracker.md). Record scoped results and check for overlapping work before choosing a flow.
+- Matched 16 scenarios to 15 merged PRs (#374 through #388) and the dated entries below. The reported KHQR warning remains unverified. Documentation only. No application flows were retested.
+
 ### Payment retries and linked guest history (2026-12-21)
 
 - The first browser run caught a NaN progress value on a persistent warning. Disable progress for both indefinite payment warnings and retain browser console checks.
