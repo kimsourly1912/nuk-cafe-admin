@@ -2091,6 +2091,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Not promised:** exactly-once. Telegram has no idempotency key; a send whose answer was lost can repeat after the lease or a retry (at least once), like the staff alerts (D113).
 - **Rejected:** a new queue; reusing `notification_deliveries` (destination foreign key, staff-only history); a read-then-write check (the race itself).
 - **Where:** `notifications.customers.ts` (`attemptOrderReady`, `deliverOrderReadyDue`), `notifications.repository.ts`, `tasks/notifications/deliver.ts`; tests in `notifications.customers.test.ts` → "one claim, durable recovery", `batch.test.ts` (D1 adapter), `migrations.test.ts`.
+- **Follow-up (2026-12-21)** After a missed claim, the ready event retries if the order still has a subscribed chat without a confirmed send. The scheduler may already have released its claim after reading Preparing. Only Telegram acceptance sets `notified_at`. Blocked and skipped deliveries release the chat without confirming a send. The order page checks pending delivery every ten seconds while Ready and visible and checks once more on completion.
 
 ### D183: Searches match with `instr`, not `like`, because D1 limits patterns to 50 bytes, 2026-10-19
 

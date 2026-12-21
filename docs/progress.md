@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Customer Telegram ready alerts (2026-12-21)
+
+- Retry a missed ready event while the subscription still needs delivery, including after the scheduler releases its claim. Clear skipped and blocked deliveries without recording a send.
+- Refresh the alert when the order reaches Ready or Completed. Keep checking pending delivery while Ready in a visible tab.
+- Isolated Node checks exercised the original and revised delivery and polling functions with simulated storage, timing and Telegram. The missed event recovered with one send, blocked and completed orders stayed unsent, temporary failure scheduled a retry and the page observed success. Added server and browser regressions. Local Corepack access failed and the local clone lacks dependencies. Full checks remain for CI.
+
 ### Customer menu quantity controls (2026-12-18)
 
 - Check the whole quantity against the current cart before adding from detail. Show remaining room, keep the choice open when it cannot fit and preserve Order again's partial-fit feedback.

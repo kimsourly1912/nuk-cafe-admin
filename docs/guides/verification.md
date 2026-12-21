@@ -15,6 +15,8 @@ Every "done" item states how it was checked. Keep using these labels:
 
 ## How to verify
 
+- **Order ready alerts (D182).** Release the scheduled worker's claim between the ready event's failed claim and its next read. A retry must send once. Check both the Telegram calls and the customer status for blocked and completed orders. An empty chat ID alone cannot distinguish success from a skipped send.
+
 - **Menu quantities:** Run `app/features/menu/tests/menu.test.ts`, `test/e2e/shop-menu.test.ts` and `test/e2e/shop-tracking.test.ts`. Check a two-unit request with only one slot left, then change the add-ons. The menu card controls only plain copies. Read quantities with notes from the order panel. Try `0.5` on a card and `2x` on blur to catch partial parsing.
 
 - **Preparation notes:** Run `app/features/menu/tests/menu.test.ts`, `test/e2e/shop-tracking.test.ts` and `test/e2e/shop-checkout.test.ts`. Use matching notes for the 19 + 2 quantity test. For different instructions verify independent totals after reload and the notes in the placement response. Use two tabs in the same browser context for live cart changes.
