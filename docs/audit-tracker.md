@@ -16,12 +16,13 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| Manual KHQR confirmation at the order deadline | 2026-12-21 | PR in progress | [#392](https://github.com/kimsourly1912/nuk-cafe-admin/pull/392) guards new payments and keeps original-request recovery. Confirm CI and merge. |
+| Counter new-order badge and chime history | 2026-12-21 | Open | Low priority. On `04df798e`, an isolated queue replay retained 1,000 IDs with no active orders. Bound first-seen history without repeating alerts. See [progress](progress.md). |
 
 ## Merged fixes
 
 | Scenario | Last audited | Status | Reference |
 |---|---|---|---|
+| Manual KHQR confirmation at the order deadline | 2026-12-21 | Fixed | [#392](https://github.com/kimsourly1912/nuk-cafe-admin/pull/392) |
 | KHQR warning after switching currency | 2026-12-21 | Fixed | [#391](https://github.com/kimsourly1912/nuk-cafe-admin/pull/391) |
 | KHQR duplicate refund warning | 2026-12-21 | Fixed | [#390](https://github.com/kimsourly1912/nuk-cafe-admin/pull/390) |
 | Telegram ready alerts after a missed claim and delayed send confirmation | 2026-12-21 | Fixed | [#387](https://github.com/kimsourly1912/nuk-cafe-admin/pull/387) |

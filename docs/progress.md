@@ -2,6 +2,14 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Counter new-order badge and chime history (2026-12-21)
+
+- Verified #392 merged on main at `04df798e` with green PR checks. No overlapping issue or PR found for this queue audit.
+- The counter queue requires branch order read access. Its tenant and branch query excludes completed and cancelled orders and expired unpaid orders. The counter polls every 10 seconds while visible. The firstSeen map in `app/features/counter/composables/useCounterQueue.ts` adds each ID but never removes one during the mounted session.
+- Isolated Node replay of the current watcher and badge function with synthetic snapshots, a fake clock, stubbed reactive values and a chime counter. Initial orders were quiet. Two new unpaid orders together triggered one chime. Repeated snapshots did not repeat it. Mute suppressed sound while keeping the badge. The badge expired at one minute.
+- After 1,000 distinct IDs and another empty snapshot one simulated hour later, the board was empty but the map still held 1,000 IDs and timestamps. Low priority for long-running tablets. No browser heap or slowdown measurement, actual audio test or production traffic.
+- Open follow-up. Keep active IDs and bound any history needed for temporary absences. Check that an unchanged board, failed refresh or brief absence cannot replay alerts. Avoid clearing all entries on the one-minute badge timer, which would flag active orders again.
+
 ### Guard manual KHQR at the order deadline (2026-12-21)
 
 - Stop new cash and KHQR confirmations on the server-adjusted timer and recheck when clicked. Individual QR expiry before pay-by still allows replacement and manual confirmation. Keep automatic Bakong checks active. After an uncertain KHQR submission, Check payment replays only the captured input and key for that order.
