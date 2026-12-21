@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Bound the counter's new-order history (2026-12-21)
+
+- Each successful queue snapshot retains active IDs and the time each card first appeared. Absent orders age out a minute after last sighting, or at pay-by if later for an unpaid order. A branch change resets the history. No change to polling, mute settings, or server data.
+- Replayed the previous and updated watcher functions in Node with synthetic snapshots, reactive stubs and a chime counter. After 1,000 orders and a final empty snapshot an hour later, retained entries fell from 1,000 to zero with 997 chimes in both runs. Removing expiry failed the retention test. No browser heap or audio measurement.
+- Added unit checks for first load, arrivals, temporary gaps, long-running cards and cleanup. Full project checks run in CI because the local workspace has no checkout and direct Git access failed.
+
 ### Counter new-order badge and chime history (2026-12-21)
 
 - Verified #392 merged on main at `04df798e` with green PR checks. No overlapping issue or PR found for this queue audit.
