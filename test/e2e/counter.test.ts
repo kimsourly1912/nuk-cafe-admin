@@ -493,11 +493,21 @@ describe('the counter', () => {
     }
   })
 
-  it.each(['refund_needed', 'refund_recorded'])('never directs a payout from a delayed KHQR response (%s)', async (status) => {
+  it.each([
+    ['refund_needed', 'same'],
+    ['refund_recorded', 'same'],
+    ['refund_needed', 'switch'],
+    ['refund_recorded', 'switch'],
+    ['refund_needed', 'leave'],
+  ])('handles a delayed KHQR response (%s, %s) without directing a payout', async (status, action) => {
     const admin = '(select id from user where email = \'e2e-admin@example.com\')'
     const order = await placeOrder(seed.customers.counterShopperA)
+    const next = action === 'leave' ? await placeOrder(seed.customers.counterShopperB) : null
+    const rateId = crypto.randomUUID()
+    let paidVersion: number | undefined
     try {
-      await sql(`insert into khqr_settings (tenant_id, enabled, account_id, merchant_name, merchant_city, currencies, version, updated_by, updated_at) values (${NUK}, 1, 'nukcafe@aclb', 'NUK Cafe', 'Phnom Penh', 'USD', 1, ${admin}, ?)`, [Date.now()])
+      await sql(`insert into khqr_settings (tenant_id, enabled, account_id, merchant_name, merchant_city, currencies, version, updated_by, updated_at) values (${NUK}, 1, 'nukcafe@aclb', 'NUK Cafe', 'Phnom Penh', 'USD,KHR', 1, ${admin}, ?)`, [Date.now()])
+      await sql(`insert into exchange_rates (id, tenant_id, currency, per_usd, effective_from, set_by) values (?, ${NUK}, 'KHR', 4100, ?, ${admin})`, [rateId, Date.now() - 60_000])
       const { page } = await cashierAtCounter()
       const queueUrl = url(`/api/c/nuk/counter/${seed.openBranchId}/orders`)
       const unpaid = await page.request.get(queueUrl)
@@ -506,24 +516,54 @@ describe('the counter', () => {
       const reply = Promise.withResolvers<CounterOrder>()
       await page.route(checkUrl, async route => route.fulfill({
         json: { status, order: await reply.promise, received: { currency: 'USD', amount: 2.25, toAccountId: 'nukcafe@aclb' } },
-      }))
+      }), { times: 1 })
       await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
       const pending = page.waitForRequest(checkUrl)
       await panel(page).getByRole('tab', { name: 'KHQR' }).click()
-      await pending
+      const request = await pending
+      const sheet = panel(page)
+      const riel = sheet.getByRole('img', { name: `KHQR for order ${number(order)}, ៛9,300` })
+      if (action === 'switch') {
+        await sheet.getByRole('button', { name: 'Riel' }).click()
+        await riel.waitFor()
+      }
+      if (next) {
+        await sheet.getByRole('button', { name: 'Close', exact: true }).click()
+        await sheet.waitFor({ state: 'hidden' })
+        await page.getByRole('button', { name: `Take payment: order ${number(next)}` }).click()
+        await sheet.waitFor()
+      }
       await command(order, 'pay', { version: 1, method: 'cash_usd' })
       const response = await page.request.get(queueUrl)
       const queue = await response.json() as CounterQueue
       const paid = queue.orders.find(current => current.id === order.id)
       expect(paid?.status).toBe('preparing')
+      paidVersion = paid?.version
       reply.resolve(paid!)
+      if (next) {
+        const result = await request.response()
+        await result?.finished()
+        await sheet.getByRole('tab', { name: 'KHQR' }).click()
+        await sheet.getByRole('img', { name: `KHQR for order ${number(next)}, $2.25` }).waitFor()
+        expect(await toast(page, /a KHQR payment arrived/).count()).toBe(0)
+        return
+      }
       await page.getByText(status === 'refund_recorded'
         ? /Return already recorded\. Do not pay again/
         : /Ask the owner to check Payments before returning any money/).first().waitFor()
+      if (action === 'switch') {
+        expect(await riel.isVisible()).toBe(true)
+        expect(await sheet.getByRole('button', { name: 'Confirm KHQR payment · ៛9,300' }).count()).toBe(1)
+        await page.getByText(/Bakong says \$2\.25 to nukcafe@aclb/).first().waitFor()
+      }
       expect(await page.getByText(/Give it back to the customer/).count()).toBe(0)
     }
     finally {
+      await sql(`delete from exchange_rates where tenant_id = ${NUK} and id = ?`, [rateId])
       await sql(`delete from khqr_settings where tenant_id = ${NUK}`)
+      // Keep the shared queue clear for later tests, including the manager's accessibility checks.
+      if (paidVersion !== undefined) await command(order, 'cancel', { version: paidVersion, reason: 'item_unavailable', note: null, returnMethod: 'cash' })
+      if (next) await command(next, 'cancel', { version: 1, reason: 'customer_changed_mind', note: null, returnMethod: null })
     }
   })
 
