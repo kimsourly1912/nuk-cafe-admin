@@ -185,7 +185,7 @@ const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US d
         variant="subtle"
         icon="i-lucide-cloud-off"
         :title="`Automatic check unavailable. ${khqrCheckProblemText(check.problem)}`"
-        description="Confirm after the payment appears in your bank app."
+        :description="paymentExpired ? 'Check the bank app for money already sent.' : 'Confirm after the payment appears in your bank app.'"
         :actions="canRetryManually ? [{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: checkAgain }] : []"
       />
       <p
@@ -197,7 +197,7 @@ const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US d
           name="i-lucide-loader-circle"
           class="size-4 shrink-0 animate-spin"
         />
-        Waiting for the payment: it's recorded as soon as Bakong confirms it.
+        {{ paymentExpired ? 'Checking for money already sent.' : "Waiting for the payment: it's recorded as soon as Bakong confirms it." }}
       </p>
     </template>
     <UAlert
