@@ -163,11 +163,30 @@ async function confirmPayment() {
   pendingPayments.add(order.id)
   failure.value = null
   try {
-    await actions.pay(order, input, key.value)
+    const paid = await actions.pay(order, input, key.value)
     if (disposed) return
-    toast.add({ title: `Order ${orderNumber(order)} paid`, description: 'It\'s now being prepared.', color: 'success', icon: 'i-lucide-circle-check' })
+    // A same-key retry reads the current order, which may already have been refunded.
+    const returned = paid.payment?.returnMethod
+    if (paid.status === 'cancelled' || returned) {
+      toast.add({
+        title: `Order ${orderNumber(paid)} ${paid.status === 'cancelled' ? 'cancelled' : 'refunded'}`,
+        description: returned
+          ? `Payment already returned ${returned === 'cash' ? 'in cash' : 'by KHQR'}. Do not return it again.`
+          : 'Check the payment in Finished today before returning any money.',
+        color: 'warning',
+        icon: 'i-lucide-triangle-alert',
+        duration: Number.POSITIVE_INFINITY,
+        progress: false,
+      })
+    }
+    else {
+      const description = paid.status === 'completed'
+        ? 'Already picked up.'
+        : paid.status === 'ready' ? 'Ready for pickup.' : 'It\'s now being prepared.'
+      toast.add({ title: `Order ${orderNumber(paid)} paid`, description, color: 'success', icon: 'i-lucide-circle-check' })
+    }
     if (isCurrentPanel(revision)) {
-      seenStatus.value = 'preparing'
+      seenStatus.value = paid.status
       open.value = false
     }
   }
@@ -195,6 +214,7 @@ function onKhqrRefund(check: Extract<KhqrCheck, { status: 'refund_needed' }>) {
     color: 'warning',
     icon: 'i-lucide-triangle-alert',
     duration: Number.POSITIVE_INFINITY,
+    progress: false,
   })
   void invalidate('counter')
 }

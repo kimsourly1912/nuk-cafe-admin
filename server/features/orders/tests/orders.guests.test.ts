@@ -7,9 +7,10 @@ import { customerProfiles } from '#server/features/customers/customers.schema'
 import { authorizeCustomer, authorizeSignedIn, guestNameStatement } from '#server/features/identity'
 import type { Actor, SessionUser } from '#server/features/identity'
 import { createCategory, createItem, publishItem } from '#server/features/menu'
-import { getCounterOrder, listCounterQueue } from '#server/features/orders/counter.service'
+import { getCounterOrder, getCounterOrderHistory, listCounterQueue } from '#server/features/orders/counter.service'
 import { orders } from '#server/features/orders/orders.schema'
-import { getOrder, listMyOrders, moveGuestOrders, placeOrder } from '#server/features/orders/orders.service'
+import { cancelMyOrder, getOrder, listMyOrders, moveGuestOrders, placeOrder } from '#server/features/orders/orders.service'
+import { orderHistoryDetail, reportSummary } from '#server/features/orders/reports.service'
 import { createTestAuth, sessionHeaders } from '#server/tests/support/auth'
 import type { TestAuth } from '#server/tests/support/auth'
 import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
@@ -144,6 +145,27 @@ describe('a guest (D156)', () => {
     expect((await listMyOrders(db, guest.actor, { page: 1, pageSize: 20 })).inProgress).toEqual([])
     // The guest stays (its orders were the reason it can't be deleted), with nothing.
     expect(await nameOf(guest.actor.userId)).toBe('Srey')
+  })
+
+  it('keeps cancellations by the guest and the linked account in customer history', async () => {
+    const guest = await signInAsGuest()
+    const first = await place(guest.actor, { guestName: 'Srey' })
+    const second = await place(guest.actor, { guestName: 'Srey' })
+    const cancel = (actor: Actor, id: string) => cancelMyOrder(db, actor, id, { version: 1 }, crypto.randomUUID(), NOON)
+    await cancel(guest.actor, first.orderId)
+    const account: Actor = { userId: (await createUser(db)).id, tenantId: TEST_TENANT, role: 'customer' }
+    await moveGuestOrders(db, guest.actor.userId, account.userId)
+    await cancel(account, second.orderId)
+    for (const { orderId } of [first, second]) {
+      await expectApiError(() => getOrder(db, guest.actor, orderId), 404, 'NOT_FOUND')
+      expect((await getOrder(db, account, orderId)).cancellation).toEqual({ by: 'customer', reason: null })
+      const counter = await getCounterOrderHistory(db, { ...admin, branchId }, orderId)
+      const detail = await orderHistoryDetail(db, TEST_TENANT, orderId)
+      expect(counter.timeline.map(step => step.by.kind)).toEqual(['customer', 'customer'])
+      expect(detail.timeline.map(step => step.by.kind)).toEqual(['customer', 'customer'])
+    }
+    const period = { branchId, from: '2026-09-28', to: '2026-09-28' }
+    expect((await reportSummary(db, TEST_TENANT, period, NOON)).cancelledUnpaid).toEqual({ customer: 2, cafe: 0, system: 0 })
   })
 
   it('moves orders in every cafe, and nobody else\'s', async () => {

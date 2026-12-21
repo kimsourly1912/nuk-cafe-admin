@@ -2,6 +2,14 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Payment retries and linked guest history (2026-12-21)
+
+- The first browser run caught a NaN progress value on a persistent warning. Disable progress for both indefinite payment warnings and retain browser console checks.
+
+- Read the payment response before telling the cashier what happened. Show recorded returns as a warning and distinguish preparation, pickup and completion.
+- Recognize the original guest and the current customer when displaying order events and counting unpaid cancellations. No event, payment or ownership writes changed.
+- Isolated Node checks replayed a lost payment reply after a cash return with simulated storage. SQLite checks covered guest, account, staff and system attribution. Added a browser regression and a server test covering account linking. Full checks run in CI because the local clone lacks dependencies and Corepack cannot start pnpm.
+
 ### Customer Telegram ready alerts (2026-12-21)
 
 - Retry a missed ready event while the subscription still needs delivery, including after the scheduler releases its claim. Clear skipped and blocked deliveries without recording a send.

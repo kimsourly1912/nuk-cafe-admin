@@ -1,5 +1,6 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 import type { OrderSource } from '#shared/contracts/marketing'
 import type { CancelReason, OrderStatus, OrderType, PaymentMethod } from '#shared/contracts/orders'
 import type { OrderHistoryQuery } from '#shared/contracts/reports'
@@ -84,10 +85,13 @@ function ordersPlacedQuery(db: Db, range: DateRange) {
  * (the 30-minute expiry), the customer, or someone at the cafe.
  */
 function cancelledUnpaidQuery(db: Db, range: DateRange) {
-  const by = sql<'system' | 'customer' | 'cafe'>`case when ${orderEvents.actorId} is null then 'system' when ${orderEvents.actorId} = ${orders.customerId} then 'customer' else 'cafe' end`
+  // The original guest can differ from the current owner after account linking.
+  const placed = alias(orderEvents, 'placed_event')
+  const by = sql<'system' | 'customer' | 'cafe'>`case when ${orderEvents.actorId} is null then 'system' when ${orderEvents.actorId} = ${orders.customerId} or ${orderEvents.actorId} = ${placed.actorId} then 'customer' else 'cafe' end`
   return db.select({ by, n: count() })
     .from(orders)
     .innerJoin(orderEvents, and(eq(orderEvents.tenantId, orders.tenantId), eq(orderEvents.orderId, orders.id), eq(orderEvents.toStatus, 'cancelled')))
+    .leftJoin(placed, and(eq(placed.tenantId, orders.tenantId), eq(placed.orderId, orders.id), eq(placed.toVersion, 1), isNull(placed.fromStatus), eq(placed.toStatus, 'awaiting_payment')))
     .leftJoin(counterPayments, and(eq(counterPayments.tenantId, orders.tenantId), eq(counterPayments.orderId, orders.id)))
     .where(and(placedIn(range), eq(orders.status, 'cancelled'), isNull(counterPayments.id)))
     .groupBy(by)
@@ -241,7 +245,14 @@ export async function orderDetailRows(db: Db, tenantId: string, orderId: string,
     eventsQuery(db, tenantId, orderId),
     returnedByQuery(db, tenantId, orderId),
   ])
-  return { order: rows[0], lines, payment: payments[0], events, returnedBy: returned[0]?.name ?? null }
+  // Classify history only. Access still depends on the scoped order read above.
+  const order = rows[0]
+  const placedBy = events.find(event => event.fromStatus === null && event.toStatus === 'awaiting_payment')?.actorId
+  const history = events.map(event => ({
+    ...event,
+    isCustomer: event.actorId !== null && (event.actorId === order?.customerId || event.actorId === placedBy),
+  }))
+  return { order, lines, payment: payments[0], events: history, returnedBy: returned[0]?.name ?? null }
 }
 
 /**

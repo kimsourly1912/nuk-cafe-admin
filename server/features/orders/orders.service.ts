@@ -140,8 +140,8 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
  * Who cancelled, as the customer is told: the system (no actor), themselves, or the cafe (any
  * staff), with the cafe's reason. A staff member cancelling their own order counts as the customer.
  */
-function cancellation(event: { actorId: string | null, reason: CancelReason | null }, customerId: string): OrderCancellation {
-  const by: CancelledBy = event.actorId === null ? 'system' : event.actorId === customerId ? 'customer' : 'cafe'
+function cancellation(event: { actorId: string | null, isCustomer: boolean, reason: CancelReason | null }): OrderCancellation {
+  const by: CancelledBy = event.actorId === null ? 'system' : event.isCustomer ? 'customer' : 'cafe'
   return { by, reason: by === 'cafe' ? event.reason : null }
 }
 
@@ -183,7 +183,7 @@ export async function getOrder(db: Db, actor: Actor, id: string): Promise<Order>
           returnedAt: payment.returnedAt ? toIso(payment.returnedAt) : null,
         }
       : null,
-    cancellation: cancel ? cancellation(cancel, row.customerId) : null,
+    cancellation: cancel ? cancellation(cancel) : null,
   }
 }
 

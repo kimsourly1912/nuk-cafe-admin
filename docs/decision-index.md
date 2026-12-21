@@ -135,7 +135,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D103](decisions.md#d103-rate-limits-per-real-client-address-and-sqlite-waits-for-a-lock-found-in-ci-on-step-63b-2026-09-29) | Rate limits per real client address, and SQLite waits for a lock (found in CI on step 6.3b), 2026-09-29 |
 | [D104](decisions.md#d104-unpaid-orders-cancelled-after-30-minutes-step-66-2026-09-30) | Unpaid orders cancelled after 30 minutes (step 6.6), 2026-09-30 |
 | [D105](decisions.md#d105-the-counters-sold-out-page-step-63c-2026-09-30) | The counter's Sold out page (step 6.3c), 2026-09-30 |
-| [D106](decisions.md#d106-order-tracking-on-the-server-step-65a-2026-09-30) | Order tracking on the server (step 6.5a), 2026-09-30 |
+| [D106](decisions.md#d106-order-tracking-on-the-server-step-65a-2026-09-30) | Order tracking on the server (step 6.5a), 2026-09-30. Guest history and payment retries updated 2026-12-21. |
 | [D107](decisions.md#d107-an-ai-assistant-for-admins-on-any-provider-phase-9-plan-2026-09-30) | An AI assistant for admins, on any provider (phase 9 plan), 2026-09-30 |
 | [D108](decisions.md#d108-the-ai-assistants-groundwork-step-90-2026-09-30) | The AI assistant's groundwork (step 9.0), 2026-09-30 |
 | [D109](decisions.md#d109-the-help-assistant-step-91-2026-09-30) | The help assistant (step 9.1), 2026-09-30 |
