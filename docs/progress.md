@@ -5,7 +5,7 @@
 ### Counter checks for a recorded KHQR return (2026-12-21)
 
 - After a late payment opens or finds a review, read its status by cafe and charge. A recorded return stops counter polling with a do-not-pay-again warning. An open result asks for owner verification because the response can arrive late. No change to who can see review details or record returns.
-- Isolated Node and SQLite replay of `a93037fa` logic with simulated dependencies, a delayed open response and a second check after return. One returned row remained. Bypassing the new check failed the assertion. Added service and browser regressions. Full project checks require CI because no local checkout was available.
+- Isolated Node and SQLite replay of `a93037fa` logic with simulated dependencies, a delayed open response and a second check after return. One returned row remained. Bypassing the new check failed the assertion. Added service and browser regressions. CI passed all 37 KHQR recovery tests. Its documentation check flagged nine dependent pages. Reviewed those pages against the change and updated the journey, Payments and KHQR explanations.
 
 ### KHQR return warning after a recorded return (2026-12-21)
 
