@@ -11,7 +11,7 @@ import { useOrderReadyAlert } from '../composables/useOrders'
 
 const props = defineProps<{ order: Pick<Order, 'id' | 'status'> }>()
 
-const { query, createLink } = useOrderReadyAlert(() => props.order.id)
+const { query, createLink } = useOrderReadyAlert(() => props.order.id, () => props.order.status)
 const alert = computed(() => query.data.value)
 /** The link just made: only in the answer that made it (the server keeps its hash). */
 const url = ref<string | null>(null)
@@ -32,7 +32,7 @@ watch(() => alert.value?.status, (status) => {
 
 <template>
   <div
-    v-if="alert?.available && (canAsk || alert.status === 'on' || alert.status === 'sent')"
+    v-if="alert?.available && (canAsk || alert.status === 'sent')"
     class="rounded-md border border-default p-3"
     aria-label="Telegram message"
     role="group"

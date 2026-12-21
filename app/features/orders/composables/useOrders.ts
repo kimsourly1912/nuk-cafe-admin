@@ -88,7 +88,7 @@ export const READY_ALERT_WAITING_MS = 3_000
  * (`GET /api/shop/orders/{id}/telegram`), read again every 3 seconds while a link waits for its
  * Start in Telegram and the tab is visible, and the mutation that makes a link.
  */
-export function useOrderReadyAlert(id: MaybeRefOrGetter<string>) {
+export function useOrderReadyAlert(id: MaybeRefOrGetter<string>, status: () => Order['status']) {
   const query = useApiQuery(
     () => `orders:telegram:${toValue(id)}`,
     request => apiClient.shop.orders.telegram.status({ orderId: toValue(id) }, request),
@@ -98,6 +98,13 @@ export function useOrderReadyAlert(id: MaybeRefOrGetter<string>) {
   useIntervalFn(() => {
     if (visibility.value === 'visible' && query.data.value?.status === 'waiting' && !query.pending.value) void query.refresh()
   }, READY_ALERT_WAITING_MS)
+
+  // The ready event can reach Telegram after the order poll. Check again while delivery is pending.
+  const subscribed = () => query.data.value?.status === 'on'
+  watch(status, (next) => {
+    if ((next === 'ready' || next === 'completed') && subscribed()) void query.refresh()
+  })
+  usePolling(() => status() === 'ready' && subscribed(), () => query.pending.value, query.refresh)
 
   const createLink = useMutation(
     (orderId: string) => apiClient.shop.orders.telegram.link({ orderId }),

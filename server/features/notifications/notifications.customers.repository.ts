@@ -37,13 +37,14 @@ export async function findOrderReadyAlertByCode(db: Db, codeHash: string): Promi
   return firstRow(db.select(alertColumns).from(orderReadyAlerts).where(eq(orderReadyAlerts.codeHash, codeHash)))
 }
 
-/** Whether a sender holds an unexpired claim on the order's message. */
-export async function hasOrderReadyClaim(db: Db, tenantId: string, orderId: string, now: Date): Promise<boolean> {
+/** A subscribed chat still needs the ready event, even if another worker just parked it. */
+export async function hasPendingOrderReady(db: Db, tenantId: string, orderId: string): Promise<boolean> {
   return hasAny(db, orderReadyAlerts, inTenant(
     orderReadyAlerts,
     tenantId,
     eq(orderReadyAlerts.orderId, orderId),
-    gt(orderReadyAlerts.claimUntil, now),
+    isNotNull(orderReadyAlerts.chatId),
+    isNull(orderReadyAlerts.notifiedAt),
   ))
 }
 
@@ -114,7 +115,7 @@ export async function claimOrderReady(db: Db, tenantId: string, orderId: string,
 }
 
 /**
- * Sent (or given up on): the chat is forgotten. Only for the subscription and claim the sender
+ * Telegram accepted the message: the chat is forgotten. Only for the subscription and claim the sender
  * holds, so an old send never marks a newer chat. Returns whether it did.
  */
 export async function markOrderReadyComplete(db: Db, claim: OrderReadyClaim, at: Date): Promise<boolean> {
@@ -140,7 +141,7 @@ export async function markOrderReadyParked(db: Db, claim: OrderReadyClaim): Prom
   return done.length === 1
 }
 
-/** Too many tries: the chat is forgotten without a "sent" mark (nothing was confirmed). */
+/** Blocked, no longer relevant or out of retries: the chat is forgotten without a "sent" mark (nothing was confirmed). */
 export async function markOrderReadyAbandoned(db: Db, claim: OrderReadyClaim): Promise<boolean> {
   const done = await db.update(orderReadyAlerts)
     .set({ chatId: null, claimToken: null, claimUntil: null, retryAt: null })

@@ -137,10 +137,11 @@ describe('messages repository tenant boundaries (D194)', () => {
     expect(await tryGuardedBatch(db, [alerts.subscribeOrderReadyAlertStatement(db, OTHER, OTHER, OTHER, 'chat', 'sub', NOW), requireOneChange(db)])).toBe(true)
     expect(await alerts.claimOrderReady(db, OURS, OTHER, UNTIL, NOW)).toBeUndefined()
     const claim = (await alerts.claimOrderReady(db, OTHER, OTHER, UNTIL, NOW))!
-    expect(await alerts.hasOrderReadyClaim(db, OURS, OTHER, NOW)).toBe(false)
-    expect(await alerts.hasOrderReadyClaim(db, OTHER, OTHER, NOW)).toBe(true)
+    expect(await alerts.hasPendingOrderReady(db, OURS, OTHER)).toBe(false)
+    expect(await alerts.hasPendingOrderReady(db, OTHER, OTHER)).toBe(true)
     expect(await alerts.markOrderReadyComplete(db, { ...claim, tenantId: OURS }, NOW)).toBe(false)
     expect(await alerts.markOrderReadyComplete(db, claim, NOW)).toBe(true)
+    expect(await alerts.hasPendingOrderReady(db, OTHER, OTHER)).toBe(false)
   })
 
   it('rolls a rule change back when its audit cannot be recorded', async () => {

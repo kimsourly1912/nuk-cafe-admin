@@ -353,10 +353,10 @@ describe('a Telegram message when it\'s ready (D157)', () => {
     expect(await page.getByText('Get a message when it\'s ready').count()).toBe(0)
   })
 
-  it('with a bot: Message me on Telegram, Open Telegram, and the page says so once Start was tapped', async () => {
+  it('with a bot: Message me on Telegram, Open Telegram, and the page says so once Start was tapped', { timeout: 60_000 }, async () => {
     const order = await placeOrder(seed.customers.followerB)
     // The e2e server has no bot: the browser's two requests are answered here, as a server with one would.
-    let state: 'off' | 'waiting' | 'on' = 'off'
+    let state: 'off' | 'waiting' | 'on' | 'sent' = 'off'
     const botUrl = 'https://t.me/nuk_cafe_bot?start=o_test-code'
     const { page, problems } = await signedIn(seed.customers.followerB, `/c/nuk/orders/${order.id}`, 390, async (page) => {
       await page.route(`**/api/c/nuk/shop/orders/${order.id}/telegram`, async (route) => {
@@ -381,6 +381,14 @@ describe('a Telegram message when it\'s ready (D157)', () => {
     state = 'on'
     await page.getByText('We\'ll message you on Telegram when it\'s ready.').waitFor({ timeout: 10_000 })
     expect(await open.count()).toBe(0)
+
+    await counter(order, 'pay', 1)
+    await counter(order, 'ready', 2)
+    await page.getByText('Ready for pickup').waitFor(POLL)
+    expect(await page.getByText('We\'ll message you on Telegram when it\'s ready.').count()).toBe(0)
+    // Delivery finishes after the order changed. The same visible tab must pick it up.
+    state = 'sent'
+    await page.getByText('Sent to your Telegram.').waitFor(POLL)
     expect(problems).toEqual([])
   })
 })

@@ -1,7 +1,7 @@
 import { Api } from 'grammy'
 import type { Update } from 'grammy/types'
 import { eq } from 'drizzle-orm'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { updateBranchSettings } from '#server/features/branches'
 import type { Actor, BranchActor } from '#server/features/identity'
 import { createCategory, createItem, publishItem } from '#server/features/menu'
@@ -208,6 +208,7 @@ describe('the message when it\'s ready (D157)', () => {
     telegram.calls = []
     expect(await sendOrderReadyAlert(db, telegram.api, TEST_TENANT, done, CAFE_URL, later(7))).toBe(false)
     expect(telegram.calls).toEqual([])
+    expect((await status(done, later(8))).status).toBe('off')
   })
 
   it('gives up on a customer who blocked the bot, and throws on anything else so the outbox retries', async () => {
@@ -222,7 +223,8 @@ describe('the message when it\'s ready (D157)', () => {
 
     telegram.answer = () => ({ ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' })
     expect(await sendOrderReadyAlert(db, telegram.api, TEST_TENANT, orderId, CAFE_URL, later(7))).toBe(false)
-    expect((await db.select().from(orderReadyAlerts))[0]).toMatchObject({ chatId: null, notifiedAt: later(7) })
+    expect((await db.select().from(orderReadyAlerts))[0]).toMatchObject({ chatId: null, notifiedAt: null, retryAt: null })
+    expect((await status(orderId, later(8))).status).toBe('off')
   })
 
   it('a chat that signs up after the order was marked ready gets the message at once', async () => {
@@ -458,6 +460,31 @@ describe('the ready message\'s delivery: one claim, durable recovery', () => {
     const cafeReads = queries.filter(query => /from "organization"/.test(query))
     expect(cafeReads.length).toBeGreaterThan(0)
     for (const query of cafeReads) expect(query).toMatch(/"organization"\."id" = \?/)
+  })
+
+  it('retries the event when the scheduler parks between a missed claim and the follow-up read', async () => {
+    const orderId = await place()
+    await subscribe(orderId)
+    await pay(orderId)
+    const scheduler = (await repo.claimOrderReady(db, TEST_TENANT, orderId, later(7), later(4)))!
+    await ready(orderId)
+    const claim = repo.claimOrderReady
+    const spy = vi.spyOn(repo, 'claimOrderReady').mockImplementationOnce(async (...args) => {
+      const missed = await claim(...args)
+      expect(missed).toBeUndefined()
+      expect(await repo.markOrderReadyParked(db, scheduler)).toBe(true)
+      return missed
+    })
+    try {
+      await expect(sendOrderReadyAlert(db, telegram.api, TEST_TENANT, orderId, CAFE_URL, later(6))).rejects.toThrow(/another run/)
+    }
+    finally {
+      spy.mockRestore()
+    }
+    expect(readyTexts()).toHaveLength(0)
+    expect(await sendOrderReadyAlert(db, telegram.api, TEST_TENANT, orderId, CAFE_URL, later(8))).toBe(true)
+    expect(await sendOrderReadyAlert(db, telegram.api, TEST_TENANT, orderId, CAFE_URL, later(9))).toBe(false)
+    expect(readyTexts()).toHaveLength(1)
   })
 
   it('a message still being prepared is parked by the scheduled run, then sent by the ready event', async () => {

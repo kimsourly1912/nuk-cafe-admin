@@ -140,7 +140,9 @@ const CLAIM_MS = 2 * MINUTE
 async function attemptOrderReady(db: Db, api: Api, tenantId: string, orderId: string, cafeUrl: string | undefined, now: Date, onBusy: 'throw' | 'skip'): Promise<boolean> {
   const claim = await repo.claimOrderReady(db, tenantId, orderId, new Date(now.getTime() + CLAIM_MS), now)
   if (!claim) {
-    if (onBusy === 'throw' && await repo.hasOrderReadyClaim(db, tenantId, orderId, now)) throw new Error('The customer\'s ready message is being sent by another run; retrying later.')
+    // The scheduler can park a preparing snapshot between our failed claim and this read.
+    // Retry the event for any unsent subscription, even if the lease just disappeared.
+    if (onBusy === 'throw' && await repo.hasPendingOrderReady(db, tenantId, orderId)) throw new Error('The customer\'s ready message is still pending after another run claimed it. Retrying later.')
     return false
   }
   try {
@@ -153,7 +155,7 @@ async function attemptOrderReady(db: Db, api: Api, tenantId: string, orderId: st
     }
     if (!alert || !cafeName || alert.status !== 'ready') {
       // Completed or cancelled before the event was handled: nothing to say any more.
-      await repo.markOrderReadyComplete(db, claim, now)
+      await repo.markOrderReadyAbandoned(db, claim)
       return false
     }
     try {
@@ -162,7 +164,7 @@ async function attemptOrderReady(db: Db, api: Api, tenantId: string, orderId: st
     catch (error) {
       if (!isBlockedError(error)) throw error
       log('info', 'Telegram: a customer blocked the bot before their order was ready', { orderId })
-      await repo.markOrderReadyComplete(db, claim, now)
+      await repo.markOrderReadyAbandoned(db, claim)
       return false
     }
     // False when the chat was replaced meanwhile: the new subscription is not ours to mark.
