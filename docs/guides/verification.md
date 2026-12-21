@@ -15,6 +15,8 @@ Every "done" item states how it was checked. Keep using these labels:
 
 ## How to verify
 
+- **Counter lookup:** Run `server/features/orders/tests/counter-performance.test.ts`, `app/features/counter/tests/counter.test.ts` and `test/e2e/counter.test.ts`. Check a tie at the page boundary and a completion between requests. The server fixture exercises the real 500-row boundary. Browser fixtures simulate two pages and an overnight collision. Search for a numeric name to hide one duplicate and check that the other still shows its business day.
+
 - **Order ready alerts (D182).** Release the scheduled worker's claim between the ready event's failed claim and its next read. A retry must send once. Check both the Telegram calls and the customer status for blocked and completed orders. An empty chat ID alone cannot distinguish success from a skipped send.
 
 - **Menu quantities:** Run `app/features/menu/tests/menu.test.ts`, `test/e2e/shop-menu.test.ts` and `test/e2e/shop-tracking.test.ts`. Check a two-unit request with only one slot left, then change the add-ons. The menu card controls only plain copies. Read quantities with notes from the order panel. Try `0.5` on a card and `2x` on blur to catch partial parsing.

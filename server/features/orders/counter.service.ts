@@ -109,10 +109,13 @@ export async function listCounterQueue(db: Db, actor: BranchActor, now = new Dat
  * they were placed in, the most recently finished first. Read only: the counter looks an order up
  * ("I paid, why was it cancelled?"), it doesn't change it. Older days are in the admin's Reports.
  */
-export async function listFinishedToday(db: Db, actor: BranchActor, now = new Date()): Promise<CounterFinishedOrders> {
+export async function listFinishedToday(db: Db, actor: BranchActor, now = new Date(), cursor?: string): Promise<CounterFinishedOrders> {
   const businessDate = await businessDateOf(db, actor.tenantId, actor.branchId, now)
-  const { rows, lines, payments } = await repo.finishedOrderRows(db, actor.tenantId, actor.branchId, businessDate)
-  return { businessDate, orders: counterOrders(rows, lines, payments) }
+  const before = cursor ? { time: Number(cursor.split(':')[0]), id: cursor.slice(cursor.indexOf(':') + 1) } : undefined
+  const { rows, lines, payments, hasMore } = await repo.finishedOrderRows(db, actor.tenantId, actor.branchId, businessDate, before)
+  const last = rows.at(-1)
+  const nextCursor = hasMore && last ? `${(last.completedAt ?? last.cancelledAt ?? last.placedAt).getTime()}:${last.id}` : null
+  return { businessDate, orders: counterOrders(rows, lines, payments), nextCursor }
 }
 
 /**

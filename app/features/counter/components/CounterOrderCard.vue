@@ -13,12 +13,14 @@ import { firstName, itemCount, itemNames, orderNumber, orderTypeText, payBySoon,
 
 const props = defineProps<{
   order: CounterOrder
+  showBusinessDate: boolean
   now: number
   isNew: boolean
   busy: boolean
 }>()
 const emit = defineEmits<{ open: [], action: [] }>()
 
+const numberLabel = computed(() => orderNumber(props.order) + (props.showBusinessDate ? `, business day ${props.order.businessDate}` : ''))
 const unpaid = computed(() => props.order.status === 'awaiting_payment')
 const soon = computed(() => unpaid.value && payBySoon(props.order, props.now))
 const action = computed(() => {
@@ -34,7 +36,7 @@ const action = computed(() => {
   <article
     class="rounded-lg bg-default p-3 ring transition-opacity dark:bg-elevated"
     :class="[isNew ? 'ring-2 ring-primary' : 'ring-default dark:ring-accented', busy && 'opacity-60']"
-    :aria-label="`Order ${orderNumber(order)}`"
+    :aria-label="`Order ${numberLabel}`"
     :aria-busy="busy"
   >
     <!-- The number is the button, stretched over this block (D152): "Open order 042" holds the 042 it shows -->
@@ -44,6 +46,7 @@ const action = computed(() => {
           <button
             type="button"
             class="text-start text-3xl font-bold tabular-nums text-highlighted after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-primary"
+            :aria-label="`Open order ${numberLabel}`"
             @click="emit('open')"
           >
             <span class="sr-only">Open order </span>{{ orderNumber(order) }}
@@ -57,6 +60,13 @@ const action = computed(() => {
         </span>
         <span class="text-base font-semibold tabular-nums text-highlighted">{{ formatMinor(order.totalMinor) }}</span>
       </div>
+      <UBadge
+        v-if="showBusinessDate"
+        :label="`Business day · ${order.businessDate}`"
+        color="warning"
+        variant="subtle"
+        class="mt-1"
+      />
       <p class="mt-1 truncate text-sm font-medium text-highlighted">
         {{ firstName(order.customer.name) }}
       </p>
@@ -91,7 +101,7 @@ const action = computed(() => {
       block
       size="lg"
       class="mt-3"
-      :aria-label="`${action.label}: order ${orderNumber(order)}`"
+      :aria-label="`${action.label}: order ${numberLabel}`"
       @click="emit('action')"
     />
   </article>

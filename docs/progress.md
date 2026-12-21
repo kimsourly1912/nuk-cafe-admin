@@ -8,6 +8,12 @@
 - Refresh the alert when the order reaches Ready or Completed. Keep checking pending delivery while Ready in a visible tab.
 - Isolated Node checks exercised the original and revised delivery and polling functions with simulated storage, timing and Telegram. The missed event recovered with one send, blocked and completed orders stayed unsent, temporary failure scheduled a retry and the page observed success. Added server and browser regressions. Local Corepack access failed and the local clone lacks dependencies. Full checks remain for CI.
 
+### Counter number and finished-order lookup (2026-12-18)
+
+- Flag repeated pickup numbers by business date across the full active queue, including filtered cards and the order panel. Numeric searches check names and numbers.
+- Fetch finished orders in pages of 500 ordered by finish time and id. Publish the whole business day together and restart after a day change. Keep branch permissions, filters and stale-list recovery.
+- Isolated TypeScript and SQLite checks passed for numeric names, duplicate numbers, a day change and 1,001 tied rows with another completion between reads. Added service and browser regressions. Full tests run in PR CI because local Corepack is inaccessible and the stale local clone has no dependencies.
+
 ### Customer menu quantity controls (2026-12-18)
 
 - Check the whole quantity against the current cart before adding from detail. Show remaining room, keep the choice open when it cannot fit and preserve Order again's partial-fit feedback.

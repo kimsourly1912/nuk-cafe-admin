@@ -114,6 +114,38 @@ async function longQueue(page: Page) {
 }
 
 describe('the counter', () => {
+  it('distinguishes repeated numbers across business days even after a numeric name search', async () => {
+    const now = new Date().toISOString()
+    const orders = ['2026-12-17', '2026-12-18'].map((businessDate, i) => ({
+      id: `overnight-${i}`,
+      version: 2,
+      pickupNumber: 42,
+      businessDate,
+      status: i ? 'preparing' : 'ready',
+      orderType: 'pickup',
+      table: null,
+      customer: { name: i ? '123' : 'Dara' },
+      lines: [{ itemName: 'Tea', quantity: 1, totalMinor: 100, unitPriceMinor: 100, regularUnitPriceMinor: null, promotion: null }],
+      totalMinor: 100,
+      placedAt: now,
+      paymentDueAt: now,
+      payment: null,
+    }))
+    const { page } = await cashierAtCounter(1180, async (page) => {
+      await page.route('**/api/c/nuk/counter/*/orders', route => route.fulfill({
+        json: { orders, khrRate: null, khqr: null, serverTime: now, finishedToday: 2 },
+      }))
+    })
+    const search = page.getByRole('textbox', { name: 'Search orders by number or name' })
+    await search.fill('042')
+    await page.getByText('Business day · 2026-12-17').waitFor()
+    await page.getByText('Business day · 2026-12-18').waitFor()
+    await search.fill('123')
+    await expect.poll(() => page.getByRole('article').count()).toBe(1)
+    await page.getByRole('button', { name: 'Open order 042, business day 2026-12-18' }).click()
+    await panel(page).getByText(/Business day · 2026-12-18/).first().waitFor()
+  })
+
   it('from a tablet up the board fills the screen: columns are one height and each scrolls under its title (D269)', async () => {
     const { page } = await cashierAtCounter(1180, longQueue)
     await page.getByRole('article', { name: 'Order 911' }).waitFor()
@@ -786,6 +818,32 @@ describe('the counter', () => {
     await page.getByPlaceholder('Search number or name').fill('no such customer')
     await page.getByText('No matching orders').waitFor()
     expect(problems).toEqual([])
+  })
+
+  it('searches older finished pages by numeric guest name', async () => {
+    const { page } = await cashierAtCounter(1180)
+    const branchPath = `/c/nuk/counter/${seed.openBranchId}`
+    const now = new Date().toISOString()
+    await page.route('**/orders/finished*', (route) => {
+      const older = new URL(route.request().url()).searchParams.get('cursor') === '1000:new'
+      const order = {
+        id: older ? 'old' : 'new',
+        pickupNumber: older ? 7 : 8,
+        customer: { name: older ? '123' : 'Sokha' },
+        status: 'completed',
+        orderType: 'pickup',
+        completedAt: now,
+        lines: [{ itemName: 'Tea', quantity: 1 }],
+        payment: null,
+        totalMinor: 100,
+      }
+      return route.fulfill({ json: { businessDate: '2026-12-18', orders: [order], nextCursor: older ? null : '1000:new' } })
+    })
+    await page.goto(url(`${branchPath}/finished`), { waitUntil: 'hydration' })
+    await page.getByRole('button', { name: 'Order 008', exact: true }).waitFor()
+    await page.getByPlaceholder('Search number or name').fill('123')
+    await expect.poll(() => page.getByRole('button', { name: 'Order 008', exact: true }).count()).toBe(0)
+    await page.getByRole('button', { name: 'Order 007', exact: true }).waitFor()
   })
 
   it('refreshes Finished today for another cashier and keeps the list during a connection failure', async () => {
