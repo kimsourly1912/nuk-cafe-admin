@@ -114,9 +114,14 @@ const totalKhr = computed(() => (props.khrRate ? toRiel(totalMinor.value, props.
 // The queue may still show the order after pay-by. Use its server clock to stop new manual payments.
 const paymentDeadline = computed(() => props.order?.status === 'awaiting_payment' ? Date.parse(props.order.paymentDueAt) : null)
 const deadlinePassed = ref(false)
-watch([open, paymentDeadline, () => props.serverOffset], ([visible, deadline, offset], _, onCleanup) => {
-  deadlinePassed.value = visible && deadline !== null && deadline <= Date.now() + offset
+watch([open, paymentDeadline, () => props.serverOffset, () => props.order?.id], ([visible, deadline, offset, id], previous, onCleanup) => {
+  // A stale queue can move the estimated server clock back. Never reopen the same deadline.
+  if (id !== previous[3] || deadline !== previous[1]) deadlinePassed.value = false
   if (!visible || deadline === null || deadlinePassed.value) return
+  if (deadline <= Date.now() + offset) {
+    deadlinePassed.value = true
+    return
+  }
   const timer = setTimeout(() => {
     deadlinePassed.value = true
   }, deadline - Date.now() - offset)

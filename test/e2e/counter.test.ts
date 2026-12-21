@@ -794,7 +794,10 @@ describe('the counter', () => {
     await confirm.click()
     await sheet.getByRole('button', { name: 'Try again' }).waitFor()
     await sheet.getByRole('textbox').fill('edited')
+    // The late queue snapshot carries its original serverTime. It must not reopen pay-by.
+    const stale = page.waitForResponse(queueUrl)
     await page.clock.fastForward(31 * 60_000)
+    await (await stale).finished()
     const retry = sheet.getByRole('button', { name: 'Check payment', exact: true })
     await retry.waitFor()
     expect(await confirm.isDisabled()).toBe(true)
