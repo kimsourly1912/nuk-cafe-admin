@@ -638,6 +638,31 @@ describe('the counter', () => {
     await sheet.getByRole('button', { name: 'Mark ready' }).waitFor()
   })
 
+  it('shows the cash return when a lost payment reply is retried after cancellation', { timeout: 60_000 }, async () => {
+    allowBrowserProblems(/request failed: POST \/api\/c\/nuk\/counter\/[\w-]+\/orders\/[\w-]+\/pay \(net::ERR_FAILED\)/)
+    const order = await placeOrder(seed.customers.counterShopperA)
+    const { page } = await cashierAtCounter()
+    const queueUrl = url(`/api/c/nuk/counter/${seed.openBranchId}/orders`)
+    const payUrl = `${queueUrl}/${order.id}/pay`
+    await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+    const sheet = panel(page)
+    const unpaid = await page.request.get(queueUrl)
+    await page.route(queueUrl, route => route.fulfill({ response: unpaid }))
+    await page.route(payUrl, async (route) => {
+      const paid = await route.fetch()
+      expect(paid.status()).toBe(200)
+      await route.abort()
+    }, { times: 1 })
+    await sheet.getByRole('button', { name: 'Confirm payment · $2.25' }).click()
+    const retry = sheet.getByRole('button', { name: 'Try again', exact: true })
+    await retry.waitFor()
+    await command(order, 'cancel', { version: 2, reason: 'item_unavailable', note: null, returnMethod: 'cash' })
+    await retry.click()
+    await toast(page, `Order ${number(order)} cancelled`).waitFor()
+    await page.getByText('Payment already returned in cash. Do not return it again.').first().waitFor()
+    expect(await page.getByText('It\'s now being prepared.', { exact: true }).count()).toBe(0)
+  })
+
   it('stops taking cash at pay-by while the queue still shows the unpaid order', async () => {
     const order = await placeOrder(seed.customers.counterShopperA)
     const { page } = await cashierAtCounter(1180, page => page.clock.install())
