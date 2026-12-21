@@ -176,6 +176,7 @@ async function confirmPayment() {
         color: 'warning',
         icon: 'i-lucide-triangle-alert',
         duration: Number.POSITIVE_INFINITY,
+        progress: false,
       })
     }
     else {
@@ -213,6 +214,7 @@ function onKhqrRefund(check: Extract<KhqrCheck, { status: 'refund_needed' }>) {
     color: 'warning',
     icon: 'i-lucide-triangle-alert',
     duration: Number.POSITIVE_INFINITY,
+    progress: false,
   })
   void invalidate('counter')
 }
