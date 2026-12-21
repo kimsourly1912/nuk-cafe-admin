@@ -5,7 +5,7 @@
 ### Guard manual KHQR at the order deadline (2026-12-21)
 
 - Stop new cash and KHQR confirmations on the server-adjusted timer and recheck when clicked. Individual QR expiry before pay-by still allows replacement and manual confirmation. Keep automatic Bakong checks active. After an uncertain KHQR submission, Check payment replays only the captured input and key for that order.
-- Isolated clock replay covered cash, printed and generated KHQR one millisecond before pay-by, at it and one millisecond later. With the timer delayed, removing the click guard allowed expired requests again. Added browser cases for QR expiry, a stale queue and an edited reference after a lost response. Project checks run in CI because no local checkout was available.
+- Isolated clock replay covered cash, printed and generated KHQR one millisecond before pay-by, at it and one millisecond later. With the timer delayed, removing the click guard allowed expired requests again. Added browser cases for QR expiry, a stale queue and an edited reference after a lost response. The first browser run caught a stale queue timestamp reopening the deadline after a lost reply. Keep an elapsed deadline closed for the same order and due time. Project checks run in CI because no local checkout was available.
 
 ### Manual KHQR confirmation at the order deadline (2026-12-21)
 
