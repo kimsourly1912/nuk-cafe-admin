@@ -760,7 +760,9 @@ export const khqrCheckSchema = v.union([
   v.object({ status: v.literal('waiting') }),
   /** Something arrived on this QR that isn't its amount, currency or account: nothing recorded. */
   v.object({ status: v.literal('mismatch'), received: khqrReceivedSchema }),
-  /** Paid, but the order was already paid another way or cancelled: the money goes back. */
+  /** A late payment whose return was already recorded. No owner-only case details. */
+  v.object({ status: v.literal('refund_recorded'), received: khqrReceivedSchema, order: counterOrderSchema }),
+  /** Open when checked. A delayed response cannot authorize handing out money. */
   v.object({ status: v.literal('refund_needed'), received: khqrReceivedSchema, order: counterOrderSchema }),
   v.object({ status: v.literal('unavailable'), problem: v.picklist(['not_set_up', 'token', 'key', 'refused', 'error']) }),
   v.object({ status: v.literal('unavailable'), problem: v.literal('rate_limited'), retryAt: v.string() }),

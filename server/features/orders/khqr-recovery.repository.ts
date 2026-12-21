@@ -307,6 +307,13 @@ export async function reviewCaseRows(db: Db, tenantId: string, criteria: {
   }
 }
 
+/** Only the disposition of this QR. Review details stay in the owner workspace. */
+export async function hasRecordedReturn(db: Db, tenantId: string, chargeId: string): Promise<boolean> {
+  const review = await firstRow(db.select({ status: khqrReviewCases.status }).from(khqrReviewCases)
+    .where(inTenant(khqrReviewCases, tenantId, eq(khqrReviewCases.chargeId, chargeId))))
+  return review?.status === 'returned'
+}
+
 export function findReviewCase(db: Db, tenantId: string, id: string): Promise<ReviewCaseRow | undefined> {
   return firstRow(selectReviews(db).where(byId(khqrReviewCases, tenantId, id)))
 }

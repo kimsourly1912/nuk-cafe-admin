@@ -11,7 +11,7 @@ import { payOrder } from '#server/features/orders/counter.service'
 import { expireUnpaidOrders } from '#server/features/orders/expiry.service'
 import { checkKhqrCharge } from '#server/features/orders/khqr-check.service'
 import { claimBakongCheck } from '#server/features/orders/khqr.repository'
-import { claimRecovery, dueRecoveryCharges, rescheduleRecovery } from '#server/features/orders/khqr-recovery.repository'
+import { claimRecovery, dueRecoveryCharges, hasRecordedReturn, rescheduleRecovery } from '#server/features/orders/khqr-recovery.repository'
 import { checkKhqrAgain, listKhqrReviews, nextRecoveryCheck, openReviewCase, recordKhqrReturn, recoverKhqrPayments } from '#server/features/orders/khqr-recovery.service'
 import { createKhqrCharge, saveKhqrSettings } from '#server/features/orders/khqr.service'
 import { bakongTokens, counterPayments, khqrCharges, khqrReviewCases, orderEvents, orders } from '#server/features/orders/orders.schema'
@@ -442,6 +442,20 @@ describe('the owner\'s review', () => {
     return { orderId, chargeId: charge.id, id: review!.id }
   }
   const returned = (patch = {}) => ({ version: 1, method: 'cash' as const, currency: 'USD' as const, amount: 875, returnedAt: monday('12:10').toISOString(), reference: null, note: 'Paid twice; handed $8.75 back at the counter', ...patch })
+
+  it('rechecks a late QR before and after its return without asking for a second payout', async () => {
+    const { orderId, chargeId, id } = await openCase()
+    const check = (at: Date) => checkKhqrCharge(db, cafe.cashier, orderId, chargeId, fakeBakong(paid()).client, at)
+    expect(await check(monday('12:05'))).toMatchObject({ status: 'refund_needed' })
+    await recordKhqrReturn(db, cafe.owner, id, returned(), crypto.randomUUID(), monday('12:20'))
+    const result = await check(monday('12:21'))
+    expectOutput(apiContract.counter.orders.khqr.check, result)
+    expect(result).toMatchObject({ status: 'refund_recorded', order: { status: 'preparing' } })
+    expect(await casesOf(orderId)).toMatchObject([{ id, status: 'returned', version: 2 }])
+    expect(await paymentsOf(orderId)).toMatchObject([{ method: 'cash_usd', returnedAt: null }])
+    const other = await openCafe('other-cafe')
+    expect(await hasRecordedReturn(db, other.tenantId, chargeId)).toBe(false)
+  })
 
   it('lists the open case with its order, branch, QR and what arrived', async () => {
     const { orderId } = await openCase()
