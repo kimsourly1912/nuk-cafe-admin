@@ -15,6 +15,8 @@ Every "done" item states how it was checked. Keep using these labels:
 
 ## How to verify
 
+- **Cash returns and linked orders (D106).** Drop the reply after a real payment commits. Keep the first screen on its unpaid snapshot, cancel with a cash return in another session and retry. Check the warning as well as the payment count. Compare the cancellation breakdown and both timelines before and after a guest signs in.
+
 - **Counter lookup:** Run `server/features/orders/tests/counter-performance.test.ts`, `app/features/counter/tests/counter.test.ts` and `test/e2e/counter.test.ts`. Check a tie at the page boundary and a completion between requests. The server fixture exercises the real 500-row boundary. Browser fixtures simulate two pages and an overnight collision. Search for a numeric name to hide one duplicate and check that the other still shows its business day.
 
 - **Order ready alerts (D182).** Release the scheduled worker's claim between the ready event's failed claim and its next read. A retry must send once. Check both the Telegram calls and the customer status for blocked and completed orders. An empty chat ID alone cannot distinguish success from a skipped send.

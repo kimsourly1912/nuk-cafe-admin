@@ -980,6 +980,8 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 
 ### D106: Order tracking on the server (step 6.5a), 2026-09-30
 
+- **Follow-up (2026-12-21)** Customer attribution includes the actor who placed the order and the current owner after guest linking. Keep the original actor IDs. Only the current owner can read the customer order. A payment retry returns the current order, so the cashier sees any recorded return even if another device cancelled after payment.
+
 - **Context:** the customer's order page (D100) knew only "waiting for payment". Tracking (the owner's 6.5 frames and review, 2026-09-30, "use your defaults") needs each step's time, the payment, who cancelled and why, a list of the customer's orders, and the customer's own cancel while unpaid (D45).
 - **Decision:**
   - **`Order` grows** (contract `shared/contracts/orders.ts`): `version`; `paidAt`, `readyAt`, `completedAt`; `payment` (method, amount, riel, when, and how it went back if the order was cancelled after paying). The cashier's name and the KHQR reference stay at the counter.
