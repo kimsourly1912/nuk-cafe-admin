@@ -188,7 +188,7 @@ export async function orderHistoryDetail(db: Db, tenantId: string, id: string, o
       toStatus: event.toStatus,
       by: event.actorId === null
         ? { kind: 'system' as const, name: null }
-        : event.actorId === order.customerId
+        : event.isCustomer
           ? { kind: 'customer' as const, name: firstName(order.customerName) }
           : { kind: 'staff' as const, name: event.actorName },
       reason: event.reason,

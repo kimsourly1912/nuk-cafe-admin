@@ -31,7 +31,7 @@ import { toOrderLine } from './order-lines'
  * `version`, and the change applies only if the order still has the status and version the screen
  * read (a guard in the batch), so two cashiers can't both pay, or pay and cancel, the same order:
  * the second gets 409 `ORDER_CHANGED` with the order's state now. Every command also takes an
- * `Idempotency-Key`: a retry after a lost answer returns the first answer and changes nothing.
+ * `Idempotency-Key`: a retry changes nothing and reads the current order.
  * The change, its event, the payment and the audit entry are one atomic batch.
  */
 
@@ -135,7 +135,7 @@ export async function getCounterOrderHistory(db: Db, actor: BranchActor, orderId
       toStatus: event.toStatus,
       by: event.actorId === null
         ? { kind: 'system' as const, name: null }
-        : event.actorId === row.customerId
+        : event.isCustomer
           ? { kind: 'customer' as const, name: firstName(row.customerName) }
           : { kind: 'staff' as const, name: event.actorName },
       reason: event.reason,
