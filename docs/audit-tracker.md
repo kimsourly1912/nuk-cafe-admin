@@ -16,12 +16,13 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| KHQR warning after switching currency | 2026-12-21 | PR in progress | [#391](https://github.com/kimsourly1912/nuk-cafe-admin/pull/391) separates order warnings from QR selection. Isolated replay passed. Confirm CI and merge. |
+| Manual KHQR confirmation at the order deadline | 2026-12-21 | Open | Reproduced with a stale queue on `3be4e6be`. Cash stops but both manual KHQR paths still submit and get PAYMENT_EXPIRED. See [progress](progress.md). Preserve automatic recovery. |
 
 ## Merged fixes
 
 | Scenario | Last audited | Status | Reference |
 |---|---|---|---|
+| KHQR warning after switching currency | 2026-12-21 | Fixed | [#391](https://github.com/kimsourly1912/nuk-cafe-admin/pull/391) |
 | KHQR duplicate refund warning | 2026-12-21 | Fixed | [#390](https://github.com/kimsourly1912/nuk-cafe-admin/pull/390) |
 | Telegram ready alerts after a missed claim and delayed send confirmation | 2026-12-21 | Fixed | [#387](https://github.com/kimsourly1912/nuk-cafe-admin/pull/387) |
 | Payment retry after a recorded return | 2026-12-21 | Fixed | [#388](https://github.com/kimsourly1912/nuk-cafe-admin/pull/388) |
