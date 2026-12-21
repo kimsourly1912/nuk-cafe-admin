@@ -32,12 +32,12 @@ Branch staff, managers and admins use the **counter app** at `/counter` (its own
 2. Choose the **Payment method**:
    - **Cash USD**: enter **Amount received (USD)** (or tap a quick amount, or **Exact**). The change to give back shows, or how much is short.
    - **Cash riel**: the total in riel at the rate set on Admin → Payments, rounded up to ៛100. Enter **Amount received (៛)**.
-   - **KHQR**: when an admin has set it up, a QR for this order appears with the amount, "Order 042" and the minutes left; with dollars and riel both offered, choose **US dollars** or **Riel**. The customer scans it with their banking app. Once it expires, press **New QR**. Otherwise, ask the customer to scan the counter's printed KHQR and pay the total. Either way, confirm only after the payment appears in your bank app. **Transaction reference** is optional. When the automatic check with Bakong is on, the panel says **Waiting for the payment** under the QR: once the customer pays, the payment is recorded by itself and the panel closes ("Order 042 paid"). You can still confirm by hand.
+   - **KHQR**: when an admin has set it up, a QR for this order appears with the amount, "Order 042" and the minutes left; with dollars and riel both offered, choose **US dollars** or **Riel**. The customer scans it with their banking app. If the QR expires while the order still accepts payment, press **New QR**. Otherwise, ask the customer to scan the counter's printed KHQR and pay the total. Either way, confirm only after the payment appears in your bank app. **Transaction reference** is optional. When the automatic check with Bakong is on, the panel says **Waiting for the payment** under the QR: once the customer pays, the payment is recorded by itself and the panel closes ("Order 042 paid"). You can confirm by hand until the order deadline.
 3. Press **Confirm payment**. The order moves to Preparing.
 
 If another cashier pays or moves the order while you have it open, the panel says so (for example "Paid meanwhile by Sophea") and shows the next step only after you press **OK**.
 
-When the 30 minutes to pay are over, the cash form and **Confirm payment** are disabled, even if the queue still shows the order. If you open another order while a payment is still being confirmed, a successful response shows the paid order number and leaves the current panel open.
+When the 30 minutes to pay are over, new manual cash and KHQR confirmations stop, even if the queue still shows the order. If a KHQR confirmation lost its reply, use **Check payment** to check that original request. Do not ask for another payment. Automatic Bakong checks can still find money already sent. If you open another order while a payment is still being confirmed, a successful response shows the paid order number and leaves the current panel open.
 
 ## Cancel an order
 
