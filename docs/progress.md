@@ -5,7 +5,7 @@
 ### Keep late KHQR warnings with the open order (2026-12-21)
 
 - A change of QR currency leaves the current panel's warning handler active. Only the selected QR can update the check display or trigger the paid action. Closing the panel, changing branch or order, or disposing the component invalidates pending notifications.
-- Replayed the extracted functions with synthetic replies and simulated reactivity. The old code missed the USD warning. The revised code passed 28 combinations of four response statuses and seven panel states. Added delayed USD browser cases after switching to riel and leaving for another order. All five delayed response cases passed on the first CI run. Cleaned up the extra unpaid order after later placement requests returned 409 and reviewed the five tester guides referencing counter help. Full checks run in CI because the local workspace disconnected.
+- Replayed the extracted functions with synthetic replies and simulated reactivity. The old code missed the USD warning. The revised code passed 28 combinations of four response statuses and seven panel states. Added delayed USD browser cases after switching to riel and leaving for another order. All 41 counter tests passed after releasing the second shopper's unpaid order. Clear each test's paid order from the shared queue too. Reviewed the five tester guides referencing counter help. Full checks run in CI because the local workspace disconnected.
 
 ### Late KHQR warnings after a currency switch (2026-12-21)
 

@@ -504,6 +504,7 @@ describe('the counter', () => {
     const order = await placeOrder(seed.customers.counterShopperA)
     const next = action === 'leave' ? await placeOrder(seed.customers.counterShopperB) : null
     const rateId = crypto.randomUUID()
+    let paidVersion: number | undefined
     try {
       await sql(`insert into khqr_settings (tenant_id, enabled, account_id, merchant_name, merchant_city, currencies, version, updated_by, updated_at) values (${NUK}, 1, 'nukcafe@aclb', 'NUK Cafe', 'Phnom Penh', 'USD,KHR', 1, ${admin}, ?)`, [Date.now()])
       await sql(`insert into exchange_rates (id, tenant_id, currency, per_usd, effective_from, set_by) values (?, ${NUK}, 'KHR', 4100, ?, ${admin})`, [rateId, Date.now() - 60_000])
@@ -537,6 +538,7 @@ describe('the counter', () => {
       const queue = await response.json() as CounterQueue
       const paid = queue.orders.find(current => current.id === order.id)
       expect(paid?.status).toBe('preparing')
+      paidVersion = paid?.version
       reply.resolve(paid!)
       if (next) {
         const result = await request.response()
@@ -559,7 +561,8 @@ describe('the counter', () => {
     finally {
       await sql(`delete from exchange_rates where tenant_id = ${NUK} and id = ?`, [rateId])
       await sql(`delete from khqr_settings where tenant_id = ${NUK}`)
-      // Release the second shopper's unpaid slot for subsequent counter tests.
+      // Keep the shared queue clear for later tests, including the manager's accessibility checks.
+      if (paidVersion !== undefined) await command(order, 'cancel', { version: paidVersion, reason: 'item_unavailable', note: null, returnMethod: 'cash' })
       if (next) await command(next, 'cancel', { version: 1, reason: 'customer_changed_mind', note: null, returnMethod: null })
     }
   })
