@@ -2,12 +2,17 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Guard manual KHQR at the order deadline (2026-12-21)
+
+- Stop new cash and KHQR confirmations on the server-adjusted timer and recheck when clicked. Individual QR expiry before pay-by still allows replacement and manual confirmation. Keep automatic Bakong checks active. After an uncertain KHQR submission, Check payment replays only the captured input and key for that order.
+- Isolated clock replay covered cash, printed and generated KHQR one millisecond before pay-by, at it and one millisecond later. With the timer delayed, removing the click guard allowed expired requests again. Added browser cases for QR expiry, a stale queue and an edited reference after a lost response. Project checks run in CI because no local checkout was available.
+
 ### Manual KHQR confirmation at the order deadline (2026-12-21)
 
 - Confirmed #391 merged at `3be4e6be` after green PR checks. This audit concerns a new manual payment on a stale queue, separate from delayed automatic responses.
 - Replayed the panel's body, confirmation and deadline checks and the payment service's time guard with a fixed clock, simulated reactive values, a waiting order and a stubbed command wrapper. At one millisecond before the deadline all three paths passed the time guard. At the deadline and one millisecond later cash was disabled, but both an issued QR and manual KHQR without a charge still submitted and hit PAYMENT_EXPIRED. No browser, database or bank run.
 - CounterOrderPanel.vue excludes KHQR from both the disabled state and the click-time check. In counter.service.ts, payOrder rejects a new manual payment at or after the order deadline before creating payment statements. The earlier expiry of an individual QR is a separate event.
-- Open follow-up. Block new manual confirmations at the order deadline, including after a delayed timer. Preserve recovery of an uncertain prior submission and automatic Bakong checks for money already received. Cover a stale queue and a QR expiring before the order in browser tests.
+- Audit recommendation. Block new manual confirmations at the order deadline, including after a delayed timer. Preserve recovery of an uncertain prior submission and automatic Bakong checks for money already received. Cover a stale queue and a QR expiring before the order in browser tests.
 
 ### Keep late KHQR warnings with the open order (2026-12-21)
 

@@ -16,7 +16,7 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| Manual KHQR confirmation at the order deadline | 2026-12-21 | Open | Reproduced with a stale queue on `3be4e6be`. Cash stops but both manual KHQR paths still submit and get PAYMENT_EXPIRED. See [progress](progress.md). Preserve automatic recovery. |
+| Manual KHQR confirmation at the order deadline | 2026-12-21 | PR in progress | [#392](https://github.com/kimsourly1912/nuk-cafe-admin/pull/392) guards new payments and keeps original-request recovery. Confirm CI and merge. |
 
 ## Merged fixes
 
