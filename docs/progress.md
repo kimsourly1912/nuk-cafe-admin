@@ -2,12 +2,17 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Keep late KHQR warnings with the open order (2026-12-21)
+
+- A change of QR currency leaves the current panel's warning handler active. Only the selected QR can update the check display or trigger the paid action. Closing the panel, changing branch or order, or disposing the component invalidates pending notifications.
+- Replayed the extracted functions with synthetic replies and simulated reactivity. The old code missed the USD warning. The revised code passed 28 combinations of four response statuses and seven panel states. Added delayed USD browser cases after switching to riel and leaving for another order. Full checks run in CI because the local workspace disconnected.
+
 ### Late KHQR warnings after a currency switch (2026-12-21)
 
 - Verified #390 merged as `ff5b7df1` and its PR checks passed. That fix covers the wording and return status. This audit covers delivery to the same open counter panel after switching currency.
 - Held a USD check, selected KHR and loaded its QR, then released the USD result. In CounterKhqr.vue, the revision and selection guard returned before emitting the refund event. Both `refund_needed` and `refund_recorded` reached the warning handler without a switch. Neither did after switching. The KHR charge remained selected. Closed panels and other orders ignored the old results as expected.
 - Isolated Node replay of the component functions and parent warning handler with stubbed reactivity and API replies. No browser or live bank run. The server writes or finds the owner review before returning either status, based on code inspection. No loss of a stored payment demonstrated.
-- Open follow-up. Preserve the new QR while surfacing a late warning for the original currency only in the same active cafe, branch and order. Cover switching, closing and changing orders in a browser regression.
+- Audit recommendation. Preserve the new QR while surfacing a late warning for the original currency only in the same active cafe, branch and order. Cover switching, closing and changing orders in a browser regression.
 
 ### Counter checks for a recorded KHQR return (2026-12-21)
 

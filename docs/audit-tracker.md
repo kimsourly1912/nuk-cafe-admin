@@ -16,7 +16,7 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| KHQR warning after switching currency | 2026-12-21 | Open | Reproduced in an isolated counter fixture on `ff5b7df1`. A pending USD check loses its warning after selecting KHR. Test notification delivery separately from QR selection. See [progress](progress.md). |
+| KHQR warning after switching currency | 2026-12-21 | PR in progress | [#391](https://github.com/kimsourly1912/nuk-cafe-admin/pull/391) separates order warnings from QR selection. Isolated replay passed. Confirm CI and merge. |
 
 ## Merged fixes
 
