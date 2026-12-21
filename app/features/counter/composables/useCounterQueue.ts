@@ -1,6 +1,7 @@
 import { useDocumentVisibility, useIntervalFn, useLocalStorage } from '@vueuse/core'
 import type { CounterOrder } from '#shared/contracts/orders'
-import { NEW_FOR_MS } from '../utils/counter'
+import type { OrderSeen } from '../utils/counter'
+import { NEW_FOR_MS, trackQueueOrders } from '../utils/counter'
 import { useCounterSound } from './useCounterSound'
 
 /** The new-order sound, on or off in this browser (the header's user menu, on every counter page). */
@@ -39,33 +40,27 @@ export function useCounterQueue(branchId: MaybeRefOrGetter<string>) {
   // --- When the queue last loaded (D149) ---
   // A failed refresh keeps the board (`useApiQuery`, D150); this says how old it is.
   const updatedAt = ref<string | null>(null)
-  watch(() => toValue(branchId), () => {
-    updatedAt.value = null
-  })
 
   // --- New orders ---
   const muted = useCounterMuted()
   const sound = useCounterSound()
-  const firstSeen = ref(new Map<string, number>())
-  let loaded = false
+  const history = shallowRef<Map<string, OrderSeen> | null>(null)
+  watch(() => toValue(branchId), () => {
+    updatedAt.value = null
+    history.value = null
+  })
   watch(() => query.data.value, (queue) => {
     if (!queue) return
     offset.value = Date.parse(queue.serverTime) - Date.now()
     tick.value = Date.now()
     updatedAt.value = new Date().toISOString()
-    let arrived = false
-    for (const order of queue.orders) {
-      if (firstSeen.value.has(order.id)) continue
-      // The first load's orders aren't new; later ones are.
-      firstSeen.value.set(order.id, loaded ? now.value : 0)
-      if (loaded && order.status === 'awaiting_payment') arrived = true
-    }
-    loaded = true
+    const { history: next, arrived } = trackQueueOrders(history.value, queue.orders, now.value)
+    history.value = next
     if (arrived && !muted.value) sound.chime()
   }, { immediate: true })
 
   const isNew = (order: CounterOrder) => {
-    const seen = firstSeen.value.get(order.id)
+    const seen = history.value?.get(order.id)?.firstSeen
     return Boolean(seen) && now.value - seen! < NEW_FOR_MS
   }
 

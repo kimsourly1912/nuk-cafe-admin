@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CounterOrder } from '#shared/contracts/orders'
 import { ApiError } from '~/utils/api-error'
-import { changeDue, commandFailure, firstName, itemCount, itemNames, lastUpdatedText, matchesSearch, orderTypeText, payBySoon, queueLongStale, queueTitle, repeatedNumbers, rielQuickAmounts, timeAgo, usdQuickAmounts } from '../utils/counter'
+import { changeDue, commandFailure, firstName, itemCount, itemNames, lastUpdatedText, matchesSearch, orderTypeText, payBySoon, queueLongStale, queueTitle, repeatedNumbers, rielQuickAmounts, timeAgo, trackQueueOrders, usdQuickAmounts } from '../utils/counter'
 
 const order = (over: Partial<CounterOrder> = {}): CounterOrder => ({
   id: 'o1', version: 1, pickupNumber: 42, businessDate: '2026-09-29', status: 'awaiting_payment', orderType: 'pickup', table: null,
@@ -14,6 +14,44 @@ const order = (over: Partial<CounterOrder> = {}): CounterOrder => ({
   paidAt: null, readyAt: null, completedAt: null, cancelledAt: null, payment: null, ...over,
 })
 const at = (hhmm: string) => Date.parse(`2026-09-29T${hhmm}:00.000Z`)
+
+describe('counter order alerts', () => {
+  const start = at('03:00')
+  const waiting = order()
+  const ready = order({ id: 'ready', status: 'ready' })
+
+  it('starts quietly, chimes for a new unpaid order and keeps its original badge time across gaps', () => {
+    const initial = trackQueueOrders(null, [ready], start)
+    expect(initial.arrived).toBe(false)
+    expect(initial.history.get(ready.id)?.firstSeen).toBe(0)
+    const next = trackQueueOrders(initial.history, [ready, waiting], start + 10_000)
+    expect(next.arrived).toBe(true)
+    const gap = trackQueueOrders(next.history, [], start + 20_000)
+    const back = trackQueueOrders(gap.history, [ready, waiting], start + 30_000)
+    expect(back.arrived).toBe(false)
+    expect(back.history.get(waiting.id)?.firstSeen).toBe(start + 10_000)
+    expect(back.history.get(ready.id)?.firstSeen).toBe(0)
+    const later = trackQueueOrders(back.history, [], at('03:10'))
+    expect(later.history.has(ready.id)).toBe(false)
+    expect(trackQueueOrders(later.history, [waiting], at('03:11')).arrived).toBe(false)
+    expect(trackQueueOrders(later.history, [], at('03:30')).history.size).toBe(0)
+  })
+
+  it('drops departed orders while keeping an active card through a long refresh gap', () => {
+    let history = trackQueueOrders(null, [ready], start).history
+    for (let i = 0; i < 1000; i++) {
+      const now = start + i * 10_000
+      const next = trackQueueOrders(history, [ready, order({ id: String(i), status: 'preparing' })], now)
+      expect(next.arrived).toBe(false)
+      expect(next.history.size).toBeLessThanOrEqual(7)
+      history = next.history
+    }
+    const afterGap = trackQueueOrders(history, [ready], at('08:00'))
+    expect(afterGap.history.size).toBe(1)
+    expect(afterGap.history.get(ready.id)?.firstSeen).toBe(0)
+    expect(trackQueueOrders(afterGap.history, [], at('08:01')).history.size).toBe(0)
+  })
+})
 
 describe('what a card says (D102)', () => {
   it('number, type, first name, items', () => {

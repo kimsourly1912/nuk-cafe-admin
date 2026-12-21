@@ -85,6 +85,34 @@ export function queueTitle(orders: Pick<CounterOrder, 'status'>[], longStale = f
 /** Orders shown as new: arrived in the last minute (after the screen's first load). */
 export const NEW_FOR_MS = 60_000
 
+export interface OrderSeen {
+  firstSeen: number
+  keepUntil: number
+}
+
+/** Update only on a successful, complete queue snapshot. Never age out an order still on screen. */
+export function trackQueueOrders(previous: ReadonlyMap<string, OrderSeen> | null, orders: CounterOrder[], now: number) {
+  const history = new Map<string, OrderSeen>()
+  let arrived = false
+  for (const order of orders) {
+    const seen = previous?.get(order.id)
+    const unpaid = order.status === 'awaiting_payment'
+    if (previous && !seen && unpaid) arrived = true
+    // A briefly missing card keeps its original badge time. An unpaid order can reappear in
+    // To pay only until its deadline, so suppress a second chime throughout that window.
+    history.set(order.id, {
+      firstSeen: seen?.firstSeen ?? (previous ? now : 0),
+      keepUntil: unpaid ? Math.max(now + NEW_FOR_MS, Date.parse(order.paymentDueAt)) : now + NEW_FOR_MS,
+    })
+  }
+  if (previous) {
+    for (const [id, seen] of previous) {
+      if (!history.has(id) && seen.keepUntil > now) history.set(id, seen)
+    }
+  }
+  return { history, arrived }
+}
+
 /** Pickup numbers restart at 04:00. Check the entire queue before filtering or splitting into tabs. */
 export function repeatedNumbers(orders: Pick<CounterOrder, 'pickupNumber'>[]) {
   const seen = new Set<number>()

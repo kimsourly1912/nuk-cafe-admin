@@ -16,7 +16,7 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| Counter new-order badge and chime history | 2026-12-21 | Open | Low priority. On `04df798e`, an isolated queue replay retained 1,000 IDs with no active orders. Bound first-seen history without repeating alerts. See [progress](progress.md). |
+| Counter new-order badge and chime history | 2026-12-21 | PR in progress | Branch `codex/bound-counter-alert-history`. Isolated 1,000-order replay ended with no IDs after the retention window. Confirm CI and merge. |
 
 ## Merged fixes
 
