@@ -48,7 +48,13 @@ useIntervalFn(() => {
 
 // Each load owns its result only while the panel, order and selection are still current.
 let revision = 0
+// A late payment warning belongs to this open order, even when its displayed QR changes.
+let panelRevision = 0
+watch([() => props.active, () => props.branchId, () => props.order.id], () => {
+  panelRevision++
+}, { flush: 'sync' })
 onScopeDispose(() => {
+  panelRevision++
   revision++
 })
 
@@ -104,6 +110,7 @@ let checking = false
 async function runCheck() {
   const current = charge.value
   if (!props.active || !props.automaticCheck || loading.value || !current || checking || stopped.value || props.disabled) return
+  const panel = panelRevision
   const request = revision
   const selection = selected.value
   const now = Date.now()
@@ -113,10 +120,13 @@ async function runCheck() {
   checking = true
   try {
     const result = await actions.checkKhqr(props.order, current)
-    if (request !== revision || selected.value !== selection || charge.value?.id !== current.id) return
-    check.value = result
-    if (result.status === 'paid') emit('paid', result.order)
-    if (result.status === 'refund_needed' || result.status === 'refund_recorded') emit('refund', result)
+    if (panel !== panelRevision) return
+    const sameQr = request === revision && selected.value === selection && charge.value?.id === current.id
+    if (sameQr) check.value = result
+    if (sameQr && result.status === 'paid') emit('paid', result.order)
+    if ((result.status === 'refund_needed' || result.status === 'refund_recorded') && result.order.id === props.order.id) {
+      emit('refund', result)
+    }
   }
   catch {
     // A network blip or a refusal: the next round asks again; Confirm works meanwhile.
