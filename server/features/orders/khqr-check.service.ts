@@ -5,6 +5,7 @@ import type { BranchActor } from '#server/features/identity'
 import type { BakongClient, BakongTransaction } from './bakong'
 import { receivedMinor } from './bakong'
 import { getCounterOrder, recordCheckedKhqrPayment } from './counter.service'
+import { hasRecordedReturn } from './khqr-recovery.repository'
 import { openReviewCase, receivedByCafe } from './khqr-recovery.service'
 import * as khqrRepo from './khqr.repository'
 import type { ChargeRow } from './khqr.repository'
@@ -90,10 +91,12 @@ export async function checkKhqrCharge(db: Db, actor: BranchActor, orderId: strin
   const [after] = await repo.paymentsOf(db, actor.tenantId, [orderId])
   const current = await getCounterOrder(db, actor, orderId)
   if (after?.khqrChargeId === charge.id) return { status: 'paid', order: current }
-  // Paid on Bakong, but the order was paid another way, or cancelled: the customer gets it back.
+  // Paid on Bakong, but the order was paid another way or cancelled.
   // The case is written before the counter hears it (D266): a failed write is an error, never a
   // warning that only lives in a toast.
   await openReviewCase(db, owned, { reason: current.status === 'cancelled' ? 'order_cancelled' : 'paid_otherwise', currency: charge.currency, amount: charge.amount, transaction: answer.transaction, by: actor.userId, at: now })
+  // A competing check may have opened the same case and an owner may already have resolved it.
+  if (await hasRecordedReturn(db, actor.tenantId, charge.id)) return { status: 'refund_recorded', received, order: current }
   return { status: 'refund_needed', received, order: current }
 }
 

@@ -206,11 +206,13 @@ function onKhqrPaid(paid: CounterOrder) {
   void invalidate('counter')
 }
 
-/** Paid on Bakong after the order was paid another way or cancelled: the money goes back. Stays until dismissed. */
-function onKhqrRefund(check: Extract<KhqrCheck, { status: 'refund_needed' }>) {
+/** A response may arrive after the owner recorded a return. Never direct a payout from a snapshot. */
+function onKhqrRefund(check: Extract<KhqrCheck, { status: 'refund_needed' | 'refund_recorded' }>) {
   toast.add({
     title: `Order ${orderNumber(check.order)}: a KHQR payment arrived after it was ${check.order.status === 'cancelled' ? 'cancelled' : 'paid'}`,
-    description: `Bakong says ${khqrReceivedText(check.received)}. Give it back to the customer: the owner records it under Payments.`,
+    description: check.status === 'refund_recorded'
+      ? `Bakong says ${khqrReceivedText(check.received)}. Return already recorded. Do not pay again.`
+      : `Bakong says ${khqrReceivedText(check.received)}. Ask the owner to check Payments before returning any money.`,
     color: 'warning',
     icon: 'i-lucide-triangle-alert',
     duration: Number.POSITIVE_INFINITY,

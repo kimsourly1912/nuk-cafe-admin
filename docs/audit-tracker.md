@@ -16,7 +16,7 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| KHQR duplicate refund warning | 2026-12-14 (reported) | Open | Prior report only. Identify the exact screen and action, then use synthetic data to distinguish a repeated warning from a second recorded return. Check overlap with #374 and #388 before proposing a fix. |
+| KHQR duplicate refund warning | 2026-12-21 | PR in progress | [#390](https://github.com/kimsourly1912/nuk-cafe-admin/pull/390) reproduced and fixed in isolation. Confirm merge and CI before marking fixed. See [progress](progress.md). |
 
 ## Merged fixes
 

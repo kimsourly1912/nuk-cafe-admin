@@ -34,7 +34,7 @@ const emit = defineEmits<{
   /** Bakong confirmed it and the server recorded the payment: the order as it is now. */
   paid: [order: CounterOrder]
   /** Bakong says this QR was paid, but the order was already paid another way or cancelled. */
-  refund: [check: Extract<KhqrCheck, { status: 'refund_needed' }>]
+  refund: [check: Extract<KhqrCheck, { status: 'refund_needed' | 'refund_recorded' }>]
 }>()
 
 const actions = useCounterActions(() => props.branchId)
@@ -97,7 +97,7 @@ const canRetryManually = computed(() => check.value?.status === 'unavailable'
 /** A final answer, or one only a person can fix: stop asking until Try again. */
 const stopped = computed(() => {
   const status = check.value?.status
-  return status === 'mismatch' || status === 'refund_needed' || status === 'paid' || canRetryManually.value
+  return status === 'mismatch' || status === 'refund_needed' || status === 'refund_recorded' || status === 'paid' || canRetryManually.value
 })
 let checking = false
 
@@ -116,7 +116,7 @@ async function runCheck() {
     if (request !== revision || selected.value !== selection || charge.value?.id !== current.id) return
     check.value = result
     if (result.status === 'paid') emit('paid', result.order)
-    if (result.status === 'refund_needed') emit('refund', result)
+    if (result.status === 'refund_needed' || result.status === 'refund_recorded') emit('refund', result)
   }
   catch {
     // A network blip or a refusal: the next round asks again; Confirm works meanwhile.
@@ -179,7 +179,7 @@ const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US d
         :actions="canRetryManually ? [{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: checkAgain }] : []"
       />
       <p
-        v-else-if="check?.status !== 'refund_needed'"
+        v-else-if="check?.status !== 'refund_needed' && check?.status !== 'refund_recorded'"
         class="flex items-center gap-2 text-sm text-muted"
         role="status"
       >

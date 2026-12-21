@@ -493,6 +493,40 @@ describe('the counter', () => {
     }
   })
 
+  it.each(['refund_needed', 'refund_recorded'])('never directs a payout from a delayed KHQR response (%s)', async (status) => {
+    const admin = '(select id from user where email = \'e2e-admin@example.com\')'
+    const order = await placeOrder(seed.customers.counterShopperA)
+    try {
+      await sql(`insert into khqr_settings (tenant_id, enabled, account_id, merchant_name, merchant_city, currencies, version, updated_by, updated_at) values (${NUK}, 1, 'nukcafe@aclb', 'NUK Cafe', 'Phnom Penh', 'USD', 1, ${admin}, ?)`, [Date.now()])
+      const { page } = await cashierAtCounter()
+      const queueUrl = url(`/api/c/nuk/counter/${seed.openBranchId}/orders`)
+      const unpaid = await page.request.get(queueUrl)
+      await page.route(queueUrl, route => route.fulfill({ response: unpaid }))
+      const checkUrl = `${queueUrl}/${order.id}/khqr/*/check`
+      const reply = Promise.withResolvers<CounterOrder>()
+      await page.route(checkUrl, async route => route.fulfill({
+        json: { status, order: await reply.promise, received: { currency: 'USD', amount: 2.25, toAccountId: 'nukcafe@aclb' } },
+      }))
+      await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+      const pending = page.waitForRequest(checkUrl)
+      await panel(page).getByRole('tab', { name: 'KHQR' }).click()
+      await pending
+      await command(order, 'pay', { version: 1, method: 'cash_usd' })
+      const response = await page.request.get(queueUrl)
+      const queue = await response.json() as CounterQueue
+      const paid = queue.orders.find(current => current.id === order.id)
+      expect(paid?.status).toBe('preparing')
+      reply.resolve(paid!)
+      await page.getByText(status === 'refund_recorded'
+        ? /Return already recorded\. Do not pay again/
+        : /Ask the owner to check Payments before returning any money/).first().waitFor()
+      expect(await page.getByText(/Give it back to the customer/).count()).toBe(0)
+    }
+    finally {
+      await sql(`delete from khqr_settings where tenant_id = ${NUK}`)
+    }
+  })
+
   it('pauses counter polling until the Bakong retry time and resumes automatically', async () => {
     const admin = '(select id from user where email = \'e2e-admin@example.com\')'
     const order = await placeOrder(seed.customers.counterShopperA)
