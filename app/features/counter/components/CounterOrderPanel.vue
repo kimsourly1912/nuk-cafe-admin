@@ -31,6 +31,7 @@ import { changeDue, commandFailure, firstName, orderNumber, orderTypeText, PAYME
 
 const props = defineProps<{
   order: CounterOrder | null
+  showBusinessDate: boolean
   orderId: string | null
   branchId: string
   khrRate: ExchangeRate | null
@@ -243,7 +244,10 @@ const busy = computed(() => (props.order ? actions.isBusy(props.order) : false))
       </span>
     </template>
     <template #description>
-      <span v-if="order">{{ firstName(order.customer.name) }} · placed {{ formatTime(order.placedAt) }}</span>
+      <span v-if="order">
+        {{ firstName(order.customer.name) }} · placed {{ formatTime(order.placedAt) }}
+        <span v-if="showBusinessDate"> · Business day · {{ order.businessDate }}</span>
+      </span>
     </template>
 
     <template #body>

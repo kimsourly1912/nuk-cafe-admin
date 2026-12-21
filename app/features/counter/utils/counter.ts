@@ -85,12 +85,23 @@ export function queueTitle(orders: Pick<CounterOrder, 'status'>[], longStale = f
 /** Orders shown as new: arrived in the last minute (after the screen's first load). */
 export const NEW_FOR_MS = 60_000
 
+/** Pickup numbers restart at 04:00. Check the entire queue before filtering or splitting into tabs. */
+export function repeatedNumbers(orders: Pick<CounterOrder, 'pickupNumber'>[]) {
+  const seen = new Set<number>()
+  const repeated = new Set<number>()
+  for (const { pickupNumber } of orders) {
+    if (seen.has(pickupNumber)) repeated.add(pickupNumber)
+    seen.add(pickupNumber)
+  }
+  return repeated
+}
+
 /** Matches an order by its number ("42", "042") or the customer's name. */
 export function matchesSearch(order: Pick<CounterOrder, 'pickupNumber' | 'customer'>, query: string): boolean {
   const q = query.trim().toLowerCase()
   if (!q) return true
-  if (/^\d+$/.test(q)) return order.pickupNumber === Number(q) || orderNumber(order).includes(q)
-  return order.customer.name.toLowerCase().includes(q)
+  if (order.customer.name.toLowerCase().includes(q)) return true
+  return /^\d+$/.test(q) && (order.pickupNumber === Number(q) || orderNumber(order).includes(q))
 }
 
 // --- Money at the counter ---

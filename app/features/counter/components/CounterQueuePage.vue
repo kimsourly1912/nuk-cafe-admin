@@ -23,7 +23,7 @@ import { useCounterActions } from '../composables/useCounterActions'
 import { useCounterQueue } from '../composables/useCounterQueue'
 import { useCounterSession } from '../composables/useCounterSession'
 import type { ColumnId } from '../utils/counter'
-import { COLUMNS, lastUpdatedText, matchesSearch, queueLongStale, queueTitle } from '../utils/counter'
+import { COLUMNS, lastUpdatedText, matchesSearch, queueLongStale, queueTitle, repeatedNumbers } from '../utils/counter'
 import CounterCancelModal from './CounterCancelModal.vue'
 import CounterHeader from './CounterHeader.vue'
 import CounterOrderCard from './CounterOrderCard.vue'
@@ -61,6 +61,7 @@ const pauseDetail = computed(() => [pause.value?.pausedByName && `By ${pause.val
 const { isCompact } = useLayoutContext()
 const actions = useCounterActions(branchId)
 
+const duplicates = computed(() => repeatedNumbers(queue.value?.orders ?? []))
 const search = ref('')
 const orders = computed(() => (queue.value?.orders ?? []).filter(order => matchesSearch(order, search.value)))
 const columns = computed(() => COLUMNS.map(column => ({ ...column, orders: orders.value.filter(order => order.status === column.status) })))
@@ -268,6 +269,7 @@ useSeoMeta({ robots: 'noindex' })
             v-for="order in shownColumn.orders"
             :key="order.id"
             :order="order"
+            :show-business-date="duplicates.has(order.pickupNumber)"
             :now="now"
             :is-new="isNew(order)"
             :busy="actions.isBusy(order)"
@@ -334,6 +336,7 @@ useSeoMeta({ robots: 'noindex' })
               v-for="order in column.orders"
               :key="order.id"
               :order="order"
+              :show-business-date="duplicates.has(order.pickupNumber)"
               :now="now"
               :is-new="isNew(order)"
               :busy="actions.isBusy(order)"
@@ -372,6 +375,7 @@ useSeoMeta({ robots: 'noindex' })
     <CounterOrderPanel
       v-model:open="panelOpen"
       :order="selected"
+      :show-business-date="!!selected && duplicates.has(selected.pickupNumber)"
       :order-id="selectedId"
       :branch-id="branchId"
       :khr-rate="queue?.khrRate ?? null"
