@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### KHQR return warning after a recorded return (2026-12-21)
+
+- Open on `be9ee34d`. A cash-paid order receives a late matching QR payment. After the owner records its return, a stale counter can check the same QR again. This is separate from owner refund retries (#374) and replaying the original payment confirmation (#388).
+- Isolated Node and SQLite reproduction with the current check, review conflict handler and counter toast function. Simulated Bakong, dependencies and a minimal tenant/charge unique table. A $5 match gave `refund_needed`. Marked the case returned. At +1 second the check gave `waiting`, at +5 seconds it gave `refund_needed` and the same instruction to give money back. One returned row remained. No second transfer demonstrated.
+- The conflict handler finishes recovery without returning the existing case status. The check then always asks for a refund on this path. Test a resolved case and a delayed response before changing the instruction. No live bank, browser or full service run.
+
 ### Shared feature audit tracker (2026-12-21)
 
 - Route audits through the [audit tracker](audit-tracker.md). Record scoped results and check for overlapping work before choosing a flow.

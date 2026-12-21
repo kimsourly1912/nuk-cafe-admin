@@ -16,7 +16,7 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| KHQR duplicate refund warning | 2026-12-14 (reported) | Open | Prior report only. Identify the exact screen and action, then use synthetic data to distinguish a repeated warning from a second recorded return. Check overlap with #374 and #388 before proposing a fix. |
+| KHQR duplicate refund warning | 2026-12-21 | Open | Reproduced in isolation on `be9ee34d`. A late QR check after cash payment still tells the cashier to return money when the review is already returned. One review remained. See [progress](progress.md). Next, distinguish resolved reviews and test delayed responses. |
 
 ## Merged fixes
 
