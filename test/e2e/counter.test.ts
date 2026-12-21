@@ -737,6 +737,79 @@ describe('the counter', () => {
     expect(await page.getByText('It\'s now being prepared.', { exact: true }).count()).toBe(0)
   })
 
+  it('keeps manual confirmation after QR expiry but stops it at order pay-by on a stale queue', async () => {
+    const admin = '(select id from user where email = \'e2e-admin@example.com\')'
+    const order = await placeOrder(seed.customers.counterShopperA)
+    const release = Promise.withResolvers<undefined>()
+    try {
+      await sql(`insert into khqr_settings (tenant_id, enabled, account_id, merchant_name, merchant_city, currencies, version, updated_by, updated_at) values (${NUK}, 1, 'nukcafe@aclb', 'NUK Cafe', 'Phnom Penh', 'USD', 1, ${admin}, ?)`, [Date.now()])
+      const { page } = await cashierAtCounter(1180, page => page.clock.install())
+      const sheet = panel(page)
+      await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+      await sheet.getByRole('tab', { name: 'KHQR' }).click()
+      const confirm = sheet.getByRole('button', { name: 'Confirm KHQR payment · $2.25' })
+      await confirm.waitFor()
+      await page.route(`**/api/c/nuk/counter/${seed.openBranchId}/orders`, async (route) => {
+        await release.promise
+        await route.continue()
+      })
+      await page.clock.fastForward(16 * 60_000)
+      const renew = sheet.getByRole('button', { name: 'New QR' })
+      await renew.waitFor()
+      expect(await confirm.isEnabled()).toBe(true)
+      await page.clock.fastForward(15 * 60_000)
+      await sheet.getByText('The 30 minutes to pay are over').waitFor()
+      expect(await confirm.isDisabled()).toBe(true)
+      expect(await renew.count()).toBe(0)
+      expect(await sheet.getByRole('textbox').isDisabled()).toBe(true)
+    }
+    finally {
+      release.resolve(undefined)
+      await sql(`delete from khqr_settings where tenant_id = ${NUK}`)
+      await command(order, 'cancel', { version: 1, reason: 'customer_changed_mind' })
+    }
+  })
+
+  it('only replays the original printed KHQR payment after pay-by when its reply was lost', async () => {
+    allowBrowserProblems(/request failed: POST \/api\/c\/nuk\/counter\/[\w-]+\/orders\/[\w-]+\/pay \(net::ERR_FAILED\)/)
+    const order = await placeOrder(seed.customers.counterShopperA)
+    const { page } = await cashierAtCounter(1180, page => page.clock.install())
+    const sheet = panel(page)
+    const queueUrl = url(`/api/c/nuk/counter/${seed.openBranchId}/orders`)
+    const unpaid = await page.request.get(queueUrl)
+    await page.route(queueUrl, route => route.fulfill({ response: unpaid }))
+    const sent: { key: string | undefined, body: string | null }[] = []
+    await page.route(`${queueUrl}/${order.id}/pay`, async (route) => {
+      const request = route.request()
+      sent.push({ key: request.headers()['idempotency-key'], body: request.postData() })
+      if (sent.length > 1) return route.continue()
+      const paid = await route.fetch()
+      expect(paid.status()).toBe(200)
+      await route.abort()
+    })
+    await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+    await sheet.getByRole('tab', { name: 'KHQR' }).click()
+    await sheet.getByRole('textbox').fill('original')
+    const confirm = sheet.getByRole('button', { name: 'Confirm payment · $2.25' })
+    await confirm.click()
+    await sheet.getByRole('button', { name: 'Try again' }).waitFor()
+    await sheet.getByRole('textbox').fill('edited')
+    // The late queue snapshot carries its original serverTime. It must not reopen pay-by.
+    const stale = page.waitForResponse(queueUrl)
+    await page.clock.fastForward(31 * 60_000)
+    await (await stale).finished()
+    const retry = sheet.getByRole('button', { name: 'Check payment', exact: true })
+    await retry.waitFor()
+    expect(await confirm.isDisabled()).toBe(true)
+    expect(sent).toHaveLength(1)
+    await page.unroute(queueUrl)
+    await retry.click()
+    await toast(page, `Order ${number(order)} paid`).waitFor()
+    expect(sent[0]?.key).toBeTruthy()
+    expect(sent).toEqual([sent[0], sent[0]])
+    await command(order, 'cancel', { version: 2, reason: 'item_unavailable', note: null, returnMethod: 'cash' })
+  })
+
   it('stops taking cash at pay-by while the queue still shows the unpaid order', async () => {
     const order = await placeOrder(seed.customers.counterShopperA)
     const { page } = await cashierAtCounter(1180, page => page.clock.install())

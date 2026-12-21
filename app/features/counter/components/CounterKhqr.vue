@@ -3,8 +3,7 @@
  * Take payment → KHQR, once an admin set KHQR up (step 10.15, D130): a QR made for this order by the
  * server, holding the total, "Order 042" and an expiry; the customer scans it with any Cambodian
  * banking app. USD or riel when both are offered. The minutes left count by the server's clock;
- * once expired the QR fades and New QR makes another (Confirm stays: the customer may have paid at
- * the last second). The cashier confirms after the money shows in the bank app; the payment names
+ * once expired the QR fades and New QR makes another (Confirm stays until the order deadline). The cashier confirms after the money shows in the bank app; the payment names
  * this QR (`charge`).
  *
  * With the automatic check on (a Bakong token on the server, 10.15b, D131), it asks the server every
@@ -27,6 +26,7 @@ const props = defineProps<{
   /** The server checks QRs with Bakong (10.15b, D131). */
   automaticCheck?: boolean
   disabled?: boolean
+  paymentExpired: boolean
   active: boolean
 }>()
 const charge = defineModel<KhqrCharge | null>('charge', { required: true })
@@ -68,8 +68,8 @@ async function load() {
   const isCurrent = () => request === revision && selection === selected.value
   charge.value = null
   failure.value = null
-  loading.value = props.active
-  if (!props.active) return
+  loading.value = props.active && !props.paymentExpired
+  if (!loading.value) return
 
   try {
     const next = await actions.khqr(props.order, requestedCurrency)
@@ -163,7 +163,7 @@ const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US d
         :color="currency === value ? 'primary' : 'neutral'"
         :variant="currency === value ? 'soft' : 'outline'"
         :aria-pressed="currency === value"
-        :disabled="disabled || loading"
+        :disabled="disabled || loading || paymentExpired"
         class="flex-1 justify-center"
         @click="selectCurrency(value)"
       />
@@ -185,7 +185,7 @@ const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US d
         variant="subtle"
         icon="i-lucide-cloud-off"
         :title="`Automatic check unavailable. ${khqrCheckProblemText(check.problem)}`"
-        description="Confirm after the payment appears in your bank app."
+        :description="paymentExpired ? 'Check the bank app for money already sent.' : 'Confirm after the payment appears in your bank app.'"
         :actions="canRetryManually ? [{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: checkAgain }] : []"
       />
       <p
@@ -197,11 +197,11 @@ const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US d
           name="i-lucide-loader-circle"
           class="size-4 shrink-0 animate-spin"
         />
-        Waiting for the payment: it's recorded as soon as Bakong confirms it.
+        {{ paymentExpired ? 'Checking for money already sent.' : "Waiting for the payment: it's recorded as soon as Bakong confirms it." }}
       </p>
     </template>
     <UAlert
-      v-if="failure"
+      v-if="failure && !paymentExpired"
       color="warning"
       variant="subtle"
       icon="i-lucide-circle-alert"
@@ -209,7 +209,7 @@ const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US d
       :actions="[{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: load }]"
     />
     <div
-      v-else
+      v-else-if="loading || charge"
       class="flex flex-col items-center gap-2 rounded-lg border border-default p-4 text-center"
     >
       <USkeleton
@@ -221,10 +221,10 @@ const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US d
           <QrCode
             :value="charge.qr"
             :label="`KHQR for order ${orderNumber(order)}, ${khqrAmountText(charge)}`"
-            :class="{ 'opacity-15': timeLeft?.expired }"
+            :class="{ 'opacity-15': paymentExpired || timeLeft?.expired }"
           />
           <div
-            v-if="timeLeft?.expired"
+            v-if="timeLeft?.expired && !paymentExpired"
             class="absolute inset-0 flex items-center justify-center"
           >
             <UButton
@@ -243,6 +243,7 @@ const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US d
           {{ charge.billNumber }} · to {{ charge.merchantName }}
         </p>
         <p
+          v-if="!paymentExpired"
           class="text-sm font-medium"
           :class="timeLeft?.expired ? 'text-warning' : 'text-muted'"
         >
@@ -251,7 +252,7 @@ const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US d
       </template>
     </div>
     <p
-      v-if="!automaticCheck"
+      v-if="!automaticCheck && !paymentExpired"
       class="text-sm text-muted"
     >
       Confirm only after the payment appears in your bank app.
