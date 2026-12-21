@@ -16,7 +16,7 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| KHQR duplicate refund warning | 2026-12-21 | Open | Reproduced in isolation on `be9ee34d`. A late QR check after cash payment still tells the cashier to return money when the review is already returned. One review remained. See [progress](progress.md). Next, distinguish resolved reviews and test delayed responses. |
+| KHQR duplicate refund warning | 2026-12-21 | PR in progress | [#390](https://github.com/kimsourly1912/nuk-cafe-admin/pull/390) reproduced and fixed in isolation. Confirm merge and CI before marking fixed. See [progress](progress.md). |
 
 ## Merged fixes
 
