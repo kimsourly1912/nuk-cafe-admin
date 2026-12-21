@@ -18,6 +18,7 @@ Classify the change **before editing** and read applicable sections below. Combi
 
 | Task | Read |
 |---|---|
+| Feature audit or regression check | Before choosing or testing a flow, read the [audit tracker](docs/audit-tracker.md) on latest main and check open PRs. Follow its status rules, label rechecks and update the tracker with evidence after the audit. |
 | UI, including copy/buttons | Relevant [UI foundation](docs/reference/ui.md) sections and [UI review checklist](docs/reference/ui-review-checklist.md); composition changes also need [page patterns](docs/reference/page-patterns.md) |
 | Responsive layout/shell | [Responsive layout](docs/reference/responsive-layout.md), relevant page pattern and [app shell](docs/guides/app-shell.md) section |
 | Forms/validation | [Forms](docs/reference/forms.md), UI §17, [CRUD form rules](docs/guides/crud.md) and relevant [mutations](docs/reference/mutations.md) sections |
