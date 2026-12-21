@@ -559,6 +559,8 @@ describe('the counter', () => {
     finally {
       await sql(`delete from exchange_rates where tenant_id = ${NUK} and id = ?`, [rateId])
       await sql(`delete from khqr_settings where tenant_id = ${NUK}`)
+      // Release the second shopper's unpaid slot for subsequent counter tests.
+      if (next) await command(next, 'cancel', { version: 1, reason: 'customer_changed_mind', note: null, returnMethod: null })
     }
   })
 
