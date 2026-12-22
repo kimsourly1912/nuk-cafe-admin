@@ -3,7 +3,7 @@
  * A menu item's photo wherever it's shown (D158), chosen by where it's used, not by the screen:
  * `card` (the square: menu cards, checkout, orders) or `detail` (4:3: the item's page, the admin
  * grid; a 600 px file on phones, 1200 px on larger screens). While it loads, its tiny blurred
- * placeholder fills the box, then the photo fades in; below the fold it loads only when scrolled
+ * placeholder fills the box, then the photo replaces it; below the fold it loads only when scrolled
  * near (`eager` for the one photo that must show at once). No photo, or one that fails: `icon`.
  *
  * The parent gives the box its size and shape (`class="size-24 rounded-md"`, `aspect-4/3 w-full`);
@@ -35,7 +35,7 @@ const placeholder = computed(() => props.image?.placeholder ?? null)
 
 const img = useTemplateRef<HTMLImageElement>('img')
 // The server's page shows the photo as soon as it arrives; once the app runs, a photo still
-// loading fades in over its placeholder. Both start the same, so hydration matches.
+// loading replaces its placeholder when it's all there, without a fade (D314). Both start the same, so hydration matches.
 const mounted = ref(false)
 const loaded = ref(false)
 const failed = ref(false)
@@ -71,7 +71,7 @@ watch(url, () => {
       :loading="eager ? 'eager' : 'lazy'"
       :fetchpriority="eager ? 'high' : undefined"
       decoding="async"
-      class="relative size-full object-cover transition-opacity duration-300 motion-reduce:transition-none"
+      class="relative size-full object-cover"
       :class="mounted && !loaded && 'opacity-0'"
       @load="loaded = true"
       @error="failed = true"
