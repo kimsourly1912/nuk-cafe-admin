@@ -33,19 +33,17 @@ import { quantityOfItem, resolveCart, simpleLine } from '../utils/cart'
 import { hasChoices, menuItems, menuSections, searchMenu } from '../utils/menu'
 import { openingText, pausedText } from '../utils/opening'
 import MenuCategoryBar from './MenuCategoryBar.vue'
+import MenuItemDetail from './MenuItemDetail.vue'
 import MenuItemList from './MenuItemList.vue'
 import MenuOffers from './MenuOffers.vue'
 
-// The menu shows first; what a tap opens is loaded once the page is quiet, so the first tap still
-// finds it ready (D313). The panel is only from `lg`: a phone never loads or runs it.
-const loadDetail = () => import('./MenuItemDetail.vue')
-const MenuItemDetail = defineAsyncComponent(loadDetail)
+// The order is opened only after something is added, so it's fetched once the page is quiet; the item
+// and offer dialogs stay with the page: a customer's first tap opens one (D313, measured). The panel
+// is only from `lg`: a phone doesn't run it.
 const loadOrderDrawer = () => import('./OrderDrawer.vue')
 const OrderDrawer = defineAsyncComponent(loadOrderDrawer)
 const OrderPanel = defineLazyHydrationComponent('mediaQuery', () => import('./OrderPanel.vue'))
-onNuxtReady(() => {
-  for (const load of [loadDetail, loadOrderDrawer]) void load().catch(() => {})
-})
+onNuxtReady(() => void loadOrderDrawer().catch(() => {}))
 
 const tenantPath = useTenantPath()
 
