@@ -13,3 +13,10 @@ export function builtFile(source: string): string {
   const from = at + start.length
   return `/_nuxt/${list.slice(from, list.indexOf('"', from))}`
 }
+
+/** The same for a file that several dynamic imports share: the build lists it by its name only. */
+export function builtChunk(name: string): string {
+  const file = new RegExp(`file:"([^"]+)",name:"${name}"`).exec(readFileSync(PRECOMPUTED, 'utf8'))?.[1]
+  if (!file) throw new Error(`No file named ${name} in the build's list of files (${PRECOMPUTED})`)
+  return `/_nuxt/${file}`
+}

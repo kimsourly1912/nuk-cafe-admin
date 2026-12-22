@@ -22,6 +22,7 @@ export function useInstallApp() {
   // Safari's own flag for a site opened from the home screen.
   const installed = computed(() => standalone.value || (import.meta.client && (navigator as Navigator & { standalone?: boolean }).standalone === true))
   const overlay = useOverlay()
+  const withSteps = useDialogFile(() => import('~/components/InstallAppModal.vue'), 'Could not open the install steps')
 
   async function install(appName: string) {
     const prompt = installPrompt.value
@@ -31,8 +32,7 @@ export function useInstallApp() {
       await prompt.prompt()
       return
     }
-    const { default: InstallAppModal } = await import('~/components/InstallAppModal.vue')
-    void overlay.create(InstallAppModal, { destroyOnClose: true }).open({ appName, platform: installPlatform(navigator.userAgent, navigator.maxTouchPoints) })
+    await withSteps(modal => void overlay.create(modal, { destroyOnClose: true }).open({ appName, platform: installPlatform(navigator.userAgent, navigator.maxTouchPoints) }))
   }
 
   return { installed, install }

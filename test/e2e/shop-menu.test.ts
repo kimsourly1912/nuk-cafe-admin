@@ -3,7 +3,9 @@ import { createPage, getBrowser, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
 import type { PublicMenu, PublicMenuItem } from '#shared/contracts/public-menu'
 import { clientHeaders } from './support/client-address'
-import { setupE2e } from './support/mock-api'
+import { allowBrowserProblems } from './support/browser-problems'
+import { builtFile } from './support/built-files'
+import { setupE2e, toast } from './support/mock-api'
 
 await setupE2e()
 
@@ -695,6 +697,25 @@ describe('the header at every width (D124)', () => {
 })
 
 describe('the customer menu on a phone', () => {
+  it('says so when the order\'s file can\'t be downloaded, and the next tap opens it (D313)', async () => {
+    allowBrowserProblems(/OrderDrawer|Failed to load resource|_nuxt/)
+    const file = builtFile('features/menu/components/OrderDrawer.vue')
+    const page = await createPage()
+    await page.route(`**${file}`, route => route.abort('connectionfailed'))
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    await visible(card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' })).click()
+    const view = page.getByRole('button', { name: 'View order' })
+    await view.click()
+    await toast(page, 'Could not open your order').waitFor()
+    expect(await dialog(page).count()).toBe(0)
+
+    await page.unroute(`**${file}`)
+    await view.click()
+    await dialog(page).getByRole('list', { name: 'Items in your order' }).getByText('Banana Bread').first().waitFor()
+    await page.close()
+  })
+
   it('a card far below the screen shows the stored order once near, and takes a tap that arrives before it is ready, once (D313)', async () => {
     const menu = await (await fetch(url(`/api/c/nuk/public/menu?branchId=${seed.openBranchId}`))).json() as PublicMenu
     const simple = menu.categories.flatMap(c => [...c.items, ...c.categories.flatMap(sub => sub.items)])

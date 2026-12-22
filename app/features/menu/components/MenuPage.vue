@@ -40,10 +40,8 @@ import MenuOffers from './MenuOffers.vue'
 // The order is opened only after something is added, so it's fetched once the page is quiet; the item
 // and offer dialogs stay with the page: a customer's first tap opens one (D313, measured). The panel
 // is only from `lg`: a phone doesn't run it.
-const loadOrderDrawer = () => import('./OrderDrawer.vue')
-const OrderDrawer = defineAsyncComponent(loadOrderDrawer)
+const withOrderDrawer = useDialogFile(() => import('./OrderDrawer.vue'), 'Could not open your order', { warm: true })
 const OrderPanel = defineLazyHydrationComponent('mediaQuery', () => import('./OrderPanel.vue'))
-onNuxtReady(() => void loadOrderDrawer().catch(() => {}))
 
 const tenantPath = useTenantPath()
 
@@ -144,10 +142,12 @@ const quantityOf = (item: PublicMenuItem) => hasChoices(item)
   : simpleLine(cartStore.lines.value, item.variations[0]?.id)?.quantity ?? 0
 const orderOpen = ref(false)
 /** From the first opening on, so it can slide out when it closes. */
-const orderMounted = ref(false)
+const OrderDrawer = shallowRef<typeof import('./OrderDrawer.vue').default>()
 function openOrder() {
-  orderMounted.value = true
-  orderOpen.value = true
+  return withOrderDrawer((drawer) => {
+    OrderDrawer.value = drawer
+    orderOpen.value = true
+  })
 }
 const confirm = useConfirm()
 
@@ -674,8 +674,9 @@ watch(detailOpen, (open) => {
       />
     </BottomActionBar>
     <!-- Below lg: the lines, in a drawer mounted the first time it's opened -->
-    <OrderDrawer
-      v-if="orderMounted"
+    <component
+      :is="OrderDrawer"
+      v-if="OrderDrawer"
       v-model:open="orderOpen"
       :cart="cart"
       :order-type="orderType"
