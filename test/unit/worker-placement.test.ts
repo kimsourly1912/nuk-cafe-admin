@@ -21,9 +21,10 @@ describe('Worker placement', () => {
   ])('runs the $envName Worker beside its database, and static assets near the visitor', async ({ envName, databaseId, region }) => {
     const config = await loadNuxtConfig({ cwd: rootDir, envName })
     const wrangler = config.nitro.cloudflare?.wrangler as WorkerSettings | undefined
-    const db = config.hub?.db as { connection?: { databaseId?: string } } | undefined
+    // NuxtHub adds `hub` without typing it on Nuxt's options.
+    const { hub } = config as unknown as { hub?: { db?: { connection?: { databaseId?: string } } } }
 
-    expect(db?.connection?.databaseId).toBe(databaseId)
+    expect(hub?.db?.connection?.databaseId).toBe(databaseId)
     expect(wrangler?.placement).toEqual({ region })
     // Set, it would send asset requests to the placed Worker, far from the visitor.
     expect(wrangler?.assets?.run_worker_first).toBeUndefined()
