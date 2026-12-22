@@ -69,6 +69,8 @@ For each screen and overlay, show and test the applicable [states](./page-patter
 - [ ] A page banner stays while its action is retried (cleared on success, a new answer or a changed page, never when the request starts), and its action buttons are disabled while in flight: no layout shift on press ([ui §17](./ui.md#page-banners-and-retries))
 - [ ] A control that saves when changed moves at once, shows its own spinner, never blocks the others, and goes back if refused ([ui §17](./ui.md#controls-that-save-when-changed))
 - [ ] Conflict (Reload inside the surface, input kept)
+- [ ] **Lost reply:** the server saved it, but the reply was lost. What does the screen say, and is a retry safe? It never claims failure for a result it doesn't know, and a retry sends the same idempotency key or version ([how to test](../feature-standard.md#8-verification-recipes-and-definition-of-done))
+- [ ] **Stale screen:** another device, a menu refresh or a deadline changed this while the screen was open. What happens to the open panel and its buttons? The panel looks its record up again in the latest data, and an action that no longer applies is gone or refused with a reason ([how to test](../feature-standard.md#8-verification-recipes-and-definition-of-done))
 - [ ] Archived / read-only (why, what still works, restore)
 - [ ] Long names, large numbers and counts, zero values, many rows
 

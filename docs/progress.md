@@ -2,6 +2,14 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Agent guides checked against the code (2026-12-22)
+
+- Fixed or removed statements in eight guide pages that no longer match the code, such as old addresses, number ids, helpers listed as not built, settled limits and answered questions. The server pages (`docs/server/`) are not part of this step.
+- The [UI review checklist](reference/ui-review-checklist.md#states) and the [feature standard's tests](feature-standard.md#8-verification-recipes-and-definition-of-done) now ask what happens after a lost reply and on a stale screen. Most recent audit fixes were one of the two. No app code or decision changes.
+- The tester page on testing is rechecked: six e2e shards, 290 test files, 73 migrations, and no Nuxt-environment tests yet.
+- Evidence kept from the removed limitation: staging verified D1 migrations, both batch guards under simultaneous requests, cron, the outbox and an R2 upload read back unchanged (steps 2.1 and 3.2).
+- Verified by reading the code and by a separate check of every relative link in `docs/` (none broken). `pnpm` checks were not run locally; they run in CI.
+
 ### Refresh the selected customer offer (2026-12-22)
 
 - MenuOffers.vue now looks up the selected ID in the latest promotions. The label, details and included items follow the current menu prices. A removed offer closes even when another promotion keeps the component mounted. No changes to pricing or checkout.

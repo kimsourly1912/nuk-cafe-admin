@@ -26,7 +26,7 @@ Status of every plan, checked against GitHub and the code on 2026-12-05 (D296). 
 | [release-check](release-check.md) | Built | Release scenarios and tests, including counter deadlines and concurrent actions |
 | [system-blueprint](system-blueprint.md) | Built | The product's actors, journeys and rules (what, not how) |
 | [account-erasure](account-erasure.md) | Built | D237 |
-| [admin-refund](admin-refund.md) | Built | D233, D234. Refund reply recovery and the live cutoff are in review |
+| [admin-refund](admin-refund.md) | Built | D233, D234; refund reply recovery and the live cutoff (PR #374) |
 | [auth-page-state-consistency](auth-page-state-consistency.md) | Built | D258 (PR #249) |
 | [branch-settings](branch-settings.md) | Built | Step 5.1, D91 |
 | [cafe-requests](cafe-requests.md) | Built | D288 (PR #323); owner check on staging |
@@ -37,7 +37,7 @@ Status of every plan, checked against GitHub and the code on 2026-12-05 (D296). 
 | [pause-orders](pause-orders.md) | Built | D199 |
 | [platform-console](platform-console.md) | Built | P1–P5 merged (PRs #140–#145) |
 | [platform-root](platform-root.md) | Built | D221 |
-| [reports](reports.md) | Built, Telegram follow-up in review | Step 8.1, D110–D113, D287 |
+| [reports](reports.md) | Built | Step 8.1, D110–D113, D287; the reviewed Telegram preview (PR #375) |
 | [request-reduction](request-reduction.md) | Built | Steps 1–7 merged; the service worker section is not scheduled |
 | [workspace-access](workspace-access.md) | Built | D239–D241 |
 | [live-updates](live-updates.md) | Later | Pushes when the counter's delay is a real complaint ([when](live-updates.md#when-to-do-it)) |
