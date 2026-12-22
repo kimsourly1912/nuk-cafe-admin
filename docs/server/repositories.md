@@ -253,7 +253,7 @@ export function renameSetStatement(db: Db, tenantId: string, id: string, version
 }
 ```
 
-**Enforced by lint** (`eslint.config.mjs`): in a `*.repository.ts`, `no-restricted-syntax` refuses `as Promise<…>`, `db.run`/`db.all`/`db.get`/`db.values`, and `.getTime()` inside an `sql` template; the feature-boundary rule already refuses another feature's `*.schema` file ([Other features' tables](#other-features-tables)). The rules apply to every feature's `*.repository.ts` (the D194 clean-up is finished; there is no exception list).
+**Enforced by lint** (`eslint.config.mjs`): in a `*.repository.ts`, `no-restricted-syntax` refuses `as Promise<…>`, `db.run`/`db.all`/`db.get`/`db.values`, and `.getTime()` inside an `sql` template; the feature-boundary rule already refuses another feature's `*.schema` file ([Other features' tables](#other-features-tables)). It also refuses imports of services, procedures, errors and `h3` ([layers](./architecture.md#inside-a-feature)). The rules apply to every feature's `*.repository.ts` (the D194 clean-up is finished; there is no exception list).
 
 ## D1 limits
 
