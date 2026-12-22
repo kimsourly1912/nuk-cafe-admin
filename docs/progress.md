@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### `pnpm analyze` report path (2026-12-22)
+
+- Reads the client report under `analyze/default/` (Nuxt 4.7); it exited 1 before. [#410](https://github.com/kimsourly1912/nuk-cafe-admin/pull/410) has the evidence.
+
 ### Speed plan 1: Workers run beside their databases (2026-12-22)
 
 - Staging near Singapore, production near Osaka (D308); not yet measured. Check Bakong before production. [#406](https://github.com/kimsourly1912/nuk-cafe-admin/pull/406) has the evidence.
