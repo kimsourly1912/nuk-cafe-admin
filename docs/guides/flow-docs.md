@@ -230,7 +230,7 @@ The **Data before and after** part answers "why does the code touch this?" for e
 
 ## Part 10: keeping it true
 
-- **Sources:** the front matter lists every file the page states a fact from (docs pages such as `docs/server/security.md` included), and every decision it quotes (`D121`). Open questions (`Q42`) are quoted in the text only: the test accepts files and decisions. The content test then flags the page whenever one of them changes. A page that quotes a broad file (like `nuxt.config.ts`) gets flagged more often; quote such a file only for facts that matter to the flow.
+- **Sources:** the front matter lists every file the page states a fact from (docs pages such as `docs/server/security.md` included), and every decision it quotes (`D121`). Open questions (`Q42`) are quoted in the text only: the test accepts files and decisions. The content test then flags the page whenever one of them changes, committed or not (D311). A page that quotes a broad file (like `nuxt.config.ts`) gets flagged more often; quote such a file only for facts that matter to the flow.
 - **verifiedOn** and **verifiedCommit** are set when the page was last checked against the code, not when it was last edited.
 - **Not traced** marks stay visible until traced.
 
