@@ -20,6 +20,7 @@
 |---|---|---|---|
 | Runs | `pnpm dev` | Cloudflare Worker | Cloudflare Worker |
 | Database | SQLite in `.data/db` | its own D1 | its own D1 |
+| Worker runs | | near Singapore, beside D1 ([placement](#worker-placement-d308)) | near Osaka, beside D1 |
 | Files | `.data/blob` | its own R2 bucket | its own R2 bucket |
 | Deployed | | on every merge to `main` | manually, from a commit that passed staging |
 | Data | disposable, seeded | test data only, reset freely | real |
@@ -89,6 +90,33 @@ A super admin sees each cafe's usage numbers, never its menu, orders or customer
 **Custom domains:** a deploy creates the domain's DNS record and certificate itself; the API token needs the zone `angder.app` (Workers Routes edit). The intended zone baseline is SSL **Full (strict)**, Always Use HTTPS, minimum TLS **1.2** with TLS 1.3 enabled, DNSSEC with a valid registrar DS chain, and no Rocket Loader or script minification that rewrites the CSP-protected scripts. Full (strict) controls external origin connections; the app itself is Worker-hosted. Modern browsers already require HTTPS on `.app`. Zone settings are outside the Worker build: use the [Cloudflare plan](../plans/cloudflare-improvements.md) and its [dated live evidence](../progress.md#cloudflare-security-baseline-d215-2026-10-26), not a source comment, to establish their actual state. If staging is put behind Cloudflare Access, the deploy's smoke check (which calls several staging addresses, not only `/api/health`) gets through with an Access service token in the staging environment's `STAGING_ACCESS_CLIENT_ID` / `STAGING_ACCESS_CLIENT_SECRET` secrets, and `/api/webhooks/telegram` and `/api/health` stay outside Access with a Bypass application (D244, [owner checklist](../plans/cloudflare-improvements.md#owner-security-checklist-d244)).
 
 **Bot Fight Mode stays off on `angder.app` (D214).** It challenges every request that looks automated, across the whole zone, and on the Free zone plan it can't be skipped by any rule. Turned on, it answered 403 to the deploys' smoke checks from GitHub (production launch, 2026-10-26) and would do the same to Telegram's webhook calls and the platform health check. DDoS protection stays on regardless; the app limits its public API itself (D121). If bot protection is ever needed: Super Bot Fight Mode (Pro zone plan) with a skip rule for `/api/health` and `/api/webhooks/telegram`. A deploy whose smoke check gets 403 while a browser gets `ok`: look in Security → Events for the blocking service.
+
+### Worker placement (D308)
+
+A request asks D1 several questions one after another, so each deployed Worker runs near its database, not near the visitor. `nuxt.config.ts` keeps a fixed `placement.region` beside each `d1DatabaseId`:
+
+| Environment | D1 location (checked 2026-12-22) | `region` |
+|---|---|---|
+| Staging | Singapore (SIN) | `aws:ap-southeast-1` |
+| Production | Osaka (KIX) | `aws:ap-northeast-3` |
+
+It's an AWS region name used only to say where: nothing of ours runs on AWS. **If a database moves, change its region in the same commit** (`test/unit/worker-placement.test.ts` pins each pair).
+
+- **Static assets** (JavaScript, CSS, icons) are still served near the visitor: the Worker doesn't run before them (`assets.run_worker_first` stays unset).
+- **Everything the Worker answers** goes to the placed location: pages, `/api/**` and `/media/**`. Its own calls out (Bakong, Telegram, email, AI) start there too.
+- **Scheduled jobs aren't placed.** Cloudflare runs cron handlers where it has spare capacity, whatever the setting.
+- **Rate limits** are counted in the location where the Worker runs, so each environment now has in practice one count per address, not one for each location visitors arrive at.
+
+**Check it** (after the deploy; the second line is the value to read):
+
+```bash
+curl -s -D - -o /dev/null https://staging.angder.app/api/health | grep -i '^cf-placement'
+# cf-placement: remote-SIN   (forwarded to near Singapore; local-SIN: the visitor already arrived there)
+```
+
+Production: the same with `https://angder.app`, expecting `KIX` or a nearby airport code. No header: placement isn't applied. The code is the data center Cloudflare picked for the region, so it may be a neighbour.
+
+**Undo it:** revert the change that added `placement` (both `...({ placement: … })` lines, the two `region` values and the test) and deploy as usual. Rolling the Worker back to the previous version in the dashboard also restores the old placement until the next deploy. No data or migration is involved.
 
 ## Setting up an empty environment (D220)
 
@@ -362,7 +390,7 @@ The counter shows a KHQR made for each order (D130), set up on **Admin → Payme
    - **Connected**: Bakong answered. Try one real order at the counter (a small one: the money goes to the cafe's own account).
    - **Bakong didn't accept the token**: it was mistyped or has expired: **Replace token**.
    - **The saved token can't be read on this server any more**: the server's key changed: **Replace token** with the same token.
-   - **Bakong refused this server**: Bakong reportedly answers only servers in Cambodia in production, and a Worker runs in Cloudflare's data center nearest the request (often Singapore for Phnom Penh). Cashiers confirm by hand meanwhile. The free way around it is a small relay inside Cambodia (a Cloudflare Tunnel to a device at the cafe, on a subdomain of `angder.app`) with `NUXT_BAKONG_API_URL` pointing at it.
+   - **Bakong refused this server**: Bakong reportedly answers only servers in Cambodia in production, and the Worker runs near its database, outside Cambodia ([placement](#worker-placement-d308); scheduled jobs run wherever Cloudflare has capacity). Cashiers confirm by hand meanwhile. The free way around it is a small relay inside Cambodia (a Cloudflare Tunnel to a device at the cafe, on a subdomain of `angder.app`) with `NUXT_BAKONG_API_URL` pointing at it.
 
 **Renewing:** **Replace token** on Payments before the 90 days end. The app reads the expiry date from the token (D132): **Payments** shows it ("Token expires 21 Dec 2026 · 80 days left", amber within 14 days), and Telegram reminds that cafe's chats with **Server errors and reminders** on 14, 7, 3 and 1 days before and on the day; a new token's date replaces the old one by itself. An expired token shows at the counter as "Automatic check unavailable" and on Payments as "Bakong didn't accept the token"; payments are never lost meanwhile, they are confirmed by hand. **Remove token** turns the check off.
 
@@ -490,7 +518,7 @@ Included in Workers Paid; nothing extra (checked against Cloudflare's pricing on
 
 After staging deployment, request the exact same existing public image twice without a browser's local cache, waiting for the first write to finish. Record body hashes, ETag, `X-Media-Cache`, response security headers and distinct request ids. Inspect `cf-ray` to distinguish data centers; a miss at another location is normal. Repeat for a second cafe and a new replacement key, then probe an invented missing key and `/media/t/<tenant>/source/<key>`: no positive cache entry or public/immutable error lifetime. Unit fixtures prove logic; Node e2e bypasses the Workers cache, and neither substitutes for this deployed read-back.
 
-This is a per-data-center cache without tiered caching. It saves R2 work on hits, not Worker invocations, and makes no capacity or latency guarantee. Deleting R2 does not revoke existing browser downloads; an old edge copy may last one hour. For an urgent public-image withdrawal, remove its menu references and use Cloudflare's supported URL purge if available for the deployed cache; do not claim that a local `cache.delete` purges every data center. Roll back the feature commit through the normal release process to return reads to NuxtHub; do not publish private buckets as a workaround. See [the plan](../plans/cloudflare-improvements.md#step-4-public-image-edge-delivery-d218) and [evidence](../progress.md#cloudflare-public-image-delivery-d218-2026-10-27).
+This is a per-data-center cache without tiered caching, in the data center where the Worker runs: with [placement](#worker-placement-d308) that is near the database, so a photo the browser doesn't already hold travels from there, cached or not. It saves R2 work on hits, not Worker invocations, and makes no capacity or latency guarantee. Deleting R2 does not revoke existing browser downloads; an old edge copy may last one hour. For an urgent public-image withdrawal, remove its menu references and use Cloudflare's supported URL purge if available for the deployed cache; do not claim that a local `cache.delete` purges every data center. Roll back the feature commit through the normal release process to return reads to NuxtHub; do not publish private buckets as a workaround. See [the plan](../plans/cloudflare-improvements.md#step-4-public-image-edge-delivery-d218) and [evidence](../progress.md#cloudflare-public-image-delivery-d218-2026-10-27).
 
 ### Account browser verification (D217)
 

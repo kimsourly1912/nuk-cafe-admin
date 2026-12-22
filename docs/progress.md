@@ -6,6 +6,10 @@
 
 - The browser gets a list of endpoints, not the contract; drawings load when shown (D309). Staging shared file 883,273 → 688,573 bytes. The pull request has the evidence.
 
+### Speed plan 1: Workers run beside their databases (2026-12-22)
+
+- Staging near Singapore, production near Osaka (D308); not yet measured. Check Bakong before production. [#406](https://github.com/kimsourly1912/nuk-cafe-admin/pull/406) has the evidence.
+
 ### Agent docs cleanup 5 (2026-12-22)
 
 - Tests check versions, request maximums and the tenant rule; lint refuses `hub:db` in services and procedures. [#404](https://github.com/kimsourly1912/nuk-cafe-admin/pull/404) has the evidence.

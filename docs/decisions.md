@@ -3647,6 +3647,15 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternative:** a narrow guard inside each money batch.
 - **Consequences:** removing access does not stop a request already sent: it can still move money, and the order records that cashier. The tests in `payment-commit.test.ts` record this.
 
+### D308: Each deployed Worker runs beside its database (2026-12-22)
+
+- **Context:** the main users are in Cambodia. Without a placement setting Cloudflare ran the Worker near the visitor, and a request asks D1 5 to 13 questions one after another, each crossing to Singapore (staging) or Osaka (production).
+- **Decision:** a fixed `placement.region` per environment in `nuxt.config.ts`, beside its `d1DatabaseId`: staging `aws:ap-southeast-1`, production `aws:ap-northeast-3`. [Operations → Worker placement](server/operations.md#worker-placement-d308) has the check and the undo.
+- **Alternatives:**
+  - **Smart Placement** (`mode: "smart"`): Cloudflare chooses from measured traffic. It needs steady traffic from several locations before it decides, can decide differently later, and we already know where the single database is.
+  - **Moving the production database** to Singapore: a shorter way from Cambodia, but it means copying live data with downtime, and alone it still leaves the Worker near the visitor. It can be done later, changing the region with it.
+- **Consequences:** one longer trip from visitor to Worker buys several much shorter database trips; the gain is an estimate until measured. A request with no database work, such as a photo, may get slower. Rate limits and the public image cache now work from the placed location. Scheduled jobs are not placed. Calls out from requests, Bakong included, leave from outside Cambodia.
+
 ### D309: The browser gets a list of endpoints, not the API contract (2026-12-22)
 
 - **Context:** `apiClient` imported `apiContract` at run time, so the file every page loads held the Valibot rules of every endpoint. Separately, a few shared pieces took a number from `shared/contracts/orders.ts`. The bundler keeps a contract file's top-level `oc.route(…)` calls, so that brought the orders, branches and phone contracts, with `libphonenumber-js`, to every visitor, menu customers included. Shared file before: 892,432 bytes.

@@ -14,7 +14,7 @@ History lookup only; do not read the full index or decisions log at startup. Sea
 | Orders, payment and KHQR | D98–D106, D114–D115, D130–D132, D148, D156–D157, D222, D250, D257, D265, D266, D289, D307; KHQR recovery, review cases, Bakong cooldown, customer order index |
 | Reports/Telegram/marketing | D110–D113, D157, D163–D164, D287 |
 | AI assistant | D107–D109, D254 |
-| Operations/tests/deploy | D42, D53–D54, D83, D103, D120–D123, D133, D147, D172, D174, D175, D176, D177, D211, D212, D214, D244, D249, D251, D252, D253, D255, D256, D292, D293, D309; production, CI pinning, e2e failure evidence, browser problems, hydration, Chrome DevTools MCP, bundle and Worker size, Nuxt Hints, HTML validation, domains, email, bot protection |
+| Operations/tests/deploy | D42, D53–D54, D83, D103, D120–D123, D133, D147, D172, D174, D175, D176, D177, D211, D212, D214, D244, D249, D251, D252, D253, D255, D256, D292, D293, D308, D309; Worker placement, latency, production, CI pinning, e2e failure evidence, browser problems, hydration, Chrome DevTools MCP, bundle and Worker size, Nuxt Hints, HTML validation, domains, email, bot protection |
 | Documentation loading | D167, D295, D296, D300, D301, D302, D303, D304, D306; tester docs, plans index, docs check |
 
 ## Entries by ID
@@ -356,4 +356,5 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D305](decisions.md#d305-an-invalid-table-qr-clears-the-previous-table-2026-12-11) | A Table QR 404 clears this tab's previous table and keeps the cart. Temporary scan failures retain the selection for retry. | |
 | [D306](decisions.md#d306-short-work-log-entries-and-the-rest-of-the-agent-docs-cleanup-2026-12-22) | One log entry of at most 3 lines per pull request; current-state without pull request lists; AGENTS.md under 8 KiB; private security findings; PR template; Replaced by column, 2026-12-22 | |
 | [D307](decisions.md#d307-access-is-checked-when-the-request-arrives-not-again-at-commit-2026-12-22) | Access is checked when the request arrives: an in-flight payment, cancel or refund still finishes after the cashier is disabled or the cafe suspended, 2026-12-22 | |
+| [D308](decisions.md#d308-each-deployed-worker-runs-beside-its-database-2026-12-22) | A fixed `placement.region` beside each `d1DatabaseId` (staging Singapore, production Osaka) instead of Smart Placement or moving the database, 2026-12-22 | |
 | [D309](decisions.md#d309-the-browser-gets-a-list-of-endpoints-not-the-api-contract-2026-12-22) | The browser gets method, path and idempotency flag per endpoint, made at build time; the build fails if the contract, or the phone library on customer pages, gets back, 2026-12-22 | |
