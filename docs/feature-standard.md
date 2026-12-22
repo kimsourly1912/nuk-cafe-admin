@@ -7,7 +7,7 @@ How every new feature (Rewards, Vouchers, Orders, …) is planned, built and ver
 - [AGENTS.md](../AGENTS.md): universal rules and task routing. Recipes live in [app architecture](guides/app-architecture.md); reference pages own API details. Flag disagreements instead of applying an old historical rule.
 - [docs/reference/](reference/README.md): the shared APIs, with types and examples.
 - [docs/decisions.md](decisions.md): why things are built this way.
-- [docs/progress.md](progress.md): what's done and how it was verified.
+- [docs/progress.md](progress.md): what changed, each entry linking the pull request that holds the evidence.
 
 Every statement here is labelled:
 
@@ -38,7 +38,7 @@ For each [Open] item:
 1. **Record the exact question and who can answer it** (the project owner for business rules and permissions; API semantics are ours to define in the server standard) in the plan and in [open questions](open-questions.md).
 2. **Settle it with a decision** recorded in [decisions.md](decisions.md) and, for the server, in the [server standard](server/README.md). Server behavior is evidenced by the feature's server tests and a real-server check, not by frontend code.
 3. **Continue the work that doesn't depend on it.** One open question doesn't stop a feature.
-4. **Defer the affected behavior**: don't offer it in the UI, or leave it visibly incomplete, and say so in progress.md.
+4. **Defer the affected behavior**: don't offer it in the UI, or leave it visibly incomplete, and say so in the pull request.
 
 An illustrative proposal may be written down, labelled **awaiting approval**. It is not an implementation instruction.
 
@@ -297,7 +297,7 @@ Test by **risk**: pick the scenarios that can actually break in this feature, in
 | Bulk: partial failure, failed stays selected. Stop / Retry failed where the feature adds phases or special rules | Features with bulk actions | e2e + engine unit tests |
 | Relationships: picker loads, exclusions, current value not in the options | Features with pickers | e2e |
 | Permissions: hidden actions, refused requests | Every feature behind a permission | server route tests + e2e |
-| **Real server:** every route's happy path and its permission refusals | Before calling a feature "done" in progress.md | Against `pnpm dev` (and staging once it exists). Record as **real-server** evidence |
+| **Real server:** every route's happy path and its permission refusals | Before calling a feature "done" | Against `pnpm dev` (and staging once it exists). Record as **real-server** evidence |
 
 **Definition of done** **[Required]**:
 - [ ] Plan in `docs/plans/<feature>.md`, with **[Open]** items listed in [open questions](open-questions.md).
@@ -305,7 +305,7 @@ Test by **risk**: pick the scenarios that can actually break in this feature, in
 - [ ] Lists and forms behave per §4–§5. Pickers per §6.
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test` pass. Run `pnpm build` too when touching config, plugins or modules (e2e also builds).
 - [ ] Tests chosen per the table above. For each important test, it was checked to fail when the behavior is removed.
-- [ ] Docs: `features.md` (public API), `progress.md` (status plus **evidence level per item**, browser-mock vs server vs real-server kept apart), case tables for new edge cases, `decisions.md` if a decision was made.
+- [ ] Docs: `features.md` (public API), the pull request (status plus **evidence level per item**, browser-mock vs server vs real-server kept apart) and its short `progress.md` entry, case tables for new edge cases, `decisions.md` if a decision was made.
 
 ---
 
@@ -346,7 +346,7 @@ How the reference feature maps to this standard, top to bottom. Copy these files
 
 ## Patterns from earlier features
 
-Worth reusing (from Schedules, built on the former Spring API: [plans/schedules.md](plans/schedules.md), historical):
+Worth reusing (from Schedules, built on the former Spring API):
 - **Bulk action with ineligible rows:** only eligible rows are sent, the confirmation says how many were kept, and the kept rows stay selected.
 - **Detail for read-only relations:** when the list doesn't carry a relation (a schedule's menu items), the form loads the detail and shows it read-only; the save never sends it.
 - **Refused by the server, explained in the UI:** a 409 with a feature code (e.g. `CATEGORY_HAS_HISTORY` on deleting a category) is shown as the toast description; the row stays.

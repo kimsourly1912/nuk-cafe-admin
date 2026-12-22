@@ -1,10 +1,6 @@
 # Current-state navigation
 
-Checked against `main` `afd70f91` and GitHub on 2026-12-13. Read only when resuming or planning work. This is a compact summary. Follow the links for verification and deployment details.
-
-## In review
-
-- **Manual Telegram reports (D287):** require a current preview for new sends and let the exporter choose a different chat after a refusal before reservation. [Progress](progress.md#telegram-reports-use-the-reviewed-preview-2026-12-13).
+Checked against `main` `c4af7f8` and GitHub on 2026-12-22. Read only when resuming or planning work. It holds only what waits on the owner and the open follow-ups. Open and merged pull requests are on GitHub, not here (D306).
 
 ## Waiting on the owner
 
@@ -33,47 +29,9 @@ Each is its own step and branch.
 - **API contract A6 (outside access):** waits for the owner's answers in the [plan](plans/api-contract.md).
 - **Not scheduled on purpose:** live updates (pushes) wait until the counter's 10-second delay is a real complaint or polling volume matters ([plan](plans/live-updates.md#when-to-do-it)); self sign-up and billing wait for QT2.
 
-## Recently merged (for orientation)
-
-- **2026-12-13:** owners can check an uncertain refund, the cutoff blocks new refunds, and the counter timeline shows the return once (#374). [Progress](progress.md#owner-refund-recovery-and-cutoff-2026-12-13).
-
-- **2026-12-12:** cash stops at pay-by, delayed responses stay scoped to their order, and stale cancellations ask the cashier to review (#373). [Progress](progress.md#counter-payment-and-cancellation-follow-the-current-order-2026-12-12).
-
-- **2026-12-12:** the counter offers **Until closing** only when a branch has a scheduled closing time (#372). [Progress](progress.md#until-closing-requires-a-scheduled-closing-time-2026-12-12).
-
-- **2026-12-12:** reorders check the current add-on rules (#371). [Progress](progress.md#order-again-checks-the-current-add-on-rules-2026-12-12).
-
-- **2026-12-12:** reorders report the number of units that fit in the cart (#370). [Progress](progress.md#order-again-reports-how-many-items-fit-2026-12-12).
-
-- **2026-12-12:** the customer cancel sheet shows the current paid or cancelled status (#369). [Progress](progress.md#customer-cancel-sheet-follows-the-current-order-status-2026-12-12).
-
-- **2026-12-12:** the menu keeps in-stock combinations reachable and late stock saves preserve other rows (#368). [Progress](progress.md#sold-out-keeps-available-choices-and-concurrent-switches-accurate-2026-12-12).
-
-- **2026-12-12:** the counter still warns about payments that arrive after a reload (#367). [Progress](progress.md#counter-keeps-later-payment-warnings-after-reload-2026-12-12).
-
-- **2026-12-11:** the counter clears the payment retry once a refresh shows the order is paid (#366). [Progress](progress.md#counter-clears-the-payment-retry-once-the-order-is-paid-2026-12-11).
-
-- **2026-12-11:** the counter keeps typed USD cents when calculating change (#365). [Progress](progress.md#counter-preserves-cents-entered-for-usd-cash-2026-12-11).
-
-- **2026-12-11:** rejected table QR scans clear the previous table selection (D305, #359). [Progress](progress.md#invalid-table-qr-clears-the-previous-table-d305-2026-12-11).
-- **2026-12-10 (branch, not merged):** flow pages open with a map drawn from their own steps: boxes per step, failure branches, a side panel with the step's words, pictures for Table QR (D304).
-- **2026-12-10:** flow pages read in steps, diagrams open to zoom, coloured code, data with reasons, terms in place (D303, #356).
-- **2026-12-10:** a standard for explaining flows exactly as the code runs them, Table QR rewritten as its example, a shared Terms page (D302, #355, [flow docs](guides/flow-docs.md)). Next: Review order to the standard.
-- **2026-12-09:** `/docs` layout like the Nuxt docs: section tabs in the header, the left column lists only the current section (D301, #354).
-- **2026-12-09:** `/docs` describes the whole app: 44 screen pages, 16 behaviours, How it's built, journeys, a demo script (D300, #353, [plan](plans/app-docs.md)). Next: e2e screenshots; the owner's review on staging.
-- **2026-12-05:** daily jobs clear old connect links, and Payments shows its first-load state (#350). [Progress](progress.md#payments-first-load-and-old-connect-links-in-the-daily-jobs-d238-n9-2026-12-05).
-- **2026-12-05:** KHQR **Check again** and the review alert (D298), and the docs checked against the code (#349); tester pages name their screens (#348).
-- **2026-12-05:** docs checks: stale tester pages, signature sketches and doc examples type-checked, codes and members, the Explore door test fixed, QV1 answered (D296, D295 follow-ups, D297; #345–#347); tester docs simple-first pages with diagrams (D295, #342, #344); cross-spawn 7.1.1 (#343).
-- **2026-12-04:** tester docs at `/docs` (D295, #340, #341); core cafe feature reliability batch: payment returns, Bakong confirmation, checkout eligibility, staff access, uploads, report delivery, two-cafe HTTP permissions, and the D227/D91/D149/D237/D112/D164/D193/D188 follow-ups (D294, #339).
-- **2026-12-03:** type-checked tests (D293, #338); backup restore drill runbook (#337); payment validation at commit reproduced (#336); install policy and server promise lint (D292, #334).
-- **2026-12-02:** checkout and API reliability audit fixes, OpenAPI constraints and error examples, typed idempotency keys, request IDs, overlapping refreshes (#332).
-- **2026-12-01:** OpenAPI coverage and support exit (D291, #330); every endpoint is an oRPC contract procedure.
-- **2026-11-28/29:** cafe requests (D288, #323); Bakong rate limits during KHQR recovery (D289, #324); Overview request reduction (D155, #325); Nuxt 4.7 and Nuxt UI 4.13 (D290, #327); session lengths (D286, #321).
-- **Earlier:** search the [progress log](progress.md) (newest first) and the [decision index](decision-index.md).
-
 ## Architecture in use
 
-One Nuxt/Nitro app, no Spring SDK or `/api/v1` menu (D39/D43/D71). Endpoints are oRPC contract procedures declared in `shared/contracts/` (D291). Customer menu is server-rendered; admin/counter/platform workspaces are SPAs. Better Auth organization = cafe; tenant-scoped APIs and pages are built (T1, D135–D141); nothing guesses a cafe (D221). The [server audits](reviews/server-audit-2026-10-14.md) S1–S8 and N1–N8 are fixed; N9 is partly fixed (above).
+One Nuxt/Nitro app, no Spring SDK or `/api/v1` menu (D39/D43/D71). Endpoints are oRPC contract procedures declared in `shared/contracts/` (D291). Customer menu is server-rendered; admin/counter/platform workspaces are SPAs. Better Auth organization = cafe; tenant-scoped APIs and pages are built (T1, D135–D141); nothing guesses a cafe (D221). The [server audits](reviews/server-audit-2026-10-14.md) S1–S8 and N1–N9 are fixed.
 
 ## Retrieval
 
