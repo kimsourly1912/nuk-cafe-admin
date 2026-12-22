@@ -124,9 +124,9 @@ const PRODUCTION = {
   worker: 'nuk-cafe-production',
   domain: 'angder.app',
   siteUrl: 'https://angder.app',
-  d1DatabaseId: '1ba21c84-75fa-4498-aacc-44ea6b53ea95',
-  // Where the Worker runs: beside that database (Osaka, D308). It must follow the database if that moves.
-  region: 'aws:ap-northeast-3',
+  d1DatabaseId: '755fb73c-36fc-4fb3-885a-9ea25117f019',
+  // Where the Worker runs: beside that database (Singapore, D308, D312). It must follow the database if that moves.
+  region: 'aws:ap-southeast-1',
   r2Bucket: 'nuk-cafe-production-media',
   mail: { from: 'no-reply@mail.angder.app', fromName: 'Angder' },
 }

@@ -17,7 +17,7 @@ interface WorkerSettings {
 describe('Worker placement', () => {
   it.each([
     { envName: 'staging', databaseId: '33752107-bc40-4c31-8ff0-d3c50dc6a3a2', region: 'aws:ap-southeast-1' },
-    { envName: 'prod', databaseId: '1ba21c84-75fa-4498-aacc-44ea6b53ea95', region: 'aws:ap-northeast-3' },
+    { envName: 'prod', databaseId: '755fb73c-36fc-4fb3-885a-9ea25117f019', region: 'aws:ap-southeast-1' },
   ])('runs the $envName Worker beside its database, and static assets near the visitor', async ({ envName, databaseId, region }) => {
     const config = await loadNuxtConfig({ cwd: rootDir, envName })
     const wrangler = config.nitro.cloudflare?.wrangler as WorkerSettings | undefined
