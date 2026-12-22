@@ -3,9 +3,9 @@ import { totalPages } from '#shared/contracts/common'
 import type { AvailabilityRuleRef } from '#shared/contracts/menu-availability'
 import type { MenuImage } from '#shared/contracts/media'
 import type { CreateItemInput, ItemCounts, ItemCountsQuery, ItemListQuery, ItemModifierGroup, ItemModifierGroupsInput, ItemVersionInput, MenuItem, MenuItemSummary, ReorderItemsInput, RestoreItemInput, UpdateItemInput } from '#shared/contracts/menu-items'
-import { ITEM_STATUSES } from '#shared/contracts/menu-items'
+import { ITEM_STATUSES, MAX_ITEMS } from '#shared/contracts/menu-items'
 import type { Db, Statement } from '#server/utils/batch'
-import { isStaleWrite, requireOneChange } from '#server/utils/batch'
+import { isStaleWrite, requireAtMost, requireOneChange } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import type { Actor } from '#server/features/identity'
@@ -13,7 +13,7 @@ import { attachStatements, imageSets, mediaNotAvailable, releaseStatement } from
 import { auditStatement } from '#server/features/platform'
 import * as availabilityRepo from './availability.repository'
 import { planRuleLinks, ruleLinksFailure } from './availability.service'
-import { categoryNotALeaf, categoryNotAvailable, itemChanged, itemHasHistory, itemInWrongState, itemNotFound, itemSelectionRules, itemsChanged, modifierGroupNotAvailable, modifierNotAvailable, nothingToSell, optionSetNotAvailable, priceGrid } from './items.errors'
+import { categoryNotALeaf, categoryNotAvailable, itemChanged, itemHasHistory, itemInWrongState, itemLimit, itemNotFound, itemSelectionRules, itemsChanged, modifierGroupNotAvailable, modifierNotAvailable, nothingToSell, optionSetNotAvailable, priceGrid } from './items.errors'
 import * as categoriesRepo from './categories.repository'
 import * as repo from './items.repository'
 import type { GroupWithModifiers, ItemGroupRow, ItemRow, SetWithValues, VariationRow } from './items.repository'
@@ -263,9 +263,10 @@ const audit = (db: Db, actor: Actor, action: string, itemId: string, metadata: R
   auditStatement(db, actor, { action: `menu.item.${action}`, targetType: 'menu_item', targetId: itemId, metadata })
 
 /**
- * Runs an item write. When a guard stops it, finds out which: the item changed, its category (or
- * the target one) is no longer an active leaf, an option set or value, add-on group or add-on, or
- * newly chosen availability rule was archived, or the image expired.
+ * Runs an item write. When a guard stops it, finds out which: the item changed (or, for a new one,
+ * the cafe has as many as it can), its category (or the target one) is no longer an active leaf, an
+ * option set or value, add-on group or add-on, or newly chosen availability rule was archived, or
+ * the image expired.
  */
 async function runItemBatch(db: Db, tenantId: string, statements: Statement[], check: { itemId?: string, version?: number, categoryId?: string, setIds?: string[], valueIds?: string[], addOns?: { input: ItemModifierGroupsInput, plan: AddOnPlan }, rules?: { ids: string[], added: string[] }, imageId?: string | null }) {
   try {
@@ -278,6 +279,7 @@ async function runItemBatch(db: Db, tenantId: string, statements: Statement[], c
       if (!item) throw itemNotFound()
       if (item.version !== check.version) throw itemChanged()
     }
+    else if (await repo.itemCount(db, tenantId) >= MAX_ITEMS) throw itemLimit()
     if (check.categoryId) await ensureLeafCategory(db, tenantId, check.categoryId)
     if (check.setIds?.length) {
       const sets = await repo.setsWithValues(db, tenantId, check.setIds)
@@ -327,6 +329,8 @@ export async function createItem(db: Db, actor: Actor, input: CreateItemInput): 
     ...addOnGuards(db, tenantId, addOns),
     ...availabilityRepo.requireActiveRules(db, tenantId, addedRules),
     repo.insertItemStatement(db, { id, tenantId, categoryId: input.categoryId, name: input.name, description: input.description, imageAssetId: input.imageId, sortOrder: await repo.nextItemOrder(db, tenantId, input.categoryId) }, now),
+    // After the insert, so two creates at once can't both take the last place (D309).
+    requireAtMost(db, repo.itemCount(db, tenantId), MAX_ITEMS),
     ...repo.replaceOptionSetsStatements(db, tenantId, id, input.optionSetIds),
     ...gridStatements(db, tenantId, id, grid, now),
     ...repo.replaceModifierGroupsStatements(db, tenantId, id, addOns.groups, addOns.prices),

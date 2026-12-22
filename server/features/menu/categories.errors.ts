@@ -1,4 +1,5 @@
 import type { CategoryDeleteBlocker } from '#shared/contracts/menu-categories'
+import { MAX_CATEGORIES } from '#shared/contracts/menu-categories'
 import { apiError, ErrorCodes, notFound, versionConflict } from '#server/utils/errors'
 
 export const CategoryErrorCodes = {
@@ -8,6 +9,7 @@ export const CategoryErrorCodes = {
   PARENT_NOT_AVAILABLE: 'PARENT_NOT_AVAILABLE',
   PARENT_ARCHIVED: 'PARENT_ARCHIVED',
   CATEGORY_HAS_HISTORY: 'CATEGORY_HAS_HISTORY',
+  CATEGORY_LIMIT: 'CATEGORY_LIMIT',
 } as const
 
 export const categoryNotFound = () => notFound('This category')
@@ -59,3 +61,7 @@ const HISTORY: Record<CategoryDeleteBlocker, string> = {
 /** A permanent delete of a category that isn't empty or has history (D200). */
 export const categoryHasHistory = (blocker: CategoryDeleteBlocker) =>
   apiError(409, CategoryErrorCodes.CATEGORY_HAS_HISTORY, HISTORY[blocker])
+
+/** One more than a cafe can have (D309). Archived ones count: deleting makes room, archiving doesn't. */
+export const categoryLimit = () =>
+  apiError(409, CategoryErrorCodes.CATEGORY_LIMIT, `A cafe can have at most ${MAX_CATEGORIES} categories, archived ones included. Delete one you don't need first.`)

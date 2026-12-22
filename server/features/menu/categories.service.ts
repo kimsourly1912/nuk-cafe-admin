@@ -1,14 +1,15 @@
 import type { AvailabilityRuleRef } from '#shared/contracts/menu-availability'
 import type { CategoryListQuery, CategoryStatusChangeInput, CreateCategoryInput, MenuCategory, ReorderCategoriesInput, RestoreCategoryInput, UpdateCategoryInput } from '#shared/contracts/menu-categories'
+import { MAX_CATEGORIES } from '#shared/contracts/menu-categories'
 import type { Db, Statement } from '#server/utils/batch'
-import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
+import { isStaleWrite, isUniqueViolation, requireAtMost, requireOneChange } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import type { Actor } from '#server/features/identity'
 import { auditStatement } from '#server/features/platform'
 import * as availabilityRepo from './availability.repository'
 import { planRuleLinks, ruleLinksFailure } from './availability.service'
-import { categoryArchived, categoryChanged, categoryHasHistory, categoryNameTaken, categoryNotArchived, categoryNotFound, parentArchived, parentHasItems, parentNotAvailable, siblingsChanged, tooDeep } from './categories.errors'
+import { categoryArchived, categoryChanged, categoryHasHistory, categoryLimit, categoryNameTaken, categoryNotArchived, categoryNotFound, parentArchived, parentHasItems, parentNotAvailable, siblingsChanged, tooDeep } from './categories.errors'
 import * as repo from './categories.repository'
 import * as itemsRepo from './items.repository'
 import type { CategoryListRow } from './categories.repository'
@@ -109,12 +110,15 @@ export async function createCategory(db: Db, actor: Actor, input: CreateCategory
     ...(input.parentId ? [repo.requireActiveTopLevel(db, tenantId, input.parentId), itemsRepo.requireListedCount(db, tenantId, input.parentId, 0)] : []),
     ...availabilityRepo.requireActiveRules(db, tenantId, addedRules),
     repo.insertCategoryStatement(db, { id, tenantId, parentId: input.parentId, name: input.name, description: input.description, sortOrder: await repo.nextSortOrder(db, tenantId, input.parentId), now }),
+    // After the insert, so two creates at once can't both take the last place (D309).
+    requireAtMost(db, repo.categoryCount(db, tenantId), MAX_CATEGORIES),
     ...availabilityRepo.replaceCategoryRulesStatements(db, tenantId, id, input.availabilityRuleIds),
     audit(db, actor, 'create', id, { parentId: input.parentId, availabilityRules: input.availabilityRuleIds }),
   ]
-  // The parent was archived, became a sub-category or got items, or a chosen rule was archived,
-  // between the check and the write.
+  // The cafe is at its limit; or the parent was archived, became a sub-category or got items, or a
+  // chosen rule was archived, between the check and the write.
   await runCategoryBatch(db, statements, input.name, async () => {
+    if (await repo.categoryCount(db, tenantId) >= MAX_CATEGORIES) return categoryLimit()
     if (input.parentId) await ensureParent(db, tenantId, input.parentId)
     return await ruleLinksFailure(db, tenantId, input.availabilityRuleIds, addedRules) ?? parentNotAvailable()
   })

@@ -19,6 +19,8 @@ export type ItemStatus = typeof ITEM_STATUSES[number]
 export const GRID_VARIATION_STATUSES = ['active', 'disabled'] as const
 export type GridVariationStatus = typeof GRID_VARIATION_STATUSES[number]
 
+/** Menu items a cafe can have, archived ones included (D309). */
+export const MAX_ITEMS = 300
 export const ITEM_NAME_MAX = 80
 export const ITEM_DESCRIPTION_MAX = 500
 export const MAX_ITEM_OPTION_SETS = 2

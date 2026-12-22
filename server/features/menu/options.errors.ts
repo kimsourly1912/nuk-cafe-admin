@@ -1,4 +1,4 @@
-import { MAX_OPTION_VALUES } from '#shared/contracts/menu-options'
+import { MAX_OPTION_SETS, MAX_OPTION_VALUES } from '#shared/contracts/menu-options'
 import { apiError, ErrorCodes, notFound, versionConflict } from '#server/utils/errors'
 
 export const OptionErrorCodes = {
@@ -7,6 +7,7 @@ export const OptionErrorCodes = {
   LAST_OPTION_VALUE: 'LAST_OPTION_VALUE',
   TOO_MANY_OPTION_VALUES: 'TOO_MANY_OPTION_VALUES',
   OPTION_IN_USE: 'OPTION_IN_USE',
+  OPTION_SET_LIMIT: 'OPTION_SET_LIMIT',
 } as const
 
 export const optionSetNotFound = () => notFound('This option set')
@@ -53,3 +54,7 @@ export const optionInUse = (what: 'set' | 'value') =>
   apiError(409, OptionErrorCodes.OPTION_IN_USE, what === 'set'
     ? 'Menu items still use this option set or its values (archived ones count too). Remove it from them, or delete those items, first.'
     : 'Menu item versions still use this value (archived items count too). Delete those items first, or keep it archived.')
+
+/** One more than a cafe can have (D309). Archived ones count: deleting makes room, archiving doesn't. */
+export const optionSetLimit = () =>
+  apiError(409, OptionErrorCodes.OPTION_SET_LIMIT, `A cafe can have at most ${MAX_OPTION_SETS} option sets, archived ones included. Delete one you don't need first.`)

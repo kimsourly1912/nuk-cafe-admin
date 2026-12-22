@@ -335,6 +335,9 @@ export async function itemCountsByGroup(db: Db, tenantId: string, groupIds: stri
   return new Map(rows.map(r => [r.groupId, r.n]))
 }
 
+/** The cafe's items, archived ones too: read alone, or in the batch by `requireAtMost` (`MAX_ITEMS`). */
+export const itemCount = (db: Db, tenantId: string) => db.$count(menuItems, inTenant(menuItems, tenantId))
+
 // --- Guards (checked again inside the batch) ---
 
 /** Aborts unless the category is still active and has no sub-categories (items go in leaves). */
