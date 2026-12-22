@@ -296,6 +296,72 @@ describe('the counter', () => {
     expect(problems).toEqual([])
   })
 
+  it('keeps successful card and panel actions disabled through slow and failed queue refreshes', { timeout: 60_000 }, async () => {
+    allowBrowserProblems(/request failed: GET \/api\/c\/nuk\/counter\/[\w-]+\/orders \(net::ERR_FAILED\)/)
+    const order = await placeOrder(seed.customers.counterShopperA)
+    const other = await placeOrder(seed.customers.counterShopperB)
+    for (const item of [order, other]) await command(item, 'pay', { version: 1, method: 'cash_usd' })
+    const { page } = await cashierAtCounter(1180, page => page.clock.install())
+    const queueUrl = url(`/api/c/nuk/counter/${seed.openBranchId}/orders`)
+    const ready = page.getByRole('button', { name: `Mark ready: order ${number(order)}` })
+    const independent = page.getByRole('button', { name: `Mark ready: order ${number(other)}` })
+    await ready.waitFor()
+    // An unsuccessful POST must leave the original action available.
+    await page.route(`${queueUrl}/${order.id}/ready`, route => route.fulfill({
+      status: 409,
+      json: { statusCode: 409, message: 'Order changed' },
+    }), { times: 1 })
+    await ready.click()
+    await toast(page, `Couldn't mark order ${number(order)} ready`).waitFor()
+    expect(await ready.isEnabled()).toBe(true)
+
+    const release = Promise.withResolvers<undefined>()
+    await page.route(queueUrl, async (route) => {
+      await release.promise
+      await route.abort()
+    })
+    try {
+      const refreshing = page.waitForRequest(queueUrl)
+      await ready.click()
+      await refreshing
+      expect(await ready.isDisabled()).toBe(true)
+      expect(await independent.isEnabled()).toBe(true)
+    }
+    finally {
+      release.resolve(undefined)
+    }
+    await page.getByText('The queue may be out of date').waitFor()
+    expect(await ready.isDisabled()).toBe(true)
+    await page.getByRole('button', { name: `Open order ${number(order)}` }).click()
+    expect(await panel(page).getByRole('button', { name: 'Mark ready' }).isDisabled()).toBe(true)
+    await page.keyboard.press('Escape')
+    await panel(page).waitFor({ state: 'hidden' })
+
+    await page.unroute(queueUrl)
+    await page.clock.runFor('00:11')
+    const complete = page.getByRole('button', { name: `Complete: order ${number(order)}` })
+    await complete.waitFor()
+    expect(await complete.isEnabled()).toBe(true)
+    await page.getByRole('button', { name: `Open order ${number(order)}` }).click()
+    const finish = Promise.withResolvers<undefined>()
+    await page.route(queueUrl, async (route) => {
+      await finish.promise
+      await route.continue()
+    })
+    try {
+      await panel(page).getByRole('button', { name: 'Complete' }).click()
+      await toast(page, `Order ${number(order)} completed`).waitFor()
+      await panel(page).waitFor({ state: 'hidden' })
+      expect(await complete.isDisabled()).toBe(true)
+      expect(await independent.isEnabled()).toBe(true)
+    }
+    finally {
+      finish.resolve(undefined)
+    }
+    await card(page, order).waitFor({ state: 'hidden' })
+    await command(other, 'cancel', { version: 2, reason: 'item_unavailable', note: null, returnMethod: 'cash' })
+  })
+
   it('cash in riel at the rate an admin set, rounded up to ៛100; then cancelling the paid order records the money returned', async () => {
     await sql(`insert into exchange_rates (id, tenant_id, currency, per_usd, effective_from, set_by) values (?, ${NUK}, 'KHR', 4100, ?, (select id from user where email = 'e2e-admin@example.com'))`, [crypto.randomUUID(), Date.now() - 60_000])
     const order = await placeOrder(seed.customers.counterShopperA)

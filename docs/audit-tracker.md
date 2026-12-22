@@ -16,12 +16,13 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| Cash reply lost across pay-by | 2026-12-22 | PR in progress | [#396](https://github.com/kimsourly1912/nuk-cafe-admin/pull/396) retains the original cash request and key for Check payment. Confirm CI and merge. |
+| Mark ready and Complete before the queue refreshes | 2026-12-22 | PR in progress | [#397](https://github.com/kimsourly1912/nuk-cafe-admin/pull/397) disables the successful action on the old version in the queue and panel. Confirm CI and merge. |
 
 ## Merged fixes
 
 | Scenario | Last audited | Status | Reference |
 |---|---|---|---|
+| Cash reply lost across pay-by | 2026-12-22 | Fixed | [#396](https://github.com/kimsourly1912/nuk-cafe-admin/pull/396) |
 | Telegram Open order at pay-by | 2026-12-22 | Fixed | [#395](https://github.com/kimsourly1912/nuk-cafe-admin/pull/395) |
 | Counter new-order badge and chime history | 2026-12-21 | Fixed | [#394](https://github.com/kimsourly1912/nuk-cafe-admin/pull/394) |
 | Manual KHQR confirmation at the order deadline | 2026-12-21 | Fixed | [#392](https://github.com/kimsourly1912/nuk-cafe-admin/pull/392) |

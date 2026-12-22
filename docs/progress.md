@@ -2,6 +2,17 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Keep counter actions disabled on stale cards (2026-12-22)
+
+- The queue and order panel share the versions that successfully advanced. Mark ready and Complete stay blocked on those versions through delayed or failed refreshes. A new version can advance, refused submissions remain retryable and other orders stay available. No server or shared mutation changes.
+- Isolated Node replay with the mutation engine, simulated API and manually triggered watcher passed. Removing the version check allowed another request for the old preparing card. Added a browser test for a refused write, a delayed then failed refresh, recovery and completion from the panel. Project checks run in CI.
+
+### Counter card actions while a successful change refreshes (2026-12-22)
+
+- Confirmed #396 merged at `1709ffd2`. No open issue or PR overlapped this queue audit. The card uses the mutation's pending state for Mark ready and Complete. The mutation releases its lock before the queue refresh finishes, so the old action becomes available again.
+- Isolated Node replay ran the mutation engine and counter actions with a deferred refresh and a simulated version-checked API. A second tap during submission was skipped. After success but before refresh both actions sent two requests with the same version and distinct keys. Complete showed “Order 042 completed” followed by “Couldn't complete order 042”. Server code checks the version before planning a transition and guards the write. No duplicate transition observed. No browser or database run for this scenario.
+- Next, suppress only the acknowledged action on the stale order version. Test delayed and failed refreshes, a genuine failed submission, other orders and the next action when the new status arrives.
+
 ### Check uncertain cash payments after pay-by (2026-12-22)
 
 - The counter now keeps the original payment input and key for a retryable cash failure, just as it does for KHQR. The deadline alert asks staff to check the original cash payment even if they switched tabs. New confirmations stay blocked. Server payment rules are unchanged.
