@@ -4,7 +4,7 @@
 
 ### Production's new database in Singapore (2026-12-22)
 
-- The production Worker and the nightly backup point at the new, empty database, and the Worker runs near Singapore (D312). Not released: the owner's steps are in the pull request. [#PRNUM](https://github.com/kimsourly1912/nuk-cafe-admin/pull/PRNUM) has the evidence.
+- The production Worker and the nightly backup point at the new, empty database, and the Worker runs near Singapore (D312). Not released: the owner's steps are in the pull request. [#412](https://github.com/kimsourly1912/nuk-cafe-admin/pull/412) has the evidence.
 
 ### Faster small fixes (2026-12-22)
 
