@@ -33,11 +33,11 @@ export async function encodeImage(canvas: HTMLCanvasElement, quality = IMAGE_QUA
 }
 
 /** The file to upload: `file` made smaller when possible, else `file` itself. */
-export async function shrinkImage(file: File): Promise<File> {
+export async function shrinkImage(file: File, maxEdge = IMAGE_MAX_EDGE): Promise<File> {
   try {
     // `from-image` turns a phone photo the right way up (its EXIF orientation).
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
-    const { width, height } = fitWithin(bitmap.width, bitmap.height)
+    const { width, height } = fitWithin(bitmap.width, bitmap.height, maxEdge)
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height
