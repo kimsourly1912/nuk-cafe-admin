@@ -8,6 +8,17 @@ import { firstName, PAYMENT_METHOD_LABELS } from './counter'
  * an order that left the queue. Staff are named by first name, like the rest of the counter. Read only.
  */
 
+/** Telegram can open history before cancellation runs or after a late payment is recovered. */
+const HISTORY_BADGES = {
+  awaiting_payment: { label: 'Awaiting payment', color: 'warning' },
+  preparing: { label: 'Preparing', color: 'info' },
+  ready: { label: 'Ready', color: 'success' },
+  completed: { label: 'Completed', color: 'success' },
+  cancelled: { label: 'Cancelled', color: 'neutral' },
+} as const satisfies Record<CounterOrder['status'], { label: string, color: string }>
+
+export const historyBadge = (order: Pick<CounterOrder, 'status'>) => HISTORY_BADGES[order.status]
+
 export type FinishedFilter = 'all' | 'completed' | 'cancelled'
 
 /** When it left the queue: completed, or cancelled. */

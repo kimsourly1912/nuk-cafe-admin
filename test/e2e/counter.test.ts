@@ -437,6 +437,12 @@ describe('the counter', () => {
     }
   })
 
+  /** Tells the stand-in for Bakong that this QR was paid. */
+  const bakongPaid = (md5: string, amount: number, toAccountId = 'nukcafe@aclb') => fetch(`${inject('fakeBakongUrl')}/__test/transactions`, {
+    method: 'POST',
+    body: JSON.stringify({ md5, transaction: { hash: `hash-${md5.slice(0, 8)}`, fromAccountId: 'customer@abaa', toAccountId, currency: 'USD', amount, externalRef: `FT${md5.slice(0, 10)}`, createdDateMs: Date.now() } }),
+  })
+
   it('KHQR checked with Bakong (D131): the payment is recorded as soon as Bakong confirms it; something else arriving is said and records nothing', async () => {
     const admin = '(select id from user where email = \'e2e-admin@example.com\')'
     await sql(`insert into khqr_settings (tenant_id, enabled, account_id, merchant_name, merchant_city, currencies, version, updated_by, updated_at) values (${NUK}, 1, 'nukcafe@aclb', 'NUK Cafe', 'Phnom Penh', 'USD', 1, ${admin}, ?)`, [Date.now()])
@@ -451,11 +457,6 @@ describe('the counter', () => {
       }).toBeTruthy()
       return charge!
     }
-    /** Tells the stand-in for Bakong that this QR was paid. */
-    const bakongPaid = (md5: string, amount: number, toAccountId = 'nukcafe@aclb') => fetch(`${inject('fakeBakongUrl')}/__test/transactions`, {
-      method: 'POST',
-      body: JSON.stringify({ md5, transaction: { hash: `hash-${md5.slice(0, 8)}`, fromAccountId: 'customer@abaa', toAccountId, currency: 'USD', amount, externalRef: `FT${md5.slice(0, 10)}`, createdDateMs: Date.now() } }),
-    })
     try {
       const order = await placeOrder(seed.customers.counterShopperA)
       const odd = await placeOrder(seed.customers.counterShopperB)
@@ -884,6 +885,46 @@ describe('the counter', () => {
     await panel(page).getByRole('button', { name: 'Cancel order', exact: true }).click()
     await dialog.getByRole('button', { name: 'Cancel and return $2.25' }).click()
     await toast(page, `Order ${number(order)} cancelled`).waitFor()
+  })
+
+  it('opens a missing Telegram order at pay-by and follows late KHQR recovery back to the queue', { timeout: 60_000 }, async () => {
+    const admin = '(select id from user where email = \'e2e-admin@example.com\')'
+    const order = await placeOrder(seed.customers.counterShopperA)
+    const client = e2eDatabase(seed.dbFile)
+    const cookie = await signInOverHttp(seed.customers.cashier)
+    const headers = { 'content-type': 'application/json', origin, cookie }
+    const queue = `/c/nuk/counter/${seed.openBranchId}`
+    const qr = url(`/api${queue}/orders/${order.id}/khqr`)
+    try {
+      await sql(`insert into khqr_settings (tenant_id, enabled, account_id, merchant_name, merchant_city, currencies, version, updated_by, updated_at) values (${NUK}, 1, 'nukcafe@aclb', 'NUK Cafe', 'Phnom Penh', 'USD', 1, ${admin}, ?)`, [Date.now()])
+      const { page } = await cashierAtCounter()
+      const created = await fetch(qr, { method: 'POST', headers, body: JSON.stringify({ currency: 'USD' }) })
+      expect(created.ok).toBe(true)
+      const { rows } = await client.execute({ sql: 'select id, md5 from khqr_charges where order_id = ?', args: [order.id] })
+      const charge = rows[0]!
+      // The queue excludes this unpaid order immediately, before the expiry task runs.
+      await sql(`update orders set payment_due_at = ? where tenant_id = ${NUK} and id = ?`, [Date.now() - 1000, order.id])
+      await page.goto(url(`${queue}?order=${order.id}`), { waitUntil: 'hydration' })
+      const aside = page.getByRole('complementary', { name: 'Order' })
+      await aside.getByText('Awaiting payment', { exact: true }).waitFor()
+      expect(await aside.getByText('Cancelled', { exact: true }).count()).toBe(0)
+      expect(await aside.getByRole('link', { name: 'Back to queue' }).getAttribute('href')).toBe(queue)
+
+      await bakongPaid(String(charge.md5), 2.25)
+      const checked = await fetch(`${qr}/${charge.id}/check`, { method: 'POST', headers, body: '{}' })
+      expect(await checked.json()).toMatchObject({ status: 'paid', order: { status: 'preparing' } })
+      await aside.getByRole('button', { name: 'Refresh status' }).click()
+      await aside.getByText('Preparing', { exact: true }).waitFor()
+      await aside.getByRole('link', { name: 'Open in queue' }).click()
+      await panel(page).getByRole('button', { name: 'Mark ready' }).waitFor()
+      await expect.poll(() => new URL(page.url()).pathname).toBe(queue)
+      await command(order, 'cancel', { version: 2, reason: 'item_unavailable', note: null, returnMethod: 'cash' })
+    }
+    finally {
+      client.close()
+      await sql(`delete from khqr_settings where tenant_id = ${NUK}`)
+      await sql(`update orders set status = 'cancelled' where tenant_id = ${NUK} and id = ? and status = 'awaiting_payment'`, [order.id])
+    }
   })
 
   it('`?order=` (Telegram\'s Open order, D113) opens that order, then leaves the URL', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CounterOrder, CounterOrderHistory, CounterPayment } from '#shared/contracts/orders'
-import { cancellationSummary, filterFinished, finishedAt, itemSummary, paymentNote, timelineItems } from '../utils/finished'
+import { cancellationSummary, filterFinished, finishedAt, historyBadge, itemSummary, paymentNote, timelineItems } from '../utils/finished'
 
 const at = (hhmm: string) => new Date(`2026-09-30T${hhmm}:00`).toISOString()
 
@@ -64,5 +64,15 @@ describe('finished today (step 10.2, D117)', () => {
       ['Cancelled', 'by Sophea'],
       ['Cash returned', 'by Sophea'],
     ])
+  })
+})
+
+describe('history badges for linked orders', () => {
+  it('uses the current status even when an order is absent from the queue', () => {
+    expect(historyBadge({ status: 'awaiting_payment' }).label).toBe('Awaiting payment')
+    expect(historyBadge({ status: 'preparing' }).label).toBe('Preparing')
+    expect(historyBadge({ status: 'ready' }).label).toBe('Ready')
+    expect(historyBadge({ status: 'completed' }).label).toBe('Completed')
+    expect(historyBadge({ status: 'cancelled' }).label).toBe('Cancelled')
   })
 })

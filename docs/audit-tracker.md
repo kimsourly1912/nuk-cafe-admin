@@ -16,12 +16,13 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| Counter new-order badge and chime history | 2026-12-21 | PR in progress | Branch `codex/bound-counter-alert-history`. Isolated 1,000-order replay ended with no IDs after the retention window. Confirm CI and merge. |
+| Telegram Open order at pay-by | 2026-12-22 | PR in progress | [#395](https://github.com/kimsourly1912/nuk-cafe-admin/pull/395) displays the actual status and links active orders back to the queue. Confirm CI and merge. |
 
 ## Merged fixes
 
 | Scenario | Last audited | Status | Reference |
 |---|---|---|---|
+| Counter new-order badge and chime history | 2026-12-21 | Fixed | [#394](https://github.com/kimsourly1912/nuk-cafe-admin/pull/394) |
 | Manual KHQR confirmation at the order deadline | 2026-12-21 | Fixed | [#392](https://github.com/kimsourly1912/nuk-cafe-admin/pull/392) |
 | KHQR warning after switching currency | 2026-12-21 | Fixed | [#391](https://github.com/kimsourly1912/nuk-cafe-admin/pull/391) |
 | KHQR duplicate refund warning | 2026-12-21 | Fixed | [#390](https://github.com/kimsourly1912/nuk-cafe-admin/pull/390) |

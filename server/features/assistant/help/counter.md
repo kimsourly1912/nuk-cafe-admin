@@ -58,7 +58,7 @@ Switch from **Queue** to **Finished today (24)** at the top to see today's order
 - Each row shows when it finished, pickup or table, the customer's first name, the items, the total and how it was paid ("Cash USD · Returned" when the money went back, "Unpaid" when it was never paid).
 - Click the order number (tap the row on a phone) to see its items, why it was cancelled (with the staff's note and who returned the money), and a timeline of every step with who did it.
 - It's read only: nothing here changes an order. Older days are in the admin's **Reports → Order history**.
-- Telegram's **Open order** on an order that has already finished opens it here.
+- Telegram's **Open order** opens history when the order is missing from the queue. Around the payment deadline, **Awaiting payment** can appear before cancellation is recorded. Use **Refresh status** to check again. If a payment comes through and the order is **Preparing** or **Ready**, use **Open in queue**.
 
 ## Sold out
 
