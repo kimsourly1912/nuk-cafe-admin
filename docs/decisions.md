@@ -3682,3 +3682,16 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - Counting archived items too: a cafe could fill all 300 places with items it can't delete, and never add another.
   - Leaving browser-only pages out of the Worker (`mode: 'client'`): measured and left out. The upload was about 38% smaller, but the start time did not change.
 - **Consequences:** posters and logos uploaded before this keep their files until replaced. Archived items grow without a maximum; the admin's item list is paged. In a full cafe, **Undo** after Archive can be refused if someone else took the place.
+
+### D311: Local checks follow what a change can break; GitHub runs the rest (2026-12-22)
+
+- **Context:** #410 changed a file path in one script and two docs. Its checks took 10 minutes, over 4 of them typecheck and every unit test, and it then failed on GitHub. #408 ran the full browser suite locally (about 19 minutes) before GitHub ran it again in 6 shards. #409 and #410 passed locally and failed on GitHub for one reason: the tester pages check compared commits, and the tests ran before the commit.
+- **Decision:**
+  - The tester pages check counts uncommitted work: a source with staged, unstaged or untracked changes has changed, and a page with them is edited again. `git status` runs once. The commit check stays, because CI depends on it. Nothing updates `verifiedCommit` by itself: the point is that someone reads the page.
+  - Four levels of local checks ([development → Commands](guides/development.md#commands)): docs only, small, feature or server, shared or app-wide. The full browser suite runs on GitHub, locally only to investigate a failure. Permissions, tenant isolation, payments, idempotency, versions, migrations and sessions are never small.
+  - A tester page names the code that decides a fact, not a whole guide. Twelve pages swapped `ui.md`, `app-behavior.md` or `verification.md` for code; five keep the guide because it is what they describe.
+  - The `e2e` jobs skip their build and tests when a pull request changes only `docs/` or Markdown in the repository root (`scripts/docs-only-change.mjs`). A run by hand, or any doubt, runs everything.
+- **Amends D83:** its local checks before a PR, and running the full e2e suite locally for a shared change. CI and the merge rules stay.
+- **Corrects D175:** `pnpm test:changed` does see untracked files, and a changed migration reruns everything (Vitest 5.0.1). What it misses is a file a test reads from disk: docs, tester pages, workflows, and source scanned as text.
+- **Alternatives:** a job-level `if` or `paths-ignore` for docs-only pull requests: the ruleset waits for each `e2e (n/6)` by name, and a skipped matrix job never reports those names. Reading the changed files from GitHub's API: it needs another permission and can fail, while the merge commit is already checked out. Updating `verifiedCommit` by script: it would mark pages as read that nobody read.
+- **Consequences:** a small change can pass locally and still fail on GitHub; that costs one more push, not a bad merge, because the required checks are the same. The docs-only list and the build must agree: a new Markdown file that the app imports from `docs/` or the root has to be taken out of it.

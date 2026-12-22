@@ -4,6 +4,7 @@
 # two pull requests back to back.
 # E2E runs against a production build in the runner's preinstalled Google Chrome
 # (test/e2e/support/global-setup.ts); the backend is mocked, so the checks need no secrets.
+# A pull request that changes only documentation skips the E2E steps; its jobs still report (D311).
 # Setup follows https://pnpm.io/continuous-integration (decision D24). Deploy: D54; production: D211.
 name: CI
 
@@ -85,23 +86,37 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        # No step uses git after checkout: keep the token out of .git/config (D292).
+        # Two commits: a pull request's merge and its parents, for the step below. It reads local
+        # history only: keep the token out of .git/config (D292).
         with:
           persist-credentials: false
+          fetch-depth: 2
+
+      # A docs-only pull request skips the steps below (D311). Steps, not the job: the ruleset waits
+      # for each `e2e (n/6)` by name, and a skipped matrix job never reports those names. Without a
+      # clear `true` everything runs: a run by hand skips this step, and a failure here prints nothing.
+      - name: Check whether only documentation changed
+        id: scope
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: node scripts/docs-only-change.mjs | tee -a "$GITHUB_OUTPUT"
 
       - name: Read the project's Node.js requirement
         id: node
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           version=$(jq -er '.engines.node' package.json)
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Install pnpm, Node.js and dependencies
+        if: steps.scope.outputs.docs_only != 'true'
         uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
         with:
           runtime: node@${{ steps.node.outputs.version }}
           cache: true
 
       - name: E2E tests
+        if: steps.scope.outputs.docs_only != 'true'
         run: pnpm test:e2e --shard=${{ matrix.shard }}/6
         # The build needs about 3 GB of heap; Node's default on this runner is smaller (D147).
         env:

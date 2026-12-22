@@ -38,4 +38,18 @@ describe('GitHub Actions workflows (D244)', () => {
     }).map(start => `line ${start + 1}`)
     expect(persisting).toEqual([])
   })
+
+  it('skips the e2e steps, never the e2e jobs, and only for a pull request (D311)', () => {
+    // The ruleset waits for `e2e (1/6)` to `e2e (6/6)`: a job skipped by its own `if` never reports
+    // those names. A run by hand has no scope step, so a production release tests everything.
+    const [, afterE2e = ''] = read('ci.yml').split(/^ {2}e2e:\n/m)
+    const [job = ''] = afterE2e.split(/^ {2}[\w-]+:\n/m)
+    expect(job.match(/^ {4}if:.*$/m)?.[0]).toBe(`    if: github.event_name != 'push'`)
+    const steps = job.split(/^ {6}- /m).slice(1)
+    const scope = steps.find(step => step.includes('id: scope'))
+    expect(scope).toContain(`if: github.event_name == 'pull_request'`)
+    expect(scope).toContain('continue-on-error: true')
+    const tests = steps.find(step => step.includes('pnpm test:e2e'))
+    expect(tests).toContain(`if: steps.scope.outputs.docs_only != 'true'`)
+  })
 })

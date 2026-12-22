@@ -38,7 +38,7 @@ Classify the change **before editing** and read applicable sections below. Combi
 
 ## Verification and completion
 
-Use pnpm. Before a PR run `pnpm lint`, `pnpm typecheck`, `pnpm test:unit` and changed feature e2e files. Shared/app-wide code changes also run full `pnpm test:e2e` locally. Check each new guard (permissions, locks, money, idempotency, versions) by removing it and seeing the test fail. Commands and evidence labels: [development guide](docs/guides/development.md). Report blocked checks and actual evidence; browser mocks do not prove real-server behavior.
+Use pnpm. Before a PR run its level's checks ([docs only, small, feature, shared](docs/guides/development.md#commands)), then stop; GitHub runs full e2e. Permissions, tenancy, payments, idempotency, versions, migrations and sessions are never small. Check each new guard (permissions, locks, money, idempotency, versions) by removing it and seeing the test fail. Evidence labels: [verification](docs/guides/verification.md). Report blocked checks and actual evidence; browser mocks do not prove real-server behavior.
 
 Add one [progress](docs/progress.md) entry per PR: at most 3 lines, newest first, linking the PR, which holds the evidence. Update the docs the change affects, including tester pages, as [docs maintenance](docs/README.md#maintenance-and-agent-loading) lists.
 

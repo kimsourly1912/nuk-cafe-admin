@@ -6,6 +6,7 @@ import { parse } from 'yaml'
 import { describe, expect, it } from 'vitest'
 import { flowArt } from '../app/flow-art'
 import { docsFlowMapSchema, docsPageSchema } from '../schema'
+import { staleSources, uncommittedFiles } from './stale-sources'
 
 /**
  * The tester docs content (D295). Testers write bugs against a page's rule and case IDs and trust
@@ -54,6 +55,9 @@ function lastCommit(path: string) {
   return execFileSync('git', ['log', '-1', '--format=%H', '--', path], { cwd: rootDir, encoding: 'utf8' }).trim() || undefined
 }
 
+/** Read once for every page: work an agent has not committed yet (D311). */
+const uncommitted = uncommittedFiles(rootDir)
+
 /** Whether `ancestor` is `commit` or comes before it. */
 function isAncestor(ancestor: string, commit: string) {
   try {
@@ -84,18 +88,13 @@ describe('tester docs content', () => {
   })
 
   it.each(docs.map(doc => [doc.file, doc] as const))('%s is edited again after a change to one of its sources', (_, doc) => {
-    // A commit that changed a source after the page's last edit may have changed what the page
-    // states. Read the page against it, fix what moved and update verifiedOn and verifiedCommit,
-    // in the same commit or a later one. Needs the history: CI's unit job checks out every commit.
-    const page = lastCommit(`tester-docs/content/${doc.file}`)
-    if (!page) return // a new page, not committed yet
-    const changed = (doc.data.sources as string[])
-      .filter(source => !/^D\d+$/.test(source) && !STATUS_PAGES.test(source))
-      .flatMap((source) => {
-        const commit = lastCommit(source)
-        return commit && !isAncestor(commit, page) ? [`${source} (${commit.slice(0, 8)})`] : []
-      })
-    expect(changed).toEqual([])
+    // A change to a source after the page's last edit may have changed what the page states. Commits
+    // need the history: CI's unit job checks out every one. Uncommitted work counts too, so this
+    // fails before the commit, not only on GitHub (D311).
+    const page = `tester-docs/content/${doc.file}`
+    const sources = (doc.data.sources as string[]).filter(source => !/^D\d+$/.test(source) && !STATUS_PAGES.test(source))
+    const changed = staleSources({ page, sources, uncommitted, lastCommit, isAncestor })
+    expect(changed, `${page}: ${changed.join(', ')} changed after this page's last edit. Read the page against the change, fix what moved, then update verifiedOn and verifiedCommit`).toEqual([])
   })
 
   it.each(docs.filter(doc => doc.file.startsWith('3.screens/')).map(doc => [doc.file, doc] as const))('%s names the screens it describes as sources', (_, doc) => {

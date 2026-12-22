@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Faster small fixes (2026-12-22)
+
+- Local checks by size of change, the tester pages check sees uncommitted work, docs-only pull requests skip the browser tests (D311). [#411](https://github.com/kimsourly1912/nuk-cafe-admin/pull/411) has the evidence.
+
 ### Speed plan: images, counter queue, page code, menu limits (2026-12-22)
 
 - Small logo and poster copies, one request per queue refresh, page code loaded during the sign-in check, limits for five menu lists (D310). Browser-only pages stay in the Worker: a smaller upload, but no faster start. [#407](https://github.com/kimsourly1912/nuk-cafe-admin/pull/407) has the evidence.
