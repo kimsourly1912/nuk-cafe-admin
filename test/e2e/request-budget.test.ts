@@ -137,9 +137,8 @@ describe('request budget: admin', () => {
       '/admin/cafe': 1,
       '/admin/reports/today': 1,
     }
-    // The shell: Better Auth's client reads its session twice (its module, not ours).
+    // The shell: `/admin/me` is its session; Better Auth's own client isn't in the app (D313).
     expect(firstLoad).toEqual({
-      '/auth/get-session': 2,
       '/admin/me': 1,
       '/cafes/nuk': 1,
       '/me/cafes': 1,

@@ -36,10 +36,12 @@ watch([known, account], async ([isKnown, current]) => {
   if (isKnown && current && !saving.value && !leaving.value) {
     leaving.value = true
     try {
-      await navigateTo(target.value, { replace: true })
+      // Stays on once it leaves: this page is on screen until the next one is ready (D313).
+      if (await navigateTo(target.value, { replace: true })) leaving.value = false
     }
-    finally {
+    catch (error) {
       leaving.value = false
+      throw error
     }
   }
 }, { immediate: true })

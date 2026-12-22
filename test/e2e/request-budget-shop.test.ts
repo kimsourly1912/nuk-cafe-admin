@@ -95,9 +95,8 @@ describe('request budget: customer site', () => {
 
     const orderId = Object.keys(steps['Place order']!).find(call => /^GET \/shop\/orders\/[^/]+$/.test(call))!.split('/').pop()
     expect(steps).toEqual({
-      // The menu and branches come rendered with the page; Better Auth's client and the account
-      // header each read the session.
-      'open the menu': { 'GET /auth/get-session': 2 },
+      // The menu and branches come rendered with the page; the account header reads the session.
+      'open the menu': { 'GET /auth/get-session': 1 },
       'add Banana Bread': {},
       // Each visit quotes the order again: prices and stock are checked on the server.
       'Review order': { 'POST /public/checkout/quote': 1 },
@@ -167,9 +166,9 @@ describe('request budget: customer site', () => {
       // Opening the account menu reads the account's cafe request once (D288), kept afterwards.
       'Your orders': { 'GET /me/cafe-requests': 1 },
       'back to the menu': {},
-      // A full load starts from nothing: the session (Better Auth, the account and the sign-in
-      // check), the cafe and the branches again.
-      'Review order (a full page load)': { 'GET /auth/get-session': 3, 'GET /cafes/nuk': 1, 'GET /public/branches': 1, 'GET /shop/me': 1 },
+      // A full load starts from nothing: the session (the account's and the sign-in check's
+      // one read), the cafe and the branches again.
+      'Review order (a full page load)': { 'GET /auth/get-session': 1, 'GET /cafes/nuk': 1, 'GET /public/branches': 1, 'GET /shop/me': 1 },
       'back to the menu again': { 'GET /public/menu': 1, 'GET /shop/orders': 1 },
     })
   }, 90_000)
