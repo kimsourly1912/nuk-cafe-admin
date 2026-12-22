@@ -39,7 +39,7 @@ const LAYERS = [
   {
     suffix: 'service',
     imports: [{
-      regex: String.raw`^drizzle-orm(/|$)|\.schema(\.ts)?$|^#server/db/tables(\.ts)?$`,
+      regex: String.raw`^drizzle-orm(/|$)|\.schema(\.ts)?$|^#server/db/tables(\.ts)?$|^(hub:db|@nuxthub/db)([:/]|$)`,
       message: 'A service writes no SQL: put the query or statement in this feature\'s *.repository and call it (architecture.md → Inside a feature).',
     }],
   },
@@ -60,7 +60,7 @@ const LAYERS = [
   {
     suffix: 'procedures',
     imports: [{
-      regex: String.raw`\.(repository|schema)(\.ts)?$|^drizzle-orm(/|$)|^#server/db/tables(\.ts)?$`,
+      regex: String.raw`\.(repository|schema)(\.ts)?$|^drizzle-orm(/|$)|^#server/db/tables(\.ts)?$|^(hub:db|@nuxthub/db)([:/]|$)`,
       message: 'A procedure calls its service: move the query behind a function in this feature\'s *.service (architecture.md → Inside a feature).',
     }],
   },
