@@ -1,11 +1,11 @@
-import type { ImageType, MediaAsset, MenuImage, PhotoEdit, PhotoForEdit, PhotoVariant, UploadedPhoto } from '#shared/contracts/media'
-import { IMAGE_MAX_BYTES, PHOTO_PLACEHOLDER_MAX_LENGTH, PHOTO_SIZES, PHOTO_SOURCE_MAX_EDGE } from '#shared/contracts/media'
+import type { ImageType, MediaAsset, MenuImage, PhotoEdit, PhotoForEdit, UploadedPhoto } from '#shared/contracts/media'
+import { IMAGE_MAX_BYTES, PHOTO_PLACEHOLDER_MAX_LENGTH, PHOTO_SIZES, PHOTO_SOURCE_MAX_EDGE, SMALL_COPY_MAX_BYTES, SMALL_COPY_MAX_EDGE } from '#shared/contracts/media'
 import type { Db, Statement } from '#server/utils/batch'
 import { requireOneChange, tryGuardedBatch } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import type { Actor } from '#server/features/identity'
 import { auditStatement } from '#server/features/platform'
-import { imageTooLarge, mediaNotAvailable, noFile, photoNotFound, photoRefused, unsupportedImage } from './media.errors'
+import { imageTooLarge, mediaNotAvailable, noFile, photoNotFound, photoRefused, smallCopyRefused, unsupportedImage } from './media.errors'
 import * as repo from './media.repository'
 import * as objectRepo from './media.objects.repository'
 import { imageSize, isImageType, isPlaceholder, mediaUrl, objectKeyFor, sha256Hex, sniffImageType, sourceKeyFor, TEMPORARY_TTL_MS } from './media.rules'
@@ -25,6 +25,11 @@ export interface UploadedFile {
   data: Uint8Array<ArrayBuffer>
 }
 
+export interface PosterUrls {
+  url: string
+  smallUrl: string
+}
+
 const toAsset = (row: { id: string, objectKey: string, mimeType: string, byteSize: number }): MediaAsset =>
   ({ id: row.id, url: mediaUrl(row.objectKey), mimeType: row.mimeType as ImageType, byteSize: row.byteSize })
 
@@ -37,17 +42,36 @@ export function checkImage(file: UploadedFile | undefined): ImageType {
   return sniffed
 }
 
+/** A poster's small copy (D309): a WebP of at most 480 px, both read from the bytes. */
+function checkSmallCopy(file: UploadedFile) {
+  const type = checkImage(file)
+  if (type !== 'image/webp') throw smallCopyRefused('Must be WebP')
+  if (file.data.length > SMALL_COPY_MAX_BYTES) throw smallCopyRefused(`At most ${SMALL_COPY_MAX_BYTES / 1024} KB`)
+  const size = imageSize(file.data, type)
+  if (!size || size.width < 1 || size.height < 1) throw smallCopyRefused('Not a readable image')
+  if (Math.max(size.width, size.height) > SMALL_COPY_MAX_EDGE) throw smallCopyRefused(`At most ${SMALL_COPY_MAX_EDGE} px`)
+  return { type, data: file.data, ...size }
+}
+
 /**
- * Stores an image in R2 and records it as a temporary asset, with an audit row.
+ * Stores an image in R2 and records it as a temporary asset, with an audit row. `smallCopy` (D309)
+ * is stored with it as its `small` file: it's attached, released and deleted with the image, never
+ * on its own.
  */
-export async function uploadImage(db: Db, store: ObjectStore, actor: Actor, file: UploadedFile | undefined): Promise<MediaAsset> {
+export async function uploadImage(db: Db, store: ObjectStore, actor: Actor, file: UploadedFile | undefined, smallCopy?: UploadedFile): Promise<MediaAsset> {
   const mimeType = checkImage(file)
+  const small = smallCopy && checkSmallCopy(smallCopy)
   const data = file!.data
   const id = newId()
   const objectKey = objectKeyFor(actor.tenantId, mimeType)
-  const row = { id, tenantId: actor.tenantId, objectKey, mimeType, byteSize: data.length, sha256: await sha256Hex(data), uploadedBy: actor.userId, now: new Date() }
+  const now = new Date()
+  const row = { id, tenantId: actor.tenantId, objectKey, mimeType, byteSize: data.length, sha256: await sha256Hex(data), uploadedBy: actor.userId, now }
+  const objects: [UploadObject, ...UploadObject[]] = [{ row, data }]
+  if (small) {
+    objects.push({ row: { id: newId(), tenantId: actor.tenantId, objectKey: objectKeyFor(actor.tenantId, small.type), mimeType: small.type, byteSize: small.data.length, sha256: await sha256Hex(small.data), uploadedBy: actor.userId, now, parentId: id, variant: 'small', width: small.width, height: small.height }, data: small.data })
+  }
 
-  await persistUpload(db, store, actor.tenantId, [{ row, data }],
+  await persistUpload(db, store, actor.tenantId, objects,
     auditStatement(db, actor, { action: 'media.asset.upload', targetType: 'media_asset', targetId: id, metadata: { mimeType, byteSize: data.length } }))
   return toAsset(row)
 }
@@ -60,7 +84,7 @@ export async function uploadImage(db: Db, store: ObjectStore, actor: Actor, file
  */
 export async function attachStatements(db: Db, tenantId: string, assetId: string, field = 'imageId'): Promise<Statement[]> {
   const asset = await repo.findAsset(db, tenantId, assetId)
-  // A photo's file (D158) is never used on its own: the photo is.
+  // A photo's file (D158) or a small copy (D309) is never used on its own: the upload it belongs to is.
   if (asset?.state !== 'temporary' || asset.parentId) throw mediaNotAvailable(field)
   return [repo.attachStatement(db, tenantId, assetId, new Date()), requireOneChange(db)]
 }
@@ -75,20 +99,31 @@ export async function getAsset(db: Db, tenantId: string, id: string): Promise<Me
   return row && toAsset(row)
 }
 
-/**
- * How the menu shows each of these uploads that exists, by id (D158): a menu photo's files and
- * placeholder; a single image (a photo from before D158, a logo) as every file. One two-query batch per ID piece.
- */
-export async function imageSets(db: Db, tenantId: string, ids: string[]): Promise<Map<string, MenuImage>> {
+/** Each of these uploads that exists, by id: how the menu shows it, and its small copy. One two-query batch per ID piece. */
+async function imageFiles(db: Db, tenantId: string, ids: string[]): Promise<Map<string, { image: MenuImage, small: string | null }>> {
   const { assets: rows, variants } = await repo.imageRows(db, tenantId, [...new Set(ids)])
-  const filesOf = new Map<string, Partial<Record<PhotoVariant, string>>>()
+  const filesOf = new Map<string, Partial<Record<repo.MediaVariant, string>>>()
   for (const v of variants) filesOf.set(v.parentId, { ...filesOf.get(v.parentId), [v.variant]: mediaUrl(v.objectKey) })
   return new Map(rows.map((row) => {
     const files = filesOf.get(row.id)
-    if (files?.card && files.detail) return [row.id, { card: files.card, detail: files.detail, detailSmall: files.detailSmall ?? null, placeholder: row.placeholder }]
+    const small = files?.small ?? null
+    if (files?.card && files.detail) return [row.id, { image: { card: files.card, detail: files.detail, detailSmall: files.detailSmall ?? null, placeholder: row.placeholder }, small }]
     const url = mediaUrl(row.objectKey)
-    return [row.id, { card: url, detail: url, detailSmall: null, placeholder: null }]
+    return [row.id, { image: { card: url, detail: url, detailSmall: null, placeholder: null }, small }]
   }))
+}
+
+/**
+ * How the menu shows each of these uploads that exists, by id (D158): a menu photo's files and
+ * placeholder; a single image (a photo from before D158, a logo) as every file.
+ */
+export async function imageSets(db: Db, tenantId: string, ids: string[]): Promise<Map<string, MenuImage>> {
+  return new Map([...await imageFiles(db, tenantId, ids)].map(([id, { image }]) => [id, image]))
+}
+
+/** Each of these posters that exists, by id (D309): the original, and the copy for lists (the original without one). */
+export async function posterUrls(db: Db, tenantId: string, ids: string[]): Promise<Map<string, PosterUrls>> {
+  return new Map([...await imageFiles(db, tenantId, ids)].map(([id, { image, small }]) => [id, { url: image.card, smallUrl: small ?? image.card }]))
 }
 
 /** The public URL of each of these uploads that exists, by id (a photo's card file, D158). */
@@ -189,7 +224,7 @@ export async function purgeExpiredUploads(db: Db, store: ObjectStore, options: {
     }
   }
   for (const asset of await repo.dueExpiredTemporary(db, before, options.limit ?? 100)) {
-    // A menu photo's files go with it (D158): their rows by the foreign key, their objects here.
+    // Its own files go with it (a menu photo's, D158; a small copy, D309): their rows by the foreign key, their objects here.
     const files = await repo.variantKeysOf(db, asset.tenantId, asset.id)
     if (!await tryGuardedBatch(db, [repo.queueExpiredAssetObjectsStatement(db, asset.tenantId, asset.id, before), repo.deleteExpiredAssetStatement(db, asset.tenantId, asset.id, before), requireOneChange(db)])) {
       report.kept++

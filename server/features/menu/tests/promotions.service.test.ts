@@ -114,7 +114,7 @@ describe('promotions', () => {
     // Not in the promotion.
     expect(await priceOf(bread)).toEqual({ priceMinor: 250, regularPriceMinor: null, label: null })
     const menu = await getPublicMenu(db, TEST_TENANT, { branchId: riverside }, NOW)
-    expect(menu.promotions).toEqual([{ id: live.id, name: 'Coffee week', description: '', label: '20% off', endsOn: '2026-10-21', posterUrl: null, itemIds: [latte.id] }])
+    expect(menu.promotions).toEqual([{ id: live.id, name: 'Coffee week', description: '', label: '20% off', endsOn: '2026-10-21', posterUrl: null, posterSmallUrl: null, itemIds: [latte.id] }])
   })
 
   it('runs from its first day to its last, on each branch\'s calendar', async () => {
@@ -231,7 +231,8 @@ describe('promotions', () => {
     const first = await uploadImage(db, store, admin, { type: 'image/png', data: PNG as Uint8Array<ArrayBuffer> })
     const second = await uploadImage(db, store, admin, { type: 'image/png', data: PNG as Uint8Array<ArrayBuffer> })
     const draft = await createPromotion(db, admin, input({ publish: false, posterId: first.id }), NOW)
-    expect(draft.poster).toEqual({ id: first.id, url: first.url })
+    // Without a small copy (a poster from before D309), lists get the original.
+    expect(draft.poster).toEqual({ id: first.id, url: first.url, smallUrl: first.url })
     expect((await getAsset(db, TEST_TENANT, first.id))).toBeDefined()
     // A poster already in use can't be attached twice.
     await expectApiError(() => createPromotion(db, admin, input({ posterId: first.id }), NOW), 422, 'MEDIA_NOT_AVAILABLE')

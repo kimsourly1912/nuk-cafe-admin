@@ -70,8 +70,8 @@ function openItem(item: PublicMenuItem) {
         <article class="relative flex h-full gap-3 rounded-lg border border-default bg-default p-3">
           <div class="aspect-4/5 w-20 shrink-0 overflow-hidden rounded-md bg-elevated">
             <img
-              v-if="promotion.posterUrl"
-              :src="promotion.posterUrl"
+              v-if="promotion.posterSmallUrl"
+              :src="promotion.posterSmallUrl"
               alt=""
               loading="lazy"
               class="size-full object-cover"

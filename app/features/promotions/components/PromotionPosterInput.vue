@@ -95,7 +95,12 @@ onChange(async (files) => {
       return
     }
   }
-  const result = await upload.execute({ file: chosen, input: formKey })
+  // The lists show the poster about 80 px wide: they get a small copy (D309). None: the original.
+  preparing.value = true
+  const small = await makeSmallCopy(chosen).finally(() => {
+    preparing.value = false
+  })
+  const result = await upload.execute({ file: chosen, small, input: formKey })
   if (!result.ok) return
   posterUrl.value = result.data.url
   posterId.value = result.data.id

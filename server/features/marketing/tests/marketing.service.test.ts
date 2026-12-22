@@ -67,6 +67,8 @@ const admin: Actor = { userId: '', tenantId: TEST_TENANT, role: 'owner' }
 const theirs: Actor = { userId: '', tenantId: OTHER, role: 'owner' }
 const store: ObjectStore = { put: async () => undefined, del: async () => undefined }
 const PNG = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, ...Array.from({ length: 32 }, (_, i) => i)])
+/** The header of a 384 × 480 WebP: the poster's small copy, never the file that is posted (D309). */
+const SMALL_WEBP = new Uint8Array([...new TextEncoder().encode('RIFF\0\0\0\0WEBPVP8X'), 10, 0, 0, 0, 0, 0, 0, 0, 127, 1, 0, 223, 1, 0])
 const readObject = async () => new Uint8Array([1, 2, 3]) as Uint8Array<ArrayBuffer>
 
 /** Thursday 2026-10-15, noon in Phnom Penh. */
@@ -284,7 +286,7 @@ describe('connecting a channel', () => {
 
 describe('posts', () => {
   it('posts now with the poster, an escaped caption and the Order now button', async () => {
-    const poster = await uploadImage(db, store, admin, { type: 'image/png', data: PNG as Uint8Array<ArrayBuffer> })
+    const poster = await uploadImage(db, store, admin, { type: 'image/png', data: PNG as Uint8Array<ArrayBuffer> }, { type: 'image/webp', data: SMALL_WEBP })
     const withPoster = await createPromotion(db, admin, promotionInput({ name: 'Poster week', posterId: poster.id }), NOW)
     const ch = await connect(admin)
     const [post] = await createPosts(db, admin, withPoster.id, postInput([ch.id]), crypto.randomUUID(), CAFE_URL, NOW)
@@ -298,7 +300,7 @@ describe('posts', () => {
     expect(sent).toMatchObject({ status: 'sent', url: 'https://t.me/nukcafe/101', attempts: 1 })
     expectOutput(apiContract.admin.promotions.posts.list, [sent])
     const [row] = await db.select().from(marketingPosts).where(eq(marketingPosts.id, post!.id))
-    expect(row!.message).toEqual({ html: 'Coffee week: 20% off &lt;3', photoKey: expect.stringMatching(/\.(png|webp)$/), button: { text: 'Order now', url: `${CAFE_URL}?promo=${withPoster.id}&src=telegram` } })
+    expect(row!.message).toEqual({ html: 'Coffee week: 20% off &lt;3', photoKey: poster.url.replace('/media/', ''), button: { text: 'Order now', url: `${CAFE_URL}?promo=${withPoster.id}&src=telegram` } })
   })
 
   it('sends a text post without a poster', async () => {

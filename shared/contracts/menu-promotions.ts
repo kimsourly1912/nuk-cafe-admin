@@ -84,6 +84,8 @@ export const publicPromotionSchema = v.object({
   label: v.string(),
   endsOn: v.nullable(v.string()),
   posterUrl: v.nullable(v.string()),
+  /** The poster for the offers' list, about 80 px wide (D309); the original for one without a small copy. */
+  posterSmallUrl: v.nullable(v.string()),
   /** The items on the menu now at its price (each at most once across promotions). */
   itemIds: v.array(v.string()),
 })
@@ -178,7 +180,8 @@ export const promotionSchema = v.object({
   startsOn: v.string(),
   /** `YYYY-MM-DD`, the last day it runs; `null`: until it's ended. */
   endsOn: v.nullable(v.string()),
-  poster: v.nullable(v.object({ id: v.string(), url: v.string() })),
+  /** `url`: the original; `smallUrl`: its copy for lists (D309), the original when it has none. */
+  poster: v.nullable(v.object({ id: v.string(), url: v.string(), smallUrl: v.string() })),
   /** Stopped by hand (`status: 'ended'`). */
   endedAt: v.nullable(v.string()),
   version: v.number(),

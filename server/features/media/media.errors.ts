@@ -25,4 +25,8 @@ export const mediaNotAvailable = (field = 'imageId') =>
 export const photoRefused = (part: string, problem: string) =>
   apiError(400, ErrorCodes.VALIDATION_FAILED, 'This photo couldn\'t be saved. Try again, or choose another photo.', { fieldErrors: { [part]: [problem] } })
 
+/** A poster's small copy (D309) that isn't one: the app made it wrong, and sends none when it can't make it. */
+export const smallCopyRefused = (problem: string) =>
+  apiError(400, ErrorCodes.VALIDATION_FAILED, 'This image couldn\'t be saved. Try again, or choose another one.', { fieldErrors: { small: [problem] } })
+
 export const photoNotFound = () => notFound('This photo')

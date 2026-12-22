@@ -6,7 +6,8 @@ import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import type { Actor } from '#server/features/identity'
 import { auditStatement } from '#server/features/platform'
-import { assetUrls, attachStatements, mediaNotAvailable, releaseStatement } from '#server/features/media'
+import type { PosterUrls } from '#server/features/media'
+import { attachStatements, mediaNotAvailable, posterUrls, releaseStatement } from '#server/features/media'
 import { cafeToday, listBranchOptions } from '#server/features/branches'
 import { promotionChanged, promotionDatesPassed, promotionEnded, promotionNotDraft, promotionNotFound, promotionNotPublished, promotionTargetNotAvailable } from './promotions.errors'
 import * as repo from './promotions.repository'
@@ -24,9 +25,9 @@ import { promotionPhase } from './promotions.rules'
 const discountOf = (row: Pick<PromotionRow, 'discountKind' | 'percent' | 'amountMinor'>): Discount =>
   row.discountKind === 'percent' ? { kind: 'percent', percent: row.percent! } : { kind: 'amount', amountMinor: row.amountMinor! }
 
-function toPromotion(row: PromotionRow, links: PromotionLinks, posters: Map<string, string>, today: string): Promotion {
+function toPromotion(row: PromotionRow, links: PromotionLinks, posters: Map<string, PosterUrls>, today: string): Promotion {
   const discount = discountOf(row)
-  const posterUrl = row.posterAssetId ? posters.get(row.posterAssetId) : undefined
+  const poster = row.posterAssetId ? posters.get(row.posterAssetId) : undefined
   return {
     id: row.id,
     name: row.name,
@@ -41,7 +42,7 @@ function toPromotion(row: PromotionRow, links: PromotionLinks, posters: Map<stri
     branches: links.branches.get(row.id) ?? [],
     startsOn: row.startsOn,
     endsOn: row.endsOn,
-    poster: row.posterAssetId && posterUrl ? { id: row.posterAssetId, url: posterUrl } : null,
+    poster: row.posterAssetId && poster ? { id: row.posterAssetId, ...poster } : null,
     endedAt: row.endedAt ? toIso(row.endedAt) : null,
     version: row.version,
     createdAt: toIso(row.createdAt),
@@ -52,7 +53,7 @@ function toPromotion(row: PromotionRow, links: PromotionLinks, posters: Map<stri
 async function toPromotions(db: Db, tenantId: string, rows: PromotionRow[], now: Date): Promise<Promotion[]> {
   const [links, posters, today] = await Promise.all([
     repo.linksOf(db, tenantId, rows.map(row => row.id)),
-    assetUrls(db, tenantId, rows.flatMap(row => row.posterAssetId ? [row.posterAssetId] : [])),
+    posterUrls(db, tenantId, rows.flatMap(row => row.posterAssetId ? [row.posterAssetId] : [])),
     cafeToday(db, tenantId, now),
   ])
   return rows.map(row => toPromotion(row, links, posters, today))
@@ -234,7 +235,7 @@ export async function runningAt(db: Db, tenantId: string, branchId: string, toda
   const ids = rows.map(row => row.id)
   const [targets, posters] = await Promise.all([
     repo.targetIdsOf(db, tenantId, ids),
-    assetUrls(db, tenantId, rows.flatMap(row => row.posterAssetId ? [row.posterAssetId] : [])),
+    posterUrls(db, tenantId, rows.flatMap(row => row.posterAssetId ? [row.posterAssetId] : [])),
   ])
   return rows.map(row => ({
     id: row.id,
@@ -245,6 +246,6 @@ export async function runningAt(db: Db, tenantId: string, branchId: string, toda
     itemIds: new Set(targets.items.get(row.id)),
     categoryIds: new Set(targets.categories.get(row.id)),
     endsOn: row.endsOn,
-    posterUrl: row.posterAssetId ? posters.get(row.posterAssetId) ?? null : null,
+    poster: row.posterAssetId ? posters.get(row.posterAssetId) ?? null : null,
   }))
 }

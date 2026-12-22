@@ -1,8 +1,9 @@
 import { createPage, url } from '@nuxt/test-utils/e2e'
-import type { Page, Request } from 'playwright-core'
+import type { Page } from 'playwright-core'
 import { describe, expect, it } from 'vitest'
 import type { CafeProfile, CafeSettings } from '../../shared/contracts/cafe'
 import { failures, mockApi, NUK_PROFILE, setupE2e, toast } from './support/mock-api'
+import { uploadedImage } from './support/uploads'
 
 await setupE2e()
 
@@ -24,16 +25,6 @@ async function logoFile(page: Page, width = 600, height = 400) {
     return [...new Uint8Array(await blob.arrayBuffer())]
   }, [width, height])
   return { name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(bytes) }
-}
-
-/** The uploaded image's size, decoded in the page from the request's `file` part. */
-async function uploadedSize(page: Page, request: Request) {
-  const form = await new Response(new Uint8Array(request.postDataBuffer()!), { headers: { 'content-type': request.headers()['content-type']! } }).formData()
-  const bytes = [...new Uint8Array(await (form.get('file') as File).arrayBuffer())]
-  return page.evaluate(async (data) => {
-    const bitmap = await createImageBitmap(new Blob([new Uint8Array(data)]))
-    return { width: bitmap.width, height: bitmap.height }
-  }, bytes)
 }
 
 /** Picks a logo file; the crop dialog opens over the form. */
@@ -92,7 +83,7 @@ describe('Cafe profile', () => {
     const request = await upload
     expect(request.postData()).toMatch(/filename="logo\.(webp|jpg)"/)
     // The 600 × 400 photo's square is 400 px; the logo is only shown small, so its file is 256 px.
-    expect(await uploadedSize(page, request)).toEqual({ width: 256, height: 256 })
+    expect(await uploadedImage(page, request, 'file')).toMatchObject({ width: 256, height: 256 })
     await page.getByRole('button', { name: 'Replace logo' }).waitFor()
     await page.getByText('Nuk Coffee House', { exact: true }).waitFor()
 

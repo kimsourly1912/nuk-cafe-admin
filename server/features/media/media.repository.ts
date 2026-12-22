@@ -1,4 +1,4 @@
-import { and, asc, count, eq, exists, inArray, isNotNull, isNull, lt } from 'drizzle-orm'
+import { and, asc, count, eq, exists, inArray, isNotNull, isNull, lt, or } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type { PhotoEdit } from '#shared/contracts/media'
@@ -6,6 +6,7 @@ import type { Db, Statement } from '#server/utils/batch'
 import { readInChunks } from '#server/utils/batch'
 import { byId, firstRow, inTenant } from '#server/utils/query'
 import { queueAssetObjectsStatement } from './media.objects.repository'
+import type { MEDIA_VARIANTS } from './media.schema'
 import { mediaAssets } from './media.schema'
 
 // --- Row types ---
@@ -17,7 +18,7 @@ export interface MediaRow {
   byteSize: number
   state: 'temporary' | 'attached'
   stateChangedAt: Date
-  /** Set on a menu photo's files (D158): the photo (its source) they were made from. */
+  /** Set on a menu photo's files (D158) and a poster's small copy (D309): the upload they belong to. */
   parentId: string | null
   placeholder: string | null
   edit: PhotoEdit | null
@@ -32,9 +33,9 @@ export interface NewAsset {
   sha256: string
   uploadedBy: string
   now: Date
-  /** A menu photo's file (D158). */
+  /** A menu photo's file (D158) or a poster's small copy (D309). */
   parentId?: string
-  variant?: 'card' | 'detail' | 'detailSmall'
+  variant?: MediaVariant
   width?: number
   height?: number
   /** A menu photo's source (D158). */
@@ -42,7 +43,9 @@ export interface NewAsset {
   edit?: PhotoEdit
 }
 
-export interface VariantRow { parentId: string, variant: 'card' | 'detail' | 'detailSmall', objectKey: string }
+export type MediaVariant = typeof MEDIA_VARIANTS[number]
+
+export interface VariantRow { parentId: string, variant: MediaVariant, objectKey: string }
 
 // --- Columns and conditions ---
 
@@ -68,7 +71,7 @@ export async function findAsset(db: Db, tenantId: string, id: string): Promise<M
   return firstRow(db.select(assetColumns).from(mediaAssets).where(byId(mediaAssets, tenantId, id)))
 }
 
-/** Roots and their photo files in one snapshot per ID piece. Uses the asset primary key and media_assets_parent_idx. */
+/** Roots with their photo files (D158) or small copy (D309) in one snapshot per ID piece. Uses the asset primary key and media_assets_parent_idx. */
 export async function imageRows(db: Db, tenantId: string, ids: string[]): Promise<{ assets: MediaRow[], variants: VariantRow[] }> {
   const source = alias(mediaAssets, 'photo_source')
   const pieces = await readInChunks(ids, async (piece) => {
@@ -82,8 +85,9 @@ export async function imageRows(db: Db, tenantId: string, ids: string[]): Promis
           tenantId,
           inArray(source.id, piece),
           isNull(source.parentId),
-          isNotNull(source.edit),
           isNotNull(mediaAssets.variant),
+          // Only a photo has the photo's files; any upload can have a small copy.
+          or(isNotNull(source.edit), eq(mediaAssets.variant, 'small')),
         )),
     ])
     const variants = files.flatMap(row => row.parentId && row.variant ? [{ parentId: row.parentId, variant: row.variant, objectKey: row.objectKey }] : [])
@@ -92,7 +96,7 @@ export async function imageRows(db: Db, tenantId: string, ids: string[]): Promis
   return { assets: pieces.flatMap(piece => piece.assets), variants: pieces.flatMap(piece => piece.variants) }
 }
 
-/** The object keys of a photo's files (to delete them with it). */
+/** The object keys of an upload's own files (to delete them with it). */
 export async function variantKeysOf(db: Db, tenantId: string, parentId: string): Promise<string[]> {
   return (await db.select({ objectKey: mediaAssets.objectKey }).from(mediaAssets).where(inTenant(mediaAssets, tenantId, eq(mediaAssets.parentId, parentId)))).map(r => r.objectKey)
 }

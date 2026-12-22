@@ -1,6 +1,7 @@
 import type { Discount, PromotionPhase, PromotionScope, PromotionStatus, PromotionTag, PublicPromotion } from '#shared/contracts/menu-promotions'
 import { discountLabel, discountOff } from '#shared/contracts/menu-promotions'
 import type { PublicMenuCategory, PublicMenuItem } from '#shared/contracts/public-menu'
+import type { PosterUrls } from '#server/features/media'
 
 /**
  * Promotions' pure rules (M1, D163): which phase a promotion is in, and the menu's prices with the
@@ -19,7 +20,7 @@ export interface LivePromotion {
   /** A main category here includes its sub-categories. */
   categoryIds: ReadonlySet<string>
   endsOn: string | null
-  posterUrl: string | null
+  poster: PosterUrls | null
 }
 
 /**
@@ -79,7 +80,7 @@ export function applyPromotions(categories: PublicMenuCategory[], promotions: Li
     categories: priced,
     promotions: promotions.flatMap((p) => {
       const itemIds = itemsOf.get(p.id)!
-      return itemIds.length ? [{ id: p.id, name: p.name, description: p.description, label: discountLabel(p.discount), endsOn: p.endsOn, posterUrl: p.posterUrl, itemIds }] : []
+      return itemIds.length ? [{ id: p.id, name: p.name, description: p.description, label: discountLabel(p.discount), endsOn: p.endsOn, posterUrl: p.poster?.url ?? null, posterSmallUrl: p.poster?.smallUrl ?? null, itemIds }] : []
     }),
   }
 }
