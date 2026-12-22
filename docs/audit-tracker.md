@@ -16,12 +16,13 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| Mark ready and Complete before the queue refreshes | 2026-12-22 | PR in progress | [#397](https://github.com/kimsourly1912/nuk-cafe-admin/pull/397) disables the successful action on the old version in the queue and panel. Confirm CI and merge. |
+| Customer menu search highlights in Khmer and mixed names | 2026-12-22 | Open | Isolated Node replay found កាហ្វេ Latte for Latte but returned no highlighted part. Map matches back to the original text and test Khmer and combining accents. |
 
 ## Merged fixes
 
 | Scenario | Last audited | Status | Reference |
 |---|---|---|---|
+| Mark ready and Complete before the queue refreshes | 2026-12-22 | Fixed | [#397](https://github.com/kimsourly1912/nuk-cafe-admin/pull/397) |
 | Cash reply lost across pay-by | 2026-12-22 | Fixed | [#396](https://github.com/kimsourly1912/nuk-cafe-admin/pull/396) |
 | Telegram Open order at pay-by | 2026-12-22 | Fixed | [#395](https://github.com/kimsourly1912/nuk-cafe-admin/pull/395) |
 | Counter new-order badge and chime history | 2026-12-21 | Fixed | [#394](https://github.com/kimsourly1912/nuk-cafe-admin/pull/394) |

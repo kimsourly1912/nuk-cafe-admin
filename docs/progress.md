@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Customer menu search highlights (2026-12-22)
+
+- Confirmed #397 merged on main at `ac13604f` with green PR checks. No overlapping open PR or issue. The branch menu supplies item names and descriptions. MenuPage.vue searches the loaded sections locally. MenuItemCard.vue highlights matching parts of the original name. Searching makes no order or cart write.
+- Isolated Node replay of menuSections, searchMenu and highlightParts with synthetic items found កាហ្វេ for the exact Khmer query and កាហ្វេ Latte for Latte, but neither match was highlighted. The same happened for cafe against a decomposed accent. Precomposed Café highlighted as expected. Description-only, blank and unmatched queries behaved as expected. No browser run.
+- In app/features/menu/utils/menu.ts, folding removes the Khmer coeng sign or a combining accent. If the length changes, the highlighter skips the entire name, including unaffected Latin words. Map match boundaries back to the original text, preserve complete characters and test that the displayed name stays intact. Keep result membership unchanged.
+
 ### Keep counter actions disabled on stale cards (2026-12-22)
 
 - The queue and order panel share the versions that successfully advanced. Mark ready and Complete stay blocked on those versions through delayed or failed refreshes. A new version can advance, refused submissions remain retryable and other orders stay available. No server or shared mutation changes.
