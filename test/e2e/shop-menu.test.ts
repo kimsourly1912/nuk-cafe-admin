@@ -365,6 +365,32 @@ describe('the customer menu', () => {
     expect(problems).toEqual([])
   })
 
+  it('highlights both Khmer and Latin searches on the same menu card', async () => {
+    const page = await createPage()
+    await page.clock.install()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    await heading(page, 'Coffee').waitFor()
+    const name = 'កាហ្វេ Latte'
+    await page.route('**/api/c/nuk/public/menu*', async (route) => {
+      const response = await route.fetch()
+      const menu = await response.json() as PublicMenu
+      const items = menu.categories.flatMap(c => [...c.items, ...c.categories.flatMap(sub => sub.items)])
+      items.find(item => item.name === 'Latte')!.name = name
+      await route.fulfill({ response, json: menu })
+    })
+    await page.clock.runFor('01:01')
+    const drink = card(page, name)
+    await drink.first().waitFor()
+    const search = page.getByRole('searchbox', { name: 'Search the menu' })
+    for (const query of ['កាហ្វេ', 'Latte']) {
+      await search.fill(query)
+      await search.press('Enter')
+      await expect.poll(() => drink.locator('h3 mark').allTextContents()).toEqual([query])
+      expect(await drink.locator('h3 button').textContent()).toBe(name)
+    }
+  })
+
   it('searches by name or description, grouped by place, with the same cards; nothing found says so', async () => {
     const { page } = await open()
     const search = page.getByRole('searchbox', { name: 'Search the menu' })

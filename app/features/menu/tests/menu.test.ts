@@ -84,6 +84,19 @@ describe('menu sections and search', () => {
     expect(highlightParts('Tea', '')).toEqual([{ text: 'Tea', match: false }])
   })
 
+  it.each([
+    ['កាហ្វេ Latte', 'Latte', 'Latte'],
+    ['កាហ្វេ Latte', 'កាហ្វេ', 'កាហ្វេ'],
+    ['កាហ្វេ Latte', 'កាហ្វេ l', 'កាហ្វេ L'],
+    ['Cafe\u0301 latte', 'cafe', 'Cafe\u0301'],
+    ['កា Latte', 'ក', 'កា'],
+    ['☕ កាហ្វេ', 'tea', ''],
+  ])('keeps the original name %s intact when highlighting %s', (name, query, expected) => {
+    const parts = highlightParts(name, query)
+    expect(parts.map(part => part.text).join('')).toBe(name)
+    expect(parts.filter(part => part.match).map(part => part.text).join('')).toBe(expected)
+  })
+
   it('prices from the cheapest orderable version, "from" only when prices differ', () => {
     expect(priceOf(latte)).toEqual({ minor: 400, from: true, regularMinor: null })
     expect(priceOf(item('tea'))).toEqual({ minor: 300, from: false, regularMinor: null })

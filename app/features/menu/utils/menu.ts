@@ -92,21 +92,32 @@ export function searchMenu(sections: MenuSection[], query: string): SearchGroup[
   return groups
 }
 
-/** The text split around each match of the query, for highlighting (accent-insensitive). */
+const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('km', { granularity: 'grapheme' }) : null
+
+/** Match the same folded text as searchMenu, but keep each displayed character intact. */
 export function highlightParts(text: string, query: string): { text: string, match: boolean }[] {
   const needle = fold(query.trim())
   if (!needle) return [{ text, match: false }]
-  // Folding keeps one character per character for the Latin letters a menu uses; if it doesn't
-  // (a letter that folds to two), skip highlighting rather than mark the wrong letters.
   const folded = fold(text)
-  if (folded.length !== text.length) return [{ text, match: false }]
+  let at = folded.indexOf(needle)
+  if (at === -1) return [{ text, match: false }]
+
+  // Khmer clusters and decomposed accents can occupy fewer positions after folding.
+  // On older browsers without segmentation, keep the original name if offsets change.
+  if (!graphemes && folded.length !== text.length) return [{ text, match: false }]
   const parts: { text: string, match: boolean }[] = []
-  let from = 0
-  for (let at = folded.indexOf(needle); at !== -1; at = folded.indexOf(needle, at + needle.length)) {
-    if (at > from) parts.push({ text: text.slice(from, at), match: false })
-    parts.push({ text: text.slice(at, at + needle.length), match: true })
-    from = at + needle.length
+  let offset = 0
+  for (const unit of graphemes?.segment(text) ?? text) {
+    const segment = typeof unit === 'string' ? unit : unit.segment
+    const end = offset + fold(segment).length
+    while (at !== -1 && at + needle.length <= offset) {
+      at = folded.indexOf(needle, at + needle.length)
+    }
+    const match = at !== -1 && at < end
+    const last = parts.at(-1)
+    if (last?.match === match) last.text += segment
+    else parts.push({ text: segment, match })
+    offset = end
   }
-  if (from < text.length) parts.push({ text: text.slice(from), match: false })
   return parts
 }
