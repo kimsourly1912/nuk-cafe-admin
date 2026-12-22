@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Agent docs cleanup 3 (2026-12-22)
+
+- Short log entries, a PR template, four old files removed (D306). [#402](https://github.com/kimsourly1912/nuk-cafe-admin/pull/402) has the evidence.
+
 ### Server pages checked against the code (2026-12-22)
 
 - Follows #400. `security.md` and the data model diagram now say what the schema does: an organization is a cafe, and branches with their tables, orders and sold-out marks are our own rows. Removed what no longer holds: a profile made at sign-up, a KV binding, purging the menu cache, old redirects, three e2e shards and open parts of Q24.
