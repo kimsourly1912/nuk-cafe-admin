@@ -61,6 +61,6 @@ const HISTORY: Record<ItemDeleteBlocker, string> = {
 export const itemHasHistory = (blocker: ItemDeleteBlocker) =>
   apiError(409, ItemErrorCodes.ITEM_HAS_HISTORY, HISTORY[blocker])
 
-/** One more than a cafe can have (D309). Archived ones count: deleting makes room, archiving doesn't. */
+/** One more draft or published item than a cafe can have (D309), created or restored. Archived ones don't count. */
 export const itemLimit = () =>
-  apiError(409, ItemErrorCodes.ITEM_LIMIT, `A cafe can have at most ${MAX_ITEMS} menu items, archived ones included. Delete one you don't need first.`)
+  apiError(409, ItemErrorCodes.ITEM_LIMIT, `A cafe can have at most ${MAX_ITEMS} menu items, drafts included. Archive one you don't need first.`)
