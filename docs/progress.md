@@ -2,6 +2,18 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Check uncertain cash payments after pay-by (2026-12-22)
+
+- The counter now keeps the original payment input and key for a retryable cash failure, just as it does for KHQR. The deadline alert asks staff to check the original cash payment even if they switched tabs. New confirmations stay blocked. Server payment rules are unchanged.
+- Isolated Node replay showed the missing action before the change and Check payment afterwards for both cash methods. Added browser coverage for a dropped USD request and a committed riel payment with a lost response, with the queue held stale and the database deadline elapsed. Project checks run in CI.
+
+### Counter cash reply lost across pay-by (2026-12-22)
+
+- Confirmed #395 merged on main at `0727a6c3` with green PR checks. No overlapping open issue or PR. This covers cash already submitted before the deadline, separate from the earlier checks for unsubmitted cash and an uncertain KHQR reply.
+- CounterOrderPanel.vue keeps the original attempt only for KHQR. On a stale unpaid snapshot, pay-by hides Try again and tells the cashier the customer can place another order. The server may already have recorded the cash payment and moved the order to preparing. A duplicate order is a risk, not an observed outcome.
+- Isolated Node replay used the panel submission handler, failure mapping and deadline message with stubbed API responses and evaluated the action conditions. Successful replies closed the panel. Retryable failures offered Try again before pay-by. At pay-by only KHQR retained Check payment. Both cash methods lost recovery. No browser or database run for this scenario.
+- Next, keep the original cash input and key for recovery, including the quoted riel rate. Check committed and dropped requests with a stale queue, preserve the guard against new late payments and check for a later return.
+
 ### Counter history shows the recorded order status (2026-12-22)
 
 - Use the same five status labels on history cards and in the detail panel. Linked active orders can refresh their status. Preparing and ready orders link to the order in the queue. Awaiting payment links to the branch alone so an expired order cannot bounce between pages.

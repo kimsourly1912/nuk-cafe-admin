@@ -811,6 +811,60 @@ describe('the counter', () => {
     await command(order, 'cancel', { version: 2, reason: 'item_unavailable', note: null, returnMethod: 'cash' })
   })
 
+  it.each(['cash_usd', 'cash_khr'])('checks the original %s payment after pay-by despite a lost reply and a method change', async (method) => {
+    allowBrowserProblems(/request failed: POST \/api\/c\/nuk\/counter\/[\w-]+\/orders\/[\w-]+\/pay \(net::ERR_FAILED\)/)
+    const rateId = crypto.randomUUID()
+    const committed = method === 'cash_khr'
+    if (committed) {
+      await sql(`insert into exchange_rates (id, tenant_id, currency, per_usd, effective_from, set_by) values (?, ${NUK}, 'KHR', 4100, ?, (select id from user where email = 'e2e-admin@example.com'))`, [rateId, Date.now() - 60_000])
+    }
+    try {
+      const order = await placeOrder(seed.customers.counterShopperA)
+      const { page } = await cashierAtCounter(1180, page => page.clock.install())
+      const sheet = panel(page)
+      const queueUrl = url(`/api/c/nuk/counter/${seed.openBranchId}/orders`)
+      const unpaid = await page.request.get(queueUrl)
+      await page.route(queueUrl, route => route.fulfill({ response: unpaid }))
+      const payUrl = `${queueUrl}/${order.id}/pay`
+      const sent: { key: string | undefined, body: string | null }[] = []
+      await page.route(payUrl, async (route) => {
+        const request = route.request()
+        sent.push({ key: request.headers()['idempotency-key'], body: request.postData() })
+        if (sent.length > 1) return route.continue()
+        if (committed) expect((await route.fetch()).status()).toBe(200)
+        await route.abort()
+      })
+      await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+      if (committed) await sheet.getByRole('tab', { name: 'Cash riel' }).click()
+      await sheet.getByRole('button', { name: committed ? 'Confirm payment · ៛9,300' : 'Confirm payment · $2.25' }).click()
+      await sheet.getByRole('button', { name: 'Try again' }).waitFor()
+      await sheet.getByRole('tab', { name: committed ? 'Cash USD' : 'KHQR' }).click()
+      // Advance the actual database deadline too, so a dropped request cannot become a new payment.
+      await sql(`update orders set payment_due_at = ? where tenant_id = ${NUK} and id = ?`, [Date.now() - 1000, order.id])
+      await page.clock.fastForward(31 * 60_000)
+      await sheet.getByText(/Check the original cash payment/).waitFor()
+      const check = sheet.getByRole('button', { name: 'Check payment', exact: true })
+      expect(await sheet.getByRole('button', { name: /Confirm payment/ }).isDisabled()).toBe(true)
+      expect(sent).toHaveLength(1)
+      const reply = page.waitForResponse(payUrl)
+      await check.click()
+      expect((await reply).status()).toBe(committed ? 200 : 409)
+      expect(sent[0]?.key).toBeTruthy()
+      expect(sent).toEqual([sent[0], sent[0]])
+      if (committed) {
+        await toast(page, `Order ${number(order)} paid`).waitFor()
+        await command(order, 'cancel', { version: 2, reason: 'item_unavailable', note: null, returnMethod: 'cash' })
+      }
+      else {
+        await check.waitFor({ state: 'hidden' })
+        expect(await sheet.getByRole('button', { name: /Confirm payment/ }).isDisabled()).toBe(true)
+      }
+    }
+    finally {
+      if (committed) await sql(`delete from exchange_rates where tenant_id = ${NUK} and id = ?`, [rateId])
+    }
+  })
+
   it('stops taking cash at pay-by while the queue still shows the unpaid order', async () => {
     const order = await placeOrder(seed.customers.counterShopperA)
     const { page } = await cashierAtCounter(1180, page => page.clock.install())
