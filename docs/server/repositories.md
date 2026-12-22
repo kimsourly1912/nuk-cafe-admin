@@ -57,6 +57,8 @@ A guard is a statement, but its name says what it checks, so it has no `Statemen
 - **A function that works across cafes on purpose** says so in its doc comment, starting with "Across cafes:". This is allowed for scheduled tasks (`dueX`, `claimX`, cleanup), webhooks that only know a code or a provider's id (`findLinkByCode`), the platform console (D186) and an account's own rows (`workspaceRoles`). Such a function never takes an optional `tenantId`: write two functions.
 - **Every new function on a cafe table gets a two-cafe test** through its service: seed two cafes, check the other cafe's rows are neither read nor changed, then remove the tenant filter and see the test fail.
 
+`server/tests/repository-tenant-rule.test.ts` checks that each exported function on a cafe table takes `tenantId` (itself or in an object) or has the comment. Review still checks that the query filters by it and that the comment is one of the kinds above; the two-cafe tests stay the proof.
+
 ## Other features' tables
 
 Answered by the owner on 2026-10-20 (audit R7, D194). A join to another feature's table stays a join: one query, one D1 round trip, one snapshot, and it can sort, filter and guard in SQL. Calling the owner's service for names would cost a second request and a merge in JavaScript on every read. So:

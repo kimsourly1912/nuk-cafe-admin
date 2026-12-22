@@ -28,7 +28,7 @@ export function recordVisitStatement(db: Db, tenantId: string, userId: string, n
   })
 }
 
-/** Every cafe's record of this person (account deletion, D237). */
+/** Across cafes: every cafe's record of this account (account deletion, D237). */
 export function deleteVisitsStatement(db: Db, userId: string): Statement {
   return db.delete(workspaceVisits).where(eq(workspaceVisits.userId, userId))
 }

@@ -89,7 +89,7 @@ function kindCondition(db: Db, kind: AccountListQuery['kind']): SQL | undefined 
   }
 }
 
-/** Registered accounts, newest first, filtered and paginated. A search scans `user` with `instr` (D183). */
+/** Across cafes: the platform console's registered accounts, newest first, filtered and paginated. A search scans `user` with `instr` (D183). */
 export async function listAccounts(db: Db, query: AccountListQuery): Promise<{ rows: PlatformAccountRow[], total: number }> {
   const where = and(
     registeredAccount,

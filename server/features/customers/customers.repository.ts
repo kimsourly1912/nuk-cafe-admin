@@ -48,7 +48,7 @@ export function insertProfileStatement(db: Db, tenantId: string, userId: string,
 }
 
 /**
- * Across cafes (an account is a person's, D137): the person's phone and marketing choice removed from
+ * Across cafes: an account is a person's (D137). The person's phone and marketing choice removed from
  * every cafe's profile, which is marked anonymised. The member code stays: it means nothing alone,
  * and the counter's lookups by code then find nobody to name.
  */

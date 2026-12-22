@@ -27,7 +27,7 @@ export interface GuestCursor {
 }
 
 /**
- * Across cafes (a guest is a person's, D156): the next idle guests after `after`, oldest change
+ * Across cafes: a guest is a person's (D156). The next idle guests after `after`, oldest change
  * first. Scans `user` (no index serves `is_anonymous`): one daily job, bounded by its pages.
  */
 export function idleGuests(db: Db, cutoff: Date, after: GuestCursor | null, limit: number): Promise<GuestCursor[]> {
