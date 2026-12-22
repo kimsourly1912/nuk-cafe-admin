@@ -14,7 +14,7 @@
  * and its height stay until the last one has gone.
  */
 import { usePreferredReducedMotion } from '@vueuse/core'
-import { LINE_NOTE_MAX } from '#shared/contracts/orders'
+import { LINE_NOTE_MAX } from '#shared/contracts/order-values'
 import type { ResolvedCart } from '../utils/cart'
 import { MAX_LINE_QUANTITY } from '../utils/cart'
 import AnimatedHeight from './AnimatedHeight.vue'

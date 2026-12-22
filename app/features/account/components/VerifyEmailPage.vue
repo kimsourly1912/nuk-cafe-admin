@@ -11,6 +11,8 @@ import { useAccountHome } from '../composables/useAccountHome'
 import AccountFrame from './AccountFrame.vue'
 import AccountAside from './AccountAside.vue'
 import FormErrorAlert from './FormErrorAlert.vue'
+import verifiedPicture from '~/assets/illustrations/nuk-cafe-email-verified.svg?no-inline'
+import verifyPicture from '~/assets/illustrations/nuk-cafe-verify-email.svg?no-inline'
 
 const route = useRoute()
 const home = useAccountHome()
@@ -85,7 +87,7 @@ async function resend() {
     v-else-if="account.emailVerified"
     title="Your email is verified"
     :description="`You're signed in as ${account.name}.`"
-    illustration="i-app-nuk-cafe-email-verified"
+    :illustration="verifiedPicture"
     :aside="ACCOUNT_ASIDES.signUp"
   >
     <template #footer>
@@ -100,7 +102,7 @@ async function resend() {
   <AccountFrame
     v-else
     title="Check your email"
-    illustration="i-app-nuk-cafe-verify-email"
+    :illustration="verifyPicture"
     :back="{ label: accountBackLabel(target), to: target }"
     :aside="ACCOUNT_ASIDES.signUp"
   >

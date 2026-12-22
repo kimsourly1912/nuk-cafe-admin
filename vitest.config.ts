@@ -2,6 +2,7 @@ import { globSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { configDefaults, defineConfig } from 'vitest/config'
 import { defineVitestProject } from '@nuxt/test-utils/config'
+import { apiRoutesPlugin } from './modules/api-routes.ts'
 
 const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url))
 /** The project root with forward slashes, as Vitest matches file globs. */
@@ -46,6 +47,8 @@ export default defineConfig({
     projects: [
       {
         resolve: { alias },
+        // `virtual:api-routes`, which the app's client is built from (D309).
+        plugins: [apiRoutesPlugin()],
         test: {
           name: 'unit',
           // ops/*: small Workers deployed beside the app, such as the watchdog (D224).
