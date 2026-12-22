@@ -537,7 +537,7 @@ formatDateTime(order.placedAt, { timeZone: branch.timezone }) // "21 Oct 2026, 9
 
 ## Times of day: `formatClock`, `timeRange`, `isOvernight`, `minuteToTime`, `timeToMinute`
 
-Weekly windows (availability rules, branch hours) are minutes after midnight in the branch's local time. These helpers show them and bind them to `<TimeInput>` (D91). Source: `app/utils/clock.ts` (auto-imported; unit-tested code imports it from `~/utils/clock`).
+Weekly windows (availability rules, branch hours) are minutes after midnight in the branch's local time. These helpers show them and bind them to `<TimeInput>` (D91). Source: `app/utils/clock.ts` (auto-imported; unit-tested code imports it from `~/utils/clock`); the last two are in `app/utils/clock-input.ts`, so a page that only shows times doesn't load the calendar library (D313).
 
 | Helper | Does |
 |---|---|

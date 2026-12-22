@@ -1,9 +1,7 @@
-import { Time } from '@internationalized/date'
-
 /**
  * Times of day as the admin shows and edits them: minutes after midnight in a branch's local time
- * (the API's weekly windows), "7:30 AM" on screen, `Time` objects in `UInputTime`. Used by
- * Availability rules and Branch hours (D91).
+ * (the API's weekly windows), "7:30 AM" on screen. `UInputTime`'s `Time` objects are in
+ * `clock-input.ts`. Used by Availability rules, Branch hours (D91) and the menu's opening times.
  */
 
 /** `450` → `"7:30 AM"`; `0` and `1440` → `"12:00 AM"`. */
@@ -20,13 +18,4 @@ export const isOvernight = (start: number, end: number) => end % 1440 !== 0 && e
 export function timeRange(start: number, end: number): string {
   if (start === 0 && end % 1440 === 0) return 'All day'
   return `${formatClock(start)} – ${formatClock(end)}`
-}
-
-/** Minutes after midnight as `UInputTime`'s value; `undefined` stays empty. */
-export const minuteToTime = (minute?: number) => (minute === undefined ? undefined : new Time(Math.floor(minute / 60) % 24, minute % 60))
-
-/** `UInputTime`'s value as minutes after midnight; `undefined` when cleared. */
-export function timeToMinute(time: unknown): number | undefined {
-  if (!time || typeof time !== 'object' || !('hour' in time) || !('minute' in time)) return undefined
-  return Number(time.hour) * 60 + Number(time.minute)
 }

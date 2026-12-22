@@ -51,7 +51,7 @@ Summary only. Full signatures, options and examples are in **[docs/reference/](.
 | `useNotify()` | `composables/` | Toasts for API actions that aren't mutations |
 | `toMinor`, `fromMinor`, `formatMinor`, `formatPrice`, `PRICE_FORMAT`, `CURRENCY` | `utils/money.ts` | Cents (API) ↔ dollars (forms, display), "$4.20" |
 | `timezoneOptions`, `sameTimezone` (`:by` for the virtualized menu), `utcOffset`, `cityOf` | `utils/timezones.ts` | Time zone pickers: "(UTC+07:00) Phnom Penh" by offset (the Branch form, New cafe, D142) |
-| `formatClock`, `timeRange`, `isOvernight`, `minuteToTime`, `timeToMinute` | `utils/clock.ts` | Weekly windows' minutes after midnight ↔ "7:30 AM" and `<TimeInput>` (availability rules, branch hours) |
+| `formatClock`, `timeRange`, `isOvernight`, `minuteToTime`, `timeToMinute` | `utils/clock.ts`, `utils/clock-input.ts` | Weekly windows' minutes after midnight ↔ "7:30 AM" and `<TimeInput>` (availability rules, branch hours) |
 | `DateTimeInput` | `components/` | A day and a time in one field (`YYYY-MM-DDTHH:mm`): calendar popover + `<TimeInput>`; `type="datetime-local"` is a lint error |
 | `TimeInput` | `components/` | Every time of day: `UInputTime` with AM/PM switched by a tap, which a phone's keyboard can't type (`UInputTime` is a lint error elsewhere, D165) |
 | `useFormErrorRecheck` | `composables/` | Every `UForm`: errors leave as soon as they're fixed, a rule across fields too; server errors stay until their field changes (D166) |

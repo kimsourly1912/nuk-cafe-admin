@@ -1,5 +1,4 @@
 import { useMediaQuery } from '@vueuse/core'
-import { InstallAppModal } from '#components'
 
 /** Chrome and Edge's install event (not in TypeScript's DOM types: it isn't a web standard). */
 interface InstallPromptEvent extends Event {
@@ -22,7 +21,7 @@ export function useInstallApp() {
   const standalone = useMediaQuery('(display-mode: standalone)')
   // Safari's own flag for a site opened from the home screen.
   const installed = computed(() => standalone.value || (import.meta.client && (navigator as Navigator & { standalone?: boolean }).standalone === true))
-  const modal = useOverlay().create(InstallAppModal)
+  const overlay = useOverlay()
 
   async function install(appName: string) {
     const prompt = installPrompt.value
@@ -32,7 +31,8 @@ export function useInstallApp() {
       await prompt.prompt()
       return
     }
-    modal.open({ appName, platform: installPlatform(navigator.userAgent, navigator.maxTouchPoints) })
+    const { default: InstallAppModal } = await import('~/components/InstallAppModal.vue')
+    void overlay.create(InstallAppModal, { destroyOnClose: true }).open({ appName, platform: installPlatform(navigator.userAgent, navigator.maxTouchPoints) })
   }
 
   return { installed, install }
