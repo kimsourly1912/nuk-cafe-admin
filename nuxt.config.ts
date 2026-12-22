@@ -457,7 +457,8 @@ export default defineNuxtConfig({
     // rules on pages. Nothing here reads any of it (D313): each workspace and the customer's account
     // read their own session (docs/reference/auth.md), and the server's gate is `routeRules` above
     // plus each route's own check. The module's server half stays, the cookie's daily renewal with it.
-    'app:resolve'(app) {
+    // (Not `app:resolve`: modules add their middleware there, after this file's hooks.)
+    'app:templates'(app) {
       const fromAuthModule = (path: string) => path.replaceAll('\\', '/').includes('/@nuxtjs/better-auth/')
       app.plugins = app.plugins.filter(plugin => !fromAuthModule(plugin.src))
       app.middleware = app.middleware.filter(middleware => !fromAuthModule(middleware.path))
