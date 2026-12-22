@@ -24,19 +24,23 @@ const until = (endsOn: string | null) => (endsOn ? `Until ${Number(endsOn.slice(
 const { isCompact } = useLayoutContext()
 const Shell = computed(() => (isCompact.value ? AppDrawer : AppModal))
 const open = ref(false)
-const shown = shallowRef<PublicPromotion>()
+const selectedId = ref<string>()
+const shown = computed(() => props.promotions.find(promotion => promotion.id === selectedId.value))
 const shownGroups = computed(() => groupItemsByCategory(props.sections, shown.value?.itemIds ?? []))
 
-function show(promotion: PublicPromotion) {
-  shown.value = promotion
-  open.value = true
-}
+// Another offer can keep this component mounted after the selected offer ends.
+watch(shown, (promotion) => {
+  if (promotion) return
+  open.value = false
+  selectedId.value = undefined
+})
 
 /** Opens an offer by id (a channel post's `?promo=`, M2a); whether it is on the menu now. */
 function showById(id: string): boolean {
-  const promotion = props.promotions.find(candidate => candidate.id === id)
-  if (promotion) show(promotion)
-  return !!promotion
+  if (!props.promotions.some(promotion => promotion.id === id)) return false
+  selectedId.value = id
+  open.value = true
+  return true
 }
 defineExpose({ showById })
 
@@ -94,7 +98,7 @@ function openItem(item: PublicMenuItem) {
               <button
                 type="button"
                 class="text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-primary"
-                @click="show(promotion)"
+                @click="showById(promotion.id)"
               >
                 {{ promotion.name }}
               </button>

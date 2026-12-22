@@ -365,6 +365,55 @@ describe('the customer menu', () => {
     expect(problems).toEqual([])
   })
 
+  it('refreshes an open offer and closes it when only a different offer remains', async () => {
+    const page = await createPage()
+    await page.clock.install()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    await heading(page, 'Coffee').waitFor()
+    let discount = 25
+    await page.route('**/api/c/nuk/public/menu*', async (route) => {
+      const response = await route.fetch()
+      const menu = await response.json() as PublicMenu
+      const items = menu.categories.flatMap(c => [...c.items, ...c.categories.flatMap(sub => sub.items)])
+      const latte = items.find(item => item.name === 'Latte')!
+      const bread = items.find(item => item.name === 'Banana Bread')!
+      const coffee = { id: 'coffee', name: 'Coffee special', label: `${discount}% off` }
+      const bakery = { id: 'bakery', name: 'Bakery special', label: '10% off' }
+      const details = { posterUrl: null, endsOn: null, description: 'Available today' }
+      menu.promotions = [{ ...bakery, ...details, itemIds: [bread.id] }]
+      if (discount) menu.promotions.unshift({ ...coffee, ...details, itemIds: [latte.id] })
+      latte.promotion = discount ? coffee : null
+      bread.promotion = bakery
+      for (const item of [latte, bread]) {
+        for (const version of item.variations) {
+          version.regularPriceMinor = item.promotion ? 400 : null
+          version.priceMinor = 400 - (item === latte ? discount : 10) * 4
+          version.promotion = item.promotion
+        }
+      }
+      await route.fulfill({ response, json: menu })
+    })
+    await page.clock.runFor('01:01')
+    await page.getByRole('button', { name: 'Coffee special' }).click()
+    const offer = dialog(page)
+    await offer.getByText('25% off', { exact: true }).waitFor()
+    await offer.getByText('$3.00', { exact: true }).waitFor()
+
+    discount = 10
+    await page.clock.runFor('01:01')
+    await offer.getByText('$3.60', { exact: true }).waitFor()
+    await offer.getByText('10% off', { exact: true }).waitFor()
+    expect(await offer.getByText('25% off').count()).toBe(0)
+
+    discount = 0
+    await page.clock.runFor('01:01')
+    await offer.waitFor({ state: 'hidden' })
+    expect(await page.getByRole('button', { name: 'Coffee special' }).count()).toBe(0)
+    await page.getByRole('button', { name: 'Bakery special' }).click()
+    await offer.getByText('Banana Bread', { exact: true }).waitFor()
+  })
+
   it('highlights both Khmer and Latin searches on the same menu card', async () => {
     const page = await createPage()
     await page.clock.install()
