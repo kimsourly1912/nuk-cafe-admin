@@ -14,7 +14,7 @@ Checked against `main` `c4af7f8` and GitHub on 2026-12-22. Read only when resumi
 - **Small owner items:** the platform page's contact line waits for the Telegram contact ([progress](progress.md#the-platforms-page-at--d221-follow-up-2026-10-27)); installable apps' iOS check and the platform logo ([progress](progress.md#installable-counter-and-admin-d202-2026-10-24)).
 - **Business decisions:** the [open questions](open-questions.md) (unconfirmed Telegram report copies, manual KHQR returns, checkout recovery, QT2, QT3, QM1, QV2: the sign-in copy promises points). Never build on a guess.
 
-**Production** is live at `https://angder.app` since 2026-10-26 (staging `https://staging.angder.app`). Deploys are manual on `main` behind the `production` environment's reviewer ([operations → Production](server/operations.md#production-step-82-d211)).
+**Production** is live at `https://angder.app` since 2026-10-26 (staging `https://staging.angder.app`). Its database was replaced on 2026-12-22 by an empty one in Singapore (D312): until the owner releases that change, the site has no database, and afterwards the first super admin and the cafes are made again. Deploys are manual on `main` behind the `production` environment's reviewer ([operations → Production](server/operations.md#production-step-82-d211)).
 
 ## Open code follow-ups (not started)
 

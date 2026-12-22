@@ -100,7 +100,7 @@ wr d1 execute LOCAL --local --command "$(cat angder.restore.sql.counts.sql)" --j
 
 ```sh
 wr d1 create angder-restore-drill-$(date +%Y%m%d)        # note the printed database id
-wr d1 info angder-restore-drill-<yyyymmdd>               # the id must NOT be 1ba21c84-… (production) or 33752107-… (staging)
+wr d1 info angder-restore-drill-<yyyymmdd>               # the id must NOT be 755fb73c-… (production) or 33752107-… (staging)
 wr d1 execute angder-restore-drill-<yyyymmdd> --remote --file angder.restore.sql   # time this
 ```
 

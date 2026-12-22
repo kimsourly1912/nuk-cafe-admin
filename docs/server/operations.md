@@ -20,7 +20,7 @@
 |---|---|---|---|
 | Runs | `pnpm dev` | Cloudflare Worker | Cloudflare Worker |
 | Database | SQLite in `.data/db` | its own D1 | its own D1 |
-| Worker runs | | near Singapore, beside D1 ([placement](#worker-placement-d308)) | near Osaka, beside D1 |
+| Worker runs | | near Singapore, beside D1 ([placement](#worker-placement-d308)) | near Singapore, beside D1 |
 | Files | `.data/blob` | its own R2 bucket | its own R2 bucket |
 | Deployed | | on every merge to `main` | manually, from a commit that passed staging |
 | Data | disposable, seeded | test data only, reset freely | real |
@@ -73,7 +73,7 @@ A super admin sees each cafe's usage numbers, never its menu, orders or customer
 |---|---|
 | URL | https://angder.app (Workers Custom Domain; `workers_dev` and preview URLs off) |
 | Worker | `nuk-cafe-production`, same Cloudflare account (Workers Paid) |
-| D1 | `nuk-cafe-production` (`1ba21c84-75fa-4498-aacc-44ea6b53ea95`, Asia-Pacific), binding `DB` |
+| D1 | `nuk-cafe-production` (`755fb73c-36fc-4fb3-885a-9ea25117f019`, Singapore; new and empty on 2026-12-22, D312), binding `DB` |
 | R2 | `nuk-cafe-production-media` (Asia-Pacific), binding `BLOB` |
 | Rate limits | namespaces 2001–2005 (staging's are 1001–1005): in order, the checkout quote, the public API, placing orders, sensitive account actions (deleting an account, confirming it's you, asking for a cafe; D237, D246, D288) and browser error reports (D149). Numbers: `RATE_LIMITS` in `nuxt.config.ts` |
 | Config | `$env.prod` in `nuxt.config.ts`, built with `--envName prod` (`pnpm build:production`). **Not** named `production`: without `--envName`, c12 uses `NODE_ENV`, so a `production` block would turn every plain production build (the e2e suite's Node server) into this Worker. `--envName prod` replaces `$production`, so the security headers are repeated there, as for staging. No Sample data variables, ever. The AI assistant's `NUXT_AI_PROVIDER` = `openai` and `NUXT_AI_MODEL` = `gpt-5.4-mini`, like staging (D230) |
@@ -81,7 +81,7 @@ A super admin sees each cafe's usage numbers, never its menu, orders or customer
 | Secrets | each set once with `npx wrangler secret put <NAME> --name nuk-cafe-production`, generated on the owner's machine, **never copied from staging**: `NUXT_BETTER_AUTH_SECRET`, `NUXT_QR_SECRET` (before any QR is printed), `NUXT_BAKONG_ENCRYPTION_KEY` (kept in a password manager), the three `NUXT_TELEGRAM_…`; `NUXT_AI_API_KEY` when the assistant should be on: a production-only OpenAI key with a $20 monthly limit in OpenAI's billing settings (D230; without it the assistant is off). Email needs none: the `EMAIL` binding (D212) |
 
 **Setting it up once** (the owner):
-1. `npx wrangler d1 create nuk-cafe-production --location apac` and `npx wrangler r2 bucket create nuk-cafe-production-media --location apac`; the D1 id goes into `PRODUCTION.d1DatabaseId` in `nuxt.config.ts`.
+1. `npx wrangler d1 create nuk-cafe-production --location apac` and `npx wrangler r2 bucket create nuk-cafe-production-media --location apac`; the D1 id goes into `PRODUCTION.d1DatabaseId` in `nuxt.config.ts` and `D1_DATABASE_ID` in `ops/backup/wrangler.jsonc`. **`--location apac` is a hint and does not choose the city** ([Cloudflare](https://developers.cloudflare.com/d1/configuration/data-location/#provide-a-location-hint)): the first production database was in Osaka, the second in Singapore. Read `served_by_colo` before using a new database (`npx wrangler d1 execute nuk-cafe-production --remote --json --command "SELECT 1"`, under `meta`) and set `region` to match ([Worker placement](#worker-placement-d308)).
 2. The secrets above, with Wrangler or in the dashboard (how production was set up): Workers & Pages → Create application → **Start with Hello World!** (never "Import a repository": that starts Cloudflare's own builds beside ours) → name `nuk-cafe-production` → Deploy; then the Worker → Settings → Variables and Secrets → Add, type **Secret** for every one (a Text variable set there is replaced by the next deploy) → Deploy. The first CI deploy replaces the placeholder's code and keeps the secrets; add nothing else there (bindings, domain, crons and vars come from `nuxt.config.ts`). A deploy before the secrets works, but sign-in, table QRs, Bakong tokens and Telegram stay off or refuse until they're set.
 3. GitHub → Settings → Environments → `production`: **Required reviewers** (the owner), deployment branches `main` only, secrets `CLOUDFLARE_API_TOKEN` (its own token: "Edit Cloudflare Workers" plus **Account → D1 → Edit**, zone `angder.app`), `CLOUDFLARE_ACCOUNT_ID`.
 4. Email (once, for both environments): Cloudflare dashboard → Compute → Email Service → Email Sending → **Onboard Domain** → `mail.angder.app`. Cloudflare adds its `cf-bounce` MX, SPF, DKIM and DMARC records itself. Until it's verified, sends fail with `E_SENDER_DOMAIN_NOT_AVAILABLE` and the messages stay queued.
@@ -98,7 +98,7 @@ A request asks D1 several questions one after another, so each deployed Worker r
 | Environment | D1 location (checked 2026-12-22) | `region` |
 |---|---|---|
 | Staging | Singapore (SIN) | `aws:ap-southeast-1` |
-| Production | Osaka (KIX) | `aws:ap-northeast-3` |
+| Production | Singapore (SIN) | `aws:ap-southeast-1` |
 
 It's an AWS region name used only to say where: nothing of ours runs on AWS. **If a database moves, change its region in the same commit** (`test/unit/worker-placement.test.ts` pins each pair).
 
@@ -114,7 +114,7 @@ curl -s -D - -o /dev/null https://staging.angder.app/api/health | grep -i '^cf-p
 # cf-placement: remote-SIN   (forwarded to near Singapore; local-SIN: the visitor already arrived there)
 ```
 
-Production: the same with `https://angder.app`, expecting `KIX` or a nearby airport code. No header: placement isn't applied. The code is the data center Cloudflare picked for the region, so it may be a neighbour.
+Production: the same with `https://angder.app`, expecting `remote-SIN` or `local-SIN`, or a nearby airport code. No header: placement isn't applied. The code is the data center Cloudflare picked for the region, so it may be a neighbour.
 
 **Undo it:** revert the change that added `placement` (both `...({ placement: … })` lines, the two `region` values and the test) and deploy as usual. Rolling the Worker back to the previous version in the dashboard also restores the old placement until the next deploy. No data or migration is involved.
 
