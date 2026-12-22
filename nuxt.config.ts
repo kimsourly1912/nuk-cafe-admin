@@ -452,6 +452,16 @@ export default defineNuxtConfig({
     optimizeDeps: { include: ['valibot'] },
   },
   hooks: {
+    // Better Auth's module also keeps a session in the app: a plugin that holds every browser-only
+    // page back until `get-session` answers, its client library, and a page middleware for `auth`
+    // rules on pages. Nothing here reads any of it (D313): each workspace and the customer's account
+    // read their own session (docs/reference/auth.md), and the server's gate is `routeRules` above
+    // plus each route's own check. The module's server half stays, the cookie's daily renewal with it.
+    'app:resolve'(app) {
+      const fromAuthModule = (path: string) => path.replaceAll('\\', '/').includes('/@nuxtjs/better-auth/')
+      app.plugins = app.plugins.filter(plugin => !fromAuthModule(plugin.src))
+      app.middleware = app.middleware.filter(middleware => !fromAuthModule(middleware.path))
+    },
     // Added through nitro:init, not `nitro.hooks`: a `compiled` key there replaces the Cloudflare
     // preset's own `compiled` hook, which writes wrangler.json (D53).
     'nitro:init'(nitro) {
