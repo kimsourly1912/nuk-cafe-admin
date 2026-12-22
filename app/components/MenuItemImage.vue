@@ -23,6 +23,12 @@ const props = withDefaults(defineProps<{
   /** The `detail` photo's width on screen, for the browser's choice of file. */
   sizes?: string
   eager?: boolean
+  /**
+   * Below a phone's first screen, on a server-rendered page: from `sm` it loads as always; on a phone
+   * it's asked for when it's near the screen (D314), so it doesn't slow the first screen's.
+   * The page puts `PHOTO_WAITER_SCRIPT` in its HTML.
+   */
+  later?: boolean
   alt?: string
   icon?: string
   /** Greyed out (a sold-out or archived item). */
@@ -39,11 +45,20 @@ const img = useTemplateRef<HTMLImageElement>('img')
 const mounted = ref(false)
 const loaded = ref(false)
 const failed = ref(false)
+// Decided once: a menu refresh that moves the item mustn't take back a photo already asked for.
+const waits = ref(props.later)
 onMounted(() => {
-  loaded.value = Boolean(img.value?.complete && img.value.naturalWidth > 0)
+  if (waits.value && img.value) askWhenNear(img.value)
+  onLoad()
   mounted.value = true
 })
+/** The photo itself is there: not the blank picture it shows while it waits (`later`). */
+function onLoad() {
+  const { complete, naturalWidth, currentSrc } = img.value ?? {}
+  loaded.value = Boolean(complete && naturalWidth && currentSrc !== BLANK_IMAGE)
+}
 watch(url, () => {
+  waits.value = false
   loaded.value = false
   failed.value = false
 })
@@ -61,21 +76,33 @@ watch(url, () => {
       aria-hidden="true"
       class="absolute inset-0 size-full scale-110 object-cover blur-md"
     >
-    <img
+    <picture
       v-if="url && !failed"
-      ref="img"
-      :src="url"
-      :srcset="srcset"
-      :sizes="srcset ? sizes : undefined"
-      :alt="alt"
-      :loading="eager ? 'eager' : 'lazy'"
-      :fetchpriority="eager ? 'high' : undefined"
-      decoding="async"
-      class="relative size-full object-cover"
-      :class="mounted && !loaded && 'opacity-0'"
-      @load="loaded = true"
-      @error="failed = true"
+      class="contents"
     >
+      <!-- The page's script may have set `media` to "all" before Vue gets here: meant, so no mismatch. -->
+      <source
+        v-if="waits"
+        data-later
+        data-allow-mismatch="attribute"
+        media="(min-width: 40rem)"
+        :srcset="url"
+      >
+      <img
+        ref="img"
+        :src="waits ? BLANK_IMAGE : url"
+        :srcset="srcset"
+        :sizes="srcset ? sizes : undefined"
+        :alt="alt"
+        :loading="eager ? 'eager' : 'lazy'"
+        :fetchpriority="eager ? 'high' : undefined"
+        decoding="async"
+        class="relative size-full object-cover"
+        :class="mounted && !loaded && 'opacity-0'"
+        @load="onLoad"
+        @error="failed = true"
+      >
+    </picture>
     <UIcon
       v-else
       :name="icon"
