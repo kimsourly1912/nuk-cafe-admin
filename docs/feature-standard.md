@@ -29,7 +29,7 @@ Not every unknown is the same kind.
 - rounding of points, tax and service charge;
 - whether availability windows may run overnight, and what "no rule" means;
 - whether inactive records may be selected for new relationships;
-- which role may do what (the `?` cells in [server: roles](server/security.md#roles-and-permissions));
+- which role may do what, beyond the agreed [role table](server/security.md#roles-and-permissions);
 - whether translations exist and who edits them.
 
 API mechanics (absent vs `null`, versions, error codes, ids, units) are **not** open: the [server standard](server/README.md) defines them.
@@ -101,7 +101,7 @@ Evidence levels follow [verification → Verification levels](guides/verificatio
 - Bulk actions: which ones, phases (order), what "partial failure" means.
 
 ## Permissions
-- Who can view, create, edit and delete. [Open] until the role matrix exists (Q6). Don't guess role rules in the meantime.
+- Who can view, create, edit and delete: the permission from the [role table](server/security.md#roles-and-permissions). A permission or grant that isn't there is [Open]: don't guess it.
 
 ## Freshness
 - Anything beyond the defaults (cross-tab invalidation, refetch on return/reconnect)? e.g. screen-specific polling for a live screen, with the reason (D22).
@@ -219,7 +219,7 @@ Images follow the same rule: "remove the image" sends `imageAssetId: null`; "kee
 | Validation fails | Field-level messages, no request | the Valibot schema (via `UForm`) |
 | Saving | Submit button loading, inputs disabled, the form doesn't count as unsaved (`paused: saving`) | the form's own `saving` state + `useModalUnsavedChanges` |
 | Double submit | Skipped: create is keyed by what identifies the submission (e.g. the name), update by id | `useMutation` `key` |
-| Server rejects | Toast with the server reason. The modal stays open with the input intact, and the form is unsaved again | `useMutation`. Server validation is one string, not per field |
+| Server rejects | Toast with the server reason. The modal stays open with the input intact, and the form is unsaved again | `useMutation`. Validation errors also carry `fieldErrors`, messages per field ([errors](reference/errors.md)): show them on their fields with the form's `setErrors` |
 | User closes during save | The save continues. If it fails, the toast offers **Reopen** with the draft (compared against the original record, so it counts as unsaved) | `errorActions` + `draft` prop ([D13](decisions.md)) |
 | Save succeeds | `markClean()`, close (`emit('close', true)`), affected features refresh here and in other tabs | the feature form + `useMutation` `invalidate` |
 | Leave with changed input | "Discard unsaved changes?" | [forms.md → Edge cases](reference/forms.md#edge-cases) |
@@ -236,13 +236,13 @@ What features must not do is **duplicate the engine**: no in-flight maps, double
 
 ## 6. Resource picker conventions
 
-**[Required]** for new pickers (`AvailabilityRuleSelect`, `ProductSelect`, …), and for `CategorySelect` when it's next touched. **[Proposed]**: no generic picker component. Each feature owns its picker and its data.
+**[Required]** for every picker (`CategorySelect`, `AvailabilityRuleSelect`, …). **[Exists]**: the shared control is [`<RecordSelect>`](reference/ui-helpers.md#recordselect) (search, only the visible rows drawn, pinned values). Each feature still owns its picker and its data.
 
 | Contract | Rule | `CategorySelect` today |
 |---|---|---|
-| Model | IDs only: `number \| undefined` (single) or `number[]` (multiple). Never objects | Single `string \| undefined` ✔ |
+| Model | IDs only, and ids are text (UUID): `string \| undefined` (single) or `string[]` (multiple). Never objects | Single `string \| undefined` ✔ |
 | Single vs multiple | Explicit: a separate component or a `multiple` prop, never inferred | Single only |
-| Optional value | A `noneLabel` option that sets `undefined` (`USelect` can't hold `undefined`). Required fields don't offer "none" | ✔ |
+| Optional value | A `noneLabel` option that sets `undefined` (the control can't hold `undefined`). Required fields don't offer "none" | ✔ |
 | Loading / disabled | `loading` while options load. `disabled` passes through | Loading ✔, disabled via attrs |
 | Load error | Shows the failure with a retry, not an empty list | ✔ (e2e) |
 | Existing value (display) | An existing relationship **stays visible** with a label (from the record, e.g. `product.category.name`, or "Unknown category (unavailable)"), whether the related record is inactive, deleted, filtered out or not selectable. The picker never silently clears or replaces it. Keeping an existing value visible is **separate from** allowing it as a new selection | ✔ `currentLabel` prop, "(archived)" / "(has sub-categories)" / "(unavailable)" (e2e) |
@@ -257,19 +257,25 @@ What features must not do is **duplicate the engine**: no in-flight maps, double
 
 ## 7. Upcoming reusable capabilities
 
-**[Proposed]** None of these exist. Build each **inside its first consumer**, and promote it to the root on the second real use ([D16](decisions.md)). Everything in "Needs agreement" is an **[Open]** contract ([category B](#open-questions-choices-vs-contracts)): record the question and who answers it, build the parts that don't depend on it, and defer the rest.
+**[Exists]** Built since this page was written. Use them; don't build a second one:
+
+| Need | Use |
+|---|---|
+| Image upload | [`<ImageInput>`](reference/ui-helpers.md#imageinput) (D34, D122, D143) |
+| Money display and input | [`formatMinor`, `PRICE_FORMAT`](reference/ui-helpers.md#money-tominor-fromminor-formatminor-formatprice-price_format-formatriel): cents in the API, dollars in forms (D34, D68) |
+| Dates and times | [`formatDate` and its family](reference/ui-helpers.md#dates-and-times-formatdate-formatshortdate-formattime-formatdatetime-formatshortdatetime-formatday) (D195), with a branch's `timeZone` where the branch's day matters |
+| Ordering controls | Copy Categories or Add-ons (`useSortable`, an explicit save) with [`useReorderTransition`](reference/ui-helpers.md#usereordertransition) and the [reordering rules](reference/ui.md#reordering) |
+| Permission checks | `permission` route meta and `useAuth().can()` on admin pages; `branchPermission` and `useCounterSession().can(branchId, …)` on the counter (D240). The UI hides, the server refuses |
+
+**[Proposed]** Not built. Build it **inside its first consumer**, and promote it to the root on the second real use ([D16](decisions.md)). "Needs agreement" is an **[Open]** contract ([category B](#open-questions-choices-vs-contracts)): record the question and who answers it, build the parts that don't depend on it, and defer the rest.
 
 | Capability | First consumer | Needs agreement | Feature vs shared | Extract when |
 |---|---|---|---|---|
-| Image upload | **[Exists]** at the root: `<ImageInput>` (`useFileDialog`, type/size check, shrunk and uploaded on pick, Save waits; D34, D122, D143) | Upload response shape; size and type limits; replacing vs removing (what the request sends); whether an abandoned upload must be cleaned up | Upload endpoint and field mapping: feature. Picker, preview and progress UI: shared once extracted | Rewards, banners or vouchers need it |
-| Translation fields | Any feature, only if editing translations is approved (Q5) | Whether admins edit `en` / `zh-HK` / `km`, which are required, fallbacks | Field list: feature. The locale tabs component: shared | Approved **and** the second form needs it. Until then, forms edit the main field and preserve the maps |
-| Money display and input | **[Exists]**, shared: `app/utils/money.ts` (cents in the API, dollars in forms; `formatMinor`, `PRICE_FORMAT` + `UInputNumber`; D34, D68) | Settled: USD, whole cents | Which fields are money: feature. Formatting and parsing: shared | Done (D68) |
-| Date/time display | Lists with `createdAt`/`updatedAt`. Availability shows **times of day** as the branch's wall time (D63, D66) | The viewer's zone vs the branch's, format, date-only vs timestamp | Shared formatter once agreed | The second feature displays dates |
-| Weekday + time-range inputs | **[Exists]** in Availability: rows of days and one start and end, overnight and a midnight end (D66) | Settled (D63) | Availability-specific | A second feature has weekly times (branch hours, 5.1) |
-| Ordering controls | **[Exists]** in Categories (D36): sort mode per type, `useSortable` on `UTable` + keyboard, explicit save. Products (per category) next: no route yet | The request shape; whether ordering is global or per parent/category; how conflicts are handled | Endpoint call: feature. A drag-and-drop list: shared once extracted | Both Categories and Products get ordering |
-| Permission helpers | **[Exists]** for admin pages (D240): `permission` route meta, checked by `middleware/auth.global.ts` and the sidebar with `useAuth().can()`; counter branch pages by `branchPermission` and `useCounterSession().can(branchId, …)` | Which role may view and do what; whether the server enforces it (the UI hides, the server must refuse) | The page's permission: its route file. The check and the refusal page: shared | Each new admin page names its permission; per-button hiding once a role can open a page but not act on it |
+| Translation fields | Any feature, only if the owner approves editing translations | Whether admins edit `en` / `zh-HK` / `km`, which are required, fallbacks | Field list: feature. The locale tabs component: shared | Approved **and** the second form needs it |
 
-**Test fixtures** (built 2026-09-26, in `test/e2e/support/mock-api.ts`): `deferred()` (hold a response, release or fail it on demand), `paginatedHandler(rows)` (search + 0-based pagination, rows may be a function), `failures.*` (validation, not found, technical, unauthorized). Unmocked requests fail the test.
+Weekly times are edited in two places, each with its own editor (Availability's rule form and a branch's `BranchHoursEditor`). There is no shared one.
+
+**Test fixtures** (built 2026-09-26, in `test/e2e/support/mock-api.ts`): `deferred()` (hold a response, release or fail it on demand), `paginatedHandler(rows)` (search, status and pages from 1; rows may be a function), `failures.*` (validation, not found, technical, unauthorized). Unmocked requests fail the test.
 
 ---
 
@@ -284,6 +290,8 @@ Test by **risk**: pick the scenarios that can actually break in this feature, in
 | List: loading, empty, filtered-empty, load failure + Retry | Every list | e2e |
 | Create and edit succeed (the list refreshes, no discard prompt after save) | Always | e2e |
 | Save fails: server reason shown, input kept | Always | e2e (`MockFailure`) |
+| **Lost reply:** the server saved it, but the reply never arrived. What does the screen say, and is a retry safe? | Every write; always for money, orders and messages | Server: the same idempotency key or version answers without a second write. e2e: the route commits, then the reply is dropped; the screen says it isn't sure and offers a safe check or retry |
+| **Stale screen:** another device, a refresh or a deadline changed the record while its screen was open. What happens to the open panel and its buttons? | Every panel, dialog or live list that stays open | e2e: change the mocked response (or pass the deadline) while the panel is open; the content follows, closes or explains, and an action that no longer applies can't be sent |
 | Double submit / action on a busy row | Features with slow or destructive actions | Unit engine rules exist. e2e with a delayed response |
 | Unsaved input; close mid-save + Reopen | Every form. Reopen for forms with long saves | e2e (see `unsaved-changes.test.ts`) |
 | Bulk: partial failure, failed stays selected. Stop / Retry failed where the feature adds phases or special rules | Features with bulk actions | e2e + engine unit tests |
