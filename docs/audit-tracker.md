@@ -16,7 +16,7 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| Telegram Open order at pay-by | 2026-12-22 | Open | Reproduced on `d749e3d5` in an isolated replay. Counter history labels awaiting or preparing orders Cancelled. Use the actual status and test delayed payment recovery. See [progress](progress.md). |
+| Telegram Open order at pay-by | 2026-12-22 | PR in progress | [#395](https://github.com/kimsourly1912/nuk-cafe-admin/pull/395) displays the actual status and links active orders back to the queue. Confirm CI and merge. |
 
 ## Merged fixes
 
