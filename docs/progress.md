@@ -4,7 +4,7 @@
 
 ### Speed plan 2: smaller JavaScript on every page (2026-12-22)
 
-- The browser gets a list of endpoints, not the contract; drawings load when shown (D309). Staging shared file 883,273 → 688,573 bytes. The pull request has the evidence.
+- The browser gets a list of endpoints, not the contract; drawings load when shown (D309). Staging shared file 883,273 → 688,573 bytes. [#408](https://github.com/kimsourly1912/nuk-cafe-admin/pull/408) has the evidence.
 
 ### Speed plan 1: Workers run beside their databases (2026-12-22)
 
