@@ -11,6 +11,7 @@ import { useAccountForm } from '../composables/useAccountForm'
 import { ACCOUNT_ASIDES, ACCOUNT_PATHS, accountLink } from '../utils/account'
 import AccountFrame from './AccountFrame.vue'
 import FormErrorAlert from './FormErrorAlert.vue'
+import verifyPicture from '~/assets/illustrations/nuk-cafe-verify-email.svg?no-inline'
 
 const state = reactive({ email: '' })
 const route = useRoute()
@@ -89,7 +90,7 @@ function useAnotherEmail() {
   <AccountFrame
     v-else
     title="Check your email"
-    illustration="i-app-nuk-cafe-verify-email"
+    :illustration="verifyPicture"
     :back="{ label: 'Back to sign in', to: signInLink }"
     :aside="ACCOUNT_ASIDES.forgotPassword"
   >

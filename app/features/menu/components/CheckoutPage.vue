@@ -28,6 +28,7 @@ import { priceKey } from '../utils/cart'
 import { checkoutWaitMessage } from '../utils/checkout'
 import { openingText } from '../utils/opening'
 import CheckoutLine from './CheckoutLine.vue'
+import bagPicture from '~/assets/illustrations/cafe-shopping-bag.svg?no-inline'
 
 const tenantPath = useTenantPath()
 const { name: cafeName, logoUrl } = useCafe()
@@ -206,10 +207,11 @@ useSeoMeta({ robots: 'noindex' })
         :ui="{ body: 'py-10 sm:py-12' }"
       >
         <div class="flex flex-col items-center gap-4 text-center">
-          <UIcon
-            name="i-app-cafe-shopping-bag"
+          <img
+            :src="bagPicture"
             class="size-64 sm:size-80"
-          />
+            alt=""
+          >
           <h2 class="text-3xl font-semibold text-highlighted">
             Your order is empty
           </h2>

@@ -16,7 +16,7 @@ const props = defineProps<{
   back?: { label: string, to: RouteLocationRaw }
   icon?: string
   iconColor?: 'primary' | 'success' | 'warning'
-  /** One of the app's illustrations (`i-app-…`, 4:3), in place of an icon. */
+  /** The address of one of `app/assets/illustrations` (4:3), in place of an icon. */
   illustration?: string
   aside?: { title: string, text: string }
   /** The card's minimum height from `sm`, for a form that grows with its errors (`TaskFrame`'s `height`). */
@@ -54,11 +54,12 @@ const message = computed(() => !!(props.icon || props.illustration))
         class="-ms-2.5 mb-2"
       />
       <div :class="message ? 'flex flex-col items-center text-center' : ''">
-        <UIcon
+        <img
           v-if="illustration"
-          :name="illustration"
+          :src="illustration"
+          alt=""
           class="mb-3 h-36 w-48"
-        />
+        >
         <UIcon
           v-else-if="icon"
           :name="icon"
