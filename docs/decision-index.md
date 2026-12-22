@@ -14,7 +14,7 @@ History lookup only; do not read the full index or decisions log at startup. Sea
 | Orders, payment and KHQR | D98–D106, D114–D115, D130–D132, D148, D156–D157, D222, D250, D257, D265, D266, D289, D307; KHQR recovery, review cases, Bakong cooldown, customer order index |
 | Reports/Telegram/marketing | D110–D113, D157, D163–D164, D287 |
 | AI assistant | D107–D109, D254 |
-| Operations/tests/deploy | D42, D53–D54, D83, D103, D120–D123, D133, D147, D172, D174, D175, D176, D177, D211, D212, D214, D244, D249, D251, D252, D253, D255, D256, D292, D293, D308, D309; Worker placement, latency, production, CI pinning, e2e failure evidence, browser problems, hydration, Chrome DevTools MCP, bundle and Worker size, Nuxt Hints, HTML validation, domains, email, bot protection |
+| Operations/tests/deploy | D42, D53–D54, D83, D103, D120–D123, D133, D147, D172, D174, D175, D176, D177, D211, D212, D214, D244, D249, D251, D252, D253, D255, D256, D292, D293, D308, D309, D311; Worker placement, latency, production, CI pinning, e2e failure evidence, browser problems, hydration, Chrome DevTools MCP, bundle and Worker size, Nuxt Hints, HTML validation, domains, email, bot protection |
 | Documentation loading | D167, D295, D296, D300, D301, D302, D303, D304, D306; tester docs, plans index, docs check |
 
 ## Entries by ID
@@ -114,7 +114,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D80](decisions.md#d80-light-mode-warning-contrast-2026-09-28) | Light-mode warning contrast, 2026-09-28 | |
 | [D81](decisions.md#d81-nuxt-uis-default-control-sizes-on-phones-2026-09-28) | Nuxt UI's default control sizes on phones, 2026-09-28 | |
 | [D82](decisions.md#d82-the-add-on-group-page-on-the-ui-standard-phase-b-step-3-2026-09-28) | The Add-on group page on the UI standard (Phase B step 3), 2026-09-28 | |
-| [D83](decisions.md#d83-a-faster-check-workflow-with-the-same-gates-2026-09-28) | A faster check workflow with the same gates, 2026-09-28 | |
+| [D83](decisions.md#d83-a-faster-check-workflow-with-the-same-gates-2026-09-28) | A faster check workflow with the same gates, 2026-09-28 | D311 |
 | [D84](decisions.md#d84-sign-in-and-change-password-as-task-flows-phase-b-step-4-2026-09-28) | Sign-in and change-password as task flows (Phase B step 4), 2026-09-28 | |
 | [D85](decisions.md#d85-categories-on-the-ui-standard-phase-b-step-5a-2026-09-28) | Categories on the UI standard (Phase B step 5a), 2026-09-28 | |
 | [D86](decisions.md#d86-options-on-the-ui-standard-phase-b-step-5b-2026-09-28) | Options on the UI standard (Phase B step 5b), 2026-09-28 | |
@@ -206,7 +206,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D172](decisions.md#d172-faster-and-reliable-local-checks-2026-10-17) | Faster and reliable local checks, 2026-10-17 | |
 | [D173](decisions.md#d173-reference-data-kept-between-visits-a-querys-first-fetch-joins-a-running-one-2026-10-17) | Reference data kept between visits. First fetches join, and the latest eligible load sets freshness (2026-12-02 follow-up). | |
 | [D174](decisions.md#d174-the-server-tests-database-is-built-once-per-run-2026-10-18) | The server tests' database is built once per run, 2026-10-18 | |
-| [D175](decisions.md#d175-heavy-server-tests-tagged-slow-quick-test-commands-for-the-inner-loop-2026-10-18) | Heavy server tests tagged `slow`; quick test commands for the inner loop, 2026-10-18 | |
+| [D175](decisions.md#d175-heavy-server-tests-tagged-slow-quick-test-commands-for-the-inner-loop-2026-10-18) | Heavy server tests tagged `slow`; quick test commands for the inner loop, 2026-10-18 | D311 |
 | [D176](decisions.md#d176-every-server-test-database-is-closed-2026-10-18) | Every server-test database is closed, 2026-10-18 | |
 | [D177](decisions.md#d177-the-local-e2e-build-leaves-dependencies-untraced-2026-10-18) | The local e2e build leaves dependencies untraced, 2026-10-18 | |
 | [D178](decisions.md#d178-a-failed-submit-goes-to-the-first-invalid-field-2026-10-18) | A failed submit goes to the first invalid field, 2026-10-18 | |
@@ -358,3 +358,4 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D307](decisions.md#d307-access-is-checked-when-the-request-arrives-not-again-at-commit-2026-12-22) | Access is checked when the request arrives: an in-flight payment, cancel or refund still finishes after the cashier is disabled or the cafe suspended, 2026-12-22 | |
 | [D308](decisions.md#d308-each-deployed-worker-runs-beside-its-database-2026-12-22) | A fixed `placement.region` beside each `d1DatabaseId` (staging Singapore, production Osaka) instead of Smart Placement or moving the database, 2026-12-22 | |
 | [D309](decisions.md#d309-the-browser-gets-a-list-of-endpoints-not-the-api-contract-2026-12-22) | The browser gets method, path and idempotency flag per endpoint, made at build time; the build fails if the contract, or the phone library on customer pages, gets back, 2026-12-22 | |
+| [D311](decisions.md#d311-local-checks-follow-what-a-change-can-break-github-runs-the-rest-2026-12-22) | Four levels of local checks, the full browser suite on GitHub only, the tester pages check sees uncommitted work, docs-only pull requests skip the e2e steps, 2026-12-22 | |
