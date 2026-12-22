@@ -29,11 +29,12 @@ Classify the change **before editing** and read applicable sections below. Combi
 | Database/migrations/payments | Data-model domain, architecture write rules, [operations migrations](docs/server/operations.md#migrations), security permissions and domain plan |
 | Testing/deployment | [Development checks/tests](docs/guides/development.md); deployment also needs operations and [release check](docs/plans/release-check.md) |
 | Browser bug (console, network, hydration, performance) | [Browser evidence for agents](docs/guides/development.md#browser-evidence-for-agents-chrome-devtools-mcp-d252) (Chrome DevTools MCP, local only) and the e2e [browser check](docs/guides/development.md#tests) |
-| Production alerts/watchdog/incidents | [Operations → Alerts](docs/server/operations.md#alerts-d223-d224): what alerts, routine checks, fire drill, changes, the incident checklist |
+| New page, heavy component/library, code loaded later | [Speed](docs/guides/development.md#speed-on-a-phone-d313) and its rules |
+| Production alerts/watchdog/incidents | [Operations → Alerts](docs/server/operations.md#alerts-d223-d224) |
 | New feature/new screens | [Feature standard](docs/feature-standard.md), domain plan, applicable routes above. No mockup round by default ([when to offer one](docs/feature-standard.md#designing-a-ui-step-the-owners-workflow), D245) |
 | Resume work | [Current-state navigation](docs/current-state.md), then the [plans index](docs/plans/README.md) row, the relevant progress entry, [open questions](docs/open-questions.md) and plan |
 | Investigate/change old pattern | Search [decision index](docs/decision-index.md), read matching decision and follow-ups before changing it |
-| Explaining a flow in `/docs` (a screen, journey, behaviour or How it's built page) | [Flow docs standard](docs/guides/flow-docs.md) first, then the [tester docs plan](docs/plans/tester-docs.md) for front matter, labels and sources; [Table QR](tester-docs/content/3.screens/2.customer-site/2.table-qr.md) is the reference example |
+| Explaining a flow in `/docs` (a screen, journey, behaviour or How it's built page) | [Flow docs standard](docs/guides/flow-docs.md) first, then the [tester docs plan](docs/plans/tester-docs.md); [Table QR](tester-docs/content/3.screens/2.customer-site/2.table-qr.md) is the reference example |
 | Documentation only | [Documentation index](docs/README.md) and affected sections; check imports, preservation and scope (`test/unit/docs.test.ts`) |
 
 ## Verification and completion

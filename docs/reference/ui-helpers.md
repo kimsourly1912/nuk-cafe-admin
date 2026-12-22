@@ -726,7 +726,7 @@ useOverlayBack(open, () => {
 
 A dialog whose code is loaded apart from its page (D313). `open(show, failed?)` loads the file, then calls `show` with the component. A file that can't be downloaded shows an error toast and opens nothing, so the next tap tries again; `failed` undoes what the page set for the dialog (its address). Of several taps while it loads only the last counts, and none does once the page is gone. `warm: true` also fetches it once the page is quiet.
 
-Source: `app/composables/useDialogFile.ts`. Tests: e2e `shop-menu.test.ts`, `products.test.ts`.
+Source: `app/composables/useDialogFile.ts`. Tests: e2e `shop-menu.test.ts`, `products.test.ts`, `assistant.test.ts`.
 
 ```ts
 const withReorder = useDialogFile(() => import('./ReorderModal.vue'), 'Could not open Reorder', { warm: true })
