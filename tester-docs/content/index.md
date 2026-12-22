@@ -2,8 +2,8 @@
 title: Overview
 description: The whole app on one page. Who uses which part, what each part does, how these pages are organised, and where to start for a tour, testing or the engineering view.
 status: draft
-verifiedOn: 2026-12-09
-verifiedCommit: acaad3d0
+verifiedOn: 2026-12-22
+verifiedCommit: 'b1945c2e'
 sources:
   - nuxt.config.ts
   - app/utils/navigation.ts

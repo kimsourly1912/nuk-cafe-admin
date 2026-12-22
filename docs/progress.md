@@ -2,6 +2,14 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Server pages checked against the code (2026-12-22)
+
+- Follows #400. `security.md` and the data model diagram now say what the schema does: an organization is a cafe, and branches with their tables, orders and sold-out marks are our own rows. Removed what no longer holds: a profile made at sign-up, a KV binding, purging the menu cache, old redirects, three e2e shards and open parts of Q24.
+- New rule: a new list is paged or has a written maximum ([conventions](server/architecture.md#conventions)).
+- The October tenant migration checks moved to [history](history/roadmap-2026.md#migration-checks-0024-to-0030). [Operations](server/operations.md#migrations) keeps the general check for a migration that rebuilds a table.
+- Read again: the 16 tester pages that use these pages. Two were wrong. The system page counted a KV cache, and Table QR said a new `NUXT_QR_SECRET` stops printed codes. The scan compares stored hashes, so printed codes keep working until **New QR**.
+- Verified by reading the code, and by a separate check of every relative link in `docs/`. `pnpm` checks were not run locally; they run in CI. The Cloudflare dashboard was not looked at.
+
 ### Agent guides checked against the code (2026-12-22)
 
 - Fixed or removed statements in eight guide pages that no longer match the code, such as old addresses, number ids, helpers listed as not built, settled limits and answered questions. The server pages (`docs/server/`) are not part of this step.
