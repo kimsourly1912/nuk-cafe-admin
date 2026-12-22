@@ -271,3 +271,19 @@ Admins only, any AI provider by settings (Vercel AI SDK), the AI suggests and a 
 - **Removed in step 3.8b (D71):** the D41 menu tables (categories with parents, schedules, products, variant groups and options, media), `/api/v1`, `server/legacy`, `shared/contracts/menu.ts`.
 - **Kept and moved into the new layout:** `apiError`, the validation helpers, the batch guards, the origin check, audit events, media handling, the `server` test harness; in the app, `apiFetch` / `ApiError` (pointed at the new routes).
 - **Admin screens:** Categories and Menu items moved onto the new API in step 3.8b (owner, 2026-09-27: the screens are kept, not deleted); Schedules became the Availability page (D66). Phase 4 was absorbed into 3.8b.
+
+## Migration checks, 0024 to 0030
+
+Moved from the operations page on 2026-12-22. What was checked by hand around each tenant migration in October 2026. Staging has all of them, and production was created later with them in place. The general rule is in [operations → Migrations](../server/operations.md#migrations).
+
+**Migration `0024_tenants` (D135)** rebuilds the branch and order tables. Before the deploy that carries it, note the time for a D1 Time Travel restore (operations → Restore drill); after it, admin sign-in, the menu, a dine-in order and the counter are checked by hand.
+
+**Migration `0025_menu_tenants` (D136)** rebuilds the menu tables and `media_assets` the same way. Same routine: note the time before the deploy; after it, the admin menu screens, an item's photo, a new upload (its URL under `/media/t/…`), sold out at the counter and a checkout are checked by hand.
+
+**Migration `0026_tenant_settings` (D137)** rebuilds `customer_profiles`, `khqr_settings` and `exchange_rates` with the tenant. Same routine; afterwards: the account menu's member code (unchanged), Payments (the riel rate and the KHQR settings as before), a riel cash payment and a KHQR at the counter.
+
+**Migration `0027_telegram_tenants` (D138)** rebuilds the Telegram tables with the tenant and names the tenant on the orders' outbox events. Same routine; afterwards: the Telegram page (chats, switches, delivery history as before), Send test, and an order placed and paid: its new-order and payment alerts arrive.
+
+**Migration `0030_platform_console` (D142)** adds `tenant_slugs` (every cafe's current address copied in), `organization.suspended_reason` and an index on orders by cafe and time. Nothing is rebuilt; afterwards `/c/nuk` and the admin work as before.
+
+**Migration `0028_platform_tenants` (D139)** rebuilds `idempotency_keys`, `assistant_usage` and `sample_data_runs` with the tenant and gives `audit_events` a tenant column (every existing event NUK Cafe's). Same routine; afterwards: an admin change (a menu item saved), the assistant (a question, "used today" as before), Sample data (the page's state as before), and an order placed and paid at the counter.
