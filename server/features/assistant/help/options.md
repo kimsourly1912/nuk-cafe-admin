@@ -30,6 +30,7 @@ Press **Edit** on its card. The editor saves each change at once and shows "Savi
 
 ## Common problems
 
+- **"A cafe can have at most 200 option sets, archived ones included."**: delete one that nothing uses first. Archiving doesn't make room.
 - **"There is already an option set named …"** / **"This set already has a value named …"**: names must be unique.
 - **"An option set needs at least one value. Archive the set instead."**
 - **"An option set can have at most 20 active values."**

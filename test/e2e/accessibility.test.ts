@@ -4,7 +4,7 @@ import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
 import type { Promotion } from '#shared/contracts/menu-promotions'
-import type { CheckoutQuote, Order } from '#shared/contracts/orders'
+import type { CheckoutQuote, CounterOrder, CounterQueue, Order } from '#shared/contracts/orders'
 import type { PublicMenu } from '#shared/contracts/public-menu'
 import { asNewVisitor, clientHeaders } from './support/client-address'
 import { ADMIN, menuItemSummaryOf, mockApi, pageOf, RIVERSIDE, setupE2e, staffOf } from './support/mock-api'
@@ -52,6 +52,34 @@ async function placeOrder(): Promise<Order> {
   })
   expect(response.status).toBe(201)
   return await response.json() as Order
+}
+
+/** Twelve orders in each of the queue's columns (mocked: only the colours are checked). */
+async function mockLongQueue(page: Page) {
+  const now = Date.now()
+  const statuses = ['awaiting_payment', 'preparing', 'ready'] as const
+  const orders = statuses.flatMap((status, column) => Array.from({ length: 12 }, (_, index): CounterOrder => ({
+    id: `long-${column}-${index}`,
+    version: 1,
+    pickupNumber: 900 + column * 12 + index,
+    businessDate: '2026-11-06',
+    status,
+    orderType: 'pickup',
+    table: null,
+    customer: { name: 'Sokha Chan' },
+    lines: [{ itemId: 'bread', variationId: 'regular', itemName: 'Banana Bread', detail: '', modifiers: [], unitPriceMinor: 225, quantity: 1, totalMinor: 225, note: null, regularUnitPriceMinor: null, promotion: null }],
+    totalMinor: 225,
+    placedAt: new Date(now - 60_000).toISOString(),
+    paymentDueAt: new Date(now + 1_800_000).toISOString(),
+    paidAt: null,
+    readyAt: null,
+    completedAt: null,
+    cancelledAt: null,
+    payment: null,
+  })))
+  await page.route('**/api/c/nuk/counter/*/orders', route => route.fulfill({
+    json: { orders, khrRate: null, khqr: null, pause: { branchId: seed.openBranchId, pausedUntil: null, reason: null, pausedByName: null }, serverTime: new Date(now).toISOString(), finishedToday: 0 } satisfies CounterQueue,
+  }))
 }
 
 const ADMIN_PAGES: { path: string, ready: (page: Page) => Promise<unknown> }[] = [
@@ -152,6 +180,28 @@ describe('accessibility (axe, WCAG 2.1 AA)', () => {
       // The pointer stays where Sign in was clicked; at 390px the queue's Take payment lands under it, and its hover colour isn't what's measured.
       await page.mouse.move(0, 0)
       expect(await findings(page)).toEqual([])
+    })
+
+    // axe skips the contrast of one-character text, so a count badge is only measured from 10 orders.
+    it(`the counter's queue at ${width}px, with two-digit counts, in light and dark`, async () => {
+      const page = await createPage()
+      await asNewVisitor(page)
+      await mockLongQueue(page)
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(url('/c/nuk/counter'), { waitUntil: 'hydration' })
+      await page.getByLabel('Email').fill(seed.customers.cashier.email)
+      await page.getByLabel('Password', { exact: true }).fill(seed.customers.cashier.password)
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+      await page.waitForURL(u => u.pathname === `/c/nuk/counter/${seed.openBranchId}`)
+      for (const name of ['To pay', 'Preparing', 'Ready']) {
+        await page.getByRole(width < 640 ? 'tab' : 'heading', { name: `${name} 12` }).waitFor()
+      }
+      await page.mouse.move(0, 0)
+      expect(await findings(page), 'light').toEqual([])
+      await page.evaluate(() => document.documentElement.classList.add('dark'))
+      // Colours ease between the modes: measure once they have settled.
+      await page.waitForTimeout(500)
+      expect(await findings(page), 'dark').toEqual([])
     })
   }
 })

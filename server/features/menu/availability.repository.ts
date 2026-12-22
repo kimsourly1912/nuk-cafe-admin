@@ -142,6 +142,9 @@ export async function categoryRules(db: Db, tenantId: string, categoryIds: strin
   return new Map([...groupBy(rows, r => r.categoryId)].map(([categoryId, rules]) => [categoryId, rules.map(({ categoryId: _, ...rule }) => rule)]))
 }
 
+/** The cafe's availability rules, archived ones too: read alone, or in the batch by `requireAtMost` (`MAX_AVAILABILITY_RULES`). */
+export const ruleCount = (db: Db, tenantId: string) => db.$count(menuAvailabilityRules, inTenant(menuAvailabilityRules, tenantId))
+
 // --- Guards (checked again inside the batch) ---
 
 /** Aborts unless every one of these rules is still the cafe's and active (one guard per piece of the list). */

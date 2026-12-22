@@ -1,4 +1,5 @@
 import type { RuleDeleteBlocker } from '#shared/contracts/menu-availability'
+import { MAX_AVAILABILITY_RULES } from '#shared/contracts/menu-availability'
 import { apiError, ErrorCodes, notFound, versionConflict } from '#server/utils/errors'
 
 export const AvailabilityErrorCodes = {
@@ -7,6 +8,7 @@ export const AvailabilityErrorCodes = {
   AVAILABILITY_RULE_IN_USE: 'AVAILABILITY_RULE_IN_USE',
   AVAILABILITY_RULE_NOT_AVAILABLE: 'AVAILABILITY_RULE_NOT_AVAILABLE',
   AVAILABILITY_RULE_HAS_USES: 'AVAILABILITY_RULE_HAS_USES',
+  AVAILABILITY_RULE_LIMIT: 'AVAILABILITY_RULE_LIMIT',
 } as const
 
 export const availabilityRuleNotFound = () => notFound('This availability rule')
@@ -54,3 +56,7 @@ const USES: Record<RuleDeleteBlocker, string> = {
 /** A permanent delete of a rule that items or categories still name (D200). */
 export const availabilityRuleHasUses = (blocker: RuleDeleteBlocker) =>
   apiError(409, AvailabilityErrorCodes.AVAILABILITY_RULE_HAS_USES, USES[blocker])
+
+/** One more than a cafe can have (D310). Archived ones count: deleting makes room, archiving doesn't. */
+export const availabilityRuleLimit = () =>
+  apiError(409, AvailabilityErrorCodes.AVAILABILITY_RULE_LIMIT, `A cafe can have at most ${MAX_AVAILABILITY_RULES} availability rules, archived ones included. Delete one you don't need first.`)

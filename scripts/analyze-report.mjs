@@ -6,7 +6,7 @@
 //   node scripts/analyze-report.mjs [client.html]  # an existing report
 import { existsSync, readFileSync } from 'node:fs'
 
-const REPORT = 'node_modules/.cache/nuxt/.nuxt/analyze/client.html'
+const REPORT = 'node_modules/.cache/nuxt/.nuxt/analyze/default/client.html'
 const file = process.argv[2] ?? REPORT
 if (!existsSync(file)) {
   console.error(`No report at ${file}: run \`pnpm analyze\` first.`)

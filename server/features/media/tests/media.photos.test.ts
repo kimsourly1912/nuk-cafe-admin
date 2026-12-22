@@ -1,10 +1,11 @@
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { PhotoEdit } from '#shared/contracts/media'
+import { SMALL_COPY_MAX_BYTES } from '#shared/contracts/media'
 import type { Actor } from '#server/features/identity'
 import { mediaAssets, mediaObjectDeletions } from '#server/features/media/media.schema'
 import { auditEvents } from '#server/features/platform/platform.schema'
-import { assetUrls, attachStatements, deleteUploads, imageSets, photoForEdit, photoSourceKey, purgeExpiredUploads, uploadImage, uploadPhoto } from '#server/features/media/media.service'
+import { assetUrls, attachStatements, deleteUploads, imageSets, photoForEdit, photoSourceKey, posterUrls, purgeExpiredUploads, releaseStatement, uploadImage, uploadPhoto } from '#server/features/media/media.service'
 import type { ObjectStore, PhotoUpload } from '#server/features/media/media.service'
 import { imageSize } from '#server/features/media/media.rules'
 import { apiContract } from '#shared/contracts/api'
@@ -74,9 +75,9 @@ beforeEach(async () => {
   store = memoryStore()
 })
 
-describe.each(['image', 'photo'] as const)('reconciling a %s upload', (kind) => {
-  const uploadWith = (on: Db) => kind === 'photo' ? uploadPhoto(on, store, actor, photo()) : uploadImage(on, store, actor, png(480, 480))
-  const objectCount = kind === 'photo' ? 4 : 1
+describe.each(['image', 'photo', 'poster'] as const)('reconciling a %s upload', (kind) => {
+  const uploadWith = (on: Db) => kind === 'photo' ? uploadPhoto(on, store, actor, photo()) : uploadImage(on, store, actor, png(480, 480), kind === 'poster' ? webp(384, 480) : undefined)
+  const objectCount = { image: 1, photo: 4, poster: 2 }[kind]
 
   function lostReply(commit: boolean) {
     let batches = 0
@@ -218,6 +219,80 @@ describe('using and cleaning up a photo', () => {
   it('a test data reset deletes a photo with its files', async () => {
     await upload()
     await deleteUploads(db, TEST_TENANT, store, 10)
+    expect(await rows()).toEqual([])
+    expect(store.objects.size).toBe(0)
+  })
+})
+
+describe('a poster and its small copy (D310)', () => {
+  const uploadPoster = (small?: ReturnType<typeof webp>, by = actor) => uploadImage(db, store, by, png(1080, 1350), small)
+  const smallOf = async (id: string) => (await rows()).find(r => r.parentId === id)
+
+  it('stores the original untouched with its copy, as one temporary upload', async () => {
+    const poster = await uploadPoster(webp(384, 480))
+    const small = (await smallOf(poster.id))!
+    expect(await rows()).toHaveLength(2)
+    expect(small).toMatchObject({ variant: 'small', mimeType: 'image/webp', width: 384, height: 480, tenantId: TEST_TENANT })
+    expect(store.objects.get(poster.url.replace('/media/', ''))).toEqual(png(1080, 1350).data)
+    expect(await posterUrls(db, TEST_TENANT, [poster.id])).toEqual(new Map([[poster.id, { url: poster.url, smallUrl: `/media/${small.objectKey}` }]]))
+    // Everyone else still gets the original: only the lists ask for the copy.
+    expect((await assetUrls(db, TEST_TENANT, [poster.id])).get(poster.id)).toBe(poster.url)
+  })
+
+  it('gives lists the original for a poster without a copy, and nothing of another cafe\'s', async () => {
+    const old = await uploadPoster()
+    const theirs = await uploadPoster(webp(384, 480), { ...actor, tenantId: OTHER })
+    expect(await posterUrls(db, TEST_TENANT, [old.id, theirs.id])).toEqual(new Map([[old.id, { url: old.url, smallUrl: old.url }]]))
+  })
+
+  it('never gives the private source of a menu photo', async () => {
+    const { id, image } = await upload()
+    expect((await posterUrls(db, TEST_TENANT, [id])).get(id)).toEqual({ url: image.card, smallUrl: image.card })
+  })
+
+  it('refuses a copy that isn\'t a WebP of at most 480 px and 256 KB by its bytes, and stores nothing', async () => {
+    await expectApiError(() => uploadPoster(png(384, 480)), 400, 'VALIDATION_FAILED')
+    await expectApiError(() => uploadPoster({ type: 'image/webp', data: png(384, 480).data }), 415, 'UNSUPPORTED_MEDIA')
+    await expectApiError(() => uploadPoster(webp(481, 480)), 400, 'VALIDATION_FAILED')
+    await expectApiError(() => uploadPoster(webp(384, 481)), 400, 'VALIDATION_FAILED')
+    // A WebP by its first bytes, with no size to read.
+    await expectApiError(() => uploadPoster({ type: 'image/webp', data: webp(384, 480).data.slice(0, 16) }), 400, 'VALIDATION_FAILED')
+    const heavy = new Uint8Array(SMALL_COPY_MAX_BYTES + 1)
+    heavy.set(webp(384, 480).data)
+    await expectApiError(() => uploadPoster({ type: 'image/webp', data: heavy }), 400, 'VALIDATION_FAILED')
+    expect(await rows()).toEqual([])
+    expect(store.objects.size).toBe(0)
+  })
+
+  it('is attached and released with the poster, never on its own', async () => {
+    const poster = await uploadPoster(webp(384, 480))
+    await expectApiError(async () => attachStatements(db, TEST_TENANT, (await smallOf(poster.id))!.id), 422, 'MEDIA_NOT_AVAILABLE')
+    await db.batch(await attachStatements(db, TEST_TENANT, poster.id) as [never])
+    const later = (hours: number) => ({ now: new Date(Date.now() + hours * 3_600_000) })
+    // In use: the purge keeps both files, though the copy's own row still says temporary.
+    expect(await purgeExpiredUploads(db, store, later(25))).toMatchObject({ deleted: 0 })
+    expect(store.objects.size).toBe(2)
+    await db.batch([releaseStatement(db, TEST_TENANT, poster.id)])
+    expect(await purgeExpiredUploads(db, store, later(25))).toEqual({ deleted: 1, kept: 0, objectErrors: [] })
+    expect(await rows()).toEqual([])
+    expect(store.objects.size).toBe(0)
+    expect(await db.select().from(mediaObjectDeletions)).toEqual([])
+  })
+
+  it('keeps both files queued for deletion when the storage fails, and finishes on the next run', async () => {
+    await uploadPoster(webp(384, 480))
+    const keys = [...store.objects.keys()].sort()
+    const failing = { ...store, del: () => Promise.reject(new Error('R2 is down')) }
+    expect(await deleteUploads(db, TEST_TENANT, failing, 10)).toMatchObject({ deleted: 1 })
+    expect((await db.select().from(mediaObjectDeletions)).map(row => row.objectKey).sort()).toEqual(keys)
+    await purgeExpiredUploads(db, store)
+    expect(store.objects.size).toBe(0)
+    expect(await db.select().from(mediaObjectDeletions)).toEqual([])
+  })
+
+  it('a test data reset deletes both files', async () => {
+    await uploadPoster(webp(384, 480))
+    expect(await deleteUploads(db, TEST_TENANT, store, 10)).toMatchObject({ deleted: 1 })
     expect(await rows()).toEqual([])
     expect(store.objects.size).toBe(0)
   })

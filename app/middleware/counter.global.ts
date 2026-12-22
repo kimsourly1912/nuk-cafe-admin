@@ -14,7 +14,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (!slug || !isCounterPath(to.path)) return
 
   const { user, isSignedIn, checked, mustChangePassword, sessionError, fetchSession, can, signingOut } = useCounterSession()
-  if (!checked.value && !sessionError.value) await fetchSession()
+  if (!checked.value && !sessionError.value) {
+    if (!to.meta.public) preloadPage(to)
+    await fetchSession()
+  }
 
   if (to.meta.public) {
     if (to.path === counterSignInPath(slug) && isSignedIn.value && !signingOut.value) return navigateTo(counterRedirectTarget(to.query.redirect, slug), { replace: true })

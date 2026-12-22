@@ -30,6 +30,7 @@
 
 ## Common problems
 
+- **"A cafe can have at most 200 availability rules, archived ones included."**: delete one that nothing uses first. Archiving doesn't make room.
 - **"This rule is used by …. Remove it from them first."**: archive is blocked while items or categories use the rule.
 - **"Menu items still use this availability rule (archived ones count too)."**: delete is blocked while any item or category, archived or not, still has the rule.
 - **Two times overlap on the same day**: the error shows on the row; change the times or days so they don't overlap.

@@ -17,7 +17,7 @@ const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISO
 const COFFEE_WEEK: Promotion = {
   id: 'promo-1', name: 'Coffee week', description: 'Every coffee.', status: 'published', phase: 'live', discount: { kind: 'percent', percent: 20 }, label: '20% off',
   scope: 'selected', items: [], categories: [{ id: MENU_COFFEE.id, name: 'Coffee', status: 'active' }], branches: [], startsOn: day(-1), endsOn: day(5),
-  poster: { id: 'asset-1', url: '/media/poster-1.png' }, endedAt: null, version: 1, createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z',
+  poster: { id: 'asset-1', url: '/media/poster-1.png', smallUrl: '/media/poster-1-small.webp' }, endedAt: null, version: 1, createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z',
 }
 
 const postOf = (id: string, over: Partial<MarketingPost> = {}): MarketingPost => ({

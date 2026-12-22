@@ -6,6 +6,18 @@
 
 - Local checks by size of change, the tester pages check sees uncommitted work, docs-only pull requests skip the browser tests (D311). [#411](https://github.com/kimsourly1912/nuk-cafe-admin/pull/411) has the evidence.
 
+### Speed plan: images, counter queue, page code, menu limits (2026-12-22)
+
+- Small logo and poster copies, one request per queue refresh, page code loaded during the sign-in check, limits for five menu lists (D310). Browser-only pages stay in the Worker: a smaller upload, but no faster start. [#407](https://github.com/kimsourly1912/nuk-cafe-admin/pull/407) has the evidence.
+
+### `pnpm analyze` report path (2026-12-22)
+
+- Reads the client report under `analyze/default/` (Nuxt 4.7); it exited 1 before. [#410](https://github.com/kimsourly1912/nuk-cafe-admin/pull/410) has the evidence.
+
+### Info text passes AA on soft panels (2026-12-22)
+
+- Light mode's info is the 700 shade; the counter queue's Preparing count was 4.3:1 (D80 follow-up). [#409](https://github.com/kimsourly1912/nuk-cafe-admin/pull/409) has the evidence.
+
 ### Speed plan 2: smaller JavaScript on every page (2026-12-22)
 
 - The browser gets a list of endpoints, not the contract; drawings load when shown (D309). Staging shared file 883,273 → 688,573 bytes. [#408](https://github.com/kimsourly1912/nuk-cafe-admin/pull/408) has the evidence.

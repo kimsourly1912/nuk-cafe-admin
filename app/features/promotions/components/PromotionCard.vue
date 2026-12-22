@@ -31,7 +31,7 @@ const ended = computed(() => props.promotion.phase === 'ended')
     <div class="aspect-[4/5] w-20 shrink-0 overflow-hidden rounded-md bg-elevated ring ring-default sm:w-24">
       <img
         v-if="promotion.poster"
-        :src="promotion.poster.url"
+        :src="promotion.poster.smallUrl"
         alt=""
         loading="lazy"
         class="size-full object-cover"

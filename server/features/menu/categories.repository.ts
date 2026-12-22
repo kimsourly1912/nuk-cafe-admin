@@ -127,6 +127,9 @@ export function nextSortOrder(db: Db, tenantId: string, parentId: string | null)
   return nextPosition(db, menuCategories, menuCategories.sortOrder, activeSiblingsOf(tenantId, parentId))
 }
 
+/** The cafe's categories, archived ones too: read alone, or in the batch by `requireAtMost` (`MAX_CATEGORIES`). */
+export const categoryCount = (db: Db, tenantId: string) => db.$count(menuCategories, inTenant(menuCategories, tenantId))
+
 // --- Guards (checked again inside the batch: things may change between the read and the write) ---
 
 /** Aborts unless `parentId` is still an active top-level category. */

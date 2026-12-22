@@ -12,6 +12,8 @@ import { cafeSlugParam, deleteAtVersion, idSchema, nameSchema, pathIdParam, vers
 export const MODIFIER_STATUSES = ['active', 'archived'] as const
 export type ModifierStatus = typeof MODIFIER_STATUSES[number]
 
+/** Add-on groups a cafe can have, archived ones included (D310). */
+export const MAX_MODIFIER_GROUPS = 200
 export const MODIFIER_GROUP_NAME_MAX = 40
 export const MODIFIER_NAME_MAX = 40
 export const MAX_MODIFIERS = 30

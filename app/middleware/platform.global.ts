@@ -11,7 +11,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (!isPlatformPath(to.path)) return
 
   const { isSignedIn, checked, mustChangePassword, twoFactorEnabled, sessionError, fetchSession, signingOut } = usePlatformSession()
-  if (!checked.value && !sessionError.value) await fetchSession()
+  if (!checked.value && !sessionError.value) {
+    if (!to.meta.public) preloadPage(to)
+    await fetchSession()
+  }
 
   if (to.meta.public) {
     if (to.path === PLATFORM_SIGN_IN && isSignedIn.value && !signingOut.value) return navigateTo(platformRedirectTarget(to.query.redirect), { replace: true })

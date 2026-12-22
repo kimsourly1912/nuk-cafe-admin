@@ -3,6 +3,7 @@ import type { Page } from 'playwright-core'
 import { describe, expect, it } from 'vitest'
 import type { CafeProfile, CafeSettings } from '../../shared/contracts/cafe'
 import { failures, mockApi, NUK_PROFILE, setupE2e, toast } from './support/mock-api'
+import { uploadedImage } from './support/uploads'
 
 await setupE2e()
 
@@ -79,7 +80,10 @@ describe('Cafe profile', () => {
     // Cropped before upload: the file is the cropped WebP/JPEG, not the picked PNG.
     const upload = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/admin/media'))
     await dialog.getByRole('button', { name: 'Use photo' }).click()
-    expect((await upload).postData()).toMatch(/filename="logo\.(webp|jpg)"/)
+    const request = await upload
+    expect(request.postData()).toMatch(/filename="logo\.(webp|jpg)"/)
+    // The 600 × 400 photo's square is 400 px; the logo is only shown small, so its file is 256 px.
+    expect(await uploadedImage(page, request, 'file')).toMatchObject({ width: 256, height: 256 })
     await page.getByRole('button', { name: 'Replace logo' }).waitFor()
     await page.getByText('Nuk Coffee House', { exact: true }).waitFor()
 

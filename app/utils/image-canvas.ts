@@ -1,7 +1,7 @@
-import { PHOTO_SOURCE_MAX_EDGE } from '#shared/contracts/media'
+import { PHOTO_SOURCE_MAX_EDGE, SMALL_COPY_MAX_BYTES, SMALL_COPY_MAX_EDGE } from '#shared/contracts/media'
 import type { CropView, Size } from './image-crop'
 import { cropFrame, cropOutputSize, placePhoto } from './image-crop'
-import { encodeImage, IMAGE_MAX_EDGE, IMAGE_QUALITY } from './shrink-image'
+import { encodeImage, fitWithin, IMAGE_MAX_EDGE, IMAGE_QUALITY } from './shrink-image'
 
 /**
  * Drawing photos in the browser, shared by the photo editors (D158, D161): a photo opened the right
@@ -131,4 +131,23 @@ export async function cropPhoto(source: PhotoSource, ratio: number, view: CropVi
   if (!blob) throw new Error('This browser couldn\'t save the photo.')
   const base = name.replace(/\.[^.]+$/, '') || 'photo'
   return new File([blob], `${base}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`, { type: blob.type })
+}
+
+/**
+ * A poster's small copy for lists (D310): the whole image as a WebP, its longest side at most 480 px,
+ * never enlarged. `undefined` when this browser can't make one (Safari writes no WebP) or it would
+ * be no lighter than the image: the poster is then uploaded alone, and lists show the original.
+ */
+export async function makeSmallCopy(file: File): Promise<File | undefined> {
+  try {
+    const source = await loadPhoto(file)
+    const { canvas, context } = canvasOf(fitWithin(source.size.width, source.size.height, SMALL_COPY_MAX_EDGE))
+    context.drawImage(source.canvas, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', IMAGE_QUALITY))
+    if (blob?.type !== 'image/webp' || blob.size > SMALL_COPY_MAX_BYTES || blob.size >= file.size) return undefined
+    return new File([blob], 'small.webp', { type: blob.type })
+  }
+  catch {
+    return undefined
+  }
 }

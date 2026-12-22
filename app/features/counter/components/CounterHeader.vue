@@ -17,6 +17,8 @@ const props = withDefaults(defineProps<{
   branchId: string
   /** The Sold out button; left out on the Sold out page itself. */
   soldOutButton?: boolean
+  /** On the queue page: its answer carries the pause, so the header doesn't ask for it (D310). */
+  pauseFromQueue?: boolean
 }>(), { soldOutButton: true })
 /** The queue's order search; left out when not bound (the other pages have their own). */
 const search = defineModel<string | undefined>('search', { default: undefined })
@@ -38,7 +40,7 @@ const openNow = computed(() => branchStatus.value?.openNow ?? null)
 const hasClosingTime = computed(() => branchStatus.value?.openNow ? branchStatus.value.closesInMinutes !== null : undefined)
 const soldOutTo = computed(() => (props.soldOutButton && branch.value ? tenantPath(`/counter/${branch.value.id}/sold-out`) : undefined))
 // Online orders paused (D199): the badge says so to everyone at the counter.
-const { pausedUntil, resume } = useBranchPause(() => props.branchId)
+const { pausedUntil, pause: pauseOrders, resume } = useBranchPause(() => props.branchId, { fromQueue: props.pauseFromQueue })
 const pauseModal = useOverlay().create(CounterPauseModal)
 
 // A manager's tools (D198), by what the session may do at this branch (D240): pausing by `branch:pause`,
@@ -53,7 +55,7 @@ const manage = computed<DropdownMenuItem[][]>(() => {
     ? []
     : [pausedUntil.value
         ? { label: 'Resume online orders', icon: 'i-lucide-play', onSelect: () => void resume.execute(props.branchId) }
-        : { label: 'Pause online orders', icon: 'i-lucide-pause', disabled: openNow.value === false, onSelect: () => void pauseModal.open({ branchId: props.branchId, hasClosingTime: hasClosingTime.value }) }]
+        : { label: 'Pause online orders', icon: 'i-lucide-pause', disabled: openNow.value === false, onSelect: () => void pauseModal.open({ pause: pauseOrders.execute, hasClosingTime: hasClosingTime.value }) }]
   const pages: DropdownMenuItem[] = [
     { label: 'Reports', icon: 'i-lucide-chart-column', to: tenantPath(`/counter/${branch.value.id}/reports/summary`) },
     { label: 'Dining tables', icon: 'i-lucide-armchair', to: tenantPath(`/counter/${branch.value.id}/tables`) },

@@ -142,11 +142,11 @@ describe('primary color', () => {
 })
 
 /** The status colors (D80): the light-mode shade each uses, the lightest that passes AA. */
-const STATUS_SHADES = { warning: 800, success: 800, error: 700, info: 600 } as const
+const STATUS_SHADES = { warning: 800, success: 800, error: 700, info: 700 } as const
 
 describe('status colors', () => {
   for (const [color, shade] of Object.entries(STATUS_SHADES)) {
-    it(`${color} uses the ${shade} shade in light mode: AA as text on white and on its own tint`, async () => {
+    it(`${color} uses the ${shade} shade in light mode: AA as text on white, on its own tint and on that tint over a soft panel`, async () => {
       const page = await open(1024)
       expect(await cssVar(page, `--ui-${color}`)).toBe(await cssVar(page, `--ui-color-${color}-${shade}`))
       const value = await cssVar(page, `--ui-${color}`)
@@ -155,6 +155,9 @@ describe('status colors', () => {
       expect(contrast(text, [255, 255, 255])).toBeGreaterThanOrEqual(4.5)
       // `text-<color>` on `bg-<color>/10` (subtle badges, alerts)
       expect(contrast(text, await painted(page, `color-mix(in oklab, ${value} 10%, transparent)`))).toBeGreaterThanOrEqual(4.5)
+      // The same badge on a soft panel (`bg-elevated/50`, the counter queue's columns)
+      const panel = `rgb(${(await painted(page, `color-mix(in oklab, ${await cssVar(page, '--ui-bg-elevated')} 50%, transparent)`)).join(' ')})`
+      expect(contrast(text, await painted(page, `color-mix(in oklab, ${value} 10%, transparent)`, panel)), 'on its tint over bg-elevated/50').toBeGreaterThanOrEqual(4.5)
     })
   }
 

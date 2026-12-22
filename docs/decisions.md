@@ -677,6 +677,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Context:** found in D79. Nuxt UI's `warning` is yellow-500 in light mode: text in the offline banner, the Add-on group page, the Options editor, Menu items (the "Draft" badge) and Staff (the outline "Temporary password" badge) was far below AA. The owner asked for the fix (2026-09-28).
 - **Decision:** light mode's `--ui-warning` is the **800** shade, next to the primary override in `tailwind.css` (dark mode keeps 400, restated). Measured in the browser, text on white / on its 10% tint: 500 1.9 / 1.8, 600 2.9 / 2.7, 700 4.9 / **4.3**, 800 6.8 / 5.8. 700 fails on the tint (subtle badges), as primary did (D78). Solid warning badges (the Menu items "Draft") now carry their white label at 6.8:1.
 - **Success, error and info (owner, 2026-09-28, a follow-up):** they failed the same way at Nuxt UI's 500 shades (text on white / on the tint: success 2.2 / 2.0, error 3.8 / 3.3, info 3.8 / 3.3). Each now uses the lightest shade that passes both: success **800** (7.1 / 6.1), error **700** (6.4 / 5.3), info **600** (5.3 / 4.5). Visible effect: validation messages and destructive actions are a deeper red, Active badges a deeper green. Dark mode keeps the 400 shades, restated.
+- **Follow-up (2026-12-22): info is the 700 shade.** 600 had no margin on its tint (4.5) and fell to 4.3:1 where that tint sits on a soft panel (`bg-elevated/50`: the count on the counter queue's Preparing column). 700 measures 6.8 on white, 5.8 on the tint, 5.5 on the panel; the other colors pass there already. axe skips the contrast of one-character text, so it showed only from 10 orders; `accessibility.test.ts` now checks the queue with two-digit counts in light and dark.
 - **Verified:** `test/e2e/ui-foundations.test.ts`: each status color's light-mode shade, as text on white (also the white label of a solid badge) and on its tint; in dark mode, each on the dark background and on its tint.
 
 ### D81: Nuxt UI's default control sizes on phones, 2026-09-28
@@ -3665,6 +3666,22 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - The client build fails if `shared/contracts/api.ts` is in any browser file, or `shared/contracts/phone.ts` is in what every page or a customer's page loads.
 - **Alternatives:** oRPC's `minifyContractRouter` keeps `meta`, but also each route's summary, description and tags (50,566 bytes against 14,634). Bundler purity settings (`manualPureFunctions`) did not remove the phone library. Splitting every contract file into schemas and constants is a larger change with no need yet.
 - **Consequences:** an app file that every page or a customer's page loads can't import a value from a contract file that leads to the phone library; the build says so. Other contract files still arrive whole with any value taken from them.
+
+### D310: Smaller images, one queue request, earlier page code, and menu limits (2026-12-22)
+
+- **Context:** a cafe logo shown at 20 to 48 px was a 1600 px file, and lists showed whole posters about 80 px wide. The counter's queue asked twice every 10 seconds. A workspace page's layout started to load only after the session answered. Five menu lists load whole and had no maximum.
+- **Decision:**
+  - The logo is uploaded at 256 px at most.
+  - A poster is uploaded untouched with a WebP copy of at most 480 px, made in the browser and stored as its child file (`parent_id`, `variant` `small`), as menu photos are (D158). Lists use the copy; the opened offer, Download and Telegram use the original.
+  - The queue's answer carries the branch's pause. `GET …/pause` stays for the other counter pages.
+  - The sign-in middlewares start loading the page's and the layout's code before they ask for the session.
+  - A cafe has at most 200 categories, 200 option sets, 200 add-on groups and 200 availability rules. Archived ones count, checked in the create's batch.
+  - A cafe has at most 300 menu items, counting drafts and published ones. Archived ones don't count, because an item that was ever ordered can't be deleted (D200). So restoring one, Undo included, is checked in its batch too.
+- **Alternatives:**
+  - Resizing images on the server: a paid Cloudflare feature or a decoder in the Worker.
+  - Counting archived items too: a cafe could fill all 300 places with items it can't delete, and never add another.
+  - Leaving browser-only pages out of the Worker (`mode: 'client'`): measured and left out. The upload was about 38% smaller, but the start time did not change.
+- **Consequences:** posters and logos uploaded before this keep their files until replaced. Archived items grow without a maximum; the admin's item list is paged. In a full cafe, **Undo** after Archive can be refused if someone else took the place.
 
 ### D311: Local checks follow what a change can break; GitHub runs the rest (2026-12-22)
 

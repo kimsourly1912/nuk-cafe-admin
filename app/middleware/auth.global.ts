@@ -16,7 +16,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   const { isLoggedIn, checked, mustChangePassword, sessionError, fetchSession, can, signingOut } = useAuth()
 
-  if (!checked.value && !sessionError.value) await fetchSession()
+  if (!checked.value && !sessionError.value) {
+    if (!to.meta.public) preloadPage(to)
+    await fetchSession()
+  }
 
   if (to.meta.public) {
     // Logged-in users have no business on the login page; one signing out is on its way there.

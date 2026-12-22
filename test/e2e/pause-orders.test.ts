@@ -42,9 +42,10 @@ async function quote(): Promise<CheckoutQuote> {
   return await response.json() as CheckoutQuote
 }
 
-async function atCounter(width = 1180) {
+async function atCounter(width = 1180, before?: (page: Page) => Promise<unknown>) {
   const page = await createPage()
   await asNewVisitor(page)
+  await before?.(page)
   await page.setViewportSize({ width, height: width < 640 ? 844 : 820 })
   await page.goto(url('/c/nuk/counter'), { waitUntil: 'hydration' })
   await page.waitForURL(u => u.pathname === '/c/nuk/counter/sign-in')
@@ -87,6 +88,89 @@ describe('pausing online orders at the counter (D199)', () => {
     await toast(page, 'Online orders are on again').waitFor()
     await banner.waitFor({ state: 'hidden' })
     await page.getByText('Open', { exact: true }).first().waitFor()
+    expect((await quote()).orderable).toBe(true)
+  })
+
+  it('one request per refresh of the queue; a pause on one tablet shows on another at its next refresh (D310)', { timeout: 60_000 }, async () => {
+    const reads: string[] = []
+    const tablet = await atCounter(1180, async (page) => {
+      await page.clock.install()
+      page.on('request', (request) => {
+        if (request.method() === 'GET' && request.url().includes('/api/')) reads.push(new URL(request.url()).pathname)
+      })
+    })
+    await tablet.getByText('Open', { exact: true }).first().waitFor()
+    await tablet.waitForLoadState('networkidle')
+    // Neither the queue nor its header asks for the pause on its own, not even on load.
+    expect(reads).not.toContain(`/api${counterHome}/pause`)
+    reads.length = 0
+    const refreshed = async () => {
+      const answer = tablet.waitForResponse(response => response.url().endsWith(`${counterHome}/orders`))
+      await tablet.clock.runFor('00:10')
+      await (await answer).finished()
+      await tablet.waitForLoadState('networkidle')
+    }
+    const banner = tablet.getByRole('status').filter({ hasText: 'Online orders paused until' })
+    await refreshed()
+    await refreshed()
+    expect(reads).toEqual(Array.from({ length: 2 }).fill(`/api${counterHome}/orders`))
+    expect(await banner.count()).toBe(0)
+
+    // Another tablet pauses, then resumes.
+    const cookie = await cookieOf(seed.customers.popupManager)
+    const paused = await (await post(`${branchId}/pause`, cookie, { for: '30m', reason: 'Rush' })).json() as { pausedUntil: string }
+    await refreshed()
+    await banner.getByText('By Rina Sok · Rush', { exact: false }).waitFor()
+    expect((await post(`${branchId}/resume`, cookie, { expectedUntil: paused.pausedUntil })).status).toBe(200)
+    await refreshed()
+    await banner.waitFor({ state: 'hidden' })
+    expect(reads).toEqual(Array.from({ length: 4 }).fill(`/api${counterHome}/orders`))
+  })
+
+  it('a queue answer asked for before Pause or Resume never puts the old state back (D310)', { timeout: 60_000 }, async () => {
+    const page = await atCounter(1180, page => page.clock.install())
+    await page.getByText('Open', { exact: true }).first().waitFor()
+    await page.waitForLoadState('networkidle')
+    const banner = page.getByRole('status').filter({ hasText: 'Online orders paused until' })
+
+    /** Runs `press` while a queue read made before it is on its way; its answer arrives only afterwards. */
+    async function whileReading(press: () => Promise<unknown>) {
+      const held: (() => Promise<unknown>)[] = []
+      await page.route(`**/api${counterHome}/orders`, async (route) => {
+        // The server answers now, with the state before the press; the tablet gets it later. The
+        // reads after the press are held too, so only the saved answer can show the new state.
+        const response = await route.fetch()
+        held.push(() => route.fulfill({ response }).catch(() => undefined))
+      })
+      await page.clock.runFor('00:10')
+      await expect.poll(() => held.length).toBe(1)
+      await press()
+      await held[0]!()
+      await page.waitForTimeout(300)
+      return async () => {
+        await page.clock.runFor(100)
+        await expect.poll(() => held.length).toBeGreaterThan(1)
+        await page.unroute(`**/api${counterHome}/orders`)
+        for (const release of held.slice(1)) await release()
+        await page.waitForLoadState('networkidle')
+      }
+    }
+
+    let release = await whileReading(async () => {
+      await pauseFromManage(page, '30 minutes', 'Rush')
+      await banner.waitFor()
+    })
+    expect(await banner.isVisible()).toBe(true)
+    await release()
+    expect(await banner.isVisible()).toBe(true)
+
+    release = await whileReading(async () => {
+      await banner.getByRole('button', { name: 'Resume now' }).click()
+      await banner.waitFor({ state: 'hidden' })
+    })
+    expect(await banner.isVisible()).toBe(false)
+    await release()
+    expect(await banner.isVisible()).toBe(false)
     expect((await quote()).orderable).toBe(true)
   })
 

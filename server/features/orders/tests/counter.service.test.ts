@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CancelOrderInput, PayOrderInput } from '#shared/contracts/orders'
 import { cancelOrderSchema, toRiel } from '#shared/contracts/orders'
-import { updateBranchSettings } from '#server/features/branches'
+import { pauseBranch, updateBranchSettings } from '#server/features/branches'
 import type { Actor, BranchActor } from '#server/features/identity'
 import { createCategory, createItem, publishItem } from '#server/features/menu'
 import { auditEvents, idempotencyKeys } from '#server/features/platform/platform.schema'
@@ -143,6 +143,18 @@ describe('the queue', () => {
   it('carries the riel rate in force', async () => {
     await setExchangeRate(db, rateSetter, { khrPerUsd: 4100 }, monday('09:00'))
     expect((await listCounterQueue(db, cashier, NOON)).khrRate).toEqual({ khrPerUsd: 4100, effectiveFrom: monday('09:00').toISOString(), setBy: { name: 'Kim' } })
+  })
+
+  it('carries the branch\'s own pause of online orders, until it ends (D199, D310)', async () => {
+    const running = { branchId, pausedUntil: null, reason: null, pausedByName: null }
+    expect((await listCounterQueue(db, cashier, NOON)).pause).toEqual(running)
+    const paused = await pauseBranch(db, { ...rateSetter, tenantId: TEST_TENANT }, otherBranchId, { for: '15m', reason: 'Rush' }, NOON)
+    expect((await listCounterQueue(db, cashier, NOON)).pause).toEqual(running)
+    const elsewhere = await listCounterQueue(db, { ...cashier, branchId: otherBranchId }, NOON)
+    expect(elsewhere.pause).toEqual(paused)
+    expect(paused).toMatchObject({ pausedUntil: monday('12:15').toISOString(), reason: 'Rush' })
+    expectOutput(apiContract.counter.orders.queue, elsewhere)
+    expect((await listCounterQueue(db, { ...cashier, branchId: otherBranchId }, monday('12:15'))).pause.pausedUntil).toBeNull()
   })
 
   it('another branch\'s order is not found, like an unknown one', async () => {

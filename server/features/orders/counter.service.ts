@@ -3,7 +3,7 @@ import { toRiel } from '#shared/contracts/orders'
 import type { Db } from '#server/utils/batch'
 import { requireOneChange } from '#server/utils/batch'
 import { toIso } from '#server/utils/time'
-import { findBranchClock } from '#server/features/branches'
+import { findBranchClock, getBranchPause } from '#server/features/branches'
 import type { Actor, BranchActor } from '#server/features/identity'
 import { auditStatement, outboxStatement } from '#server/features/platform'
 import type { OrderCommand, OrderStep } from './commands'
@@ -91,17 +91,21 @@ async function businessDateOf(db: Db, tenantId: string, branchId: string, now: D
 
 /**
  * The branch's orders still in play, the riel rate, KHQR (and whether this server checks it with
- * Bakong, `automaticCheck`, D131), the server's clock, and how many finished today.
+ * Bakong, `automaticCheck`, D131), the server's clock, how many finished today, and whether online
+ * orders are paused (D199, D310).
  */
 export async function listCounterQueue(db: Db, actor: BranchActor, now = new Date(), automaticCheck?: boolean): Promise<CounterQueue> {
   const context = await repo.counterContext(db, actor.tenantId, actor.branchId, now)
   if (!context) throw orderNotFound()
   const today = businessDateAt(now, context.timeZone)
-  const { rows, lines, payments, finishedToday } = await repo.counterQueueRows(db, actor.tenantId, actor.branchId, today, now)
+  const [{ rows, lines, payments, finishedToday }, pause] = await Promise.all([
+    repo.counterQueueRows(db, actor.tenantId, actor.branchId, today, now),
+    getBranchPause(db, actor.tenantId, actor.branchId, now),
+  ])
   const khqr = context.khqr?.enabled
     ? { currencies: context.khqr.currencies.split(',') as KhqrCurrency[], automaticCheck: automaticCheck ?? context.hasBakongToken }
     : null
-  return { orders: counterOrders(rows, lines, payments), khrRate: context.rate ? toRate(context.rate) : null, khqr, serverTime: now.toISOString(), finishedToday }
+  return { orders: counterOrders(rows, lines, payments), khrRate: context.rate ? toRate(context.rate) : null, khqr, serverTime: now.toISOString(), finishedToday, pause }
 }
 
 /**

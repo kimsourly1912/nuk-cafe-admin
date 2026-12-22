@@ -1,11 +1,12 @@
 import type { AvailabilityRule, AvailabilityRuleListQuery, AvailabilityRuleVersionInput, AvailabilityWindow, CreateAvailabilityRuleInput, UpdateAvailabilityRuleInput } from '#shared/contracts/menu-availability'
+import { MAX_AVAILABILITY_RULES } from '#shared/contracts/menu-availability'
 import type { Db, Statement } from '#server/utils/batch'
-import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
+import { isStaleWrite, isUniqueViolation, requireAtMost, requireOneChange } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import type { Actor } from '#server/features/identity'
 import { auditStatement } from '#server/features/platform'
-import { availabilityRuleArchived, availabilityRuleChanged, availabilityRuleHasUses, availabilityRuleInUse, availabilityRuleNameTaken, availabilityRuleNotArchived, availabilityRuleNotAvailable, availabilityRuleNotFound, availabilityWindows } from './availability.errors'
+import { availabilityRuleArchived, availabilityRuleChanged, availabilityRuleHasUses, availabilityRuleInUse, availabilityRuleLimit, availabilityRuleNameTaken, availabilityRuleNotArchived, availabilityRuleNotAvailable, availabilityRuleNotFound, availabilityWindows } from './availability.errors'
 import * as repo from './availability.repository'
 import type { RuleListRow, RuleRow } from './availability.repository'
 import { sortWindows, windowsProblem } from './availability.rules'
@@ -91,6 +92,8 @@ export async function createAvailabilityRule(db: Db, actor: Actor, input: Create
   try {
     await db.batch([
       repo.insertRuleStatement(db, { id, tenantId: actor.tenantId, name: input.name, now }),
+      // After the insert, so two creates at once can't both take the last place (D310).
+      requireAtMost(db, repo.ruleCount(db, actor.tenantId), MAX_AVAILABILITY_RULES),
       ...repo.replaceWindowsStatements(db, actor.tenantId, id, windows),
       audit(db, actor, 'create', id, { windows }),
     ] as [Statement, ...Statement[]])
@@ -98,6 +101,7 @@ export async function createAvailabilityRule(db: Db, actor: Actor, input: Create
   catch (error) {
     // Windows don't overlap (checked above), so only the name can clash.
     if (isUniqueViolation(error)) throw availabilityRuleNameTaken(input.name)
+    if (isStaleWrite(error)) throw availabilityRuleLimit()
     throw error
   }
   return loadRule(db, actor.tenantId, id)

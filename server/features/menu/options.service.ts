@@ -1,12 +1,12 @@
 import type { AddOptionValueInput, CreateOptionSetInput, OptionSet, OptionSetListQuery, OptionVersionInput, RenameOptionSetInput, RenameOptionValueInput, ReorderOptionValuesInput } from '#shared/contracts/menu-options'
-import { MAX_OPTION_VALUES } from '#shared/contracts/menu-options'
+import { MAX_OPTION_SETS, MAX_OPTION_VALUES } from '#shared/contracts/menu-options'
 import type { Db, Statement } from '#server/utils/batch'
-import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
+import { isStaleWrite, isUniqueViolation, requireAtMost, requireOneChange } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import type { Actor } from '#server/features/identity'
 import { auditStatement } from '#server/features/platform'
-import { lastOptionValue, optionInUse, optionNotArchived, optionSetArchived, optionSetArchivedFirst, optionSetChanged, optionSetNameTaken, optionSetNotFound, optionValueArchived, optionValueNameTaken, optionValueNotFound, optionValuesChanged, tooManyOptionValues } from './options.errors'
+import { lastOptionValue, optionInUse, optionNotArchived, optionSetArchived, optionSetArchivedFirst, optionSetChanged, optionSetLimit, optionSetNameTaken, optionSetNotFound, optionValueArchived, optionValueNameTaken, optionValueNotFound, optionValuesChanged, tooManyOptionValues } from './options.errors'
 import { itemCountsBySet } from './items.repository'
 import * as repo from './options.repository'
 import type { OptionSetRow, OptionValueRow } from './options.repository'
@@ -91,6 +91,8 @@ export async function createOptionSet(db: Db, actor: Actor, input: CreateOptionS
   const now = new Date()
   const statements: Statement[] = [
     repo.insertSetStatement(db, { id, tenantId, name: input.name, now }),
+    // After the insert, so two creates at once can't both take the last place (D310).
+    requireAtMost(db, repo.setCount(db, tenantId), MAX_OPTION_SETS),
     ...repo.insertValuesStatements(db, input.values.map((name, i) => ({ id: newId(), tenantId, setId: id, name, sortOrder: i + 1 })), now),
     audit(db, actor, 'create', id, { values: input.values.length }),
   ]
@@ -100,6 +102,7 @@ export async function createOptionSet(db: Db, actor: Actor, input: CreateOptionS
   catch (error) {
     // Value names are unique within the request (the schema), so only the set's name can clash.
     if (isUniqueViolation(error)) throw optionSetNameTaken(input.name)
+    if (isStaleWrite(error)) throw optionSetLimit()
     throw error
   }
   return loadSet(db, tenantId, id)

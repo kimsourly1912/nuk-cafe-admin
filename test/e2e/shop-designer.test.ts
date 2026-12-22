@@ -890,6 +890,8 @@ describe('the shop designer on saved layouts', () => {
     await page.keyboard.press('Control+/')
     const commands = page.getByTestId('studio-commands')
     await commands.waitFor()
+    // The search takes focus from a timer after it shows: keys typed before that go to the plan.
+    await expect.poll(() => commands.locator('input').evaluate(el => el === document.activeElement)).toBe(true)
     await page.keyboard.type('draw wall')
     // The list filters as it's typed: Enter picks the top match once it is there.
     await expect.poll(() => commands.getByRole('option').first().textContent()).toContain('Draw wall')
@@ -1679,6 +1681,8 @@ describe('the shop designer on saved layouts', () => {
     let menu = await rightClickWall()
     await menu.getByRole('menuitemcheckbox', { name: 'Railing' }).click()
     await expect.poll(() => properties.getByRole('button', { name: 'Railing', exact: true }).getAttribute('aria-pressed')).toBe('true')
+    // The closed menu gives focus back to the plan from a timer: a menu opened before that closes again.
+    await expect.poll(() => plan(page).evaluate(svg => svg === document.activeElement)).toBe(true)
     menu = await rightClickWall()
     await menu.getByRole('menuitem', { name: 'Delete wall' }).waitFor()
     expect(await menu.getByRole('menuitem', { name: 'Add a window' }).count()).toBe(0)

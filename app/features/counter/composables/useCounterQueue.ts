@@ -10,6 +10,15 @@ export const useCounterMuted = () => useLocalStorage('counter:muted', false, { i
 /** The queue refreshes this often while the tab is visible (owner, 2026-09-29, D102). */
 export const QUEUE_REFRESH_MS = 10_000
 
+/** The queue's read, shared by the page and its header: one request for both (`useBranchPause`, D310). */
+export function useCounterQueueQuery(branchId: MaybeRefOrGetter<string>) {
+  return useApiQuery(
+    () => `counter:queue:${toValue(branchId)}`,
+    request => apiClient.counter.orders.queue({ branchId: toValue(branchId) }, request),
+    { server: false },
+  )
+}
+
 /**
  * The branch's queue (`GET /api/counter/{branchId}/orders`, D101), refreshed every 10 seconds while
  * the tab is visible (and on return, by the data-freshness plugin). Orders that appear after the
@@ -18,11 +27,7 @@ export const QUEUE_REFRESH_MS = 10_000
  * tablet's.
  */
 export function useCounterQueue(branchId: MaybeRefOrGetter<string>) {
-  const query = useApiQuery(
-    () => `counter:queue:${toValue(branchId)}`,
-    request => apiClient.counter.orders.queue({ branchId: toValue(branchId) }, request),
-    { server: false },
-  )
+  const query = useCounterQueueQuery(branchId)
 
   const visibility = useDocumentVisibility()
   useIntervalFn(() => {
@@ -49,7 +54,10 @@ export function useCounterQueue(branchId: MaybeRefOrGetter<string>) {
     updatedAt.value = null
     history.value = null
   })
-  watch(() => query.data.value, (queue) => {
+  // The orders, not the whole answer: a pause saved here changes only `pause` (`useBranchPause`),
+  // and is not a newer load.
+  watch(() => query.data.value?.orders, () => {
+    const queue = query.data.value
     if (!queue) return
     offset.value = Date.parse(queue.serverTime) - Date.now()
     tick.value = Date.now()
