@@ -1681,6 +1681,8 @@ describe('the shop designer on saved layouts', () => {
     let menu = await rightClickWall()
     await menu.getByRole('menuitemcheckbox', { name: 'Railing' }).click()
     await expect.poll(() => properties.getByRole('button', { name: 'Railing', exact: true }).getAttribute('aria-pressed')).toBe('true')
+    // The closed menu gives focus back to the plan from a timer: a menu opened before that closes again.
+    await expect.poll(() => plan(page).evaluate(svg => svg === document.activeElement)).toBe(true)
     menu = await rightClickWall()
     await menu.getByRole('menuitem', { name: 'Delete wall' }).waitFor()
     expect(await menu.getByRole('menuitem', { name: 'Add a window' }).count()).toBe(0)
