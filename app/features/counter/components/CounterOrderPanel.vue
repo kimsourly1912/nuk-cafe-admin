@@ -130,7 +130,11 @@ watch([open, paymentDeadline, () => props.serverOffset, () => props.order?.id], 
 const paymentExpired = computed(() => deadlinePassed.value || failure.value?.kind === 'expired')
 
 const deadlineMessage = computed(() => {
-  if (failure.value?.attempt) return 'Check the original KHQR payment before asking the customer to pay again.'
+  if (failure.value?.attempt) {
+    return failure.value.attempt.input.method === 'khqr'
+      ? 'Check the original KHQR payment before asking the customer to pay again.'
+      : 'Check the original cash payment before taking more money or placing another order.'
+  }
   if (method.value === 'khqr') return 'Do not take another payment. Check the bank app for money already sent.'
   return 'Do not take cash for this order. The customer can place a new one.'
 })
@@ -221,7 +225,7 @@ async function submitPayment(order: CounterOrder, attempt: PaymentAttempt) {
   catch (error) {
     if (isCurrentPanel(revision)) {
       const problem = commandFailure(error, 'payment')
-      failure.value = problem.kind === 'retry' && attempt.input.method === 'khqr' ? { ...problem, attempt } : problem
+      failure.value = problem.kind === 'retry' ? { ...problem, attempt } : problem
     }
   }
   finally {
