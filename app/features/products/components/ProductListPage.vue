@@ -22,8 +22,15 @@ import { CategorySelect } from '~/features/categories'
 import { DELETE_BLOCKED, useItemCounts, useItemList, useItemMutations } from '../composables/useItems'
 import { itemOnMenuPath, ITEM_STATUS_LABELS, priceRange } from '../utils/item-display'
 import ProductCard from './ProductCard.vue'
-import ProductFormSlideover from './ProductFormSlideover.vue'
-import ProductReorderModal from './ProductReorderModal.vue'
+
+// The list shows first; its editor and Reorder are fetched once the page is quiet (D313).
+const loadForm = () => import('./ProductFormSlideover.vue')
+const ProductFormSlideover = defineAsyncComponent(loadForm)
+const loadReorder = () => import('./ProductReorderModal.vue')
+const ProductReorderModal = defineAsyncComponent(loadReorder)
+onNuxtReady(() => {
+  for (const load of [loadForm, loadReorder]) void load().catch(() => {})
+})
 
 const tenantPath = useTenantPath()
 
