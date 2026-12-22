@@ -37,9 +37,10 @@ pnpm lint
 pnpm typecheck
 pnpm audit --audit-level high
 pnpm test:unit
-pnpm test:e2e                 # needs Google Chrome; see the development guide
+pnpm test:docs
+pnpm test:e2e                 # needs Google Chrome; CI runs the full suite
 pnpm build                   # production-mode local Node build
 pnpm build:staging           # Cloudflare Worker build only; does not deploy
 ```
 
-See the [development guide](docs/guides/development.md) for testing and first-admin setup, [operations](docs/server/operations.md) for environment configuration, and the [toolchain audit](docs/reviews/toolchain-audit-2026-10-25.md) for security findings and Cloudflare build settings. Never use `deploy:staging` for a build-only check: it also applies remote migrations and deploys.
+See the [development guide](docs/guides/development.md) for which checks a change needs, testing and first-admin setup, [operations](docs/server/operations.md) for environment configuration, and the [toolchain audit](docs/reviews/toolchain-audit-2026-10-25.md) for security findings and Cloudflare build settings. Never use `deploy:staging` for a build-only check: it also applies remote migrations and deploys.

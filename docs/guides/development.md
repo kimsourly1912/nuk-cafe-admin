@@ -28,11 +28,12 @@ pnpm dev                                  # http://localhost:3000; /api is local
 pnpm nuxt db generate                     # create a migration after changing the server schema
 pnpm nuxt db migrate                      # apply local SQLite migrations
 pnpm lint / pnpm lint:fix                 # ESLint also does formatting (no Prettier) and enforces feature boundaries; cached (D172)
-pnpm audit --audit-level high             # same dependency security gate as CI; refresh before opening/updating a PR
+pnpm audit --audit-level high             # same dependency security gate as CI; when package.json or the lockfile changed
 pnpm typecheck                            # vue-tsc via nuxt typecheck: app, server, shared, node and tests (D293)
 pnpm test                                 # all Vitest projects
 pnpm test:unit / pnpm test:e2e            # unit + server (~30 s idle, D174) / e2e only (~7–11 min locally at 4 workers, +35 s idle when the build is stale, D177)
 pnpm test:changed                         # unit + server tests reached by files changed since origin/main (2–10 s for one edit, D175)
+pnpm test:docs                            # the docs and tester-docs tests (~10 s, D311)
 pnpm test:fast                            # unit + server without the `slow` tag (~26 s idle)
 pnpm vitest --project server server/tests/health.test.ts   # watch mode: reruns on save
 pnpm vitest run --project server          # one project: unit | server | e2e (| nuxt, once a *.nuxt.test.ts exists)
@@ -40,7 +41,7 @@ pnpm vitest run app/features/categories   # one feature's tests
 pnpm vitest run -t "refreshes once"
 ```
 
-**Which test command (D175):** while working, watch the file you're changing (`pnpm vitest --project server <path>`) or run `pnpm test:changed` after an edit. It follows imports, dynamic ones too, from every changed file: committed since `origin/main` (fetch first if it's old), staged and unstaged. It **ignores untracked files**, so `git add` a new file first. A change to `package.json`, `vitest.config.ts` or a migration runs everything. `pnpm test:fast` skips the `slow` tests (large data, whole sample menus, migration replays, password hashing); on an idle machine it saves only a few seconds, more while other checks run. Before a PR it is still the full `pnpm test:unit` (Checks below).
+**Which test command (D175):** while working, watch the file you're changing (`pnpm vitest --project server <path>`) or run `pnpm test:changed` after an edit. It follows imports, dynamic ones too, from every changed file: committed since `origin/main` (fetch first if it's old), staged, unstaged and untracked. A change to `package.json`, `vitest.config.ts` or a migration runs everything (`forceRerunTriggers`). **It misses files that tests read from disk instead of importing**: docs and tester pages (`pnpm test:docs` covers them), workflows (`test/unit/ci-workflows.test.ts`), and source that a test scans as text, such as page permissions (`test/unit/page-permissions.test.ts`) and the API's routes (`server/tests/routes.test.ts`, `server/tests/api-contract.test.ts`). It runs no e2e test. `pnpm test:fast` skips the `slow` tests (large data, whole sample menus, migration replays, password hashing); on an idle machine it saves only a few seconds, more while other checks run. Which one a PR needs: Checks below.
 
 **Local e2e runs 4 files at a time (D172):** each file opens its own Chrome, and more workers starved them (Chrome launches past the 60 s hook timeout, cross-tab tests timing out). `E2E_WORKERS=<n>` overrides it; CI keeps Vitest's default.
 
@@ -48,9 +49,23 @@ pnpm vitest run -t "refreshes once"
 
 The browser suite uses the CI runner's Google Chrome by default. In a workspace with Chromium instead, use `E2E_BROWSER_PATH=/usr/bin/chromium pnpm test:e2e`; the optional executable path changes only the test browser launcher, not application behavior.
 
-**Checks (D83):**
-- **Before opening a PR, locally:** `pnpm lint`, `pnpm typecheck`, `pnpm audit --audit-level high`, `pnpm test:unit`, and the e2e files of the feature you changed (`pnpm vitest run --project e2e test/e2e/<feature>.test.ts`). Run the audit again when updating the PR: advisory data can change while the lockfile stays the same. The e2e build is reused while no build input changed (`E2E_REBUILD=1` forces one), so rerunning tests or taking screenshots costs no rebuild; after a source edit the rebuild takes about 35 s (D177). It also rebuilds when `node_modules/@nuxthub/db/db.mjs` no longer points at the e2e database: `nuxt typecheck`, `nuxt prepare` and `pnpm dev` rewrite that file for the dev database, and a reused build's server would then answer every page 500, "no such table" (D249).
-- **The full suite runs in CI** (`.github/workflows/ci.yml`: lint, typecheck, audit, unit/server, e2e in 6 shards (D56)) on every PR. A merge to `main` deploys to staging **without running them again** (D133): the PR already checked its code merged with `main` as it was. If `main` moved after the PR's checks ran (another PR merged meanwhile), press **Update branch** on the PR so its checks run on the new `main` before merging, or run the workflow on `main` by hand afterwards (Actions → CI → Run workflow). A shared building block or app-wide change (a root composable, `app.config.ts`, a plugin) also runs the full `pnpm test:e2e` locally first.
+**Checks (D83, D311):**
+- **Before opening a PR, run the checks of the change's level (D311).** The level follows what the change can break, not how many lines it has. When two fit, take the higher one.
+
+  | Level | What it covers | Run locally |
+  |---|---|---|
+  | Docs only | Files under `docs/`, Markdown in the repository root, tester pages | `pnpm test:docs`. ESLint checks no Markdown, so there is nothing to lint |
+  | Small | A script, copy, a style, one component or one function. No contract, schema, permission, money or session change | `pnpm lint`, `pnpm typecheck`, `pnpm test:changed`, and the e2e file of the screen if a screen changed. `pnpm test:docs` too when a doc or a tester page's source changed (about 10 s: run it when unsure) |
+  | Feature or server | A feature's behavior, a contract, a service, a repository, a schema | `pnpm lint`, `pnpm typecheck`, `pnpm test:unit`, and the feature's e2e files |
+  | Shared or app-wide | A root composable or component, `app.config.ts`, a plugin, the build | As feature or server, plus the few e2e files most likely to break |
+
+  - **Never small, whatever the size:** permissions, tenant isolation, payments, idempotency, versions, migrations and sessions.
+  - **Skip `pnpm typecheck`** when no TypeScript or Vue file changed and no checked docs example (` ```ts check `, ` ```vue check `, ` ```ts signature `) did.
+  - **Run `pnpm audit --audit-level high`** when `package.json` or the lockfile changed. CI runs it on every PR.
+  - **Stop there.** Once the level's checks pass, open the PR and let GitHub run the rest. Don't repeat a check that passed unless the code changed since.
+  - **Small fixes found along the way go in the same PR**, one commit each (the owner's rule of 2026-11-11, [AGENTS.md](../../AGENTS.md#verification-and-completion)).
+- **E2e files:** `pnpm vitest run --project e2e test/e2e/<feature>.test.ts`. The e2e build is reused while no build input changed (`E2E_REBUILD=1` forces one), so rerunning tests or taking screenshots costs no rebuild; after a source edit the rebuild takes about 35 s (D177). It also rebuilds when `node_modules/@nuxthub/db/db.mjs` no longer points at the e2e database: `nuxt typecheck`, `nuxt prepare` and `pnpm dev` rewrite that file for the dev database, and a reused build's server would then answer every page 500, "no such table" (D249).
+- **The full browser suite runs in CI, not locally** (D311). Run `pnpm test:e2e` locally only to investigate a failure. On every PR, `.github/workflows/ci.yml` runs lint, typecheck, audit, unit/server and e2e in 6 shards (D56). A merge to `main` deploys to staging **without running them again** (D133): the PR already checked its code merged with `main` as it was. If `main` moved after the PR's checks ran (another PR merged meanwhile), press **Update branch** on the PR so its checks run on the new `main` before merging, or run the workflow on `main` by hand afterwards (Actions → CI → Run workflow).
 - **Merge only when the PR's checks are green.** A red PR is fixed on the same PR; a failed staging deploy or a red manual run on `main` is fixed before any new work.
 - **"Remove the guard and see the test fail"** is required for new guards (locks, permissions, money, idempotency, version checks); optional elsewhere.
 - **Docs per step:** one `decisions.md` entry and a `progress.md` entry of at most 3 lines linking the PR, which holds the evidence (D306); reference pages only when a shared building block or a rule changes.

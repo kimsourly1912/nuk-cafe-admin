@@ -128,7 +128,7 @@ Implementation also guards completion by the page's Vue scope, refreshes same-id
 
 Use controlled held responses and DOM observation from before first render; assert forbidden intermediate states, not only final headings. Removing a state gate or stale-response guard must make its regression test fail. Use real-server tests for cookies, verification auto-sign-in, password/reset revocation and two-cafe authorization; mocked browser tests alone do not prove those.
 
-Target suites: `shop-account`, `auth`, `password`, `two-factor`, `session`, `your-cafes`, `cafes`, `counter`, `platform`, `platform-home`, `freshness`, `color-mode` and `accessibility`; add tests to the owning file rather than duplicate whole suites. Before a PR run pnpm lint, typecheck, unit/server tests, audit and relevant e2e; shared lifecycle/frame/plugin changes also require the full local e2e suite. Serialize Nuxt prepare/typecheck/build/dev operations as documented; reuse the owner's dev server without taking it over.
+Target suites: `shop-account`, `auth`, `password`, `two-factor`, `session`, `your-cafes`, `cafes`, `counter`, `platform`, `platform-home`, `freshness`, `color-mode` and `accessibility`; add tests to the owning file rather than duplicate whole suites. Before a PR run the checks of the change's level ([development guide → Checks](../guides/development.md#commands), D311): sessions are never small. Serialize Nuxt prepare/typecheck/build/dev operations as documented; reuse the owner's dev server without taking it over.
 
 Visual matrix: 320, 390, 768, 1024 and 1440px, landscape 844×390, light/dark, keyboard and reduced motion. Compare loading/settled/pending rectangles and capture handoff frames. Current audit measurements were desktop light mode only.
 

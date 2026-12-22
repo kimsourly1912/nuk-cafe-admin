@@ -84,7 +84,7 @@ Keep counter wording compatible during rollout. A generic owner-review notice ma
 | Tablet closes, reload/logout, long translated names | Durable cases remain; session state clears; UI labels/layout are accessible. |
 | Upgrade and rollback | Migration fresh install/upgrade, constraints/index plans, known-charge backfill and mixed-version rollout are verified. |
 
-Use migrated SQLite and local workerd/D1 interleavings, real route authorization and a seeded real-server browser journey. Remove each new critical guard separately, observe the relevant regression fail, restore it, then run pnpm lint/typecheck/audit/unit and affected browser suites (full suite for shared changes). Provider mocks do not prove live settlement, production geography/access or D1 failover.
+Use migrated SQLite and local workerd/D1 interleavings, real route authorization and a seeded real-server browser journey. Remove each new critical guard separately, observe the relevant regression fail, restore it, then run pnpm lint/typecheck/audit/unit and affected browser suites; the full browser suite runs in CI (D311). Provider mocks do not prove live settlement, production geography/access or D1 failover.
 
 ## Delivery sequence
 
