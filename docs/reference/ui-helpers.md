@@ -724,12 +724,12 @@ useOverlayBack(open, () => {
 
 ## `useDialogFile`
 
-A dialog whose code is loaded apart from its page (D313). `open(show, failed?)` loads the file, then calls `show` with the component. A file that can't be downloaded shows an error toast and opens nothing, so the next tap tries again; `failed` undoes what the page set for the dialog (its address). Of several taps while it loads only the last counts, and none does once the page is gone. `warm: true` also fetches it once the page is quiet.
+A dialog whose code is loaded apart from its page (D313). `open(show, failed?)` loads the file, then calls `show` with the component. A file that can't be downloaded shows an error toast and opens nothing, so the next tap tries again; `failed` undoes what the page set for the dialog (its address). Of several taps while it loads only the last counts, and none does once the page is gone. `warm` also fetches it ahead: once the page is quiet, the condition holds and the photos on screen are there (D314). `true` on a server-rendered page; on a list that loads in the browser, that it has loaded (`() => !loading.value`).
 
-Source: `app/composables/useDialogFile.ts`. Tests: e2e `shop-menu.test.ts`, `products.test.ts`, `assistant.test.ts`.
+Source: `app/composables/useDialogFile.ts`. Tests: e2e `shop-menu.test.ts`, `products.test.ts`, `assistant.test.ts`, `page-preload.test.ts`.
 
 ```ts
-const withReorder = useDialogFile(() => import('./ReorderModal.vue'), 'Could not open Reorder', { warm: true })
+const withReorder = useDialogFile(() => import('./ReorderModal.vue'), 'Could not open Reorder', { warm: () => !loading.value })
 const openReorder = () => withReorder(modal => overlay.create(modal, { destroyOnClose: true }).open())
 ```
 
@@ -857,7 +857,7 @@ const cropped = await useOverlay().create(ImageCropModal, { destroyOnClose: true
 
 ## `<MenuItemImage>`
 
-A menu item's photo wherever it's shown (D158), chosen by **where it's used**, not by the screen: `usage="card"` (the 480 px square: menu cards, checkout, orders, the form's preview) or `usage="detail"` (the 4:3 photo: the item's page, the admin grid; `srcset` with the 600 px and 1200 px files and `sizes`). While it loads, the photo's tiny blurred placeholder fills the box and the photo fades in (no fade with reduced motion; the server-rendered page shows it as soon as it arrives, so hydration matches). Lazy unless `eager` (the one photo that must show at once: the item page). No photo, or one that fails to load: `icon`. The parent gives the box its size and shape; the photo covers it.
+A menu item's photo wherever it's shown (D158), chosen by **where it's used**, not by the screen: `usage="card"` (the 480 px square: menu cards, checkout, orders, the form's preview) or `usage="detail"` (the 4:3 photo: the item's page, the admin grid; `srcset` with the 600 px and 1200 px files and `sizes`). While it loads, the photo's tiny blurred placeholder fills the box, then the photo replaces it, without a fade (D314; the server-rendered page shows it as soon as it arrives, so hydration matches). Lazy unless `eager` (the one photo that must show at once: the item page). No photo, or one that fails to load: `icon`. The parent gives the box its size and shape; the photo covers it.
 
 Source: `app/components/MenuItemImage.vue` (auto-imported).
 
@@ -873,6 +873,7 @@ Source: `app/components/MenuItemImage.vue` (auto-imported).
 | `usage` | `card` or `detail` |
 | `sizes` | The detail photo's width on screen (default `(min-width: 640px) 32rem, 100vw`) |
 | `eager` | Load at once with high priority (else `loading="lazy"`) |
+| `later` | Below a phone's first screen on a server-rendered page: under 640 px the photo is asked for when it's near the screen and the scroll isn't racing past (D314). The page adds `PHOTO_WAITER_SCRIPT` (`app/utils/photos.ts`) to its HTML, as `MenuPage` does. Not for pages that render only in the browser: there it changes nothing |
 | `alt`, `icon`, `muted` | Text alternative (default `''`: decorative beside the name), the fallback icon, greyed out (sold out, archived) |
 
 ---

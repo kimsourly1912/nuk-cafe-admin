@@ -153,10 +153,10 @@ It runs the Worker locally and prints the active time; a local CPU differs from 
 
 The rules, what waits and how it's loaded, are in [D313](../decisions.md#d313-page-code-is-measured-on-real-screens-and-what-a-screen-doesnt-need-waits-2026-12-22). To measure:
 
-`pnpm build`, then `node scripts/speed.mjs`: the menu, ordering, counter and admin screens with a busy sample cafe, in Chrome at 390 px with a slowed CPU and network, 5 visits each with an empty cache. It prints when the content shows, when the first tap works, blocking time and the code behind it, downloads, requests that wait for each other, and how long each tap takes. It runs on its own copy of the build, database and photos (`.data/speed`); nothing real is read.
+`pnpm build`, then `node scripts/speed.mjs`: the menu, ordering, counter and admin screens with a busy sample cafe, in Chrome at 390 px with a slowed CPU and network, 5 visits each with an empty cache. It prints when the content shows, when the first tap works, blocking time and the code behind it, downloads, requests that wait for each other, and how long each tap takes. For photos (D314): when the first and the last one on the screen are seen, how many load on the screen and below it, what the largest one waited for, and what a jump to a category asks for. It runs on its own copy of the build, database and photos (`.data/speed`); nothing real is read.
 
 - One change: `node scripts/speed.mjs menu --out /tmp/before.json`, build the change, then the same with `--compare /tmp/before.json`. Same machine, nothing else running, one run of the script at a time: anything else that uses the CPU shows up as blocking time.
-- It is a slowed computer, not a phone: compare two builds with it, don't quote it as what customers see. Chrome's slow network shares the line equally between downloads, while Cloudflare sends scripts before photos.
+- It is a slowed computer, not a phone: compare two builds with it, don't quote it as what customers see. Chrome's slow network shares the line equally between downloads, while Cloudflare sends scripts before photos. The sample photos are drawn: at 480 px about the size of a real photo (24 kB against 26), at 600 px about half (21 against 39).
 
 ## Conventions
 
