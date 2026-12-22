@@ -15,11 +15,40 @@ export function installProbe({ ready, target, storage }) {
   observe('paint', entry => entry.name === 'first-contentful-paint' && (speed.fcp = entry.startTime))
   observe('largest-contentful-paint', (entry) => {
     speed.lcp = entry.startTime
+    speed.lcpFile = entry.url ? new URL(entry.url, location.href).pathname : undefined
     speed.lcpElement = entry.url ? `image ${new URL(entry.url, location.href).pathname.split('/').pop().slice(0, 12)}…` : `"${(entry.element?.textContent ?? '').trim().slice(0, 40)}"`
   })
   observe('layout-shift', entry => !entry.hadRecentInput && speed.shifts.push({ at: entry.startTime, value: entry.value }))
   observe('longtask', entry => speed.tasks.push({ start: entry.startTime, duration: entry.duration }))
   observe('long-animation-frame', entry => speed.frames.push(...entry.scripts.map(script => ({ start: script.startTime, duration: script.duration, file: script.sourceURL.split('?')[0], fn: script.sourceFunctionName, invoker: script.invoker.replace(/https?:\/\/[^/]+/, ''), layout: script.forcedStyleAndLayoutDuration }))))
+
+  // Each photo the screen shows (`/media/…`): when its file was there, and when it was fully seen (the fade included).
+  speed.photos = []
+  const onScreen = (element) => {
+    const box = element.getBoundingClientRect()
+    return box.width > 0 && box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth
+  }
+  const fileOf = image => new URL(image.currentSrc || image.src, location.href).pathname
+  document.addEventListener('load', ({ target }) => {
+    if (target.tagName !== 'IMG' || !fileOf(target).startsWith('/media/')) return
+    const photo = { file: fileOf(target), at: performance.now(), visible: onScreen(target), dialog: Boolean(target.closest('[role=dialog]')) }
+    speed.photos.push(photo)
+    if (!photo.visible) return
+    const look = () => {
+      if (target.isConnected && Number(getComputedStyle(target).opacity) < 0.99) return requestAnimationFrame(look)
+      photo.seen = performance.now()
+    }
+    requestAnimationFrame(look)
+  }, true)
+
+  /** Every item on the screen shows its photo, not a blank or a blurred one, and the page has stopped moving. */
+  let lastScroll = 0
+  addEventListener('scroll', () => lastScroll = performance.now(), { passive: true })
+  speed.screenShown = () => {
+    if (performance.now() - lastScroll < 200) return false
+    const photos = [...document.querySelectorAll('article img:not([aria-hidden])')].filter(onScreen)
+    return photos.length > 0 && photos.every(image => image.complete && fileOf(image).startsWith('/media/') && getComputedStyle(image).opacity === '1')
+  }
 
   // Vue keeps an element's listeners under a symbol named `_vei`: set when it hydrates or mounts it.
   const works = element => Object.getOwnPropertySymbols(element).some(symbol => symbol.description === '_vei' && element[symbol]?.onClick)
@@ -46,7 +75,26 @@ export function installProbe({ ready, target, storage }) {
       group = group && shift.at - group.last < 1000 && shift.at - group.first < 5000 ? { ...group, last: shift.at, value: group.value + shift.value } : { first: shift.at, last: shift.at, value: shift.value }
       cls = Math.max(cls, group.value)
     }
-    return { fcp: speed.fcp, lcp: speed.lcp, lcpElement: speed.lcpElement, readyAt: speed.readyAt, targetAt: speed.targetAt, cls, tbt: blocking(speed.tasks.filter(task => task.start + task.duration > speed.fcp)), longTasks: speed.tasks, scripts: [...speed.frames].sort((a, b) => b.duration - a.duration) }
+    // Photos on the first screen, and those loaded though nobody sees them yet.
+    const shown = new Set([...document.images].filter(image => fileOf(image).startsWith('/media/') && onScreen(image)).map(fileOf))
+    const files = performance.getEntriesByType('resource').map(entry => ({ file: new URL(entry.name).pathname, start: entry.startTime, firstByte: entry.responseStart, end: entry.responseEnd, bytes: entry.encodedBodySize, sent: entry.transferSize }))
+    const photoFiles = files.filter(entry => entry.file.startsWith('/media/'))
+    const size = list => list.reduce((total, entry) => total + entry.bytes, 0) / 1024
+    const largest = files.find(entry => entry.file === speed.lcpFile)
+    // What shared the slow line with the largest photo, by kind.
+    const beside = {}
+    for (const entry of largest ? files : []) {
+      if (entry === largest || !entry.sent || entry.end <= largest.start || entry.start >= largest.end) continue
+      const kind = entry.file.startsWith('/media/') ? 'photos' : /\.js$/.test(entry.file) ? 'scripts' : 'other'
+      beside[kind] = { files: (beside[kind]?.files ?? 0) + 1, kb: (beside[kind]?.kb ?? 0) + entry.bytes / 1024 }
+    }
+    const seen = speed.photos.filter(photo => photo.seen)
+    const photos = {
+      loaded: Math.min(...seen.map(photo => photo.at)), first: Math.min(...seen.map(photo => photo.seen)), all: Math.max(...seen.map(photo => photo.seen)),
+      visible: photoFiles.filter(entry => shown.has(entry.file)).length, visibleKb: size(photoFiles.filter(entry => shown.has(entry.file))),
+      hidden: photoFiles.filter(entry => !shown.has(entry.file)).length, hiddenKb: size(photoFiles.filter(entry => !shown.has(entry.file))),
+    }
+    return { photos: seen.length ? photos : undefined, largest: largest && { ...largest, beside }, fcp: speed.fcp, lcp: speed.lcp, lcpElement: speed.lcpElement, readyAt: speed.readyAt, targetAt: speed.targetAt, cls, tbt: blocking(speed.tasks.filter(task => task.start + task.duration > speed.fcp)), longTasks: speed.tasks, scripts: [...speed.frames].sort((a, b) => b.duration - a.duration) }
   }
 
   /** The share of the stylesheets whose selectors match nothing on the page (Chrome's own coverage counts a whole `@layer` as used). */
@@ -87,6 +135,7 @@ export function installProbe({ ready, target, storage }) {
     const done = read(doneSource)
     const before = { scroll: scrollY, element }
     speed.tapped = undefined
+    speed.photos = []
     let start
     addEventListener('pointerdown', event => start = event.timeStamp, { once: true, capture: true })
     const check = () => {
@@ -95,7 +144,7 @@ export function installProbe({ ready, target, storage }) {
       channel.port1.onmessage = () => {
         const end = performance.now()
         // The long-task observer reports a moment later.
-        setTimeout(() => speed.tapped = { took: end - start, at: end, blocked: blocking(speed.tasks.filter(task => task.start + task.duration > start && task.start < end)) }, 60)
+        setTimeout(() => speed.tapped = { took: end - start, start, at: end, blocked: blocking(speed.tasks.filter(task => task.start + task.duration > start && task.start < end)) }, 60)
       }
       channel.port2.postMessage(null)
     }

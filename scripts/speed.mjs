@@ -42,8 +42,8 @@ const screens = {
     // The first thing a customer does, as soon as the page can: open an item.
     first: { done: () => document.querySelector('[role=dialog] legend, [role=dialog] [data-slot=footer] button') },
     taps: [
-      { name: 'switch category', target: () => document.querySelectorAll('nav[aria-label=Categories] button')[2], done: before => Math.abs(scrollY - before.scroll) > 4, rest: 1500 },
-      { name: 'open item', target: () => visibleButton(/^Customize /), done: () => document.querySelector('[role=dialog] legend'), rest: 1200 },
+      { name: 'switch category', target: () => document.querySelectorAll('nav[aria-label=Categories] button')[2], done: before => Math.abs(scrollY - before.scroll) > 4, screen: true, rest: 500 },
+      { name: 'open item', target: () => visibleButton(/^Customize /), done: () => document.querySelector('[role=dialog] legend'), photo: true, rest: 1200 },
       { name: 'choose add-on', optional: true, target: () => document.querySelector('[role=dialog] fieldset[id] [role=radio]:not([data-state=checked])'), done: before => before.element.dataset.state === 'checked' },
       { name: 'add to cart', target: () => visibleButton(/^Add to order/, document.querySelector('[role=dialog]')), done: () => document.querySelector('[role=toolbar][aria-label="Your order"]'), rest: 1200 },
       { name: 'add simple item', target: () => visibleButton(/^Add .* to order$/), done: before => !before.element.isConnected, rest: 500 },
@@ -176,6 +176,7 @@ async function visit(browser, site, cafe, name, options) {
     fcp: load.fcp, lcp: load.lcp, lcpElement: load.lcpElement, cls: load.cls, tbt: load.tbt, ready: load.readyAt, tapWorks: load.targetAt,
     js: weigh(files.needed, '.js'), css: weigh(files.needed, '.css'), prefetched: weigh(files.prefetched, '.js'), requests,
     api: calls.length, apiChain: apiChain(calls), longTasks: load.longTasks, scripts: load.scripts, taps: {}, tapTasks: {}, problems,
+    photos: load.photos, largest: load.largest,
   }
   await screen.prepare?.(page, cafe)
   for (const step of screen.taps ?? []) {
@@ -185,6 +186,8 @@ async function visit(browser, site, cafe, name, options) {
     })
     result.taps[step.name] = measured.took
     result.tapTasks[step.name] = measured.blocked
+    if (step.screen) result.jump = await screenPhotos(page, measured.start)
+    if (step.photo) result.tapPhoto = await dialogPhoto(page, measured.start)
     if (step.rest) await page.waitForTimeout(step.rest)
   }
   await context.close()
@@ -204,6 +207,23 @@ async function tap(page, step) {
   await page.touchscreen.tap(point.x, point.y)
   await page.waitForFunction(() => window.__speed.tapped, undefined, { timeout: 15_000, polling: 50 }).catch(error => failed(page, 'the tap showed nothing', error))
   return page.evaluate(() => window.__speed.tapped)
+}
+
+/** From the tap to every item on the new screen showing its photo, and the photos asked for on the way. */
+async function screenPhotos(page, start) {
+  const shown = await page.waitForFunction(() => window.__speed.screenShown() && performance.now(), undefined, { timeout: 30_000, polling: 50 })
+    .then(handle => handle.jsonValue()).catch(error => failed(page, 'the new screen never showed all its photos', error))
+  await page.waitForFunction(() => window.__speed.quiet(), undefined, { timeout: 60_000, polling: 100 })
+  const sizes = await page.evaluate(since => performance.getEntriesByType('resource').filter(entry => entry.startTime > since && new URL(entry.name).pathname.startsWith('/media/')).map(entry => entry.transferSize / 1024), start)
+  return { shown: shown - start, count: sizes.length, kb: sum(sizes) }
+}
+
+/** From the tap to the opened dialog's photo, fully seen, and its size. */
+async function dialogPhoto(page, start) {
+  const photo = await page.waitForFunction(() => window.__speed.photos.find(photo => photo.dialog && photo.seen), undefined, { timeout: 15_000, polling: 50 })
+    .then(handle => handle.jsonValue()).catch(error => failed(page, 'the opened item showed no photo', error))
+  const kb = await page.evaluate(file => performance.getEntriesByType('resource').find(entry => entry.name.endsWith(file)).encodedBodySize / 1024, photo.file)
+  return { loaded: photo.at - start, seen: photo.seen - start, kb }
 }
 
 /** Characters of a script that ran, from V8's nested ranges (an inner range overrides its outer one). */
@@ -267,6 +287,10 @@ function summary(runs, early, unused) {
     taps: Object.fromEntries(Object.keys(typical.taps).map(tapName => [tapName, of(r => r.taps[tapName])])),
     tapTasks: Object.fromEntries(Object.keys(typical.taps).map(tapName => [tapName, of(r => r.tapTasks[tapName])])),
     spread: { lcp: spread(r => r.lcp), tbt: spread(r => r.tbt), ready: spread(r => r.ready), taps: Object.fromEntries(Object.keys(typical.taps).map(tapName => [tapName, spread(r => r.taps[tapName])])) },
+    photos: typical.photos && Object.fromEntries(Object.keys(typical.photos).map(key => [key, of(r => r.photos?.[key])])),
+    firstPhotoSpread: typical.photos && spread(r => r.photos.first),
+    jump: typical.jump && { shown: of(r => r.jump.shown), count: of(r => r.jump.count), kb: of(r => r.jump.kb) },
+    largest: typical.largest, tapPhoto: typical.tapPhoto && { loaded: of(r => r.tapPhoto.loaded), seen: of(r => r.tapPhoto.seen), kb: of(r => r.tapPhoto.kb) },
     problems: [...new Set(runs.flatMap(r => r.problems))],
   }
 }
@@ -278,6 +302,16 @@ function print(name, r) {
   console.log(`  first content ${ms(r.fcp)} · largest ${ms(r.lcp)} ${range(r.spread.lcp)} ${r.lcpElement} · content ready ${ms(r.ready)} · layout shift ${r.cls.toFixed(3)}`)
   console.log(`  blocking ${ms(r.tbt)} ${range(r.spread.tbt)} · first tap works ${ms(r.tapWorks)}${r.firstTap ? ` · and shows its result ${ms(r.firstTap)}` : ''}`)
   console.log(`  JS ${r.js.toFixed(1)} kB (${Math.round(r.unusedJs * 100)}% unused) · CSS ${r.css.toFixed(1)} kB (${Math.round(r.unusedCss * 100)}% unused) gzip · prefetched JS ${r.prefetched.toFixed(1)} kB · ${r.requests} requests`)
+  if (r.photos) {
+    const p = r.photos
+    console.log(`  photos: first there ${ms(p.loaded)}, seen ${ms(p.first)} ${range(r.firstPhotoSpread)}, all on screen seen ${ms(p.all)} · ${p.visible} on screen, ${p.visibleKb.toFixed(1)} kB · ${p.hidden} below it, ${p.hiddenKb.toFixed(1)} kB`)
+  }
+  if (r.largest) {
+    const beside = Object.entries(r.largest.beside).map(([kind, { files, kb }]) => `${files} ${kind} (${kb.toFixed(0)} kB)`).join(', ')
+    console.log(`  largest's file: asked ${ms(r.largest.start)}, first byte ${ms(r.largest.firstByte)}, there ${ms(r.largest.end)}, ${(r.largest.bytes / 1024).toFixed(1)} kB; sharing the line: ${beside || 'nothing'}`)
+  }
+  if (r.jump) console.log(`  after "switch category": photos on screen ${ms(r.jump.shown)} after the tap · asked for ${r.jump.count} photos, ${r.jump.kb.toFixed(0)} kB`)
+  if (r.tapPhoto) console.log(`  opened item's photo: ${r.tapPhoto.kb.toFixed(1)} kB, there ${ms(r.tapPhoto.loaded)} after the tap, seen ${ms(r.tapPhoto.seen)}`)
   console.log(`  ${r.api} API calls; longest wait: ${r.apiChain.join(' → ') || 'none'}`)
   for (const [tapName, took] of Object.entries(r.taps)) console.log(`  tap: ${tapName} ${ms(took)} ${range(r.spread.taps[tapName])}, blocked ${ms(r.tapTasks[tapName])}`)
   if (r.longTasks.length) console.log(`  long tasks: ${r.longTasks.map(task => `${Math.round(task.duration)} ms at ${Math.round(task.start)}`).join(', ')}`)
@@ -296,6 +330,12 @@ function compare(before, after) {
   for (const name of Object.keys(after).filter(key => before[key])) {
     const [a, b] = [before[name], after[name]]
     console.log(`| ${name} | ${change(a.lcp, b.lcp)} | ${change(a.ready, b.ready)} | ${change(a.tapWorks, b.tapWorks)} | ${change(a.tbt, b.tbt)} | ${change(a.js, b.js, ' kB')} | ${slowest(b) ? change(slowest(a), slowest(b)) : '–'} |`)
+    if (a.photos && b.photos) {
+      console.log(`  ${name}: first photo seen ${change(a.photos.first, b.photos.first)}, all on screen ${change(a.photos.all, b.photos.all)}`)
+      console.log(`  ${name}: photos on screen ${change(a.photos.visibleKb, b.photos.visibleKb, ' kB')}, below it ${change(a.photos.hiddenKb, b.photos.hiddenKb, ' kB')}`)
+    }
+    if (a.jump && b.jump) console.log(`  ${name}: photos after "switch category" ${change(a.jump.shown, b.jump.shown)}, ${change(a.jump.kb, b.jump.kb, ' kB')}`)
+    if (a.tapPhoto && b.tapPhoto) console.log(`  ${name}: opened item's photo seen ${change(a.tapPhoto.seen, b.tapPhoto.seen)}`)
     if (b.firstTap) console.log(`  ${name}: first tap shows its result ${change(a.firstTap, b.firstTap)}`)
     for (const tapName of Object.keys(b.taps)) console.log(`  ${name}: ${tapName} ${change(a.taps[tapName], b.taps[tapName])}`)
   }
