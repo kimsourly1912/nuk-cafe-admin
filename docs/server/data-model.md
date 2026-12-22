@@ -22,10 +22,13 @@ Route tables show the routes that carry a domain's rules, in the [shorthand](./a
 
 ```mermaid
 erDiagram
-  USER ||--o{ MEMBER : "works at"
-  ORGANIZATION ||--o{ MEMBER : "branch staff"
-  ORGANIZATION ||--o{ DINING_TABLE : has
-  USER ||--o| CUSTOMER_PROFILE : has
+  USER ||--o{ MEMBER : "belongs to cafes"
+  ORGANIZATION ||--o{ MEMBER : "owners and members"
+  ORGANIZATION ||--o{ BRANCH : has
+  BRANCH ||--o{ BRANCH_STAFF : "manager or staff"
+  USER ||--o{ BRANCH_STAFF : "works at"
+  BRANCH ||--o{ DINING_TABLE : has
+  USER ||--o{ CUSTOMER_PROFILE : "one per cafe"
   USER ||--o| LOYALTY_ACCOUNT : has
   LOYALTY_ACCOUNT ||--o{ LOYALTY_ENTRY : records
   MENU_CATEGORY ||--o{ MENU_CATEGORY : "sub-categories"
@@ -36,16 +39,18 @@ erDiagram
   MENU_ITEM_VARIATION }o--o{ MENU_OPTION_VALUE : "is"
   MENU_ITEM }o--o{ MENU_MODIFIER_GROUP : offers
   MENU_MODIFIER_GROUP ||--|{ MENU_MODIFIER : contains
-  ORGANIZATION ||--o{ BRANCH_ITEM_STATE : "sold out"
+  BRANCH ||--o{ BRANCH_ITEM_STATE : "sold out"
   VOUCHER_TEMPLATE ||--o{ VOUCHER : issues
   USER ||--o{ VOUCHER : owns
-  ORGANIZATION ||--o{ ORDER : fulfils
+  BRANCH ||--o{ ORDER : fulfils
   USER ||--o{ ORDER : places
   ORDER ||--|{ ORDER_LINE : "snapshot of"
   ORDER ||--o{ ORDER_EVENT : history
-  ORDER ||--o{ COUNTER_PAYMENT : "paid by"
+  ORDER ||--o| COUNTER_PAYMENT : "paid by"
   VOUCHER ||--o{ VOUCHER_REDEMPTION : "used in"
 ```
+
+`ORGANIZATION` is a **cafe** (a tenant, D135), and `BRANCH` is one of its shops, our own table. Every cafe-owned row also carries the cafe's `tenant_id`, which the diagram leaves out. `LOYALTY_*` and `VOUCHER*` are designed, not built (D115).
 
 Ownership: each feature's repository is the only code that writes its tables; other features may read only the columns listed in [repositories.md → Other features' tables](./repositories.md#other-features-tables) (D194).
 
@@ -209,7 +214,7 @@ Same feature (`options.*`), contract `shared/contracts/menu-options.ts`, permiss
 | Deleting an active set or value / one items still use (an item that dropped the set keeps its retired versions' values) (also if a use arrives meanwhile) | 409 `INVALID_STATE` / `OPTION_IN_USE`; the guards sit in the delete statements, the set's first so its values never hit a foreign key | ✔ (incl. the race) |
 | Reorder that isn't exactly the active values | 409 `VERSION_CONFLICT` | ✔ |
 
-**Not yet:** "used by N items" and what archiving a set or value does to items (hiding their versions) come with menu items in step 3.5.
+**Used by items:** `itemCount` counts the drafts and active items that use a set, and `deleteBlocker` says when an item stops a set or value from being deleted (D200).
 
 ### Add-ons library API (step 3.4, D59)
 
@@ -405,7 +410,7 @@ Features: `customers`, `loyalty`.
 
 | Table | Columns | Invariants |
 |---|---|---|
-| `customer_profiles` | `tenant_id`, `user_id` (→ user, cascade; PK `(tenant_id, user_id)`, D137), `member_code` (unique per tenant, shown as a QR at the counter), `phone`, `marketing_opt_in`, `anonymized_at`, `created_at` | One per account **and cafe**, staff included: created on sign-up (Better Auth hook, in the cafe signed up at), in the batch that adds someone to a cafe's staff, or on first use in a cafe. Member code: 8 random Crockford base32 characters shown `XXXX-XXXX` (40 bits; no I, L, O, U); typed codes are normalized (case, spaces, dashes, look-alikes). A deleted account's profiles (every cafe) lose `phone` and `marketing_opt_in` and get `anonymized_at` (D237); the member code stays |
+| `customer_profiles` | `tenant_id`, `user_id` (→ user, cascade; PK `(tenant_id, user_id)`, D137), `member_code` (unique per tenant, shown as a QR at the counter), `phone`, `marketing_opt_in`, `anonymized_at`, `created_at` | One per account **and cafe**, staff included: created in the batch that adds someone to a cafe's staff, or on the account's first use of that cafe (`ensureProfile`). Never at sign-up (D221). Member code: 8 random Crockford base32 characters shown `XXXX-XXXX` (40 bits; no I, L, O, U); typed codes are normalized (case, spaces, dashes, look-alikes). A deleted account's profiles (every cafe) lose `phone` and `marketing_opt_in` and get `anonymized_at` (D237); the member code stays |
 | `loyalty_accounts` | `user_id` (PK), `balance` (cached), `version` | `balance` ≥ 0, and always equals the sum of its entries |
 | `loyalty_entries` | `account_id`, `points` (signed), `reason` (`earn_order` \| `exchange_voucher` \| `adjust` \| `reverse`), `source_type`, `source_id`, `idempotency_key` (unique), `actor_id`, `note` | **Append-only.** A correction is a new `reverse`/`adjust` entry with a reason |
 | `voucher_templates` | `kind` (`amount_off` \| `free_item`), `amount_minor` (amount off), `variation_id` (free item), `points_cost` (null = staff-issue only), `valid_days` (default 30), `uses_per_voucher` (default 1), `status`, `version` | **One voucher per order, no minimum spend** (D45). An amount-off voucher never makes a total negative; a free item needs that item in the order |
@@ -603,4 +608,4 @@ Every route needs all of `menu: ['write', 'publish']`, `branch: ['update']` and 
 
 ## Open questions
 
-Tracked in one place, with the step each blocks and a suggested default: [progress.md → Open questions](../open-questions.md). Still open for these tables: Q24 (retention and erasure periods).
+Tracked in one place, with the step each blocks and a suggested default: [open questions](../open-questions.md). Retention and erasure are settled (Q24, D229): orders and payments are kept 5 years, idle guests are emptied after 90 days (D236), and a deleted account is anonymised (D237).

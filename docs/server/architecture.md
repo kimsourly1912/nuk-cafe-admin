@@ -28,13 +28,12 @@ Browser ──► Nuxt app (customer site · /admin · /counter)
               │
               ├──► features ──────► D1 (NuxtHub db, Drizzle)
               │                   ──► R2 (NuxtHub blob)
-              │                   ──► KV (NuxtHub cache)
               └──► Email Sending (email), after the write has committed
 ```
 
 - The server owns every rule: prices, availability, order state, points, voucher use, permissions. A client asks; it never decides.
-- **Rendering (D45, D95):** the public customer pages are server-rendered (fast first load, visible to search engines); the admin and counter workspaces stay single-page apps, set per route with `routeRules` (`ssr: false` for `/admin/**`, `/table/**`, later `/counter/**`). While rendering, the app calls the API in-process (`useRequestFetch`).
-- **Paths (D93):** the admin workspace lives under `/admin`, the counter under `/counter`; every other path is the customer site (`/` is the menu, `/table/<token>` a table's QR code).
+- **Rendering (D45, D95):** the public customer pages are server-rendered (fast first load, visible to search engines); the admin, the counter and the platform console are single-page apps, and so are the pages that need the customer's own browser or session (a table's QR link, Review order, Your orders). `routeRules` in `nuxt.config.ts` sets it per route (`ssr: false`). While rendering, the app calls the API in-process (`useRequestFetch`).
+- **Paths (D93, D141, D221):** a cafe's pages live under its address: `/c/<slug>` is its menu, `/c/<slug>/admin/…` its admin and `/c/<slug>/counter/…` its counter. Outside a cafe, `/` is the platform's page, `/table/<token>` a table's QR code, `/platform/**` the console, and the account pages and `/cafes` belong to the account.
 - There is no public API for outside clients yet. The API contract (D291) prepares one: endpoints declared once, with an OpenAPI document (development only for now). Who may call from outside, how they authenticate and how the API is versioned are owner decisions in the [API contract plan](../plans/api-contract.md#outside-apps-owner-decisions-needed).
 
 ## Surfaces and routes
@@ -53,7 +52,7 @@ Endpoints are procedures of the API contract (D291, below; the few that stay fil
 | `/api/password-ranges/{prefix}` (platform) | the new-password checklist, any page (sign-up has no session) | none; read-only, rate limited like the public API | `GET` the leaked-password list for a SHA-1 prefix of 5 hex characters, from Have I Been Pwned (D210): `{ suffixes }`, kept a day in the browser; 503 `PASSWORD_CHECK_UNAVAILABLE` when the service doesn't answer. Never sees a password |
 | `/api/platform/**` (platform) | a super admin (`superadmin` on the user) | session + platform role (`requirePlatformPermission`) | the platform console (D142): `GET/POST …/platform/tenants`, `GET …/platform/tenants/counts` (the status tabs), `GET …/platform/overview` (counts only), `…/platform/health` (System health: counts and dates, never a secret, D192), `POST …/tenants/{id}/support/open` and `/close` (a support visit with a fresh code, D193) and `…/platform/activity` (the platform's own audit rows, `PLATFORM_ACTIONS`, D191), `POST …/platform/tenants/{id}/suspend`, `/resume`, `/slug`, `POST …/tenants/{id}/owners`, `…/owners/{userId}/remove`, `…/owners/{userId}/transfer` and `PUT …/tenants/{id}/notes` (a cafe's owners and internal notes, D189), `GET …/platform/owner-candidates?search=` and `…/owner-candidates/{userId}` (the registered accounts a new cafe can be given to, a bounded search, D185), `GET …/platform/accounts` and `…/accounts/{userId}`, `POST …/accounts/{userId}/ban`, `/unban`, `/sign-out`, `/temporary-password` (the console's Accounts, D187), `GET …/platform/slug-availability?slug=` (is an address free, advisory, D185); never a cafe's menu, orders or customers |
 | `/api/c/<slug>/public/**` | anyone | none; read-only | `GET …/public/menu`, `GET …/public/branches`, `POST …/public/checkout/quote` (a read: a POST only because the lines don't fit a query string, D98) |
-| `/api/c/<slug>/shop/**` | signed-in customer or guest (D156) | session | `GET …/shop/me`, `POST …/shop/orders` (with `Idempotency-Key`), `GET …/shop/orders/{id}` (own orders only, D99); later `GET …/shop/points` |
+| `/api/c/<slug>/shop/**` | signed-in customer or guest (D156) | session | `GET …/shop/me`, `POST …/shop/orders` (with `Idempotency-Key`), `GET …/shop/orders/{id}` (own orders only, D99) |
 | `/api/c/<slug>/counter/{branchId}/**` | the cafe's branch `manager` / `staff`, or an owner | session + branch membership | `POST …/counter/{branchId}/orders/{orderId}/ready` |
 | `/api/c/<slug>/admin/**` | the cafe's `owner` | session + tenant role | `PATCH …/admin/menu/items/{itemId}` |
 | `/api/webhooks/**` (platform) | external services | signature, no session | `POST /api/webhooks/telegram` |
@@ -262,7 +261,7 @@ In development, `/api/docs` renders Scalar from `/api/openapi.json`. The generat
 | **Names** | Tables `snake_case` plural (`menu_items`); columns `snake_case` in SQL, `camelCase` in TypeScript and JSON (Drizzle `casing: 'snake_case'`). Enum values are lower `snake_case` strings (`dine_in`, `paid_at_counter`) with a `CHECK`. |
 | **Booleans** | Named as facts: `isDefault`, `soldOut`. Never a nullable boolean. |
 | **Responses** | The resource itself, no envelope. Nullable fields are always present (`null`, not missing). Never return a raw database row: map it to the response shape so internal columns can't leak. |
-| **Lists** | `?page=1&pageSize=20` (max 100) → `{ items, page, pageSize, total, totalPages }` (`pageQuerySchema`, `pageSchema` in `shared/contracts/common.ts`). Every paged list uses it, orders history included. Not built: cursor feeds (`?cursor=…` → `nextCursor`); add one only when a list outgrows page numbers. |
+| **Lists** | `?page=1&pageSize=20` (max 100) → `{ items, page, pageSize, total, totalPages }` (`pageQuerySchema`, `pageSchema` in `shared/contracts/common.ts`). Every paged list uses it, orders history included. **Every new list is paged or has a written maximum**: a constant in its contract, and a guard in the create's batch (`requireAtMost`, as `MAX_BRANCHES` does). Load a list whole only when it has that maximum. An older list that loads whole is not a pattern to copy. Not built: cursor feeds (`?cursor=…` → `nextCursor`); add one only when a list outgrows page numbers. |
 | **Filters** | Query parameters named after fields (`?status=active&categoryId=…`); `search` for text search; `sort` names a column from the contract's list (`sort=placed`) with a separate `direction`. Unknown query parameters are dropped (query schemas are not strict); write bodies reject them. |
 
 ## Writing data
@@ -370,13 +369,13 @@ A record another branch or customer owns is **404**, not 403: don't confirm it e
 ## Side effects
 
 Anything outside the database (email, cache purge, R2 object deletes) happens **after** the batch commits, never inside it.
-- Must-not-lose effects (verification email, order notifications later) go through an **`outbox`** row written in the same batch (`platform.outboxStatement(db, kind, payload)`); `platform:deliver-outbox` delivers and retries them (D50):
+- Must-not-lose effects (account emails, order alerts) go through an **`outbox`** row written in the same batch (`platform.outboxStatement(db, kind, payload)`); `platform:deliver-outbox` delivers and retries them (D50):
   - each kind has one handler, registered in `server/tasks/platform/deliver-outbox.ts` by the feature that owns it; a kind without a handler is retried and then marked `failed`, never dropped silently;
   - a message is **claimed** before sending (conditional update); a unique `claim_token` must match to complete, retry or fail it, so expired workers cannot overwrite newer claims; failures retry after 1, 2, 4 … minutes (at most 6 h), and after 8 attempts the message is `failed` and logged as an error;
   - delivery is **at least once** (a run that dies mid-send leaves the claim to expire): handlers must tolerate a repeat, e.g. by passing the message id as the provider's idempotency key;
   - payloads hold ids and what the handler needs, not secrets it can look up; a sent message's payload is emptied (account emails carry one-time links). Hourly maintenance also scrubs expired account links from failed/pending messages. Sent-metadata retention is opt-in (D168).
 - Media deletion work is durable: provisional uploads and removed assets retain object keys in `media_object_deletions` until R2 confirms deletion. See [reliability APIs](../reference/server-reliability.md).
-- Best-effort effects (purging the public menu cache) run directly after the commit; failure is logged, not surfaced.
+- Best-effort effects run directly after the commit; failure is logged, not surfaced. An order's own request sends its alerts this way (`sendOrderEventsNow`, D150), and the outbox run sends whatever that missed. Nothing purges the cached menu page: it is at most a minute old (D122).
 
 ## Tests
 
@@ -385,7 +384,7 @@ Anything outside the database (email, cache purge, R2 object deletes) happens **
 | Shared utils | Errors, validation, batch guards, ids, logging | `server/tests/*.test.ts` (server project) |
 | Rules | Pure functions: availability, pricing, state machines | `server/features/<f>/tests/*.rules.test.ts` (server project) |
 | Services | Every command and query against SQLite built from the real migrations, foreign keys on: happy path, each error code, **a stale-version or race case for every conditional write**, **a replay case for every idempotent action** | `server/features/<f>/tests/*.service.test.ts` (server project). Repositories are tested through their services |
-| Routes | Permission wiring: each route rejects the wrong surface/role/branch (401/403/404) and accepts the right one | route tests against the built server (added in the platform phase) |
+| Routes | Permission wiring: every `admin`, `counter`, `shop` and `platform` procedure uses its surface's access check (an admin one with its listed permission), and every admin file route calls an access helper. The refusals themselves (401/403/404) are service tests | `server/tests/api-contract.test.ts`, `server/tests/routes.test.ts`, `identity.service.test.ts` |
 | App | Screens against a mocked API | `test/e2e` |
 
 Check that a guard test guards something: remove the guard and see it fail.
