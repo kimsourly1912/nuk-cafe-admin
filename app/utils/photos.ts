@@ -28,3 +28,16 @@ export function askWhenNear(photo: HTMLImageElement) {
   if (window.askPhotoWhenNear) window.askPhotoWhenNear(photo)
   else photo.previousElementSibling?.setAttribute('media', 'all')
 }
+
+/** Resolves when every image on the screen now has loaded or failed. */
+export async function photosOnScreen() {
+  const loading = [...document.images].filter((image) => {
+    if (image.complete) return false
+    const box = image.getBoundingClientRect()
+    return box.width > 0 && box.bottom > 0 && box.top < window.innerHeight && box.right > 0 && box.left < window.innerWidth
+  })
+  await Promise.all(loading.map(image => new Promise<void>((resolve) => {
+    image.addEventListener('load', () => resolve(), { once: true })
+    image.addEventListener('error', () => resolve(), { once: true })
+  })))
+}

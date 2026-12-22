@@ -23,14 +23,6 @@ import { DELETE_BLOCKED, useItemCounts, useItemList, useItemMutations } from '..
 import { itemOnMenuPath, ITEM_STATUS_LABELS, priceRange } from '../utils/item-display'
 import ProductCard from './ProductCard.vue'
 
-// The list shows first; its editor and Reorder are fetched once the page is quiet (D313).
-type ItemForm = typeof import('./ProductFormSlideover.vue').default
-const loadForm = () => import('./ProductFormSlideover.vue')
-const withForm = useDialogFile(loadForm, 'Could not open the item', { warm: true })
-/** New and Duplicate, apart: they have no address, and mustn't cancel an item's opening, which has. */
-const withNewForm = useDialogFile(loadForm, 'Could not open the form')
-const withReorder = useDialogFile(() => import('./ProductReorderModal.vue'), 'Could not open Reorder', { warm: true })
-
 const tenantPath = useTenantPath()
 
 const TABS = [
@@ -64,6 +56,14 @@ const { data, loading, refreshing, error, refresh } = useItemList(listQuery)
 /** Tab counts, and items the filters show without a photo (archived ones only on their own tab, where it's hidden). */
 const { statusCounts: counts, missingPhotos } = useItemCounts(() => listQuery.value)
 const { publish, unpublish, archive, restore, remove, isBusy } = useItemMutations()
+
+// The list shows first; its editor and Reorder are fetched once the list and its photos are there (D313, D314).
+type ItemForm = typeof import('./ProductFormSlideover.vue').default
+const loadForm = () => import('./ProductFormSlideover.vue')
+const withForm = useDialogFile(loadForm, 'Could not open the item', { warm: () => !loading.value })
+/** New and Duplicate, apart: they have no address, and mustn't cancel an item's opening, which has. */
+const withNewForm = useDialogFile(loadForm, 'Could not open the form')
+const withReorder = useDialogFile(() => import('./ProductReorderModal.vue'), 'Could not open Reorder', { warm: () => !loading.value })
 
 const rows = computed(() => (data.value?.items ?? []).filter(item => !remove.isRemoved(item.id)))
 

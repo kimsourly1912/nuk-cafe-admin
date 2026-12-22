@@ -1,7 +1,7 @@
 import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
-import { builtFile } from './support/built-files'
+import { builtChunk, builtFile } from './support/built-files'
 import { ADMIN, deferred, failures, menuItemSummaryOf, mockApi, paginatedHandler, setupE2e } from './support/mock-api'
 
 await setupE2e()
@@ -93,5 +93,36 @@ describe('loading a page\'s code during the sign-in check (D310)', () => {
     session.fail(failures.unauthorized())
     await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor()
     expect([...scripts]).toContain(builtFile('layouts/auth.vue'))
+  })
+})
+
+describe('files fetched ahead (D314)', () => {
+  it('fetches the item editor only once the list and its photos on screen are there', async () => {
+    const page = await createPage()
+    const photo = '/media/t/tenant-1/menu/latte.webp'
+    const list = deferred()
+    let asked = 0
+    let answer = () => {}
+    const held = new Promise<void>(resolve => answer = resolve)
+    await mockApi(page, { 'GET /admin/me': () => ADMIN, 'GET /admin/menu/items': list.handler })
+    await page.route('**/media/**', async (route) => {
+      asked++
+      await held
+      await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"/>' })
+    })
+    const scripts = scriptsOf(page)
+    const editor = builtChunk('ProductFormSlideover')
+    await page.goto(url('/c/nuk/admin/products'), { waitUntil: 'load' })
+    await list.started()
+    await page.waitForTimeout(1500)
+    expect([...scripts], 'before the list').not.toContain(editor)
+
+    list.release({ items: [menuItemSummaryOf('item-1', 'Latte', { imageUrl: photo })], page: 1, pageSize: 20, total: 1, totalPages: 1 })
+    await expect.poll(() => asked).toBeGreaterThan(0)
+    await page.waitForTimeout(1500)
+    expect([...scripts], 'before the photo').not.toContain(editor)
+
+    answer()
+    await expect.poll(() => [...scripts]).toContain(editor)
   })
 })
