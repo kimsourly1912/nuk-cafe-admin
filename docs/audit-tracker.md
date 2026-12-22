@@ -16,7 +16,7 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| Cash reply lost across pay-by | 2026-12-22 | Open | Isolated panel replay with a stale unpaid snapshot lost the recovery action for USD and riel and suggested reordering. Preserve the original attempt, verify the result before suggesting another order and test both committed and dropped requests. |
+| Cash reply lost across pay-by | 2026-12-22 | PR in progress | [#396](https://github.com/kimsourly1912/nuk-cafe-admin/pull/396) retains the original cash request and key for Check payment. Confirm CI and merge. |
 
 ## Merged fixes
 

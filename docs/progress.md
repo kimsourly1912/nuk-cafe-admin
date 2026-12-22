@@ -2,6 +2,11 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Check uncertain cash payments after pay-by (2026-12-22)
+
+- The counter now keeps the original payment input and key for a retryable cash failure, just as it does for KHQR. The deadline alert asks staff to check the original cash payment even if they switched tabs. New confirmations stay blocked. Server payment rules are unchanged.
+- Isolated Node replay showed the missing action before the change and Check payment afterwards for both cash methods. Added browser coverage for a dropped USD request and a committed riel payment with a lost response, with the queue held stale and the database deadline elapsed. Project checks run in CI.
+
 ### Counter cash reply lost across pay-by (2026-12-22)
 
 - Confirmed #395 merged on main at `0727a6c3` with green PR checks. No overlapping open issue or PR. This covers cash already submitted before the deadline, separate from the earlier checks for unsubmitted cash and an uncertain KHQR reply.
