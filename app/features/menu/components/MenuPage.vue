@@ -271,8 +271,10 @@ watch(detailOpen, (open) => {
           <UFormField
             v-if="branches.length > 1"
             label="Branch"
+            :ui="{ container: 'min-h-8' }"
           >
-            <USelect
+            <!-- Lazy: only a cafe with several branches needs it, and only here (D313) -->
+            <LazyUSelect
               :model-value="branchId"
               :items="branches.map(b => ({ label: b.name, value: b.id }))"
               class="w-full"
