@@ -2,6 +2,11 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Refresh the selected customer offer (2026-12-22)
+
+- MenuOffers.vue now looks up the selected ID in the latest promotions. The label, details and included items follow the current menu prices. A removed offer closes even when another promotion keeps the component mounted. No changes to pricing or checkout.
+- Isolated Node replay with synthetic items and a manually invoked watcher showed $3.00 at 25% off, then $3.60 at 10% off, updated eligible items and a closed panel after removal. Added a browser regression using refreshed menu responses in one test tab. Project checks run in CI.
+
 ### Customer offer left open during a menu refresh (2026-12-22)
 
 - Confirmed #398 merged at `8c03e959` with green PR checks. No open PR or issue overlapped. The visible menu requests an update every minute. MenuOffers.vue keeps the promotion object selected when the panel opened, but reads item prices from refreshed sections. When another offer stays live, the panel remains mounted.

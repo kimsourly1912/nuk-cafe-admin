@@ -16,7 +16,7 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| Open offer after a menu refresh | 2026-12-22 | Open | Isolated replay kept 25% off next to the full price after the offer ended while another stayed live. Resolve the selected offer from the current menu and dismiss it when missing. |
+| Open offer after a menu refresh | 2026-12-22 | PR in progress | [#399](https://github.com/kimsourly1912/nuk-cafe-admin/pull/399) follows the selected offer by ID and closes the panel when the offer disappears. Confirm CI and merge. |
 
 ## Merged fixes
 
