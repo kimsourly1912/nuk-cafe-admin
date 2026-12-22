@@ -17,6 +17,7 @@ import { shownRequest } from '~/utils/cafe-requests'
 import { REQUEST_CAFE_PATH } from '../composables/useCafeRequests'
 import { canRequest } from '../schemas/request-form'
 import CafeRequestCard from './CafeRequestCard.vue'
+import accessPicture from '~/assets/illustrations/cafe-access-illustration.svg?no-inline'
 
 const { data: cafes, error, loading: cafesLoading, refresh } = useAccountCafes()
 const { data: platformTeam, known: teamKnown, error: teamError, refresh: refreshTeam } = usePlatformTeam()
@@ -104,10 +105,11 @@ async function switchAccount() {
         v-if="!cafes?.length && !request"
         class="flex flex-col items-center gap-2 rounded-lg bg-elevated/50 p-6 text-center"
       >
-        <UIcon
-          name="i-app-cafe-access-illustration"
+        <img
+          :src="accessPicture"
           class="mb-2 h-32 w-52"
-        />
+          alt=""
+        >
         <h2 class="font-semibold text-highlighted">
           You don't have access to a cafe yet
         </h2>

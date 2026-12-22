@@ -1,6 +1,6 @@
 import { createSharedComposable, useDocumentVisibility, useIntervalFn, useLocalStorage, useSessionStorage } from '@vueuse/core'
 import type { PublicBranch, PublicTable } from '#shared/contracts/branches'
-import { LAST_ORDERS_MINUTES, ORDER_MAX_LINES } from '#shared/contracts/orders'
+import { LAST_ORDERS_MINUTES, ORDER_MAX_LINES } from '#shared/contracts/order-values'
 import type { CartLine } from '../utils/cart'
 import { addLine, canAddLine, parseLines, setLineNote, setLineQuantity } from '../utils/cart'
 

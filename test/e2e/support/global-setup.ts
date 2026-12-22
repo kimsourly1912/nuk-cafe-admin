@@ -29,7 +29,7 @@ const rootDir = fileURLToPath(new URL('../../..', import.meta.url))
  * The tester docs layer (D295) is part of this build, so its files are too (not its tests).
  */
 const BUILD_INPUTS = [
-  'app', 'server', 'shared', 'public', 'nuxt.config.ts', '.nuxtrc', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', '.env',
+  'app', 'modules', 'server', 'shared', 'public', 'nuxt.config.ts', '.nuxtrc', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', '.env',
   'tester-docs/app', 'tester-docs/content', 'tester-docs/nuxt.config.ts', 'tester-docs/content.config.ts', 'tester-docs/schema.ts',
 ]
 /**

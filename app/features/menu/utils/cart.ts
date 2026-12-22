@@ -1,5 +1,5 @@
 import type { MenuImage } from '#shared/contracts/media'
-import { LINE_MAX_QUANTITY, LINE_NOTE_MAX, ORDER_MAX_LINES } from '#shared/contracts/orders'
+import { LINE_MAX_QUANTITY, LINE_NOTE_MAX, ORDER_MAX_LINES } from '#shared/contracts/order-values'
 import type { PublicMenuItem } from '#shared/contracts/public-menu'
 import { modifierChoiceProblem } from '#shared/utils/modifier-choice'
 

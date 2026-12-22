@@ -14,7 +14,7 @@
 
 ## `apiClient`
 
-Calls an endpoint declared in the API contract (`apiContract`, `shared/contracts/api.ts`; D291, [plan](../plans/api-contract.md)). The client takes the path, method, input and output from the contract. Use [`apiFetch`](#apifetch) directly for the file-route exceptions in the plan.
+Calls an endpoint declared in the API contract (`apiContract`, `shared/contracts/api.ts`; D291, [plan](../plans/api-contract.md)). The client's input and output types come from the contract; at run time it has only each endpoint's method, path and idempotency flag (`virtual:api-routes`, made at build time by `modules/api-routes.ts`, D309). App code must `import type` from `shared/contracts/api.ts`: the build fails if it reaches the browser. Use [`apiFetch`](#apifetch) directly for the file-route exceptions in the plan.
 
 Source: `app/utils/api-client.ts` (auto-imported), request mapping `app/utils/contract-request.ts`
 

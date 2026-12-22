@@ -11,6 +11,7 @@ import { ACCOUNT_PATHS, accountBackLabel, accountLink } from '../utils/account'
 import { useAccountHome } from '../composables/useAccountHome'
 import AccountFrame from './AccountFrame.vue'
 import FormErrorAlert from './FormErrorAlert.vue'
+import verifiedPicture from '~/assets/illustrations/nuk-cafe-email-verified.svg?no-inline'
 
 const route = useRoute()
 const home = useAccountHome()
@@ -66,7 +67,7 @@ async function sendNewLink() {
     v-else-if="!failed || account?.emailVerified"
     title="Email verified"
     :description="account ? `You're signed in as ${account.name}.` : 'You can order as soon as the cafe is open.'"
-    illustration="i-app-nuk-cafe-email-verified"
+    :illustration="verifiedPicture"
   >
     <template #footer>
       <UButton
