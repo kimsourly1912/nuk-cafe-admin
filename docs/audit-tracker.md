@@ -16,12 +16,13 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| Telegram Open order at pay-by | 2026-12-22 | PR in progress | [#395](https://github.com/kimsourly1912/nuk-cafe-admin/pull/395) displays the actual status and links active orders back to the queue. Confirm CI and merge. |
+| Cash reply lost across pay-by | 2026-12-22 | Open | Isolated panel replay with a stale unpaid snapshot lost the recovery action for USD and riel and suggested reordering. Preserve the original attempt, verify the result before suggesting another order and test both committed and dropped requests. |
 
 ## Merged fixes
 
 | Scenario | Last audited | Status | Reference |
 |---|---|---|---|
+| Telegram Open order at pay-by | 2026-12-22 | Fixed | [#395](https://github.com/kimsourly1912/nuk-cafe-admin/pull/395) |
 | Counter new-order badge and chime history | 2026-12-21 | Fixed | [#394](https://github.com/kimsourly1912/nuk-cafe-admin/pull/394) |
 | Manual KHQR confirmation at the order deadline | 2026-12-21 | Fixed | [#392](https://github.com/kimsourly1912/nuk-cafe-admin/pull/392) |
 | KHQR warning after switching currency | 2026-12-21 | Fixed | [#391](https://github.com/kimsourly1912/nuk-cafe-admin/pull/391) |
