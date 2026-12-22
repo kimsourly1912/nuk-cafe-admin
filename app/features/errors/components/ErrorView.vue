@@ -37,10 +37,11 @@ function goBack() {
     wide
   >
     <div class="grid items-center gap-8 lg:grid-cols-2">
-      <UIcon
-        name="i-app-cafe-shop"
+      <img
+        :src="copy.illustration"
+        alt=""
         class="mx-auto size-64 lg:size-96"
-      />
+      >
       <div class="flex flex-col items-center gap-4 text-center lg:items-start lg:text-left">
         <UBadge
           :label="copy.title"
@@ -73,10 +74,11 @@ function goBack() {
   <!-- An unknown page, or one this account may not open (D240): the same card, with its code. -->
   <ErrorCard v-else-if="kind === 'page-not-found' || kind === 'page-forbidden'">
     <div class="flex flex-col items-center gap-3 text-center">
-      <UIcon
-        :name="copy.icon"
+      <img
+        :src="copy.illustration"
+        alt=""
         :class="kind === 'page-forbidden' ? 'h-40 w-56 sm:h-48 sm:w-64' : 'h-40 w-44 sm:h-48 sm:w-52'"
-      />
+      >
       <p class="text-sm tracking-widest text-muted">
         {{ kind === 'page-forbidden' ? '403' : '404' }}
       </p>
@@ -109,10 +111,11 @@ function goBack() {
         :url="logoUrl"
         class="size-12"
       />
-      <UIcon
-        :name="copy.icon"
+      <img
+        :src="copy.illustration"
+        alt=""
         class="size-48 sm:size-56"
-      />
+      >
       <p class="text-sm tracking-widest text-primary">
         PAUSED
       </p>
@@ -137,10 +140,11 @@ function goBack() {
 
   <ErrorCard v-else>
     <div class="flex flex-col items-center gap-3 text-center">
-      <UIcon
-        :name="copy.icon"
+      <img
+        :src="copy.illustration"
+        alt=""
         class="h-40 w-56 sm:h-48 sm:w-64"
-      />
+      >
       <p class="text-sm tracking-widest text-primary">
         ERROR
       </p>
