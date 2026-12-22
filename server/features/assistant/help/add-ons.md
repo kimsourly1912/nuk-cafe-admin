@@ -41,6 +41,7 @@ The library's prices and rules are defaults. On a menu item you can set a differ
 
 ## Common problems
 
+- **"A cafe can have at most 200 add-on groups, archived ones included."**: delete one that nothing uses first. Archiving doesn't make room.
 - **"There is already an add-on group named …"** / **"This group already has an add-on named …"**: names must be unique.
 - **"This add-on group is archived. Restore it first."**
 - **"The add-ons of this group changed. Reload it and try again."**: someone else edited it; press **Reload**.

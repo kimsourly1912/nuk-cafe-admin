@@ -3656,3 +3656,18 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **Moving the production database** to Singapore: a shorter way from Cambodia, but it means copying live data with downtime, and alone it still leaves the Worker near the visitor. It can be done later, changing the region with it.
 - **Consequences:** one longer trip from visitor to Worker buys several much shorter database trips; the gain is an estimate until measured. A request with no database work, such as a photo, may get slower. Rate limits and the public image cache now work from the placed location. Scheduled jobs are not placed. Calls out from requests, Bakong included, leave from outside Cambodia.
 
+
+### D309: Smaller images, one queue request, earlier page code, and menu limits (2026-12-22)
+
+- **Context:** a cafe logo shown at 20 to 48 px was a 1600 px file, and lists showed whole posters about 80 px wide. The counter's queue asked twice every 10 seconds. A workspace page's layout started to load only after the session answered. Five menu lists load whole and had no maximum.
+- **Decision:**
+  - The logo is uploaded at 256 px at most.
+  - A poster is uploaded untouched with a WebP copy of at most 480 px, made in the browser and stored as its child file (`parent_id`, `variant` `small`), as menu photos are (D158). Lists use the copy; the opened offer, Download and Telegram use the original.
+  - The queue's answer carries the branch's pause. `GET …/pause` stays for the other counter pages.
+  - The sign-in middlewares start loading the page's and the layout's code before they ask for the session.
+  - A cafe has at most 200 categories, option sets, add-on groups and availability rules, and 300 menu items. Archived ones count, checked in the create's batch.
+- **Alternatives:**
+  - Resizing images on the server: a paid Cloudflare feature or a decoder in the Worker.
+  - Menu limits that skip archived records: the lists would still grow without end.
+  - Leaving browser-only pages out of the Worker (`mode: 'client'`): measured and left out. The upload was about 38% smaller, but the start time did not change.
+- **Consequences:** posters and logos uploaded before this keep their files until replaced. An item that was ever ordered can't be deleted (D200), so it holds one of the 300 places for good.

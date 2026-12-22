@@ -162,7 +162,7 @@ Feature `server/features/menu/` (`categories.*`), contract `shared/contracts/men
 |---|---|
 | `GET /api/admin/menu/categories?status=active\|archived\|all` | The tree in order: each top-level category followed by its sub-categories; `childCount` = active sub-categories |
 | `GET /api/admin/menu/categories/{id}` | One category |
-| `POST /api/admin/menu/categories` | `{ name, description?, parentId? }` → 201, at the end of its level |
+| `POST /api/admin/menu/categories` | `{ name, description?, parentId? }` → 201, at the end of its level. At most 200 per cafe, archived ones included (`MAX_CATEGORIES`): 409 `CATEGORY_LIMIT` (D309) |
 | `PATCH /api/admin/menu/categories/{id}` | `{ version, name?, description?, parentId? }`: absent keeps; a new `parentId` moves it (`null`: to the top level) to the end of its new siblings |
 | `POST /api/admin/menu/categories/{id}/archive` | `{ version }`: archives it and its active sub-categories |
 | `POST /api/admin/menu/categories/{id}/restore` | `{ version }`: restores this one only, at the end of its level |
@@ -192,7 +192,7 @@ Same feature (`options.*`), contract `shared/contracts/menu-options.ts`, permiss
 |---|---|
 | `GET /api/admin/menu/option-sets?status=active\|archived\|all` | Sets by name, with their values |
 | `GET /api/admin/menu/option-sets/{setId}` | One set |
-| `POST /api/admin/menu/option-sets` | `{ name, values: [names] }` (1–20, unique) → 201 |
+| `POST /api/admin/menu/option-sets` | `{ name, values: [names] }` (1–20, unique) → 201. At most 200 per cafe, archived ones included (`MAX_OPTION_SETS`): 409 `OPTION_SET_LIMIT` (D309) |
 | `PATCH /api/admin/menu/option-sets/{setId}` | `{ version, name }` |
 | `POST …/{setId}/archive`, `…/restore` | `{ version }` |
 | `POST …/{setId}/values` | `{ version, name }` → 201, at the end |
@@ -224,7 +224,7 @@ Same feature (`modifiers.*`), contract `shared/contracts/menu-modifiers.ts`. The
 |---|---|
 | `GET /api/admin/menu/modifier-groups?status=active\|archived\|all` | Groups by name, with their add-ons |
 | `GET /api/admin/menu/modifier-groups/{groupId}` | One group |
-| `POST /api/admin/menu/modifier-groups` | `{ name, minSelect?, maxSelect?, modifiers: [{ name, priceDeltaMinor?, isDefault? }] }` (1–30) → 201 |
+| `POST /api/admin/menu/modifier-groups` | `{ name, minSelect?, maxSelect?, modifiers: [{ name, priceDeltaMinor?, isDefault? }] }` (1–30) → 201. At most 200 per cafe, archived ones included (`MAX_MODIFIER_GROUPS`): 409 `MODIFIER_GROUP_LIMIT` (D309) |
 | `PATCH …/{groupId}` | `{ version, name?, minSelect?, maxSelect? }` (`maxSelect: null` = no limit) |
 | `POST …/{groupId}/archive`, `…/restore` | `{ version }` |
 | `POST …/{groupId}/modifiers` | `{ version, name, priceDeltaMinor?, isDefault? }` → 201, at the end |
@@ -256,7 +256,7 @@ Same feature (`items.*`, the grid rules in `items.rules.ts`), contract `shared/c
 | `GET /api/admin/menu/items?page&pageSize&search&categoryId&status` | `menu:read` | Summaries by category, then position: category name, image, the sellable price range, what blocks a permanent delete (`deleteBlocker`). Default status: drafts and active (`status=archived` or `all` on request) |
 | `GET /api/admin/menu/items/counts?search&categoryId` | `menu:read` | `{ draft, active, archived }`, each `{ items, withoutPhoto }`, with the list's filters: the status tabs and the "No photo" hint in one grouped read (request-reduction plan step 4) |
 | `GET /api/admin/menu/items/{itemId}` | `menu:read` | The item with its option sets and variations |
-| `POST /api/admin/menu/items` | `menu:write` | `{ categoryId, name, description?, imageId?, optionSetIds?, variations, modifierGroups? }` → 201, a **draft** at the end of its category |
+| `POST /api/admin/menu/items` | `menu:write` | `{ categoryId, name, description?, imageId?, optionSetIds?, variations, modifierGroups? }` → 201, a **draft** at the end of its category. At most 300 per cafe, archived ones included (`MAX_ITEMS`): 409 `ITEM_LIMIT` (D309) |
 | `PATCH /api/admin/menu/items/{itemId}` | `menu:write` | `{ version, categoryId?, name?, description?, imageId?, optionSetIds?, variations?, modifierGroups? }`: absent keeps; `imageId: null` removes; `optionSetIds` needs `variations`; `modifierGroups` replaces the whole list |
 | `POST …/{itemId}/publish`, `…/unpublish` | `menu:publish` | draft ↔ active |
 | `POST …/{itemId}/archive`, `…/restore` | `menu:write` | draft/active → archived; archived → draft (at the end of its category) |
@@ -345,7 +345,7 @@ Same feature (`availability.*`, the window rules in `availability.rules.ts`), co
 |---|---|
 | `GET /api/admin/menu/availability-rules?status=active\|archived\|all` | Rules by name, with their windows (by weekday, then start) |
 | `GET …/{ruleId}` | One rule |
-| `POST /api/admin/menu/availability-rules` | `{ name, windows: [{ weekday, startMinute, endMinute }] }` (1–21) → 201 |
+| `POST /api/admin/menu/availability-rules` | `{ name, windows: [{ weekday, startMinute, endMinute }] }` (1–21) → 201. At most 200 per cafe, archived ones included (`MAX_AVAILABILITY_RULES`): 409 `AVAILABILITY_RULE_LIMIT` (D309) |
 | `PATCH …/{ruleId}` | `{ version, name?, windows? }`: `windows` replaces them all |
 | `POST …/{ruleId}/archive`, `…/restore` | `{ version }` |
 | `DELETE …/{ruleId}` | `?version=` → 204: an archived rule **no item or category of any status names** is deleted for good with its windows (D200). Every rule says what blocks it (`deleteBlocker`: `items`, `categories`) |
@@ -374,7 +374,7 @@ Feature: `media`.
 
 | Table | Columns | Invariants |
 |---|---|---|
-| `media_assets` | `tenant_id` (D136), `object_key` (unique; `t/<tenantId>/menu/<id>.<ext>`, `menu/<id>.<ext>` before D136; a photo's source `t/<tenantId>/source/<id>.<ext>`, D158), `mime_type`, `byte_size` (> 0), `sha256`, `state` (`temporary` \| `attached`), `uploaded_by`, `created_at`, `state_changed_at`; for menu photos (D158, migration `0035_menu_photos`): `parent_id` → the photo's source (cascade), `variant` (`card` \| `detail` \| `detailSmall`), `width`, `height`, `placeholder` (a data URL), `edit` (JSON: the focus point and both views) | Temporary assets whose state is older than 24 h are deleted with their R2 object (every tenant's, by the platform task). An asset is attached to **one** record at a time, of its own tenant. A menu photo is its **source** row (private: `/media/…` never serves `source/`) with three file rows pointing at it: only the source's `state` counts (attached, released and purged with its files), and a file is never attached on its own |
+| `media_assets` | `tenant_id` (D136), `object_key` (unique; `t/<tenantId>/menu/<id>.<ext>`, `menu/<id>.<ext>` before D136; a photo's source `t/<tenantId>/source/<id>.<ext>`, D158), `mime_type`, `byte_size` (> 0), `sha256`, `state` (`temporary` \| `attached`), `uploaded_by`, `created_at`, `state_changed_at`; for menu photos (D158, migration `0035_menu_photos`): `parent_id` → the photo's source, or the poster a small copy belongs to (cascade), `variant` (`card` \| `detail` \| `detailSmall`; `small` for a poster's copy, D309), `width`, `height`, `placeholder` (a data URL), `edit` (JSON: the focus point and both views) | Temporary assets whose state is older than 24 h are deleted with their R2 object (every tenant's, by the platform task). An asset is attached to **one** record at a time, of its own tenant. A menu photo is its **source** row (private: `/media/…` never serves `source/`) with three file rows pointing at it: only the source's `state` counts (attached, released and purged with its files), and a file is never attached on its own. A poster's small copy (D309) follows the same rules, but the poster itself is public |
 
 `media_object_deletions` (D168, migration `0038_delivery_reliability`) keeps `(object_key, tenant_id, next_attempt_at)` until deletion succeeds. Provisional uploads get a 24-hour grace period; asset removal queues source/variant keys atomically with row deletion.
 
@@ -382,10 +382,11 @@ Built in step 3.2 (D57): `server/features/media/`, contract `shared/contracts/me
 
 | Use | How |
 |---|---|
-| Upload | `POST /api/admin/media` (multipart, field `file`, permission `media:upload`) → 201 `{ id, url, mimeType, byteSize }`; audited as `media.asset.upload` |
+| Upload | `POST /api/admin/media` (multipart, field `file`, permission `media:upload`; a poster also sends `small`, a WebP of at most 480 px and 256 KB, D309) → 201 `{ id, url, mimeType, byteSize }`; audited as `media.asset.upload` |
 | Serve | `GET /media/<key>` (public, `nosniff`, cached for a year: keys never change) |
 | A menu photo (D158) | `POST /api/admin/media/photos` (multipart: `source` at most 2400 px, `card` 480 × 480, `detail` 1200 × 900, `detailSmall` 600 × 450, `edit` JSON, `placeholder`; sizes read from the headers, never decoded) → 201 `{ id, image }`; `GET /api/admin/media/photos/{id}` (`{ id, edit, image }`, `edit` `null` for a single image from before D158); `GET …/{id}/source` (the private source, `private, no-store`). All `media:upload`. A menu item attaches the photo's id as its `imageId` |
 | Read for the menu | `media.imageSets(db, tenantId, ids)` → `MenuImage` per id (`card`, `detail`, `detailSmall`, `placeholder`; a single image is every file), two queries for any number of ids |
+| Read a poster (D309) | `media.posterUrls(db, tenantId, ids)` → `{ url, smallUrl }` per id: the original for the opened offer, Download and Telegram, and the small copy for lists (the original when a poster has none) |
 | A record starts using an upload | `media.attachStatements(db, assetId, field)` in the record's batch: checks it now (422 `MEDIA_NOT_AVAILABLE` on `field`) and guards it in the batch (map a stale batch to `mediaNotAvailable(field)`) |
 | A record drops or replaces it | `media.releaseStatement(db, assetId)` in the same batch; its 24 hours start then |
 | Cleanup | `media:purge-temporary`, hourly at :05 |
@@ -485,13 +486,13 @@ placed (unpaid) ──payment recorded──► preparing ──► ready ──
 | Route | Permission | Does |
 |---|---|---|
 | `GET /api/counter/me` | signed in (a temporary password too) | The counter app's session (D102): the branches this account works at with its role and `permissions` there (`resource:action`, from `branchRoles`; all of them for an owner, whatever their role at the branch, D240), every active branch for an owner; 403 `NOT_STAFF` for an account at no branch |
-| `GET …/orders` | `order: ['read']` | `{ orders, khrRate, serverTime }`: to pay (not past their time), preparing and ready, oldest first, with lines, the customer's name and the payment |
+| `GET …/orders` | `order: ['read']` | `{ orders, khrRate, pause, serverTime }` (`pause`: the branch's `BranchPause`, so a refresh of the queue is one request, D309): to pay (not past their time), preparing and ready, oldest first, with lines, the customer's name and the payment |
 | `GET …/orders/finished` | `order: ['read']` | Today's business day's completed and cancelled orders (Finished today, D117) |
 | `GET …/orders/{orderId}` | `order: ['read']` | One of the branch's orders, any status; another branch's is 404 |
 | `GET …/orders/{orderId}/history` | `order: ['read']` | The order with every step and who took it (Finished today's detail) |
 | `GET`/`POST …/tables`, `PATCH …/tables/{tableId}`, `POST …/tables/{tableId}/archive\|restore` | `table: ['manage']` (managers, owners; D198) | A manager's dining tables: the admin's table routes and rules on the counter surface |
 | `POST …/tables/{tableId}/rotate-qr` | `table: ['rotateQr']` (D198) | A new QR for the table |
-| `GET …/pause` | `order: ['read']` (D199) | `BranchPause`: until when online orders are paused, why and by whom; `null` fields when not |
+| `GET …/pause` | `order: ['read']` (D199) | `BranchPause`: until when online orders are paused, why and by whom; `null` fields when not. For the counter pages without the queue, which carries it |
 | `POST …/pause` `{ for: '15m'\|'30m'\|'1h'\|'closing', reason? }`, `POST …/resume` | `branch: ['pause']` (managers, owners) | Pauses online orders from now, never past closing (409 `BRANCH_CLOSED` when closed), or takes them again; audited `branch.pause` / `branch.resume`; the branch's `version` stays. While paused, checkout reports `ORDERING_PAUSED` and placing an order is 409 `ORDERING_CLOSED` |
 | `GET …/reports/branches\|summary\|items\|orders`, `GET …/reports/orders/{orderId}` | `report: ['read']` (managers, owners; D198) | The admin's reports for this branch only: the query's `branchId` is replaced by the path's; another branch's order is 404. No CSV or Telegram (`report: ['export']`, owners) |
 | `POST …/orders/{orderId}/pay` `{ version, method, khrPerUsd? \| reference? }` | `payment: ['collect']` | Awaiting payment → preparing. Riel: the rate must be the one in force (409 `EXCHANGE_RATE_CHANGED`, `NO_EXCHANGE_RATE`); past the 30 minutes: 409 `PAYMENT_EXPIRED` |
