@@ -22,8 +22,14 @@ import { CategorySelect } from '~/features/categories'
 import { DELETE_BLOCKED, useItemCounts, useItemList, useItemMutations } from '../composables/useItems'
 import { itemOnMenuPath, ITEM_STATUS_LABELS, priceRange } from '../utils/item-display'
 import ProductCard from './ProductCard.vue'
-import ProductFormSlideover from './ProductFormSlideover.vue'
-import ProductReorderModal from './ProductReorderModal.vue'
+
+// The list shows first; its editor and Reorder are fetched once the page is quiet (D313).
+type ItemForm = typeof import('./ProductFormSlideover.vue').default
+const loadForm = () => import('./ProductFormSlideover.vue')
+const withForm = useDialogFile(loadForm, 'Could not open the item', { warm: true })
+/** New and Duplicate, apart: they have no address, and mustn't cancel an item's opening, which has. */
+const withNewForm = useDialogFile(loadForm, 'Could not open the form')
+const withReorder = useDialogFile(() => import('./ProductReorderModal.vue'), 'Could not open Reorder', { warm: true })
 
 const tenantPath = useTenantPath()
 
@@ -158,10 +164,10 @@ function rowActions(item: MenuItemSummary): DropdownMenuItem[] {
 // A new slide-over each time: Save and next (D160) opens the next item while the last one is still
 // closing, and a reused instance would keep the item it was set up with.
 const overlay = useOverlay()
-const newPanel = () => overlay.create(ProductFormSlideover, { destroyOnClose: true })
+const newPanel = (form: ItemForm) => overlay.create(form, { destroyOnClose: true })
 let formPanel: ReturnType<typeof newPanel> | undefined
-function openPanel(props: InstanceType<typeof ProductFormSlideover>['$props']) {
-  formPanel = newPanel()
+function openPanel(form: ItemForm, props: InstanceType<ItemForm>['$props']) {
+  formPanel = newPanel(form)
   return formPanel.open(props)
 }
 const route = useRoute()
@@ -172,7 +178,7 @@ function openForm(item?: MenuItemSummary) {
     router.push(tenantPath(item ? `/admin/products/${item.id}` : '/admin/products/new'))
   }
   else if (!item) {
-    openPanel({})
+    void withNewForm(form => openPanel(form, {}).result)
   }
   else {
     pushedFor = item.id
@@ -183,7 +189,7 @@ function openForm(item?: MenuItemSummary) {
 /** Duplicate (D154): a new item filled from this one, no photo, "… (copy)"; created as a draft. */
 function duplicate(item: MenuItemSummary) {
   if (isCompact.value) router.push(tenantPath(`/admin/products/new?copy=${encodeURIComponent(item.id)}`))
-  else openPanel({ copyOf: item.id })
+  else void withNewForm(form => openPanel(form, { copyOf: item.id }).result)
 }
 
 /** The item the slide-over shows, and the one this list pushed `?item=` for (Back then closes it). */
@@ -197,10 +203,22 @@ function nextWithoutPhoto(itemId: string) {
   return at === -1 ? undefined : rows.value[at + 1]
 }
 
-async function showPanel(itemId: string) {
+function showPanel(itemId: string) {
   openFor = itemId
+  formPanel = undefined
+  void withForm(form => editItem(form, itemId), () => {
+    // Its file didn't load: `item` leaves the address, so the next tap opens it again.
+    if (openFor !== itemId) return
+    openFor = undefined
+    if (route.query.item === itemId) leaveItem(itemId)
+  })
+}
+
+async function editItem(form: ItemForm, itemId: string) {
+  // Back while the file was loading.
+  if (openFor !== itemId) return
   const next = nextWithoutPhoto(itemId)
-  const saved = await openPanel({ itemId, saveAndNext: Boolean(next), routed: true }).result
+  const saved = await openPanel(form, { itemId, saveAndNext: Boolean(next), routed: true }).result
   if (openFor !== itemId) return
   openFor = undefined
   // Closed by the user (not by Back): remove `item` and nothing else from the URL.
@@ -211,6 +229,11 @@ async function showPanel(itemId: string) {
     router.replace({ query: { ...route.query, item: next.id } })
     return
   }
+  leaveItem(itemId)
+}
+
+/** Takes `item` out of the address: Back when this list put it there, so no extra step is left. */
+function leaveItem(itemId: string) {
   if (pushedFor === itemId) {
     pushedFor = undefined
     router.back()
@@ -234,9 +257,9 @@ watch(() => route.query.item, (itemId) => {
 }, { immediate: true })
 
 // Reorder (step 10.3, D118): one category's items, starting from the category filtered on.
-const reorderModal = useOverlay().create(ProductReorderModal)
 function openReorder() {
-  if (!selecting.value) reorderModal.open({ categoryId: categoryFilter.value })
+  if (selecting.value) return
+  void withReorder(reorder => overlay.create(reorder, { destroyOnClose: true }).open({ categoryId: categoryFilter.value }))
 }
 
 usePageShortcuts({ n: () => openForm(), s: () => toggleSelect(), r: () => openReorder() })

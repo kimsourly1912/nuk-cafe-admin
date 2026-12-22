@@ -4,6 +4,7 @@
 
 - [`useConfirm`](#useconfirm)
 - [`useTableSelection`](#usetableselection)
+- [`useDialogFile`](#usedialogfile) (D313)
 - [`<TaskFrame>`](#taskframe)
 - [`<PasswordRequirements>` and `<GeneratePasswordButton>`](#passwordrequirements-and-generatepasswordbutton) (D210)
 - [`<BottomActionBar>`](#bottomactionbar)
@@ -537,7 +538,7 @@ formatDateTime(order.placedAt, { timeZone: branch.timezone }) // "21 Oct 2026, 9
 
 ## Times of day: `formatClock`, `timeRange`, `isOvernight`, `minuteToTime`, `timeToMinute`
 
-Weekly windows (availability rules, branch hours) are minutes after midnight in the branch's local time. These helpers show them and bind them to `<TimeInput>` (D91). Source: `app/utils/clock.ts` (auto-imported; unit-tested code imports it from `~/utils/clock`).
+Weekly windows (availability rules, branch hours) are minutes after midnight in the branch's local time. These helpers show them and bind them to `<TimeInput>` (D91). Source: `app/utils/clock.ts` (auto-imported; unit-tested code imports it from `~/utils/clock`); the last two are in `app/utils/clock-input.ts`, so a page that only shows times doesn't load the calendar library (D313).
 
 | Helper | Does |
 |---|---|
@@ -720,6 +721,17 @@ useOverlayBack(open, () => {
 **How it works and its edges** (`app/utils/overlay-history.ts`, unit `test/unit/overlay-history.test.ts`, e2e `test/e2e/overlay-back.test.ts`): the entry is a copy of the page's history state, so its position is the page's. Vue Router's entries never share a position, so a `popstate` between equal positions is ours, kept from the router (a custom history in `app/router.options.ts`). Back puts the top overlay's entry back at once, then calls `onBack`: an overlay that stays open (unsaved input, Keep editing) still has one. A route change steps back over our entries before the router writes its own (`plugins/overlay-history.client.ts`, after the other guards); overlays still open get new ones. Every traversal, `router.back()` included, goes through one queue. An entry left behind (a reload with an overlay open, Forward after closing one) is stepped off. Opening an overlay drops the browser's Forward history, like any navigation. Chrome skips entries pushed without a recent tap: an overlay opened on load, or one kept open after Back, may be skipped by a later Back, which then leaves the page and the unsaved-changes guard asks.
 
 ---
+
+## `useDialogFile`
+
+A dialog whose code is loaded apart from its page (D313). `open(show, failed?)` loads the file, then calls `show` with the component. A file that can't be downloaded shows an error toast and opens nothing, so the next tap tries again; `failed` undoes what the page set for the dialog (its address). Of several taps while it loads only the last counts, and none does once the page is gone. `warm: true` also fetches it once the page is quiet.
+
+Source: `app/composables/useDialogFile.ts`. Tests: e2e `shop-menu.test.ts`, `products.test.ts`.
+
+```ts
+const withReorder = useDialogFile(() => import('./ReorderModal.vue'), 'Could not open Reorder', { warm: true })
+const openReorder = () => withReorder(modal => overlay.create(modal, { destroyOnClose: true }).open())
+```
 
 ## `useInstallApp`
 

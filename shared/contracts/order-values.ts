@@ -1,10 +1,10 @@
 import type { OrderStatus } from './orders'
 
 /**
- * Order limits and sums the customer's pages use, apart from the schemas (D309). Import them from
- * here in the customer's pages: from `orders.ts` (which exports them too), one value brings every
- * order schema, and the phone library behind them, into what the browser downloads. Only types may
- * be imported here.
+ * Order limits and sums the browser's pages use, apart from the schemas (D309). Import them from
+ * here in the app: from `orders.ts` (which exports them too), one value brings every order schema,
+ * and the phone library behind them, into what the browser downloads. Only types may be imported
+ * here.
  */
 
 /** Lines in one order (owner, 2026-09-29). */
@@ -27,3 +27,23 @@ export function savingsOf(lines: { regularUnitPriceMinor: number | null, unitPri
 
 /** Statuses still in play for the customer: shown under "In progress". */
 export const IN_PROGRESS_STATUSES = ['awaiting_payment', 'preparing', 'ready'] as const satisfies readonly OrderStatus[]
+
+/** The business day starts at 4:00 local time: pickup numbers restart then (owner, 2026-09-29, Q39). */
+export const BUSINESS_DAY_START_MINUTE = 4 * 60
+
+/** The words after "Other" when cancelling. */
+export const CANCEL_NOTE_MAX = 200
+
+/** Why the counter paused online orders (D199). */
+export const PAUSE_REASON_MAX = 140
+
+/** How long after an order's payment its owner may still record a refund (owner, 2026-10-30, D233). */
+export const REFUND_DAYS = 30
+
+/**
+ * The riel for a USD amount at a rate, **rounded up to 100 riel** (the smallest note in use; owner,
+ * 2026-09-29). $8.75 at 4,100 = ៛35,875 → ៛35,900. Integer arithmetic only.
+ */
+export function toRiel(amountMinor: number, khrPerUsd: number): number {
+  return Math.floor((amountMinor * khrPerUsd + 9_999) / 10_000) * 100
+}

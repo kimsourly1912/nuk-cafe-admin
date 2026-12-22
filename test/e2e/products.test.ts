@@ -1,10 +1,11 @@
-import type { Locator, Page } from 'playwright-core'
+import type { Locator, Page, Route } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import type { MenuItem, MenuItemSummary } from '../../shared/contracts/menu-items'
 import type { ModifierGroup } from '../../shared/contracts/menu-modifiers'
 import type { OptionSet } from '../../shared/contracts/menu-options'
 import { allowBrowserProblems } from './support/browser-problems'
+import { builtChunk } from './support/built-files'
 import type { MockHandler } from './support/mock-api'
 import { deferred, failures, MENU_TEA, menuCategoryOf, menuItemOf, menuItemSummaryOf, mockApi, paginatedHandler, setupE2e, toast } from './support/mock-api'
 
@@ -1144,6 +1145,70 @@ describe('menu item editor URLs (D90, decision 4)', () => {
     await form.waitFor({ state: 'hidden' })
     expect(params(page).get('item')).toBeNull()
     expect(params(page).get('status')).toBe('draft')
+  })
+
+  /** The list with a dialog's file held back: `route` decides what the browser gets. */
+  async function openWithFile(name: string, path: string, answer: (route: Route) => Promise<void>) {
+    allowBrowserProblems(/_nuxt|dynamically imported/)
+    const page = await createPage()
+    await mockApi(page, backend())
+    await page.route(`**${builtChunk(name)}`, answer)
+    await page.goto(url(path), { waitUntil: 'hydration' })
+    await cardOf(page, 'Matcha').waitFor()
+    return { page, unblock: () => page.unroute(`**${builtChunk(name)}`) }
+  }
+
+  it.each([
+    ['tapped in the list', '/c/nuk/admin/products?status=draft', true],
+    ['named in the address', '/c/nuk/admin/products?status=draft&item=item-2', false],
+  ])('an item %s whose form can\'t be downloaded: an error, `item` leaves the address, the next tap opens it (D313)', async (_, path, tapped) => {
+    const { page, unblock } = await openWithFile('ProductFormSlideover', path, route => route.abort('connectionfailed'))
+    if (tapped) await cardOf(page, 'Matcha').click()
+    await toast(page, 'Could not open the item').waitFor()
+    await expect.poll(() => params(page).get('item')).toBeNull()
+    expect(params(page).get('status')).toBe('draft')
+    expect(await page.getByRole('dialog').count()).toBe(0)
+
+    await unblock()
+    await cardOf(page, 'Matcha').click()
+    const form = page.getByRole('dialog', { name: 'Edit menu item' })
+    await expect.poll(() => form.getByLabel('Name', { exact: true }).inputValue()).toBe('Matcha')
+    expect(params(page).get('item')).toBe('item-2')
+    await page.goBack()
+    await form.waitFor({ state: 'hidden' })
+    expect(params(page).get('item')).toBeNull()
+  })
+
+  it('while the form is downloading: Back cancels it, and a second tap opens it once (D313)', async () => {
+    let release!: () => void
+    const held = new Promise<void>(resolve => (release = resolve))
+    const { page } = await openWithFile('ProductFormSlideover', '/c/nuk/admin/products', async (route) => {
+      await held
+      await route.continue()
+    })
+    const form = page.getByRole('dialog', { name: 'Edit menu item' })
+    await cardOf(page, 'Latte').click()
+    await expect.poll(() => params(page).get('item')).toBe('item-1')
+    await page.goBack()
+    await expect.poll(() => params(page).get('item')).toBeNull()
+    await cardOf(page, 'Matcha').click()
+    await cardOf(page, 'Matcha').click()
+    release()
+    await expect.poll(() => form.getByLabel('Name', { exact: true }).inputValue()).toBe('Matcha')
+    expect(await page.getByRole('dialog').count()).toBe(1)
+    await page.goBack()
+    await form.waitFor({ state: 'hidden' })
+    expect(params(page).get('item')).toBeNull()
+  })
+
+  it('Reorder that can\'t be downloaded says so, and opens on the next press (D313)', async () => {
+    const { page, unblock } = await openWithFile('ProductReorderModal', '/c/nuk/admin/products', route => route.abort('connectionfailed'))
+    await page.getByRole('button', { name: 'Reorder' }).click()
+    await toast(page, 'Could not open Reorder').waitFor()
+    expect(await page.getByRole('dialog').count()).toBe(0)
+    await unblock()
+    await page.getByRole('button', { name: 'Reorder' }).click()
+    await page.getByRole('dialog', { name: 'Reorder menu items' }).waitFor()
   })
 
   it('the slide-over is as wide as max-w-2xl from sm (Nuxt UI 4.12 caps the width with sm:max-w-md)', async () => {

@@ -23,7 +23,7 @@ Each is its own step and branch.
 - **Two-step required for owners** after a grace period (account security Q1's second half; the owner sets the period). [Plan](plans/account-security.md).
 - **CSP `script-src 'unsafe-inline'`:** needs a hash policy and its own decision first. The customer menu is server-rendered and edge-cached (`swr`), so per-request nonces don't fit ([security → Request protection](server/security.md)).
 - **First-load rule (D238):** check other pages against the UI checklist item, one page per branch ([progress](progress.md#review-orders-first-load-and-the-first-load-rule-d238-2026-10-30)). Done: Review order, Payments ([progress](progress.md#payments-first-load-and-old-connect-links-in-the-daily-jobs-d238-n9-2026-12-05)).
-- **Left open after D253:** the menu's lazy-load candidates (measure first) and Wrangler's `Duplicate key "payload"` warning.
+- **Left open after D253:** Wrangler's `Duplicate key "payload"` warning.
 - **Shop designer after the pilot:** 4a's finish (the flag removed, the storefront sign), then 4b–4d ([scenes plan](plans/shop-designer-scenes.md), D274); the Studio per-floor 3D rebuild after measuring on a real device ([Studio builder plan](plans/studio-builder.md)).
 - **AI assistant 9.2 and 9.3 (planned, never built):** menu item drafts from a description and improved wording ([plan](plans/ai-assistant.md)); only the feature names are reserved in `shared/contracts/assistant.ts`. Ask the owner whether they are still wanted before starting.
 - **API contract A6 (outside access):** waits for the owner's answers in the [plan](plans/api-contract.md).

@@ -16,7 +16,6 @@ import { useCustomerAccount } from '../composables/useCustomerAccount'
 import { ACCOUNT_PATHS, accountLink, initialsOf } from '../utils/account'
 import AccountMenuContent from './AccountMenuContent.vue'
 import AppearanceChoice from './AppearanceChoice.vue'
-import DeleteAccountModal from './DeleteAccountModal.vue'
 
 const route = useRoute()
 const tenantPath = useTenantPath()
@@ -33,10 +32,13 @@ const signedOutLinks = computed(() => [
 ])
 const initials = computed(() => (account.value ? initialsOf(account.value.name, account.value.email) : ''))
 
-const deleteModal = useOverlay().create(DeleteAccountModal)
-async function deleteAccount(email: string) {
-  // Deleted: signed out everywhere, so back to this cafe's menu, signed out.
-  if (await deleteModal.open({ email }).result) await navigateTo(tenantPath('/'))
+const overlay = useOverlay()
+const withDeleteAccount = useDialogFile(() => import('./DeleteAccountModal.vue'), 'Could not open Delete account')
+function deleteAccount(email: string) {
+  return withDeleteAccount(async (modal) => {
+    // Deleted: signed out everywhere, so back to this cafe's menu, signed out.
+    if (await overlay.create(modal, { destroyOnClose: true }).open({ email }).result) await navigateTo(tenantPath('/'))
+  })
 }
 </script>
 

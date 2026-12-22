@@ -22,7 +22,7 @@
  * in the release check on staging, 10.5).
  */
 import type { CounterOrder, ExchangeRate, KhqrCharge, KhqrCheck, KhqrCurrency, OrderStatus, PaymentMethod, PayOrderInput } from '#shared/contracts/orders'
-import { savingsOf, toRiel } from '#shared/contracts/orders'
+import { savingsOf, toRiel } from '#shared/contracts/order-values'
 import type { useCounterActions } from '../composables/useCounterActions'
 import type { Change, CommandFailure } from '../utils/counter'
 import { khqrAmountText, khqrReceivedText } from '../utils/khqr'

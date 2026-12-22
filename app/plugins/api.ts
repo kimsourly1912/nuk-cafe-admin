@@ -1,5 +1,4 @@
 import { ofetch } from 'ofetch'
-import { ConfirmIdentityModal } from '#components'
 import { changePasswordPath, isAdminPath, loginPath, useAuth } from '~/features/auth'
 import { counterChangePasswordPath, counterSignInPath, isCounterPath, useCounterSession } from '~/features/counter'
 import { isPlatformPath, PLATFORM_CHANGE_PASSWORD, PLATFORM_SIGN_IN, usePlatformSession } from '~/features/platform'
@@ -34,12 +33,20 @@ export default defineNuxtPlugin({
     const overlay = useOverlay()
     let asking: Promise<boolean> | undefined
     const confirmIdentity = () => {
-      asking ??= overlay.create(ConfirmIdentityModal, { destroyOnClose: true }).open().result
-        .then(confirmed => confirmed === true)
-        .finally(() => {
-          asking = undefined
-        })
+      asking ??= askIdentity().finally(() => {
+        asking = undefined
+      })
       return asking
+    }
+    async function askIdentity() {
+      const startedIn = identity.generation.value
+      // Its form isn't part of the file every page loads (D313).
+      const { default: ConfirmIdentityModal } = await import('~/components/ConfirmIdentityModal.vue')
+        .catch((error: unknown) => {
+          throw ApiError.from(error)
+        })
+      if (identity.generation.value !== startedIn) return false
+      return await overlay.create(ConfirmIdentityModal, { destroyOnClose: true }).open().result === true
     }
 
     configureApi(createApiFetch({

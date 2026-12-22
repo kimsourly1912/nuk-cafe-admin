@@ -1,6 +1,8 @@
 import { ofetch } from 'ofetch'
-import { HumanCheckModal } from '#components'
 import { HUMAN_CHECK_HEADER, humanCheckAction } from '#shared/utils/human-check'
+
+/** Loaded apart: every page uses this composable, few of them show the check (D313). */
+const loadHumanCheck = () => import('~/components/HumanCheckModal.vue')
 
 /** Existing auth transport, with a fresh on-demand browser token for sensitive actions (D217). */
 export function useAuthRequest() {
@@ -8,6 +10,8 @@ export function useAuthRequest() {
   const overlay = useOverlay()
   const router = useRouter()
   const identity = useSessionIdentity()
+  // In the browser's memory before Sign in is pressed. A failed load is tried again when it's needed.
+  if (config.enabled) onNuxtReady(() => void loadHumanCheck().catch(() => {}))
 
   return async <T>(path: string, body: Record<string, unknown> = {}, options: { signIn?: boolean } = {}): Promise<T> => {
     const startedIn = identity.generation.value
@@ -18,6 +22,8 @@ export function useAuthRequest() {
         throw new ApiError('Browser verification is unavailable. Try again shortly.', { kind: 'business', status: 0 })
       }
       const before = router.currentRoute.value.fullPath
+      const { default: HumanCheckModal } = await loadHumanCheck()
+      identity.assertCurrent(startedIn)
       const token = await overlay.create(HumanCheckModal, { destroyOnClose: true }).open({ action }).result
       if (!token || router.currentRoute.value.fullPath !== before) {
         throw new ApiError('Browser check cancelled. Try again when you are ready.', { kind: 'business', status: 0 })

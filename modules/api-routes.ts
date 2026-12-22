@@ -18,8 +18,8 @@ import { runnerImport } from 'vite'
 const CONTRACT = fileURLToPath(new URL('../shared/contracts/api.ts', import.meta.url)).replaceAll('\\', '/')
 /** Behind it, libphonenumber-js and its data: for the pages that need them, never for every page. */
 const PHONE = fileURLToPath(new URL('../shared/contracts/phone.ts', import.meta.url)).replaceAll('\\', '/')
-/** The pages a customer opens on a phone, and their layout. */
-const CUSTOMER_PAGES = /\/app\/(pages\/c\/\[slug\]\/(index|checkout|orders\/[^/]+)\.vue|pages\/table\/[^/]+\.vue|layouts\/shop\.vue)$/
+/** The pages a customer opens on a phone, with their layout, and the counter's queue (D313). */
+const CUSTOMER_PAGES = /\/app\/(pages\/c\/\[slug\]\/(index|checkout|orders\/[^/]+|counter\/\[branchId\]\/index)\.vue|pages\/table\/[^/]+\.vue|layouts\/shop\.vue)$/
 const ID = 'virtual:api-routes'
 const RESOLVED = `\0${ID}`
 
@@ -60,7 +60,7 @@ export function apiRoutesPlugin(): Plugin {
       }
       for (const chunk of loaded) {
         if (chunk.moduleIds.includes(PHONE)) {
-          this.error(`${chunk.fileName}, which every page or a customer's page loads, contains shared/contracts/phone.ts and libphonenumber-js (D309). Something there imports a value from a contract file that leads to it: take it from a file without schemas, as shared/contracts/order-values.ts.`)
+          this.error(`${chunk.fileName}, which every page, a customer's page or the counter's queue loads, contains shared/contracts/phone.ts and libphonenumber-js (D309). Something there imports a value from a contract file that leads to it: take it from a file without schemas, as shared/contracts/order-values.ts.`)
         }
       }
     },

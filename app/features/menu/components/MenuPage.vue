@@ -36,10 +36,12 @@ import MenuCategoryBar from './MenuCategoryBar.vue'
 import MenuItemDetail from './MenuItemDetail.vue'
 import MenuItemList from './MenuItemList.vue'
 import MenuOffers from './MenuOffers.vue'
-import OrderActions from './OrderActions.vue'
-import OrderLines from './OrderLines.vue'
-import OrderPanel from './OrderPanel.vue'
-import OrderTotals from './OrderTotals.vue'
+
+// The order is opened only after something is added, so it's fetched once the page is quiet; the item
+// and offer dialogs stay with the page: a customer's first tap opens one (D313, measured). The panel
+// is only from `lg`: a phone doesn't run it.
+const withOrderDrawer = useDialogFile(() => import('./OrderDrawer.vue'), 'Could not open your order', { warm: true })
+const OrderPanel = defineLazyHydrationComponent('mediaQuery', () => import('./OrderPanel.vue'))
 
 const tenantPath = useTenantPath()
 
@@ -139,9 +141,14 @@ const quantityOf = (item: PublicMenuItem) => hasChoices(item)
   ? quantityOfItem(cartStore.lines.value, item.id)
   : simpleLine(cartStore.lines.value, item.variations[0]?.id)?.quantity ?? 0
 const orderOpen = ref(false)
-// The drawer's side: only its open content depends on it, never the server's page (closed there), so
-// this is the one width choice made in script (D95, D124).
-const { isCompact } = useLayoutContext()
+/** From the first opening on, so it can slide out when it closes. */
+const OrderDrawer = shallowRef<typeof import('./OrderDrawer.vue').default>()
+function openOrder() {
+  return withOrderDrawer((drawer) => {
+    OrderDrawer.value = drawer
+    orderOpen.value = true
+  })
+}
 const confirm = useConfirm()
 
 async function clearOrder() {
@@ -264,12 +271,14 @@ watch(detailOpen, (open) => {
           <UFormField
             v-if="branches.length > 1"
             label="Branch"
+            :ui="{ container: 'min-h-8' }"
           >
-            <USelect
+            <!-- Lazy: only a cafe with several branches needs it, and only here (D313) -->
+            <LazyUSelect
               :model-value="branchId"
               :items="branches.map(b => ({ label: b.name, value: b.id }))"
               class="w-full"
-              @update:model-value="value => choose(String(value))"
+              @update:model-value="(value: unknown) => choose(String(value))"
             />
           </UFormField>
         </template>
@@ -631,6 +640,7 @@ watch(detailOpen, (open) => {
         aria-label="Your order"
       >
         <OrderPanel
+          hydrate-on-media-query="(min-width: 1024px)"
           class="sticky top-[calc(var(--shop-header,7rem)+0.5rem)]"
           :cart="cart"
           :order-type="orderType"
@@ -660,49 +670,22 @@ watch(detailOpen, (open) => {
       <UButton
         label="View order"
         icon="i-lucide-shopping-bag"
-        @click="orderOpen = true"
+        @click="openOrder"
       />
     </BottomActionBar>
-    <!-- Below lg: from the right on tablets, a bottom sheet on phones; only the lines scroll (D124) -->
-    <AppDrawer
+    <!-- Below lg: the lines, in a drawer mounted the first time it's opened -->
+    <component
+      :is="OrderDrawer"
+      v-if="OrderDrawer"
       v-model:open="orderOpen"
-      :direction="isCompact ? 'bottom' : 'right'"
-      title="Your order"
-      :description="pluralize(cart.count, ['item', 'items'])"
-      close
-      :ui="{
-        content: isCompact ? 'max-h-[85dvh]' : 'w-full max-w-md',
-        // Spacing and scrolling are every drawer's (app.config.ts, D166); the order adds its borders.
-        header: 'border-b border-default pb-4',
-        title: 'text-lg',
-        footer: 'border-t border-default pt-4',
-      }"
-    >
-      <template #actions>
-        <OrderActions
-          :order-type="orderType"
-          :count="cart.lines.length"
-          @clear="clearOrder"
-        />
-      </template>
-      <template #body>
-        <OrderLines
-          :cart="cart"
-          @set-quantity="cartStore.setQuantity"
-          @set-note="cartStore.setNote"
-        />
-      </template>
-      <template #footer>
-        <OrderTotals
-          :subtotal-minor="cart.subtotalMinor"
-          :savings-minor="cart.savingsMinor"
-          :count="cart.count"
-          :invalid-add-ons="cart.lines.some(line => !!line.addOnProblem)"
-          :closed="closed"
-          :closed-note="closedNote"
-        />
-      </template>
-    </AppDrawer>
+      :cart="cart"
+      :order-type="orderType"
+      :closed="closed"
+      :closed-note="closedNote"
+      @set-quantity="cartStore.setQuantity"
+      @set-note="cartStore.setNote"
+      @clear="clearOrder"
+    />
 
     <MenuItemDetail
       v-if="detailItem"

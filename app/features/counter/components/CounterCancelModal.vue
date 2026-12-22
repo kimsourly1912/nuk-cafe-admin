@@ -7,7 +7,7 @@
  */
 import { formatRecordedPayment } from '~/utils/money'
 import type { CancelOrderInput, CancelReason, CounterOrder, ReturnMethod } from '#shared/contracts/orders'
-import { CANCEL_NOTE_MAX } from '#shared/contracts/orders'
+import { CANCEL_NOTE_MAX } from '#shared/contracts/order-values'
 import { useCounterActions } from '../composables/useCounterActions'
 import type { CommandFailure } from '../utils/counter'
 import { commandFailure, orderNumber } from '../utils/counter'

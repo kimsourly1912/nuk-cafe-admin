@@ -3,6 +3,7 @@ import * as v from 'valibot'
 import { cafeSlugParam, counterPath, idempotencyErrors, idempotent, nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pathIdParam, textFileDownload, withPath, withPathPipe } from './common'
 import { REPORT_DESTINATION_UNAVAILABLE, REPORT_PREVIEW_CHANGED, reportMessagePreviewSchema, reportPreviewInputSchema, reportSentSchema, sendReportSchema, telegramDestinationSchema } from './notifications'
 import { CANCEL_REASONS as CANCEL_REASON_VALUES, ORDER_STATUSES, ORDER_TYPES, PAYMENT_METHODS, recordedKhqrAmountSchema, REFUND_DAYS, refundOrderSchema, RETURN_METHODS } from './orders'
+import { daysBetween, REPORT_MAX_DAYS } from './report-values'
 
 /**
  * Reports (step 8.1, docs/plans/reports.md, D110): sales, items and order history for one branch
@@ -10,8 +11,8 @@ import { CANCEL_REASONS as CANCEL_REASON_VALUES, ORDER_STATUSES, ORDER_TYPES, PA
  * the plan; money is in cents (and whole riel).
  */
 
-/** The longest period a report covers, in business days (owner, 2026-09-30, R5). */
-export const REPORT_MAX_DAYS = 93
+export * from './report-values'
+
 /** How many best sellers the Summary lists. */
 export const REPORT_BEST_SELLERS = 5
 
@@ -29,18 +30,6 @@ const validPeriod = <T extends { from: string, to: string }>() => [
   v.check<T, string>(input => input.from <= input.to, 'The period must end on or after its start'),
   v.check<T, string>(input => daysBetween(input.from, input.to) < REPORT_MAX_DAYS, `A report covers at most ${REPORT_MAX_DAYS} days`),
 ] as const
-
-/** A report's CSV file name: `riverside-2026-09-30-summary.csv`, `riverside-2026-09-01-to-2026-09-30-items.csv`. */
-export function csvFilename(branchName: string, period: { from: string, to: string }, kind: 'summary' | 'items' | 'orders'): string {
-  const branch = branchName.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'branch'
-  const dates = period.from === period.to ? period.from : `${period.from}-to-${period.to}`
-  return `${branch}-${dates}-${kind}.csv`
-}
-
-/** Whole days from one business date to another (both `YYYY-MM-DD`). */
-export function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
-}
 
 const direction = v.optional(v.picklist(['asc', 'desc']), 'desc')
 const optionalText = (max: number) => v.optional(v.pipe(v.string(), v.trim(), v.maxLength(max)), '')

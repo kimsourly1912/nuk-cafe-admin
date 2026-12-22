@@ -149,6 +149,13 @@ pnpm exec wrangler check startup --config .output/server/wrangler.json --outfile
 ```
 It runs the Worker locally and prints the active time; a local CPU differs from Cloudflare's, so compare it with the last baseline on a similar machine, not with the limit alone. The profile opens in Chrome DevTools' Performance panel. Neither command deploys or needs Cloudflare credentials.
 
+### Speed on a phone (D313)
+
+`pnpm build`, then `node scripts/speed.mjs`: the menu, ordering, counter and admin screens with a busy sample cafe, in Chrome at 390 px with a slowed CPU and network, 5 visits each with an empty cache. It prints when the content shows, when the first tap works, blocking time and the code behind it, downloads, requests that wait for each other, and how long each tap takes. It runs on its own copy of the build, database and photos (`.data/speed`); nothing real is read.
+
+- One change: `node scripts/speed.mjs menu --out /tmp/before.json`, build the change, then the same with `--compare /tmp/before.json`. Same machine, nothing else running, one run of the script at a time: anything else that uses the CPU shows up as blocking time.
+- It is a slowed computer, not a phone: compare two builds with it, don't quote it as what customers see. Chrome's slow network shares the line equally between downloads, while Cloudflare sends scripts before photos.
+
 ## Conventions
 
 - Prefer Nuxt-native tools (`useAsyncData`, `useState`, `useRuntimeConfig`, route middleware), then `@vueuse/core` (import it explicitly: it isn't auto-imported), before adding a library or hand-rolling a utility. There is no Pinia: shared state is `useState` inside a composable.

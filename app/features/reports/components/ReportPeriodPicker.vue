@@ -12,7 +12,7 @@
  */
 import type { DateValue } from '@internationalized/date'
 import { parseDate } from '@internationalized/date'
-import { REPORT_MAX_DAYS } from '#shared/contracts/reports'
+import { REPORT_MAX_DAYS } from '#shared/contracts/report-values'
 import type { Period } from '../utils/period'
 import { beyondRangeLimit, dateLabel, periodButtonLabel, periodLabel, PRESETS, presetOf, presetPeriod } from '../utils/period'
 

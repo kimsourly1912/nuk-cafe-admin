@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Speed on a phone: round 2 (2026-12-22)
+
+- `scripts/speed.mjs` measures ten screens like a phone; Better Auth's browser half is out, menu cards hydrate near the screen, rare dialogs load later (D313). [#413](https://github.com/kimsourly1912/nuk-cafe-admin/pull/413) has the evidence.
+
 ### Production's new database in Singapore (2026-12-22)
 
 - The production Worker and the nightly backup point at the new, empty database, and the Worker runs near Singapore (D312). Not released: the owner's steps are in the pull request. [#412](https://github.com/kimsourly1912/nuk-cafe-admin/pull/412) has the evidence.

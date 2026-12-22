@@ -6,7 +6,7 @@
  * refused pause (the branch closed meanwhile) shows here with the choice kept. Full screen on phones.
  */
 import type { BranchPause, PauseBranchInput, PauseChoice } from '#shared/contracts/branches'
-import { PAUSE_REASON_MAX } from '#shared/contracts/branches'
+import { PAUSE_REASON_MAX } from '#shared/contracts/order-values'
 import type { MutationResult } from '~/utils/mutation'
 
 const props = defineProps<{

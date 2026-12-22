@@ -1,6 +1,6 @@
 import type { LocationQuery } from 'vue-router'
 import type { ItemSalesQueryInput, OrderHistoryDetail, OrderHistoryQueryInput, ReportBranch, ReportPeriodQuery } from '#shared/contracts/reports'
-import { csvFilename } from '#shared/contracts/reports'
+import { csvFilename } from '#shared/contracts/report-values'
 import type { ReportPreviewInput, SendReportInput } from '#shared/contracts/notifications'
 import type { RefundOrderInput } from '#shared/contracts/orders'
 import type { ApiFetchOptions } from '~/utils/api-fetch'

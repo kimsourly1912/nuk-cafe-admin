@@ -21,7 +21,8 @@ const props = defineProps<{
   /** Search text to highlight in the name. */
   highlight?: string
 }>()
-const emit = defineEmits<{ 'open': [], 'add': [], 'set-quantity': [quantity: number] }>()
+/** Each names its item, so a list's handlers are the same for every card and only a changed one renders again (D313). */
+const emit = defineEmits<{ 'open': [item: PublicMenuItem], 'add': [item: PublicMenuItem], 'set-quantity': [item: PublicMenuItem, quantity: number] }>()
 
 const price = computed(() => priceOf(props.item))
 const nameParts = computed(() => highlightParts(props.item.name, props.highlight ?? ''))
@@ -60,7 +61,7 @@ const inOrder = computed(() => (hasChoices(props.item) && props.quantity > 0 ? `
           <button
             type="button"
             class="text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-primary"
-            @click="emit('open')"
+            @click="emit('open', item)"
           >
             <template
               v-for="(part, index) in nameParts"
@@ -103,9 +104,9 @@ const inOrder = computed(() => (hasChoices(props.item) && props.quantity > 0 ? `
           :closed="closed"
           compact
           class="mt-2 self-start sm:hidden"
-          @add="emit('add')"
-          @choose="emit('open')"
-          @set-quantity="value => emit('set-quantity', value)"
+          @add="emit('add', item)"
+          @choose="emit('open', item)"
+          @set-quantity="value => emit('set-quantity', item, value)"
         />
       </div>
     </div>
@@ -133,9 +134,9 @@ const inOrder = computed(() => (hasChoices(props.item) && props.quantity > 0 ? `
         :item="item"
         :quantity="quantity"
         :closed="closed"
-        @add="emit('add')"
-        @choose="emit('open')"
-        @set-quantity="value => emit('set-quantity', value)"
+        @add="emit('add', item)"
+        @choose="emit('open', item)"
+        @set-quantity="value => emit('set-quantity', item, value)"
       />
     </div>
   </article>

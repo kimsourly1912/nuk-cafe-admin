@@ -1,6 +1,6 @@
 import { formatShortDateTime, formatTime } from '~/utils/date-format'
 import type { CancelReason, OrderStatus, OrderType, PaymentMethod, ReturnMethod } from '#shared/contracts/orders'
-import { BUSINESS_DAY_START_MINUTE } from '#shared/contracts/orders'
+import { BUSINESS_DAY_START_MINUTE } from '#shared/contracts/order-values'
 import type { OrderHistoryEvent, OrderHistoryRow, PaymentState } from '#shared/contracts/reports'
 import { formatClock } from '~/utils/clock'
 import { formatMinor } from '~/utils/money'
