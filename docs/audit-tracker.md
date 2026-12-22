@@ -16,12 +16,13 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| Customer menu search highlights in Khmer and mixed names | 2026-12-22 | PR in progress | [#398](https://github.com/kimsourly1912/nuk-cafe-admin/pull/398) highlights complete characters in the original name. Confirm CI and merge. |
+| Open offer after a menu refresh | 2026-12-22 | Open | Isolated replay kept 25% off next to the full price after the offer ended while another stayed live. Resolve the selected offer from the current menu and dismiss it when missing. |
 
 ## Merged fixes
 
 | Scenario | Last audited | Status | Reference |
 |---|---|---|---|
+| Customer menu search highlights in Khmer and mixed names | 2026-12-22 | Fixed | [#398](https://github.com/kimsourly1912/nuk-cafe-admin/pull/398) |
 | Mark ready and Complete before the queue refreshes | 2026-12-22 | Fixed | [#397](https://github.com/kimsourly1912/nuk-cafe-admin/pull/397) |
 | Cash reply lost across pay-by | 2026-12-22 | Fixed | [#396](https://github.com/kimsourly1912/nuk-cafe-admin/pull/396) |
 | Telegram Open order at pay-by | 2026-12-22 | Fixed | [#395](https://github.com/kimsourly1912/nuk-cafe-admin/pull/395) |

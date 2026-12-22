@@ -2,6 +2,12 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Customer offer left open during a menu refresh (2026-12-22)
+
+- Confirmed #398 merged at `8c03e959` with green PR checks. No open PR or issue overlapped. The visible menu requests an update every minute. MenuOffers.vue keeps the promotion object selected when the panel opened, but reads item prices from refreshed sections. When another offer stays live, the panel remains mounted.
+- Isolated Node replay used the repository's promotion pricing, menu grouping and offer selection functions with synthetic items and stand-ins for Vue refs. A $4 latte showed 25% off and $3. After reducing the discount to 10%, the price became $3.60 with the old badge. Removing the offer while a tea offer remained left 25% off beside $4. Opening the ended offer by ID again failed as expected. No browser or database run.
+- The quote and checkout services fetch current menu prices, and checkout checks the expected total. No incorrect charge observed. Track the selected offer by ID, update its content and items from the same menu snapshot, and close it when absent. Test refresh with a second promotion still live.
+
 ### Highlight Khmer and accented menu names (2026-12-22)
 
 - Keep the search filter unchanged. Map matches in the normalized name to complete characters in the original name using Intl.Segmenter. Older browsers without segmentation keep the previous fallback when the lengths differ.
