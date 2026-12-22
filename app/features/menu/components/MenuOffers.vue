@@ -1,15 +1,17 @@
 <script setup lang="ts">
 /**
  * The menu's offers (M1, D163): each live promotion as a card with its poster, badge and last day,
- * in a row that scrolls sideways on phones. A card opens the offer: the poster large, its words,
- * and the items at its price, each opening the item to add it. Rendered on the server like the
- * rest of the menu; the sheet or dialog is chosen by width only when opened.
+ * in a row that scrolls sideways on phones. A card opens the offer (`MenuOfferSheet`). Rendered on
+ * the server like the rest of the menu; the sheet or dialog is chosen by width only when opened.
  */
-import { AppDrawer, AppModal } from '#components'
 import type { PublicPromotion } from '#shared/contracts/menu-promotions'
 import type { PublicMenuItem } from '#shared/contracts/public-menu'
 import type { MenuSection } from '../utils/menu'
-import { groupItemsByCategory, priceOf } from '../utils/menu'
+
+/** Loaded once the page is quiet, not with the menu, so the first tap still finds it ready (D313). */
+const loadSheet = () => import('./MenuOfferSheet.vue')
+const MenuOfferSheet = defineAsyncComponent(loadSheet)
+onNuxtReady(() => void loadSheet().catch(() => {}))
 
 const props = defineProps<{
   promotions: PublicPromotion[]
@@ -21,12 +23,9 @@ const emit = defineEmits<{ 'open-item': [item: PublicMenuItem] }>()
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const until = (endsOn: string | null) => (endsOn ? `Until ${Number(endsOn.slice(8, 10))} ${MONTHS[Number(endsOn.slice(5, 7)) - 1]}` : null)
 
-const { isCompact } = useLayoutContext()
-const Shell = computed(() => (isCompact.value ? AppDrawer : AppModal))
 const open = ref(false)
 const selectedId = ref<string>()
 const shown = computed(() => props.promotions.find(promotion => promotion.id === selectedId.value))
-const shownGroups = computed(() => groupItemsByCategory(props.sections, shown.value?.itemIds ?? []))
 
 // Another offer can keep this component mounted after the selected offer ends.
 watch(shown, (promotion) => {
@@ -119,83 +118,13 @@ function openItem(item: PublicMenuItem) {
 
     <!-- Mounted once an offer is opened (browser only): the server has no width, so a shell chosen by
       it on the server would differ from a phone's (a hydration mismatch, D251). -->
-    <component
-      :is="Shell"
+    <MenuOfferSheet
       v-if="shown"
       v-model:open="open"
-      :title="shown?.name"
-      :description="shown?.description || shown?.label"
-      :ui="isCompact ? { content: 'max-h-[92dvh]', body: 'overflow-y-auto' } : { content: 'sm:max-w-lg' }"
-    >
-      <template #body>
-        <div
-          v-if="shown"
-          class="space-y-4"
-        >
-          <img
-            v-if="shown.posterUrl"
-            :src="shown.posterUrl"
-            :alt="`Poster: ${shown.name}`"
-            class="mx-auto max-h-[60dvh] w-auto rounded-lg"
-          >
-          <div class="flex flex-wrap items-center gap-2">
-            <UBadge
-              :label="shown.label"
-              color="error"
-              variant="solid"
-            />
-            <span
-              v-if="until(shown.endsOn)"
-              class="text-sm text-muted"
-            >{{ until(shown.endsOn) }}</span>
-          </div>
-          <section
-            v-for="group in shownGroups"
-            :key="group.id"
-            :aria-labelledby="`offer-group-${group.id}`"
-            class="space-y-2"
-          >
-            <h3
-              :id="`offer-group-${group.id}`"
-              class="text-sm font-semibold text-highlighted"
-            >
-              {{ group.name }}
-            </h3>
-            <ul
-              class="grid grid-cols-2 gap-3"
-              :aria-label="`${group.name} in ${shown.name}`"
-            >
-              <li
-                v-for="item in group.items"
-                :key="item.id"
-              >
-                <button
-                  type="button"
-                  class="flex h-full w-full items-start gap-3 rounded-lg border border-default p-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
-                  @click="openItem(item)"
-                >
-                  <MenuItemImage
-                    :image="item.image"
-                    :src="item.imageUrl"
-                    usage="card"
-                    class="size-10 shrink-0 rounded-md"
-                  />
-                  <span class="flex min-w-0 flex-1 flex-col">
-                    <span class="line-clamp-2 text-sm font-medium text-highlighted">{{ item.name }}</span>
-                    <span class="flex flex-wrap items-baseline gap-x-1.5 text-sm tabular-nums">
-                      <span class="font-semibold text-error">{{ formatMinor(priceOf(item).minor) }}</span>
-                      <s
-                        v-if="priceOf(item).regularMinor !== null"
-                        class="text-xs text-muted"
-                      ><span class="sr-only">was </span>{{ formatMinor(priceOf(item).regularMinor) }}</s>
-                    </span>
-                  </span>
-                </button>
-              </li>
-            </ul>
-          </section>
-        </div>
-      </template>
-    </component>
+      :promotion="shown"
+      :until="until(shown.endsOn)"
+      :sections="sections"
+      @open-item="openItem"
+    />
   </section>
 </template>
