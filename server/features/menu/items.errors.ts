@@ -1,4 +1,5 @@
 import type { ItemDeleteBlocker } from '#shared/contracts/menu-items'
+import { MAX_ITEMS } from '#shared/contracts/menu-items'
 import { apiError, ErrorCodes, notFound, versionConflict } from '#server/utils/errors'
 
 export const ItemErrorCodes = {
@@ -11,6 +12,7 @@ export const ItemErrorCodes = {
   MODIFIER_NOT_AVAILABLE: 'MODIFIER_NOT_AVAILABLE',
   ITEM_SELECTION_RULES: 'ITEM_SELECTION_RULES',
   ITEM_HAS_HISTORY: 'ITEM_HAS_HISTORY',
+  ITEM_LIMIT: 'ITEM_LIMIT',
 } as const
 
 export const itemNotFound = () => notFound('This menu item')
@@ -58,3 +60,7 @@ const HISTORY: Record<ItemDeleteBlocker, string> = {
 /** A permanent delete of an item with history (D200): it can only stay archived. */
 export const itemHasHistory = (blocker: ItemDeleteBlocker) =>
   apiError(409, ItemErrorCodes.ITEM_HAS_HISTORY, HISTORY[blocker])
+
+/** One more draft or published item than a cafe can have (D310), created or restored. Archived ones don't count. */
+export const itemLimit = () =>
+  apiError(409, ItemErrorCodes.ITEM_LIMIT, `A cafe can have at most ${MAX_ITEMS} menu items, drafts included. Archive one you don't need first.`)

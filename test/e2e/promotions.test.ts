@@ -3,6 +3,7 @@ import type { Page, Request } from 'playwright-core'
 import { describe, expect, it } from 'vitest'
 import type { Promotion, PromotionResults } from '../../shared/contracts/menu-promotions'
 import { AIRPORT, failures, MENU_COFFEE, MENU_TEA, menuItemSummaryOf, mockApi, pageOf, RIVERSIDE, setupE2e, toast } from './support/mock-api'
+import { uploadedImage } from './support/uploads'
 
 await setupE2e()
 
@@ -146,6 +147,17 @@ describe('Promotions', () => {
     await card(page, 'Opening week').waitFor()
   })
 
+  it('shows the small copy of the poster in the list, and the original on the promotion', async () => {
+    const poster = { id: 'asset-1', url: '/favicon.svg?original', smallUrl: '/favicon.svg?small' }
+    const { page } = await open('/admin/promotions', { promotions: [{ ...COFFEE_WEEK, poster }] })
+    expect(await card(page, 'Coffee week').locator('img').getAttribute('src')).toBe(poster.smallUrl)
+    await card(page, 'Coffee week').getByRole('link', { name: 'Coffee week' }).click()
+    const download = page.getByRole('link', { name: 'Download' })
+    expect(await download.getAttribute('href')).toBe(poster.url)
+    await page.locator(`img[src="${poster.url}"]`).waitFor()
+    expect(await page.locator(`img[src="${poster.smallUrl}"]`).count()).toBe(0)
+  })
+
   it('creates a promotion: discount, chosen items, dates, poster, then publishes it', async () => {
     const { page, sent } = await open('/admin/promotions/new', { promotions: [COFFEE_WEEK] })
     await page.getByLabel('Name').fill('Tea festival')
@@ -195,6 +207,31 @@ describe('Promotions', () => {
       posterId: 'asset-9',
       publish: true,
     } }])
+  })
+
+  it('uploads the poster untouched with a small WebP copy, or alone when the browser can\'t make one', async () => {
+    const { page } = await open('/admin/promotions/new', { promotions: [] })
+    const nextUpload = () => page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/admin/media'))
+    let upload = nextUpload()
+    await choosePoster(page, 1080, 1350)
+    let request = await upload
+    expect(await uploadedImage(page, request, 'file')).toMatchObject({ type: 'image/png', width: 1080, height: 1350 })
+    expect(await uploadedImage(page, request, 'small')).toMatchObject({ type: 'image/webp', width: 384, height: 480 })
+    await page.getByRole('button', { name: 'Replace poster' }).waitFor()
+
+    // Safari: asked for WebP, the canvas gives PNG.
+    await page.evaluate(() => {
+      const toBlob = HTMLCanvasElement.prototype.toBlob
+      HTMLCanvasElement.prototype.toBlob = function (done, type, quality) {
+        return toBlob.call(this, done, type === 'image/webp' ? 'image/png' : type, quality)
+      }
+    })
+    upload = nextUpload()
+    await choosePoster(page, 1080, 1350)
+    request = await upload
+    expect(await uploadedImage(page, request, 'file')).toMatchObject({ type: 'image/png', width: 1080, height: 1350 })
+    expect(await uploadedImage(page, request, 'small')).toBeNull()
+    await page.getByRole('button', { name: 'Replace poster' }).waitFor()
   })
 
   it('a square poster is framed 4:5 first, or kept whole', async () => {

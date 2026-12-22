@@ -37,7 +37,7 @@ describe('the promotion form', () => {
   })
 
   it('opens a saved promotion as it was saved', () => {
-    const form = toPromotionForm(promotion({ discount: { kind: 'amount', amountMinor: 125 }, poster: { id: 'a1', url: '/media/a1.png' }, branches: [{ id: 'b1', name: 'Riverside' }] }))
+    const form = toPromotionForm(promotion({ discount: { kind: 'amount', amountMinor: 125 }, poster: { id: 'a1', url: '/media/a1.png', smallUrl: '/media/small.webp' }, branches: [{ id: 'b1', name: 'Riverside' }] }))
     expect(form).toMatchObject({ kind: 'amount', amount: 1.25, percent: undefined, categoryIds: ['coffee'], allBranches: false, branchIds: ['b1'], posterId: 'a1', posterUrl: '/media/a1.png' })
   })
 })

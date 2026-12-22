@@ -34,7 +34,7 @@ const tenantPath = useTenantPath()
 
 const route = useRoute()
 const branchId = computed(() => String(route.params.branchId ?? ''))
-const { user, signingOut } = useCounterSession()
+const { user } = useCounterSession()
 const branch = computed(() => user.value?.branches.find(b => b.id === branchId.value) ?? null)
 
 const { query, queue, now, serverOffset, updatedAt, localNow, isNew, muted, sound } = useCounterQueue(branchId)
@@ -49,12 +49,8 @@ useHead({ title: () => queueTitle(queue.value?.orders ?? [], longStale.value) })
 const status = useApiQuery('counter:branch-status', request => apiClient.public.branches.list(undefined, request), { server: false })
 const branchStatus = computed(() => status.data.value?.find(b => b.id === branchId.value) ?? null)
 const closedNote = computed(() => (branchStatus.value ? openingText(branchStatus.value) : undefined))
-// Online orders paused (D199): refreshed with the board, so another tablet's pause shows here too.
-const { query: pauseQuery, pausedUntil, resume } = useBranchPause(branchId)
-watch(updatedAt, (loadedAt) => {
-  if (loadedAt && user.value && !signingOut.value) void pauseQuery.refresh()
-})
-const pause = computed(() => pauseQuery.data.value)
+// Online orders paused (D199): part of the queue's answer, so another tablet's pause shows here too.
+const { current: pause, pausedUntil, resume } = useBranchPause(branchId, { fromQueue: true })
 const canResume = computed(() => !!branch.value && branch.value.role !== 'staff')
 const pauseDetail = computed(() => [pause.value?.pausedByName && `By ${pause.value.pausedByName}`, pause.value?.reason].filter(Boolean).join(' · ') || undefined)
 
@@ -140,6 +136,7 @@ useSeoMeta({ robots: 'noindex' })
     <CounterHeader
       v-model:search="search"
       :branch-id="branchId"
+      pause-from-queue
     />
 
     <div

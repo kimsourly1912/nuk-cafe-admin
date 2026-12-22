@@ -13,6 +13,9 @@ import { fetchCafeSettings, useCafeMutations, useCafeSettings } from '../composa
 import type { CafeForm } from '../schemas/cafe-form'
 import { cafeFormSchema, toCafeForm, toUpdateCafeBody } from '../schemas/cafe-form'
 
+/** The logo is shown at 20 to 48 px: 256 px stays sharp on a 3× screen. */
+const LOGO_MAX_EDGE = 256
+
 const { data, error, refresh } = useCafeSettings()
 const { save } = useCafeMutations()
 
@@ -202,6 +205,7 @@ const address = computed(() => (saved.value ? `${origin}${tenantUrl(saved.value.
                   alt="Cafe logo"
                   noun="logo"
                   :crop-ratio="1"
+                  :max-edge="LOGO_MAX_EDGE"
                   :disabled="saving"
                 />
               </UFormField>

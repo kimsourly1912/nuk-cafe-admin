@@ -799,7 +799,7 @@ A form keeps `phone` and `phoneCountry` in its draft, validates them together (`
 
 ## `<ImageInput>`
 
-An image for a record (the cafe's logo, D143, cropped square with `crop-ratio`, D180; a table look's photo, 4:3, D273; a menu item's photo has its own editor since D158, `PhotoEditorModal` in the products feature): a preview with Upload / Replace / Remove. A picked file is checked (JPEG, PNG or WebP; at most `IMAGE_MAX_ORIGINAL_BYTES` before shrinking), made smaller in the browser (`shrinkImage`: the longest side at most 1600 px, WebP; D122), checked against `IMAGE_MAX_BYTES`, and uploaded at once through `useImageUpload()` (`POST /admin/media`, mutation `media:upload`, keyed per input). The form then holds the upload's `url` (the preview) and asset `id` (what the record saves); Remove clears both (saved as `null`). A form waits for `uploading` before saving.
+An image for a record (the cafe's logo, D143, cropped square with `crop-ratio`, D180; a table look's photo, 4:3, D273; a menu item's photo has its own editor since D158, `PhotoEditorModal` in the products feature): a preview with Upload / Replace / Remove. A picked file is checked (JPEG, PNG or WebP; at most `IMAGE_MAX_ORIGINAL_BYTES` before shrinking), made smaller in the browser (the longest side at most `max-edge`, default 1600 px, WebP; D122), checked against `IMAGE_MAX_BYTES`, and uploaded at once through `useImageUpload()` (`POST /admin/media`, mutation `media:upload`, keyed per input). The form then holds the upload's `url` (the preview) and asset `id` (what the record saves); Remove clears both (saved as `null`). A form waits for `uploading` before saving.
 
 Source: `app/components/ImageInput.vue`, `app/composables/useImageUpload.ts`, `app/utils/shrink-image.ts` (all auto-imported).
 
@@ -817,6 +817,7 @@ Source: `app/components/ImageInput.vue`, `app/composables/useImageUpload.ts`, `a
 | `v-model:image-url`, `v-model:image-id` | The upload's `url` and asset `id`; `undefined` for none |
 | `v-model:uploading` | True while the file is being shrunk or uploaded |
 | `crop-ratio` | Width ÷ height to crop every picked photo to (`1` square, `4 / 5` portrait). The crop modal opens after picking and the cropped file is uploaded (already small, not shrunk again). Without it the photo is uploaded whole |
+| `max-edge` | The uploaded file's longest side, at most (default 1600 px). The cafe's logo uses 256: it is only shown at 20 to 48 px (D310) |
 
 The server attaches the asset when the record is saved and releases the one it replaced (the media feature); an upload never saved is purged after 24 hours.
 

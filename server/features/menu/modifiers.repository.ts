@@ -111,6 +111,9 @@ export function nextModifierOrder(db: Db, tenantId: string, groupId: string): Pr
   return nextPosition(db, menuModifiers, menuModifiers.sortOrder, modifiersOfGroup(tenantId, groupId))
 }
 
+/** The cafe's add-on groups, archived ones too: read alone, or in the batch by `requireAtMost` (`MAX_MODIFIER_GROUPS`). */
+export const groupCount = (db: Db, tenantId: string) => db.$count(menuModifierGroups, inTenant(menuModifierGroups, tenantId))
+
 // --- Guards ---
 
 /**

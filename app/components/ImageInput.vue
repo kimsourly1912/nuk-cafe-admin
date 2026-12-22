@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * An image for a record (the cafe's logo, D143; menu photos use the photo editor, D158): preview + Upload/Replace/
- * Remove. The file is checked (type), made smaller in the browser (at most 1600 px, WebP, D122),
+ * Remove. The file is checked (type), made smaller in the browser (at most `maxEdge` px, WebP, D122),
  * checked for size, and uploaded as soon as it's picked; the form then holds the upload's `url` and
  * asset `id`. Remove clears both: the record is saved without an image (`null`).
  *
@@ -23,6 +23,8 @@ const props = withDefaults(defineProps<{
    * after picking, and the upload is the cropped file. Without it, the photo is uploaded whole.
    */
   cropRatio?: number
+  /** The uploaded file's longest side, at most (default 1600 px, D122): less for an image only shown small. */
+  maxEdge?: number
 }>(), { noun: 'image' })
 
 const imageUrl = defineModel<string | undefined>('imageUrl')
@@ -51,7 +53,7 @@ const overlay = useOverlay()
 /** The photo cropped in the crop modal; `null` when it was closed without one. */
 function cropFile(file: File) {
   return overlay.create(ImageCropModal, { destroyOnClose: true })
-    .open({ file, aspectRatio: props.cropRatio, title: `Crop ${props.noun}` })
+    .open({ file, aspectRatio: props.cropRatio, maxEdge: props.maxEdge, title: `Crop ${props.noun}` })
     .result
 }
 
@@ -76,7 +78,7 @@ onChange(async (files) => {
   }
   else {
     preparing.value = true
-    upload = await shrinkImage(file).finally(() => {
+    upload = await shrinkImage(file, props.maxEdge).finally(() => {
       preparing.value = false
     })
   }

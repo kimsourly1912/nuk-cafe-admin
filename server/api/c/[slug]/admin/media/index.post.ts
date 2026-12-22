@@ -1,16 +1,20 @@
-import { IMAGE_MAX_BYTES } from '#shared/contracts/media'
+import { IMAGE_UPLOAD_MAX_BYTES } from '#shared/contracts/media'
 import { uploadImage } from '#server/features/media'
 
 /**
- * Uploads an image (multipart, field `file`): JPEG, PNG or WebP up to 5 MB, checked by its bytes.
+ * Uploads an image (multipart, field `file`): JPEG, PNG or WebP up to 5 MB, checked by its bytes. A
+ * poster also sends `small`, its WebP copy for lists (at most 480 px, D310).
  * 201 with the asset; it stays temporary until a record uses it, and is deleted after 24 hours if
  * none does.
  */
 export default defineEventHandler(async (event) => {
   const actor = await requirePermission(event, { media: ['upload'] })
-  const parts = await readLimitedMultipart(event, IMAGE_MAX_BYTES + 64 * 1024)
-  const part = parts?.find(p => p.name === 'file' && p.filename)
-  const asset = await uploadImage(useDb(), blob, actor, part && { type: part.type ?? '', data: new Uint8Array(part.data) })
+  const parts = await readLimitedMultipart(event, IMAGE_UPLOAD_MAX_BYTES)
+  const file = (name: string) => {
+    const part = parts.find(p => p.name === name && p.filename)
+    return part && { type: part.type ?? '', data: new Uint8Array(part.data) }
+  }
+  const asset = await uploadImage(useDb(), blob, actor, file('file'), file('small'))
   setResponseStatus(event, 201)
   return asset
 })

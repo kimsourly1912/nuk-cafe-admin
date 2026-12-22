@@ -28,7 +28,7 @@ const menu = (): PublicMenuCategory[] => [
 ]
 
 const promotion = (id: string, over: Partial<LivePromotion> = {}): LivePromotion => ({
-  id, name: id, description: '', discount: { kind: 'percent', percent: 10 }, scope: 'menu', itemIds: new Set(), categoryIds: new Set(), endsOn: null, posterUrl: null, ...over,
+  id, name: id, description: '', discount: { kind: 'percent', percent: 10 }, scope: 'menu', itemIds: new Set(), categoryIds: new Set(), endsOn: null, poster: null, ...over,
 })
 
 const items = (categories: PublicMenuCategory[]) => new Map(categories.flatMap(c => [...c.items, ...c.categories.flatMap(s => s.items)]).map(i => [i.id, i]))
@@ -72,7 +72,7 @@ describe('applyPromotions', () => {
     const latte = items(categories).get('latte')!
     expect(latte.variations.map(v => [v.priceMinor, v.regularPriceMinor, v.promotion?.label])).toEqual([[270, 300, '10% off'], [900, 1000, '10% off']])
     expect(latte.promotion).toEqual({ id: 'p1', name: 'p1', label: '10% off' })
-    expect(promotions).toEqual([{ id: 'p1', name: 'p1', description: '', label: '10% off', endsOn: null, posterUrl: null, itemIds: ['latte', 'mocha', 'bread'] }])
+    expect(promotions).toEqual([{ id: 'p1', name: 'p1', description: '', label: '10% off', endsOn: null, posterUrl: null, posterSmallUrl: null, itemIds: ['latte', 'mocha', 'bread'] }])
   })
 
   it('applies to chosen items, and to a main category\'s sub-categories', () => {

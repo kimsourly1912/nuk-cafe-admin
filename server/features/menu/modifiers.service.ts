@@ -1,12 +1,13 @@
 import type { AddModifierInput, CreateModifierGroupInput, ModifierGroup, ModifierGroupListQuery, ModifierVersionInput, ReorderModifiersInput, UpdateModifierGroupInput, UpdateModifierInput } from '#shared/contracts/menu-modifiers'
+import { MAX_MODIFIER_GROUPS } from '#shared/contracts/menu-modifiers'
 import type { Db, Statement } from '#server/utils/batch'
-import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
+import { isStaleWrite, isUniqueViolation, requireAtMost, requireOneChange } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import type { Actor } from '#server/features/identity'
 import { auditStatement } from '#server/features/platform'
 import { itemCountsByGroup } from './items.repository'
-import { modifierArchived, modifierGroupArchived, modifierGroupArchivedFirst, modifierGroupChanged, modifierInUse, modifierGroupNameTaken, modifierGroupNotFound, modifierNameTaken, modifierNotArchived, modifierNotFound, modifiersChanged, selectionRules } from './modifiers.errors'
+import { modifierArchived, modifierGroupArchived, modifierGroupArchivedFirst, modifierGroupChanged, modifierInUse, modifierGroupLimit, modifierGroupNameTaken, modifierGroupNotFound, modifierNameTaken, modifierNotArchived, modifierNotFound, modifiersChanged, selectionRules } from './modifiers.errors'
 import * as repo from './modifiers.repository'
 import type { ModifierGroupRow, ModifierRow } from './modifiers.repository'
 import type { SelectionState } from './modifiers.rules'
@@ -108,6 +109,8 @@ export async function createModifierGroup(db: Db, actor: Actor, input: CreateMod
   const now = new Date()
   const statements: Statement[] = [
     repo.insertGroupStatement(db, { id, tenantId, name: input.name, minSelect: input.minSelect, maxSelect: input.maxSelect, now }),
+    // After the insert, so two creates at once can't both take the last place (D310).
+    requireAtMost(db, repo.groupCount(db, tenantId), MAX_MODIFIER_GROUPS),
     ...repo.insertModifiersStatements(db, input.modifiers.map((m, i) => ({ id: newId(), tenantId, groupId: id, name: m.name, priceDeltaMinor: m.priceDeltaMinor, isDefault: m.isDefault, sortOrder: i + 1 })), now),
     audit(db, actor, 'create', id, { modifiers: input.modifiers.length }),
   ]
@@ -117,6 +120,7 @@ export async function createModifierGroup(db: Db, actor: Actor, input: CreateMod
   catch (error) {
     // Add-on names are unique within the request (the schema), so only the group's name can clash.
     if (isUniqueViolation(error)) throw modifierGroupNameTaken(input.name)
+    if (isStaleWrite(error)) throw modifierGroupLimit()
     throw error
   }
   return loadGroup(db, tenantId, id)

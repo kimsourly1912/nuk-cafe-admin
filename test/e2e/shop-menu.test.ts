@@ -380,7 +380,7 @@ describe('the customer menu', () => {
       const bread = items.find(item => item.name === 'Banana Bread')!
       const coffee = { id: 'coffee', name: 'Coffee special', label: `${discount}% off` }
       const bakery = { id: 'bakery', name: 'Bakery special', label: '10% off' }
-      const details = { posterUrl: null, endsOn: null, description: 'Available today' }
+      const details = { posterUrl: '/favicon.svg?original', posterSmallUrl: '/favicon.svg?small', endsOn: null, description: 'Available today' }
       menu.promotions = [{ ...bakery, ...details, itemIds: [bread.id] }]
       if (discount) menu.promotions.unshift({ ...coffee, ...details, itemIds: [latte.id] })
       latte.promotion = discount ? coffee : null
@@ -395,8 +395,12 @@ describe('the customer menu', () => {
       await route.fulfill({ response, json: menu })
     })
     await page.clock.runFor('01:01')
+    // The row shows the poster's small copy; the opened offer, the original (D310).
+    const special = page.getByRole('article').filter({ has: page.getByRole('button', { name: 'Coffee special' }) })
+    expect(await special.locator('img').getAttribute('src')).toBe('/favicon.svg?small')
     await page.getByRole('button', { name: 'Coffee special' }).click()
     const offer = dialog(page)
+    expect(await offer.getByRole('img', { name: 'Poster: Coffee special' }).getAttribute('src')).toBe('/favicon.svg?original')
     await offer.getByText('25% off', { exact: true }).waitFor()
     await offer.getByText('$3.00', { exact: true }).waitFor()
 

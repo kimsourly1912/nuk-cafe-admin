@@ -101,6 +101,9 @@ export function nextValueOrder(db: Db, tenantId: string, setId: string): Promise
   return nextPosition(db, menuOptionValues, menuOptionValues.sortOrder, valuesOfSet(tenantId, setId))
 }
 
+/** The cafe's option sets, archived ones too: read alone, or in the batch by `requireAtMost` (`MAX_OPTION_SETS`). */
+export const setCount = (db: Db, tenantId: string) => db.$count(menuOptionSets, inTenant(menuOptionSets, tenantId))
+
 // --- Guards ---
 
 /** Aborts the batch unless the set has between 1 and `maxValues` active values (run it after the change). */

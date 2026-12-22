@@ -46,6 +46,7 @@ Published items stay on the customer menu the whole time, under the temporary ca
 
 ## Common problems
 
+- **"A cafe can have at most 200 categories, archived ones included."**: delete one that nothing uses first. Archiving doesn't make room.
 - **"That category has menu items. Move them to a sub-category first, or pick another parent."**: see "Turn a category with items into one with subcategories" above.
 - **"There is already a category named … here."**: names are unique among categories with the same parent.
 - **"Its parent category is archived. Restore the parent first."**

@@ -3,9 +3,9 @@ import { totalPages } from '#shared/contracts/common'
 import type { AvailabilityRuleRef } from '#shared/contracts/menu-availability'
 import type { MenuImage } from '#shared/contracts/media'
 import type { CreateItemInput, ItemCounts, ItemCountsQuery, ItemListQuery, ItemModifierGroup, ItemModifierGroupsInput, ItemVersionInput, MenuItem, MenuItemSummary, ReorderItemsInput, RestoreItemInput, UpdateItemInput } from '#shared/contracts/menu-items'
-import { ITEM_STATUSES } from '#shared/contracts/menu-items'
+import { ITEM_STATUSES, MAX_ITEMS } from '#shared/contracts/menu-items'
 import type { Db, Statement } from '#server/utils/batch'
-import { isStaleWrite, requireOneChange } from '#server/utils/batch'
+import { isStaleWrite, requireAtMost, requireOneChange } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import type { Actor } from '#server/features/identity'
@@ -13,7 +13,7 @@ import { attachStatements, imageSets, mediaNotAvailable, releaseStatement } from
 import { auditStatement } from '#server/features/platform'
 import * as availabilityRepo from './availability.repository'
 import { planRuleLinks, ruleLinksFailure } from './availability.service'
-import { categoryNotALeaf, categoryNotAvailable, itemChanged, itemHasHistory, itemInWrongState, itemNotFound, itemSelectionRules, itemsChanged, modifierGroupNotAvailable, modifierNotAvailable, nothingToSell, optionSetNotAvailable, priceGrid } from './items.errors'
+import { categoryNotALeaf, categoryNotAvailable, itemChanged, itemHasHistory, itemInWrongState, itemLimit, itemNotFound, itemSelectionRules, itemsChanged, modifierGroupNotAvailable, modifierNotAvailable, nothingToSell, optionSetNotAvailable, priceGrid } from './items.errors'
 import * as categoriesRepo from './categories.repository'
 import * as repo from './items.repository'
 import type { GroupWithModifiers, ItemGroupRow, ItemRow, SetWithValues, VariationRow } from './items.repository'
@@ -263,11 +263,12 @@ const audit = (db: Db, actor: Actor, action: string, itemId: string, metadata: R
   auditStatement(db, actor, { action: `menu.item.${action}`, targetType: 'menu_item', targetId: itemId, metadata })
 
 /**
- * Runs an item write. When a guard stops it, finds out which: the item changed, its category (or
- * the target one) is no longer an active leaf, an option set or value, add-on group or add-on, or
- * newly chosen availability rule was archived, or the image expired.
+ * Runs an item write. When a guard stops it, finds out which: the item changed, the cafe has as many
+ * as it can (`addsItem`: a new or restored one), its category (or the target one) is no longer an
+ * active leaf, an option set or value, add-on group or add-on, or newly chosen availability rule was
+ * archived, or the image expired.
  */
-async function runItemBatch(db: Db, tenantId: string, statements: Statement[], check: { itemId?: string, version?: number, categoryId?: string, setIds?: string[], valueIds?: string[], addOns?: { input: ItemModifierGroupsInput, plan: AddOnPlan }, rules?: { ids: string[], added: string[] }, imageId?: string | null }) {
+async function runItemBatch(db: Db, tenantId: string, statements: Statement[], check: { itemId?: string, version?: number, addsItem?: boolean, categoryId?: string, setIds?: string[], valueIds?: string[], addOns?: { input: ItemModifierGroupsInput, plan: AddOnPlan }, rules?: { ids: string[], added: string[] }, imageId?: string | null }) {
   try {
     await db.batch(statements as [Statement, ...Statement[]])
   }
@@ -278,6 +279,7 @@ async function runItemBatch(db: Db, tenantId: string, statements: Statement[], c
       if (!item) throw itemNotFound()
       if (item.version !== check.version) throw itemChanged()
     }
+    if (check.addsItem && await repo.listedItemCount(db, tenantId) >= MAX_ITEMS) throw itemLimit()
     if (check.categoryId) await ensureLeafCategory(db, tenantId, check.categoryId)
     if (check.setIds?.length) {
       const sets = await repo.setsWithValues(db, tenantId, check.setIds)
@@ -327,13 +329,15 @@ export async function createItem(db: Db, actor: Actor, input: CreateItemInput): 
     ...addOnGuards(db, tenantId, addOns),
     ...availabilityRepo.requireActiveRules(db, tenantId, addedRules),
     repo.insertItemStatement(db, { id, tenantId, categoryId: input.categoryId, name: input.name, description: input.description, imageAssetId: input.imageId, sortOrder: await repo.nextItemOrder(db, tenantId, input.categoryId) }, now),
+    // After the insert, so two at once can't both take the last place (D310).
+    requireAtMost(db, repo.listedItemCount(db, tenantId), MAX_ITEMS),
     ...repo.replaceOptionSetsStatements(db, tenantId, id, input.optionSetIds),
     ...gridStatements(db, tenantId, id, grid, now),
     ...repo.replaceModifierGroupsStatements(db, tenantId, id, addOns.groups, addOns.prices),
     ...availabilityRepo.replaceItemRulesStatements(db, tenantId, id, input.availabilityRuleIds),
     ...imageStatements,
     audit(db, actor, 'create', id, { categoryId: input.categoryId, optionSets: input.optionSetIds.length, versions: grid.cells.length, addOnGroups: addOns.groups.length, availabilityRules: input.availabilityRuleIds }),
-  ], { categoryId: input.categoryId, setIds: input.optionSetIds, valueIds, addOns: { input: input.modifierGroups, plan: addOns }, rules: { ids: input.availabilityRuleIds, added: addedRules }, imageId: input.imageId })
+  ], { addsItem: true, categoryId: input.categoryId, setIds: input.optionSetIds, valueIds, addOns: { input: input.modifierGroups, plan: addOns }, rules: { ids: input.availabilityRuleIds, added: addedRules }, imageId: input.imageId })
   return loadItem(db, tenantId, id)
 }
 
@@ -444,6 +448,7 @@ export async function archiveItem(db: Db, actor: Actor, id: string, input: ItemV
  * archived → draft, at the end of its category (which must still be an active leaf). An undo (D152)
  * puts it back where it was instead (its place was kept while archived), in the status it had:
  * back to published passes Publish's checks, so it never shows customers an item with nothing to sell.
+ * Either way it takes one of the cafe's places (`MAX_ITEMS`): refused while there is none.
  */
 export async function restoreItem(db: Db, actor: Actor, id: string, input: RestoreItemInput): Promise<MenuItem> {
   const { tenantId } = actor
@@ -456,10 +461,12 @@ export async function restoreItem(db: Db, actor: Actor, id: string, input: Resto
   await runItemBatch(db, tenantId, [
     repo.touchItemStatement(db, tenantId, id, input.version, new Date(), changes, ['archived']),
     requireOneChange(db),
+    // An archived item isn't counted, so coming back needs a place like a new one (D310).
+    requireAtMost(db, repo.listedItemCount(db, tenantId), MAX_ITEMS),
     repo.requireLeafCategory(db, tenantId, item.categoryId),
     ...(publishing ? [repo.requireSellable(db, tenantId, id)] : []),
     audit(db, actor, 'restore', id, input.undo ? { undo: true, status } : {}),
-  ], { itemId: id, version: input.version, categoryId: item.categoryId })
+  ], { itemId: id, version: input.version, addsItem: true, categoryId: item.categoryId })
   return loadItem(db, tenantId, id)
 }
 
