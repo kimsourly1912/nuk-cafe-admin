@@ -2,6 +2,8 @@ import type { Page, Route } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import type { AssistantStatus } from '../../shared/contracts/assistant'
+import { allowBrowserProblems } from './support/browser-problems'
+import { builtChunk } from './support/built-files'
 import { mockApi, setupE2e } from './support/mock-api'
 
 await setupE2e()
@@ -183,5 +185,96 @@ describe('the help assistant', () => {
     await sheet.getByRole('link', { name: 'Open Payments' }).click()
     await page.waitForURL(address => address.pathname === '/c/nuk/admin/payments')
     await sheet.waitFor({ state: 'hidden' })
+  })
+  /** An admin page with the panel's file held back: `answer` decides what the browser gets. */
+  async function openWithFile(answer: (route: Route) => Promise<void>, width?: number) {
+    allowBrowserProblems(/_nuxt|dynamically imported/)
+    const file = `**${builtChunk('AssistantPanel')}`
+    const page = await open('/c/nuk/admin/staff', width)
+    await page.route(file, answer)
+    return { page, unblock: () => page.unroute(file) }
+  }
+  const failed = (page: Page) => page.getByText('Could not open the assistant', { exact: true }).first()
+
+  it.each([
+    ['the Ask button', (page: Page) => askButton(page).click()],
+    ['Ctrl/⌘+/', (page: Page) => page.keyboard.press('Control+/')],
+  ])('%s when the panel can\'t be downloaded: an error, the panel stays closed, the next press opens it (D313)', async (_, press) => {
+    const { page, unblock } = await openWithFile(route => route.abort('connectionfailed'))
+    await askButton(page).waitFor()
+    await press(page)
+    await failed(page).waitFor()
+    expect(await askButton(page).getAttribute('aria-pressed')).toBe('false')
+    expect(await panel(page).count()).toBe(0)
+
+    await unblock()
+    await press(page)
+    await panel(page).getByText('Answers from the help guide').waitFor()
+    expect(await askButton(page).getAttribute('aria-pressed')).toBe('true')
+  })
+  it.each([
+    ['the Ask button', (page: Page) => askButton(page).click()],
+    ['Ctrl/⌘+/', (page: Page) => page.keyboard.press('Control+/')],
+  ])('%s pressed twice while the panel is downloading: closed until it arrives, then open once (D313)', async (_, press) => {
+    let release!: () => void
+    const held = new Promise<void>(resolve => (release = resolve))
+    const { page } = await openWithFile(async (route) => {
+      await held
+      await route.continue()
+    })
+    await askButton(page).waitFor()
+    const requested = page.waitForRequest(`**${builtChunk('AssistantPanel')}`)
+    await press(page)
+    await press(page)
+    await requested
+    expect(await askButton(page).getAttribute('aria-pressed')).toBe('false')
+    release()
+    await panel(page).getByText('Answers from the help guide').waitFor()
+    await expect.poll(() => panel(page).getAttribute('data-state')).toBe('expanded')
+    expect(await askButton(page).getAttribute('aria-pressed')).toBe('true')
+    expect(await panel(page).count()).toBe(1)
+
+    // Loaded: the next press closes it.
+    await press(page)
+    await expect.poll(() => panel(page).getAttribute('data-state')).toBe('collapsed')
+  })
+
+  it('on a phone: a panel that can\'t be downloaded says so, and the next tap opens it and it stays open (D313)', async () => {
+    const { page, unblock } = await openWithFile(route => route.abort('connectionfailed'), 390)
+    const sheet = page.getByRole('dialog', { name: 'Assistant' })
+    const tap = async () => {
+      await page.getByRole('button', { name: 'Open sidebar' }).click()
+      await askButton(page).click()
+    }
+    await tap()
+    await failed(page).waitFor()
+    expect(await sheet.count()).toBe(0)
+    await unblock()
+    await tap()
+    await sheet.getByRole('textbox', { name: 'Your question' }).waitFor()
+    // Long enough for the slide-over's own opening and the menu's closing to have finished.
+    await page.waitForTimeout(500)
+    expect(await sheet.isVisible()).toBe(true)
+  })
+
+  it('keeps the conversation while closed, and is still open after a page without the admin shell', async () => {
+    const page = await open('/c/nuk/admin/staff')
+    await mockChat(page, [{ body: stream('Press **Add staff member**.') }])
+    await askButton(page).click()
+    await panel(page).getByRole('button', { name: 'How do I add a cashier?' }).click()
+    await panel(page).getByText('Add staff member', { exact: true }).waitFor()
+    await askButton(page).click()
+    await panel(page).getByText('Add staff member', { exact: true }).waitFor({ state: 'detached' })
+    await askButton(page).click()
+    await panel(page).getByText('Add staff member', { exact: true }).waitFor()
+
+    // Change password has another layout: the shell goes and comes back.
+    await page.getByRole('button', { name: 'alice' }).click()
+    await page.getByRole('menuitem', { name: 'Change password' }).click()
+    await page.waitForURL(address => address.pathname === '/c/nuk/admin/change-password')
+    await askButton(page).waitFor({ state: 'detached' })
+    await page.goBack()
+    await panel(page).getByText('Answers from the help guide').waitFor()
+    expect(await askButton(page).getAttribute('aria-pressed')).toBe('true')
   })
 })

@@ -71,6 +71,8 @@ For each screen and overlay, show and test the applicable [states](./page-patter
 - [ ] Conflict (Reload inside the surface, input kept)
 - [ ] **Lost reply:** the server saved it, but the reply was lost. What does the screen say, and is a retry safe? It never claims failure for a result it doesn't know, and a retry sends the same idempotency key or version ([how to test](../feature-standard.md#8-verification-recipes-and-definition-of-done))
 - [ ] **Stale screen:** another device, a menu refresh or a deadline changed this while the screen was open. What happens to the open panel and its buttons? The panel looks its record up again in the latest data, and an action that no longer applies is gone or refused with a reason ([how to test](../feature-standard.md#8-verification-recipes-and-definition-of-done))
+- [ ] Code loaded later: when its download fails, an error shows and the next tap tries again ([`useDialogFile`](./ui-helpers.md#usedialogfile), never `defineAsyncComponent` for something a person opens)
+- [ ] A big screen or library added: `scripts/speed.mjs` compared before and after ([Speed on a phone](../guides/development.md#speed-on-a-phone-d313))
 - [ ] Archived / read-only (why, what still works, restore)
 - [ ] Long names, large numbers and counts, zero values, many rows
 

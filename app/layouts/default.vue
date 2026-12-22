@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { ShortcutsHelp } from '#components'
-import { AssistantPanel, useAssistant } from '~/features/assistant'
+import { useAssistant } from '~/features/assistant'
 import { useAuth } from '~/features/auth'
 import { CafeSwitcher } from '~/features/cafe'
 import { SupportBanner } from '~/features/support'
@@ -204,11 +204,12 @@ const userMenu = computed<DropdownMenuItem[]>(() => [
 
       <slot />
 
-      <!-- Mounted with the shell, closed: only the Ask button or Ctrl/⌘+/ opens it, where it's on.
-           Mounting it at the moment it opens would let USidebar close it again on phones. -->
-      <!-- Mounted from the first opening on, and kept: the conversation lives in it (D254). -->
-      <AssistantPanel
-        v-if="assistant.opened.value"
+      <!-- Mounted once the Ask button or Ctrl/⌘+/ first opens it, when its file has arrived (D313),
+           and kept: the conversation lives in it (D254). It mounts closed and opens itself, or
+           USidebar would close it again on phones. -->
+      <component
+        :is="assistant.panel.value"
+        v-if="assistant.panel.value"
         class="print:hidden"
       />
       <AdminSearch

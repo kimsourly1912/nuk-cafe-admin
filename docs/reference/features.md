@@ -23,7 +23,7 @@ Admin features also export the shell's registrations, not repeated in the table:
 | `exchange-rates` | `exchangeRatesNavigation`, `khqrSetup`, `rielRateSetup` (navigation label "Payments", D102) |
 | `branches` | [`useBranchOptions`](#usebranchoptions); for Explore (D275): [`loadSceneKit`](#loadscenekit) and the pure plan helpers beside it (`toPlan`, `planLane`, wall, slab and look helpers and their types) |
 | `explore` | Nothing yet: the route imports `ExplorePage.vue` (D275) |
-| `assistant` | `AssistantPanel` (an async component: its chunk carries the AI SDK, D254), `useAssistant` (`opened` decides when the shell mounts the panel). Only this feature calls `/api/admin/assistant` (D107, D109) |
+| `assistant` | `useAssistant` (`toggle` loads the panel's file, which carries the AI SDK, then opens it; the shell mounts `panel` once it's there, D254, D313). Only this feature calls `/api/admin/assistant` (D107, D109) |
 | `cafe` | `CafeSwitcher`, `useAccountCafes`, `usePlatformTeam` (Your cafes and the switcher, D144). The cafe's name and logo on every page are the root `useCafe()` and `<CafeLogo>` |
 | `errors` | `classifyError`, `PAGE_FORBIDDEN`, `ErrorKind`, `errorCopy`, `ErrorView`: what `app/error.vue` needs (D143). A new error page is a kind in `classifyError`, its words in `errorCopy` and its view in `ErrorView` |
 | `marketing` | `useMarketingChannels` (M2a, D164) |
