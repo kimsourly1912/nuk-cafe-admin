@@ -295,6 +295,94 @@ describe('delete procedures', () => {
   })
 })
 
+// Every other write to an existing record sends the version it read (architecture.md → Versions).
+// This proves the input requires one, not that the service compares it: its stale-version test does.
+describe('update procedures', () => {
+  /** Makes a new record: there was nothing to read before it. */
+  const CREATES = [
+    'cafeRequests.create', 'platform.tenants.create', 'platform.support.open', 'shop.orders.place', 'counter.tables.create',
+    ...['branches', 'tables', 'looks', 'itemLooks', 'layoutGroups', 'categories', 'items', 'optionSets', 'modifierGroups', 'availabilityRules', 'promotions', 'promotions.posts', 'staff', 'telegram.links', 'marketing.channels.links'].map(name => `admin.${name}.create`),
+    // Each rate, support grant and sent report is a row of its own; the earlier ones stay.
+    'admin.exchangeRates.set', 'admin.support.allow', 'admin.reports.send',
+  ]
+
+  /** Changes something that exists without a version, each with why that is safe in its service. */
+  const WITHOUT_VERSION: Record<string, string> = {
+    'account.confirm': 'marks the caller\'s own session after its password; a repeat marks it again',
+    'account.keepSignedIn': 'sets one flag on the caller\'s own session; a repeat sets it again',
+    'account.deleteAccount': 'asks for the password; the batch checks the account again and empties it once',
+    'platform.accounts.signOut': 'deletes the account\'s sessions and changes nothing else; a repeat finds none',
+    'platform.support.close': 'closes this session\'s open visits; a repeat finds none',
+    'public.checkout.quote': 'calculates prices, writes nothing',
+    'shop.orders.telegram.link': 'replaces the order\'s one-time code: the newest works, the old one stops',
+    'counter.orders.khqr.create': 'answers the open QR or adds one; its batch checks the order\'s version read in the same request',
+    'counter.orders.khqr.check': 'asks Bakong; the payment it records is guarded on the order still waiting',
+    'counter.pause.pause': 'sets the pause from now; a later one replaces it on purpose, both audited',
+    'counter.soldOut.set': 'sets a state, never toggles: a repeat ends in the state asked for',
+    'admin.branches.resume': 'ends the pause running now, guarded on the end it read; not paused changes nothing',
+    'admin.reports.telegramPreview': 'builds a message to read, writes nothing',
+    'admin.khqr.test': 'asks Bakong whether the token works, writes nothing',
+    'admin.khqr.reviews.checkAgain': 'queues unchecked QRs, guarded on each still being unchecked; none while earlier ones wait',
+    'admin.telegram.links.cancel': 'moves a one-time code on only from waiting or confirm; a repeat changes nothing',
+    'admin.telegram.links.confirm': 'moves a one-time code on only from confirm; a repeat is refused',
+    'admin.telegram.destinations.test': 'sends a test message and notes when; no setting changes',
+    'admin.telegram.setRule': 'sets one notification of one chat on or off, never toggles; a repeat ends the same',
+    'admin.telegram.deliveries.retry': 'sends again only a failed message, guarded on that state or a claim',
+    'admin.marketing.channels.links.cancel': 'moves a one-time code on only from waiting or confirm; a repeat changes nothing',
+    'admin.marketing.channels.links.confirm': 'moves a one-time code on only from confirm; a repeat is refused',
+    'admin.support.end': 'ends one grant, guarded on it still being in force; a repeat is refused',
+    'admin.support.endVisit': 'ends one visit, guarded on it still being open; a repeat is refused',
+    'admin.sampleData.loadMenu': 'fills an empty menu a step at a time under a lock; test data, off unless the environment turns it on',
+    'admin.sampleData.loadBranch': 'replaces the branch\'s hours at the version read in the same request; test data, off unless the environment turns it on',
+    'admin.sampleData.reset': 'deletes the whole menu whatever it holds, after a typed RESET; test data, off unless the environment turns it on',
+  }
+
+  /** The version under another name or place: one per item of a new order, or the pause's own end. */
+  const VERSION_FIELDS: Record<string, string[]> = {
+    'admin.categories.reorder': ['items', 'version'],
+    'admin.items.reorder': ['items', 'version'],
+    'counter.pause.resume': ['expectedUntil'],
+  }
+
+  /** Version 0 is "not saved yet": the first save creates the row, and loses to another first save. */
+  const FROM_ZERO = ['platform.tenants.updateNotes', 'admin.layout.save', 'admin.khqr.save', 'admin.khqr.saveToken']
+
+  type Schema = v.GenericSchema & { entries?: Record<string, Schema>, options?: Schema[], item?: Schema }
+  const inputOf = (name: string) => (procedureOf(name)['~orpc'] as unknown as { inputSchema?: Schema }).inputSchema
+
+  /** The field in every shape the input can take (each option of a variant); `undefined` where one lacks it. */
+  function fieldsAt(schema: Schema | undefined, [key, ...rest]: string[]): (Schema | undefined)[] {
+    if (!key || !schema) return [schema]
+    if (schema.options) return schema.options.flatMap(option => fieldsAt(option, [key, ...rest]))
+    if (schema.item) return fieldsAt(schema.item, [key, ...rest])
+    return fieldsAt(schema.entries?.[key], rest)
+  }
+
+  const refuses = (schema: Schema, values: unknown[]) => values.every(value => !v.safeParse(schema, value).success)
+
+  function sendsVersion(name: string): boolean {
+    const path = VERSION_FIELDS[name] ?? ['version']
+    return fieldsAt(inputOf(name), path).every((field) => {
+      if (!field) return false
+      if (path.at(-1) !== 'version') return refuses(field, [undefined, null, ''])
+      return v.safeParse(field, 1).success && v.safeParse(field, 0).success === FROM_ZERO.includes(name) && refuses(field, [undefined, null, -1, 1.5])
+    })
+  }
+
+  const writes = all.filter(entry => !['GET', 'DELETE'].includes(entry.method)).map(entry => entry.name)
+  const unversioned = writes.filter(name => !sendsVersion(name))
+
+  it('require the version read, or say here why not', () => {
+    expect(unversioned.filter(name => !CREATES.includes(name) && !Object.hasOwn(WITHOUT_VERSION, name)),
+      'No version: add `version: versionSchema` to the input and compare it in the write, or list the procedure here (CREATES, or WITHOUT_VERSION with why its service is safe)').toEqual([])
+  })
+
+  it('has no exception for a procedure that is gone or sends a version now', () => {
+    expect([...CREATES, ...Object.keys(WITHOUT_VERSION)].filter(name => !unversioned.includes(name)), 'Remove it from CREATES or WITHOUT_VERSION').toEqual([])
+    expect([...Object.keys(VERSION_FIELDS), ...FROM_ZERO].filter(name => !writes.includes(name) || !sendsVersion(name)), 'Remove it from VERSION_FIELDS or FROM_ZERO').toEqual([])
+  })
+})
+
 describe('withPathPipe', () => {
   it('adds the path to a checked body and keeps its checks', () => {
     const schema = withPathPipe({ slug: v.string() }, v.pipe(v.strictObject({ a: v.number() }), v.check(input => input.a > 0, 'positive')))
