@@ -88,7 +88,7 @@ If someone saves the item while you have it open, your **Save** is refused: "Som
 
 ## Common problems
 
-- **"A cafe can have at most 300 menu items, archived ones included."**: delete one that nothing uses first. Archiving doesn't make room.
+- **"A cafe can have at most 300 menu items, drafts included."**: archive an item you don't need, then create or restore again. Archived items don't count.
 - **"Switch on and price at least one version before publishing."**: open the item, switch on a version in Options and prices and give it a price, save, then publish.
 - **"That category has sub-categories; put the item in one of them."**: choose one of its subcategories as the category.
 - **"Choose an active option set / add-on group / category"**: something the item uses was archived. Remove it from the item or restore it in its library.
