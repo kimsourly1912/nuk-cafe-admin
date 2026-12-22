@@ -51,8 +51,5 @@ Status of every plan, checked against GitHub and the code on 2026-12-05 (D296). 
 | [modifier-groups](modifier-groups.md) | Historical | Step 3.8b part 2b |
 | [list-ui-refresh](list-ui-refresh.md) | Historical | 2026-09-26; the rules now live in the [UI reference](../reference/ui.md) and [page patterns](../reference/page-patterns.md) |
 | [ui-standardization](ui-standardization.md) | Historical | Rollout done (steps 1–6); the rules live in the reference pages |
-| [admin-foundation-hardening](admin-foundation-hardening.md) | Historical | Written for the former Spring API |
-| [products](products.md) | Historical | Written for the former Spring API |
-| [schedules](schedules.md) | Historical | Written for the former Spring API; replaced by availability rules |
 
 A new plan gets a row here when it is written.

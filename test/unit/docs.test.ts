@@ -157,6 +157,11 @@ describe('agent documentation (D296)', () => {
     expect(FILES.length).toBeGreaterThan(50)
   })
 
+  it('keeps AGENTS.md under 8 KiB, since every session loads it', () => {
+    // Move detail to the page that owns it (docs/README.md → Maintenance) instead of raising this.
+    expect(statSync(join(ROOT, 'AGENTS.md')).size).toBeLessThan(8192)
+  })
+
   it('has no broken relative links or anchors', () => {
     const broken: string[] = []
     for (const file of FILES) {
@@ -183,8 +188,9 @@ describe('agent documentation (D296)', () => {
     const index = read(join(ROOT, 'docs/decision-index.md'))
     const missing = decisions
       .filter(([heading, id]) => !index.includes(`| [${id}](decisions.md#${headingSlug(heading!.slice(4))}) |`))
-      .map(([heading, id, title]) => `| [${id}](decisions.md#${headingSlug(heading!.slice(4))}) | ${title} |`)
-    // Each line above is the row to add (or correct) under "Entries by ID", in ID order.
+      .map(([heading, id, title]) => `| [${id}](decisions.md#${headingSlug(heading!.slice(4))}) | ${title} | |`)
+    // Each line above is the row to add (or correct) under "Entries by ID", in ID order; the last
+    // cell is "Replaced by", filled when a later decision replaces or amends this one.
     expect(missing).toEqual([])
   })
 

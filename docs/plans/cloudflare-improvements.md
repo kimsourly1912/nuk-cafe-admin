@@ -70,7 +70,7 @@ Compare actual local D1 plans and rows read with the old predicate, both before 
 
 ## Owner security checklist (D244)
 
-Settings outside the repository, done by the owner in the Cloudflare and GitHub dashboards. All free on the current plans; no new subscription (D215). Record each one's date and what was read back in [progress](../progress.md#security-hardening-ci-pinning-no-v-html-staging-access-d244-2026-10-31); an unchecked box is not done. Dashboard paths move: follow Cloudflare's current docs if a name differs.
+Settings outside the repository, done by the owner in the Cloudflare and GitHub dashboards. All free on the current plans; no new subscription (D215). Record each one's date and what was read back beside its box ([background](../progress.md#security-hardening-ci-pinning-no-v-html-staging-access-d244-2026-10-31)); an unchecked box is not done. Dashboard paths move: follow Cloudflare's current docs if a name differs.
 
 **Accounts (first: whoever holds these holds everything below, the backups included)**
 

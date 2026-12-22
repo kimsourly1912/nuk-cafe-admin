@@ -36,7 +36,7 @@ Prepared 2026-12-03 without production access. Everything below that says *verif
 
 Names only. Never paste a key or token into chat, an issue, CI or this repository.
 
-- **Owner approval** recorded in `docs/progress.md` before starting (date, which night's file).
+- **Owner approval** recorded in the drill's pull request before starting (date, which night's file).
 - **The age private key** `angder-backup-key.txt`, from the password manager or the offline copy (setup step 4 in [operations](operations.md#setting-it-up)). If the spare key exists, try it too: it proves the spare works.
 - **Cloudflare login** to the **production account** with two-step sign-in. It is used for the dashboard download and for Wrangler. Use your own `wrangler login` session on your machine. Do **not** use `CLOUDFLARE_API_TOKEN` or the backup Worker's tokens (`BACKUP_*`, `D1_EXPORT_TOKEN`): those stay in GitHub/Worker secrets.
 - **A trusted computer** with full-disk encryption, `age` (`age --version`), Node 24 and pnpm, a checkout of `main` with `pnpm install` done, and about 3× the backup size free on disk.
@@ -138,7 +138,7 @@ Anything else is a **fail**. Record it and don't call backups working.
 
 ### 7. Record, then clean up (5–10 min)
 
-Add to `docs/progress.md` (no customer data, no keys): date, approver, object key, encrypted size, `encrypted.sha256`, export night, drill database id, each pass item's result, each step's duration, the total time from download to step 6, and anything that failed or surprised you. Then:
+Add to that pull request, with a short entry in `docs/progress.md` linking it (no customer data, no keys): date, approver, object key, encrypted size, `encrypted.sha256`, export night, drill database id, each pass item's result, each step's duration, the total time from download to step 6, and anything that failed or surprised you. Then:
 
 ```sh
 wr d1 delete angder-restore-drill-<yyyymmdd>            # answer the prompt; check that it's gone in the dashboard

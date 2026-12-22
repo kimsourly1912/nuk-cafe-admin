@@ -198,7 +198,7 @@ Dates are when the decision was made. All of these were agreed with the project 
 > **Superseded by D41:** we own the API now; the schedule contract is defined there.
 - **Context:** the schedule contracts (request time format, timezone, PUT semantics for `items`, deleting a schedule products use) are unanswered, and the backend and project owner rarely reply. Deferring create/edit/delete would leave staff unable to manage schedules.
 - **Decision (user, for Schedules):** build them, choosing per [Open] item the encoding that is **safe under every plausible backend meaning**, backed by whatever real evidence exists. The unauthenticated `/public/**` endpoints of the dev API show real response formats without a staff login. Each choice is listed in the plan as "verify on first staff login". Only what no encoding makes safe stays deferred.
-- **Applied:** times round-trip as `HH:mm` (the format the API returns), shown with the record's `timezone`, never converted. Edit re-sends the existing product ids for `items` (keeps links under replace or merge; the form loads the detail first because the list has no `items`). Delete only for schedules not in use, re-checked with a fresh `GET /{id}` right before `DELETE`: the effect on linked menu items is unknown, so no encoding makes it safe. Details: [plans/schedules.md](plans/schedules.md).
+- **Applied:** times round-trip as `HH:mm` (the format the API returns), shown with the record's `timezone`, never converted. Edit re-sends the existing product ids for `items` (keeps links under replace or merge; the form loads the detail first because the list has no `items`). Delete only for schedules not in use, re-checked with a fresh `GET /{id}` right before `DELETE`: the effect on linked menu items is unknown, so no encoding makes it safe. Details: plans/schedules.md.
 - **Not a license to guess:** a restrictive, reversible form rule (days and times required) is a [Choice]; a semantic the backend decides (overnight ranges) gets no rule of our own.
 
 ### D33: Schedule times in the viewer's timezone, 12-hour, 2026-09-26
@@ -3625,3 +3625,16 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - A failed scan could leave the earlier table selected. A customer who moved seats could return to the menu and order for the earlier table.
 - When the scan returns 404, clear the table in this browser tab and keep the cart. The regular menu can take pickup orders. A temporary scan failure retains the earlier selection while the customer can retry. A successful scan selects the table named by the code.
 - The scan page observes the stored selection as well as the error because the browser can finish loading the saved table after the 404 arrives.
+
+### D306: Short work log entries, and the rest of the agent docs cleanup (2026-12-22)
+
+- **Context:** [D296](#d296-living-lists-out-of-the-progress-log-a-plans-index-and-a-docs-check-2026-12-05) made `docs/progress.md` the dated work log and kept current-state short. The log is now about 600 KB, because each step writes its evidence there as well as in its pull request. current-state listed pull requests in review and recently merged, both of which GitHub shows and both of which went stale again. AGENTS.md, which every session loads, had passed its 8 KiB budget with nothing to check it.
+- **Decision** (updates D296):
+  - **One log entry per pull request, at most 3 lines, linking it.** The pull request holds the evidence. The log stays a searchable, dated list in the repository, without a second copy that drifts and that every change to the same file has to merge around. Older entries stay as they are.
+  - **current-state holds only what waits on the owner and the open follow-ups.**
+  - **AGENTS.md stays under 8,192 bytes**, checked by `test/unit/docs.test.ts`; detail moves to the page that owns it.
+  - **Security findings:** the repository is public, so an unfixed finding goes to the owner in private and is written down only once its fix is merged.
+  - A [pull request template](../.github/pull_request_template.md) asks for the evidence, what was not checked, the lost reply and the stale screen.
+  - The decision index has a **Replaced by** column, filled only where this log says so. "How to verify" has topic headings. Three Historical plans written for the former Spring API and the 2026-10-13 docs inventory are deleted; git history keeps them.
+- **Unchanged:** no nested instruction files (D167), and the logs are not split by month (D296): agents search them, and every inbound anchor would move.
+- **Consequences:** the log alone no longer says how a change was verified; follow its link, which needs GitHub. The size test fails a change that grows AGENTS.md past the budget.

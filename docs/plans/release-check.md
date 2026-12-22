@@ -46,7 +46,7 @@ Use a verified staging test customer, two counter sessions for the same staging 
 | In Admin → Reports, open the branch and business date. Find the test order in Order history and export CSV | The order has one Cash USD payment, the same amount and one Preparing transition. Summary, History and the export agree. |
 | In the owner's dedicated staging test Telegram chat, send that Summary with Attach CSV | One report and one CSV arrive, and Telegram → Delivery history shows Sent. If delivery is unconfirmed, record the result and inspect the chat before trying another copy. Run this step only with a test chat designated for the shift check. |
 
-Record each step as Passed, Failed or Blocked with the checked revision and device in `docs/progress.md`. Keep credentials, customer names and private chat details out of the evidence.
+Record each step as Passed, Failed or Blocked with the checked revision and device in the release's pull request, linked from `docs/progress.md`. Keep credentials, customer names and private chat details out of the evidence.
 
 ## Hand check result, 2026-10-01 (staging, run for the owner by an AI browser agent): NOT PASSED
 

@@ -10,7 +10,7 @@ Use this shared record to choose one flow and avoid repeating work across sessio
 
 ## After an audit
 
-Update the scenario in place with its date, status, reference and evidence. Use **Checked** for a scoped audit with no finding and **Open** for unresolved findings. Distinguish reproduced behavior from code inference and reports. Include the next step for open work. Record a proposed fix as **PR in progress** with its branch or PR. Confirm the merge on main before marking **Fixed**. Return a closed, unmerged fix to **Open** if unresolved. Keep detailed test results in the PR or progress log.
+Update the scenario in place with its date, status, reference and evidence. Use **Checked** for a scoped audit with no finding and **Open** for unresolved findings. Distinguish reproduced behavior from code inference and reports. Include the next step for open work. Record a proposed fix as **PR in progress** with its branch or PR. Confirm the merge on main before marking **Fixed**. Return a closed, unmerged fix to **Open** if unresolved. Keep detailed test results in the PR.
 
 ## Unresolved
 
