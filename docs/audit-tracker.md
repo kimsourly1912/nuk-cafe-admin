@@ -16,7 +16,7 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| Customer menu search highlights in Khmer and mixed names | 2026-12-22 | Open | Isolated Node replay found កាហ្វេ Latte for Latte but returned no highlighted part. Map matches back to the original text and test Khmer and combining accents. |
+| Customer menu search highlights in Khmer and mixed names | 2026-12-22 | PR in progress | [#398](https://github.com/kimsourly1912/nuk-cafe-admin/pull/398) highlights complete characters in the original name. Confirm CI and merge. |
 
 ## Merged fixes
 

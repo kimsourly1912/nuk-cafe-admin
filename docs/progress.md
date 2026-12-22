@@ -2,6 +2,11 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Highlight Khmer and accented menu names (2026-12-22)
+
+- Keep the search filter unchanged. Map matches in the normalized name to complete characters in the original name using Intl.Segmenter. Older browsers without segmentation keep the previous fallback when the lengths differ.
+- Isolated Node replay failed on the old mixed-name highlight and passed on the new one. Nine sample queries returned the same item IDs before and after. Added unit cases for Khmer, mixed names and decomposed accents plus a browser check with a renamed item in the test tab's menu response. Project checks run in CI.
+
 ### Customer menu search highlights (2026-12-22)
 
 - Confirmed #397 merged on main at `ac13604f` with green PR checks. No overlapping open PR or issue. The branch menu supplies item names and descriptions. MenuPage.vue searches the loaded sections locally. MenuItemCard.vue highlights matching parts of the original name. Searching makes no order or cart write.
