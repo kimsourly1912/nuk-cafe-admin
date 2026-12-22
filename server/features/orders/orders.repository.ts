@@ -515,6 +515,7 @@ export function orderActivityQuery(db: Db, tenantIds: string[], since: Date) {
   }).from(requested).where(exists(latest))
 }
 
+/** Across cafes: the platform console's usage numbers for these cafes (`orderActivityQuery`). */
 export function orderActivity(db: Db, tenantIds: string[], since: Date): Promise<{ tenantId: string, recent: number, lastPlacedAt: Date | null }[]> {
   if (!tenantIds.length) return Promise.resolve([])
   return orderActivityQuery(db, tenantIds, since)
@@ -533,7 +534,7 @@ export function inProgressOrdersOf(db: Db, customerId: string) {
 }
 
 /**
- * Across cafes (a guest is a person's, not a cafe's, D156): of these customers, the ones with an order
+ * Across cafes: a guest is a person's, not a cafe's (D156). Of these customers, the ones with an order
  * placed since `since`. Ids only (`orders_customer_idx`). For the idle-guest cleanup (D236).
  */
 export async function customersWithOrdersSince(db: Db, customerIds: readonly string[], since: Date): Promise<string[]> {

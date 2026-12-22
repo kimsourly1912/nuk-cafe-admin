@@ -29,7 +29,7 @@ export interface ErasureFacts {
   cafeAccess: boolean
 }
 
-/** The account as deletion checks it, in one read. */
+/** Across cafes: the account as its deletion checks it, access to any cafe included, in one read. */
 export async function erasureFacts(db: Db, userId: string): Promise<ErasureFacts | undefined> {
   const row = await firstRow(db.select({
     email: user.email,
@@ -49,7 +49,7 @@ export async function erasureFacts(db: Db, userId: string): Promise<ErasureFacts
 }
 
 /**
- * Replaces who the account was (D237): name, email, picture; marks it deleted. Only if it is still
+ * Across cafes: replaces who the account was (D237): name, email, picture; marks it deleted. Only if it is still
  * at the email read (so not deleted meanwhile), with no cafe access and no platform role:
  * follow it with `requireOneChange`. The row stays, since orders and payments reference it.
  */

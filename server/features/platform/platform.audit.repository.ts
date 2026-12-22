@@ -33,7 +33,7 @@ export async function listAuditEvents(db: Db, filter: AuditFilter): Promise<{ ro
   return { rows, total: total?.total ?? 0 }
 }
 
-/** A scalar subquery for a guard in a caller's batch, across cafes for one platform actor. */
+/** Across cafes: what one platform actor did since `since`, as a scalar subquery for a guard in the caller's batch. */
 export function actorAuditCountSince(db: Db, actorId: string, action: string, since: Date): SQL {
   return db.$count(auditEvents, and(eq(auditEvents.actorId, actorId), eq(auditEvents.action, action), gte(auditEvents.at, since)))
 }

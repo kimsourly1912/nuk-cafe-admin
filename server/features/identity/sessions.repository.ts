@@ -49,7 +49,7 @@ export function endConfirmationSessionStatement(db: Db, userId: string, sessionI
   return db.delete(session).where(and(eq(session.id, sessionId), eq(session.userId, userId), sql`coalesce(${session.confirmFailures}, 0) >= ${max}`)).returning({ id: session.id })
 }
 
-/** Owns at least one cafe (an admin of it): who may choose Keep me signed in (D286). */
+/** Across cafes: the account owns at least one (an admin of it): who may choose Keep me signed in (D286). */
 export async function ownsACafe(db: Db, userId: string): Promise<boolean> {
   const [row] = await db.select({ id: member.id }).from(member)
     .where(and(eq(member.userId, userId), eq(member.role, 'owner')))
@@ -58,7 +58,7 @@ export async function ownsACafe(db: Db, userId: string): Promise<boolean> {
 }
 
 /**
- * This session chose Keep me signed in **and** its account still owns a cafe (D286), in one read.
+ * Across cafes: this session chose Keep me signed in **and** its account still owns a cafe (D286), in one read.
  * Asked only for a workspace session past its first day, so most requests never make it.
  */
 export async function isKeptOwnerSession(db: Db, userId: string, sessionId: string): Promise<boolean> {
