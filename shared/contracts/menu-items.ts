@@ -19,7 +19,7 @@ export type ItemStatus = typeof ITEM_STATUSES[number]
 export const GRID_VARIATION_STATUSES = ['active', 'disabled'] as const
 export type GridVariationStatus = typeof GRID_VARIATION_STATUSES[number]
 
-/** Draft and published items a cafe can have (D309). Archived ones don't count: an ordered item can't be deleted (D200). */
+/** Draft and published items a cafe can have (D310). Archived ones don't count: an ordered item can't be deleted (D200). */
 export const MAX_ITEMS = 300
 export const ITEM_NAME_MAX = 80
 export const ITEM_DESCRIPTION_MAX = 500

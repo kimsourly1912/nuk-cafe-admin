@@ -91,7 +91,7 @@ export async function createOptionSet(db: Db, actor: Actor, input: CreateOptionS
   const now = new Date()
   const statements: Statement[] = [
     repo.insertSetStatement(db, { id, tenantId, name: input.name, now }),
-    // After the insert, so two creates at once can't both take the last place (D309).
+    // After the insert, so two creates at once can't both take the last place (D310).
     requireAtMost(db, repo.setCount(db, tenantId), MAX_OPTION_SETS),
     ...repo.insertValuesStatements(db, input.values.map((name, i) => ({ id: newId(), tenantId, setId: id, name, sortOrder: i + 1 })), now),
     audit(db, actor, 'create', id, { values: input.values.length }),

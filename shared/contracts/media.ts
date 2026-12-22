@@ -14,7 +14,7 @@ export type ImageType = typeof IMAGE_TYPES[number]
 export const IMAGE_MAX_BYTES = 5 * 1024 * 1024
 
 /**
- * A poster's small copy (D309), for lists that show it about 80 px wide: a WebP made in the browser,
+ * A poster's small copy (D310), for lists that show it about 80 px wide: a WebP made in the browser,
  * its longest side at most this. The server refuses anything else.
  */
 export const SMALL_COPY_MAX_EDGE = 480

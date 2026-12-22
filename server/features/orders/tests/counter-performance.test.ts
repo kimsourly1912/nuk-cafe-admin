@@ -76,7 +76,7 @@ it('uses three database calls/six SQL reads per fresh poll, independent of queue
   expect(first.orders.every(o => o.id !== 'other' && o.id !== 'foreign')).toBe(true)
   expect(batch).toHaveBeenCalledTimes(1)
   expect(batch.mock.calls[0]![0]).toHaveLength(4)
-  // libsql logs the context read and the branch's pause (D309: no request of its own), not the batch's four statements.
+  // libsql logs the context read and the branch's pause (D310: no request of its own), not the batch's four statements.
   expect(queries).toHaveLength(2)
   expect((await listCounterQueue(db, actor, NOW)).orders).toEqual(first.orders)
   expect(batch).toHaveBeenCalledTimes(2)

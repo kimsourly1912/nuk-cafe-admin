@@ -109,7 +109,7 @@ export async function createModifierGroup(db: Db, actor: Actor, input: CreateMod
   const now = new Date()
   const statements: Statement[] = [
     repo.insertGroupStatement(db, { id, tenantId, name: input.name, minSelect: input.minSelect, maxSelect: input.maxSelect, now }),
-    // After the insert, so two creates at once can't both take the last place (D309).
+    // After the insert, so two creates at once can't both take the last place (D310).
     requireAtMost(db, repo.groupCount(db, tenantId), MAX_MODIFIER_GROUPS),
     ...repo.insertModifiersStatements(db, input.modifiers.map((m, i) => ({ id: newId(), tenantId, groupId: id, name: m.name, priceDeltaMinor: m.priceDeltaMinor, isDefault: m.isDefault, sortOrder: i + 1 })), now),
     audit(db, actor, 'create', id, { modifiers: input.modifiers.length }),

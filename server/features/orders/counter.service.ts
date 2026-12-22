@@ -92,7 +92,7 @@ async function businessDateOf(db: Db, tenantId: string, branchId: string, now: D
 /**
  * The branch's orders still in play, the riel rate, KHQR (and whether this server checks it with
  * Bakong, `automaticCheck`, D131), the server's clock, how many finished today, and whether online
- * orders are paused (D199, D309).
+ * orders are paused (D199, D310).
  */
 export async function listCounterQueue(db: Db, actor: BranchActor, now = new Date(), automaticCheck?: boolean): Promise<CounterQueue> {
   const context = await repo.counterContext(db, actor.tenantId, actor.branchId, now)

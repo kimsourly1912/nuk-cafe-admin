@@ -16,7 +16,7 @@ export { MINUTES_PER_DAY } from './common'
 export const AVAILABILITY_STATUSES = ['active', 'archived'] as const
 export type AvailabilityStatus = typeof AVAILABILITY_STATUSES[number]
 
-/** Availability rules a cafe can have, archived ones included (D309). */
+/** Availability rules a cafe can have, archived ones included (D310). */
 export const MAX_AVAILABILITY_RULES = 200
 export const AVAILABILITY_RULE_NAME_MAX = 40
 /** Windows per rule: three a day, every day. */

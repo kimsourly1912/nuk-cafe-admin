@@ -5,6 +5,7 @@ import { cafeSlugParam, counterPath, deleteAtVersion, idempotencyErrors, idempot
 import { ORDER_SOURCES } from './marketing'
 import { orderReadyAlertSchema, orderReadyLinkSchema } from './notifications'
 import { promotionTagSchema } from './menu-promotions'
+import { GUEST_NAME_MAX, LINE_MAX_QUANTITY, LINE_NOTE_MAX, ORDER_MAX_LINES } from './order-values'
 
 /**
  * Orders (phase 6). Step 6.3 (D101): the counter (below). Step 6.2 (D99): placing an order,
@@ -15,16 +16,10 @@ import { promotionTagSchema } from './menu-promotions'
  * (D45). A quote is never a promise: placing the order (step 6.2) prices it again.
  */
 
-/** Lines in one order (owner, 2026-09-29). */
-export const ORDER_MAX_LINES = 30
-/** Units of one line (owner, 2026-09-29). */
-export const LINE_MAX_QUANTITY = 20
-/** A line's note, e.g. "Less ice" (owner, 2026-09-29). */
-export const LINE_NOTE_MAX = 140
+export * from './order-values'
+
 /** How long a quote's prices are shown before the page asks again (owner, 2026-09-29). */
 export const QUOTE_TTL_MINUTES = 10
-/** Online orders stop this long before the branch closes (owner, 2026-09-29, Q40). */
-export const LAST_ORDERS_MINUTES = 15
 /** An unpaid order is cancelled after this (D45; the expiry task is step 6.6). */
 export const PAYMENT_WINDOW_MINUTES = 30
 /** Unpaid orders one customer may have at once (owner, 2026-09-29). */
@@ -155,9 +150,6 @@ export const checkoutQuoteResultSchema = v.object({
 })
 export type CheckoutQuote = v.InferOutput<typeof checkoutQuoteResultSchema>
 
-/** A guest's name, as the counter shows it (D156). */
-export const GUEST_NAME_MAX = 40
-
 /**
  * `POST /api/shop/orders` (header `Idempotency-Key`): places the order for the signed-in customer:
  * an account, or a guest naming themselves (`guestName`, D156). The lines are priced again;
@@ -185,11 +177,6 @@ export type PlaceOrderInput = v.InferOutput<typeof placeOrderSchema>
 
 export type OrderLine = v.InferOutput<typeof orderLineSchema>
 
-/** What promotions took off these lines, in cents (M1, D163). */
-export function savingsOf(lines: { regularUnitPriceMinor: number | null, unitPriceMinor: number | null, quantity: number }[]): number {
-  return lines.reduce((sum, line) => sum + (line.regularUnitPriceMinor !== null && line.unitPriceMinor !== null ? (line.regularUnitPriceMinor - line.unitPriceMinor) * line.quantity : 0), 0)
-}
-
 /** Who cancelled an order, as its customer is told (step 6.5, D106). */
 export const CANCELLED_BY = ['customer', 'cafe', 'system'] as const
 export type CancelledBy = typeof CANCELLED_BY[number]
@@ -211,9 +198,6 @@ export type Order = v.InferOutput<typeof orderSchema>
 
 /** One order in the customer's list: enough for a row, without the lines. */
 export type OrderSummary = v.InferOutput<typeof orderSummarySchema>
-
-/** Statuses still in play for the customer: shown under "In progress". */
-export const IN_PROGRESS_STATUSES = ['awaiting_payment', 'preparing', 'ready'] as const satisfies readonly OrderStatus[]
 
 /** `GET /api/shop/orders?page=&pageSize=`: the signed-in customer's orders. */
 export const customerOrdersQuerySchema = v.object(pageQuerySchema)
@@ -693,7 +677,7 @@ export const counterQueueSchema = v.object({
   serverTime: v.string(),
   /** Orders of today's business day already completed or cancelled ("Finished today (24)", step 10.2). */
   finishedToday: v.number(),
-  /** Whether online orders are paused (D199), read with every refresh instead of by a second request (D309). */
+  /** Whether online orders are paused (D199), read with every refresh instead of by a second request (D310). */
   pause: branchPauseSchema,
 })
 

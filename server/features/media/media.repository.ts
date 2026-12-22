@@ -18,7 +18,7 @@ export interface MediaRow {
   byteSize: number
   state: 'temporary' | 'attached'
   stateChangedAt: Date
-  /** Set on a menu photo's files (D158) and a poster's small copy (D309): the upload they belong to. */
+  /** Set on a menu photo's files (D158) and a poster's small copy (D310): the upload they belong to. */
   parentId: string | null
   placeholder: string | null
   edit: PhotoEdit | null
@@ -33,7 +33,7 @@ export interface NewAsset {
   sha256: string
   uploadedBy: string
   now: Date
-  /** A menu photo's file (D158) or a poster's small copy (D309). */
+  /** A menu photo's file (D158) or a poster's small copy (D310). */
   parentId?: string
   variant?: MediaVariant
   width?: number
@@ -71,7 +71,7 @@ export async function findAsset(db: Db, tenantId: string, id: string): Promise<M
   return firstRow(db.select(assetColumns).from(mediaAssets).where(byId(mediaAssets, tenantId, id)))
 }
 
-/** Roots with their photo files (D158) or small copy (D309) in one snapshot per ID piece. Uses the asset primary key and media_assets_parent_idx. */
+/** Roots with their photo files (D158) or small copy (D310) in one snapshot per ID piece. Uses the asset primary key and media_assets_parent_idx. */
 export async function imageRows(db: Db, tenantId: string, ids: string[]): Promise<{ assets: MediaRow[], variants: VariantRow[] }> {
   const source = alias(mediaAssets, 'photo_source')
   const pieces = await readInChunks(ids, async (piece) => {

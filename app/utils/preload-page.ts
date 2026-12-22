@@ -5,7 +5,7 @@ const layouts = import.meta.client ? import.meta.glob('~/layouts/*.vue') : {}
 
 /**
  * Starts loading a page's code and its layout's while the sign-in check waits for the session
- * (D309). Nothing waits for them and nothing shows: the check still decides what opens. A file that
+ * (D310). Nothing waits for them and nothing shows: the check still decides what opens. A file that
  * fails to load is asked for again, and reported, when the page opens.
  *
  * On a full page load the router has the page's code already, from before any middleware ran; the

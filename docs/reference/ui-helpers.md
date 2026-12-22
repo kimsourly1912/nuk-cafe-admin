@@ -817,7 +817,7 @@ Source: `app/components/ImageInput.vue`, `app/composables/useImageUpload.ts`, `a
 | `v-model:image-url`, `v-model:image-id` | The upload's `url` and asset `id`; `undefined` for none |
 | `v-model:uploading` | True while the file is being shrunk or uploaded |
 | `crop-ratio` | Width ÷ height to crop every picked photo to (`1` square, `4 / 5` portrait). The crop modal opens after picking and the cropped file is uploaded (already small, not shrunk again). Without it the photo is uploaded whole |
-| `max-edge` | The uploaded file's longest side, at most (default 1600 px). The cafe's logo uses 256: it is only shown at 20 to 48 px (D309) |
+| `max-edge` | The uploaded file's longest side, at most (default 1600 px). The cafe's logo uses 256: it is only shown at 20 to 48 px (D310) |
 
 The server attaches the asset when the record is saved and releases the one it replaced (the media feature); an upload never saved is purged after 24 hours.
 

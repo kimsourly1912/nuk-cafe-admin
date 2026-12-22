@@ -110,7 +110,7 @@ export async function createCategory(db: Db, actor: Actor, input: CreateCategory
     ...(input.parentId ? [repo.requireActiveTopLevel(db, tenantId, input.parentId), itemsRepo.requireListedCount(db, tenantId, input.parentId, 0)] : []),
     ...availabilityRepo.requireActiveRules(db, tenantId, addedRules),
     repo.insertCategoryStatement(db, { id, tenantId, parentId: input.parentId, name: input.name, description: input.description, sortOrder: await repo.nextSortOrder(db, tenantId, input.parentId), now }),
-    // After the insert, so two creates at once can't both take the last place (D309).
+    // After the insert, so two creates at once can't both take the last place (D310).
     requireAtMost(db, repo.categoryCount(db, tenantId), MAX_CATEGORIES),
     ...availabilityRepo.replaceCategoryRulesStatements(db, tenantId, id, input.availabilityRuleIds),
     audit(db, actor, 'create', id, { parentId: input.parentId, availabilityRules: input.availabilityRuleIds }),

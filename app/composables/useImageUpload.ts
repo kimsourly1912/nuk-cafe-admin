@@ -7,7 +7,7 @@ const UPLOAD_TIMEOUT_MS = 120_000
  * Uploads an image to the cafe's media (`POST /api/admin/media`, D57) and returns the asset (`id`
  * for the record, `url` for the preview). Keyed by the input that started it, so each open form
  * tracks its own upload. Nothing is saved until the form is; an unused upload is deleted by the
- * server after 24 hours. `small` is the image's copy for lists (`makeSmallCopy`, D309). Used by
+ * server after 24 hours. `small` is the image's copy for lists (`makeSmallCopy`, D310). Used by
  * `<ImageInput>` (the cafe's logo) and the promotion's poster.
  */
 export function useImageUpload() {

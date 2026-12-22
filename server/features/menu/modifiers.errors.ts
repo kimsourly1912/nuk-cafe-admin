@@ -50,6 +50,6 @@ export const modifierInUse = (what: 'group' | 'add-on') =>
     ? 'Menu items still offer this add-on group or price its add-ons (archived ones count too). Remove it from them, or delete those items, first.'
     : 'Menu items still have their own price for this add-on (archived items count too). Remove the price, or delete those items, first.')
 
-/** One more than a cafe can have (D309). Archived ones count: deleting makes room, archiving doesn't. */
+/** One more than a cafe can have (D310). Archived ones count: deleting makes room, archiving doesn't. */
 export const modifierGroupLimit = () =>
   apiError(409, ModifierErrorCodes.MODIFIER_GROUP_LIMIT, `A cafe can have at most ${MAX_MODIFIER_GROUPS} add-on groups, archived ones included. Delete one you don't need first.`)

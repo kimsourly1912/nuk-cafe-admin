@@ -17,7 +17,7 @@ const props = withDefaults(defineProps<{
   branchId: string
   /** The Sold out button; left out on the Sold out page itself. */
   soldOutButton?: boolean
-  /** On the queue page: its answer carries the pause, so the header doesn't ask for it (D309). */
+  /** On the queue page: its answer carries the pause, so the header doesn't ask for it (D310). */
   pauseFromQueue?: boolean
 }>(), { soldOutButton: true })
 /** The queue's order search; left out when not bound (the other pages have their own). */

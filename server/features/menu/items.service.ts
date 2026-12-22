@@ -329,7 +329,7 @@ export async function createItem(db: Db, actor: Actor, input: CreateItemInput): 
     ...addOnGuards(db, tenantId, addOns),
     ...availabilityRepo.requireActiveRules(db, tenantId, addedRules),
     repo.insertItemStatement(db, { id, tenantId, categoryId: input.categoryId, name: input.name, description: input.description, imageAssetId: input.imageId, sortOrder: await repo.nextItemOrder(db, tenantId, input.categoryId) }, now),
-    // After the insert, so two at once can't both take the last place (D309).
+    // After the insert, so two at once can't both take the last place (D310).
     requireAtMost(db, repo.listedItemCount(db, tenantId), MAX_ITEMS),
     ...repo.replaceOptionSetsStatements(db, tenantId, id, input.optionSetIds),
     ...gridStatements(db, tenantId, id, grid, now),
@@ -461,7 +461,7 @@ export async function restoreItem(db: Db, actor: Actor, id: string, input: Resto
   await runItemBatch(db, tenantId, [
     repo.touchItemStatement(db, tenantId, id, input.version, new Date(), changes, ['archived']),
     requireOneChange(db),
-    // An archived item isn't counted, so coming back needs a place like a new one (D309).
+    // An archived item isn't counted, so coming back needs a place like a new one (D310).
     requireAtMost(db, repo.listedItemCount(db, tenantId), MAX_ITEMS),
     repo.requireLeafCategory(db, tenantId, item.categoryId),
     ...(publishing ? [repo.requireSellable(db, tenantId, id)] : []),

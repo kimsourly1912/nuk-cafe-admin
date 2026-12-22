@@ -145,7 +145,7 @@ describe('the queue', () => {
     expect((await listCounterQueue(db, cashier, NOON)).khrRate).toEqual({ khrPerUsd: 4100, effectiveFrom: monday('09:00').toISOString(), setBy: { name: 'Kim' } })
   })
 
-  it('carries the branch\'s own pause of online orders, until it ends (D199, D309)', async () => {
+  it('carries the branch\'s own pause of online orders, until it ends (D199, D310)', async () => {
     const running = { branchId, pausedUntil: null, reason: null, pausedByName: null }
     expect((await listCounterQueue(db, cashier, NOON)).pause).toEqual(running)
     const paused = await pauseBranch(db, { ...rateSetter, tenantId: TEST_TENANT }, otherBranchId, { for: '15m', reason: 'Rush' }, NOON)

@@ -3,7 +3,7 @@ import { uploadImage } from '#server/features/media'
 
 /**
  * Uploads an image (multipart, field `file`): JPEG, PNG or WebP up to 5 MB, checked by its bytes. A
- * poster also sends `small`, its WebP copy for lists (at most 480 px, D309).
+ * poster also sends `small`, its WebP copy for lists (at most 480 px, D310).
  * 201 with the asset; it stays temporary until a record uses it, and is deleted after 24 hours if
  * none does.
  */

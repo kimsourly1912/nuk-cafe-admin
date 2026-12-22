@@ -395,7 +395,7 @@ describe('the customer menu', () => {
       await route.fulfill({ response, json: menu })
     })
     await page.clock.runFor('01:01')
-    // The row shows the poster's small copy; the opened offer, the original (D309).
+    // The row shows the poster's small copy; the opened offer, the original (D310).
     const special = page.getByRole('article').filter({ has: page.getByRole('button', { name: 'Coffee special' }) })
     expect(await special.locator('img').getAttribute('src')).toBe('/favicon.svg?small')
     await page.getByRole('button', { name: 'Coffee special' }).click()

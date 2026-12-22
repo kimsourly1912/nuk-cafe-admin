@@ -231,7 +231,7 @@ describe('promotions', () => {
     const first = await uploadImage(db, store, admin, { type: 'image/png', data: PNG as Uint8Array<ArrayBuffer> })
     const second = await uploadImage(db, store, admin, { type: 'image/png', data: PNG as Uint8Array<ArrayBuffer> })
     const draft = await createPromotion(db, admin, input({ publish: false, posterId: first.id }), NOW)
-    // Without a small copy (a poster from before D309), lists get the original.
+    // Without a small copy (a poster from before D310), lists get the original.
     expect(draft.poster).toEqual({ id: first.id, url: first.url, smallUrl: first.url })
     expect((await getAsset(db, TEST_TENANT, first.id))).toBeDefined()
     // A poster already in use can't be attached twice.

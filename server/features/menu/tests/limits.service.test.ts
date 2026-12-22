@@ -18,7 +18,7 @@ import { interleaved } from '#server/tests/support/interleave'
 import type { Db, Statement } from '#server/utils/batch'
 import { insertAll } from '#server/utils/batch'
 
-// How much of each a cafe can have (D309). In the four libraries archived ones count and only creating
+// How much of each a cafe can have (D310). In the four libraries archived ones count and only creating
 // checks it. Archived menu items don't count, so restoring one checks it too.
 
 let db: Db

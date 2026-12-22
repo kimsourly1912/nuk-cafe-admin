@@ -134,7 +134,7 @@ export async function cropPhoto(source: PhotoSource, ratio: number, view: CropVi
 }
 
 /**
- * A poster's small copy for lists (D309): the whole image as a WebP, its longest side at most 480 px,
+ * A poster's small copy for lists (D310): the whole image as a WebP, its longest side at most 480 px,
  * never enlarged. `undefined` when this browser can't make one (Safari writes no WebP) or it would
  * be no lighter than the image: the poster is then uploaded alone, and lists show the original.
  */

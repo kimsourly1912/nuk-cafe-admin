@@ -92,7 +92,7 @@ export async function createAvailabilityRule(db: Db, actor: Actor, input: Create
   try {
     await db.batch([
       repo.insertRuleStatement(db, { id, tenantId: actor.tenantId, name: input.name, now }),
-      // After the insert, so two creates at once can't both take the last place (D309).
+      // After the insert, so two creates at once can't both take the last place (D310).
       requireAtMost(db, repo.ruleCount(db, actor.tenantId), MAX_AVAILABILITY_RULES),
       ...repo.replaceWindowsStatements(db, actor.tenantId, id, windows),
       audit(db, actor, 'create', id, { windows }),

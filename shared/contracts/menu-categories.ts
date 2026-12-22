@@ -12,7 +12,7 @@ import { availabilityRuleIdsSchema, availabilityRuleRefSchema } from './menu-ava
 export const CATEGORY_STATUSES = ['active', 'archived'] as const
 export type CategoryStatus = typeof CATEGORY_STATUSES[number]
 
-/** Categories and sub-categories a cafe can have, archived ones included (D309). */
+/** Categories and sub-categories a cafe can have, archived ones included (D310). */
 export const MAX_CATEGORIES = 200
 export const CATEGORY_NAME_MAX = 60
 export const CATEGORY_DESCRIPTION_MAX = 500

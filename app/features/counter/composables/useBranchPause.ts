@@ -8,7 +8,7 @@ interface PauseSource {
   refresh: () => Promise<unknown>
 }
 
-/** The queue's answer carries it (D309): the page that shows the queue asks nothing more. */
+/** The queue's answer carries it (D310): the page that shows the queue asks nothing more. */
 function pauseInQueue(branchId: MaybeRefOrGetter<string>): PauseSource {
   const { data, refresh } = useCounterQueueQuery(branchId)
   return {

@@ -55,6 +55,6 @@ export const optionInUse = (what: 'set' | 'value') =>
     ? 'Menu items still use this option set or its values (archived ones count too). Remove it from them, or delete those items, first.'
     : 'Menu item versions still use this value (archived items count too). Delete those items first, or keep it archived.')
 
-/** One more than a cafe can have (D309). Archived ones count: deleting makes room, archiving doesn't. */
+/** One more than a cafe can have (D310). Archived ones count: deleting makes room, archiving doesn't. */
 export const optionSetLimit = () =>
   apiError(409, OptionErrorCodes.OPTION_SET_LIMIT, `A cafe can have at most ${MAX_OPTION_SETS} option sets, archived ones included. Delete one you don't need first.`)

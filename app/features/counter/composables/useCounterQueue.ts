@@ -10,7 +10,7 @@ export const useCounterMuted = () => useLocalStorage('counter:muted', false, { i
 /** The queue refreshes this often while the tab is visible (owner, 2026-09-29, D102). */
 export const QUEUE_REFRESH_MS = 10_000
 
-/** The queue's read, shared by the page and its header: one request for both (`useBranchPause`, D309). */
+/** The queue's read, shared by the page and its header: one request for both (`useBranchPause`, D310). */
 export function useCounterQueueQuery(branchId: MaybeRefOrGetter<string>) {
   return useApiQuery(
     () => `counter:queue:${toValue(branchId)}`,

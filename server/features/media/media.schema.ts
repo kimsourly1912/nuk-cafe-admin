@@ -15,7 +15,7 @@ const nowMs = sql`(cast(unixepoch('subsecond') * 1000 as integer))`
 const instant = () => integer({ mode: 'timestamp_ms' })
 
 export const MEDIA_STATES = ['temporary', 'attached'] as const
-/** The files that belong to another upload: a menu photo's, made from its source (D158), and a poster's `small` copy (D309). */
+/** The files that belong to another upload: a menu photo's, made from its source (D158), and a poster's `small` copy (D310). */
 export const MEDIA_VARIANTS = ['card', 'detail', 'detailSmall', 'small'] as const
 
 /**
@@ -40,7 +40,7 @@ export const mediaAssets = sqliteTable('media_assets', {
   /**
    * A menu photo (D158) is its private source (this row, `edit` set) and the files made from it,
    * each pointing at it with `parent_id` and naming its `variant`. Only the source's `state` counts:
-   * attaching, releasing and purging act on it, and its files go with it. A poster (D309) is its
+   * attaching, releasing and purging act on it, and its files go with it. A poster (D310) is its
    * public original (no `edit`) and its `small` copy, in the same way.
    */
   parentId: text().references((): AnySQLiteColumn => mediaAssets.id, { onDelete: 'cascade' }),

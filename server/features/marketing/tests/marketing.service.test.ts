@@ -67,7 +67,7 @@ const admin: Actor = { userId: '', tenantId: TEST_TENANT, role: 'owner' }
 const theirs: Actor = { userId: '', tenantId: OTHER, role: 'owner' }
 const store: ObjectStore = { put: async () => undefined, del: async () => undefined }
 const PNG = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, ...Array.from({ length: 32 }, (_, i) => i)])
-/** The header of a 384 × 480 WebP: the poster's small copy, never the file that is posted (D309). */
+/** The header of a 384 × 480 WebP: the poster's small copy, never the file that is posted (D310). */
 const SMALL_WEBP = new Uint8Array([...new TextEncoder().encode('RIFF\0\0\0\0WEBPVP8X'), 10, 0, 0, 0, 0, 0, 0, 0, 127, 1, 0, 223, 1, 0])
 const readObject = async () => new Uint8Array([1, 2, 3]) as Uint8Array<ArrayBuffer>
 

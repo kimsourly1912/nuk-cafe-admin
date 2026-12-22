@@ -95,7 +95,7 @@ onChange(async (files) => {
       return
     }
   }
-  // The lists show the poster about 80 px wide: they get a small copy (D309). None: the original.
+  // The lists show the poster about 80 px wide: they get a small copy (D310). None: the original.
   preparing.value = true
   const small = await makeSmallCopy(chosen).finally(() => {
     preparing.value = false

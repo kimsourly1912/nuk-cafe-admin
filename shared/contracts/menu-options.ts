@@ -12,7 +12,7 @@ import { cafeSlugParam, deleteAtVersion, idSchema, nameSchema, pathIdParam, vers
 export const OPTION_STATUSES = ['active', 'archived'] as const
 export type OptionStatus = typeof OPTION_STATUSES[number]
 
-/** Option sets a cafe can have, archived ones included (D309). */
+/** Option sets a cafe can have, archived ones included (D310). */
 export const MAX_OPTION_SETS = 200
 export const OPTION_SET_NAME_MAX = 40
 export const OPTION_VALUE_NAME_MAX = 40

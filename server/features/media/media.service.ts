@@ -42,7 +42,7 @@ export function checkImage(file: UploadedFile | undefined): ImageType {
   return sniffed
 }
 
-/** A poster's small copy (D309): a WebP of at most 480 px, both read from the bytes. */
+/** A poster's small copy (D310): a WebP of at most 480 px, both read from the bytes. */
 function checkSmallCopy(file: UploadedFile) {
   const type = checkImage(file)
   if (type !== 'image/webp') throw smallCopyRefused('Must be WebP')
@@ -54,7 +54,7 @@ function checkSmallCopy(file: UploadedFile) {
 }
 
 /**
- * Stores an image in R2 and records it as a temporary asset, with an audit row. `smallCopy` (D309)
+ * Stores an image in R2 and records it as a temporary asset, with an audit row. `smallCopy` (D310)
  * is stored with it as its `small` file: it's attached, released and deleted with the image, never
  * on its own.
  */
@@ -84,7 +84,7 @@ export async function uploadImage(db: Db, store: ObjectStore, actor: Actor, file
  */
 export async function attachStatements(db: Db, tenantId: string, assetId: string, field = 'imageId'): Promise<Statement[]> {
   const asset = await repo.findAsset(db, tenantId, assetId)
-  // A photo's file (D158) or a small copy (D309) is never used on its own: the upload it belongs to is.
+  // A photo's file (D158) or a small copy (D310) is never used on its own: the upload it belongs to is.
   if (asset?.state !== 'temporary' || asset.parentId) throw mediaNotAvailable(field)
   return [repo.attachStatement(db, tenantId, assetId, new Date()), requireOneChange(db)]
 }
@@ -121,7 +121,7 @@ export async function imageSets(db: Db, tenantId: string, ids: string[]): Promis
   return new Map([...await imageFiles(db, tenantId, ids)].map(([id, { image }]) => [id, image]))
 }
 
-/** Each of these posters that exists, by id (D309): the original, and the copy for lists (the original without one). */
+/** Each of these posters that exists, by id (D310): the original, and the copy for lists (the original without one). */
 export async function posterUrls(db: Db, tenantId: string, ids: string[]): Promise<Map<string, PosterUrls>> {
   return new Map([...await imageFiles(db, tenantId, ids)].map(([id, { image, small }]) => [id, { url: image.card, smallUrl: small ?? image.card }]))
 }
@@ -224,7 +224,7 @@ export async function purgeExpiredUploads(db: Db, store: ObjectStore, options: {
     }
   }
   for (const asset of await repo.dueExpiredTemporary(db, before, options.limit ?? 100)) {
-    // Its own files go with it (a menu photo's, D158; a small copy, D309): their rows by the foreign key, their objects here.
+    // Its own files go with it (a menu photo's, D158; a small copy, D310): their rows by the foreign key, their objects here.
     const files = await repo.variantKeysOf(db, asset.tenantId, asset.id)
     if (!await tryGuardedBatch(db, [repo.queueExpiredAssetObjectsStatement(db, asset.tenantId, asset.id, before), repo.deleteExpiredAssetStatement(db, asset.tenantId, asset.id, before), requireOneChange(db)])) {
       report.kept++

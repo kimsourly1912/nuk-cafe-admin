@@ -7,7 +7,7 @@ import { ADMIN, deferred, failures, menuItemSummaryOf, mockApi, paginatedHandler
 await setupE2e()
 
 // A workspace page's code and its layout's start to load while the sign-in check waits for the
-// session (D309), and nothing else about that check changes. The session's answer is held, so
+// session (D310), and nothing else about that check changes. The session's answer is held, so
 // whatever is asked for before `release` or `fail` was asked for without it.
 
 /** The scripts the page has asked for, by path. */
@@ -19,7 +19,7 @@ function scriptsOf(page: Page) {
   return scripts
 }
 
-describe('loading a page\'s code during the sign-in check (D309)', () => {
+describe('loading a page\'s code during the sign-in check (D310)', () => {
   it.each([
     { workspace: 'admin', path: '/c/nuk/admin/products', page: 'pages/c/[slug]/admin/products/index.vue', layout: 'layouts/default.vue', session: 'GET /admin/me', signIn: '/c/nuk/admin/login' },
     { workspace: 'counter', path: '/c/nuk/counter/branch-1', page: 'pages/c/[slug]/counter/[branchId]/index.vue', layout: 'layouts/counter.vue', session: 'GET /counter/me', signIn: '/c/nuk/counter/sign-in' },

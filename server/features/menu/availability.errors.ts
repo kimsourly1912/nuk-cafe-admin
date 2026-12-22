@@ -57,6 +57,6 @@ const USES: Record<RuleDeleteBlocker, string> = {
 export const availabilityRuleHasUses = (blocker: RuleDeleteBlocker) =>
   apiError(409, AvailabilityErrorCodes.AVAILABILITY_RULE_HAS_USES, USES[blocker])
 
-/** One more than a cafe can have (D309). Archived ones count: deleting makes room, archiving doesn't. */
+/** One more than a cafe can have (D310). Archived ones count: deleting makes room, archiving doesn't. */
 export const availabilityRuleLimit = () =>
   apiError(409, AvailabilityErrorCodes.AVAILABILITY_RULE_LIMIT, `A cafe can have at most ${MAX_AVAILABILITY_RULES} availability rules, archived ones included. Delete one you don't need first.`)

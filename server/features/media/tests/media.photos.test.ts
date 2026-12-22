@@ -224,7 +224,7 @@ describe('using and cleaning up a photo', () => {
   })
 })
 
-describe('a poster and its small copy (D309)', () => {
+describe('a poster and its small copy (D310)', () => {
   const uploadPoster = (small?: ReturnType<typeof webp>, by = actor) => uploadImage(db, store, by, png(1080, 1350), small)
   const smallOf = async (id: string) => (await rows()).find(r => r.parentId === id)
 

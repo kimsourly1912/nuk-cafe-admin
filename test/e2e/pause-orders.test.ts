@@ -91,7 +91,7 @@ describe('pausing online orders at the counter (D199)', () => {
     expect((await quote()).orderable).toBe(true)
   })
 
-  it('one request per refresh of the queue; a pause on one tablet shows on another at its next refresh (D309)', { timeout: 60_000 }, async () => {
+  it('one request per refresh of the queue; a pause on one tablet shows on another at its next refresh (D310)', { timeout: 60_000 }, async () => {
     const reads: string[] = []
     const tablet = await atCounter(1180, async (page) => {
       await page.clock.install()
@@ -127,7 +127,7 @@ describe('pausing online orders at the counter (D199)', () => {
     expect(reads).toEqual(Array.from({ length: 4 }).fill(`/api${counterHome}/orders`))
   })
 
-  it('a queue answer asked for before Pause or Resume never puts the old state back (D309)', { timeout: 60_000 }, async () => {
+  it('a queue answer asked for before Pause or Resume never puts the old state back (D310)', { timeout: 60_000 }, async () => {
     const page = await atCounter(1180, page => page.clock.install())
     await page.getByText('Open', { exact: true }).first().waitFor()
     await page.waitForLoadState('networkidle')
