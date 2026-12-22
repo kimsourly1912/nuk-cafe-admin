@@ -2,6 +2,13 @@
 
 > **The dated work log, newest first (D296).** Add an entry per step: what changed, why, how it was verified, what was not. For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Older entries keep the evidence from their date; this log is not automatically imported.
 
+### Telegram Open order at the payment deadline (2026-12-22)
+
+- Confirmed #394 merged as `d749e3d5`. PR and main checks passed. No overlapping open PR or issue found.
+- The queue read excludes unpaid orders at pay-by. CounterQueuePage.vue forwards a missing Telegram order to Finished today. The branch-scoped history read accepts any order status, but CounterHistoryPanel.vue displays Cancelled for every status other than completed.
+- Isolated Node replay used the queue predicate, route callback, history mapper and badge expression with synthetic data, stubbed query operators and a simulated branch lookup. One millisecond before pay-by the unpaid order opened in the queue. At pay-by it appeared Cancelled while still awaiting payment. A simulated Bakong recovery to preparing between reads also displayed Cancelled. Completed and cancelled controls displayed correctly. No database writes, browser session or live bank involved.
+- The KHQR service test already covers recovery after pay-by before expiry runs. Follow up with an accurate status for non-terminal history results and a path back to active orders. Test the gap and recovery without changing payment or cancellation rules.
+
 ### Bound the counter's new-order history (2026-12-21)
 
 - Each successful queue snapshot retains active IDs and the time each card first appeared. Absent orders age out a minute after last sighting, or at pay-by if later for an unpaid order. A branch change resets the history. No change to polling, mute settings, or server data.
