@@ -16,12 +16,13 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| Open offer after a menu refresh | 2026-12-22 | PR in progress | [#399](https://github.com/kimsourly1912/nuk-cafe-admin/pull/399) follows the selected offer by ID and closes the panel when the offer disappears. Confirm CI and merge. |
+| Menu card badge with overlapping discounts on different sizes | 2026-12-22 | Open | Isolated replay showed 10% off beside $3.00 reduced to $2.50, even when the size earning 10% off was sold out. Use the displayed variation's badge and keep server pricing unchanged. |
 
 ## Merged fixes
 
 | Scenario | Last audited | Status | Reference |
 |---|---|---|---|
+| Open offer after a menu refresh | 2026-12-22 | Fixed | [#399](https://github.com/kimsourly1912/nuk-cafe-admin/pull/399) |
 | Customer menu search highlights in Khmer and mixed names | 2026-12-22 | Fixed | [#398](https://github.com/kimsourly1912/nuk-cafe-admin/pull/398) |
 | Mark ready and Complete before the queue refreshes | 2026-12-22 | Fixed | [#397](https://github.com/kimsourly1912/nuk-cafe-admin/pull/397) |
 | Cash reply lost across pay-by | 2026-12-22 | Fixed | [#396](https://github.com/kimsourly1912/nuk-cafe-admin/pull/396) |
