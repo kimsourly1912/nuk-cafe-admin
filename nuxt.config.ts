@@ -110,6 +110,8 @@ const STAGING = {
   domain: 'staging.angder.app',
   siteUrl: 'https://staging.angder.app',
   d1DatabaseId: '33752107-bc40-4c31-8ff0-d3c50dc6a3a2',
+  // Where the Worker runs: beside that database (Singapore, D308). It must follow the database if that moves.
+  region: 'aws:ap-southeast-1',
   r2Bucket: 'nuk-cafe-staging-media',
   mail: { from: 'staging@mail.angder.app', fromName: 'Angder (staging)' },
 }
@@ -123,6 +125,8 @@ const PRODUCTION = {
   domain: 'angder.app',
   siteUrl: 'https://angder.app',
   d1DatabaseId: '1ba21c84-75fa-4498-aacc-44ea6b53ea95',
+  // Where the Worker runs: beside that database (Osaka, D308). It must follow the database if that moves.
+  region: 'aws:ap-northeast-3',
   r2Bucket: 'nuk-cafe-production-media',
   mail: { from: 'no-reply@mail.angder.app', fromName: 'Angder' },
 }
@@ -198,6 +202,9 @@ export default defineNuxtConfig({
         cloudflare: {
           wrangler: {
             name: PRODUCTION.worker,
+            // Pages and APIs ask D1 several times in turn, so they run near it, not near the visitor
+            // (D308). Static assets are still served near the visitor. Nitro's type predates `region`.
+            ...({ placement: { region: PRODUCTION.region } } as Record<string, unknown>),
             routes: [{ pattern: PRODUCTION.domain, custom_domain: true }],
             workers_dev: false,
             preview_urls: false,
@@ -241,6 +248,9 @@ export default defineNuxtConfig({
         cloudflare: {
           wrangler: {
             name: STAGING.worker,
+            // Pages and APIs ask D1 several times in turn, so they run near it, not near the visitor
+            // (D308). Static assets are still served near the visitor. Nitro's type predates `region`.
+            ...({ placement: { region: STAGING.region } } as Record<string, unknown>),
             // Served only at its own domain (D211): no second `workers.dev` or preview origin.
             routes: [{ pattern: STAGING.domain, custom_domain: true }],
             workers_dev: false,
