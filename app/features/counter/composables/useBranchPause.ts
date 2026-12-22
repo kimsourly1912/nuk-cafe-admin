@@ -1,14 +1,53 @@
 import type { BranchPause, PauseBranchInput } from '#shared/contracts/branches'
+import { useCounterQueueQuery } from './useCounterQueue'
+
+/** Where a counter page reads the pause from, and where a pause saved here goes at once. */
+interface PauseSource {
+  current: ComputedRef<BranchPause | null>
+  save: (saved: BranchPause) => void
+  refresh: () => Promise<unknown>
+}
+
+/** The queue's answer carries it (D309): the page that shows the queue asks nothing more. */
+function pauseInQueue(branchId: MaybeRefOrGetter<string>): PauseSource {
+  const { data, refresh } = useCounterQueueQuery(branchId)
+  return {
+    current: computed(() => data.value?.pause ?? null),
+    save: (saved) => {
+      if (data.value) data.value = { ...data.value, pause: saved }
+    },
+    refresh,
+  }
+}
+
+function pauseAlone(branchId: MaybeRefOrGetter<string>): PauseSource {
+  const { data, refresh } = useApiQuery(() => `counter:pause:${toValue(branchId)}`, request => apiClient.counter.pause.get({ branchId: toValue(branchId) }, request), { server: false })
+  return {
+    current: computed(() => data.value ?? null),
+    save: (saved) => {
+      data.value = saved
+    },
+    refresh,
+  }
+}
 
 /**
  * The branch's pause of online orders (D199): read by everyone at the counter (the header's badge,
- * the queue's banner), set by managers and owners (the server checks `branch: ['pause']`). The
- * queue refreshes it with each refresh of the board, so another tablet's pause shows within 10
- * seconds.
+ * the queue's banner), set by managers and owners (the server checks `branch: ['pause']`).
+ *
+ * `fromQueue` (the queue page and its header): read from the queue's answer, so each refresh is one
+ * request and another tablet's pause shows within 10 seconds. The other counter pages ask for it.
+ *
+ * A saved pause shows at once. An answer asked for before it can't put the old state back: the
+ * mutation's `invalidate` drops every counter read already on its way, then reads again.
  */
-export function useBranchPause(branchId: MaybeRefOrGetter<string>) {
-  const query = useApiQuery(() => `counter:pause:${toValue(branchId)}`, request => apiClient.counter.pause.get({ branchId: toValue(branchId) }, request), { server: false })
-  const pausedUntil = computed(() => query.data.value?.pausedUntil ?? null)
+export function useBranchPause(branchId: MaybeRefOrGetter<string>, options: { fromQueue?: boolean } = {}) {
+  const { current, save, refresh } = options.fromQueue ? pauseInQueue(branchId) : pauseAlone(branchId)
+  const pausedUntil = computed(() => current.value?.pausedUntil ?? null)
+  // The answer to a branch this page has left changes nothing here.
+  const saveHere = (saved: BranchPause) => {
+    if (saved.branchId === toValue(branchId)) save(saved)
+  }
 
   const pause = useMutation(
     (input: PauseBranchInput) => apiClient.counter.pause.pause({ ...input, branchId: toValue(branchId) }),
@@ -18,9 +57,7 @@ export function useBranchPause(branchId: MaybeRefOrGetter<string>) {
       lock: () => `branch-pause:${toValue(branchId)}`,
       successMessage: (saved: BranchPause) => `Online orders paused until ${saved.pausedUntil ? formatTime(saved.pausedUntil) : 'later'}`,
       errorMessage: 'Could not pause online orders',
-      onSuccess: (saved: BranchPause) => {
-        query.data.value = saved
-      },
+      onSuccess: saveHere,
       invalidate: ['counter'],
     },
   )
@@ -32,22 +69,19 @@ export function useBranchPause(branchId: MaybeRefOrGetter<string>) {
       id: 'counter:resume',
       key: input => input.branchId,
       lock: input => `branch-pause:${input.branchId}`,
-      onError: () => { void query.refresh() },
+      onError: () => { void refresh() },
       successMessage: 'Online orders are on again',
       errorMessage: 'Could not resume online orders',
-      onSuccess: (saved: BranchPause) => {
-        query.data.value = saved
-      },
+      onSuccess: saveHere,
       invalidate: ['counter'],
     },
   )
 
   function resumeCurrent(id: string) {
-    const current = query.data.value
-    if (current?.branchId === id && current.pausedUntil) {
-      return resume.execute({ branchId: id, expectedUntil: current.pausedUntil })
+    if (current.value?.branchId === id && current.value.pausedUntil) {
+      return resume.execute({ branchId: id, expectedUntil: current.value.pausedUntil })
     }
   }
 
-  return { query, pausedUntil, pause, resume: { isPending: resume.isPending, execute: resumeCurrent } }
+  return { current, pausedUntil, pause, resume: { isPending: resume.isPending, execute: resumeCurrent } }
 }

@@ -5,11 +5,15 @@
  * carry on. Open via `useOverlay().create(CounterPauseModal)`; emits `close(true)` when paused. A
  * refused pause (the branch closed meanwhile) shows here with the choice kept. Full screen on phones.
  */
-import type { PauseChoice } from '#shared/contracts/branches'
+import type { BranchPause, PauseBranchInput, PauseChoice } from '#shared/contracts/branches'
 import { PAUSE_REASON_MAX } from '#shared/contracts/branches'
-import { useBranchPause } from '../composables/useBranchPause'
+import type { MutationResult } from '~/utils/mutation'
 
-const props = defineProps<{ branchId: string, hasClosingTime?: boolean }>()
+const props = defineProps<{
+  /** Pauses the branch: the header's action (`useBranchPause`), so the dialog loads nothing. */
+  pause: (input: PauseBranchInput) => Promise<MutationResult<BranchPause>>
+  hasClosingTime?: boolean
+}>()
 const emit = defineEmits<{ 'close': [paused: boolean], 'update:open': [open: boolean] }>()
 
 const CHOICES: { value: PauseChoice, label: string }[] = [
@@ -25,7 +29,6 @@ const choices = computed(() => CHOICES.map(choice => (choice.value === 'closing'
 
 const state = reactive<{ choice: PauseChoice, reason: string }>({ choice: '15m', reason: '' })
 const { isCompact: fullscreen } = useLayoutContext()
-const { pause } = useBranchPause(() => props.branchId)
 const saving = ref(false)
 const unsaved = useModalUnsavedChanges(state, { paused: saving, close: () => emit('close', false) })
 const lastError = ref<string>()
@@ -34,7 +37,7 @@ async function submit() {
   if (saving.value) return
   saving.value = true
   lastError.value = undefined
-  const result = await pause.execute({ for: state.choice, reason: state.reason.trim() || null })
+  const result = await props.pause({ for: state.choice, reason: state.reason.trim() || null })
   saving.value = false
   if (result.ok) {
     unsaved.markClean()
