@@ -5,7 +5,7 @@ import { cafeSlugParam, counterPath, deleteAtVersion, idempotencyErrors, idempot
 import { ORDER_SOURCES } from './marketing'
 import { orderReadyAlertSchema, orderReadyLinkSchema } from './notifications'
 import { promotionTagSchema } from './menu-promotions'
-import { GUEST_NAME_MAX, LINE_MAX_QUANTITY, LINE_NOTE_MAX, ORDER_MAX_LINES } from './order-values'
+import { CANCEL_NOTE_MAX, GUEST_NAME_MAX, LINE_MAX_QUANTITY, LINE_NOTE_MAX, ORDER_MAX_LINES } from './order-values'
 
 /**
  * Orders (phase 6). Step 6.3 (D101): the counter (below). Step 6.2 (D99): placing an order,
@@ -24,8 +24,6 @@ export const QUOTE_TTL_MINUTES = 10
 export const PAYMENT_WINDOW_MINUTES = 30
 /** Unpaid orders one customer may have at once (owner, 2026-09-29). */
 export const MAX_UNPAID_ORDERS = 2
-/** The business day starts at 4:00 local time: pickup numbers restart then (owner, 2026-09-29, Q39). */
-export const BUSINESS_DAY_START_MINUTE = 4 * 60
 
 /**
  * An order's life (D45): placed and waiting for payment, then (at the counter, step 6.3) preparing,
@@ -223,20 +221,11 @@ export const RETURN_METHODS = ['cash', 'khqr'] as const
 export type ReturnMethod = typeof RETURN_METHODS[number]
 export const CANCEL_REASONS = ['customer_changed_mind', 'item_unavailable', 'other'] as const
 export type CancelReason = typeof CANCEL_REASONS[number]
-/** The words after "Other" when cancelling, and a KHQR payment's reference. */
-export const CANCEL_NOTE_MAX = 200
+/** A KHQR payment's reference. */
 export const PAYMENT_REFERENCE_MAX = 64
 /** A plausible riel rate (per US dollar), so a typo like 41 or 41000 is refused. */
 export const KHR_PER_USD_MIN = 1000
 export const KHR_PER_USD_MAX = 10_000
-
-/**
- * The riel for a USD amount at a rate, **rounded up to 100 riel** (the smallest note in use; owner,
- * 2026-09-29). $8.75 at 4,100 = ៛35,875 → ៛35,900. Integer arithmetic only.
- */
-export function toRiel(amountMinor: number, khrPerUsd: number): number {
-  return Math.floor((amountMinor * khrPerUsd + 9_999) / 10_000) * 100
-}
 
 const versionSchema = v.pipe(v.number(), v.integer(), v.minValue(1))
 
@@ -299,9 +288,6 @@ const cancelOrderWith = <P extends v.ObjectEntries>(params: P) => v.pipe(
 )
 export const cancelOrderSchema = cancelOrderWith({})
 export type CancelOrderInput = v.InferOutput<typeof cancelOrderSchema>
-
-/** How long after an order's payment its owner may still record a refund (owner, 2026-10-30, D233). */
-export const REFUND_DAYS = 30
 
 /**
  * An owner's refund of a ready or completed order (D233): the full amount went back, by cash or

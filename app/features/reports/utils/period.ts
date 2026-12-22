@@ -1,4 +1,4 @@
-import { daysBetween, REPORT_MAX_DAYS } from '#shared/contracts/reports'
+import { daysBetween, REPORT_MAX_DAYS } from '#shared/contracts/report-values'
 
 /**
  * A report's period: business dates `from` to `to` inclusive (`YYYY-MM-DD`, 04:00 to 04:00 in the

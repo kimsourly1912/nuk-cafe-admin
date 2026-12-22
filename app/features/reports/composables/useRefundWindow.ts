@@ -1,4 +1,4 @@
-import { REFUND_DAYS } from '#shared/contracts/orders'
+import { REFUND_DAYS } from '#shared/contracts/order-values'
 
 const REFUND_WINDOW_MS = REFUND_DAYS * 86_400_000
 const MAX_TIMEOUT_MS = 2_147_483_647

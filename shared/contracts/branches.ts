@@ -1,6 +1,7 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
 import { cafeSlugParam, counterPath, deleteAtVersion, MAX_WEEKLY_WINDOWS, nameSchema, optionalTextSchema, pathIdParam, textSchema, versionSchema, weeklyWindowOutputSchema, weeklyWindowSchema, withPath, withPathPipe } from './common'
+import { PAUSE_REASON_MAX } from './order-values'
 import { phoneSchema } from './phone'
 import { publicExploreLayoutOutput } from './shop-layout'
 
@@ -182,7 +183,6 @@ export type PublicBranchListEntry = v.InferOutput<typeof publicBranchListEntrySc
 /** How long a pause lasts: 15 or 30 minutes, an hour, or until closing; never past closing. */
 export const PAUSE_CHOICES = ['15m', '30m', '1h', 'closing'] as const
 export type PauseChoice = typeof PAUSE_CHOICES[number]
-export const PAUSE_REASON_MAX = 140
 
 export const pauseBranchSchema = v.strictObject({
   for: v.picklist(PAUSE_CHOICES, 'Choose how long'),
