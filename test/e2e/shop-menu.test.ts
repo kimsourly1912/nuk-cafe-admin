@@ -1,7 +1,7 @@
 import type { Page } from 'playwright-core'
 import { createPage, getBrowser, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
-import type { PublicMenu } from '#shared/contracts/public-menu'
+import type { PublicMenu, PublicMenuItem } from '#shared/contracts/public-menu'
 import { clientHeaders } from './support/client-address'
 import { setupE2e } from './support/mock-api'
 
@@ -695,6 +695,32 @@ describe('the header at every width (D124)', () => {
 })
 
 describe('the customer menu on a phone', () => {
+  it('a card far below the screen shows the stored order once near, and takes a tap that arrives before it is ready, once (D313)', async () => {
+    const menu = await (await fetch(url(`/api/c/nuk/public/menu?branchId=${seed.openBranchId}`))).json() as PublicMenu
+    const simple = menu.categories.flatMap(c => [...c.items, ...c.categories.flatMap(sub => sub.items)])
+      .filter(item => !item.soldOut && item.variations.length === 1 && !item.modifierGroups.length)
+    const [stored, tapped] = simple.slice(-2) as [PublicMenuItem, PublicMenuItem]
+    const page = await createPage()
+    await page.addInitScript(([branch, line]) => localStorage.setItem('nuk-cafe:cart', JSON.stringify({ [branch]: [line] })), [seed.openBranchId, { itemId: stored.id, variationId: stored.variations[0]!.id, modifierIds: [], quantity: 2, name: stored.name }] as const)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    await page.getByRole('toolbar', { name: 'Your order' }).getByText('2 items').waitFor()
+
+    // Not brought to life yet: Vue has put no handler on its button. Clicked in the page, so nothing scrolls first.
+    const before = await card(page, tapped.name).evaluate((element) => {
+      const button = [...element.querySelectorAll('button')].find(b => b.checkVisibility() && /^Add /.test(b.getAttribute('aria-label') ?? ''))!
+      const ready = Object.getOwnPropertySymbols(button).some(symbol => symbol.description === '_vei')
+      button.click()
+      return ready
+    })
+    expect(before).toBe(false)
+    await page.getByRole('toolbar', { name: 'Your order' }).getByText('3 items').waitFor()
+
+    await card(page, stored.name).scrollIntoViewIfNeeded()
+    await visible(card(page, stored.name).getByRole('button', { name: `Decrease quantity of ${stored.name}` })).waitFor()
+    await page.close()
+  })
+
   it('rows with "Add"; the order bar appears after the first add and opens the order', async () => {
     const { page } = await open(390)
     expect(await page.getByRole('toolbar', { name: 'Your order' }).count()).toBe(0)

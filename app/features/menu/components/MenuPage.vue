@@ -278,7 +278,7 @@ watch(detailOpen, (open) => {
               :model-value="branchId"
               :items="branches.map(b => ({ label: b.name, value: b.id }))"
               class="w-full"
-              @update:model-value="value => choose(String(value))"
+              @update:model-value="(value: unknown) => choose(String(value))"
             />
           </UFormField>
         </template>
