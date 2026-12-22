@@ -131,7 +131,7 @@ A big feature splits each layer **by aggregate**, with the same suffixes: `menu/
 | **`*.rules.ts`** | Pure functions: calculations, validations across fields, state machines | Do I/O |
 | **`*.mappers.ts`** | Turn records into response shapes (never return raw rows) | Query anything |
 
-Dependencies point one way: **contract → procedure → service → repository → schema**. Types are used by all of them, errors by all but the repository. Lint (`eslint.config.mjs`) refuses these imports, type-only ones included: Drizzle or a schema in a service or procedure; a repository in a procedure; a service, procedure, errors file or `h3` in a repository.
+Dependencies point one way: **contract → procedure → service → repository → schema**. Types are used by all of them, errors by all but the repository. Lint (`eslint.config.mjs`) refuses these imports, type-only ones included: Drizzle, a schema or `hub:db` in a service or procedure; a repository in a procedure; a service, procedure, errors file or `h3` in a repository.
 
 ### Rules
 
@@ -270,6 +270,8 @@ In development, `/api/docs` renders Scalar from `/api/openapi.json`. The generat
 
 Every editable record has `version`. An edit sends the version it read; the write applies only if it still matches, otherwise **409 `VERSION_CONFLICT`** and nothing changes. The UI shows "changed by someone else, reload". Status-changing actions (ready, complete…) also check the current state in the same conditional write.
 
+`server/tests/api-contract.test.ts` checks that every write to an existing record requires the version, or is listed there with a reason. Review still checks that the service compares it, and that a listed reason stays true.
+
 ### Archiving
 
 - Business records (menu items, categories, option sets, add-on groups, voucher templates, tables, staff access) are **archived**: `status = 'archived'` (or `archived_at`), hidden from lists and pickers by default, kept for history and reports, restorable.
@@ -362,7 +364,7 @@ A record another branch or customer owns is **404**, not 403: don't confirm it e
 ## Validation
 
 - Every input is validated with **Valibot** before any logic: body, route params and query. Schemas that the app also needs (forms, enums) live in `shared/contracts/<domain>.ts`; server-only ones stay in the feature (`*.types.ts`).
-- Objects are **strict** (unknown keys rejected) on writes. Strings are trimmed and length-bounded; numbers bounded; arrays bounded.
+- Objects are **strict** (unknown keys rejected) on writes. Strings are trimmed and length-bounded; numbers bounded; arrays bounded. `server/tests/api-contract.limits.test.ts` checks that every list and text in a request has a maximum or a listed reason; review still checks that the number is right, and that numbers are bounded.
 - `readValidBody(event, schema)` counts received bytes before JSON parsing (not just `Content-Length`). The Cloudflare entry enforces the cap before Nitro buffers the request. Multipart uploads use `readLimitedMultipart` to count the complete envelope. Failures become `400 VALIDATION_FAILED` with `fieldErrors`.
 - Validation checks shape; **business rules live in the service** (and `*.rules.ts`) (e.g. "this modifier belongs to this item").
 
