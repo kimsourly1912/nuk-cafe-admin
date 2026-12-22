@@ -890,6 +890,8 @@ describe('the shop designer on saved layouts', () => {
     await page.keyboard.press('Control+/')
     const commands = page.getByTestId('studio-commands')
     await commands.waitFor()
+    // The search takes focus from a timer after it shows: keys typed before that go to the plan.
+    await expect.poll(() => commands.locator('input').evaluate(el => el === document.activeElement)).toBe(true)
     await page.keyboard.type('draw wall')
     // The list filters as it's typed: Enter picks the top match once it is there.
     await expect.poll(() => commands.getByRole('option').first().textContent()).toContain('Draw wall')
