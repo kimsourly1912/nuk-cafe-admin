@@ -33,6 +33,39 @@ const REPOSITORY_RULES = [
   { selector: 'TaggedTemplateExpression[tag.name="sql"] CallExpression[callee.property.name="getTime"]', message: 'Don\'t write a time as a number: compare the column with an operator (gt(column, now)) (repositories.md → Conditions).' },
 ]
 
+// The layers inside a feature (docs/server/architecture.md → Inside a feature): dependencies point one
+// way, procedure → service → repository → schema. Type-only imports are refused too.
+const LAYERS = [
+  {
+    suffix: 'service',
+    imports: [{
+      regex: String.raw`^drizzle-orm(/|$)|\.schema(\.ts)?$|^#server/db/tables(\.ts)?$`,
+      message: 'A service writes no SQL: put the query or statement in this feature\'s *.repository and call it (architecture.md → Inside a feature).',
+    }],
+  },
+  {
+    suffix: 'repository',
+    imports: [
+      {
+        regex: String.raw`\.(service|procedures)(\.ts)?$`,
+        message: 'A repository calls nothing above it: return rows or statements to the service that calls it (architecture.md → Inside a feature).',
+      },
+      {
+        regex: String.raw`\.errors(\.ts)?$|^#server/utils/errors(\.ts)?$|^h3(/|$)`,
+        message: 'A repository knows no business errors and no HTTP: return what it found and let the service throw (architecture.md → Inside a feature).',
+      },
+    ],
+    syntax: REPOSITORY_RULES,
+  },
+  {
+    suffix: 'procedures',
+    imports: [{
+      regex: String.raw`\.(repository|schema)(\.ts)?$|^drizzle-orm(/|$)|^#server/db/tables(\.ts)?$`,
+      message: 'A procedure calls its service: move the query behind a function in this feature\'s *.service (architecture.md → Inside a feature).',
+    }],
+  },
+]
+
 // A cafe's pages (D141): `/`, `/admin…`, `/counter…`, `/orders…`, `/checkout` live under `/c/<slug>`.
 // Links to them go through `useTenantPath()` (`tenantPath('/admin/products')`); a bare one would
 // leave the cafe. API paths (`apiFetch('/admin/…')`) aren't links and aren't checked.
@@ -210,13 +243,17 @@ export default withNuxt(
         'no-restricted-syntax': ['error', ...dynamicRestrictions([...SERVER_IMPORTS, otherFeatureInternals(name)])],
       },
     },
-    // A later block replaces `no-restricted-syntax` as a whole, so this one repeats the imports' rules.
-    {
-      files: [`server/features/${name}/*.repository.ts`],
-      rules: {
-        'no-restricted-syntax': ['error', ...dynamicRestrictions([...SERVER_IMPORTS, otherFeatureInternals(name)]), ...REPOSITORY_RULES],
-      },
-    },
+    // A later block replaces a rule as a whole, so each layer's block repeats the feature's patterns.
+    ...LAYERS.map((layer) => {
+      const patterns = [...SERVER_IMPORTS, otherFeatureInternals(name), ...layer.imports]
+      return {
+        files: [`server/features/${name}/*.${layer.suffix}.ts`],
+        rules: {
+          'no-restricted-imports': ['error', { patterns }],
+          'no-restricted-syntax': ['error', ...dynamicRestrictions(patterns), ...(layer.syntax ?? [])],
+        },
+      }
+    }),
   ]),
   // A schema may reference another feature's table for a foreign key (D134: `(tenant_id, branch_id)`
   // → branches), importing its *.schema.ts directly: a feature's index.ts reaches the database

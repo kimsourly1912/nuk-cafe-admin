@@ -185,9 +185,8 @@ describe('a paid order: cancel, ready, complete and refund in flight against eac
   })
 })
 
-// Access is decided when the request arrives (server/utils/access.ts), not again at commit. These
-// record that behavior as evidence for the owner question in docs/progress.md (Q: authorization
-// at commit); they are not an endorsement, and change with the owner's answer.
+// Access is decided when the request arrives (server/utils/access.ts), not again at commit. The
+// owner chose to keep it that way (D307, docs/decisions.md); these tests record it.
 describe('access removed while a command is in flight (decided at admission today)', () => {
   it('the cashier is disabled while their payment waits to commit: the payment still commits', async () => {
     const id = await order('awaiting_payment')

@@ -131,7 +131,7 @@ A big feature splits each layer **by aggregate**, with the same suffixes: `menu/
 | **`*.rules.ts`** | Pure functions: calculations, validations across fields, state machines | Do I/O |
 | **`*.mappers.ts`** | Turn records into response shapes (never return raw rows) | Query anything |
 
-Dependencies point one way: **contract → procedure → service → repository → schema**. Types and errors are used by all of them.
+Dependencies point one way: **contract → procedure → service → repository → schema**. Types are used by all of them, errors by all but the repository. Lint (`eslint.config.mjs`) refuses these imports, type-only ones included: Drizzle or a schema in a service or procedure; a repository in a procedure; a service, procedure, errors file or `h3` in a repository.
 
 ### Rules
 

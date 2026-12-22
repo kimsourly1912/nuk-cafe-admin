@@ -3638,3 +3638,11 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - The decision index has a **Replaced by** column, filled only where this log says so. "How to verify" has topic headings. Three Historical plans written for the former Spring API and the 2026-10-13 docs inventory are deleted; git history keeps them.
 - **Unchanged:** no nested instruction files (D167), and the logs are not split by month (D296): agents search them, and every inbound anchor would move.
 - **Consequences:** the log alone no longer says how a change was verified; follow its link, which needs GitHub. The size test fails a change that grows AGENTS.md past the budget.
+
+### D307: Access is checked when the request arrives, not again at commit (2026-12-22)
+
+- **Context:** a payment, cancel or refund request whose cashier is disabled, or whose cafe is suspended, after the access check and before the write batch still commits (reproduced, `server/features/orders/tests/payment-commit.test.ts`). It was an open question: should removing access also stop commands already in flight?
+- **Decision** (owner, 2026-12-22): keep checking access when the request arrives. A payment, cancel or refund already in flight finishes; the next request is refused.
+- **Why:** the customer may already have paid, so refusing halfway could leave a paid order unpaid in the app. Disabling also ends the person's sessions. A guard would copy role permissions into SQL for every money command.
+- **Alternative:** a narrow guard inside each money batch.
+- **Consequences:** removing access does not stop a request already sent: it can still move money, and the order records that cashier. The tests in `payment-commit.test.ts` record this.

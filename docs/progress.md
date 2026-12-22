@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Agent docs cleanup 4 (2026-12-22)
+
+- Lint enforces the server layer order; access stays checked at arrival (D307). [#403](https://github.com/kimsourly1912/nuk-cafe-admin/pull/403) has the evidence.
+
 ### Agent docs cleanup 3 (2026-12-22)
 
 - Short log entries, a PR template, four old files removed (D306). [#402](https://github.com/kimsourly1912/nuk-cafe-admin/pull/402) has the evidence.

@@ -1,6 +1,6 @@
 # Project instructions
 
-Shared rules for all coding agents. NUK Cafe is one Nuxt full stack app: customer ordering, cafe admin, counter and platform console. Stack: Nitro, Better Auth, NuxtHub, Drizzle, local SQLite and Cloudflare D1/R2/KV; Nuxt UI and Tailwind; pnpm, Valibot, Vitest. No Pinia, Spring SDK, proxy or legacy envelopes.
+Shared rules for all coding agents. NUK Cafe is one Nuxt full stack app: customer ordering, cafe admin, counter and platform console. Stack: Nitro, Better Auth, NuxtHub, Drizzle, local SQLite and Cloudflare D1/R2; Nuxt UI and Tailwind; pnpm, Valibot, Vitest. No Pinia, Spring SDK, proxy or legacy envelopes.
 
 ## Essential rules
 
