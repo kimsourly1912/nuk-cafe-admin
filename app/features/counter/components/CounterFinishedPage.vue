@@ -14,7 +14,7 @@ import { useCounterSession } from '../composables/useCounterSession'
 import { useFinishedToday, useOrderHistory } from '../composables/useFinishedToday'
 import { firstName, matchesSearch, orderNumber, orderTypeText } from '../utils/counter'
 import type { FinishedFilter } from '../utils/finished'
-import { filterFinished, finishedAt, itemSummary, paymentNote } from '../utils/finished'
+import { filterFinished, finishedAt, historyBadge, itemSummary, paymentNote } from '../utils/finished'
 import CounterHeader from './CounterHeader.vue'
 import CounterHistoryPanel from './CounterHistoryPanel.vue'
 import CounterViewSwitch from './CounterViewSwitch.vue'
@@ -56,7 +56,7 @@ const openOrder = (order: CounterOrder) => {
   openId.value = order.id
 }
 
-// `?order=<id>`: from the queue's Open order link (Telegram, D113) once the order has finished.
+// `?order=<id>`: from the queue's Open order link (Telegram, D113) when the order is absent from its snapshot.
 // Opens it, then leaves the URL.
 const router = useRouter()
 watch(() => route.query.order, (orderId) => {
@@ -66,9 +66,7 @@ watch(() => route.query.order, (orderId) => {
   router.replace({ query: rest })
 }, { immediate: true })
 
-const badge = (order: CounterOrder) => (order.status === 'completed'
-  ? { label: 'Completed', color: 'success' as const }
-  : { label: 'Cancelled', color: 'neutral' as const })
+const queuePath = computed(() => tenantPath(`/counter/${branchId.value}`))
 
 const columns: TableColumn<CounterOrder>[] = [
   { accessorKey: 'pickupNumber', header: 'Order' },
@@ -210,7 +208,7 @@ useSeoMeta({ robots: 'noindex' })
                 <button
                   type="button"
                   class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-elevated/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-                  :aria-label="`Order ${orderNumber(order)}, ${badge(order).label}`"
+                  :aria-label="`Order ${orderNumber(order)}, ${historyBadge(order).label}`"
                   @click="openOrder(order)"
                 >
                   <div class="w-16 shrink-0">
@@ -232,7 +230,7 @@ useSeoMeta({ robots: 'noindex' })
                   <div class="flex shrink-0 flex-col items-end gap-1">
                     <span class="font-medium text-highlighted">{{ formatMinor(order.totalMinor) }}</span>
                     <UBadge
-                      v-bind="badge(order)"
+                      v-bind="historyBadge(order)"
                       variant="subtle"
                     />
                   </div>
@@ -286,7 +284,7 @@ useSeoMeta({ robots: 'noindex' })
               </template>
               <template #status-cell="{ row }">
                 <UBadge
-                  v-bind="badge(row.original)"
+                  v-bind="historyBadge(row.original)"
                   variant="subtle"
                 />
               </template>
@@ -303,6 +301,7 @@ useSeoMeta({ robots: 'noindex' })
           :ui="{ root: 'shadow-sm ring-accented', body: 'p-0 sm:p-0' }"
         >
           <CounterHistoryPanel
+            :queue-path="queuePath"
             :history="history.data.value ?? null"
             :loading="history.pending.value"
             :error="history.error.value ?? null"
@@ -324,6 +323,7 @@ useSeoMeta({ robots: 'noindex' })
     >
       <template #body>
         <CounterHistoryPanel
+          :queue-path="queuePath"
           :history="history.data.value ?? null"
           :loading="history.pending.value"
           :error="history.error.value ?? null"
