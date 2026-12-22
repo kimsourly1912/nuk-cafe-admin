@@ -3646,3 +3646,13 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Why:** the customer may already have paid, so refusing halfway could leave a paid order unpaid in the app. Disabling also ends the person's sessions. A guard would copy role permissions into SQL for every money command.
 - **Alternative:** a narrow guard inside each money batch.
 - **Consequences:** removing access does not stop a request already sent: it can still move money, and the order records that cashier. The tests in `payment-commit.test.ts` record this.
+
+### D309: The browser gets a list of endpoints, not the API contract (2026-12-22)
+
+- **Context:** `apiClient` imported `apiContract` at run time, so the file every page loads held the Valibot rules of every endpoint. Separately, a few shared pieces took a number from `shared/contracts/orders.ts`. The bundler keeps a contract file's top-level `oc.route(…)` calls, so that brought the orders, branches and phone contracts, with `libphonenumber-js`, to every visitor, menu customers included. Shared file before: 892,432 bytes.
+- **Decision:**
+  - `modules/api-routes.ts`, a Vite plugin, makes `virtual:api-routes` from `apiContract`: method, path and the idempotency flag. `apiClient` is built from it and keeps its types through a type-only import. `vite` is now a direct dev dependency (it was already installed).
+  - Order values that need no schemas are in `shared/contracts/order-values.ts`; `orders.ts` exports them too. The customer's pages import them from there.
+  - The client build fails if `shared/contracts/api.ts` is in any browser file, or `shared/contracts/phone.ts` is in what every page or a customer's page loads.
+- **Alternatives:** oRPC's `minifyContractRouter` keeps `meta`, but also each route's summary, description and tags (50,566 bytes against 14,634). Bundler purity settings (`manualPureFunctions`) did not remove the phone library. Splitting every contract file into schemas and constants is a larger change with no need yet.
+- **Consequences:** an app file that every page or a customer's page loads can't import a value from a contract file that leads to the phone library; the build says so. Other contract files still arrive whole with any value taken from them.

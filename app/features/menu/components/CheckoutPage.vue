@@ -19,7 +19,7 @@
  * Browser-only (`routeRules`, D100): everything on it is this visitor's own.
  */
 import { useMounted } from '@vueuse/core'
-import { GUEST_NAME_MAX } from '#shared/contracts/orders'
+import { GUEST_NAME_MAX } from '#shared/contracts/order-values'
 import { ACCOUNT_PATHS, AccountButton, accountLink, useCustomerAccount } from '~/features/account'
 import { tableName } from '~/features/orders'
 import { useCheckout } from '../composables/useCheckout'

@@ -12,7 +12,7 @@
  */
 import { useIntervalFn } from '@vueuse/core'
 import type { Order } from '#shared/contracts/orders'
-import { savingsOf } from '#shared/contracts/orders'
+import { savingsOf } from '#shared/contracts/order-values'
 import { accountLink, ACCOUNT_PATHS } from '~/features/account'
 import { useOrderAgain } from '~/features/menu'
 import { useOrderTracking } from '../composables/useOrders'

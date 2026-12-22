@@ -1,6 +1,6 @@
 import { formatRecordedPayment } from '~/utils/money'
 import type { CancelReason, Order, OrderStatus, OrderSummary, PaymentMethod } from '#shared/contracts/orders'
-import { IN_PROGRESS_STATUSES } from '#shared/contracts/orders'
+import { IN_PROGRESS_STATUSES } from '#shared/contracts/order-values'
 import { formatDate, formatShortDate, formatShortDateTime, formatTime } from '~/utils/date-format'
 import { pluralize } from '~/utils/text'
 

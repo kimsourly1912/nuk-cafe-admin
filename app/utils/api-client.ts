@@ -1,7 +1,8 @@
-import type { AnyContractRouter, AnySchema, ContractProcedure, ErrorMap, InferSchemaInput, InferSchemaOutput, Meta } from '@orpc/contract'
-import { isContractProcedure } from '@orpc/contract'
-import type { CAFE_SURFACES } from '#shared/contracts/api'
-import { apiContract } from '#shared/contracts/api'
+import type { AnySchema, ContractProcedure, ErrorMap, InferSchemaInput, InferSchemaOutput, Meta } from '@orpc/contract'
+import type { ApiRoute, ApiRoutes } from 'virtual:api-routes'
+import routes from 'virtual:api-routes'
+// Types only: the contract's schemas must not reach the browser (D309).
+import type { apiContract, CAFE_SURFACES } from '#shared/contracts/api'
 import type { ApiFetchOptions } from './api-fetch'
 import { apiFetch } from './api'
 import { contractRequest } from './contract-request'
@@ -42,13 +43,13 @@ type ClientOf<T, TInCafe extends boolean> = T extends ContractProcedure<infer TI
 
 export type ApiClient<T> = { [K in keyof T]: ClientOf<T[K], K extends typeof CAFE_SURFACES[number] ? true : false> }
 
-function clientOf(router: AnyContractRouter): unknown {
-  if (isContractProcedure(router)) {
-    const { route, meta } = router['~orpc']
+function clientOf(node: ApiRoute | ApiRoutes): unknown {
+  if (Array.isArray(node)) {
+    const [method, template, requiresIdempotencyKey] = node
     return (input?: Record<string, unknown>, options?: ApiFetchOptions & { idempotencyKey?: string }) => {
-      const { path, ...request } = contractRequest(route, input)
+      const { path, ...request } = contractRequest({ method, path: template }, input)
       const { idempotencyKey, ...transport } = options ?? {}
-      if (meta.requiresIdempotencyKey === true && idempotencyKey !== undefined) {
+      if (requiresIdempotencyKey && idempotencyKey !== undefined) {
         const headers = new Headers(transport.headers)
         headers.set('Idempotency-Key', idempotencyKey)
         transport.headers = headers
@@ -56,7 +57,7 @@ function clientOf(router: AnyContractRouter): unknown {
       return apiFetch(path, { ...transport, ...request } as ApiFetchOptions)
     }
   }
-  return Object.fromEntries(Object.entries(router).map(([key, value]) => [key, clientOf(value as AnyContractRouter)]))
+  return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, clientOf(value)]))
 }
 
 /**
@@ -68,4 +69,4 @@ function clientOf(router: AnyContractRouter): unknown {
  * const settings = await apiClient.admin.cafe.get()
  * await apiClient.admin.cafe.update({ version, name, logoAssetId })
  */
-export const apiClient = clientOf(apiContract) as ApiClient<typeof apiContract>
+export const apiClient = clientOf(routes) as ApiClient<typeof apiContract>

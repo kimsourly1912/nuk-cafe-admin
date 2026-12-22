@@ -6,7 +6,7 @@
  * shown struck through next to the new one.
  */
 import type { QuoteLine } from '#shared/contracts/orders'
-import { LINE_NOTE_MAX } from '#shared/contracts/orders'
+import { LINE_NOTE_MAX } from '#shared/contracts/order-values'
 import type { CartLine } from '../utils/cart'
 import { MAX_LINE_QUANTITY } from '../utils/cart'
 
