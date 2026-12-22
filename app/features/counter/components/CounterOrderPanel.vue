@@ -23,13 +23,14 @@
  */
 import type { CounterOrder, ExchangeRate, KhqrCharge, KhqrCheck, KhqrCurrency, OrderStatus, PaymentMethod, PayOrderInput } from '#shared/contracts/orders'
 import { savingsOf, toRiel } from '#shared/contracts/orders'
-import { useCounterActions } from '../composables/useCounterActions'
+import type { useCounterActions } from '../composables/useCounterActions'
 import type { Change, CommandFailure } from '../utils/counter'
 import { khqrAmountText, khqrReceivedText } from '../utils/khqr'
 import CounterKhqr from './CounterKhqr.vue'
 import { changeDue, commandFailure, firstName, orderNumber, orderTypeText, PAYMENT_METHOD_LABELS, paymentText, rielQuickAmounts, usdQuickAmounts } from '../utils/counter'
 
 const props = defineProps<{
+  actions: ReturnType<typeof useCounterActions>
   order: CounterOrder | null
   showBusinessDate: boolean
   orderId: string | null
@@ -49,7 +50,6 @@ const Slideover = resolveComponent('AppSlideover')
 const Modal = resolveComponent('AppModal')
 const overlayProps = computed(() => (isCompact.value ? { fullscreen: true } : { side: 'right' as const }))
 
-const actions = useCounterActions(() => props.branchId)
 const toast = useToast()
 
 // --- The payment form ---
@@ -195,7 +195,7 @@ async function submitPayment(order: CounterOrder, attempt: PaymentAttempt) {
   pendingPayments.add(order.id)
   failure.value = null
   try {
-    const paid = await actions.pay(order, attempt.input, attempt.key)
+    const paid = await props.actions.pay(order, attempt.input, attempt.key)
     if (disposed) return
     // A same-key retry reads the current order, which may already have been refunded.
     const returned = paid.payment?.returnMethod
@@ -266,20 +266,20 @@ async function reload() {
 }
 
 const nextAction = computed(() => {
-  if (props.order?.status === 'preparing') return { label: 'Mark ready', run: () => actions.markReady.execute(props.order!) }
-  if (props.order?.status === 'ready') return { label: 'Complete', run: () => actions.complete.execute(props.order!) }
+  if (props.order?.status === 'preparing') return 'Mark ready'
+  if (props.order?.status === 'ready') return 'Complete'
   return null
 })
 async function runNext() {
-  const action = nextAction.value
+  if (!props.order || changedMeanwhile.value) return
   const revision = panelRevision
-  const result = await action?.run()
-  if (result?.ok && isCurrentPanel(revision)) {
+  const advanced = await props.actions.advance(props.order)
+  if (advanced && isCurrentPanel(revision)) {
     seenStatus.value = props.order?.status ?? null
     open.value = false
   }
 }
-const busy = computed(() => (props.order ? actions.isBusy(props.order) : false))
+const busy = computed(() => (props.order ? props.actions.isBusy(props.order) : false))
 </script>
 
 <template>
@@ -577,7 +577,7 @@ const busy = computed(() => (props.order ? actions.isBusy(props.order) : false))
       />
       <UButton
         v-else-if="nextAction"
-        :label="nextAction.label"
+        :label="nextAction"
         size="lg"
         block
         :loading="busy"

@@ -59,7 +59,7 @@ const canResume = computed(() => !!branch.value && branch.value.role !== 'staff'
 const pauseDetail = computed(() => [pause.value?.pausedByName && `By ${pause.value.pausedByName}`, pause.value?.reason].filter(Boolean).join(' · ') || undefined)
 
 const { isCompact } = useLayoutContext()
-const actions = useCounterActions(branchId)
+const actions = useCounterActions(branchId, () => queue.value?.orders ?? [])
 
 const duplicates = computed(() => repeatedNumbers(queue.value?.orders ?? []))
 const search = ref('')
@@ -95,8 +95,7 @@ function openOrder(order: CounterOrder) {
 
 function act(order: CounterOrder) {
   if (order.status === 'awaiting_payment') openOrder(order)
-  else if (order.status === 'preparing') void actions.markReady.execute(order)
-  else if (order.status === 'ready') void actions.complete.execute(order)
+  else void actions.advance(order)
 }
 
 function askCancel(order: CounterOrder) {
@@ -375,6 +374,7 @@ useSeoMeta({ robots: 'noindex' })
     <CounterOrderPanel
       v-model:open="panelOpen"
       :order="selected"
+      :actions="actions"
       :show-business-date="!!selected && duplicates.has(selected.pickupNumber)"
       :order-id="selectedId"
       :branch-id="branchId"
