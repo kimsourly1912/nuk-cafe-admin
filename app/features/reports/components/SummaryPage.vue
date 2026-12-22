@@ -15,7 +15,11 @@ import ReportDefinitions from './ReportDefinitions.vue'
 import SendToTelegramModal from './SendToTelegramModal.vue'
 import ReportHeader from './ReportHeader.vue'
 import ReportPrintHeader from './ReportPrintHeader.vue'
-import SalesChart from './SalesChart.vue'
+
+// The chart library is most of this page's code: fetched beside the report, not before it (D313).
+const loadChart = () => import('./SalesChart.vue')
+const SalesChart = defineAsyncComponent(loadChart)
+void loadChart().catch(() => {})
 
 const surface = useReportSurface()
 
@@ -163,10 +167,13 @@ const paymentsTotal = (report: ReportSummary) => ({
               {{ data.trend.unit === 'hour' ? 'Paid sales by hour' : 'Paid sales by day' }}
             </h2>
           </template>
-          <SalesChart
+          <!-- As tall as the chart, so nothing moves when it arrives -->
+          <div
             v-if="data.paid.orders"
-            :trend="data.trend"
-          />
+            class="min-h-48"
+          >
+            <SalesChart :trend="data.trend" />
+          </div>
           <p
             v-else
             class="py-8 text-center text-sm text-muted"
