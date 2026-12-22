@@ -15,6 +15,8 @@ The global tenant navigation middleware retains the first cafe's public slug thr
 
 During SSR or initial hydration, an existing Nuxt error owns the response: auth and tenant navigation middleware leave it intact. In particular, an unknown or suspended cafe must retain its server error page rather than redirect through staff sign-in. Normal subsequent navigation still checks the session. Regression: `test/e2e/cafes.test.ts`, unknown and paused cafe addresses on the store, admin and counter.
 
+**Not here (D313):** Better Auth's own browser session. `useUserSession()`, `useAuthClient()` and an `auth` rule on a page exist by name but are left out of the app (`app:templates` in `nuxt.config.ts`): use the sessions on this page.
+
 ---
 
 ## `useAuth`
