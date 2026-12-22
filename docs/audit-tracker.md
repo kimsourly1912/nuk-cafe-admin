@@ -16,7 +16,7 @@ Update the scenario in place with its date, status, reference and evidence. Use 
 
 | Scenario | Last audited | Status | Evidence and next step |
 |---|---|---|---|
-| Mark ready and Complete before the queue refreshes | 2026-12-22 | Open | Isolated replay sent the same order version twice with different keys after success. Keep the old action disabled until the queue reflects the result. Test delayed and failed refreshes. |
+| Mark ready and Complete before the queue refreshes | 2026-12-22 | PR in progress | [#397](https://github.com/kimsourly1912/nuk-cafe-admin/pull/397) disables the successful action on the old version in the queue and panel. Confirm CI and merge. |
 
 ## Merged fixes
 
