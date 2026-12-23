@@ -44,7 +44,7 @@ export function useCounterSession() {
   // Captured now: the hooks below run after an `await`, where the Nuxt context is gone.
   const nuxtApp = useNuxtApp()
   const identity = useSessionIdentity()
-  const { user, checked, error: sessionError, generation, signingOut, setUser, reset, fetchSession, supersede, leaveSignedOut, signOutRefused } = useWorkspaceSession('counter')
+  const { user, checked, error: sessionError, generation, signingOut, setUser, reset, fetchSession, changePassword: submitPassword, supersede, leaveSignedOut, signOutRefused } = useWorkspaceSession('counter')
   const isSignedIn = computed(() => user.value !== null)
   const mustChangePassword = computed(() => user.value?.mustChangePassword ?? false)
 
@@ -96,22 +96,8 @@ export function useCounterSession() {
   }
 
   /** Replaces a temporary (or current) password and signs out the account's other sessions. */
-  async function changePassword(currentPassword: string, newPassword: string) {
-    try {
-      await authFetch('/change-password', { currentPassword, newPassword, revokeOtherSessions: true })
-    }
-    catch (error) {
-      const apiError = ApiError.from(error)
-      if (apiError.code === 'INVALID_PASSWORD') {
-        throw new ApiError('Your current password is incorrect.', { kind: 'business', status: apiError.status, code: apiError.code, cause: error })
-      }
-      throw apiError
-    }
-    // The server cleared the flag: reflect it now, confirm in the background.
-    supersede()
-    if (user.value?.mustChangePassword) user.value = { ...user.value, mustChangePassword: false }
-    void fetchSession()
-    await identity.updated()
+  function changePassword(currentPassword: string, newPassword: string) {
+    return submitPassword(() => authFetch('/change-password', { currentPassword, newPassword, revokeOtherSessions: true }))
   }
 
   /**

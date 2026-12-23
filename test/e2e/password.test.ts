@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
+import { allowBrowserProblems } from './support/browser-problems'
 import { ADMIN, failures, gotoViaSidebar, MockFailure, mockApi, setupE2e, toast } from './support/mock-api'
 
 await setupE2e()
@@ -54,6 +55,51 @@ describe('temporary password', () => {
     await toast(page, 'Password changed').waitFor()
     expect(backend.bodies).toEqual([{ currentPassword: 'Temp-1234-abcd', newPassword: 'my own password', revokeOtherSessions: true }])
   })
+
+  it('checks the same session after a lost reply and continues without replaying the change', async () => {
+    const page = await createPage()
+    let writes = 0
+    await mockApi(page, {
+      'GET /admin/me': () => ({ ...ADMIN, mustChangePassword: writes === 0 }),
+    })
+    allowBrowserProblems(/^request failed: POST \/api\/auth\/change-password \(net::ERR_FAILED\)$/)
+    await page.route('**/api/auth/change-password', (route) => {
+      writes++
+      return route.abort()
+    })
+    await page.goto(url('/c/nuk/admin/categories'), { waitUntil: 'hydration' })
+    await fillPasswords(page, 'Temp-1234-abcd', 'my own password')
+    await page.getByRole('button', { name: 'Change password' }).click()
+    await toast(page, 'Temporary password no longer required').waitFor()
+    await expect.poll(() => path(page)).toBe('/c/nuk/admin/categories')
+    expect(writes).toBe(1)
+  })
+
+  for (const forced of [true, false]) {
+    it(`keeps an unchanged password requirement uncertain (forced=${forced})`, async () => {
+      const page = await createPage()
+      let writes = 0
+      let checked = false
+      allowBrowserProblems(/^POST \/api\/auth\/change-password → 500$/)
+      await mockApi(page, {
+        'GET /admin/me': () => {
+          if (writes) checked = true
+          return { ...ADMIN, mustChangePassword: forced }
+        },
+        'POST /auth/change-password': () => {
+          writes++
+          throw failures.server()
+        },
+      })
+      await page.goto(url('/c/nuk/admin/change-password'), { waitUntil: 'hydration' })
+      await fillPasswords(page, 'Temp-1234-abcd', 'my own password')
+      await page.getByRole('button', { name: 'Change password', exact: true }).click()
+      await page.getByText(/We could not confirm the password change/).waitFor()
+      expect(checked).toBe(true)
+      expect(writes).toBe(1)
+      expect(path(page)).toBe('/c/nuk/admin/change-password')
+    })
+  }
 
   it('says so when the temporary password is wrong, and stays', async () => {
     const page = await createPage()

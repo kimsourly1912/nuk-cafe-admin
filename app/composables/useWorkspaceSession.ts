@@ -68,6 +68,42 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
     revision.value++
   }
 
+  /** A lost reply can leave a new password in place. Never replay the write. */
+  async function changePassword(send: () => Promise<unknown>) {
+    const startedIn = identity.generation.value
+    const before = user.value
+    try {
+      await send()
+    }
+    catch (cause) {
+      identity.assertCurrent(startedIn)
+      const failure = ApiError.from(cause)
+      if (failure.code === 'INVALID_PASSWORD') {
+        throw new ApiError('Your current password is incorrect.', { kind: 'business', status: failure.status, code: failure.code, cause })
+      }
+      if (!failure.retryable) throw failure
+
+      const read = revision.value + 1
+      const current = await fetchSession()
+      identity.assertCurrent(startedIn)
+      // A session can confirm the requirement cleared, never which password was saved.
+      if (read === revision.value && !error.value && before?.mustChangePassword
+        && current?.userId === before.userId && current.mustChangePassword === false) {
+        await identity.updated()
+        identity.assertCurrent(startedIn)
+        return 'cleared' as const
+      }
+      throw new ApiError('We could not confirm the password change. Sign in with your new password first. If needed, use Forgot password.', { kind: 'business', status: 0 })
+    }
+    identity.assertCurrent(startedIn)
+    supersede()
+    if (user.value?.mustChangePassword) user.value = { ...user.value, mustChangePassword: false }
+    void fetchSession()
+    await identity.updated()
+    identity.assertCurrent(startedIn)
+    return 'changed' as const
+  }
+
   /** Keep the refusal panel available for an explicit retry until logout is confirmed. */
   async function signOutRefused(startedIn: number, send: () => Promise<unknown>, cause: unknown) {
     if (await confirmSignOut(send)) return
@@ -124,7 +160,7 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
     if (!moved && cleared) await nuxtApp.runWithContext(() => navigateTo(to))
   }
 
-  return { user, checked, error, signingOut, generation: identity.generation, setUser, reset, fetchSession, supersede, leaveSignedOut, signOutRefused }
+  return { user, checked, error, signingOut, generation: identity.generation, setUser, reset, fetchSession, changePassword, supersede, leaveSignedOut, signOutRefused }
 }
 
 /** One sign-out at a time. Voluntary workspace sign-outs defer identity cleanup until their page swap. */
