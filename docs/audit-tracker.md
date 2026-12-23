@@ -25,7 +25,7 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and next check |
 |---|---|---|---|
-| Password recovery · Use another email during Send again | 2026-12-23 | PR in progress | [#422](https://github.com/kimsourly1912/nuk-cafe-admin/pull/422) · Reproduced late success and error in isolated logic on 158fc404. See auth-state.test.ts for the replacement form and a newer confirmation. Inbox delivery timing remains unverified. |
+| Account security · Sign out other devices with an uncertain reply | 2026-12-23 | PR in progress | [#423](https://github.com/kimsourly1912/nuk-cafe-admin/pull/423) · Reproduced in isolated logic on ca04f11b. See two-factor.test.ts for browser coverage of a lost reply, remaining sessions and list retry. Next check a third browser signing in during recovery. |
 
 ## Checked scenarios
 
@@ -39,6 +39,7 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and remaining coverage |
 |---|---|---|---|
+| Password recovery · Use another email during Send again | 2026-12-23 | Merged | [#422](https://github.com/kimsourly1912/nuk-cafe-admin/pull/422) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51286347019) on 3af88731 passed both delayed resend cases in auth-state.test.ts. Inbox delivery timing remains unverified. |
 | Workspace · automatic sign-out after a customer signs in | 2026-12-23 | Merged | [#421](https://github.com/kimsourly1912/nuk-cafe-admin/pull/421) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51281884293) on ec3591b2 passed mocked retries in admin, counter and console. Next check with real sessions. |
 | Customer · temporary password with no available destination | 2026-12-23 | Merged | [#421](https://github.com/kimsourly1912/nuk-cafe-admin/pull/421) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51281884293) on ec3591b2 passed a seeded sign-out retry and controlled account-switch tests. Real two-tab timing remains unverified. |
 | Refused workspace · Use another account with an interrupted request | 2026-12-23 | Merged | [#420](https://github.com/kimsourly1912/nuk-cafe-admin/pull/420) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51274300360) on 215aca1c passed the mocked refusal panel and concurrent login unit tests. Real tabs remain unverified. |
