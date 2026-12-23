@@ -44,7 +44,7 @@ export function useCounterSession() {
   // Captured now: the hooks below run after an `await`, where the Nuxt context is gone.
   const nuxtApp = useNuxtApp()
   const identity = useSessionIdentity()
-  const { user, checked, error: sessionError, generation, signingOut, setUser, reset, fetchSession, supersede, leaveSignedOut } = useWorkspaceSession('counter')
+  const { user, checked, error: sessionError, generation, signingOut, setUser, reset, fetchSession, supersede, leaveSignedOut, signOutRefused } = useWorkspaceSession('counter')
   const isSignedIn = computed(() => user.value !== null)
   const mustChangePassword = computed(() => user.value?.mustChangePassword ?? false)
 
@@ -69,6 +69,7 @@ export function useCounterSession() {
 
   /** Signed in (by password, or by the code after it): checks the account works at a branch. Throws `ApiError`. */
   async function finishSignIn() {
+    const startedIn = identity.generation.value
     let session: CounterSession
     try {
       session = await apiClient.counter.session.get()
@@ -83,11 +84,12 @@ export function useCounterSession() {
         access = await accessInstead(splitTenantUrl(window.location.pathname)?.slug ?? '', 'counter')
       }
       catch {
+        identity.assertCurrent(startedIn)
         throw new WorkspaceRefusedError(null, error)
       }
+      identity.assertCurrent(startedIn)
       if (access) throw new WorkspaceRefusedError(access, error)
-      await authFetch('/sign-out').catch(() => {})
-      await identity.change('logout', 'counter')
+      await signOutRefused(startedIn, () => authFetch('/sign-out'), error)
       throw new ApiError(NO_COUNTER_ACCESS, { kind: 'forbidden', status: 403, code: apiError.code, cause: error })
     }
     setUser(session)

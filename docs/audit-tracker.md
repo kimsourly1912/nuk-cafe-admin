@@ -25,8 +25,8 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and next check |
 |---|---|---|---|
-| Refused workspace · Use another account with an interrupted request | 2026-12-23 | PR in progress | [#420](https://github.com/kimsourly1912/nuk-cafe-admin/pull/420) · Reproduced in isolated logic on 21901d33. See your-cafes.test.ts for the mocked panel and workspace-sign-out.test.ts for concurrent login. Next check real tabs. |
-| Customer · interrupted sign-out from the account menu | 2026-12-23 | PR in progress | [#420](https://github.com/kimsourly1912/nuk-cafe-admin/pull/420) · Reproduced in isolated logic on 21901d33. See shop-account.test.ts for a failed request and seeded retry with a lost reply. Next check physical device handoff. |
+| Workspace · automatic sign-out after a customer signs in | 2026-12-23 | PR in progress | [#421](https://github.com/kimsourly1912/nuk-cafe-admin/pull/421) · Isolated replay on d40d4840. See your-cafes.test.ts for admin, counter and console confirmation and manual retry. Next check the three screens with real sessions. |
+| Customer · temporary password with no available destination | 2026-12-23 | PR in progress | [#421](https://github.com/kimsourly1912/nuk-cafe-admin/pull/421) · Isolated replay on d40d4840. See shop-account.test.ts for sign-out retry and google-popup.test.ts for superseded lookups. Next check real two-tab timing. |
 
 ## Checked scenarios
 
@@ -40,6 +40,8 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and remaining coverage |
 |---|---|---|---|
+| Refused workspace · Use another account with an interrupted request | 2026-12-23 | Merged | [#420](https://github.com/kimsourly1912/nuk-cafe-admin/pull/420) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51274300360) on 215aca1c passed the mocked refusal panel and concurrent login unit tests. Real tabs remain unverified. |
+| Customer · interrupted sign-out from the account menu | 2026-12-23 | Merged | [#420](https://github.com/kimsourly1912/nuk-cafe-admin/pull/420) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51274300360) on 215aca1c passed the seeded retry after an interrupted request and lost reply. Physical device handoff remains unverified. |
 | Counter · return to Choose a branch while still online after access changes | 2026-12-23 | Merged | [#419](https://github.com/kimsourly1912/nuk-cafe-admin/pull/419) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51269363432) on 042a42f6 passed simulated tab return and reconnect with a separate owner. Physical wake without events remains unverified. |
 | Counter · reconnect on Choose a branch after access changes | 2026-12-23 | Merged | [#418](https://github.com/kimsourly1912/nuk-cafe-admin/pull/418) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51237647564) on e72393c1 passed the seeded owner disable on reconnect and mocked temporary failure with Retry. See the separate online tab return case. |
 | Staff · role change committed, reply lost | 2026-12-23 | Merged | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Mock browser on 0bc74d81 confirmed one write and a refreshed list (STAFF-T18). Check a delayed reply after a second owner changes roles. |

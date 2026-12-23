@@ -68,6 +68,13 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
     revision.value++
   }
 
+  /** Keep the refusal panel available for an explicit retry until logout is confirmed. */
+  async function signOutRefused(startedIn: number, send: () => Promise<unknown>, cause: unknown) {
+    if (await confirmSignOut(send)) return
+    identity.assertCurrent(startedIn)
+    throw new WorkspaceRefusedError(NO_OTHER_ACCESS, cause)
+  }
+
   async function leaveSignedOut(to: RouteLocationRaw, send: () => Promise<unknown>) {
     await confirmSignOut(send, startedIn => finishSignOut(to, startedIn))
   }
@@ -117,10 +124,10 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
     if (!moved && cleared) await nuxtApp.runWithContext(() => navigateTo(to))
   }
 
-  return { user, checked, error, signingOut, generation: identity.generation, setUser, reset, fetchSession, supersede, leaveSignedOut }
+  return { user, checked, error, signingOut, generation: identity.generation, setUser, reset, fetchSession, supersede, leaveSignedOut, signOutRefused }
 }
 
-/** One explicit sign-out at a time. Workspaces defer identity cleanup until their page swap. */
+/** One sign-out at a time. Voluntary workspace sign-outs defer identity cleanup until their page swap. */
 export function useConfirmedSignOut() {
   const identity = useSessionIdentity()
   const toast = useToast()

@@ -169,6 +169,24 @@ describe('signing in and out', () => {
     expect(problems).toEqual([])
   })
 
+  it('retries an unconfirmed temporary-password sign-out without submitting the password again', async () => {
+    allowBrowserProblems(/POST \/api\/auth\/sign-out → 500/)
+    const { page } = await open('/sign-in')
+    await page.route('**/api/me/cafes', route => route.fulfill({ json: [] }))
+    await page.route('**/api/auth/sign-out', route => route.fulfill({ status: 500, json: {} }), { times: 1 })
+    const session = () => page.evaluate(() => fetch('/api/auth/get-session').then(r => r.json()))
+    await signIn(page, seed.customers.temporaryStaff)
+    const retry = button(page, 'Retry sign-out')
+    await retry.waitFor()
+    expect(await session()).not.toBeNull()
+    expect(await page.getByLabel('Password', { exact: true }).inputValue()).toBe('')
+    await retry.click()
+    await retry.waitFor({ state: 'hidden' })
+    expect(await session()).toBeNull()
+    const requests = await page.requests()
+    expect(requests.filter(r => r.url().endsWith('/api/auth/sign-in/email'))).toHaveLength(1)
+  })
+
   it('a staff account on its temporary password stays signed in with a link to its counter\'s change-password page; the menu shows it signed out (Q3)', async () => {
     const staff = seed.customers.temporaryStaff
     const { page, problems } = await open('/sign-in')

@@ -44,7 +44,7 @@ export function useAuth() {
   // Captured now: login/logout call hooks after an `await`, where the Nuxt context is gone.
   const nuxtApp = useNuxtApp()
   const identity = useSessionIdentity()
-  const { user, checked, error: sessionError, generation, signingOut, setUser, reset, fetchSession, supersede, leaveSignedOut } = useWorkspaceSession('admin')
+  const { user, checked, error: sessionError, generation, signingOut, setUser, reset, fetchSession, supersede, leaveSignedOut, signOutRefused } = useWorkspaceSession('admin')
   const isLoggedIn = computed(() => user.value !== null)
   const mustChangePassword = computed(() => user.value?.mustChangePassword ?? false)
 
@@ -75,6 +75,7 @@ export function useAuth() {
 
   /** Signed in (by password, or by the code after it): checks the account manages this cafe. Throws `ApiError`. */
   async function finishLogin() {
+    const startedIn = identity.generation.value
     let session: AdminSession
     try {
       session = await apiClient.admin.session.get()
@@ -90,11 +91,12 @@ export function useAuth() {
         access = await accessInstead(splitTenantUrl(window.location.pathname)?.slug ?? '', 'admin')
       }
       catch {
+        identity.assertCurrent(startedIn)
         throw new WorkspaceRefusedError(null, error)
       }
+      identity.assertCurrent(startedIn)
       if (access) throw new WorkspaceRefusedError(access, error)
-      await authFetch('/sign-out').catch(() => {})
-      await identity.change('logout', 'admin')
+      await signOutRefused(startedIn, () => authFetch('/sign-out'), error)
       throw new ApiError(NO_ADMIN_ACCESS, { kind: 'forbidden', status: 403, code: apiError.code, cause: error })
     }
     setUser(session)

@@ -141,7 +141,7 @@ describe('Your cafes', () => {
 
 describe('signing in where the account has no access (D239)', () => {
   /** Signs in at `path`, refused there by `me` (403), with `cafes` as the account's cafes (or their handler) and `role` its platform role. */
-  async function refusedAt(path: string, me: string, cafes: AccountCafe[] | (() => AccountCafe[]), width = 1440, role = 'customer') {
+  async function refusedAt(path: string, me: string, cafes: AccountCafe[] | (() => AccountCafe[]), width = 1440, role = 'customer', interruptSignOut = false) {
     const page = await createPage()
     await page.setViewportSize({ width, height: 900 })
     const api = await mockApi(page, {
@@ -166,11 +166,36 @@ describe('signing in where the account has no access (D239)', () => {
       'GET /me/cafes': typeof cafes === 'function' ? cafes : () => cafes,
       'GET /auth/get-session': () => ({ user: { email: 'mony@example.com', role } }),
     })
+    if (interruptSignOut) {
+      api.set({
+        'POST /auth/sign-out': () => {
+          throw failures.server()
+        },
+      })
+    }
     await page.getByLabel('Email').fill('mony@example.com')
     await page.getByLabel('Password', { exact: true }).fill('secret')
     await page.getByRole('button', { name: 'Sign in' }).click()
     return { page, api }
   }
+
+  it.each([
+    ['/c/nuk/admin/login', 'GET /admin/me'],
+    ['/c/nuk/counter/sign-in', 'GET /counter/me'],
+    ['/platform/sign-in', 'GET /platform/me'],
+  ])('waits for confirmed customer sign-out at %s', async (path, me) => {
+    allowBrowserProblems(/POST \/api\/auth\/sign-out → 500/)
+    const { page, api } = await refusedAt(path, me, [], 1440, 'customer', true)
+    await toast(page, 'Sign-out not confirmed').waitFor()
+    const retry = page.getByRole('button', { name: 'Use another account' })
+    await retry.waitFor()
+    expect(api.calls.filter(call => call === 'POST /auth/sign-out')).toHaveLength(1)
+    expect(await page.getByLabel('Email', { exact: true }).count()).toBe(0)
+    api.set({ 'GET /auth/get-session': () => null })
+    await retry.click()
+    await page.getByLabel('Email', { exact: true }).waitFor()
+    expect(api.calls.filter(call => call === 'POST /auth/sign-out')).toHaveLength(2)
+  })
 
   it('keeps the owner of another cafe signed in and offers Your cafes', async () => {
     const { page, api } = await refusedAt('/c/nuk/admin/login', 'GET /admin/me', [BROWN])
