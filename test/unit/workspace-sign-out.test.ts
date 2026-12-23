@@ -3,6 +3,14 @@ import { computed, ref } from 'vue'
 import { useSessionIdentity } from '../../app/composables/useSessionIdentity'
 import { useWorkspaceSession } from '../../app/composables/useWorkspaceSession'
 
+function deferred() {
+  let resolve = () => {}
+  const promise = new Promise<void>((done) => {
+    resolve = () => done()
+  })
+  return { promise, resolve }
+}
+
 function setup() {
   const states = new Map<string, unknown>()
   vi.stubGlobal('computed', computed)
@@ -15,7 +23,7 @@ function setup() {
   const send = vi.fn().mockResolvedValue({ success: true })
   const callHook = vi.fn()
   const currentRoute = ref({ fullPath: '/counter' })
-  const ready = Promise.withResolvers<void>()
+  const ready = deferred()
   let finish = () => {}
   const navigate = vi.fn(() => {
     currentRoute.value = { fullPath: '/sign-in' }
@@ -102,7 +110,7 @@ describe('workspace sign-out', () => {
 
   it('only broadcasts the latest change after async cleanup', async () => {
     const f = setup()
-    const cleanup = Promise.withResolvers<void>()
+    const cleanup = deferred()
     f.callHook.mockReturnValueOnce(cleanup.promise)
     const done = f.identity.change('logout', 'counter')
     await f.identity.change('login', 'counter', false)
