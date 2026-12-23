@@ -3,7 +3,7 @@
  * The counter's home (`/counter`, D102): someone who works at one branch goes straight to its
  * queue; someone at several (or an admin) picks one.
  */
-import { useOnline } from '@vueuse/core'
+import { useDocumentVisibility, useOnline } from '@vueuse/core'
 import { useCounterSession } from '../composables/useCounterSession'
 
 const tenantPath = useTenantPath()
@@ -13,6 +13,7 @@ const branches = computed(() => user.value?.branches ?? [])
 
 // The picker reads session state, so refreshing mounted API queries alone misses it.
 const online = useOnline()
+const visibility = useDocumentVisibility()
 const checking = ref(false)
 let check = 0
 async function recheck() {
@@ -20,13 +21,13 @@ async function recheck() {
   const started = ++check
   checking.value = true
   // fetchSession handles failures and discards obsolete responses. Keep the picker
-  // hidden until the latest check finishes, even across two quick reconnects.
+  // hidden until the latest check finishes, even when tab return and reconnect overlap.
   await fetchSession()
   if (started === check) checking.value = false
 }
 
-watch(online, (connected, previous) => {
-  if (connected && !previous) void recheck()
+watch([online, visibility], ([connected, state], [wasOnline, previous]) => {
+  if (connected && (!wasOnline || (state === 'visible' && previous === 'hidden'))) void recheck()
 })
 
 watchEffect(() => {

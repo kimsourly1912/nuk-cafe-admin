@@ -479,8 +479,9 @@ describe('Staff on the seeded server', () => {
     }
   })
 
-  it('leaves the branch picker on reconnect after a separate owner session disables access', async () => {
-    allowBrowserProblems(OFFLINE_MANIFEST_FETCH)
+  it.each(['reconnect', 'tab return'])('leaves the branch picker on %s after a separate owner session disables access', async (trigger) => {
+    const reconnect = trigger === 'reconnect'
+    if (reconnect) allowBrowserProblems(OFFLINE_MANIFEST_FETCH)
     const owner = await signInHttp(seed.owner)
     const email = `picker-${crypto.randomUUID()}@example.com`
     const password = 'counter fixture password'
@@ -505,16 +506,22 @@ describe('Staff on the seeded server', () => {
     await branches.getByText('Zeta Kiosk').waitFor()
     const path = `${staff}/${member.id}`
     const snapshot = await (await fetch(url(path), { headers })).json() as StaffMember
-    await page.context().setOffline(true)
+    const changeVisibility = (state: 'hidden' | 'visible') => page.evaluate((value) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, state)
+    if (reconnect) await page.context().setOffline(true)
+    else await changeVisibility('hidden')
     try {
-      await page.getByText('You\'re offline').waitFor()
+      if (reconnect) await page.getByText('You\'re offline').waitFor()
       const disabled = await fetch(url(`${path}/disable`), {
         method: 'POST', headers, body: JSON.stringify({ version: snapshot.version }),
       })
       expect(disabled.status).toBe(204)
     }
     finally {
-      await page.context().setOffline(false)
+      if (reconnect) await page.context().setOffline(false)
+      else await changeVisibility('visible')
     }
     await page.waitForURL(address => address.pathname === '/c/nuk/counter/sign-in')
     await page.getByLabel('Email', { exact: true }).waitFor()
