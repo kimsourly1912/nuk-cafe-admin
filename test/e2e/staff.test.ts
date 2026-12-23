@@ -5,7 +5,8 @@ import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
 import type { CreatedStaff, StaffMember, StaffPasswordReset } from '../../shared/contracts/staff'
 import { expectHttpError } from './support/api-errors'
-import { ADMIN, AIRPORT, mockApi, paginatedHandler, RIVERSIDE, setupE2e, staffOf, stretchedTarget, toast } from './support/mock-api'
+import { allowBrowserProblems } from './support/browser-problems'
+import { ADMIN, AIRPORT, failures, mockApi, paginatedHandler, RIVERSIDE, setupE2e, staffOf, stretchedTarget, toast } from './support/mock-api'
 import { asNewVisitor } from './support/client-address'
 import { authPost, signInHttp } from './support/http-auth'
 
@@ -169,6 +170,55 @@ describe('adding staff', () => {
 })
 
 describe('changing access', () => {
+  it('checks a lost save reply by person and refreshes without a second write', async () => {
+    allowBrowserProblems(/PATCH \/api\/c\/nuk\/admin\/staff\/staff-2 → 500/)
+    const saved = { ...SOPHEA, version: SOPHEA.version + 1, admin: true, memberships: [] }
+    let current: StaffMember = SOPHEA
+    const { page, api } = await open(undefined, {
+      'GET /admin/staff': paginatedHandler(() => [current]),
+      'GET /admin/staff/{id}': () => current,
+      'PATCH /admin/staff/{id}': () => {
+        current = saved
+        throw failures.server()
+      },
+    })
+    await openMember(page, 'Sophea')
+    const form = page.getByRole('dialog', { name: 'Access of Sophea' })
+    await form.getByRole('radio', { name: /^Admin\b/ }).click()
+    await form.getByRole('button', { name: 'Save' }).click()
+    await form.waitFor({ state: 'detached' })
+    await row(page, 'Sophea').getByText('Admin', { exact: true }).waitFor()
+    expect(writes(api.calls)).toEqual(['PATCH /admin/staff/staff-2'])
+  })
+
+  it('keeps the draft and requires review before using a newer version', async () => {
+    const other = { ...VANNA, id: SOPHEA.id, name: SOPHEA.name, version: SOPHEA.version + 1 }
+    const versions: number[] = []
+    const { page } = await open(undefined, {
+      'GET /admin/staff/{id}': () => other,
+      'PATCH /admin/staff/{id}': ({ body }) => {
+        versions.push((body as { version: number }).version)
+        if (versions.length === 1) throw failures.conflict('VERSION_CONFLICT', 'Access changed')
+        return { ...other, admin: true, memberships: [] }
+      },
+    })
+    await openMember(page, 'Sophea')
+    const form = page.getByRole('dialog', { name: 'Access of Sophea' })
+    const admin = form.getByRole('radio', { name: /^Admin\b/ })
+    await admin.click()
+    const save = form.getByRole('button', { name: 'Save' })
+    await save.click()
+    const reload = form.getByRole('button', { name: 'Reload saved access' })
+    await reload.waitFor()
+    expect(await save.isDisabled()).toBe(true)
+    await reload.click()
+    await form.getByText(/Saved access: Manager at Airport/).waitFor()
+    expect(await admin.isChecked()).toBe(true)
+    await save.click()
+    await form.waitFor({ state: 'detached' })
+    expect(versions).toEqual([SOPHEA.version, other.version])
+  })
+
   it('keeps Save disabled when only the choice of controls changes', async () => {
     const { page, api } = await open()
     await openMember(page, 'Sophea')
@@ -211,6 +261,27 @@ describe('changing access', () => {
 })
 
 describe('disabling', () => {
+  it('confirms a lost disable reply only when the person is gone', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/staff\/staff-2\/disable → 500/)
+    let disabled = false
+    const { page, api } = await open(undefined, {
+      'GET /admin/staff': paginatedHandler(() => disabled ? [SELF] : [SELF, SOPHEA]),
+      'GET /admin/staff/{id}': () => {
+        if (disabled) throw failures.notFound('This staff member was not found.')
+        return SOPHEA
+      },
+      'POST /admin/staff/{id}/disable': () => {
+        disabled = true
+        throw failures.server()
+      },
+    })
+    await (await rowAction(page, 'Sophea', 'Disable')).click()
+    await page.getByRole('button', { name: 'Disable', exact: true }).click()
+    await toast(page, 'Sophea no longer has staff access').waitFor()
+    await row(page, 'Sophea').waitFor({ state: 'detached' })
+    expect(writes(api.calls)).toEqual(['POST /admin/staff/staff-2/disable'])
+  })
+
   it('asks first, then takes the person off the list', async () => {
     // Like the server: a disabled person has no access, so the list no longer includes them.
     const disabled = new Set<string>()
