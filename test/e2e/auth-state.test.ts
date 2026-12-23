@@ -227,6 +227,60 @@ describe('auth state consistency', () => {
     await page.getByRole('heading', { name: 'This link doesn\'t work anymore', exact: true }).waitFor()
   })
 
+  it.each(['success', 'failure'])('ignores a late reset resend %s after Use another email', async (outcome) => {
+    if (outcome === 'failure') allowBrowserProblems(/POST \/api\/auth\/request-password-reset → 500/)
+    const page = await createPage()
+    await page.clock.install()
+    const held = gate()
+    const emails: string[] = []
+    await mockApi(page, {
+      'POST /auth/request-password-reset': async ({ body }) => {
+        emails.push((body as { email: string }).email)
+        if (emails.length === 2) {
+          await held.promise
+          if (outcome === 'failure') throw failures.server()
+        }
+        return { success: true }
+      },
+    })
+    await page.goto(url('/forgot-password'), { waitUntil: 'hydration' })
+    const email = page.getByLabel('Email', { exact: true })
+    const send = page.getByRole('button', { name: 'Send reset link', exact: true })
+    const next = 'next@example.test'
+    await email.fill(USER.email)
+    await send.click()
+    await page.getByRole('button', { name: /^Send again in/ }).waitFor()
+    await page.clock.fastForward(61_000)
+    await page.getByRole('button', { name: 'Send again', exact: true }).click()
+    try {
+      await expect.poll(() => emails.length).toBe(2)
+      await page.getByRole('button', { name: 'Use another email' }).click()
+      await email.waitFor()
+      expect(await email.inputValue()).toBe('')
+      await email.fill(next)
+      expect(await send.isEnabled()).toBe(true)
+      if (outcome === 'success') {
+        await send.click()
+        await page.getByText(next, { exact: true }).waitFor()
+      }
+      const reply = page.waitForResponse('**/api/auth/request-password-reset')
+      held.release()
+      await (await reply).finished()
+    }
+    finally {
+      held.release()
+    }
+    await page.clock.runFor(100)
+    if (outcome === 'failure') {
+      expect(await email.inputValue()).toBe(next)
+      expect(await page.locator('#account-form-error').count()).toBe(0)
+      await send.click()
+      await page.getByText(next, { exact: true }).waitFor()
+    }
+    expect(await page.getByText(next, { exact: true }).isVisible()).toBe(true)
+    expect(emails).toEqual([USER.email, USER.email, next])
+  })
+
   it('password recovery keeps the customer return path in its callback and Back link', async () => {
     const page = await createPage()
     let callback = ''

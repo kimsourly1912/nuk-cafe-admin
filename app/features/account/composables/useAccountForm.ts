@@ -62,23 +62,34 @@ export function useAccountForm(options: AccountFormOptions = {}, state?: Record<
     document.getElementById(FORM_ERROR_ID)?.focus()
   }
 
+  // A form can be replaced while a request is still in flight. Ignore its eventual
+  // result without clearing the replacement's input, loading state or error.
+  let revision = 0
+  function resetSubmission() {
+    revision++
+    saving.value = false
+    formError.value = undefined
+  }
+
   /** Runs the submit with `saving` on and the previous error cleared; a failure is shown. */
   async function submit(action: () => Promise<void>) {
+    const started = revision
     saving.value = true
     formError.value = undefined
     try {
       await action()
-      return true
+      return started === revision
     }
     catch (error) {
+      if (started !== revision) return false
       if (ApiError.from(error).kind === 'aborted' || disposed) clearIdentityInput()
       else await showError(error)
       return false
     }
     finally {
-      saving.value = false
+      if (started === revision) saving.value = false
     }
   }
 
-  return { saving, formError, submit }
+  return { saving, formError, submit, resetSubmission }
 }
