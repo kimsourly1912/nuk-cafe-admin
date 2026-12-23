@@ -25,7 +25,8 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and next check |
 |---|---|---|---|
-| Account security · Sign out other devices with an uncertain reply | 2026-12-23 | PR in progress | [#423](https://github.com/kimsourly1912/nuk-cafe-admin/pull/423) · Reproduced in isolated logic on ca04f11b. See two-factor.test.ts for browser coverage of a lost reply, remaining sessions and list retry. Next check a third browser signing in during recovery. |
+| Two-step sign-in · interrupted Turn off | 2026-12-23 | PR in progress | [#424](https://github.com/kimsourly1912/nuk-cafe-admin/pull/424) · Isolated replay on d861417d. See two-factor.test.ts for status checks and page recovery. Next check a physical device without a replacement cookie. |
+| Two-step sign-in · interrupted setup confirmation | 2026-12-23 | PR in progress | [#424](https://github.com/kimsourly1912/nuk-cafe-admin/pull/424) · Isolated replay on d861417d. See two-factor.test.ts for confirmation and the next login. Next check mandatory console setup with an interrupted reply. |
 
 ## Checked scenarios
 
@@ -39,6 +40,7 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and remaining coverage |
 |---|---|---|---|
+| Account security · Sign out other devices with an uncertain reply | 2026-12-23 | Merged | [#423](https://github.com/kimsourly1912/nuk-cafe-admin/pull/423) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51292526943) on 40f3107b passed two seeded browser sessions with normal and lost replies. Third-device login was simulated. |
 | Password recovery · Use another email during Send again | 2026-12-23 | Merged | [#422](https://github.com/kimsourly1912/nuk-cafe-admin/pull/422) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51286347019) on 3af88731 passed both delayed resend cases in auth-state.test.ts. Inbox delivery timing remains unverified. |
 | Workspace · automatic sign-out after a customer signs in | 2026-12-23 | Merged | [#421](https://github.com/kimsourly1912/nuk-cafe-admin/pull/421) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51281884293) on ec3591b2 passed mocked retries in admin, counter and console. Next check with real sessions. |
 | Customer · temporary password with no available destination | 2026-12-23 | Merged | [#421](https://github.com/kimsourly1912/nuk-cafe-admin/pull/421) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51281884293) on ec3591b2 passed a seeded sign-out retry and controlled account-switch tests. Real two-tab timing remains unverified. |
