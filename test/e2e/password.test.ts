@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
+import { allowBrowserProblems } from './support/browser-problems'
 import { ADMIN, failures, gotoViaSidebar, MockFailure, mockApi, setupE2e, toast } from './support/mock-api'
 
 await setupE2e()
@@ -61,6 +62,7 @@ describe('temporary password', () => {
     await mockApi(page, {
       'GET /admin/me': () => ({ ...ADMIN, mustChangePassword: writes === 0 }),
     })
+    allowBrowserProblems(/^request failed: POST \/api\/auth\/change-password \(net::ERR_FAILED\)$/)
     await page.route('**/api/auth/change-password', (route) => {
       writes++
       return route.abort()
@@ -78,6 +80,7 @@ describe('temporary password', () => {
       const page = await createPage()
       let writes = 0
       let checked = false
+      allowBrowserProblems(/^POST \/api\/auth\/change-password → 500$/)
       await mockApi(page, {
         'GET /admin/me': () => {
           if (writes) checked = true
