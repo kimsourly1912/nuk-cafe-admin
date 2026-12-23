@@ -275,7 +275,10 @@ describe('disabling', () => {
     await page.getByRole('button', { name: 'Disable', exact: true }).click()
     await toast(page, 'Could not disable Sophea').waitFor()
     await expect.poll(() => api.calls.filter(call => call === 'GET /admin/staff').length).toBeGreaterThan(1)
-    expect(await row(page, 'Sophea').isVisible()).toBe(true)
+    // The request starts while the confirmation dialog is still closing. Wait for the
+    // refreshed table to be accessible again, then check the actual role on the row.
+    await row(page, 'Sophea').getByText('Staff at Riverside', { exact: true }).waitFor()
+    expect(api.calls.filter(call => call === 'GET /admin/staff/staff-2')).toHaveLength(1)
     expect(writes(api.calls)).toEqual(['POST /admin/staff/staff-2/disable'])
   })
 

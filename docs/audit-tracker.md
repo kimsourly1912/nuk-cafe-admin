@@ -27,7 +27,7 @@ Run a **Regression check** on the current revision. Replay the original failure 
 |---|---|---|---|
 | Staff · role change committed, reply lost | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Mock browser on 0bc74d81 confirmed one write and a refreshed list (STAFF-T18). Check a delayed reply after a second owner changes roles. |
 | Staff · disable committed, reply lost | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Mock browser on 0bc74d81 confirmed row removal after the person was absent. Check failure of the follow-up read too. |
-| Staff · two owners change the same person | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced stale retry on 45bec391. Check draft retention and review before another save (STAFF-T10). |
+| Staff · two owners change the same person | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced stale retry on 45bec391. Mock browser on 2c1c631a preserved the draft, blocked Save until review and sent the latest version (STAFF-T10). Next check another edit during review. |
 | Staff · same assignments entered differently | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced in isolated logic on 45bec391. Mock browser and database tests on 0bc74d81 confirmed no write or logout (STAFF-T17). Check a restored draft after a branch is archived. |
 
 ## Checked scenarios
