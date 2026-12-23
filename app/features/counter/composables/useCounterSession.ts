@@ -120,21 +120,12 @@ export function useCounterSession() {
   async function signOut(options: SignOutOptions = {}) {
     const { switchPerson = false } = options
     if (!await useLeaveGuard().confirmLeave()) return
-    const startedIn = identity.generation.value
-    try {
-      await authFetch('/sign-out')
-    }
-    catch (error) {
-      if (ApiError.from(error).kind === 'aborted') return
-      // Preserve the existing local sign-out behavior when the network fails.
-    }
-    if (identity.generation.value !== startedIn) return
     const route = nuxtApp.$router.currentRoute.value
     const slug = splitTenantUrl(route.path)?.slug
     // To sign in first, then the identity is cleared: the queue being left never shows empty.
-    if (!slug) return await leaveSignedOut(CAFES_PATH)
+    if (!slug) return await leaveSignedOut(CAFES_PATH, () => authFetch('/sign-out'))
     const back = switchPerson && isCounterPath(route.path) ? route.fullPath : undefined
-    await leaveSignedOut({ path: counterSignInPath(slug), query: back ? { redirect: back } : {} })
+    await leaveSignedOut({ path: counterSignInPath(slug), query: back ? { redirect: back } : {} }, () => authFetch('/sign-out'))
   }
 
   /**

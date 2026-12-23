@@ -112,17 +112,8 @@ export function usePlatformSession() {
 
   async function signOut() {
     if (!await useLeaveGuard().confirmLeave()) return
-    const startedIn = identity.generation.value
-    try {
-      await authFetch('/sign-out')
-    }
-    catch (error) {
-      if (ApiError.from(error).kind === 'aborted') return
-      // Preserve the existing local sign-out behavior when the network fails.
-    }
-    if (identity.generation.value !== startedIn) return
     // To sign in first, then the identity is cleared: the page being left never shows empty.
-    await leaveSignedOut(PLATFORM_SIGN_IN)
+    await leaveSignedOut(PLATFORM_SIGN_IN, () => authFetch('/sign-out'))
   }
 
   /**
