@@ -60,7 +60,9 @@ jobs:
 
       - name: Resolve patched auth dependencies in the runner only
         run: |
-          pnpm update better-auth@1.7.16 auth@1.7.16 --depth 2 --lockfile-only --ignore-scripts
+          sed -i 's/"better-auth": "\^1.7.7"/"better-auth": "1.7.16"/' package.json
+          sed -i "/^overrides:/a\\  # Keep Nuxt's auth CLI on the same patched release as the app.\n  '@nuxtjs/better-auth>auth': 1.7.16" pnpm-workspace.yaml
+          pnpm install --no-frozen-lockfile --lockfile-only --ignore-scripts
           git diff --stat
           python3 - <<'PY'
           import subprocess, json, difflib, hashlib, pathlib
