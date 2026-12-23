@@ -100,6 +100,10 @@ const orderType = computed(() => {
 })
 
 const sections = computed(() => menuSections(menu.value))
+/** The items a phone's first screen shows; the photos below it wait for theirs (D314). A taller screen's are asked for by the page's script. */
+const FIRST_SCREEN_ITEMS = 4
+const firstItems = computed(() => new Set(menuItems(sections.value).slice(0, FIRST_SCREEN_ITEMS).map(item => item.id)))
+if (import.meta.server) useHead({ script: [{ innerHTML: PHOTO_WAITER_SCRIPT, tagPosition: 'bodyClose' }] })
 const allItems = computed(() => menuItems(sections.value))
 /** Live promotions at this branch (M1, D163): the offers above the menu. */
 const offers = computed(() => menu.value?.promotions ?? [])
@@ -599,6 +603,7 @@ watch(detailOpen, (open) => {
             <MenuItemList
               v-if="section.items.length"
               :items="section.items"
+              :first-items="firstItems"
               :closed="closed"
               :quantity-of="quantityOf"
               @open="openItem"
@@ -624,6 +629,7 @@ watch(detailOpen, (open) => {
               </p>
               <MenuItemList
                 :items="sub.items"
+                :first-items="firstItems"
                 :closed="closed"
                 :quantity-of="quantityOf"
                 @open="openItem"

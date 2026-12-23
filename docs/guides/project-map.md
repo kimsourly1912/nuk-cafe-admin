@@ -41,7 +41,7 @@ Summary only. Full signatures, options and examples are in **[docs/reference/](.
 | `ANY`, `toApiQuery` | `utils/query.ts` | "All" option in filter selects (`USelect` can't hold `undefined`) |
 | `invalidate(...features)` | `utils/invalidate.ts` | Refetch data after mutations |
 | `useConfirm()` | `composables/` | `await confirm({ title, danger: true })` resolves to `boolean` (`useMutation`'s `confirm` uses it) |
-| `useDialogFile(load, failure, { warm })` | `composables/` | A dialog loaded apart from its page: an error and another try when its file can't be downloaded (D313) |
+| `useDialogFile(load, failure, { warm })` | `composables/` | A dialog loaded apart from its page: an error and another try when its file can't be downloaded (D313); `warm` fetches it ahead, after the photos on screen (D314) |
 | `ApiError`, `getErrorMessage` | `utils/api-error.ts` | One error type for every failure (our API's and Better Auth's formats); `kind`, `code`, `fieldErrors`, a user-safe `message` |
 | `useUnsavedChanges`, `useModalUnsavedChanges`, `useLeaveGuard` | `composables/`, `utils/form-value.ts` | "Discard unsaved changes?" for page and modal forms; the route middleware and tab-close plugin use them |
 | `draft` option, `<FormDraftAlert>`, `createFormDraftStore` | `useUnsavedChanges`, `components/`, `utils/form-draft.ts` | A long form keeps unsaved input in the browser per cafe, person and record, offered back with Restore after a crash or lost session; `markSaved()` after saving (D151) |
@@ -82,7 +82,7 @@ Summary only. Full signatures, options and examples are in **[docs/reference/](.
 | `useCafe()`, `CafeLogo` | `composables/`, `components/` | The cafe's name and logo (`GET /api/cafes/{slug}`): **never write a cafe's name into a page** (D143) |
 | `ImageInput`, `ImageCropModal`, `useImageUpload`, `shrinkImage`, `image-crop` / `image-canvas` | `components/`, `composables/`, `utils/` | An image for a record (the cafe's logo): shrunk in the browser, uploaded on pick through `POST /admin/media` (D122, D143); `crop-ratio` frames and zooms it first in `ImageCropModal` (D180); `makeSmallCopy` (`image-canvas`) makes a poster's WebP copy for lists, `undefined` when the browser can't (D310) |
 | `preloadPage` | `utils/` | Starts loading a page's code and its layout's while the sign-in check waits; the three workspace middlewares call it (D310) |
-| `MenuItemImage` | `components/` | **Every menu item photo** (D158): `usage="card"` (square) or `"detail"` (4:3, two sizes), blurred placeholder, lazy, fade-in; never a bare `<img>` for a menu photo. Photos are made by the products feature's photo editor (`POST /admin/media/photos`) |
+| `MenuItemImage` | `components/` | **Every menu item photo** (D158): `usage="card"` (square) or `"detail"` (4:3, two sizes), blurred placeholder, lazy, `later` below a phone's first screen (D314); never a bare `<img>` for a menu photo. Photos are made by the products feature's photo editor (`POST /admin/media/photos`) |
 | `OrderLinePromotion` | `components/` | An order line's promotion as sold ("20% off · Coffee week · was $7.00"): the customer's order, the counter, Order history (D163) |
 | `PhoneInput`, `parsePhone` / `phoneSchema` | `components/`, `shared/contracts/phone.ts` | Every phone number: a country (flag, dial code) and the number; stored and sent as E.164, checked by libphonenumber on both sides (D127) |
 

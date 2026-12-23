@@ -9,6 +9,7 @@ import { fromV1 } from '../../../shared/contracts/shop-layout'
 import type { Actor } from '../../../server/features/identity'
 import { createStaff } from '../../../server/features/identity'
 import { createCategory, createItem, createPromotion, publishItem } from '../../../server/features/menu'
+import { uploadPhoto } from '../../../server/features/media'
 import { saveBakongToken } from '../../../server/features/orders'
 import { loadSampleMenuStep } from '../../../server/features/sample-data'
 import { createTestAuth } from '../../../server/tests/support/auth'
@@ -62,6 +63,8 @@ export interface ShopSeed {
    * Neither has a layout until the tests save one.
    */
   layoutLab: { slug: string, branchId: string, annexBranchId: string }
+  /** A menu long enough to scroll, every item with a photo (D314). Its files aren't stored: a test answers `/media/**` itself. */
+  photoLab: { slug: string }
   /**
    * A cafe for Explore's branch tests (D275 step E4, explore-branches.test.ts) and nothing else:
    * `/c/tuk-trail`, two branches open around the clock about a kilometre apart, each with a pin and
@@ -135,6 +138,37 @@ async function addBranch(db: Db, name: string, tenantId = TEST_TENANT, id: strin
 }
 
 const ALL_DAY = [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, startMinute: 0, endMinute: 1440 }))
+
+/** A WebP's header with its size: the server reads no more of it (D158). */
+function webpHeader(width: number, height: number) {
+  const size = (value: number) => [value & 255, (value >>> 8) & 255, (value >>> 16) & 255]
+  return { type: 'image/webp', data: new Uint8Array([...Buffer.from('RIFF\0\0\0\0WEBPVP8X\n\0\0\0\0\0\0\0', 'latin1'), ...size(width - 1), ...size(height - 1), ...Array.from<number>({ length: 32 }).fill(0)]) }
+}
+
+/** Photo Lab (D314): 30 items, then 10 in a second category, so a jump passes photos far from both ends. */
+async function seedPhotoLab(db: Db): Promise<ShopSeed['photoLab']> {
+  const cafe = { id: 'tenant-6', slug: 'photo-lab', name: 'Photo Lab' }
+  await ensureTenant(db, cafe.id, cafe.slug)
+  await db.update(organization).set({ name: cafe.name }).where(eq(organization.id, cafe.id))
+  const owner = await createAdmin(db, 'owner@photo-lab.example', cafe.id)
+  const actor: Actor = { userId: owner.userId, tenantId: cafe.id, role: 'owner' }
+  const branchId = await addBranch(db, 'Photo Room', cafe.id)
+  await updateBranchSettings(db, actor, branchId, { version: 1, hours: ALL_DAY })
+  const noFiles = { put: async () => {}, del: async () => {} }
+  const view = { zoom: 1, x: 0.5, y: 0.5, adjusted: false }
+  for (const [name, count] of [['Drinks', 30], ['Food', 10]] as const) {
+    const category = await createCategory(db, actor, { name, description: '', parentId: null, availabilityRuleIds: [] })
+    for (let n = 1; n <= count; n++) {
+      const photo = await uploadPhoto(db, noFiles, actor, {
+        source: webpHeader(1600, 1200), card: webpHeader(480, 480), detail: webpHeader(1200, 900), detailSmall: webpHeader(600, 450),
+        placeholder: 'data:image/webp;base64,UklGRhIAAABXRUJQVlA4IAYAAAAwAQCdASo=', edit: { focus: { x: 0.5, y: 0.5 }, card: view, detail: view, fill: '#7a4b2a' },
+      })
+      const draft = await createItem(db, actor, { categoryId: category.id, name: `${name} ${n}`, description: '', imageId: photo.id, optionSetIds: [], variations: [{ valueIds: [], priceMinor: 250, status: 'active' }], modifierGroups: [], availabilityRuleIds: [] })
+      await publishItem(db, actor, draft.id, { version: draft.version })
+    }
+  }
+  return { slug: cafe.slug }
+}
 
 /** Layout Lab (D273): a cafe of its own, so the designer's saves race no other file's. */
 async function seedLayoutLab(db: Db, qr: { secret: string, baseUrl: string }): Promise<ShopSeed['layoutLab']> {
@@ -261,6 +295,7 @@ export async function seedShop(dbFile: string, qrSecret: string, bakong: { encry
   const spareTable = await createTable(db, actor, openBranchId, { label: 'T02', area: 'Main floor', seats: 2 }, qr)
   const secondCafe = await seedSecondCafe(db, qr)
   const layoutLab = await seedLayoutLab(db, qr)
+  const photoLab = await seedPhotoLab(db)
   const exploreTrail = await seedExploreTrail(db, qr)
   // NUK Cafe's own Bakong token (T2d, D148), sealed with the e2e server's key: its counter checks
   // KHQRs with the stand-in for Bakong. Brown Bean has none.
@@ -286,5 +321,5 @@ export async function seedShop(dbFile: string, qrSecret: string, bakong: { encry
   await client.execute('delete from outbox_messages')
 
   client.close()
-  return { dbFile, customers: CUSTOMERS, owner, secondCafe, layoutLab, exploreTrail, spareTableToken: tokenOf(spareTable.qrUrl), openBranchId, closedBranchId, popupBranchId, openTableToken: tokenOf(openTable.qrUrl), closedTableToken: tokenOf(closedTable.qrUrl) }
+  return { dbFile, customers: CUSTOMERS, owner, secondCafe, layoutLab, photoLab, exploreTrail, spareTableToken: tokenOf(spareTable.qrUrl), openBranchId, closedBranchId, popupBranchId, openTableToken: tokenOf(openTable.qrUrl), closedTableToken: tokenOf(closedTable.qrUrl) }
 }

@@ -13,6 +13,8 @@ defineProps<{
   closed: boolean
   quantityOf: (item: PublicMenuItem) => number
   highlight?: string
+  /** The items a phone's first screen can show; the photos of the others wait for theirs. Without it, none waits. */
+  firstItems?: ReadonlySet<string>
 }>()
 const emit = defineEmits<{
   'open': [item: PublicMenuItem]
@@ -31,6 +33,7 @@ const emit = defineEmits<{
         :quantity="quantityOf(item)"
         :closed="closed"
         :highlight="highlight"
+        :below="firstItems && !firstItems.has(item.id)"
         @open="value => emit('open', value)"
         @add="value => emit('add', value)"
         @set-quantity="(value, quantity) => emit('set-quantity', value, quantity)"

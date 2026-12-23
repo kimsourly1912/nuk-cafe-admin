@@ -3718,3 +3718,15 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternatives:** Nuxt's `hydrate-on-visible` alone loses a tap on a card that isn't ready. Hydrating the cards when idle keeps the same work before the first tap on a slow phone.
 - **Consequences:** a card reached by a jump is ready a moment after it shows. A page that sends someone on stays on screen until the next page's files are there, so its "leaving" state must not end when `navigateTo` does (the sign-in form flashed, D238). A new page can't use the auth module's composables. An admin who opens the item editor in the first second waits for its file.
 - **Follow-up (2026-12-22): the assistant's panel too.** It was still an async component (D254): after a failed download its button looked pressed, and no press opened it until the page was reloaded. `useAssistant` now loads it with `useDialogFile` and opens it once it's there.
+
+### D314: A phone gets the first screen's photos first (2026-12-22)
+
+- **Context:** on a slow phone the largest thing on the menu and on the admin's item list is an item's photo. The menu asked for 11 photos at once: 4 on the screen and 7 below it. They shared the line with each other and with the app's scripts. A jump to a category asked for every photo it passed: 57 files, 1.4 MB. On the item list, the first photos shared the line with the item editor's file, fetched ahead.
+- **Decision** (each kept because `scripts/speed.mjs` showed a clear gain, D313; the numbers are in the pull request):
+  - **On a phone, menu photos below the first four items wait** (`<MenuItemImage later>`). Until the page has loaded, only photos on the screen are asked for; then also those within 1000 px. A photo must stay near for 150 ms, so a jump doesn't ask for what it passes. From 640 px wide nothing waits.
+  - The rule is a small script in the page's HTML (`app/utils/photo-waiter.js`), not in the app: someone who scrolls before the app runs gets photos too.
+  - **A dialog's file fetched ahead waits for the photos on screen** (`useDialogFile`'s `warm`), and on the item list for the list itself. A tap still loads it at once.
+  - **Photos no longer fade in** over 300 ms. The photo replaces its blurred placeholder when it's all there. This replaces D158's fade.
+- **Tried and dropped:** leaving out Nuxt's prefetch hints (166 ms, within the noise, and later pages open slower); asking for the session and the layout earlier on the item list (once better, once worse); letting every waiting photo go when the app starts (sometimes 52 files at once).
+- **Alternatives:** the browser's own lazy loading is what fetched them: Chrome starts about 1250 px ahead on a fast connection and more on a slow one, and a page can't change that. `fetchpriority="low"` changes the order, not the bytes, and Chrome's hint is only a hint.
+- **Consequences:** someone who scrolls far in the first seconds waits about half a second longer for those photos. Without JavaScript, photos below the fourth item stay blurred on a phone. A card's file is still 480 px for an 88 px box: a smaller stored size would help more, and is the owner's decision.

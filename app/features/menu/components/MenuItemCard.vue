@@ -18,6 +18,8 @@ const props = defineProps<{
   item: PublicMenuItem
   quantity: number
   closed: boolean
+  /** Below a phone's first screen: its photo waits for the first screen's. */
+  below?: boolean
   /** Search text to highlight in the name. */
   highlight?: string
 }>()
@@ -45,6 +47,7 @@ const inOrder = computed(() => (hasChoices(props.item) && props.quantity > 0 ? `
           :src="item.imageUrl"
           usage="card"
           :muted="item.soldOut"
+          :later="below"
           class="size-22 rounded-md sm:size-24"
         />
         <UBadge
