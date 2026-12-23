@@ -25,22 +25,24 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and next check |
 |---|---|---|---|
-| Staff · role change committed, reply lost | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Mock browser on 0bc74d81 confirmed one write and a refreshed list (STAFF-T18). Check a delayed reply after a second owner changes roles. |
-| Staff · disable committed, reply lost | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Mock browser on 0bc74d81 confirmed row removal after the person was absent. Check failure of the follow-up read too. |
-| Staff · two owners change the same person | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced stale retry on 45bec391. Mock browser on 2c1c631a preserved the draft, blocked Save until review and sent the latest version (STAFF-T10). Next check another edit during review. |
-| Staff · same assignments entered differently | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced in isolated logic on 45bec391. Mock browser and database tests on 0bc74d81 confirmed no write or logout (STAFF-T17). Check a restored draft after a branch is archived. |
+| Counter · reconnect on Choose a branch after access changes | 2026-12-23 | PR in progress | [#418](https://github.com/kimsourly1912/nuk-cafe-admin/pull/418) · Isolated replay on 794c8a36. See the seeded browser case in staff.test.ts and temporary failure in auth-state.test.ts. Next check a physical tablet waking from sleep. |
 
 ## Checked scenarios
 
 | Scenario | Last audited | Status | Evidence and remaining coverage |
 |---|---|---|---|
-| Staff · real branch reassignment or disable ends an existing session | 2026-12-23 | Checked | [Database tests](../server/features/identity/tests/staff.service.test.ts) on 0bc74d81 used Better Auth and local SQLite. The customer account survived disable. Next check an idle counter on another device when it reconnects. |
-| Staff · two saves start from one version | 2026-12-23 | Checked | Same database suite on 0bc74d81 accepted one write and rejected the other. This covers storage only. The second owner's editor is tracked separately above. |
+| Staff · real branch reassignment or disable ends an existing session | 2026-12-23 | Checked | [Database tests](../server/features/identity/tests/staff.service.test.ts) on 0bc74d81 used Better Auth and local SQLite. The customer account survived disable. See the separate queue and branch picker reconnect cases. |
+| Staff · two saves start from one version | 2026-12-23 | Checked | Same database suite on 0bc74d81 accepted one write and rejected the other. This covers storage only. The second owner's editor is tracked under merged fixes. |
+| Counter · queue refresh after reconnect | 2026-12-23 | Checked | Isolated replay on 794c8a36 cleared the queue on 401, retained the session on a temporary failure and cleared it on the next 401. Next check a real tablet with an order panel open. |
 
 ## Merged fixes
 
 | Scenario | Last audited | Status | Evidence and remaining coverage |
 |---|---|---|---|
+| Staff · role change committed, reply lost | 2026-12-23 | Merged | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Mock browser on 0bc74d81 confirmed one write and a refreshed list (STAFF-T18). Check a delayed reply after a second owner changes roles. |
+| Staff · disable committed, reply lost | 2026-12-23 | Merged | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Mock browser on 0bc74d81 confirmed row removal after the person was absent. On 410afe65 the double-failure test kept the row. Next check another owner re-adding the person before confirmation. |
+| Staff · two owners change the same person | 2026-12-23 | Merged | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced stale retry on 45bec391. Mock browser on 2c1c631a preserved the draft, blocked Save until review and sent the latest version (STAFF-T10). Next check another edit during review. |
+| Staff · same assignments entered differently | 2026-12-23 | Merged | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced in isolated logic on 45bec391. Mock browser and database tests on 0bc74d81 confirmed no write or logout (STAFF-T17). Check a restored draft after a branch is archived. |
 | Workspace sign-out · lost request or lost reply | 2026-12-23 | Merged | [#416](https://github.com/kimsourly1912/nuk-cafe-admin/pull/416) · Reproduced in isolation. [CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51222907694) ran workspace-sign-out.test.ts and session.test.ts. Staging smoke passed on 45bec391. Offline tablet handoff remains unverified. |
 | Workspace sign-out · another tab signs in during cleanup | 2026-12-23 | Merged | [#416](https://github.com/kimsourly1912/nuk-cafe-admin/pull/416) · Controlled page swap and delayed cleanup tested in test/unit/workspace-sign-out.test.ts. Real two-tab timing remains unverified. |
 | Open offer after a menu refresh | 2026-12-22 | Merged | [#399](https://github.com/kimsourly1912/nuk-cafe-admin/pull/399) · PR records isolated replay and a browser case for price changes and removal. No fresh device replay. |
