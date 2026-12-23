@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Sign-out after sign-in checks (2026-12-23)
+
+- [#421](https://github.com/kimsourly1912/nuk-cafe-admin/pull/421) confirms automatic sign-out after workspace refusal or a temporary password with no destination. The retry keeps the original sign-in separate from the sign-out request.
+
 ### Account sign-out and switching (2026-12-23)
 
 - [#420](https://github.com/kimsourly1912/nuk-cafe-admin/pull/420) shares the workspace confirmation check with customer sign-out, Switch account and Use another account. See the PR for the retry and concurrent login checks.
