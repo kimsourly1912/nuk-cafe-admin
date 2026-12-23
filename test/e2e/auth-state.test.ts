@@ -1,6 +1,6 @@
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
-import { allowBrowserProblems } from './support/browser-problems'
+import { allowBrowserProblems, OFFLINE_MANIFEST_FETCH } from './support/browser-problems'
 import { ADMIN, deferred, failures, gotoHydrated, MockFailure, mockApi, openTabs, setupE2e } from './support/mock-api'
 
 await setupE2e()
@@ -18,6 +18,44 @@ function gate() {
 }
 
 describe('auth state consistency', () => {
+  it('checks branch access once on reconnect and retries a temporary failure without another login', async () => {
+    allowBrowserProblems(OFFLINE_MANIFEST_FETCH, /GET \/api\/c\/nuk\/counter\/me → 500/)
+    const page = await createPage()
+    let checks = 0
+    const held = gate()
+    await mockApi(page, {
+      'GET /counter/me': async () => {
+        const read = ++checks
+        if (read === 2) {
+          await held.promise
+          throw failures.server()
+        }
+        const other = { id: 'branch-2', name: read === 1 ? 'Original' : 'Updated', role: 'staff', permissions: [] }
+        return { ...COUNTER, branches: [...COUNTER.branches, other] }
+      },
+    })
+    await gotoHydrated(page, '/c/nuk/counter')
+    const list = page.getByRole('list', { name: 'Branches' })
+    await list.getByText('Original').waitFor()
+    expect(checks).toBe(1)
+    await page.context().setOffline(true)
+    await page.getByText('You\'re offline').waitFor()
+    await page.context().setOffline(false)
+    try {
+      await expect.poll(() => checks).toBe(2)
+      await list.waitFor({ state: 'hidden' })
+    }
+    finally {
+      held.release()
+    }
+    await page.getByText('Could not check branch access').waitFor()
+    expect(await list.count()).toBe(0)
+    await page.getByRole('button', { name: 'Retry', exact: true }).click()
+    await list.getByText('Updated').waitFor()
+    expect(checks).toBe(3)
+    expect(new URL(page.url()).pathname).toBe('/c/nuk/counter')
+  })
+
   it.each(['', '?error=TOKEN_EXPIRED'])('verification waits for the session before showing its result (%s)', async (query) => {
     const page = await createPage()
     const held = gate()
