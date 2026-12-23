@@ -91,6 +91,7 @@ async function onCode({ data }: FormSubmitEvent<{ code: string }>) {
   }
   catch (e) {
     saving.value = false
+    if (twoFactor.unknown.value) return
     // Beside the field, with the cells emptied and the first one focused: retyping is one motion.
     codeState.code = ''
     codeForm.value?.setErrors([{ name: 'code', message: getErrorMessage(e) }])
@@ -122,7 +123,11 @@ const savedCodes = ref(false)
 </script>
 
 <template>
-  <TaskFrame :wide="!!setup">
+  <TwoFactorStatusUnknown v-if="twoFactor.unknown.value" />
+  <TaskFrame
+    v-else
+    :wide="!!setup"
+  >
     <template #header>
       <div class="flex items-center gap-3">
         <UIcon

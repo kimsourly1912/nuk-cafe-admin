@@ -41,5 +41,9 @@ export function useSessionIdentity() {
     await nuxtApp.runWithContext(() => invalidateInThisTab(['account', 'account-sessions']))
   }
 
-  return { generation, isSignedIn: computed(() => state.value.known && state.value.userId !== null), observe, change, updated, assertCurrent }
+  function matchesUser(userId: string) {
+    return state.value.known && state.value.userId === userId
+  }
+
+  return { matchesUser, generation, isSignedIn: computed(() => state.value.known && state.value.userId !== null), observe, change, updated, assertCurrent }
 }

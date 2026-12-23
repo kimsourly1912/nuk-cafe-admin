@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Two-step sign-in status (2026-12-23)
+
+- [#424](https://github.com/kimsourly1912/nuk-cafe-admin/pull/424) verifies uncertain setup and disable responses against the active account. Check status reloads without resending credentials.
+
 ### Account security on other devices (2026-12-23)
 
 - [#423](https://github.com/kimsourly1912/nuk-cafe-admin/pull/423) checks the current device list after an uncertain sign-out response. Retrying a failed list only reloads devices.
