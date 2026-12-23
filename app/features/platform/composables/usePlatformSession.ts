@@ -36,7 +36,7 @@ export function usePlatformSession() {
   const authFetch = useAuthRequest()
   // Captured now: the hooks below run after an `await`, where the Nuxt context is gone.
   const identity = useSessionIdentity()
-  const { user, checked, error: sessionError, generation, signingOut, setUser, reset, fetchSession, supersede, leaveSignedOut } = useWorkspaceSession('platform')
+  const { user, checked, error: sessionError, generation, signingOut, setUser, reset, fetchSession, supersede, leaveSignedOut, signOutRefused } = useWorkspaceSession('platform')
   const isSignedIn = computed(() => user.value !== null)
   const mustChangePassword = computed(() => user.value?.mustChangePassword ?? false)
   const twoFactorEnabled = computed(() => user.value?.twoFactorEnabled ?? false)
@@ -69,6 +69,7 @@ export function usePlatformSession() {
    * out again (Q1). Throws `ApiError`.
    */
   async function finishSignIn() {
+    const startedIn = identity.generation.value
     let session: PlatformSession
     try {
       session = await apiClient.platform.session.get()
@@ -81,11 +82,12 @@ export function usePlatformSession() {
         access = await accessInstead('', 'console')
       }
       catch {
+        identity.assertCurrent(startedIn)
         throw new WorkspaceRefusedError(null, error)
       }
+      identity.assertCurrent(startedIn)
       if (access) throw new WorkspaceRefusedError(access, error)
-      await authFetch('/sign-out').catch(() => {})
-      await identity.change('logout', 'platform')
+      await signOutRefused(startedIn, () => authFetch('/sign-out'), error)
       throw new ApiError(NO_PLATFORM_ACCESS, { kind: 'forbidden', status: 403, code: apiError.code, cause: error })
     }
     setUser(session)

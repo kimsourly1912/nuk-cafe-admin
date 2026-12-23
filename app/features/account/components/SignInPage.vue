@@ -33,7 +33,7 @@ const afterReset = computed(() => route.query.reset === '1')
 
 const state = reactive({ email: '', password: '' })
 const { saving, formError, submit } = useAccountForm({ formId: 'sign-in-form', fields: ['email', 'password'] }, state)
-const { signIn, finishSignIn } = useAccountActions()
+const { signIn, finishSignIn, signOut } = useAccountActions()
 const assertActive = useAuthCompletion()
 const googlePopup = useGoogleAuthPopup({ start: useGoogleAuthRequest(), finish: finishSignIn, surface: 'account' })
 /** After a password that needs a code: the code step replaces the form. */
@@ -41,13 +41,34 @@ const codeStep = ref(route.query.googleTwoFactor === '1')
 /** A temporary password (Q3): where to change it, linked under the message. */
 const changePasswordAt = ref<ChangePasswordTarget | null>(null)
 
+const retryFor = ref<number>()
+async function retrySignOut() {
+  if (saving.value || retryFor.value !== identity.generation.value) return
+  saving.value = true
+  try {
+    if (await signOut()) {
+      retryFor.value = undefined
+      formError.value = undefined
+      state.email = ''
+    }
+  }
+  finally {
+    saving.value = false
+  }
+}
+
 /** Signs in, keeping a temporary password's way on; the message itself is `submit`'s. */
 async function signInAnd(step: () => Promise<void>) {
+  retryFor.value = undefined
   changePasswordAt.value = null
   try {
     await step()
   }
   catch (error) {
+    if (ApiError.from(error).code === 'SIGN_OUT_UNCONFIRMED') {
+      state.password = ''
+      retryFor.value = identity.generation.value
+    }
     if (error instanceof TemporaryPasswordError) changePasswordAt.value = error.target
     throw error
   }
@@ -174,6 +195,14 @@ function restart(message?: string) {
         title="Password changed. Sign in with your new password."
       />
       <FormErrorAlert :message="formError || googleError" />
+      <UButton
+        v-if="retryFor === identity.generation.value"
+        type="button"
+        label="Retry sign-out"
+        :loading="saving"
+        block
+        @click="retrySignOut"
+      />
       <ApiErrorAlert
         v-if="providersError"
         title="Could not check Google sign-in"

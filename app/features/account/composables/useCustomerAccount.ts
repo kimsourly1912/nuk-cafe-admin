@@ -160,18 +160,24 @@ export function useAccountActions() {
 
   async function signedIn(user: AuthUser) {
     if (user.mustChangePassword) {
-      let target: ChangePasswordTarget | null = null
+      const startedIn = identity.generation.value
+      let target: ChangePasswordTarget | null
       try {
         target = await changePasswordTarget()
       }
       catch {
-        // Couldn't check where: signed out with the general message below.
+        target = null
       }
+      identity.assertCurrent(startedIn)
       if (target) {
         throw new TemporaryPasswordError(target)
       }
-      await authFetch('/sign-out').catch(() => {})
-      await identity.change('logout')
+      if (!await signOut()) {
+        identity.assertCurrent(startedIn)
+        throw new ApiError('Your session may still be active. Retry sign-out before leaving this device.', {
+          kind: 'business', status: 0, code: 'SIGN_OUT_UNCONFIRMED',
+        })
+      }
       throw new ApiError('Change your temporary password to continue.', { kind: 'forbidden', status: 403, code: PASSWORD_CHANGE_REQUIRED })
     }
   }

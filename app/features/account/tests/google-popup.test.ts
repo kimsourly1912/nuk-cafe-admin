@@ -233,6 +233,23 @@ describe('Google popup lifecycle', () => {
     expect(actions.finishSignIn).not.toHaveBeenCalled()
   })
 
+  it.each(['resolved', 'aborted'])('discards a temporary-password lookup after a new login (%s)', async (outcome) => {
+    const { useAccountActions } = await vi.importActual<typeof import('../composables/useCustomerAccount')>('../composables/useCustomerAccount')
+    const confirm = vi.fn()
+    vi.stubGlobal('useConfirmedSignOut', () => confirm)
+    vi.stubGlobal('useAuthRequest', () => vi.fn())
+    vi.stubGlobal('apiFetch', vi.fn().mockResolvedValue({ user: { id: 'temporary', mustChangePassword: true } }))
+    vi.stubGlobal('changePasswordTarget', async () => {
+      identity.generation.value++
+      if (outcome === 'aborted') throw new ApiError('Stale lookup.', { kind: 'aborted', status: 0 })
+      return null
+    })
+    const account = scope.run(useAccountActions)!
+    await expect(account.finishSignIn()).rejects.toMatchObject({ kind: 'aborted' })
+    expect(confirm).not.toHaveBeenCalled()
+    expect(identity.change).not.toHaveBeenCalled()
+  })
+
   it('does not treat an existing guest cookie as completed account sign-in', async () => {
     const { useAccountActions } = await vi.importActual<typeof import('../composables/useCustomerAccount')>('../composables/useCustomerAccount')
     vi.stubGlobal('useConfirmedSignOut', () => vi.fn())
