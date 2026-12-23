@@ -20,6 +20,7 @@ const props = defineProps<{
   changed: (enabled: boolean) => void
 }>()
 
+const statusUnknown = useTwoFactorStatusUnknown()
 const settingUp = ref(false)
 watch(() => props.enabled, (enabled) => {
   if (enabled) settingUp.value = false
@@ -47,8 +48,9 @@ async function turnOff() {
 </script>
 
 <template>
+  <TwoFactorStatusUnknown v-if="statusUnknown" />
   <TwoFactorSetupFrame
-    v-if="settingUp"
+    v-else-if="settingUp"
     intro="Ask for a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…) as well as your password, so a stolen password alone can't open your account."
     :email="email"
     :done="finishSetup"

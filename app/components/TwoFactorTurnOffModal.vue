@@ -23,7 +23,7 @@ const twoFactor = useTwoFactorSettings()
 const turnOff = useMutation((password: string) => twoFactor.turnOff(password), {
   id: 'account:two-factor-off',
   successMessage: 'Two-step sign-in is off',
-  errorMessage: 'Two-step sign-in is still on',
+  errorMessage: 'Could not confirm turning off two-step sign-in',
   // Staff shows each person's status.
   invalidate: ['staff'],
 })
@@ -38,6 +38,11 @@ async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof schema>>)
     return
   }
   if (result.status === 'error') {
+    if (result.error.code === 'TWO_FACTOR_STATUS_UNKNOWN') {
+      state.password = ''
+      emit('close')
+      return
+    }
     const field = result.error.fieldErrors?.password?.[0]
     if (field) form.value?.setErrors([{ name: 'password', message: field }])
     else lastError.value = result.error.message
@@ -72,7 +77,7 @@ async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof schema>>)
           color="error"
           variant="subtle"
           icon="i-lucide-circle-alert"
-          title="Still on"
+          title="Could not turn off two-step sign-in"
           :description="lastError"
         />
         <UFormField

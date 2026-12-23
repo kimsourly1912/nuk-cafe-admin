@@ -397,6 +397,42 @@ describe('account security for owners and staff (D242)', () => {
     expect(await page.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/c/nuk/counter')
   })
 
+  it.each(['unchanged', 'unavailable', 'different user'])('checks an uncertain disable without replaying it (%s)', async (outcome) => {
+    allowBrowserProblems(/POST \/api\/auth\/two-factor\/disable → 500/)
+    if (outcome === 'unavailable') allowBrowserProblems(/GET \/api\/auth\/get-session → 500/)
+    let attempts = 0
+    let checked = false
+    const { page } = await open('/c/nuk/admin/account-security', {
+      'GET /admin/me': () => ({ ...ADMIN, twoFactorEnabled: true }),
+      'POST /auth/two-factor/disable': () => {
+        attempts++
+        throw failures.server()
+      },
+      'GET /auth/get-session': () => {
+        if (!attempts || checked) return null
+        checked = true
+        if (outcome === 'unavailable') throw failures.server()
+        const different = outcome === 'different user'
+        return { user: { id: different ? 'another' : ADMIN.userId, twoFactorEnabled: !different } }
+      },
+    })
+    await page.getByRole('button', { name: 'Turn off' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Turn off two-step sign-in?' })
+    await dialog.getByLabel('Your password').fill('a long password')
+    await dialog.getByRole('button', { name: 'Turn off' }).click()
+    if (outcome === 'unchanged') {
+      await dialog.getByText('Two-step sign-in is still on. Try again.').waitFor()
+    }
+    else {
+      await page.getByRole('heading', { name: 'Two-step sign-in status unknown' }).waitFor()
+      expect(await page.getByTestId('two-factor-status').count()).toBe(0)
+      await page.getByRole('button', { name: 'Check status' }).click()
+    }
+    await expect.poll(() => page.getByTestId('two-factor-status').textContent()).toBe('On')
+    expect(checked).toBe(true)
+    expect(attempts).toBe(1)
+  })
+
   it('a super admin who owns a cafe is told the console needs it on', async () => {
     const { page } = await open('/c/nuk/admin/account-security', {
       'GET /admin/me': () => ({ ...ADMIN, twoFactorEnabled: true }),
@@ -412,7 +448,7 @@ describe('account security for owners and staff (D242)', () => {
     expect(await page.getByTestId('two-factor-status').textContent()).toBe('On')
   })
 
-  it('on the real server: a cashier turns it on at the counter, and the next sign-in asks for the code', async () => {
+  it.each(['normal', 'lost replies'])('on the real server: a cashier turns it on at the counter, and the next sign-in asks for the code (%s)', async (mode) => {
     const { email, password: ownPassword } = seed.customers.twoStepCashier
     const page = await createPage()
     page.setDefaultTimeout(10_000)
@@ -436,6 +472,18 @@ describe('account security for owners and staff (D242)', () => {
     await page.getByRole('button', { name: 'Can\'t scan? Use a setup key' }).click()
     const key = (await page.getByTestId('two-factor-key').textContent())!.trim()
     await page.getByRole('checkbox', { name: 'I\'ve saved my backup codes' }).click()
+    const committed: string[] = []
+    if (mode === 'lost replies') {
+      allowBrowserProblems(/POST \/api\/auth\/two-factor\/(verify-totp|disable) → 500/)
+      for (const endpoint of ['verify-totp', 'disable']) {
+        await page.route(`**/api/auth/two-factor/${endpoint}`, async (route) => {
+          // Keep the replacement session cookie but lose the successful response body.
+          const response = await route.fetch()
+          if (response.ok()) committed.push(endpoint)
+          await route.fulfill({ response, status: 500, json: { message: 'Missing reply' } })
+        }, { times: 1 })
+      }
+    }
     await enterSetupCode(page, totpCode(key))
     await page.getByRole('button', { name: 'Turn on two-step sign-in' }).click()
     await toast(page, 'Two-step sign-in is on').waitFor()
@@ -458,6 +506,7 @@ describe('account security for owners and staff (D242)', () => {
     await dialog.getByLabel('Your password').fill(ownPassword)
     await dialog.getByRole('button', { name: 'Turn off' }).click()
     await expect.poll(() => page.getByTestId('two-factor-status').textContent()).toBe('Off')
+    if (mode === 'lost replies') expect(committed).toEqual(['verify-totp', 'disable'])
   })
 })
 
