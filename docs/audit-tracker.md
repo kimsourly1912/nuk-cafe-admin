@@ -25,7 +25,7 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and next check |
 |---|---|---|---|
-| Counter · reconnect on Choose a branch after access changes | 2026-12-23 | PR in progress | [#418](https://github.com/kimsourly1912/nuk-cafe-admin/pull/418) · Isolated replay on 794c8a36. See the seeded browser case in staff.test.ts and temporary failure in auth-state.test.ts. Next check a physical tablet waking from sleep. |
+| Counter · return to Choose a branch while still online after access changes | 2026-12-23 | PR in progress | [#419](https://github.com/kimsourly1912/nuk-cafe-admin/pull/419) · Reproduced in isolated logic on bd9f5ef2. The staff.test.ts case simulates hidden and visible events with a separate owner session. Next check a physical tablet waking without either event. |
 
 ## Checked scenarios
 
@@ -39,6 +39,7 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and remaining coverage |
 |---|---|---|---|
+| Counter · reconnect on Choose a branch after access changes | 2026-12-23 | Merged | [#418](https://github.com/kimsourly1912/nuk-cafe-admin/pull/418) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51237647564) on e72393c1 passed the seeded owner disable on reconnect and mocked temporary failure with Retry. See the separate online tab return case. |
 | Staff · role change committed, reply lost | 2026-12-23 | Merged | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Mock browser on 0bc74d81 confirmed one write and a refreshed list (STAFF-T18). Check a delayed reply after a second owner changes roles. |
 | Staff · disable committed, reply lost | 2026-12-23 | Merged | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Mock browser on 0bc74d81 confirmed row removal after the person was absent. On 410afe65 the double-failure test kept the row. Next check another owner re-adding the person before confirmation. |
 | Staff · two owners change the same person | 2026-12-23 | Merged | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced stale retry on 45bec391. Mock browser on 2c1c631a preserved the draft, blocked Save until review and sent the latest version (STAFF-T10). Next check another edit during review. |
