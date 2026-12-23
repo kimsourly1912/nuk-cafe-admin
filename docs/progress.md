@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Account security on other devices (2026-12-23)
+
+- [#423](https://github.com/kimsourly1912/nuk-cafe-admin/pull/423) checks the current device list after an uncertain sign-out response. Retrying a failed list only reloads devices.
+
 ### Password recovery when changing email (2026-12-23)
 
 - [#422](https://github.com/kimsourly1912/nuk-cafe-admin/pull/422) keeps late resend results from changing the new email form or its confirmation. The browser tests cover both delayed success and failure.

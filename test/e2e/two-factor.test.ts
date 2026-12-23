@@ -490,6 +490,50 @@ describe('Your devices (D243)', () => {
     expect(api.calls.filter(c => c === 'POST /auth/revoke-other-sessions')).toHaveLength(1)
   })
 
+  it.each(['active', 'new login', 'unavailable'])('checks devices without repeating an uncertain sign-out (%s)', async (outcome) => {
+    allowBrowserProblems(/POST \/api\/auth\/revoke-other-sessions → 500/)
+    if (outcome === 'unavailable') allowBrowserProblems(/GET \/api\/me\/sessions → 500/)
+    const here = { id: 'here', device: 'Chrome on Android', signedInAt: '2026-10-31T01:00:00.000Z', current: true }
+    const other = { ...here, id: 'tablet', device: 'Safari on iPad', current: false }
+    let attempted = false
+    let offline = outcome === 'unavailable'
+    let reads = 0
+    const { page, api } = await open('/c/nuk/admin/account-security', {
+      'GET /me/sessions': () => {
+        if (!attempted) return [here, other]
+        reads++
+        if (offline) throw failures.server()
+        if (outcome === 'unavailable') return [here]
+        if (outcome === 'new login') return [here, { ...other, id: 'new', device: 'Edge on Windows' }]
+        return [here, other]
+      },
+      'POST /auth/revoke-other-sessions': () => {
+        attempted = true
+        throw failures.server()
+      },
+    })
+    const action = page.getByRole('button', { name: 'Sign out the other device', exact: true })
+    await action.click()
+    await page.getByRole('button', { name: 'Sign out other devices', exact: true }).click()
+    await toast(page, 'Sign-out not confirmed').waitFor()
+    expect(reads).toBe(1)
+    const list = page.getByRole('list', { name: 'Your devices' })
+    if (offline) {
+      await page.getByText('Couldn\'t load your devices').waitFor()
+      expect(await action.count()).toBe(0)
+      offline = false
+      await page.getByRole('button', { name: 'Retry' }).click()
+      await list.getByText('This device').waitFor()
+      expect(await list.getByRole('listitem').count()).toBe(1)
+      expect(reads).toBe(2)
+    }
+    else {
+      await list.getByText(outcome === 'new login' ? 'Edge on Windows' : 'Safari on iPad').waitFor()
+      expect(await action.isEnabled()).toBe(true)
+    }
+    expect(api.calls.filter(c => c === 'POST /auth/revoke-other-sessions')).toHaveLength(1)
+  })
+
   it('a list that didn\'t load says so and offers Retry; the rest of the page still works', async () => {
     allowBrowserProblems(/GET \/api\/me\/sessions → 500/)
     let fail = true
@@ -506,7 +550,7 @@ describe('Your devices (D243)', () => {
     await page.getByRole('list', { name: 'Your devices' }).getByText('This device').waitFor()
   })
 
-  it('on the real server: Sign out other devices ends the other browser\'s sign-in', async () => {
+  it.each(['normal', 'lost reply'])('on the real server: Sign out other devices ends the other browser\'s sign-in (%s)', async (mode) => {
     const { email, password: ownPassword } = seed.customers.twoStepCashier
     const signInAtCounter = async (page: NuxtPage) => {
       await asNewVisitor(page)
@@ -527,9 +571,20 @@ describe('Your devices (D243)', () => {
     const list = here.getByRole('list', { name: 'Your devices' })
     await list.getByText('This device').waitFor()
     await expect.poll(() => list.getByRole('listitem').count()).toBeGreaterThanOrEqual(2)
+    let committed = false
+    if (mode === 'lost reply') {
+      allowBrowserProblems(/POST \/api\/auth\/revoke-other-sessions → 500/)
+      await here.route('**/api/auth/revoke-other-sessions', async (route) => {
+        const response = await route.fetch()
+        committed = response.ok()
+        await route.fulfill({ status: 500, json: { message: 'Missing reply' } })
+      })
+    }
     await here.getByRole('button', { name: /^Sign out (the other device|\d+ other devices)$/ }).click()
     await here.getByRole('button', { name: 'Sign out other devices' }).click()
-    await toast(here, 'Signed out on your other devices').waitFor()
+    await toast(here, mode === 'lost reply' ? 'Only this device is signed in' : 'Signed out on your other devices').waitFor()
+    if (mode === 'lost reply') expect(committed).toBe(true)
+    expect((await here.requests()).filter(r => r.url().endsWith('/api/auth/revoke-other-sessions'))).toHaveLength(1)
     await expect.poll(() => list.getByRole('listitem').count()).toBe(1)
 
     // The other browser's next page asks it to sign in again; this one is still signed in.

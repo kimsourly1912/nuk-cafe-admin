@@ -26,8 +26,9 @@ watch(() => props.enabled, (enabled) => {
 })
 const turnOffModal = useOverlay().create(TwoFactorTurnOffModal)
 
-const { data: devices, loading: devicesLoading, error: devicesError, refresh: refreshDevices } = useAccountSessions()
-const signOutOthers = useSignOutOtherDevices()
+const sessions = useAccountSessions()
+const { data: devices, loading: devicesLoading, error: devicesError, refresh: refreshDevices } = sessions
+const signOutOthers = useSignOutOtherDevices(sessions)
 const otherDevices = computed(() => (devices.value ?? []).filter(device => !device.current).length)
 
 function finishSetup() {
@@ -173,7 +174,7 @@ async function turnOff() {
         </li>
       </ul>
       <UButton
-        v-if="otherDevices > 0"
+        v-if="!devicesError && otherDevices > 0"
         :label="otherDevices === 1 ? 'Sign out the other device' : `Sign out ${otherDevices} other devices`"
         icon="i-lucide-log-out"
         color="neutral"
