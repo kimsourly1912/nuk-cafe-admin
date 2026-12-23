@@ -46,6 +46,10 @@ The **Two-step** column shows who signs in with a code from an authenticator app
 
 The **Last active here** column shows when each person last opened this cafe's admin portal or counter app ("2 hours ago"; to the hour), or **Not yet**. Hover it for the exact date and time. It never shows what they do at another cafe. Someone you thought had left but who was active recently: **Disable** them, which signs them out everywhere.
 
+## Saving access
+
+Changing how you enter the same roles leaves Save disabled. When you change someone's access, they sign in again on their next request. If you see **Reload saved access**, use it to see the current roles alongside your choices. Check every branch before saving because Save replaces all roles. If a reply goes missing, check the refreshed staff list before trying again.
+
 ## Common problems
 
 - **"Confirm it's you"** when you make someone an **Admin**: enter your own password, then **Confirm**. It's asked at most once every 15 minutes on this device, so someone using your unlocked phone can't hand out admin access. **Cancel** changes nothing.
