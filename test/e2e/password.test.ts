@@ -55,6 +55,49 @@ describe('temporary password', () => {
     expect(backend.bodies).toEqual([{ currentPassword: 'Temp-1234-abcd', newPassword: 'my own password', revokeOtherSessions: true }])
   })
 
+  it('checks the same session after a lost reply and continues without replaying the change', async () => {
+    const page = await createPage()
+    let writes = 0
+    await mockApi(page, {
+      'GET /admin/me': () => ({ ...ADMIN, mustChangePassword: writes === 0 }),
+    })
+    await page.route('**/api/auth/change-password', (route) => {
+      writes++
+      return route.abort()
+    })
+    await page.goto(url('/c/nuk/admin/categories'), { waitUntil: 'hydration' })
+    await fillPasswords(page, 'Temp-1234-abcd', 'my own password')
+    await page.getByRole('button', { name: 'Change password' }).click()
+    await toast(page, 'Temporary password no longer required').waitFor()
+    await expect.poll(() => path(page)).toBe('/c/nuk/admin/categories')
+    expect(writes).toBe(1)
+  })
+
+  for (const forced of [true, false]) {
+    it(`keeps an unchanged password requirement uncertain (forced=${forced})`, async () => {
+      const page = await createPage()
+      let writes = 0
+      let checked = false
+      await mockApi(page, {
+        'GET /admin/me': () => {
+          if (writes) checked = true
+          return { ...ADMIN, mustChangePassword: forced }
+        },
+        'POST /auth/change-password': () => {
+          writes++
+          throw failures.server()
+        },
+      })
+      await page.goto(url('/c/nuk/admin/change-password'), { waitUntil: 'hydration' })
+      await fillPasswords(page, 'Temp-1234-abcd', 'my own password')
+      await page.getByRole('button', { name: 'Change password', exact: true }).click()
+      await page.getByText(/We could not confirm the password change/).waitFor()
+      expect(checked).toBe(true)
+      expect(writes).toBe(1)
+      expect(path(page)).toBe('/c/nuk/admin/change-password')
+    })
+  }
+
   it('says so when the temporary password is wrong, and stays', async () => {
     const page = await createPage()
     const backend = temporaryPasswordBackend()

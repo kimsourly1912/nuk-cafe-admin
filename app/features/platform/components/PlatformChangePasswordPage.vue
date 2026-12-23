@@ -35,8 +35,9 @@ useFormErrorRecheck(form)
 async function onSubmit({ data }: FormSubmitEvent<PasswordForm>) {
   saving.value = true
   error.value = undefined
+  let cleared = false
   try {
-    await changePassword(data.currentPassword, data.newPassword)
+    cleared = await changePassword(data.currentPassword, data.newPassword) === 'cleared'
     assertActive()
   }
   catch (e) {
@@ -55,7 +56,9 @@ async function onSubmit({ data }: FormSubmitEvent<PasswordForm>) {
   }
   // Stays `saving` until the next page is up, so the wait doesn't look like a frozen form.
   unsaved.markClean()
-  toast.add({ title: 'Password changed', description: 'You were signed out on your other devices.', color: 'success', icon: 'i-lucide-circle-check' })
+  toast.add(cleared
+    ? { title: 'Temporary password no longer required', description: 'Use your new password the next time you sign in.', color: 'info' }
+    : { title: 'Password changed', description: 'You were signed out on your other devices.', color: 'success', icon: 'i-lucide-circle-check' })
   try {
     const target = platformRedirectTarget(route.query.redirect)
     await navigateTo(target.split(/[?#]/)[0] === route.path ? PLATFORM_HOME : target)

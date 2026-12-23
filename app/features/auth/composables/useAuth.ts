@@ -44,7 +44,7 @@ export function useAuth() {
   // Captured now: login/logout call hooks after an `await`, where the Nuxt context is gone.
   const nuxtApp = useNuxtApp()
   const identity = useSessionIdentity()
-  const { user, checked, error: sessionError, generation, signingOut, setUser, reset, fetchSession, supersede, leaveSignedOut, signOutRefused } = useWorkspaceSession('admin')
+  const { user, checked, error: sessionError, generation, signingOut, setUser, reset, fetchSession, changePassword: submitPassword, supersede, leaveSignedOut, signOutRefused } = useWorkspaceSession('admin')
   const isLoggedIn = computed(() => user.value !== null)
   const mustChangePassword = computed(() => user.value?.mustChangePassword ?? false)
 
@@ -107,23 +107,8 @@ export function useAuth() {
    * sessions. The server clears a temporary-password flag on success; the session is read again so
    * the app sees that. Throws `ApiError` with a message for the form.
    */
-  async function changePassword(currentPassword: string, newPassword: string) {
-    try {
-      await authFetch('/change-password', { currentPassword, newPassword, revokeOtherSessions: true })
-    }
-    catch (error) {
-      const apiError = ApiError.from(error)
-      if (apiError.code === 'INVALID_PASSWORD') {
-        throw new ApiError('Your current password is incorrect.', { kind: 'business', status: apiError.status, code: apiError.code, cause: error })
-      }
-      throw apiError
-    }
-    // The server cleared the flag: reflect that now so the route middleware lets the next page
-    // through without waiting for a round trip, then confirm against the server in the background.
-    supersede()
-    if (user.value?.mustChangePassword) user.value = { ...user.value, mustChangePassword: false }
-    void fetchSession()
-    await identity.updated()
+  function changePassword(currentPassword: string, newPassword: string) {
+    return submitPassword(() => authFetch('/change-password', { currentPassword, newPassword, revokeOtherSessions: true }))
   }
 
   /**
