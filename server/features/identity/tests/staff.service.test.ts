@@ -165,6 +165,20 @@ describe('update access', () => {
     expect(await auth.api.getSession({ headers })).toBeNull()
   })
 
+  it('keeps sessions, version and audit history for the same assignments in another order', async () => {
+    const created = await createStaff(db, actor, staffInput({ memberships: [{ branchId, role: 'staff' }, { branchId: otherBranchId, role: 'manager' }] }))
+    const headers = await signIn(auth, created.staff.email, created.temporaryPassword!)
+    const before = await db.select().from(auditEvents)
+    const updated = await updateStaffAccess(db, actor, created.staff.id, {
+      version: created.staff.version,
+      admin: false,
+      memberships: [{ branchId: otherBranchId, role: 'manager' }, { branchId, role: 'staff' }],
+    })
+    expect(updated.version).toBe(created.staff.version)
+    expect(await auth.api.getSession({ headers })).not.toBeNull()
+    expect(await db.select().from(auditEvents)).toHaveLength(before.length)
+  })
+
   it('refuses a stale version and changes nothing', async () => {
     const created = await createStaff(db, actor, staffInput())
     const input = { version: created.staff.version, admin: false, memberships: [{ branchId, role: 'manager' as const }] }
@@ -176,7 +190,7 @@ describe('update access', () => {
 
   it('lets exactly one of two simultaneous saves of the same version through', async () => {
     const created = await createStaff(db, actor, staffInput())
-    const save = (role: 'staff' | 'manager') => updateStaffAccess(db, actor, created.staff.id, { version: created.staff.version, admin: false, memberships: [{ branchId, role }] })
+    const save = (role: 'staff' | 'manager') => updateStaffAccess(db, actor, created.staff.id, { version: created.staff.version, admin: false, memberships: [{ branchId: otherBranchId, role }] })
     const results = await Promise.allSettled([save('manager'), save('staff')])
     expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1)
     const rejected = results.find(r => r.status === 'rejected') as PromiseRejectedResult

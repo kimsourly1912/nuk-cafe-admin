@@ -169,6 +169,19 @@ describe('adding staff', () => {
 })
 
 describe('changing access', () => {
+  it('keeps Save disabled when only the choice of controls changes', async () => {
+    const { page, api } = await open()
+    await openMember(page, 'Sophea')
+    const form = page.getByRole('dialog', { name: 'Access of Sophea' })
+    await form.getByRole('radio', { name: 'Different per branch' }).click()
+    const save = form.getByRole('button', { name: 'Save' })
+    expect(await save.isDisabled()).toBe(true)
+    await page.keyboard.press('Control+Enter')
+    await form.getByRole('radio', { name: /^Manager\b/ }).click()
+    expect(await save.isEnabled()).toBe(true)
+    expect(writes(api.calls)).toEqual([])
+  })
+
   it('replaces the roles, with the version the form opened', async () => {
     let sent: unknown
     const { page } = await open(undefined, {

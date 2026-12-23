@@ -2,6 +2,7 @@ import { hashPassword } from 'better-auth/crypto'
 import type { Page } from '#shared/contracts/common'
 import { toPage } from '#shared/contracts/common'
 import type { BranchRoleName, CreatedStaff, CreateStaffInput, DisableStaffInput, ResetStaffPasswordInput, StaffListQuery, StaffMember, StaffPasswordReset, UpdateStaffAccessInput } from '#shared/contracts/staff'
+import { sameStaffAccess } from '#shared/utils/staff-access'
 import type { Db, Statement } from '#server/utils/batch'
 import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
@@ -195,6 +196,13 @@ export async function updateStaffAccess(db: Db, actor: Actor, userId: string, in
   if (self && !input.admin) throw ownAccess('remove admin')
   if (input.admin && role !== tenantRole(true)) await confirmAdminGrant()
   await ensureActiveBranches(db, tenantId, input.memberships)
+
+  // A different presentation of the same roles must not end a shift or create a change event.
+  if (role === tenantRole(input.admin)) {
+    const current = await loadStaffMember(db, tenantId, userId)
+    if (current.version !== input.version) throw staffChanged()
+    if (sameStaffAccess(current, input)) return current
+  }
 
   const now = new Date()
   const statements: Statement[] = [

@@ -12,6 +12,7 @@
 import type { FormSubmitEvent, RadioGroupItem, SelectItem } from '@nuxt/ui'
 import type { StaffMember } from '#shared/contracts/staff'
 import { BRANCH_ROLES } from '#shared/contracts/staff'
+import { sameStaffAccess } from '#shared/utils/staff-access'
 import { useAuth } from '~/features/auth'
 import { useBranchOptions } from '~/features/branches'
 import { useStaffMutations } from '../composables/useStaff'
@@ -76,6 +77,13 @@ const unsaved = useModalUnsavedChanges(state, {
   close: () => emit('close', false),
 })
 
+const changed = computed(() => {
+  if (!props.member) return true
+  const body = toUpdateStaffAccessBody(state, props.member)
+  if (body.admin && props.member.admin) return false
+  return !sameStaffAccess(props.member, body)
+})
+
 const form = useTemplateRef('form')
 useFormErrorRecheck(form)
 const rowErrors = useFormRowErrors(form, 'memberships')
@@ -96,6 +104,7 @@ function reopenActions(draft: StaffForm) {
 }
 
 async function onSubmit({ data }: FormSubmitEvent<StaffForm>) {
+  if (!changed.value || saving.value) return
   const draft = structuredClone(toRaw(state))
   const overrides = { errorActions: () => reopenActions(draft) }
 
@@ -287,7 +296,7 @@ async function onSubmit({ data }: FormSubmitEvent<StaffForm>) {
             form="staff-form"
             :label="isEdit ? 'Save' : 'Add'"
             :loading="saving"
-            :disabled="isEdit && !unsaved.isDirty.value"
+            :disabled="!changed"
           />
         </UTooltip>
       </div>
