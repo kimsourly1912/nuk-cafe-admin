@@ -16,7 +16,7 @@ Use this index to choose work. The scenario tables below hold the evidence. A re
 | Refunds and payment reconciliation | Refund cutoff and recorded returns (#374, #388). KHQR has separate rows (#390–#392). | KHQR deferred for the current review. |
 | Telegram | Report delivery, order alerts and order links (#375, #387, #395) | Distinguish message delivery from report accuracy. |
 | Reports | Sales by item search and CSV (#427). See the active and checked rows. | See the immediate download scenario before repeating search timing tests. |
-| Branch operations | Ordering pauses (#381). No row for editing regular hours. | Change opening hours and compare the customer menu and checkout at closing time. |
+| Branch operations | Ordering pauses (#381), overnight hours and checkout cutoff (#427). | Check the open overnight display finding before repeating the closing-time audit. |
 | Catalog administration | No row for publishing an item from the admin editor. | Follow a new item with required options from publication to a priced order. |
 | Platform cafe management | No row for handing ownership to another person. | Check both owners’ cafe lists and access after a transfer. |
 
@@ -48,13 +48,15 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and next check |
 |---|---|---|---|
-| Sales by item · download immediately after typing | 2026-12-23 | PR in progress | [#427](https://github.com/kimsourly1912/nuk-cafe-admin/pull/427) · Reproduced in isolated handlers on bc6b973b. The visible Latte search exported 26 rows before the 300 ms delay and 22 after. See reports.test.ts for a same-task click. Next check mobile download from the Actions menu. |
+| Branch settings · today’s hours after midnight | 2026-12-23 | Open | [#427](https://github.com/kimsourly1912/nuk-cafe-admin/pull/427) · Reproduced in isolated handlers on bc6b973b. Friday 18:00–02:00 shows Open now and Closed today at 01:00 Saturday in Phnom Penh. Sunday into Monday also fails. Confirm both cards together in a browser. |
+| Sales by item · download immediately after typing | 2026-12-23 | PR in progress | [#427](https://github.com/kimsourly1912/nuk-cafe-admin/pull/427) · Reproduced in isolated handlers on bc6b973b. The visible Latte search exported 26 rows before the 300 ms delay and 22 after. [Browser test](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51385548826) on aba3ff06 passed the immediate click with category and sort. Next check mobile download from the Actions menu. |
 | Menu · discount badge beside the lowest price across sizes | 2026-12-23 | Open | Reported in [#405](https://github.com/kimsourly1912/nuk-cafe-admin/pull/405), closed without merge. On bc6b973b the card still reads the item promotion separately from the lowest orderable price. Confirm overlapping offers in a browser before changing the label. |
 
 ## Checked scenarios
 
 | Scenario | Last audited | Status | Evidence and remaining coverage |
 |---|---|---|---|
+| Branch hours · menu and checkout at overnight closing | 2026-12-23 | Checked | Isolated bc6b973b replay allowed orders at 01:44, stopped them at 01:45 and reported closed at 02:00. A live hours edit with an already open cart remains untested. |
 | Sales by item · CSV after filters settle | 2026-12-23 | Checked | [#427](https://github.com/kimsourly1912/nuk-cafe-admin/pull/427) · Isolated bc6b973b replay kept all 22 matching rows across pages, the newer item name and the refund. A concurrent payment during export remains untested. |
 | Staff · real branch reassignment or disable ends an existing session | 2026-12-23 | Checked | [Database tests](../server/features/identity/tests/staff.service.test.ts) on 0bc74d81 used Better Auth and local SQLite. The customer account survived disable. See the separate queue and branch picker reconnect cases. |
 | Staff · two saves start from one version | 2026-12-23 | Checked | Same database suite on 0bc74d81 accepted one write and rejected the other. This covers storage only. The second owner's editor is tracked under merged fixes. |

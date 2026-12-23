@@ -4,7 +4,7 @@
 
 ### Audit coverage by journey (2026-12-23)
 
-- [#427](https://github.com/kimsourly1912/nuk-cafe-admin/pull/427) indexes previous audits, applies the visible Sales by item search before CSV download and restores the unmerged discount badge finding.
+- [#427](https://github.com/kimsourly1912/nuk-cafe-admin/pull/427) indexes previous audits, applies the visible Sales by item search before CSV download and records the overnight hours and unmerged discount badge findings.
 
 ### Interrupted email password reset (2026-12-23)
 
