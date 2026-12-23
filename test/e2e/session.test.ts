@@ -139,6 +139,24 @@ describe('logout in another tab', () => {
 })
 
 describe('switching users in the same browser', () => {
+  it('keeps the workspace available for another sign-out attempt until confirmed', async () => {
+    allowBrowserProblems(/POST \/api\/auth\/sign-out → 503/)
+    const page = await createPage()
+    const api = await mockApi(page, {
+      'POST /auth/sign-out': () => {
+        throw new MockFailure(503, 'UNAVAILABLE', 'Try again')
+      },
+      'GET /auth/get-session': () => ({ user: ALICE }),
+    })
+    await gotoHydrated(page, '/c/nuk/admin/categories')
+    await logout(page, 'alice')
+    await toast(page, 'Sign-out not confirmed').waitFor()
+    expect(path(page)).toBe('/c/nuk/admin/categories')
+    api.set({ 'POST /auth/sign-out': () => ({ success: true }) })
+    await logout(page, 'alice')
+    await expect.poll(() => path(page)).toBe('/c/nuk/admin/login')
+  })
+
   it('logging out goes straight to login: the dashboard isn\'t opened and nothing is read after the sign-out', async () => {
     const page = await createPage()
     const api = await mockApi(page, {})

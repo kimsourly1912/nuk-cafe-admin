@@ -29,6 +29,8 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
   const checked = useState(`${key}:checked`, () => false)
   const error = useState<ApiError | undefined>(`${key}:error`, () => undefined)
   const revision = useState(`${key}:revision`, () => 0)
+  const toast = useToast()
+  const pending = useState(`${key}:logout-pending`, () => false)
   const signingOut = useState(`${key}:signing-out`, () => false)
 
   function setUser(next: T | null) {
@@ -67,6 +69,37 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
     revision.value++
   }
 
+  /** Only a confirmed sign-out may take the person to the sign-in screen. */
+  async function leaveSignedOut(to: RouteLocationRaw, send: () => Promise<unknown>) {
+    if (pending.value) return
+    pending.value = true
+    const startedIn = identity.generation.value
+    try {
+      try {
+        await send()
+      }
+      catch {
+        if (startedIn !== identity.generation.value) return
+        // A reply can go missing after the write. Never replay it against a new identity.
+        const session = await apiFetch<unknown>('/auth/get-session', { cache: 'no-store', timeout: 5000 }).catch(() => undefined)
+        if (startedIn !== identity.generation.value) return
+        if (session !== null) {
+          toast.add({
+            title: 'Sign-out not confirmed',
+            description: 'Keep this device with you. Check your connection and try signing out again.',
+            color: 'error',
+            duration: 0,
+          })
+          return
+        }
+      }
+      if (startedIn === identity.generation.value) await finishSignOut(to, startedIn)
+    }
+    finally {
+      pending.value = false
+    }
+  }
+
   /**
    * A voluntary sign-out, after the server has ended the session: moves to `to` (the sign-in page)
    * first, and clears this identity only once that page is on screen. Clearing first re-rendered
@@ -75,13 +108,14 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
    * session-lost watchers from redirecting a second time. The identity is cleared even when the
    * navigation fails; then it moves again, as a plain signed-out navigation.
    */
-  async function leaveSignedOut(to: RouteLocationRaw) {
+  async function finishSignOut(to: RouteLocationRaw, startedIn: number) {
     const router = nuxtApp.$router
     const from = router.currentRoute.value.fullPath
     signingOut.value = true
     let moved: boolean
+    let cleared = false
+    let unhook = () => {}
     try {
-      let unhook = () => {}
       const swapped = new Promise<void>((resolve) => {
         unhook = nuxtApp.hooks.hookOnce('page:finish', () => resolve())
       })
@@ -94,14 +128,21 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
         })])
         clearTimeout(timer)
       }
-      unhook()
     }
     finally {
-      reset(true)
-      await identity.change('logout', surface)
-      signingOut.value = false
+      unhook()
+      try {
+        if (startedIn === identity.generation.value) {
+          reset(true)
+          await identity.change('logout', surface)
+          cleared = identity.generation.value === startedIn + 1
+        }
+      }
+      finally {
+        signingOut.value = false
+      }
     }
-    if (!moved) await nuxtApp.runWithContext(() => navigateTo(to))
+    if (!moved && cleared) await nuxtApp.runWithContext(() => navigateTo(to))
   }
 
   return { user, checked, error, signingOut, generation: identity.generation, setUser, reset, fetchSession, supersede, leaveSignedOut }

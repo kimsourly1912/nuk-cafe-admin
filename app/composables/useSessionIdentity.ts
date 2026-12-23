@@ -26,8 +26,9 @@ export function useSessionIdentity() {
     if (event === 'logout' && state.value.known && state.value.userId === null) return
     state.value.known = event === 'logout'
     state.value.userId = null
+    const nextGeneration = generation.value + 1
     await advance(event === 'login', source)
-    if (broadcast) await nuxtApp.callHook('app:auth-changed', event)
+    if (broadcast && generation.value === nextGeneration) await nuxtApp.callHook('app:auth-changed', event)
   }
 
   function assertCurrent(startedIn: number) {

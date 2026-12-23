@@ -143,18 +143,9 @@ export function useAuth() {
 
   async function logout() {
     if (!await useLeaveGuard().confirmLeave()) return
-    const startedIn = identity.generation.value
-    try {
-      await authFetch('/sign-out')
-    }
-    catch (error) {
-      if (ApiError.from(error).kind === 'aborted') return
-      // Preserve the existing local sign-out behavior when the network fails.
-    }
-    if (identity.generation.value !== startedIn) return
     const slug = splitTenantUrl(nuxtApp.$router.currentRoute.value.path)?.slug
     // To login first, then the identity is cleared: the page being left never shows empty.
-    await leaveSignedOut(slug ? loginPath(slug) : CAFES_PATH)
+    await leaveSignedOut(slug ? loginPath(slug) : CAFES_PATH, () => authFetch('/sign-out'))
   }
 
   /**
