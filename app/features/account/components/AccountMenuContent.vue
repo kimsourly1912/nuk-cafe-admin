@@ -40,7 +40,7 @@ const workspaces = computed(() => WORKSPACE_LINKS
 async function signOutNow() {
   emit('close')
   try {
-    await signOut()
+    if (!await signOut()) return
     notify.success('Signed out')
   }
   catch (error) {

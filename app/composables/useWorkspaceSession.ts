@@ -29,8 +29,7 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
   const checked = useState(`${key}:checked`, () => false)
   const error = useState<ApiError | undefined>(`${key}:error`, () => undefined)
   const revision = useState(`${key}:revision`, () => 0)
-  const toast = useToast()
-  const pending = useState(`${key}:logout-pending`, () => false)
+  const confirmSignOut = useConfirmedSignOut()
   const signingOut = useState(`${key}:signing-out`, () => false)
 
   function setUser(next: T | null) {
@@ -69,35 +68,8 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
     revision.value++
   }
 
-  /** Only a confirmed sign-out may take the person to the sign-in screen. */
   async function leaveSignedOut(to: RouteLocationRaw, send: () => Promise<unknown>) {
-    if (pending.value) return
-    pending.value = true
-    const startedIn = identity.generation.value
-    try {
-      try {
-        await send()
-      }
-      catch {
-        if (startedIn !== identity.generation.value) return
-        // A reply can go missing after the write. Never replay it against a new identity.
-        const session = await apiFetch<unknown>('/auth/get-session', { cache: 'no-store', timeout: 5000 }).catch(() => undefined)
-        if (startedIn !== identity.generation.value) return
-        if (session !== null) {
-          toast.add({
-            title: 'Sign-out not confirmed',
-            description: 'Keep this device with you. Check your connection and try signing out again.',
-            color: 'error',
-            duration: 0,
-          })
-          return
-        }
-      }
-      if (startedIn === identity.generation.value) await finishSignOut(to, startedIn)
-    }
-    finally {
-      pending.value = false
-    }
+    await confirmSignOut(send, startedIn => finishSignOut(to, startedIn))
   }
 
   /**
@@ -146,4 +118,48 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
   }
 
   return { user, checked, error, signingOut, generation: identity.generation, setUser, reset, fetchSession, supersede, leaveSignedOut }
+}
+
+/** One explicit sign-out at a time. Workspaces defer identity cleanup until their page swap. */
+export function useConfirmedSignOut() {
+  const identity = useSessionIdentity()
+  const toast = useToast()
+  const pending = useState('session-identity:logout-pending', () => false)
+
+  return async (send: () => Promise<unknown>, finish?: (startedIn: number) => Promise<void>) => {
+    if (pending.value) return false
+    pending.value = true
+    const startedIn = identity.generation.value
+    try {
+      try {
+        await send()
+      }
+      catch {
+        if (startedIn !== identity.generation.value) return false
+        // A reply can go missing after the write. Never replay it against a new identity.
+        const session = await apiFetch<unknown>('/auth/get-session', { cache: 'no-store', timeout: 5000 }).catch(() => undefined)
+        if (startedIn !== identity.generation.value) return false
+        if (session !== null) {
+          toast.add({
+            title: 'Sign-out not confirmed',
+            description: 'Keep this device with you. Check your connection and try signing out again.',
+            color: 'error',
+            duration: 0,
+          })
+          return false
+        }
+      }
+      if (startedIn !== identity.generation.value) return false
+      if (finish) {
+        await finish(startedIn)
+        return true
+      }
+      await identity.change('logout')
+      // A previously observed signed-out identity needs no further transition.
+      return identity.generation.value === startedIn || identity.generation.value === startedIn + 1
+    }
+    finally {
+      pending.value = false
+    }
+  }
 }

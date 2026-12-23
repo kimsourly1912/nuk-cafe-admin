@@ -3,7 +3,7 @@ import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import type { AccountCafe } from '../../shared/contracts/cafe'
 import { allowBrowserProblems } from './support/browser-problems'
-import { ADMIN, failures, mockApi, NUK_PROFILE, setupE2e, SIGNED_OUT } from './support/mock-api'
+import { ADMIN, failures, mockApi, NUK_PROFILE, setupE2e, SIGNED_OUT, toast } from './support/mock-api'
 
 await setupE2e()
 
@@ -195,6 +195,27 @@ describe('signing in where the account has no access (D239)', () => {
     expect(await page.getByRole('link', { name: 'Your cafes' }).count()).toBe(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     expect(await page.getByRole('link', { name: 'Open the counter' }).getAttribute('href')).toBe('/c/nuk/counter')
+  })
+
+  it('keeps the refused account until a retry confirms sign-out', async () => {
+    allowBrowserProblems(/POST \/api\/auth\/sign-out → 500/)
+    const { page, api } = await refusedAt('/c/nuk/admin/login', 'GET /admin/me', [BROWN])
+    const change = page.getByRole('button', { name: 'Use another account' })
+    await change.waitFor()
+    api.set({
+      'POST /auth/sign-out': () => {
+        throw failures.server()
+      },
+    })
+    await change.click()
+    await toast(page, 'Sign-out not confirmed').waitFor()
+    expect(await change.isVisible()).toBe(true)
+    expect(await page.getByLabel('Email', { exact: true }).count()).toBe(0)
+    expect(api.calls.filter(call => call === 'POST /auth/sign-out')).toHaveLength(1)
+    api.set({ 'GET /auth/get-session': () => null })
+    await change.click()
+    await page.getByLabel('Email', { exact: true }).waitFor()
+    expect(api.calls.filter(call => call === 'POST /auth/sign-out')).toHaveLength(2)
   })
 
   it('Use another account signs out and brings the form back, empty', async () => {

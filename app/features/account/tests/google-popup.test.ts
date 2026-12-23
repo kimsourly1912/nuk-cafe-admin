@@ -235,6 +235,7 @@ describe('Google popup lifecycle', () => {
 
   it('does not treat an existing guest cookie as completed account sign-in', async () => {
     const { useAccountActions } = await vi.importActual<typeof import('../composables/useCustomerAccount')>('../composables/useCustomerAccount')
+    vi.stubGlobal('useConfirmedSignOut', () => vi.fn())
     vi.stubGlobal('useAuthRequest', () => vi.fn())
     vi.stubGlobal('apiFetch', vi.fn().mockResolvedValue({ user: { id: 'guest', isAnonymous: true, name: 'Guest', email: '' } }))
     const account = scope.run(useAccountActions)!
