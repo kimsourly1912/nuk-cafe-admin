@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Workspace sign-out (2026-12-23)
+
+- Admin, counter and console confirm sign-out and follow the latest tab change (D258). [#416](https://github.com/kimsourly1912/nuk-cafe-admin/pull/416) has the checks.
+
 ### Photos show sooner on phones (2026-12-22)
 
 - The menu asks for the first screen's photos first and skips those a jump passes; dialog files wait for the item list's photos; no fade-in (D314). [#415](https://github.com/kimsourly1912/nuk-cafe-admin/pull/415) has the evidence.
