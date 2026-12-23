@@ -2,11 +2,34 @@
 
 Track one observable outcome per row. A merge proves that code landed. It does not prove the fix was deployed, that the original failure was replayed, or that other paths through the feature work.
 
+## Coverage by business journey
+
+Use this index to choose work. The scenario tables below hold the evidence. A reference covers only the named outcome. “No row” means this tracker has no matching scenario. Search code, tests, progress and closed PRs before treating it as a gap.
+
+| Journey | Recorded scope | Where to go next |
+|---|---|---|
+| Sign-in and account recovery | Workspace sign-out, account switching, two-step sign-in and password recovery (#416, #420–#426) | Pause similar interruption checks unless a specific gap matters to a user or a regression is reported. |
+| Staff and counter access | Role edits, disable, branch selection and reconnect (#417–#419) | Follow the reconnect test evidence on #418 separately from access policy. |
+| Menu and offers | Search, open offers, choices and sold-out items (#382–#385, #398–#399) | Check the open badge row before starting a price display audit. |
+| Checkout and customer history | Placement, edits, cancellation, order tracking and reorder (#376, #380, #384, #388) | Check the existing rows before another order retry audit. |
+| Counter fulfilment and cash | Payment deadline, preparation, cancellation, pickup and completion (#377–#381, #386, #394–#397) | Prefer other journeys unless new evidence changes the risk. |
+| Refunds and payment reconciliation | Refund cutoff and recorded returns (#374, #388). KHQR has separate rows (#390–#392). | KHQR deferred for the current review. |
+| Telegram | Report delivery, order alerts and order links (#375, #387, #395) | Distinguish message delivery from report accuracy. |
+| Reports | Sales by item search and CSV (#427). See the active and checked rows. | Resolve the export mismatch before repeating search timing tests. |
+| Branch operations | Ordering pauses (#381). No row for editing regular hours. | Change opening hours and compare the customer menu and checkout at closing time. |
+| Catalog administration | No row for publishing an item from the admin editor. | Follow a new item with required options from publication to a priced order. |
+| Platform cafe management | No row for handing ownership to another person. | Check both owners’ cafe lists and access after a transfer. |
+
+Maintain one line per journey. Update its scope when a scenario adds meaningful coverage. Mark a gap as covered only when a scenario records the result. Recheck deferred scope against the current request.
+
 ## Before starting an audit
 
-1. Read this file on latest main. Check the previous PR and any **PR in progress** rows against GitHub. Reconcile merged, closed and reverted work in the next authorized update. Search open PRs, issues and [progress](progress.md) by role, symptom and operation. Check again before starting a fix.
+1. Read this file on latest main. Check the previous PR and any **PR in progress** rows against GitHub. Reconcile merged, closed and reverted work in the next authorized update. Search open and closed PRs (including unmerged audits), issues and [progress](progress.md) by role, symptom and operation. Check again before starting a fix.
 2. Match the actor, action, timing and expected result. Two reports of the same failure share one row. A different failure point, role or outcome is a new scenario even if the feature has a merged fix. Coordinate with an active PR instead of starting another.
 3. Follow the requested scope. Otherwise prioritize a reported recurrence, unresolved work, then the highest-impact untested path. Look for gaps around permissions, competing edits, offline retries, deadlines and what other screens show. Skip an identical check only when its evidence still applies.
+
+4. For an open-ended “next”, state the new user outcome and why it outranks a different journey. Rotate to another business area after related fixes. A different button or another lost response alone is a weak reason to repeat an audit. Return for a report, a relevant code change or a named gap with material impact.
+5. Keep intermittent test failures with the scenario they exercised. Inspect the failing screen and distinguish a test assumption from a product regression before opening another feature audit.
 
 ## When a bug comes back
 
@@ -25,12 +48,14 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and next check |
 |---|---|---|---|
-| Email password reset · interrupted Save password | 2026-12-23 | PR in progress | [#426](https://github.com/kimsourly1912/nuk-cafe-admin/pull/426) · Reproduced with isolated handlers on 3ba4f805. See auth-state.test.ts for manual retry with used and available links. Next check real session revocation after an interrupted save. |
+| Sales by item · download immediately after typing | 2026-12-23 | Open | [#427](https://github.com/kimsourly1912/nuk-cafe-admin/pull/427) · Reproduced in isolated handlers on bc6b973b. The visible Latte search exported 26 rows before the 300 ms delay and 22 after. Verify the immediate click in a browser. |
+| Menu · discount badge beside the lowest price across sizes | 2026-12-23 | Open | Reported in [#405](https://github.com/kimsourly1912/nuk-cafe-admin/pull/405), closed without merge. On bc6b973b the card still reads the item promotion separately from the lowest orderable price. Confirm overlapping offers in a browser before changing the label. |
 
 ## Checked scenarios
 
 | Scenario | Last audited | Status | Evidence and remaining coverage |
 |---|---|---|---|
+| Sales by item · CSV after filters settle | 2026-12-23 | Checked | [#427](https://github.com/kimsourly1912/nuk-cafe-admin/pull/427) · Isolated bc6b973b replay kept all 22 matching rows across pages, the newer item name and the refund. A concurrent payment during export remains untested. |
 | Staff · real branch reassignment or disable ends an existing session | 2026-12-23 | Checked | [Database tests](../server/features/identity/tests/staff.service.test.ts) on 0bc74d81 used Better Auth and local SQLite. The customer account survived disable. See the separate queue and branch picker reconnect cases. |
 | Staff · two saves start from one version | 2026-12-23 | Checked | Same database suite on 0bc74d81 accepted one write and rejected the other. This covers storage only. The second owner's editor is tracked under merged fixes. |
 | Counter · queue refresh after reconnect | 2026-12-23 | Checked | Isolated replay on 794c8a36 cleared the queue on 401, retained the session on a temporary failure and cleared it on the next 401. Next check a real tablet with an order panel open. |
@@ -39,6 +64,7 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and remaining coverage |
 |---|---|---|---|
+| Email password reset · interrupted Save password | 2026-12-23 | Merged | [#426](https://github.com/kimsourly1912/nuk-cafe-admin/pull/426) · Reproduced with isolated handlers on 3ba4f805. See auth-state.test.ts for manual retry with used and available links. Next check real session revocation after an interrupted save. |
 | Workspace password change · interrupted response | 2026-12-23 | Merged | [#425](https://github.com/kimsourly1912/nuk-cafe-admin/pull/425) · Reproduced in isolated handlers on 4805c373 across admin, counter and platform. See password.test.ts for mocked admin recovery. Next check real session rotation after a lost cookie. |
 | Two-step sign-in · interrupted Turn off | 2026-12-23 | Merged | [#424](https://github.com/kimsourly1912/nuk-cafe-admin/pull/424) · Isolated replay on d861417d. See two-factor.test.ts for status checks and page recovery. Next check a physical device without a replacement cookie. |
 | Two-step sign-in · interrupted setup confirmation | 2026-12-23 | Merged | [#424](https://github.com/kimsourly1912/nuk-cafe-admin/pull/424) · Isolated replay on d861417d. See two-factor.test.ts for confirmation and the next login. Next check mandatory console setup with an interrupted reply. |
@@ -49,7 +75,7 @@ Run a **Regression check** on the current revision. Replay the original failure 
 | Refused workspace · Use another account with an interrupted request | 2026-12-23 | Merged | [#420](https://github.com/kimsourly1912/nuk-cafe-admin/pull/420) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51274300360) on 215aca1c passed the mocked refusal panel and concurrent login unit tests. Real tabs remain unverified. |
 | Customer · interrupted sign-out from the account menu | 2026-12-23 | Merged | [#420](https://github.com/kimsourly1912/nuk-cafe-admin/pull/420) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51274300360) on 215aca1c passed the seeded retry after an interrupted request and lost reply. Physical device handoff remains unverified. |
 | Counter · return to Choose a branch while still online after access changes | 2026-12-23 | Merged | [#419](https://github.com/kimsourly1912/nuk-cafe-admin/pull/419) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51269363432) on 042a42f6 passed simulated tab return and reconnect with a separate owner. Physical wake without events remains unverified. |
-| Counter · reconnect on Choose a branch after access changes | 2026-12-23 | Merged | [#418](https://github.com/kimsourly1912/nuk-cafe-admin/pull/418) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51237647564) on e72393c1 passed the seeded owner disable on reconnect and mocked temporary failure with Retry. See the separate online tab return case. |
+| Counter · reconnect on Choose a branch after access changes | 2026-12-23 | Merged | [#418](https://github.com/kimsourly1912/nuk-cafe-admin/pull/418) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51237647564) on e72393c1 passed the seeded owner disable on reconnect and mocked temporary failure with Retry. [Later CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51377787996) timed out on a network error with branches hidden, then passed unchanged. Isolated bc6b973b replay redirected on Retry after revocation. First request failure remains unexplained. |
 | Staff · role change committed, reply lost | 2026-12-23 | Merged | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Mock browser on 0bc74d81 confirmed one write and a refreshed list (STAFF-T18). Check a delayed reply after a second owner changes roles. |
 | Staff · disable committed, reply lost | 2026-12-23 | Merged | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Mock browser on 0bc74d81 confirmed row removal after the person was absent. On 410afe65 the double-failure test kept the row. Next check another owner re-adding the person before confirmation. |
 | Staff · two owners change the same person | 2026-12-23 | Merged | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced stale retry on 45bec391. Mock browser on 2c1c631a preserved the draft, blocked Save until review and sent the latest version (STAFF-T10). Next check another edit during review. |
