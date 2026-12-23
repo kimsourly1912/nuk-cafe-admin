@@ -25,7 +25,7 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and next check |
 |---|---|---|---|
-| Workspace password change · interrupted response | 2026-12-23 | PR in progress | [#425](https://github.com/kimsourly1912/nuk-cafe-admin/pull/425) · Reproduced in isolated handlers on 4805c373 across admin, counter and platform. See password.test.ts for mocked admin recovery. Next check real session rotation after a lost cookie. |
+| Email password reset · interrupted Save password | 2026-12-23 | PR in progress | [#426](https://github.com/kimsourly1912/nuk-cafe-admin/pull/426) · Reproduced with isolated handlers on 3ba4f805. See auth-state.test.ts for manual retry with used and available links. Next check real session revocation after an interrupted save. |
 
 ## Checked scenarios
 
@@ -39,6 +39,7 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and remaining coverage |
 |---|---|---|---|
+| Workspace password change · interrupted response | 2026-12-23 | Merged | [#425](https://github.com/kimsourly1912/nuk-cafe-admin/pull/425) · Reproduced in isolated handlers on 4805c373 across admin, counter and platform. See password.test.ts for mocked admin recovery. Next check real session rotation after a lost cookie. |
 | Two-step sign-in · interrupted Turn off | 2026-12-23 | Merged | [#424](https://github.com/kimsourly1912/nuk-cafe-admin/pull/424) · Isolated replay on d861417d. See two-factor.test.ts for status checks and page recovery. Next check a physical device without a replacement cookie. |
 | Two-step sign-in · interrupted setup confirmation | 2026-12-23 | Merged | [#424](https://github.com/kimsourly1912/nuk-cafe-admin/pull/424) · Isolated replay on d861417d. See two-factor.test.ts for confirmation and the next login. Next check mandatory console setup with an interrupted reply. |
 | Account security · Sign out other devices with an uncertain reply | 2026-12-23 | Merged | [#423](https://github.com/kimsourly1912/nuk-cafe-admin/pull/423) · [Cloud CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51292526943) on 40f3107b passed two seeded browser sessions with normal and lost replies. Third-device login was simulated. |

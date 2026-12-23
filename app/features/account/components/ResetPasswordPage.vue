@@ -23,9 +23,12 @@ const route = useRoute()
 const token = shallowRef<string>()
 const ready = ref(false)
 const dead = ref(false)
+const uncertain = ref(false)
+const recovery = 'Your password may have changed. Try signing in with the new password first. If it doesn’t work, request a new reset link.'
 const signInLink = computed(() => accountLink(ACCOUNT_PATHS.signIn, route.query.redirect))
 function readToken() {
   if (typeof route.query.token === 'string') {
+    uncertain.value = false
     token.value = route.query.token
     dead.value = false
     const { token: _token, ...query } = route.query
@@ -49,6 +52,7 @@ const { resetPassword } = useAccountActions()
 const assertActive = useAuthCompletion()
 watch(useSessionIdentity().generation, () => {
   token.value = undefined
+  uncertain.value = false
   if (!saving.value) dead.value = true
 })
 /** The password the server refused as breached, for the checklist. */
@@ -64,9 +68,16 @@ async function onSubmit(event: FormSubmitEvent<ResetPasswordForm>) {
       assertActive()
     }
     catch (error) {
-      if (ApiError.from(error).kind === 'aborted') {
+      const failure = ApiError.from(error)
+      if (failure.kind === 'aborted') {
         deadNow = true
         throw error
+      }
+      // A lost reply can consume the link. Keep a manual retry possible if the request never arrived.
+      if (failure.retryable) {
+        assertActive()
+        uncertain.value = true
+        throw new ApiError(recovery, { kind: 'business', status: 0 })
       }
       if (isBreachedPassword(error)) refusedPassword.value = event.data.password
       if (!isDeadLink(error)) throw error
@@ -93,7 +104,7 @@ async function onSubmit(event: FormSubmitEvent<ResetPasswordForm>) {
   <AccountFrame
     v-else-if="dead"
     title="This link doesn't work anymore"
-    description="Reset links work once, for 1 hour."
+    :description="uncertain ? recovery : 'Reset links work once, for 1 hour.'"
     icon="i-lucide-link-2-off"
     icon-color="warning"
     :back="{ label: 'Back to sign in', to: signInLink }"

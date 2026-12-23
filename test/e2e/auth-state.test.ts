@@ -370,6 +370,39 @@ describe('auth state consistency', () => {
     expect(await page.getByTestId('two-factor-status').textContent()).toBe('Off')
   })
 
+  for (const outcome of ['used', 'available'] as const) {
+    it(`explains an interrupted password reset and handles a manual retry (link ${outcome})`, async () => {
+      const page = await createPage()
+      let writes = 0
+      await mockApi(page)
+      allowBrowserProblems(/^request failed: POST \/api\/auth\/reset-password \(net::ERR_FAILED\)$/)
+      await page.route('**/api/auth/reset-password', (route) => {
+        writes++
+        if (writes === 1) return route.abort()
+        if (outcome === 'used') return route.fulfill({ status: 400, json: { code: 'INVALID_TOKEN', message: 'Invalid token' } })
+        return route.fulfill({ json: { status: true } })
+      })
+      await page.goto(url('/reset-password?token=interrupted-reset-fake-token'), { waitUntil: 'hydration' })
+      await page.waitForURL(url('/reset-password'))
+      await page.getByLabel('New password', { exact: true }).fill('a new long password')
+      const save = page.getByRole('button', { name: 'Save password', exact: true })
+      await save.click()
+      await page.getByRole('alert').filter({ hasText: 'Your password may have changed' }).waitFor()
+      await page.getByRole('link', { name: 'Back to sign in' }).waitFor()
+      expect(writes).toBe(1)
+      await save.click()
+      if (outcome === 'used') {
+        await page.getByRole('link', { name: 'Send a new link' }).waitFor()
+        await page.getByText(/Try signing in with the new password first/).waitFor()
+        expect(await save.count()).toBe(0)
+      }
+      else {
+        await page.waitForURL(u => u.pathname === '/sign-in' && u.searchParams.get('reset') === '1')
+      }
+      expect(writes).toBe(2)
+    })
+  }
+
   it('an identity change during password reset discards the token and the late completion', async () => {
     const page = await createPage()
     const held = gate()
