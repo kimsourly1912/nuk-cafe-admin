@@ -5,7 +5,7 @@ import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
 import type { CreatedStaff, StaffMember, StaffPasswordReset } from '../../shared/contracts/staff'
 import { expectHttpError } from './support/api-errors'
-import { allowBrowserProblems } from './support/browser-problems'
+import { allowBrowserProblems, OFFLINE_MANIFEST_FETCH } from './support/browser-problems'
 import { ADMIN, AIRPORT, failures, mockApi, paginatedHandler, RIVERSIDE, setupE2e, staffOf, stretchedTarget, toast } from './support/mock-api'
 import { asNewVisitor } from './support/client-address'
 import { authPost, signInHttp } from './support/http-auth'
@@ -477,6 +477,49 @@ describe('Staff on the seeded server', () => {
       const failure = await expectHttpError(await read(`?${name}=${value}`), 400, 'VALIDATION_FAILED')
       expect(failure.fieldErrors).toHaveProperty(name, expect.arrayContaining([expect.any(String)]))
     }
+  })
+
+  it('leaves the branch picker on reconnect after a separate owner session disables access', async () => {
+    allowBrowserProblems(OFFLINE_MANIFEST_FETCH)
+    const owner = await signInHttp(seed.owner)
+    const email = `picker-${crypto.randomUUID()}@example.com`
+    const password = 'counter fixture password'
+    const name = 'Branch picker fixture'
+    expect((await authPost('sign-up/email', { name, email, password })).status).toBe(200)
+    const staff = '/api/c/nuk/admin/staff'
+    const headers = { 'content-type': 'application/json', 'origin': new URL(url('/')).origin, 'cookie': owner }
+    const memberships = [seed.openBranchId, seed.closedBranchId].map(branchId => ({ branchId, role: 'staff' }))
+    const created = await fetch(url(staff), {
+      method: 'POST', headers, body: JSON.stringify({ name, email, admin: false, memberships }),
+    })
+    expect(created.status).toBe(201)
+    const { staff: member } = await created.json() as CreatedStaff
+    const page = await createPage()
+    await asNewVisitor(page)
+    await page.goto(url('/c/nuk/counter/sign-in'), { waitUntil: 'hydration' })
+    await page.getByLabel('Email', { exact: true }).fill(email)
+    await page.getByLabel('Password', { exact: true }).fill(password)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    const branches = page.getByRole('list', { name: 'Branches' })
+    await branches.getByText('Riverside').waitFor()
+    await branches.getByText('Zeta Kiosk').waitFor()
+    const path = `${staff}/${member.id}`
+    const snapshot = await (await fetch(url(path), { headers })).json() as StaffMember
+    await page.context().setOffline(true)
+    try {
+      await page.getByText('You\'re offline').waitFor()
+      const disabled = await fetch(url(`${path}/disable`), {
+        method: 'POST', headers, body: JSON.stringify({ version: snapshot.version }),
+      })
+      expect(disabled.status).toBe(204)
+    }
+    finally {
+      await page.context().setOffline(false)
+    }
+    await page.waitForURL(address => address.pathname === '/c/nuk/counter/sign-in')
+    await page.getByLabel('Email', { exact: true }).waitFor()
+    expect(await branches.count()).toBe(0)
+    expect(await page.getByText(email, { exact: true }).count()).toBe(0)
   })
 
   it('scopes staff records by cafe and preserves credentials when a cross-cafe reset is refused', async () => {

@@ -3,12 +3,31 @@
  * The counter's home (`/counter`, D102): someone who works at one branch goes straight to its
  * queue; someone at several (or an admin) picks one.
  */
+import { useOnline } from '@vueuse/core'
 import { useCounterSession } from '../composables/useCounterSession'
 
 const tenantPath = useTenantPath()
 
-const { user, signOut } = useCounterSession()
+const { user, fetchSession, sessionError, signingOut, signOut } = useCounterSession()
 const branches = computed(() => user.value?.branches ?? [])
+
+// The picker reads session state, so refreshing mounted API queries alone misses it.
+const online = useOnline()
+const checking = ref(false)
+let check = 0
+async function recheck() {
+  if (!user.value || signingOut.value) return
+  const started = ++check
+  checking.value = true
+  // fetchSession handles failures and discards obsolete responses. Keep the picker
+  // hidden until the latest check finishes, even across two quick reconnects.
+  await fetchSession()
+  if (started === check) checking.value = false
+}
+
+watch(online, (connected, previous) => {
+  if (connected && !previous) void recheck()
+})
 
 watchEffect(() => {
   if (branches.value.length === 1) void navigateTo(tenantPath(`/counter/${branches.value[0]!.id}`), { replace: true })
@@ -17,7 +36,7 @@ watchEffect(() => {
 
 <template>
   <TaskFrameSkeleton
-    v-if="branches.length === 1"
+    v-if="checking || branches.length === 1"
     :fields="0"
   />
   <TaskFrame v-else>
@@ -26,13 +45,23 @@ watchEffect(() => {
         <h1 class="text-lg font-semibold">
           Choose a branch
         </h1>
-        <p class="text-sm text-muted">
+        <p
+          v-if="!sessionError"
+          class="text-sm text-muted"
+        >
           {{ user?.email }}
         </p>
       </div>
     </template>
 
+    <ApiErrorAlert
+      v-if="sessionError"
+      :error="sessionError"
+      title="Could not check branch access"
+      @retry="recheck"
+    />
     <ul
+      v-else
       class="space-y-2"
       aria-label="Branches"
     >
