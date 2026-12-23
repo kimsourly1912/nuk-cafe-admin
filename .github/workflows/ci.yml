@@ -31,54 +31,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  resolve-auth:
-    # Pull requests and runs by hand; not a push to main (D133).
-    if: github.event_name == 'pull_request' && github.event.pull_request.number == 416
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        # The tester-docs test reads local history (git log), so fetch every commit. No step
-        # talks to GitHub after checkout: keep the token out of .git/config (D292).
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - name: Read the project's Node.js requirement
-        id: node
-        run: |
-          version=$(jq -er '.engines.node' package.json)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      # Installs pnpm (packageManager) and Node (engines.node) from package.json, then `pnpm install`
-      # (frozen lockfile in CI) with the store cached. Pinned by commit: v2.0.0.
-      - name: Install pnpm, Node.js and dependencies
-        uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
-        with:
-          runtime: node@${{ steps.node.outputs.version }}
-          cache: false
-
-      - name: Resolve patched auth dependencies in the runner only
-        run: |
-          sed -i 's/"better-auth": "\^1.7.7"/"better-auth": "1.7.16"/' package.json
-          sed -i "/^overrides:/a\\  # Keep Nuxt's auth CLI on the same patched release as the app.\n  '@nuxtjs/better-auth>auth': 1.7.16" pnpm-workspace.yaml
-          pnpm install --no-frozen-lockfile --lockfile-only --ignore-scripts
-          git diff --stat
-          python3 - <<'PY'
-          import subprocess, json, difflib, hashlib, pathlib
-          for file in ['package.json','pnpm-lock.yaml','pnpm-workspace.yaml']:
-              before = subprocess.check_output(['git','show','HEAD:'+file]).decode().splitlines(True)
-              data = pathlib.Path(file).read_bytes()
-              after = data.decode().splitlines(True)
-              print('RESULT', file, hashlib.sha256(data).hexdigest())
-              for op,i,j,a,b in difflib.SequenceMatcher(None,before,after,autojunk=False).get_opcodes():
-                  if op != 'equal':
-                      print('EDIT',json.dumps([file,i,j,b-a]))
-                      for line in after[a:b]:
-                          print('LINE',json.dumps(line))
-          PY
-          pnpm audit --audit-level high
-
   check:
     # Pull requests and runs by hand; not a push to main (D133).
     if: github.event_name != 'push'
