@@ -487,7 +487,7 @@ describe('Staff on the seeded server', () => {
     const name = 'Branch picker fixture'
     expect((await authPost('sign-up/email', { name, email, password })).status).toBe(200)
     const staff = '/api/c/nuk/admin/staff'
-    const headers = { 'content-type': 'application/json', origin: new URL(url('/')).origin, cookie: owner }
+    const headers = { 'content-type': 'application/json', 'origin': new URL(url('/')).origin, 'cookie': owner }
     const memberships = [seed.openBranchId, seed.closedBranchId].map(branchId => ({ branchId, role: 'staff' }))
     const created = await fetch(url(staff), {
       method: 'POST', headers, body: JSON.stringify({ name, email, admin: false, memberships }),
