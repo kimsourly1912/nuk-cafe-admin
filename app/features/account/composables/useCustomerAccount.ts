@@ -193,18 +193,9 @@ export function useAccountActions() {
     await accountChanged()
   }
 
-  async function signOut() {
-    const startedIn = identity.generation.value
-    try {
-      await authFetch('/sign-out')
-    }
-    catch (error) {
-      if (ApiError.from(error).kind === 'aborted') throw error
-      await identity.change('logout')
-      throw error
-    }
-    identity.assertCurrent(startedIn)
-    await identity.change('logout')
+  const confirmSignOut = useConfirmedSignOut()
+  function signOut() {
+    return confirmSignOut(() => authFetch('/sign-out'))
   }
 
   async function resendVerification(email: string, from?: unknown) {

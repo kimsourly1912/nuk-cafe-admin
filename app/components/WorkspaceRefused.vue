@@ -75,22 +75,15 @@ const primary = computed(() => {
 const panel = useTemplateRef<HTMLElement>('panel')
 onMounted(() => panel.value?.focus())
 
-const identity = useSessionIdentity()
+const confirmSignOut = useConfirmedSignOut()
 async function useAnotherAccount() {
   signingOut.value = true
   try {
-    await authFetch('/sign-out')
-  }
-  catch {
-    // Signed out here anyway; the cookie expires on its own.
+    if (await confirmSignOut(() => authFetch('/sign-out'))) emit('signed-out')
   }
   finally {
     signingOut.value = false
   }
-  // Like every sign-out: this tab forgets the account (the store's header, cached reads) and the
-  // other tabs are told, instead of still showing it signed in.
-  await identity.change('logout')
-  emit('signed-out')
 }
 </script>
 

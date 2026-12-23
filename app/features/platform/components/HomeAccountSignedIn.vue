@@ -68,7 +68,7 @@ const items = computed<DropdownMenuItem[][]>(() => [
 
 async function signOutNow() {
   try {
-    await signOut()
+    if (!await signOut()) return
     notify.success('Signed out')
   }
   catch (signOutError) {

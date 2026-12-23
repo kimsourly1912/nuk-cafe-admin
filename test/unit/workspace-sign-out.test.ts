@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import { useSessionIdentity } from '../../app/composables/useSessionIdentity'
-import { useWorkspaceSession } from '../../app/composables/useWorkspaceSession'
+import { useConfirmedSignOut, useWorkspaceSession } from '../../app/composables/useWorkspaceSession'
 
 function deferred() {
   let resolve = () => {}
@@ -49,7 +49,7 @@ function setup() {
   const person = (userId: string) => ({ userId, email: '', name: userId, branches: [], mustChangePassword: false, twoFactorEnabled: false })
   session.setUser(person('alice'))
   return {
-    add, check, send, navigate, callHook, session, identity, person,
+    confirm: useConfirmedSignOut(), add, check, send, navigate, callHook, session, identity, person,
     leave: () => session.leaveSignedOut('/sign-in', send),
     ready: ready.promise,
     finish: () => finish(),
@@ -116,6 +116,52 @@ describe('workspace sign-out', () => {
     await f.identity.change('login', 'counter', false)
     cleanup.resolve()
     await done
+    expect(f.callHook).not.toHaveBeenCalledWith('app:auth-changed', 'logout')
+  })
+})
+
+describe('account and refused workspace sign-out', () => {
+  it.each(['active', 'unknown', 'ended'])('checks a missing reply once when the session is %s', async (state) => {
+    const f = setup()
+    f.send.mockRejectedValueOnce(new Error('lost'))
+    if (state === 'unknown') f.check.mockRejectedValue(new Error('offline'))
+    else f.check.mockResolvedValue(state === 'ended' ? null : { user: { id: 'alice' } })
+    expect(await f.confirm(f.send)).toBe(state === 'ended')
+    expect(f.send).toHaveBeenCalledTimes(1)
+    expect(f.check).toHaveBeenCalledTimes(1)
+    expect(f.add).toHaveBeenCalledTimes(state === 'ended' ? 0 : 1)
+    expect(f.identity.isSignedIn.value).toBe(state !== 'ended')
+    if (state !== 'ended') {
+      expect(f.callHook).not.toHaveBeenCalledWith('app:auth-changed', 'logout')
+      expect(await f.confirm(f.send)).toBe(true)
+    }
+    expect(f.callHook).toHaveBeenCalledWith('app:auth-changed', 'logout')
+  })
+
+  it.each(['send', 'check', 'cleanup'])('preserves a newer login during %s', async (step) => {
+    const f = setup()
+    const wait = deferred()
+    const started = deferred()
+    const pause = async () => {
+      started.resolve()
+      await wait.promise
+      return null
+    }
+    if (step === 'send') f.send.mockImplementationOnce(pause)
+    if (step === 'check') {
+      f.send.mockRejectedValueOnce(new Error('lost'))
+      f.check.mockImplementationOnce(pause)
+    }
+    if (step === 'cleanup') f.callHook.mockImplementationOnce(pause)
+    const done = f.confirm(f.send)
+    await started.promise
+    expect(await f.confirm(f.send)).toBe(false)
+    await f.identity.change('login', 'account', false)
+    f.identity.observe('bob', 'account')
+    wait.resolve()
+    expect(await done).toBe(false)
+    expect(f.identity.isSignedIn.value).toBe(true)
+    expect(f.send).toHaveBeenCalledTimes(1)
     expect(f.callHook).not.toHaveBeenCalledWith('app:auth-changed', 'logout')
   })
 })

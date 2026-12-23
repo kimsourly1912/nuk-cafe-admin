@@ -4,6 +4,7 @@ import { describe, expect, inject, it } from 'vitest'
 import type { CheckoutQuote, Order } from '#shared/contracts/orders'
 import type { PublicMenu } from '#shared/contracts/public-menu'
 import type { SeedCustomer } from './support/seed'
+import { allowBrowserProblems } from './support/browser-problems'
 import { e2eDatabase } from './support/database'
 import { setupE2e, toast } from './support/mock-api'
 import { asNewVisitor, clientHeaders } from './support/client-address'
@@ -76,6 +77,33 @@ describe('signing in and out', () => {
     await menu.getByRole('button', { name: 'Sign out' }).click()
     await page.getByRole('link', { name: 'Sign in' }).waitFor()
     expect(problems).toEqual([])
+  })
+
+  it('keeps the customer after a failed sign-out and confirms a lost reply on retry', async () => {
+    allowBrowserProblems(/POST \/api\/auth\/sign-out → 500/)
+    const { page } = await open('/c/nuk')
+    await page.getByRole('link', { name: 'Sign in' }).click()
+    await heading(page, 'Sign in').waitFor()
+    await signIn(page, seed.customers.verified)
+    await page.waitForURL(url('/c/nuk'))
+    let attempts = 0
+    let committed = false
+    await page.route('**/api/auth/sign-out', async (route) => {
+      // First request never reaches Better Auth. The explicit retry commits but loses its reply.
+      if (++attempts === 2) committed = (await route.fetch()).ok()
+      await route.fulfill({ status: 500, json: { message: 'Missing response' } })
+    })
+    const account = button(page, 'DS, account: Dara Sok')
+    await account.click()
+    await button(page, 'Sign out').click()
+    await toast(page, 'Sign-out not confirmed').waitFor()
+    expect(attempts).toBe(1)
+    await account.click()
+    await button(page, 'Sign out').click()
+    await toast(page, 'Signed out').waitFor()
+    await page.getByRole('link', { name: 'Sign in' }).waitFor()
+    expect(committed).toBe(true)
+    expect(attempts).toBe(2)
   })
 
   it('a wrong password says so above the fields, and moves focus there', async () => {

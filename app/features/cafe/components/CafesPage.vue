@@ -54,7 +54,7 @@ const signingOut = ref(false)
 async function switchAccount() {
   signingOut.value = true
   try {
-    await signOut()
+    if (!await signOut()) return
     await navigateTo({ path: '/sign-in', query: { redirect: CAFES_PATH } })
   }
   catch (signOutError) {
