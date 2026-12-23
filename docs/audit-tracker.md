@@ -25,10 +25,17 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and next check |
 |---|---|---|---|
-| Staff · role change committed, reply lost | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Check one write, matching saved roles and refreshed list (STAFF-T18). |
-| Staff · disable committed, reply lost | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Verify row removal only after confirmed absence. Also check when the read fails. |
+| Staff · role change committed, reply lost | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Mock browser on 0bc74d81 confirmed one write and a refreshed list (STAFF-T18). Check a delayed reply after a second owner changes roles. |
+| Staff · disable committed, reply lost | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Mock browser on 0bc74d81 confirmed row removal after the person was absent. Check failure of the follow-up read too. |
 | Staff · two owners change the same person | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced stale retry on 45bec391. Check draft retention and review before another save (STAFF-T10). |
-| Staff · same assignments entered differently | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced in isolated logic on 45bec391. Verify no write or logout for unchanged roles, and logout for a real role change (STAFF-T17). |
+| Staff · same assignments entered differently | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced in isolated logic on 45bec391. Mock browser and database tests on 0bc74d81 confirmed no write or logout (STAFF-T17). Check a restored draft after a branch is archived. |
+
+## Checked scenarios
+
+| Scenario | Last audited | Status | Evidence and remaining coverage |
+|---|---|---|---|
+| Staff · real branch reassignment or disable ends an existing session | 2026-12-23 | Checked | [Database tests](../server/features/identity/tests/staff.service.test.ts) on 0bc74d81 used Better Auth and local SQLite. The customer account survived disable. Next check an idle counter on another device when it reconnects. |
+| Staff · two saves start from one version | 2026-12-23 | Checked | Same database suite on 0bc74d81 accepted one write and rejected the other. This covers storage only. The second owner's editor is tracked separately above. |
 
 ## Merged fixes
 

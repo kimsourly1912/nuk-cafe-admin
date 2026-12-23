@@ -206,7 +206,7 @@ describe('changing access', () => {
     const form = page.getByRole('dialog', { name: 'Access of Sophea' })
     const admin = form.getByRole('radio', { name: /^Admin\b/ })
     await admin.click()
-    const save = form.getByRole('button', { name: 'Save' })
+    const save = form.getByRole('button', { name: 'Save', exact: true })
     await save.click()
     const reload = form.getByRole('button', { name: 'Reload saved access' })
     await reload.waitFor()
@@ -224,7 +224,7 @@ describe('changing access', () => {
     await openMember(page, 'Sophea')
     const form = page.getByRole('dialog', { name: 'Access of Sophea' })
     await form.getByRole('radio', { name: 'Different per branch' }).click()
-    const save = form.getByRole('button', { name: 'Save' })
+    const save = form.getByRole('button', { name: 'Save', exact: true })
     expect(await save.isDisabled()).toBe(true)
     await page.keyboard.press('Control+Enter')
     await form.getByRole('radio', { name: /^Manager\b/ }).click()
@@ -261,6 +261,24 @@ describe('changing access', () => {
 })
 
 describe('disabling', () => {
+  it('keeps the row and reports failure when disable and its check both fail', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/staff\/staff-2\/disable → 500/, /GET \/api\/c\/nuk\/admin\/staff\/staff-2 → 500/)
+    const { page, api } = await open(undefined, {
+      'GET /admin/staff/{id}': () => {
+        throw failures.server()
+      },
+      'POST /admin/staff/{id}/disable': () => {
+        throw failures.server()
+      },
+    })
+    await (await rowAction(page, 'Sophea', 'Disable')).click()
+    await page.getByRole('button', { name: 'Disable', exact: true }).click()
+    await toast(page, 'Could not disable Sophea').waitFor()
+    await expect.poll(() => api.calls.filter(call => call === 'GET /admin/staff').length).toBeGreaterThan(1)
+    expect(await row(page, 'Sophea').isVisible()).toBe(true)
+    expect(writes(api.calls)).toEqual(['POST /admin/staff/staff-2/disable'])
+  })
+
   it('confirms a lost disable reply only when the person is gone', async () => {
     allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/staff\/staff-2\/disable → 500/)
     let disabled = false
