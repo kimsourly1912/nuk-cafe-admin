@@ -1,4 +1,5 @@
 import type { CreateStaffInput, StaffListQuery, StaffMember, UpdateStaffAccessInput } from '#shared/contracts/staff'
+import { sameStaffAccess } from '#shared/utils/staff-access'
 
 export type { StaffListQuery }
 
@@ -17,6 +18,13 @@ export function useStaffList(query: MaybeRefOrGetter<Partial<StaffListQuery>>) {
  * after the form that started it was closed.
  */
 export function useStaffMutations() {
+  const nuxtApp = useNuxtApp()
+  function refreshAfterFailure(error: ApiError) {
+    if (error.retryable || error.kind === 'unknown' || error.status === 404 || error.code === 'VERSION_CONFLICT') {
+      void nuxtApp.runWithContext(() => invalidate('staff'))
+    }
+  }
+
   const create = useMutation(
     (body: CreateStaffInput) => apiClient.admin.staff.create(body),
     {
@@ -32,10 +40,23 @@ export function useStaffMutations() {
   )
 
   const updateAccess = useMutation(
-    ({ member, body }: { member: StaffMember, body: UpdateStaffAccessInput }) =>
-      apiClient.admin.staff.update({ userId: member.id, ...body }),
+    async ({ member, body }: { member: StaffMember, body: UpdateStaffAccessInput }) => {
+      try {
+        return await apiClient.admin.staff.update({ userId: member.id, ...body })
+      }
+      catch (cause) {
+        const error = ApiError.from(cause)
+        if (!error.retryable && error.kind !== 'unknown' && error.code !== 'VERSION_CONFLICT') throw error
+        // Only read back this person. A filtered page cannot tell whether the change landed.
+        const current = await apiClient.admin.staff.get({ userId: member.id })
+        if (current.version !== member.version && sameStaffAccess(current, body)) return current
+        if (current.version === member.version) throw error
+        throw new ApiError('Access changed. Reload and review the saved roles before saving again.', { kind: 'conflict', status: 409, code: 'VERSION_CONFLICT' })
+      }
+    },
     {
       id: 'staff:update-access',
+      onError: refreshAfterFailure,
       key: ({ member }) => member.id,
       lock: ({ member }) => lockOf(member.id),
       successMessage: (_, { member }) => `Access of ${member.name} updated`,
@@ -45,9 +66,27 @@ export function useStaffMutations() {
   )
 
   const disable = useMutation(
-    (member: StaffMember) => apiClient.admin.staff.disable({ userId: member.id, version: member.version }),
+    async (member: StaffMember) => {
+      try {
+        await apiClient.admin.staff.disable({ userId: member.id, version: member.version })
+      }
+      catch (cause) {
+        const error = ApiError.from(cause)
+        if (!error.retryable && error.kind !== 'unknown' && error.status !== 404) throw error
+        try {
+          await apiClient.admin.staff.get({ userId: member.id })
+        }
+        catch (readFailure) {
+          const check = ApiError.from(readFailure)
+          if (check.status === 404 && check.code === 'NOT_FOUND') return
+          throw check
+        }
+        throw error
+      }
+    },
     {
       id: 'staff:disable',
+      onError: refreshAfterFailure,
       key: member => member.id,
       lock: member => lockOf(member.id),
       removes: true,

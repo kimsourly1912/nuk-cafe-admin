@@ -12,10 +12,11 @@
 import type { FormSubmitEvent, RadioGroupItem, SelectItem } from '@nuxt/ui'
 import type { StaffMember } from '#shared/contracts/staff'
 import { BRANCH_ROLES } from '#shared/contracts/staff'
+import { sameStaffAccess } from '#shared/utils/staff-access'
 import { useAuth } from '~/features/auth'
 import { useBranchOptions } from '~/features/branches'
 import { useStaffMutations } from '../composables/useStaff'
-import { ACCESS_CHOICES, ACCESS_LABELS, isBranchRole, ROLE_LABELS, staffAccessFormSchema, staffCreateFormSchema, switchAccess, toCreateStaffBody, toStaffForm, toUpdateStaffAccessBody } from '../schemas/staff-form'
+import { ACCESS_CHOICES, ACCESS_LABELS, describeAccess, isBranchRole, ROLE_LABELS, staffAccessFormSchema, staffCreateFormSchema, switchAccess, toCreateStaffBody, toStaffForm, toUpdateStaffAccessBody } from '../schemas/staff-form'
 import type { AccessChoice, StaffForm } from '../schemas/staff-form'
 import StaffFormModal from './StaffFormModal.vue'
 import TemporaryPasswordModal from './TemporaryPasswordModal.vue'
@@ -76,6 +77,34 @@ const unsaved = useModalUnsavedChanges(state, {
   close: () => emit('close', false),
 })
 
+const baseline = shallowRef(props.member)
+const review = ref('')
+const blocked = ref(false)
+const latest = props.member
+  ? useApiQuery(`staff-review:${props.member.id}`, request => apiClient.admin.staff.get({ userId: props.member!.id }, request), { immediate: false })
+  : undefined
+
+async function reloadAccess() {
+  if (!latest || !baseline.value || latest.pending.value) return
+  await latest.refresh()
+  if (closed) return
+  if (latest.error.value || !latest.data.value) {
+    review.value = latest.error.value?.message ?? 'Could not load the saved access.'
+    return
+  }
+  baseline.value = latest.data.value
+  unsaved.markClean(toStaffForm(baseline.value))
+  blocked.value = false
+  review.value = `Saved access: ${describeAccess(baseline.value).join(' · ')}. Review your choices before saving. Saving replaces all roles.`
+}
+
+const changed = computed(() => {
+  if (!baseline.value) return true
+  const body = toUpdateStaffAccessBody(state, baseline.value)
+  if (body.admin && baseline.value.admin) return false
+  return !sameStaffAccess(baseline.value, body)
+})
+
 const form = useTemplateRef('form')
 useFormErrorRecheck(form)
 const rowErrors = useFormRowErrors(form, 'memberships')
@@ -91,19 +120,28 @@ function reopenActions(draft: StaffForm) {
   if (!closed) return []
   return [{
     label: 'Reopen',
-    onClick: () => overlay.create(StaffFormModal, { destroyOnClose: true }).open({ member: props.member, draft }),
+    onClick: () => overlay.create(StaffFormModal, { destroyOnClose: true }).open({ member: baseline.value, draft }),
   }]
 }
 
 async function onSubmit({ data }: FormSubmitEvent<StaffForm>) {
+  if (blocked.value || !changed.value || saving.value) return
   const draft = structuredClone(toRaw(state))
   const overrides = { errorActions: () => reopenActions(draft) }
 
   saving.value = true
-  if (props.member) {
-    const result = await updateAccess.execute({ member: props.member, body: toUpdateStaffAccessBody(data, props.member) }, overrides)
+  if (baseline.value) {
+    const member = baseline.value
+    const result = await updateAccess.execute({ member, body: toUpdateStaffAccessBody(data, member) }, overrides)
     saving.value = false
-    if (!result.ok) return
+    if (!result.ok) {
+      if (result.status === 'error' && !isSilentError(result.error)) {
+        const error = result.error
+        blocked.value = error.code === 'VERSION_CONFLICT' || error.status === 404 || error.retryable || error.kind === 'unknown'
+        review.value = blocked.value ? 'Reload saved access to check your changes. Your choices will stay here.' : error.message
+      }
+      return
+    }
   }
   else {
     const result = await create.execute(toCreateStaffBody(data), overrides)
@@ -138,6 +176,23 @@ async function onSubmit({ data }: FormSubmitEvent<StaffForm>) {
         @submit="onSubmit"
         @error="focusFirstInvalid"
       >
+        <UAlert
+          v-if="review"
+          color="warning"
+          variant="subtle"
+          :title="review"
+        >
+          <template v-if="blocked && latest" #actions>
+            <UButton
+              label="Reload saved access"
+              type="button"
+              color="neutral"
+              variant="outline"
+              :loading="latest.pending.value"
+              @click="reloadAccess"
+            />
+          </template>
+        </UAlert>
         <template v-if="!isEdit">
           <UFormField
             label="Name"
@@ -287,7 +342,7 @@ async function onSubmit({ data }: FormSubmitEvent<StaffForm>) {
             form="staff-form"
             :label="isEdit ? 'Save' : 'Add'"
             :loading="saving"
-            :disabled="isEdit && !unsaved.isDirty.value"
+            :disabled="blocked || !changed"
           />
         </UTooltip>
       </div>

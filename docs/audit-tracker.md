@@ -1,48 +1,72 @@
 # Feature audit tracker
 
-Use this shared record to choose one flow and avoid repeating work across sessions. Each row covers only the scenario named. The initial entries use dates from [progress](progress.md) and merged PRs. Fixed means the change merged into main. It does not establish deployment or a fresh test result.
+Track one observable outcome per row. A merge proves that code landed. It does not prove the fix was deployed, that the original failure was replayed, or that other paths through the feature work.
 
 ## Before starting an audit
 
-1. Read this file on the latest main. Search open PRs and issues for the flow, symptoms and related roles. Check linked PRs for merges, closures or reverts. If a flow is missing, search [progress](progress.md) before assuming it is new.
-2. Follow the requested scope. For **Open**, continue from the evidence and next step. For **PR in progress**, coordinate on that PR or choose another flow. For **Fixed**, skip unless relevant code changed, new evidence appeared or a recheck was requested. Label any repeat **Regression check** and record why.
-3. When free to choose, prioritize an unaudited flow. Check open PRs again before starting a fix so two sessions do not duplicate work.
+1. Read this file on latest main. Check the previous PR and any **PR in progress** rows against GitHub. Reconcile merged, closed and reverted work in the next authorized update. Search open PRs, issues and [progress](progress.md) by role, symptom and operation. Check again before starting a fix.
+2. Match the actor, action, timing and expected result. Two reports of the same failure share one row. A different failure point, role or outcome is a new scenario even if the feature has a merged fix. Coordinate with an active PR instead of starting another.
+3. Follow the requested scope. Otherwise prioritize a reported recurrence, unresolved work, then the highest-impact untested path. Look for gaps around permissions, competing edits, offline retries, deadlines and what other screens show. Skip an identical check only when its evidence still applies.
+
+## When a bug comes back
+
+Reopen the original row as **Open** and keep the earlier PR and test reference. Record the new date, affected build or environment if known, symptom and next check. A user report is enough to reopen. Mark it **Reported** until reproduced. Check whether the affected build contains the fix before calling it a regression.
+
+Run a **Regression check** on the current revision. Replay the original failure and a nearby variation, then check why the old test missed it. Record the trigger, outcome and remaining gap. If the original path passes but another fails, keep the original evidence and link the new row. A passing mock alone cannot close a report from a real device.
 
 ## After an audit
 
-Update the scenario in place with its date, status, reference and evidence. Use **Checked** for a scoped audit with no finding and **Open** for unresolved findings. Distinguish reproduced behavior from code inference and reports. Include the next step for open work. Record a proposed fix as **PR in progress** with its branch or PR. Confirm the merge on main before marking **Fixed**. Return a closed, unmerged fix to **Open** if unresolved. Keep detailed test results in the PR.
+- Update the same row in the audit or fix PR, including a scoped **Checked** result when nothing failed. For read-only work, give the proposed row privately and carry it into the next authorized edit. Keep unresolved security details out of this public repository per [AGENTS.md](../AGENTS.md).
+- Use **Open** for unresolved findings, **PR in progress** for proposed fixes and **Merged** after confirming inclusion on main. Closed without a fix or reverted goes back to **Open**. Move rows between sections without copying them.
+- Keep evidence separate from status. Record **Reported**, **Inferred** or **Reproduced**, the revision, a test or PR link, and what still needs checking. Distinguish isolated logic, mocked browser, database, staging and production. Add **Verified** only with the build, environment and result for the specific replay. A green deploy smoke check alone is insufficient.
+- In the final handoff name the rows changed, any blocked checks and the next uncovered case. Keep detailed steps and logs in the PR.
 
-## Unresolved
+## Active scenarios
 
-| Scenario | Last audited | Status | Evidence and next step |
+| Scenario | Last audited | Status | Evidence and next check |
 |---|---|---|---|
-| Open offer after a menu refresh | 2026-12-22 | PR in progress | [#399](https://github.com/kimsourly1912/nuk-cafe-admin/pull/399) follows the selected offer by ID and closes the panel when the offer disappears. Confirm CI and merge. |
+| Staff · role change committed, reply lost | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Mock browser on 0bc74d81 confirmed one write and a refreshed list (STAFF-T18). Check a delayed reply after a second owner changes roles. |
+| Staff · disable committed, reply lost | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced on 45bec391 in isolated logic. Mock browser on 0bc74d81 confirmed row removal after the person was absent. Check failure of the follow-up read too. |
+| Staff · two owners change the same person | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced stale retry on 45bec391. Mock browser on 2c1c631a preserved the draft, blocked Save until review and sent the latest version (STAFF-T10). Next check another edit during review. |
+| Staff · same assignments entered differently | 2026-12-23 | PR in progress | [#417](https://github.com/kimsourly1912/nuk-cafe-admin/pull/417) · Reproduced in isolated logic on 45bec391. Mock browser and database tests on 0bc74d81 confirmed no write or logout (STAFF-T17). Check a restored draft after a branch is archived. |
+
+## Checked scenarios
+
+| Scenario | Last audited | Status | Evidence and remaining coverage |
+|---|---|---|---|
+| Staff · real branch reassignment or disable ends an existing session | 2026-12-23 | Checked | [Database tests](../server/features/identity/tests/staff.service.test.ts) on 0bc74d81 used Better Auth and local SQLite. The customer account survived disable. Next check an idle counter on another device when it reconnects. |
+| Staff · two saves start from one version | 2026-12-23 | Checked | Same database suite on 0bc74d81 accepted one write and rejected the other. This covers storage only. The second owner's editor is tracked separately above. |
 
 ## Merged fixes
 
-| Scenario | Last audited | Status | Reference |
+| Scenario | Last audited | Status | Evidence and remaining coverage |
 |---|---|---|---|
-| Customer menu search highlights in Khmer and mixed names | 2026-12-22 | Fixed | [#398](https://github.com/kimsourly1912/nuk-cafe-admin/pull/398) |
-| Mark ready and Complete before the queue refreshes | 2026-12-22 | Fixed | [#397](https://github.com/kimsourly1912/nuk-cafe-admin/pull/397) |
-| Cash reply lost across pay-by | 2026-12-22 | Fixed | [#396](https://github.com/kimsourly1912/nuk-cafe-admin/pull/396) |
-| Telegram Open order at pay-by | 2026-12-22 | Fixed | [#395](https://github.com/kimsourly1912/nuk-cafe-admin/pull/395) |
-| Counter new-order badge and chime history | 2026-12-21 | Fixed | [#394](https://github.com/kimsourly1912/nuk-cafe-admin/pull/394) |
-| Manual KHQR confirmation at the order deadline | 2026-12-21 | Fixed | [#392](https://github.com/kimsourly1912/nuk-cafe-admin/pull/392) |
-| KHQR warning after switching currency | 2026-12-21 | Fixed | [#391](https://github.com/kimsourly1912/nuk-cafe-admin/pull/391) |
-| KHQR duplicate refund warning | 2026-12-21 | Fixed | [#390](https://github.com/kimsourly1912/nuk-cafe-admin/pull/390) |
-| Telegram ready alerts after a missed claim and delayed send confirmation | 2026-12-21 | Fixed | [#387](https://github.com/kimsourly1912/nuk-cafe-admin/pull/387) |
-| Payment retry after a recorded return | 2026-12-21 | Fixed | [#388](https://github.com/kimsourly1912/nuk-cafe-admin/pull/388) |
-| Guest cancellation attribution after linking an account | 2026-12-21 | Fixed | [#388](https://github.com/kimsourly1912/nuk-cafe-admin/pull/388) |
-| Overnight pickup numbers and finished-order lookup | 2026-12-18 | Fixed | [#386](https://github.com/kimsourly1912/nuk-cafe-admin/pull/386) |
-| Menu quantity controls and partial additions | 2026-12-18 | Fixed | [#385](https://github.com/kimsourly1912/nuk-cafe-admin/pull/385) |
-| Repeat-order preparation notes and cross-tab checkout edits | 2026-12-18 | Fixed | [#384](https://github.com/kimsourly1912/nuk-cafe-admin/pull/384) |
-| Selected add-ons after menu changes | 2026-12-18 | Fixed | [#383](https://github.com/kimsourly1912/nuk-cafe-admin/pull/383) |
-| Sold-out changes across the counter, menu and checkout | 2026-12-18 | Fixed | [#382](https://github.com/kimsourly1912/nuk-cafe-admin/pull/382) |
-| Counter pauses and customer ordering deadlines | 2026-12-18 | Fixed | [#381](https://github.com/kimsourly1912/nuk-cafe-admin/pull/381) |
-| Customer order status and history recovery | 2026-12-18 | Fixed | [#380](https://github.com/kimsourly1912/nuk-cafe-admin/pull/380) |
-| Counter cancellation after a lost reply | 2026-12-14 | Fixed | [#379](https://github.com/kimsourly1912/nuk-cafe-admin/pull/379) |
-| Finished today refresh across devices | 2026-12-14 | Fixed | [#378](https://github.com/kimsourly1912/nuk-cafe-admin/pull/378) |
-| Original guest names on counter orders | 2026-12-14 | Fixed | [#377](https://github.com/kimsourly1912/nuk-cafe-admin/pull/377) |
-| Checkout edits after a lost placement response | 2026-12-14 | Fixed | [#376](https://github.com/kimsourly1912/nuk-cafe-admin/pull/376) |
-| Telegram report preview and delivery recovery | 2026-12-13 | Fixed | [#375](https://github.com/kimsourly1912/nuk-cafe-admin/pull/375) |
-| Owner refund recovery and cutoff | 2026-12-13 | Fixed | [#374](https://github.com/kimsourly1912/nuk-cafe-admin/pull/374) |
+| Workspace sign-out · lost request or lost reply | 2026-12-23 | Merged | [#416](https://github.com/kimsourly1912/nuk-cafe-admin/pull/416) · Reproduced in isolation. [CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51222907694) ran workspace-sign-out.test.ts and session.test.ts. Staging smoke passed on 45bec391. Offline tablet handoff remains unverified. |
+| Workspace sign-out · another tab signs in during cleanup | 2026-12-23 | Merged | [#416](https://github.com/kimsourly1912/nuk-cafe-admin/pull/416) · Controlled page swap and delayed cleanup tested in test/unit/workspace-sign-out.test.ts. Real two-tab timing remains unverified. |
+| Open offer after a menu refresh | 2026-12-22 | Merged | [#399](https://github.com/kimsourly1912/nuk-cafe-admin/pull/399) · PR records isolated replay and a browser case for price changes and removal. No fresh device replay. |
+| Customer menu search highlights in Khmer and mixed names | 2026-12-22 | Merged | [#398](https://github.com/kimsourly1912/nuk-cafe-admin/pull/398) |
+| Mark ready and Complete before the queue refreshes | 2026-12-22 | Merged | [#397](https://github.com/kimsourly1912/nuk-cafe-admin/pull/397) |
+| Cash reply lost across pay-by | 2026-12-22 | Merged | [#396](https://github.com/kimsourly1912/nuk-cafe-admin/pull/396) |
+| Telegram Open order at pay-by | 2026-12-22 | Merged | [#395](https://github.com/kimsourly1912/nuk-cafe-admin/pull/395) |
+| Counter new-order badge and chime history | 2026-12-21 | Merged | [#394](https://github.com/kimsourly1912/nuk-cafe-admin/pull/394) |
+| Manual KHQR confirmation at the order deadline | 2026-12-21 | Merged | [#392](https://github.com/kimsourly1912/nuk-cafe-admin/pull/392) |
+| KHQR warning after switching currency | 2026-12-21 | Merged | [#391](https://github.com/kimsourly1912/nuk-cafe-admin/pull/391) |
+| KHQR duplicate refund warning | 2026-12-21 | Merged | [#390](https://github.com/kimsourly1912/nuk-cafe-admin/pull/390) |
+| Telegram ready alerts after a missed claim and delayed send confirmation | 2026-12-21 | Merged | [#387](https://github.com/kimsourly1912/nuk-cafe-admin/pull/387) |
+| Payment retry after a recorded return | 2026-12-21 | Merged | [#388](https://github.com/kimsourly1912/nuk-cafe-admin/pull/388) |
+| Guest cancellation attribution after linking an account | 2026-12-21 | Merged | [#388](https://github.com/kimsourly1912/nuk-cafe-admin/pull/388) |
+| Overnight pickup numbers and finished-order lookup | 2026-12-18 | Merged | [#386](https://github.com/kimsourly1912/nuk-cafe-admin/pull/386) |
+| Menu quantity controls and partial additions | 2026-12-18 | Merged | [#385](https://github.com/kimsourly1912/nuk-cafe-admin/pull/385) |
+| Repeat-order preparation notes and cross-tab checkout edits | 2026-12-18 | Merged | [#384](https://github.com/kimsourly1912/nuk-cafe-admin/pull/384) |
+| Selected add-ons after menu changes | 2026-12-18 | Merged | [#383](https://github.com/kimsourly1912/nuk-cafe-admin/pull/383) |
+| Sold-out changes across the counter, menu and checkout | 2026-12-18 | Merged | [#382](https://github.com/kimsourly1912/nuk-cafe-admin/pull/382) |
+| Counter pauses and customer ordering deadlines | 2026-12-18 | Merged | [#381](https://github.com/kimsourly1912/nuk-cafe-admin/pull/381) |
+| Customer order status and history recovery | 2026-12-18 | Merged | [#380](https://github.com/kimsourly1912/nuk-cafe-admin/pull/380) |
+| Counter cancellation after a lost reply | 2026-12-14 | Merged | [#379](https://github.com/kimsourly1912/nuk-cafe-admin/pull/379) |
+| Finished today refresh across devices | 2026-12-14 | Merged | [#378](https://github.com/kimsourly1912/nuk-cafe-admin/pull/378) |
+| Original guest names on counter orders | 2026-12-14 | Merged | [#377](https://github.com/kimsourly1912/nuk-cafe-admin/pull/377) |
+| Checkout edits after a lost placement response | 2026-12-14 | Merged | [#376](https://github.com/kimsourly1912/nuk-cafe-admin/pull/376) |
+| Telegram report preview and delivery recovery | 2026-12-13 | Merged | [#375](https://github.com/kimsourly1912/nuk-cafe-admin/pull/375) |
+| Owner refund recovery and cutoff | 2026-12-13 | Merged | [#374](https://github.com/kimsourly1912/nuk-cafe-admin/pull/374) |
+
+Earlier rows link to the original PR for evidence. Where a row has only a link, verification beyond the merge is unknown until checked.
