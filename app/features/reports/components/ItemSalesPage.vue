@@ -35,6 +35,7 @@ function clearFilters() {
 const request = computed(() => (scope.value ? { ...scope.value, ...query.value } : undefined))
 const report = useItemSales(request)
 const download = useReportDownload()
+const itemSearch = useTemplateRef('itemSearch')
 
 const data = computed(() => report.data.value ?? undefined)
 const error = computed(() => branches.error.value ?? report.error.value)
@@ -64,6 +65,7 @@ const columns: TableColumn<ItemSalesRow>[] = [
 
 function downloadCsv() {
   if (!request.value || !branch.value) return
+  itemSearch.value?.apply()
   download.execute({ kind: 'items', branchName: branch.value.name, query: request.value })
 }
 const printPage = () => window.print()
@@ -110,6 +112,7 @@ const range = computed(() => {
       <UDashboardToolbar class="print:hidden">
         <template #left>
           <SearchInput
+            ref="itemSearch"
             v-model="filters.search"
             placeholder="Find an item…"
             class="w-full sm:w-64"

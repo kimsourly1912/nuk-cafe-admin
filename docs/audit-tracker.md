@@ -15,7 +15,7 @@ Use this index to choose work. The scenario tables below hold the evidence. A re
 | Counter fulfilment and cash | Payment deadline, preparation, cancellation, pickup and completion (#377–#381, #386, #394–#397) | Prefer other journeys unless new evidence changes the risk. |
 | Refunds and payment reconciliation | Refund cutoff and recorded returns (#374, #388). KHQR has separate rows (#390–#392). | KHQR deferred for the current review. |
 | Telegram | Report delivery, order alerts and order links (#375, #387, #395) | Distinguish message delivery from report accuracy. |
-| Reports | Sales by item search and CSV (#427). See the active and checked rows. | Resolve the export mismatch before repeating search timing tests. |
+| Reports | Sales by item search and CSV (#427). See the active and checked rows. | See the immediate download scenario before repeating search timing tests. |
 | Branch operations | Ordering pauses (#381). No row for editing regular hours. | Change opening hours and compare the customer menu and checkout at closing time. |
 | Catalog administration | No row for publishing an item from the admin editor. | Follow a new item with required options from publication to a priced order. |
 | Platform cafe management | No row for handing ownership to another person. | Check both owners’ cafe lists and access after a transfer. |
@@ -48,7 +48,7 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and next check |
 |---|---|---|---|
-| Sales by item · download immediately after typing | 2026-12-23 | Open | [#427](https://github.com/kimsourly1912/nuk-cafe-admin/pull/427) · Reproduced in isolated handlers on bc6b973b. The visible Latte search exported 26 rows before the 300 ms delay and 22 after. Verify the immediate click in a browser. |
+| Sales by item · download immediately after typing | 2026-12-23 | PR in progress | [#427](https://github.com/kimsourly1912/nuk-cafe-admin/pull/427) · Reproduced in isolated handlers on bc6b973b. The visible Latte search exported 26 rows before the 300 ms delay and 22 after. See reports.test.ts for a same-task click. Next check mobile download from the Actions menu. |
 | Menu · discount badge beside the lowest price across sizes | 2026-12-23 | Open | Reported in [#405](https://github.com/kimsourly1912/nuk-cafe-admin/pull/405), closed without merge. On bc6b973b the card still reads the item promotion separately from the lowest orderable price. Confirm overlapping offers in a browser before changing the label. |
 
 ## Checked scenarios

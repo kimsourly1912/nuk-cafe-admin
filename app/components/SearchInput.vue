@@ -29,6 +29,9 @@ function apply() {
   if (value !== model.value) model.value = value
 }
 
+// Actions that consume the filter immediately can commit pending input before reading it.
+defineExpose({ apply })
+
 watchDebounced(text, apply, { debounce: props.delay })
 
 // Changed from outside (Clear filters, URL): show it, unless it's just the trimmed input.
