@@ -18,18 +18,20 @@ const route = useRoute()
 const signInLink = computed(() => accountLink(ACCOUNT_PATHS.signIn, route.query.redirect))
 /** The address the link went to; set once sent. */
 const sentTo = ref<string>()
-const { saving, formError, submit } = useAccountForm({ formId: 'forgot-form', fields: ['email'] }, state)
+const { saving, formError, submit, resetSubmission } = useAccountForm({ formId: 'forgot-form', fields: ['email'] }, state)
 const { requestPasswordReset } = useAccountActions()
 const assertActive = useAuthCompletion()
 const { waiting, start: startCooldown, waitLabel } = useResendCooldown('reset')
 
-async function send(form: ForgotPasswordForm) {
-  await submit(async () => {
-    await requestPasswordReset(form, route.query.redirect)
+async function send({ email }: ForgotPasswordForm) {
+  if (saving.value) return
+  const sent = await submit(async () => {
+    await requestPasswordReset({ email }, route.query.redirect)
     assertActive()
-    sentTo.value = form.email
-    startCooldown()
   })
+  if (!sent) return
+  sentTo.value = email
+  startCooldown()
 }
 const onSubmit = (event: FormSubmitEvent<ForgotPasswordForm>) => send(event.data)
 const sendAgain = () => send({ email: sentTo.value! })
@@ -38,8 +40,9 @@ watch(useSessionIdentity().generation, () => {
 })
 
 function useAnotherEmail() {
+  resetSubmission()
   sentTo.value = undefined
-  formError.value = undefined
+  state.email = ''
 }
 </script>
 
