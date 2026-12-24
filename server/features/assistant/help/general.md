@@ -42,7 +42,7 @@ The first page shows:
 
 Two admins may edit the same thing at the same time. The second save is refused with a message like "…was changed by someone else. Reload it and try again."
 
-1. Press **Reload** in the message (where it's offered). Your typed changes stay on screen, on top of the latest version. In a menu item and an add-on group's settings, only the parts you changed are kept from your input; the rest comes from the other person, and the message names any part you both changed.
+1. Press **Reload** in the message (where it's offered). Your typed changes stay on screen, on top of the latest version. Only the parts you changed are kept from your input; the rest comes from the other person, and the message names any part you both changed. In **Cafe profile** all of your input is kept, so check the name and the logo.
 2. Check the result, then save again.
 
 Where there's no Reload button, close the form, open it again and redo the change.

@@ -75,7 +75,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D41](decisions.md#d41-menu-api-contract-2026-09-26) | Menu API contract, 2026-09-26 | D43 |
 | [D42](decisions.md#d42-tests-for-the-full-stack-2026-09-26) | Tests for the full stack, 2026-09-26 | |
 | [D43](decisions.md#d43-server-standard-rebuilt-from-scratch-2026-09-27) | Server standard, rebuilt from scratch, 2026-09-27 | |
-| [D44](decisions.md#d44-menu-model-option-sets-add-on-groups-two-level-categories-2026-09-27) | Menu model: option sets, add-on groups, two-level categories, 2026-09-27 | |
+| [D44](decisions.md#d44-menu-model-option-sets-add-on-groups-two-level-categories-2026-09-27) | Menu model: option sets, add-on groups, two-level categories, 2026-09-27. An archived item restored into another category, 2026-12-24. | |
 | [D45](decisions.md#d45-business-rules-for-launch-2026-09-27) | Business rules for launch, 2026-09-27 | D156 |
 | [D46](decisions.md#d46-server-skeleton-step-11-2026-09-27) | Server skeleton (step 1.1) and frontend request ID correlation (2026-12-02 follow-up) | |
 | [D47](decisions.md#d47-identity-configuration-step-12-2026-09-27) | Identity configuration (step 1.2), 2026-09-27 | |
@@ -91,19 +91,19 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D57](decisions.md#d57-media-uploads-step-32-2026-09-27) | Media uploads (step 3.2), 2026-09-27 | |
 | [D58](decisions.md#d58-options-library-api-step-33-2026-09-27) | Options library API (step 3.3), 2026-09-27 | |
 | [D59](decisions.md#d59-add-ons-library-api-step-34-2026-09-27) | Add-ons library API (step 3.4), 2026-09-27 | |
-| [D60](decisions.md#d60-menu-items-and-the-price-grid-step-35a-2026-09-27) | Menu items and the price grid (step 3.5a), 2026-09-27 | |
-| [D61](decisions.md#d61-add-ons-on-items-step-35b-2026-09-27) | Add-ons on items (step 3.5b), 2026-09-27 | |
+| [D60](decisions.md#d60-menu-items-and-the-price-grid-step-35a-2026-09-27) | Menu items and the price grid (step 3.5a), 2026-09-27. Restore into another category and the list in menu order, 2026-12-24. | |
+| [D61](decisions.md#d61-add-ons-on-items-step-35b-2026-09-27) | Add-ons on items (step 3.5b), 2026-09-27. Customers lose an archived group at once, 2026-12-24. | |
 | [D62](decisions.md#d62-d1s-limit-of-100-parameters-per-statement-2026-09-27) | D1's limit of 100 parameters per statement, 2026-09-27 | |
-| [D63](decisions.md#d63-availability-rules-step-37-2026-09-27) | Availability rules (step 3.7), 2026-09-27 | |
+| [D63](decisions.md#d63-availability-rules-step-37-2026-09-27) | Availability rules (step 3.7), 2026-09-27. Reload that merges, and each branch's own clock, 2026-12-24. | |
 | [D64](decisions.md#d64-sold-out-per-branch-step-36-2026-09-27) | Sold out per branch (step 3.6), 2026-09-27 | |
-| [D65](decisions.md#d65-the-public-menu-no-cache-yet-step-38a-2026-09-27) | The public menu, no cache yet (step 3.8a), 2026-09-27 | D93 |
+| [D65](decisions.md#d65-the-public-menu-no-cache-yet-step-38a-2026-09-27) | The public menu, no cache yet (step 3.8a), 2026-09-27. What archiving an add-on group does, 2026-12-24. | D93 |
 | [D66](decisions.md#d66-moving-the-admin-screens-onto-the-new-api-step-38b-and-the-availability-page-part-1-2026-09-27) | Moving the admin screens onto the new API (step 3.8b), and the Availability page (part 1), 2026-09-27 | |
 | [D67](decisions.md#d67-the-options-page-step-38b-part-2a-2026-09-27) | The Options page (step 3.8b, part 2a), 2026-09-27 | |
 | [D68](decisions.md#d68-the-add-ons-page-step-38b-part-2b-2026-09-28) | The Add-ons page (step 3.8b, part 2b), 2026-09-28 | |
 | [D69](decisions.md#d69-categories-on-the-new-api-step-38b-part-3a-2026-09-28) | Categories on the new API (step 3.8b, part 3a), 2026-09-28 | |
 | [D70](decisions.md#d70-menu-items-on-the-new-api-step-38b-part-3b-2026-09-28) | Menu items on the new API (step 3.8b, part 3b), 2026-09-28 | |
 | [D71](decisions.md#d71-the-legacy-menu-removed-step-38b-part-3c-2026-09-28) | The legacy menu removed (step 3.8b, part 3c), 2026-09-28 | |
-| [D72](decisions.md#d72-the-categories-page-redesign-2026-09-28) | The Categories page redesign, 2026-09-28 | D270 |
+| [D72](decisions.md#d72-the-categories-page-redesign-2026-09-28) | The Categories page redesign, 2026-09-28. The form's Reload merges part by part, 2026-12-24. | D270 |
 | [D73](decisions.md#d73-the-options-page-and-option-set-editor-redesign-2026-09-28) | The Options page and option-set editor redesign, 2026-09-28 | |
 | [D74](decisions.md#d74-design-system-first-categories-and-options-back-on-nuxt-ui-defaults-2026-09-28) | Design system first: Categories and Options back on Nuxt UI defaults, 2026-09-28 | D77 |
 | [D75](decisions.md#d75-the-add-ons-library-and-the-add-on-group-page-2026-09-28) | The Add-ons library and the add-on group page, 2026-09-28 | |
@@ -141,7 +141,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D107](decisions.md#d107-an-ai-assistant-for-admins-on-any-provider-phase-9-plan-2026-09-30) | An AI assistant for admins, on any provider (phase 9 plan), 2026-09-30 | |
 | [D108](decisions.md#d108-the-ai-assistants-groundwork-step-90-2026-09-30) | The AI assistant's groundwork (step 9.0), 2026-09-30 | |
 | [D109](decisions.md#d109-the-help-assistant-step-91-2026-09-30) | The help assistant (step 9.1), 2026-09-30 | |
-| [D110](decisions.md#d110-reports-on-the-server-step-81a-2026-09-30) | Reports on the server (step 8.1a), 2026-09-30. Compare today up to the same time, and refunds by how they went back, 2026-12-24. | |
+| [D110](decisions.md#d110-reports-on-the-server-step-81a-2026-09-30) | Reports on the server (step 8.1a), 2026-09-30. Compare today, and periods that include it, up to the same time, and refunds by how they went back, 2026-12-24. | |
 | [D111](decisions.md#d111-the-report-pages-csv-and-print-step-81b-2026-09-30) | The report pages, CSV and Print (step 8.1b), 2026-09-30. Printed rows and Khmer file names, 2026-12-24. | D207 |
 | [D112](decisions.md#d112-telegram-connection-and-send-to-telegram-step-81c-2026-09-30) | Telegram connection and Send to Telegram, 2026-09-30. Private link authority and delayed removal guards, 2026-12-04. | |
 | [D113](decisions.md#d113-new-order-and-payment-alerts-the-closing-summary-and-the-delivery-history-step-81d-2026-09-30) | New-order and payment alerts, the closing summary and the delivery history (step 8.1d), 2026-09-30. Closing time split at 04:00, 2026-12-24. | |
@@ -149,7 +149,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D115](decisions.md#d115-points-and-vouchers-deferred-launch-essentials-first-an-admin-resets-a-staff-password-step-101-2026-09-30) | Points and vouchers deferred; launch essentials first; an admin resets a staff password (step 10.1), 2026-09-30 | |
 | [D116](decisions.md#d116-consistent-nuxt-server-import-aliases-2026-10-01) | Consistent Nuxt server import aliases, 2026-10-01 | |
 | [D117](decisions.md#d117-the-counters-finished-orders-today-step-102-2026-09-30) | The counter's finished orders today (step 10.2), 2026-09-30. The visible list refreshes every 30 seconds and follows all pages for the business day, 2026-12-18. | |
-| [D118](decisions.md#d118-reorder-menu-items-within-a-category-step-103-2026-09-30) | Reorder menu items within a category (step 10.3), 2026-09-30 | |
+| [D118](decisions.md#d118-reorder-menu-items-within-a-category-step-103-2026-09-30) | Reorder menu items within a category (step 10.3), 2026-09-30. Moves kept when the list is read again, 2026-12-24. | |
 | [D119](decisions.md#d119-server-error-alerts-on-telegram-and-the-restore-drill-runbook-step-104-2026-09-30) | Server error alerts on Telegram and the restore drill runbook (step 10.4), 2026-09-30 | |
 | [D120](decisions.md#d120-the-release-check-step-105-2026-10-01) | The release check (step 10.5), 2026-10-01 | |
 | [D121](decisions.md#d121-rate-limits-on-the-public-api-without-a-domain-step-106-2026-10-01) | Rate limits on the public API without a domain (step 10.6), 2026-10-01 | |
@@ -182,9 +182,9 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D148](decisions.md#d148-each-cafes-own-bakong-token-sealed-in-the-database-t2d-2026-10-09) | Each cafe's own Bakong token, sealed in the database (T2d), 2026-10-09 | |
 | [D149](decisions.md#d149-the-reliability-pack-the-screen-kept-on-a-new-version-offered-the-queues-last-update-its-tab-count-browser-errors-reported-2026-10-10) | The reliability pack: the screen kept on, a new version offered, the queue's last update, its tab count, browser errors reported, 2026-10-10. Structured diagnostics and a dedicated rate limit, 2026-12-04. | D150 |
 | [D150](decisions.md#d150-reliability-pack-2-alerts-sent-at-once-screens-that-keep-their-data-the-counters-sound-and-stale-warning-failed-jobs-alerted-2026-10-10) | Reliability pack 2: alerts sent at once, screens that keep their data, the counter's sound and stale warning, failed jobs alerted, 2026-10-10 | D221 |
-| [D151](decisions.md#d151-drafts-kept-in-the-browser-unsaved-input-offered-back-after-a-crash-or-a-lost-session-2026-10-10) | Drafts kept in the browser: unsaved input offered back after a crash or a lost session, 2026-10-10 | |
-| [D152](decisions.md#d152-the-ux-pack-undo-instead-of-asking-ctrlk-search-a-sold-out-switch-that-moves-at-once-an-accessibility-check-2026-10-10) | The UX pack: Undo instead of asking, Ctrl/⌘+K search, a sold-out switch that moves at once, an accessibility check, 2026-10-10 | |
-| [D153](decisions.md#d153-someone-else-saved-first-reload-keeps-your-input-on-top-part-by-part-2026-10-10) | Someone else saved first: Reload keeps your input on top, part by part, 2026-10-10 | |
+| [D151](decisions.md#d151-drafts-kept-in-the-browser-unsaved-input-offered-back-after-a-crash-or-a-lost-session-2026-10-10) | Drafts kept in the browser: unsaved input offered back after a crash or a lost session, 2026-10-10. One item per new-item form, 2026-12-24. | |
+| [D152](decisions.md#d152-the-ux-pack-undo-instead-of-asking-ctrlk-search-a-sold-out-switch-that-moves-at-once-an-accessibility-check-2026-10-10) | The UX pack: Undo instead of asking, Ctrl/⌘+K search, a sold-out switch that moves at once, an accessibility check, 2026-10-10. Archiving an add-on group in use asks first, 2026-12-24. | |
+| [D153](decisions.md#d153-someone-else-saved-first-reload-keeps-your-input-on-top-part-by-part-2026-10-10) | Someone else saved first: Reload keeps your input on top, part by part, 2026-10-10. Categories, availability rules, add-ons and changed option values, 2026-12-24. | |
 | [D154](decisions.md#d154-duplicate-a-menu-item-2026-10-10) | Duplicate a menu item, 2026-10-10 | |
 | [D155](decisions.md#d155-the-admins-home-page-today-set-up-your-cafe-shortcuts-2026-10-10) | The admin's home page: today, "Set up your cafe", shortcuts, 2026-10-10. Comparison up to the same time and the time of kept numbers, 2026-12-24. | |
 | [D156](decisions.md#d156-customers-order-without-an-account-guests-and-without-verifying-their-email-2026-10-10) | Customers order without an account (guests) or email verification, 2026-10-10. A guest order keeps the name entered for it, 2026-12-14. | |

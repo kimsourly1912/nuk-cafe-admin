@@ -299,6 +299,7 @@ Dates are when the decision was made. All of these were agreed with the project 
 - **Why:** options and add-ons behave differently. The version of an item is priced per item and needs per-version reports and sold-out; extras are priced alike everywhere. The "items only in leaves" rule avoids the breakage Square users report when items sit on a parent category.
 - **Rejected:** one kind of preset for everything (Toast's size-as-modifier: vaguer prices and reports); unlimited option sets (large price grids, not needed for a cafe); unlimited category depth; items on parent categories.
 - **Details:** [docs/server/data-model.md → Menu](server/data-model.md#menu).
+- **Follow-up, 2026-12-24 (a way out for an archived item):** archived items don't stop a category from getting sub-categories, and an archived item can't be moved, so it was stuck. **Restore** now takes another category (`categoryId`, D60) when its own can't hold items. [#435](https://github.com/kimsourly1912/nuk-cafe-admin/pull/435).
 
 ### D45: Business rules for launch, 2026-09-27
 
@@ -475,6 +476,10 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Guards re-checked in the batch:** the category (active leaf), newly attached option sets (active), the grid's values (active), the image (via media's attach guard), the item's version and state, and for an active item "still sellable". When one fails, the service re-reads to name the cause.
 - **Prices** in whole cents, 0 to $1,000 per variation (a typo guard). An option set archived in the library stays on items that use it; it can't be newly attached.
 - **Tests:** 26 service tests (six forced races) and 9 grid-rule tests. 18 of 19 guards fail a test when removed; the survivor is an early check whose in-batch guard gives the same error. The "move under a parent that gets an item" race needed its own test (added after its mutant survived).
+- **Follow-up, 2026-12-24 (owner):** [#435](https://github.com/kimsourly1912/nuk-cafe-admin/pull/435).
+  - **Restore into another category:** `restore` takes an optional `categoryId` (not with `undo`): a draft at the end of that category, which must be an active leaf, checked again in the batch with the version and the 300 items limit (D310). The list asks for one when the item's own was archived or got sub-categories.
+  - **The admin list's order is the customer menu's:** main category, sub-category, item. A sub-category's position counts only within its main one, so ordering by it alone mixed the mains. Ids come last, so pages stay stable.
+  - **A value added or archived in Options doesn't move the item's version.** The save is refused with `PRICE_GRID`, and the editor offers Reload for it (D153).
 
 ### D61: Add-ons on items (step 3.5b), 2026-09-27
 
@@ -486,6 +491,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Limits** [Choice]: at most 10 add-on groups per item; own prices 0 to $100 like the library's.
 - **"Used by N items"** on add-on groups counts drafts and active items (like option sets).
 - **Tests:** 14 (two forced races). All 6 guards and checks without an in-batch twin fail a test when removed; the 2 survivors are early checks whose in-batch guard gives the same error. `expectApiError` now takes an optional list of expected field-error paths.
+- **Follow-up, 2026-12-24:** "stays on items" is about the record, not the customer: an archived group is off the customer menu at once on every item that offers it (D65). The texts that said items keep offering it are corrected. [#435](https://github.com/kimsourly1912/nuk-cafe-admin/pull/435).
 
 ### D62: D1's limit of 100 parameters per statement, 2026-09-27
 
@@ -504,6 +510,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Evaluation is pure** (`availability.rules.ts`: `isInWindow`, `isAvailableAt(levels, at)`, `localTime(instant, timeZone)` with `Intl`, so daylight saving is the zone's). The public menu (3.8) and checkout (6.2) call it; nothing reads it yet.
 - **Rejected:** per-window routes (a rule is edited as one form); storing windows as a weekday bitmask like the legacy schedules (can't express different hours per day, and overnight windows need their start day); allowing overlaps (harmless to "any matches" but always a mistake).
 - **Tests:** 14 rule tests (same-day, overnight, Sunday into Monday, whole day, overlaps, levels, archived rules, time zones incl. a DST jump) and 19 service tests (seven forced races, plus two creates at once). 13 of 14 guards and checks fail a test when removed; the survivor is the early "in use" check, whose in-batch guard gives the same error. D1 limits: a rule with 21 windows, an item and a category with 5 rules, and a list of 120 rules; each chunked read fails a test when unchunked.
+- **Follow-up, 2026-12-24:** the rule form shows a used name on its field, and after a conflict offers Reload that merges the name and the weekly times (D153). It says that each branch follows the times on its own clock, not "the cafe timezone". [#435](https://github.com/kimsourly1912/nuk-cafe-admin/pull/435).
 
 ### D64: Sold out per branch (step 3.6), 2026-09-27
 
@@ -525,6 +532,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Layers:** `catalog.repository.ts` (reads), `catalog.rules.ts` (pure: `menuAt`, `groupOnItem`), `catalog.service.ts`. The branch comes from the branches feature (`getActiveBranch`, with its time zone), image URLs from media (`assetUrls`), both through their public `index.ts`.
 - **Legacy removal split off** (owner, 2026-09-27): step 3.8 became 3.8a (this) and 3.8b. The owner asked **not** to delete the admin screens but to move them onto the new API and verify them in the browser; the legacy server code goes only once nothing uses it.
 - **Tests:** 8 pure tests and 11 service tests (levels of rules in the branch's zone, sold out per branch, drafts and archived records, switched-off versions and archived values, archived add-ons with a capped minimum, option-set order, 404). 20 of 21 filters fail a test when removed; the survivor is the active-values filter, which only trims the catalog (a version using an archived value isn't sellable, so its value never shows). D1: 120 items with images. Real-server: over HTTP on `pnpm dev` (publish → listed; sold out on the counter → gone and in the counter list; back on sale → listed; a Tuesday-only rule on a Monday → hidden; archiving that rule → 409 in use; missing `branchId` → 400; unknown branch → 404; `Cache-Control: no-store`).
+- **Follow-up, 2026-12-24 (owner: this stays):** archiving an add-on group takes the choice off every item at once, a required one too. The app now says how many items lose it and that restoring brings it back, and asks in the library too (D152). [#435](https://github.com/kimsourly1912/nuk-cafe-admin/pull/435).
 
 ### D66: Moving the admin screens onto the new API (step 3.8b), and the Availability page (part 1), 2026-09-27
 
@@ -594,6 +602,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Restore with subcategories:** `POST …/restore` takes `withSubcategories` (top-level only): its archived subcategories come back in the same batch, in their previous order, audited with the count. Restoring a parent that has archived subcategories opens a dialog with "Also restore its N archived subcategories" ticked; a bulk restore still restores only what is selected.
 - **Polish:** collapsed groups are remembered per viewer in this browser (`localStorage`, `categories:collapsed`); search matches descriptions too; availability tooltips list each rule's times (`describeWindows`, public in availability-rules); `S` / `R` open Select / Reorder, `Esc` leaves them.
 - **Verified:** server (27 category tests: restore with subcategories, nothing restored on a stale version, item counts; the child restore and the archived-items filter each fail a test when removed); unit; e2e `categories.test.ts` 37 (the collapse memory and Escape checked to fail when removed); real-server on `pnpm dev` (an item counted, a parent restored with its subcategory, rule times in the tooltip).
+- **Follow-up, 2026-12-24:** the form's Reload merges part by part (name, description, parent, availability) as D153 does, and names what both changed. It used to put all of this admin's input on top, which could remove a rule a co-owner had just added. [#435](https://github.com/kimsourly1912/nuk-cafe-admin/pull/435).
 
 ### D73: The Options page and option-set editor redesign, 2026-09-28
 
@@ -1197,7 +1206,8 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
     - the detail's payment, riel, and a timeline naming the customer, the cashier and the system.
   - `identity.permissions.test.ts`: `report: ['export']` for admins only.
   - unit + server 725 pass; lint and typecheck clean.
-- **"vs yesterday" is up to the same time (2026-12-24, owner):** while the period is Today, `previousPaidSalesMinor` counts yesterday's payments only up to the same time on the branch's clock (`sameTimeDayBefore`), so a morning isn't compared with a whole day. The label says "vs yesterday up to the same time", on Summary and Overview (D155). Finished days and longer periods, also ones that end today, still compare whole periods.
+- **"vs yesterday" is up to the same time (2026-12-24, owner):** while the period is Today, `previousPaidSalesMinor` counts yesterday's payments only up to the same time on the branch's clock (`sameTimeDaysBefore`), so a morning isn't compared with a whole day. The label says "vs yesterday up to the same time", on Summary and Overview (D155). Finished days compare whole days. (Longer periods: see the next point.)
+- **The same for longer periods (2026-12-24, owner):** "Last 7 days", "This month" and any period that includes today compare with the period before only up to the same time on the branch's clock, as many days back as the period is long. The label says "vs the 7 days before, up to the same time". Finished periods compare in full. [#435](https://github.com/kimsourly1912/nuk-cafe-admin/pull/435).
 - **How refunds went back (2026-12-24, owner):** the Summary (owner and manager), its CSV and the Telegram summary split Refunds into cash and KHQR by the saved `return_method`, on the business day the money went back. It can differ from how the order was paid. A refund with no saved method would show as "Not recorded", never guessed. The split adds up to Refunds, and Payments by method stays gross.
 
 ### D111: The report pages, CSV and Print (step 8.1b), 2026-09-30
@@ -1349,6 +1359,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
   - Full screen on phones.
 - **Alternatives:** a Reorder mode on the grid (it would have to leave pagination, status tabs and search aside, which is the dialog in disguise); ordering by name (no way to put best sellers first).
 - **Verified:** e2e `products.test.ts` +3 (mocked API): the category's items in order without archived ones, a move announced, Save sends every item with its version in the new order; a 409 says so, and Reload reads the order again; Cancel with a move asks first. `shortcuts.test.ts` passes with the renamed `R` entry. Screenshots at 1440 and 390 px. The server's order rule is covered since 3.5a (`items.service.test.ts`).
+- **Follow-up, 2026-12-24 (moves are kept; replaces "the moves are dropped"):** a newer list, from Reload or read again in the background (after 5 seconds away, D22), keeps the moves until Save or Cancel, as on the Categories page (`mergeOrder`, now shared). Items that left the category go, new ones come last, and the dialog says what changed. Save sends the latest versions. [#435](https://github.com/kimsourly1912/nuk-cafe-admin/pull/435).
 
 ### D119: Server error alerts on Telegram and the restore drill runbook (step 10.4), 2026-09-30
 
@@ -1441,6 +1452,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Alternatives:** a `publish` flag on create and update, saving and publishing in one batch (atomic, but a second path through the publish rules; a refused publish here leaves a valid draft, nothing half-done); keeping the editor open after a refused publish (its version and the `/new` URL would be stale after the save).
 - **Found on the way:** `ProductImageInput` (D122) read `preparing` in a `watchEffect` declared above it; the effect runs during setup, so opening any item form threw a `ReferenceError` in production builds (the app's handler toasted "Unexpected error" over the form's footer). Fixed by declaring it first; e2e "opening the form, new or to edit, raises no error in the page" fails without the fix (checked).
 - **Verified:** unit `mutation.test.ts` +1 (no toast when the message function answers `false`); e2e `products.test.ts` +4 (Create and publish sends the create then the publish with the returned version and shows one toast; a refused publish on a draft keeps it saved with the server's reason; a published item has no Save and publish, and Save on a draft doesn't publish; no page error on opening), `list-bulk.test.ts` +1 (drafts only, asked first, a refused one stays selected with its reason); screenshots of the editor page at 390 and 1440.
+- **Follow-up, 2026-12-24:** "Create and publish" after a lost reply publishes the item already made, never a second one (D151). [#435](https://github.com/kimsourly1912/nuk-cafe-admin/pull/435).
 
 ### D126: UI polish: the page width, sheets without dragging, the period picker, searchable dropdowns, surfaces (step 10.11), 2026-10-02
 
@@ -1760,6 +1772,10 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Alternatives:** `sessionStorage` (lost with the tab: no help after a crash or a dropped tab, the main cases); saving drafts on the server (another table and route for something private to one browser, and a server-side draft would need its own conflict rules); applying the draft automatically (surprising, and wrong when the record changed); drafts on every form (a category or a table takes seconds to retype: added when a form needs it).
 - **Consequences:** a person's unsaved input sits in their browser for up to 7 days unless they save, discard or sign out; on a shared device another account never sees it. Two tabs with the same form: the last one typed in wins. An image picked in a draft is already uploaded (D122); if the draft is restored after its temporary upload was purged (24 hours), the form shows no image.
 - **Verified:** unit (`form-draft.test.ts` 6: keys, expiry, sign-out removal, failing storage, the time text); e2e (`form-drafts.test.ts` 9: reload and Restore then Save, Discard, changed since, another person, leaving with Discard, sign-out, a session expiring during a save, a new item, branch settings). Checked to fail with the guards removed: a session end that drops the draft (the expiry test), sign-out without clearing (the sign-out test). The full e2e suite.
+- **Follow-up, 2026-12-24 (one item per new-item form):** creating an item takes an `Idempotency-Key`, one per form until it's saved, as creating a promotion does (D163; `createOnce` in `app/utils/create-once.ts`). [#435](https://github.com/kimsourly1912/nuk-cafe-admin/pull/435).
+  - The same press again answers the item already made, its photo included. Other values (422 `IDEMPOTENCY_MISMATCH`) find it, say so and continue from it. One deleted or archived meanwhile is said, and the next save makes a new one.
+  - The key isn't kept in the draft. A tab that closes after a lost reply and restores its draft starts a new key, so that save can make a second item ([known limitations](known-limitations.md)).
+  - A restored draft made before an option value was added or archived can be saved after Reload (D153).
 
 ### D152: The UX pack: Undo instead of asking, Ctrl/⌘+K search, a sold-out switch that moves at once, an accessibility check, 2026-10-10
 - **Context:** the owner asked to improve the UI and UX only. Five things from the review: confirm dialogs on every archive (slow, and clicked by reflex after a week); no way to jump to a record without opening its list; the counter's sold-out switch waiting on the server on cafe Wi-Fi; no check for accessibility; photos that showed a blank box while loading.
@@ -1774,6 +1790,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Alternatives:** Undo by delaying the request (Gmail's) — loses the action when the tab closes within the window and other screens see the old state meanwhile; Undo for categories with the list of subcategories to restore (more API for a rare action); our own command palette (Nuxt UI's has the modal, keyboard and grouping); turning off axe's label-in-name rule (it found real problems: a voice-control user saying "click All categories" or "click SK" reached nothing).
 - **Consequences:** an archive done by mistake is caught only if someone looks at the toast; afterwards Restore still works from the Archived tab (as a draft, the normal restore). Tests find the record dropdowns by `combobox`, not `button`.
 - **Verified:** server (`items.service.test.ts` +2: an undo back in place and status, the version and Publish's checks; checked to fail with the guard removed); unit (`mutation.test.ts` +3); e2e: `list-bulk.test.ts` +3 (Undo of one, of a batch, refused), the libraries' and tables' Undo, `admin-search.test.ts` 4, `counter.test.ts` +1 (the switch moves before the answer and comes back on a refusal; checked to fail without the change), `accessibility.test.ts` 16; the full e2e suite.
+- **Follow-up, 2026-12-24 (an exception to Undo instead of asking):** archiving an add-on group that items offer asks first, in the library as on its page, because customers lose the choice at once (D65). Undo stays. A group no item offers archives without a question. [#435](https://github.com/kimsourly1912/nuk-cafe-admin/pull/435).
 
 ### D153: Someone else saved first: Reload keeps your input on top, part by part, 2026-10-10
 - **Context:** the owner asked for more UX work. The menu item editor, the longest form, answered a stale save (409, D41) with "Close it and open it again to see their changes (your input will be lost)". The add-on group page's Reload threw away the settings typed. Categories, Branch settings and Cafe profile already kept the input on Reload (D72), but by putting all of it over the other person's version, so their change to a field the person never touched was overwritten on the next Save.
@@ -1785,6 +1802,9 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Alternatives:** keep "close and reopen" (loses minutes of typing); all of mine on top as D72 (silently undoes the other person's change to fields this person never touched); a side-by-side merge dialog (heavy for a rare event); locking a record while someone edits it (stale locks when a tab dies, and the server would need presence).
 - **Consequences:** a part both changed takes this person's whole part, including the other person's edits inside it (their price for a version this person didn't touch, when this person changed another price): the amber message names the part to check. `useUnsavedChanges().markClean` takes an optional baseline.
 - **Verified:** unit (`form-merge.test.ts` 6, `item-form.test.ts` +2); e2e `products.test.ts` +3 (the merge and Save naming their version, checked to fail when Reload takes theirs; nothing both changed; archived meanwhile), `modifier-groups.test.ts` +1 and one rewritten (Reload kept the old reset); the full e2e suite.
+- **Follow-up, 2026-12-24 (more forms; owner):** the category form, the availability rule form and the add-on form now merge part by part too. Only Cafe profile still keeps D72's "all of mine on top". [#435](https://github.com/kimsourly1912/nuk-cafe-admin/pull/435).
+  - The add-on form names the group's version, so any change to the group refuses it. Reload reads the group again for the page too. An add-on, group, rule or category archived meanwhile is said.
+  - **The item editor offers Reload when its option values changed** (`PRICE_GRID` without a price to fix), for a new item and a restored draft too: a new value comes in off and without a price, an archived one goes, and the rest of the input stays.
 
 ### D154: Duplicate a menu item, 2026-10-10
 - **Context:** the owner's UX review: adding "Iced Latte" after "Latte" meant choosing the option sets, typing every version's price, the add-ons and their prices and the availability again.
@@ -3692,6 +3712,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - Counting archived items too: a cafe could fill all 300 places with items it can't delete, and never add another.
   - Leaving browser-only pages out of the Worker (`mode: 'client'`): measured and left out. The upload was about 38% smaller, but the start time did not change.
 - **Consequences:** posters and logos uploaded before this keep their files until replaced. Archived items grow without a maximum; the admin's item list is paged. In a full cafe, **Undo** after Archive can be refused if someone else took the place.
+- **Follow-up, 2026-12-24:** restoring into another category (D60) passes the same 300 items check. [#435](https://github.com/kimsourly1912/nuk-cafe-admin/pull/435).
 
 ### D311: Local checks follow what a change can break; GitHub runs the rest (2026-12-22)
 

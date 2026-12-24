@@ -256,10 +256,10 @@ Same feature (`items.*`, the grid rules in `items.rules.ts`), contract `shared/c
 | `GET /api/admin/menu/items?page&pageSize&search&categoryId&status` | `menu:read` | Summaries by category, then position: category name, image, the sellable price range, what blocks a permanent delete (`deleteBlocker`). Default status: drafts and active (`status=archived` or `all` on request) |
 | `GET /api/admin/menu/items/counts?search&categoryId` | `menu:read` | `{ draft, active, archived }`, each `{ items, withoutPhoto }`, with the list's filters: the status tabs and the "No photo" hint in one grouped read (request-reduction plan step 4) |
 | `GET /api/admin/menu/items/{itemId}` | `menu:read` | The item with its option sets and variations |
-| `POST /api/admin/menu/items` | `menu:write` | `{ categoryId, name, description?, imageId?, optionSetIds?, variations, modifierGroups? }` → 201, a **draft** at the end of its category. At most 300 drafts and published items per cafe (`MAX_ITEMS`): 409 `ITEM_LIMIT` (D310) |
+| `POST /api/admin/menu/items` (header `Idempotency-Key`, D151) | `menu:write` | `{ categoryId, name, description?, imageId?, optionSetIds?, variations, modifierGroups? }` → 201, a **draft** at the end of its category. At most 300 drafts and published items per cafe (`MAX_ITEMS`): 409 `ITEM_LIMIT` (D310) |
 | `PATCH /api/admin/menu/items/{itemId}` | `menu:write` | `{ version, categoryId?, name?, description?, imageId?, optionSetIds?, variations?, modifierGroups? }`: absent keeps; `imageId: null` removes; `optionSetIds` needs `variations`; `modifierGroups` replaces the whole list |
 | `POST …/{itemId}/publish`, `…/unpublish` | `menu:publish` | draft ↔ active |
-| `POST …/{itemId}/archive`, `…/restore` | `menu:write` | draft/active → archived; archived → draft (at the end of its category), or back as it was for an undo; 409 `ITEM_LIMIT` when the cafe has no place left (D310) |
+| `POST …/{itemId}/archive`, `…/restore` | `menu:write` | draft/active → archived; archived → draft (at the end of its category, or of `categoryId` when its own can't hold items anymore), or back as it was for an undo; 409 `ITEM_LIMIT` when the cafe has no place left (D310) |
 | `DELETE /api/admin/menu/items/{itemId}` | `menu:write` | `?version=` → 204: a draft or archived item **no order line and no promotion names** is deleted for good, with its versions and links (D200); its image is released |
 | `PUT /api/admin/menu/items/order` | `menu:write` | `{ categoryId, items: [{ id, version }] }`: every draft and active item of the category |
 
