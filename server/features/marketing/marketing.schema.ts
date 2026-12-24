@@ -74,7 +74,7 @@ export const marketingChannelLinks = sqliteTable('marketing_channel_links', {
 export interface PostMessage {
   /** Telegram HTML, escaped. */
   html: string
-  /** The poster's stored object (`t/<tenant>/menu/<id>.png`), sent as the photo. */
+  /** Set when the post was made with a poster: its stored object then. Sending reads the promotion's current one. */
   photoKey?: string
   button: { text: string, url: string }
 }

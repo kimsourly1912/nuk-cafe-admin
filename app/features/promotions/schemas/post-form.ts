@@ -1,4 +1,4 @@
-import type { CreatePostsInput } from '#shared/contracts/marketing'
+import type { CreatePostsInput, MarketingPost } from '#shared/contracts/marketing'
 import { POST_CAPTION_MAX, POST_SCHEDULE_MAX_DAYS } from '#shared/contracts/marketing'
 import { localInputValue } from '~/utils/date-format'
 
@@ -43,4 +43,13 @@ export function postRequest(form: PostForm, hasPoster: boolean): CreatePostsInpu
     withPoster: hasPoster && form.withPoster,
     at: form.when === 'later' ? new Date(form.at).toISOString() : null,
   }
+}
+
+/**
+ * The posts still waiting for their time that were written before the promotion's last change
+ * (`changedAt`): their captions may no longer be true. One being tried can't be cancelled anymore.
+ */
+export function writtenBefore(posts: MarketingPost[], changedAt: string, now: Date): MarketingPost[] {
+  return posts.filter(post => post.status === 'pending' && post.attempts === 0
+    && Date.parse(post.scheduledAt) > now.getTime() && Date.parse(post.createdAt) < Date.parse(changedAt))
 }

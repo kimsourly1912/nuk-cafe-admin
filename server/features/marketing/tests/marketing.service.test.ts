@@ -10,7 +10,7 @@ import { uploadImage } from '#server/features/media/media.service'
 import type { ObjectStore } from '#server/features/media/media.service'
 import { createCategory } from '#server/features/menu/categories.service'
 import { createItem, publishItem } from '#server/features/menu/items.service'
-import { createPromotion, endPromotion, getPromotion } from '#server/features/menu/promotions.service'
+import { createPromotion, endPromotion, getPromotion, updatePromotion } from '#server/features/menu/promotions.service'
 import type { TelegramSettings } from '#server/features/notifications/notifications.settings'
 import { orders } from '#server/features/orders/orders.schema'
 import { placeOrder } from '#server/features/orders/orders.service'
@@ -454,6 +454,73 @@ describe('delivery', () => {
     const failed = await stateOf(post.id)
     const racing = interleaved(db, () => db.update(marketingPosts).set({ status: 'pending', version: failed.version + 1 }).where(eq(marketingPosts.id, post.id)))
     await expectApiError(() => retryPost(racing, admin, post.id, { version: failed.version }, NOW), 409, 'VERSION_CONFLICT')
+  })
+})
+
+describe('a promotion changed while its post waits', () => {
+  /** A post with a poster, due in an hour, and the store its poster is read from. */
+  async function waitingPost() {
+    const image = () => uploadImage(db, store, admin, { type: 'image/png', data: PNG as Uint8Array<ArrayBuffer> })
+    const [first, second] = [await image(), await image()]
+    const input = promotionInput({ name: 'Poster week', discount: { kind: 'percent', percent: 30 }, posterId: first.id })
+    const promotion = await createPromotion(db, admin, input, NOW)
+    const ch = await connect(admin)
+    const [post] = await createPosts(db, admin, promotion.id, postInput([ch.id], { caption: '30% off', at: later(60).toISOString() }), crypto.randomUUID(), CAFE_URL, NOW)
+    const read: string[] = []
+    const files = new Set([first, second].map(asset => asset.url.replace('/media/', '')))
+    const readFile = async (key: string) => {
+      read.push(key)
+      return files.has(key) ? readObject() : null
+    }
+    const change = async (over: Partial<CreatePromotionInput>) => {
+      const { publish: _publish, ...fields } = { ...input, ...over }
+      const current = await getPromotion(db, TEST_TENANT, promotion.id, NOW)
+      return updatePromotion(db, admin, promotion.id, { ...fields, publish: true, version: current.version }, later(5))
+    }
+    const state = async () => (await listPosts(db, TEST_TENANT, promotion.id)).find(p => p.id === post!.id)!
+    return { second, files, read, readFile, change, state }
+  }
+
+  it('sends the poster the promotion has now, and never rewrites the caption', async () => {
+    const { second, read, readFile, change, state } = await waitingPost()
+    await change({ discount: { kind: 'percent', percent: 10 }, posterId: second.id })
+    expect(await state()).toMatchObject({ status: 'pending', caption: '30% off', withPoster: true })
+    expect(await deliverDuePosts(db, telegram.api, readFile, later(60))).toMatchObject({ sent: 1 })
+    expect(read).toEqual([second.url.replace('/media/', '')])
+    expect(telegram.of('sendPhoto')).toHaveLength(1)
+    expect(await state()).toMatchObject({ status: 'sent', caption: '30% off' })
+  })
+
+  it('fails with the reason when the poster was removed, never as text; Try again sends a new one', async () => {
+    const { second, readFile, change, state } = await waitingPost()
+    await change({ posterId: null })
+    expect(await deliverDuePosts(db, telegram.api, readFile, later(60))).toEqual({ sent: 0, retried: 0, failed: 1, cancelled: 0 })
+    expect(await state()).toMatchObject({ status: 'failed', withPoster: true, reason: 'The promotion has no poster anymore. Add one and try again, or make a new post without it.' })
+    expect([...telegram.of('sendPhoto'), ...telegram.of('sendMessage')]).toHaveLength(0)
+
+    await change({ posterId: second.id })
+    const failed = await state()
+    await retryPost(db, admin, failed.id, { version: failed.version }, later(61))
+    expect(await deliverDuePosts(db, telegram.api, readFile, later(61))).toMatchObject({ sent: 1 })
+    expect(telegram.of('sendPhoto')).toHaveLength(1)
+  })
+
+  it('fails when the poster\'s file is missing, never as text', async () => {
+    const { files, readFile, state } = await waitingPost()
+    files.clear()
+    expect(await deliverDuePosts(db, telegram.api, readFile, later(60))).toMatchObject({ sent: 0, failed: 1 })
+    expect(await state()).toMatchObject({ status: 'failed', reason: 'The poster\'s file is missing. Upload the poster again and try again.' })
+    expect(telegram.of('sendMessage')).toHaveLength(0)
+  })
+
+  it('tries again later when the poster can\'t be read just now', async () => {
+    const { state } = await waitingPost()
+    const offline = async () => {
+      throw new Error('R2 is unavailable')
+    }
+    expect(await deliverDuePosts(db, telegram.api, offline, later(60))).toMatchObject({ retried: 1 })
+    expect(await state()).toMatchObject({ status: 'pending', attempts: 1 })
+    expect(await deliverDuePosts(db, telegram.api, readObject, later(120))).toMatchObject({ sent: 1 })
   })
 })
 

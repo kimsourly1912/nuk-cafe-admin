@@ -40,7 +40,8 @@ function state(p: MarketingPost): { label: string, color: BadgeProps['color'], d
       <div class="flex items-center justify-between gap-3">
         <h2
           id="promotion-posts"
-          class="font-semibold text-highlighted"
+          tabindex="-1"
+          class="scroll-mt-4 font-semibold text-highlighted outline-none"
         >
           Posts
         </h2>
@@ -101,7 +102,11 @@ function state(p: MarketingPost): { label: string, color: BadgeProps['color'], d
           >
             {{ state(p).detail }}{{ p.createdBy ? ` · by ${p.createdBy}` : '' }}
           </p>
-          <p class="line-clamp-1 text-sm text-muted">
+          <!-- A waiting post shows all its words, so they can be checked before it goes out. -->
+          <p
+            class="text-sm text-muted"
+            :class="p.status === 'pending' ? 'break-words whitespace-pre-line' : 'line-clamp-1'"
+          >
             {{ p.withPoster ? 'Poster · ' : '' }}{{ p.caption }}
           </p>
         </div>

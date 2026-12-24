@@ -1,8 +1,9 @@
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import type { Page, Request } from 'playwright-core'
 import { describe, expect, it } from 'vitest'
+import type { MarketingPost } from '../../shared/contracts/marketing'
 import type { Promotion, PromotionResults } from '../../shared/contracts/menu-promotions'
-import { AIRPORT, failures, MENU_COFFEE, MENU_TEA, menuItemSummaryOf, mockApi, pageOf, RIVERSIDE, setupE2e, toast } from './support/mock-api'
+import { AIRPORT, failures, MENU_COFFEE, MENU_TEA, menuItemSummaryOf, mockApi, MockFailure, pageOf, RIVERSIDE, setupE2e, toast } from './support/mock-api'
 import { allowBrowserProblems } from './support/browser-problems'
 import { uploadedImage } from './support/uploads'
 
@@ -54,6 +55,9 @@ interface Options {
   conflictOnce?: boolean
   /** What the other admin's save did, when `conflictOnce`: their fields, or the draft deleted. */
   theirs?: Partial<Promotion> | 'deleted'
+  posts?: MarketingPost[]
+  /** The first create: saved with its reply lost, or never reaching the server. */
+  firstCreate?: 'reply-lost' | 'not-received'
 }
 
 async function open(path: string, options: Options = {}) {
@@ -61,6 +65,10 @@ async function open(path: string, options: Options = {}) {
   /** What the page sent; a DELETE also records the `version` it put in the query. */
   const sent: { method: string, path: string, version?: string | null, body: unknown }[] = []
   let conflict = options.conflictOnce ?? false
+  /** What each `Idempotency-Key` created, as the server keeps it. */
+  const created = new Map<string, { body: string, id: string }>()
+  const keys: (string | undefined)[] = []
+  let firstCreate = options.firstCreate
   const page = await createPage()
   await page.setViewportSize({ width: 1440, height: 900 })
   const idOf = (u: URL) => u.pathname.split('/promotions/')[1]!.split('/')[0]!
@@ -70,13 +78,23 @@ async function open(path: string, options: Options = {}) {
       throw failures.notFound()
     })(),
     'GET /admin/menu/promotions/{id}/results': () => options.results ?? { orders: 0, units: 0, discountMinor: 0, salesMinor: 0, bySource: { telegram: 0, facebook: 0 } },
-    'GET /admin/menu/promotions/{id}/posts': () => [],
-    'POST /admin/menu/promotions': ({ body }) => {
+    'GET /admin/menu/promotions/{id}/posts': () => options.posts ?? [],
+    'POST /admin/menu/promotions': ({ body, headers }) => {
       sent.push({ method: 'POST', path: '', body })
+      const key = headers['idempotency-key']
+      keys.push(key)
+      const outcome = firstCreate
+      firstCreate = undefined
+      if (outcome === 'not-received') throw failures.server()
+      const earlier = key ? created.get(key) : undefined
+      if (earlier && earlier.body !== JSON.stringify(body)) throw new MockFailure(422, 'IDEMPOTENCY_MISMATCH', 'This request reuses the key of a different request. Start the action again.')
+      if (earlier) return store.get(earlier.id)
       const input = body as Promotion & { publish: boolean }
-      const created = promotionOf('promo-9', input.name, { status: input.publish ? 'published' : 'draft', phase: input.publish ? 'live' : 'draft', startsOn: input.startsOn, endsOn: input.endsOn })
-      store.set(created.id, created)
-      return created
+      const made = promotionOf(`promo-${9 + created.size}`, input.name, { discount: input.discount, status: input.publish ? 'published' : 'draft', phase: input.publish ? 'live' : 'draft', startsOn: input.startsOn, endsOn: input.endsOn, scope: input.scope, categories: [] })
+      store.set(made.id, made)
+      created.set(key ?? crypto.randomUUID(), { body: JSON.stringify(body), id: made.id })
+      if (outcome === 'reply-lost') throw failures.server()
+      return made
     },
     'PUT /admin/menu/promotions/{id}': ({ url: u, body }) => {
       sent.push({ method: 'PUT', path: idOf(u), body })
@@ -88,7 +106,7 @@ async function open(path: string, options: Options = {}) {
         throw failures.conflict('VERSION_CONFLICT', 'This promotion was changed by someone else.')
       }
       const current = store.get(idOf(u))!
-      const next = { ...current, name: (body as { name: string }).name, version: current.version + 1 }
+      const next = { ...current, name: (body as { name: string }).name, version: current.version + 1, updatedAt: new Date().toISOString() }
       store.set(current.id, next)
       return next
     },
@@ -114,7 +132,7 @@ async function open(path: string, options: Options = {}) {
     'POST /admin/media': () => ({ id: 'asset-9', url: '/media/asset-9.png', mimeType: 'image/png', byteSize: 100 }),
   })
   await page.goto(url(`/c/nuk${path}`), { waitUntil: 'hydration' })
-  return { page, sent, store, api }
+  return { page, sent, store, api, keys }
 }
 
 /** Picks a real PNG poster of `width` × `height` (drawn in the page) in the file dialog. */
@@ -370,6 +388,27 @@ describe('Promotions', () => {
     await offline.page.getByText('Couldn\'t load the latest version.', { exact: false }).waitFor()
     // Reload is still there to try again.
     await offline.page.getByRole('button', { name: 'Reload' }).waitFor()
+  })
+
+  it('says after a change how many posts still wait, and leads to them', async () => {
+    const at = new Date(Date.now() + 2 * 86_400_000).toISOString()
+    const waiting = (id: string, over: Partial<MarketingPost> = {}): MarketingPost => ({
+      id, promotionId: COFFEE_WEEK.id, channel: { id: 'ch-1', title: 'NUK Cafe News', kind: 'telegram_channel' }, status: 'pending', caption: 'Coffee week: 30% off\n\nOnly this Sunday.', withPoster: true,
+      scheduledAt: at, attempts: 0, sentAt: null, url: null, reason: null, createdBy: 'alice', createdAt: new Date(Date.now() - 60_000).toISOString(), version: 1, ...over,
+    })
+    const { page } = await open(`/admin/promotions/${COFFEE_WEEK.id}/edit`, { posts: [waiting('post-1'), waiting('post-2'), waiting('post-3', { status: 'cancelled' })] })
+    const percent = page.getByRole('spinbutton').first()
+    await percent.fill('10')
+    await percent.blur()
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await page.waitForURL(/\/admin\/promotions\/promo-1$/)
+    await page.getByText('2 scheduled posts were written before the last change').waitFor()
+    await page.getByRole('button', { name: 'See the posts' }).click()
+    const heading = page.getByRole('heading', { name: 'Posts', exact: true })
+    await expect.poll(() => heading.evaluate(element => document.activeElement === element)).toBe(true)
+    // The whole caption, so it can be checked, and Cancel beside it.
+    await page.getByText('Only this Sunday.').first().waitFor()
+    await page.getByRole('button', { name: 'Cancel the post to NUK Cafe News' }).first().waitFor()
   })
 
   it('deletes a draft from the library after asking', async () => {

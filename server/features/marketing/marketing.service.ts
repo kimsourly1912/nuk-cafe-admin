@@ -336,16 +336,31 @@ export interface PostDeliveryReport {
   cancelled: number
 }
 
+/** The post's poster is gone: it fails with this message as its reason, and Telegram isn't asked. */
+class PosterMissing extends Error {}
+
 /** Reads a stored object (the poster); `null` when it's gone. */
 export type ReadObject = (key: string) => Promise<Uint8Array<ArrayBuffer> | null>
 
-async function send(api: Api, readObject: ReadObject, chatId: string, message: postRepo.PostRow['message']) {
+/**
+ * A post made with a poster takes the one the promotion has now: the stored key only says it had
+ * one, and may be of a poster replaced since. Without a poster it isn't sent: a caption written
+ * for a picture never goes out as text (D164).
+ */
+async function readPoster(readObject: ReadObject, posterUrl: string | undefined) {
+  if (!posterUrl) throw new PosterMissing('The promotion has no poster anymore. Add one and try again, or make a new post without it.')
+  const key = objectKeyOf(posterUrl)
+  const file = await readObject(key)
+  if (!file) throw new PosterMissing('The poster\'s file is missing. Upload the poster again and try again.')
+  return new InputFile(file, key.split('/').pop())
+}
+
+async function send(api: Api, chatId: string, message: postRepo.PostRow['message'], poster: InputFile | null) {
   const options = {
     parse_mode: 'HTML' as const,
     reply_markup: { inline_keyboard: [[{ text: message.button.text, url: message.button.url }]] },
   }
-  const photo = message.photoKey ? await readObject(message.photoKey) : null
-  if (photo) return api.sendPhoto(chatId, new InputFile(photo, message.photoKey!.split('/').pop()), { ...options, caption: message.html })
+  if (poster) return api.sendPhoto(chatId, poster, { ...options, caption: message.html })
   return api.sendMessage(chatId, message.html, { ...options, link_preview_options: { is_disabled: true } })
 }
 
@@ -377,10 +392,15 @@ export async function deliverDuePosts(db: Db, api: Api, readObject: ReadObject, 
       continue
     }
     try {
-      const sent = await send(api, readObject, channel.externalId, row.message)
+      const poster = row.message.photoKey ? await readPoster(readObject, promotion.poster?.url) : null
+      const sent = await send(api, channel.externalId, row.message, poster)
       if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: 'sent', sentAt: new Date(), externalMessageId: String(sent.message_id), externalUrl: postUrl(channel, sent.message_id), reason: null })) report.sent++
     }
     catch (error) {
+      if (error instanceof PosterMissing) {
+        if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: 'failed', reason: error.message })) report.failed++
+        continue
+      }
       log('warn', 'Telegram: a post was not delivered', { postId: row.id, attempt, error: String(error) })
       if (isRemovedError(error)) {
         if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: 'failed', reason: 'The bot is no longer an admin of this channel.' })) {
