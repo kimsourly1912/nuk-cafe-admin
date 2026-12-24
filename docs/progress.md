@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Sales reports: display fixes, today's comparison and refunds by method (2026-12-24)
+
+- [#434](https://github.com/kimsourly1912/nuk-cafe-admin/pull/434) opens the closing summary's own branch, sends it soon after a business day that runs across 4 AM, uses a search just typed, names the rows printed, counts ready orders as open, keeps Khmer file names and dates the Overview's numbers after a failed refresh. Today compares with yesterday up to the same time, and refunds show how they went back (owner's decisions, D110).
+
 ### Promotions: concurrent edits, lost replies, posts and results (2026-12-24)
 
 - [#433](https://github.com/kimsourly1912/nuk-cafe-admin/pull/433) makes Reload keep only this admin's changes, makes a promotion once after a lost reply, sends a post with the current poster and within the promotion's dates, refuses to publish archived items, names the right day it was ended, and leaves refunded orders out of Results (owner's decision, D163).

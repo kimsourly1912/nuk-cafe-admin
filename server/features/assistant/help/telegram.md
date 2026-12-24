@@ -34,7 +34,7 @@ Under **Notifications**, choose which chats get each message; a switch saves at 
 - **Payment confirmed**: when the counter takes the payment (or the automatic KHQR check records it).
 
 New-order and payment messages arrive within a few seconds. If Telegram is unreachable for a moment, the app tries again every minute.
-- **Closing summary**: the day's figures (paid sales, orders, average, refunds, payments, top items), **30 minutes after closing time**, for that business day. Nothing is sent on a day the branch is closed. **Attach CSV** adds the day's file as a second message. Sent to a group, everyone there sees the sales.
+- **Closing summary**: the day's figures (paid sales, orders, average, refunds and how they went back, payments, top items), **30 minutes after closing time**, for that business day. When the hours run across 4:00 AM (for example open 24 hours), it comes at 4:30 AM, after the business day ends. Nothing is sent on a day the branch is closed. **Attach CSV** adds the day's file as a second message. Sent to a group, everyone there sees the sales.
 
 ### Server errors and reminders
 

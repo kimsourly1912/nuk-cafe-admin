@@ -1197,6 +1197,8 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
     - the detail's payment, riel, and a timeline naming the customer, the cashier and the system.
   - `identity.permissions.test.ts`: `report: ['export']` for admins only.
   - unit + server 725 pass; lint and typecheck clean.
+- **"vs yesterday" is up to the same time (2026-12-24, owner):** while the period is Today, `previousPaidSalesMinor` counts yesterday's payments only up to the same time on the branch's clock (`sameTimeDayBefore`), so a morning isn't compared with a whole day. The label says "vs yesterday up to the same time", on Summary and Overview (D155). Finished days and longer periods, also ones that end today, still compare whole periods.
+- **How refunds went back (2026-12-24, owner):** the Summary (owner and manager), its CSV and the Telegram summary split Refunds into cash and KHQR by the saved `return_method`, on the business day the money went back. It can differ from how the order was paid. A refund with no saved method would show as "Not recorded", never guessed. The split adds up to Refunds, and Payments by method stays gross.
 
 ### D111: The report pages, CSV and Print (step 8.1b), 2026-09-30
 
@@ -1222,6 +1224,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
   - e2e `reports.test.ts` 13 on a mocked API (the Summary for today and a preset, the period kept across reports, a bad URL period, empty and error states, the CSV download's bytes, BOM and query, a refused download, print media, Sales by item sort and category, Order history filters, the panel with Back, `?order=` from a link, the number search, and the phone's filter sheet, chips and full-screen order);
   - screenshots at 1440 and 390 px, print media;
   - lint, typecheck, unit + server 736, the full e2e suite 345.
+- **Follow-up (2026-12-24):** paper says which rows it holds ("Printed: items 1–20 of 45"); only the page shown prints. File names keep letters of any script, so a Khmer branch keeps its name (`filename*` in the download header, RFC 6266).
 
 ### D112: Telegram connection and Send to Telegram (step 8.1c), 2026-09-30
 
@@ -1272,6 +1275,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
   - e2e `telegram.test.ts` +2 (switches with the group warning and Attach CSV; Sent, Retrying at, Failed with its reason, View, Retry), `counter.test.ts` +1 (`?order=` opens the order and leaves the URL; a finished one says so); screenshots at 1440 and 390 px.
   - lint, typecheck, unit + server 769, the full e2e suite 354.
   - **Staging (8.1e, the owner, 2026-09-30)** with the real bot `@nuk_cafe_bot` and the scheduled task: alerts in a private chat and a group, Open order, Blocked and Reconnect, the closing summary with its CSV, the history. A Failed delivery to a blocked chat wasn't exercised there (the server tests cover it).
+- **Closing time split at 04:00 (2026-12-24):** hours that open before 04:00 and run past it are split there: until 04:00 they belong to the day before, the rest to their own day. Open 24 hours, Monday's summary now comes at 04:30 Tuesday, not 00:30 Wednesday. Hours that open at 04:00 or later keep their own end. The summary's link names its branch, and "Still open" counts ready orders.
 
 ### D114: Order tracking pages, polled; live pushes planned for later (step 6.5b), 2026-09-30
 
@@ -1807,6 +1811,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
   - **Kept as decided:** no `GET /admin/setup` aggregate, and checks still re-run on every visit (no `staleTime`: a step done elsewhere invalidates its own feature's keys, not `dashboard:setup`).
   - Reads on open: 9 + 2B → 8 (any number of branches), 4 with the checklist hidden; nothing waits for an earlier read.
 - **Verified:** unit (`dashboard/tests/setup.test.ts` 3); e2e `dashboard.test.ts` 6 (a new cafe's order and links, today's numbers and links, Hide kept after a reload, a failed check, several branches, a phone), `accessibility.test.ts` (the dashboard at 1440 and 390 with the checklist); screenshots 1440/390; the full e2e suite.
+- **Follow-up (2026-12-24, owner):** the change is "vs yesterday up to the same time" (D110). When a refresh fails and the last numbers stay (D150), the page says "Couldn't update today's numbers" with Retry, and each branch gives the time of its numbers.
 
 ### D156: Customers order without an account (guests), and without verifying their email, 2026-10-10
 - **Context:** the owner's UX review (2026-10-10). A first-time customer had to create an account, open the verification email and come back before Place order worked: at a table, most give up and queue at the counter. The email can't reach a real customer yet (Resend's test sender, Q4). Accounts were required at launch (D45, "no guest ordering") mainly for points and vouchers, which the owner deferred (D115). The owner chose guest ordering over one-tap sign-in or keeping it as it was.

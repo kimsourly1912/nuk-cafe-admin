@@ -10,10 +10,10 @@ A **business day runs from 4:00 AM to 4:00 AM** in the branch's time zone (Asia/
 
 ## Summary
 
-- **Paid sales**: payments taken in the period, whenever the order was placed; with the change against the period before ("vs yesterday").
+- **Paid sales**: payments taken in the period, whenever the order was placed; with the change against the period before. For **Today** it compares with yesterday **up to the same time**; finished days and longer periods compare in full.
 - **Paid orders**, **Average order** (paid sales ÷ paid orders), **Refunds** (money returned in the period: paid orders cancelled at the counter, and refunds recorded here), and **Net sales** = paid sales − refunds.
 - **Paid sales by hour** for one day, **by day** for longer periods. Point at or tap a bar (or Tab to the chart and use the arrow keys) to see its sales and number of orders.
-- **Payments**: Cash USD, Cash riel (the riel taken, each at the rate used that day, and its dollar value), KHQR, and the total.
+- **Payments**: Cash USD, Cash riel (the riel taken, each at the rate used that day, and its dollar value), KHQR, and the total. **Refunds given back** below it shows how refunds went back, by cash or by KHQR, on the day the money was returned. It can differ from how the order was paid.
 - **Current orders** (only when the period includes today; live): waiting for payment, preparing, ready. Otherwise **Orders placed in this period**.
 - **Best sellers**: the top 5 items by quantity sold.
 - **Cancelled, not paid**: by the customer, by the cafe, and expired unpaid (not paid within 30 minutes).
@@ -26,14 +26,14 @@ Each item's **Quantity sold**, **Paid sales** (with its add-ons) and **Refunded*
 
 Every order placed in the period. Search by **order number** (numbers restart every business day) and filter by **Type**, **Payment** (Unpaid, Paid, Refunded, Not paid) and **Progress** (Waiting for payment, Preparing, Ready, Completed, Cancelled) and **Method**. On a phone, the filters are under **Filters**: choose, then press **Apply filters**.
 
-Press an order's number to open it: its items with options, add-ons and notes, the payment (method, amount, reference, who took it and when, and any money returned), and a timeline of every step with who did it.
+Press an order's number to open it: its items with options, add-ons and notes, the payment (method, amount, reference, who took it and when, and any money returned), and a timeline of every step with its day and time and who did it.
 
 **Refund order** (cafe owners): open it on a **ready or completed** order paid in the last **30 days** to check the amount. Give the money back yourself by cash or KHQR/bank transfer, choose **Cash** or **KHQR**, enter **why**, and press **Refund** to record the return. Always the full amount. The dialog shows the recorded currency and amount for an issued KHQR. If it says **Refund window closed**, the 30 days have passed. If it says **Couldn’t confirm the refund**, press **Check refund** to recover the original request before returning any more money. A ready order is cancelled and leaves the counter. A completed order stays completed and its payment shows **Refunded**. The refund counts in Reports on the day you record it. An order still being prepared is cancelled at the counter instead, saying how the money went back.
 
 ## Download CSV and Print
 
 - **Download CSV** saves a spreadsheet file with every matching row (not only the page shown), with the page's filters and order. It opens in Excel or Google Sheets.
-- **Print** prints the report in black and white on A4, with the branch, the period, when it was printed and by whom, and how the numbers are counted.
+- **Print** prints the report in black and white on A4, with the branch, the period, when it was printed and by whom, and how the numbers are counted. Sales by item and Order history print the page shown, and say which rows ("Printed: items 1–20 of 45"). For every row, use **Download CSV**.
 
 - **Send to Telegram** (Summary and Sales by item, once Telegram is set up). Choose a connected chat and tick **Attach CSV** if you want the file. Review the **Preview** before pressing **Send**. If the figures change, review the updated preview and press **Send** again. If the chat is no longer available, choose another chat. Choosing a group warns that everyone in it will see the figures. If a preview fails to load, press **Retry** under **Preview** before sending.
 - After a delivery starts, **Try again** sends only the part Telegram refused. **Check delivery** checks the same attempt if it is still going or the reply was lost. Closing or reloading in the same tab keeps the attempt. When delivery is unconfirmed, check the Telegram chat. After a confirmed send, **Send another copy** asks before starting a separate delivery. Admin → Telegram → Delivery history shows the result.
