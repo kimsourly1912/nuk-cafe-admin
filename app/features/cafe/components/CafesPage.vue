@@ -28,7 +28,17 @@ const retry = () => Promise.all([refresh(), refreshTeam(), refreshAccount(), ref
 const request = computed(() => shownRequest(requests.value))
 /** Request a cafe: anyone but the platform team, while no request waits (D288). */
 const mayRequest = computed(() => !platformTeam.value && canRequest(requests.value))
-const signedOut = computed(() => error.value?.kind === 'unauthorized')
+
+// Session cleanup clears protected queries, including the 401 that triggered it.
+// Switch account handles its own navigation after sign-out completes.
+const signingOut = ref(false)
+const sessionEnded = ref(false)
+const unhook = useNuxtApp().hook('app:session-changed', ({ signedIn }) => {
+  sessionEnded.value = !signedIn && !signingOut.value
+})
+onScopeDispose(unhook)
+
+const signedOut = computed(() => sessionEnded.value || error.value?.kind === 'unauthorized')
 watch(signedOut, (out) => {
   if (out) void navigateTo({ path: '/sign-in', query: { redirect: CAFES_PATH } }, { replace: true })
 }, { immediate: true })
@@ -48,7 +58,6 @@ const WORKSPACES: { workspace: Workspace, label: string, icon: string }[] = [
 
 const notify = useNotify()
 const { signOut } = useAccountActions()
-const signingOut = ref(false)
 
 /** Switch account: signed out, then sign in again and come back here. */
 async function switchAccount() {

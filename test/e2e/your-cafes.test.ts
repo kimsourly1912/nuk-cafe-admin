@@ -2,7 +2,7 @@ import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import type { AccountCafe } from '../../shared/contracts/cafe'
-import { allowBrowserProblems } from './support/browser-problems'
+import { allowBrowserProblems, OFFLINE_MANIFEST_FETCH } from './support/browser-problems'
 import { ADMIN, failures, mockApi, NUK_PROFILE, setupE2e, SIGNED_OUT, toast } from './support/mock-api'
 
 await setupE2e()
@@ -128,6 +128,64 @@ describe('Your cafes', () => {
     const owner = await open([NUK], 'superadmin')
     await owner.getByRole('link', { name: 'Admin, NUK Cafe' }).waitFor()
     await owner.getByRole('link', { name: 'Open the platform console' }).waitFor()
+  })
+
+  async function reconnect(page: Page, whileOffline: () => void) {
+    allowBrowserProblems(OFFLINE_MANIFEST_FETCH)
+    await page.context().setOffline(true)
+    try {
+      await page.getByText('You\'re offline').waitFor()
+      whileOffline()
+    }
+    finally {
+      await page.context().setOffline(false)
+    }
+  }
+
+  it('returns to sign-in when the session ends while Your cafes is offline', async () => {
+    const page = await createPage()
+    const api = await mockApi(page, {
+      'GET /me/cafes': () => [NUK],
+      'GET /auth/get-session': () => ({ user: { id: 'former-owner', email: 'pat@example.com', role: 'user' } }),
+    })
+    await page.goto(url('/cafes'), { waitUntil: 'hydration' })
+    const admin = page.getByRole('link', { name: 'Admin, NUK Cafe' })
+    await admin.waitFor()
+    await reconnect(page, () => api.set({
+      'GET /auth/get-session': () => null,
+      'GET /me/cafes': () => {
+        throw failures.unauthorized()
+      },
+    }))
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/sign-in')
+    expect(new URL(page.url()).searchParams.get('redirect')).toBe('/cafes')
+    await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
+    expect(await admin.count()).toBe(0)
+    expect(api.calls).not.toContain('POST /auth/sign-out')
+  })
+
+  it('keeps the session on a temporary cafe list failure and shows new owner access on retry', async () => {
+    allowBrowserProblems(/GET \/api\/me\/cafes → 500/)
+    const page = await createPage()
+    const api = await mockApi(page, {
+      'GET /me/cafes': () => [KIOSK],
+      'GET /auth/get-session': () => ({ user: { id: 'new-owner', email: 'pat@example.com', role: 'user' } }),
+    })
+    await page.goto(url('/cafes'), { waitUntil: 'hydration' })
+    await page.getByRole('link', { name: 'Counter, Tea Kiosk' }).waitFor()
+    const admin = page.getByRole('link', { name: 'Admin, Tea Kiosk' })
+    expect(await admin.count()).toBe(0)
+    await reconnect(page, () => api.set({
+      'GET /me/cafes': () => {
+        throw failures.server()
+      },
+    }))
+    await page.getByText('Could not load your cafes').waitFor()
+    api.set({ 'GET /me/cafes': () => [{ ...KIOSK, workspaces: ['admin', 'counter'] }] })
+    await page.getByRole('button', { name: 'Retry' }).click()
+    await admin.waitFor()
+    await page.getByText('Signed in as pat@example.com').waitFor()
+    expect(api.calls).not.toContain('POST /auth/sign-out')
   })
 
   it('sends a signed-out visitor to sign in, and back here afterwards', async () => {
