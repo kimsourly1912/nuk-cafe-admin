@@ -497,6 +497,24 @@ describe('dining tables', () => {
     expect(png.suggestedFilename()).toBe('table-01-qr.png')
   })
 
+  it('downloads tables with Khmer names under names of their own', async () => {
+    const tables = [tableOf('table-1', 'តុ ១'), tableOf('table-2', 'តុ ២')]
+    const { page } = await open(backend({ 'GET /admin/branches/{id}/tables': () => tables }).handlers, undefined, `/c/nuk/admin/branches/${RIVERSIDE.id}?tab=tables`)
+    const names: string[] = []
+    for (const label of ['តុ ១', 'តុ ២']) {
+      await card(page, label).getByRole('button', { name: `View QR for ${label}` }).click()
+      const dialog = page.getByRole('dialog', { name: `QR code: ${label}` })
+      for (const type of ['SVG', 'PNG']) {
+        const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: `Download ${type}` }).click()])
+        names.push(download.suggestedFilename())
+      }
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached' })
+    }
+    // Chromium on Linux needs a UTF-8 locale for this (`LANG=C.UTF-8`, as on CI): without one it says "download".
+    expect(names).toEqual(['តុ-១-qr.svg', 'តុ-១-qr.png', 'តុ-២-qr.svg', 'តុ-២-qr.png'])
+  })
+
   it('adds a table with an area and its seats, and refuses a name another table has on its field', async () => {
     let tries = 0
     const bodies: unknown[] = []
