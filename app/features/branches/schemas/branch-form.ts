@@ -1,4 +1,5 @@
 import * as v from 'valibot'
+import { mergeFormChanges } from '~/utils/form-value'
 import type { BranchSettings, CreateBranchInput, UpdateBranchSettingsInput } from '#shared/contracts/branches'
 import { BRANCH_ADDRESS_MAX, BRANCH_NAME_MAX, latitudeSchema, longitudeSchema } from '#shared/contracts/branches'
 import type { WeeklyWindow } from '#shared/contracts/common'
@@ -111,6 +112,34 @@ export function toBranchForm(settings: BranchSettings): BranchForm {
   const saved = settings.phone ? parsePhone(settings.phone) : undefined
   const phone = saved?.ok ? { phone: saved.local, phoneCountry: saved.country } : { phone: settings.phone ?? '', phoneCountry: DEFAULT_PHONE_COUNTRY }
   return { name: settings.name, timezone: settings.timezone, address: settings.address ?? '', latitude: settings.latitude?.toString() ?? '', longitude: settings.longitude?.toString() ?? '', ...phone, days }
+}
+
+/** Keep each edited day independently. Phone numbers and map coordinates move as pairs. */
+export function mergeBranchForm(base: BranchForm, mine: BranchForm, theirs: BranchForm) {
+  const split = ({ days, ...details }: BranchForm) => ({
+    details,
+    hours: Object.fromEntries(days.map((day, i) => [WEEKDAY_NAMES[i]!, day] as const)),
+  })
+  const original = split(base)
+  const draft = split(mine)
+  const latest = split(theirs)
+  const details = mergeFormChanges({
+    base: original.details,
+    mine: draft.details,
+    theirs: latest.details,
+    parts: [
+      { label: 'Branch name', keys: ['name'] },
+      { label: 'Address', keys: ['address'] },
+      { label: 'Time zone', keys: ['timezone'] },
+      { label: 'Phone', keys: ['phone', 'phoneCountry'] },
+      { label: 'Map pin', keys: ['latitude', 'longitude'] },
+    ],
+  })
+  const hours = mergeFormChanges({ base: original.hours, mine: draft.hours, theirs: latest.hours })
+  return {
+    merged: { ...details.merged, days: WEEKDAY_NAMES.map(day => hours.merged[day]!) },
+    overlap: [...details.overlap, ...hours.overlap],
+  }
 }
 
 /** Where each window sent in `hours` sits in the form, in the same order. */

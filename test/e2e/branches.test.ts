@@ -230,6 +230,30 @@ describe('branch settings', () => {
     expect(await saveButton(page).isDisabled()).toBe(true)
   })
 
+  it.each([
+    { today: 6, yesterday: 5, later: false },
+    { today: 1, yesterday: 7, later: true },
+  ])('includes the overnight carry into weekday $today in the saved hours card', async ({ today, yesterday, later }) => {
+    const hours = [w(yesterday, 1080, 120), ...(later ? [w(today, 540, 720)] : [])]
+    const { page } = await open(backend({
+      'GET /admin/branches/{id}': () => ({ ...SETTINGS, today, hours }),
+    }).handlers)
+    const cards = page.locator('dl').filter({ hasText: 'Current status' })
+    await cards.getByText('Open now').waitFor()
+    const expected = later ? '12:00 AM – 2:00 AM, 9:00 AM – 12:00 PM' : '12:00 AM – 2:00 AM'
+    expect(await cards.getByText(expected, { exact: true }).count()).toBe(1)
+    expect(await saveButton(page).isDisabled()).toBe(true)
+  })
+
+  it('does not carry a midnight close into a closed Monday', async () => {
+    const { page } = await open(backend({
+      'GET /admin/branches/{id}': () => ({ ...SETTINGS, today: 1, openNow: false, hours: [w(7, 1080, 1440)] }),
+    }).handlers)
+    const cards = page.locator('dl').filter({ hasText: 'Current status' })
+    await cards.getByText('Closed now').waitFor()
+    await cards.getByText('Closed today').waitFor()
+  })
+
   it('saves the whole draft in one request from the version read: details, a second window, copied days', async () => {
     const { handlers, bodies } = backend()
     const { page } = await open(handlers)
@@ -279,7 +303,10 @@ describe('branch settings', () => {
       }
       return patch(request)
     }
-    handlers['GET /admin/branches/{id}'] = () => ({ ...SETTINGS, version: 5 })
+    const hours = [w(1, 480, 1020), ...SETTINGS.hours.slice(1)]
+    handlers['GET /admin/branches/{id}'] = () => conflicted
+      ? { ...SETTINGS, version: 5, address: 'New address', hours }
+      : SETTINGS
     const { page } = await open(handlers)
     await page.getByLabel('Branch name').fill('Mine')
     await saveButton(page).click()
@@ -289,7 +316,29 @@ describe('branch settings', () => {
     expect(await page.getByLabel('Branch name').inputValue()).toBe('Mine')
     await saveButton(page).click()
     await toast(page, 'Branch settings saved').waitFor()
-    expect(bodies.at(-1)).toMatchObject({ version: 5, name: 'Mine' })
+    expect(bodies.at(-1)).toMatchObject({ version: 5, name: 'Mine', address: 'New address', hours })
+  })
+
+  it('names a conflicting field and keeps the draft for review without saving it', async () => {
+    let changed = false
+    let writes = 0
+    const { page } = await open(backend({
+      'GET /admin/branches/{id}': () => changed ? { ...SETTINGS, version: 4, name: 'Central', address: 'New address' } : SETTINGS,
+      'PATCH /admin/branches/{id}': () => {
+        writes++
+        changed = true
+        throw failures.conflict()
+      },
+    }).handlers)
+    await page.getByLabel('Branch name').fill('Mine')
+    await saveButton(page).click()
+    await page.getByRole('button', { name: 'Reload' }).click()
+    await page.getByText('Your edits were kept for Branch name. Check them before saving.').waitFor()
+    expect(await page.getByLabel('Branch name').inputValue()).toBe('Mine')
+    expect(await page.getByLabel('Address', { exact: true }).inputValue()).toBe('New address')
+    expect(writes).toBe(1)
+    await page.getByLabel('Branch name').fill('Central')
+    await expect.poll(() => saveButton(page).isDisabled()).toBe(true)
   })
 
   it('switching tabs keeps the draft without asking; leaving the page asks', async () => {
