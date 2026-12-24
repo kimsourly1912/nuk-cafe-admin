@@ -195,7 +195,7 @@ export function timingText(promotion: Pick<Promotion, 'phase' | 'startsOn' | 'en
     const days = daysBetween(today, promotion.endsOn)
     return days <= 0 ? 'Last day today' : days === 1 ? 'Ends tomorrow' : `Ends in ${days} days`
   }
-  if (promotion.phase === 'ended') return promotion.endedAt ? `Ended by hand on ${dateText(promotion.endedAt.slice(0, 10))}` : 'Ended'
+  if (promotion.phase === 'ended') return promotion.endedAt ? `Ended by hand on ${dateText(localToday(new Date(promotion.endedAt)))}` : 'Ended'
   return 'Not published'
 }
 

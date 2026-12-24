@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Promotion } from '#shared/contracts/menu-promotions'
 import { addDays, categoryPath, dateText, mergePromotionForm, newPromotionForm, overlapping, pickerTree, promotionFormSchema, targetsText, timingText, toPromotionBody, toPromotionForm, whenText } from '../schemas/promotion-form'
 
@@ -103,6 +103,20 @@ describe('words', () => {
     expect(timingText(promotion({ endsOn: '2026-10-21' }), today)).toBe('Ends in 6 days')
     expect(timingText(promotion({ endsOn: null }), today)).toBe('Runs until you end it')
     expect(timingText(promotion({ phase: 'ended', endedAt: '2026-10-12T03:00:00.000Z' }), today)).toBe('Ended by hand on 12 Oct 2026')
+  })
+
+  describe('ended by hand', () => {
+    // Node reads TZ again when it changes, as a browser has its device's zone.
+    afterEach(() => vi.unstubAllEnvs())
+
+    it.each([
+      ['Asia/Phnom_Penh', 'just after midnight', '2026-10-11T17:05:00.000Z', '12 Oct 2026'],
+      ['Asia/Phnom_Penh', 'just before midnight', '2026-10-12T16:55:00.000Z', '12 Oct 2026'],
+      ['America/New_York', 'in the evening', '2026-10-13T01:00:00.000Z', '12 Oct 2026'],
+    ])('names the day on this device\'s clock (%s, %s)', (zone, _when, endedAt, day) => {
+      vi.stubEnv('TZ', zone)
+      expect(timingText(promotion({ phase: 'ended', endedAt }), '2026-10-15')).toBe(`Ended by hand on ${day}`)
+    })
   })
 
   it('names what a promotion covers', () => {
