@@ -397,6 +397,56 @@ describe('menu item states', () => {
     expect(bodies).toEqual({ 'publish item-2': { version: 1 }, 'unpublish item-1': { version: 3 }, 'restore item-3': { version: 9 } })
   })
 
+  describe('restoring an item whose category can\'t hold items anymore', () => {
+    const OLD = menuItemSummaryOf('item-3', 'Old chai', { status: 'archived', version: 9, categoryId: 'cat-1', categoryName: 'Tea' })
+    const ICED = menuCategoryOf('cat-3', 'Iced tea', { parentId: 'cat-1' })
+    const restoreOld = async (page: Page) => {
+      await page.getByRole('button', { name: 'Actions for Old chai' }).click()
+      await page.getByRole('menuitem', { name: 'Restore' }).click()
+    }
+
+    it('asks for another one, keeps the choice after a refusal, and restores the item there', async () => {
+      const bodies: unknown[] = []
+      const { page } = await open({
+        ...backend([OLD]),
+        'GET /admin/menu/categories': () => [MENU_TEA, MENU_COFFEE, ICED],
+        'POST /admin/menu/items/{id}/restore': ({ body }) => {
+          bodies.push(body)
+          if (bodies.length === 1) throw failures.validation('That category doesn\'t exist or is archived.')
+          return MATCHA
+        },
+      }, 'Old chai')
+      await restoreOld(page)
+      const dialog = page.getByRole('dialog', { name: 'Restore "Old chai"?' })
+      await dialog.getByText('“Tea” can\'t hold menu items now.', { exact: false }).waitFor()
+      await dialog.getByRole('button', { name: 'Restore' }).click()
+      await dialog.getByText('Choose a category', { exact: true }).last().waitFor()
+      expect(bodies).toEqual([])
+      await dialog.getByRole('combobox', { name: 'Category' }).click()
+      expect(await page.getByRole('option').allInnerTexts()).toEqual(['Tea › Iced tea', 'Coffee'])
+      await chooseOption(page, 'Tea › Iced tea')
+      await dialog.getByRole('button', { name: 'Restore' }).click()
+      await dialog.getByText('Not restored').waitFor()
+      await dialog.getByRole('button', { name: 'Restore' }).click()
+      await dialog.waitFor({ state: 'detached' })
+      await toast(page, 'Menu item "Old chai" restored as a draft').waitFor()
+      expect(bodies).toEqual([{ version: 9, categoryId: 'cat-3' }, { version: 9, categoryId: 'cat-3' }])
+    })
+
+    it('a category split since the page was read: the refusal offers the choice', async () => {
+      const { page } = await open({
+        ...backend([OLD]),
+        'POST /admin/menu/items/{id}/restore': () => {
+          throw new MockFailure(422, 'CATEGORY_NOT_A_LEAF', 'That category has sub-categories; put the item in one of them.')
+        },
+      }, 'Old chai')
+      await restoreOld(page)
+      await toast(page, 'Could not restore "Old chai"').waitFor()
+      await page.getByRole('button', { name: 'Choose a category' }).click()
+      await page.getByRole('dialog', { name: 'Restore "Old chai"?' }).waitFor()
+    })
+  })
+
   it('a draft with nothing to sell is refused with the server\'s reason', async () => {
     const { page } = await open({
       ...backend(),

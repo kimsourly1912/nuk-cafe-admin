@@ -152,13 +152,18 @@ export const itemVersionSchema = v.strictObject({ version: versionSchema })
 export type ItemVersionInput = v.InferOutput<typeof itemVersionSchema>
 
 /**
- * Restore an archived item. Plain: a draft at the end of its category. With `undo` (D152, the Undo
- * right after an archive): back where it was, in the status it had; `active` passes Publish's checks.
+ * Restore an archived item. Plain: a draft at the end of its category, or of `categoryId`, for when
+ * its own can't hold items anymore (it was archived, or got sub-categories). With `undo` (D152, the
+ * Undo right after an archive): back where it was, in the status it had; `active` passes Publish's checks.
  */
-export const restoreItemSchema = v.strictObject({
-  version: versionSchema,
-  undo: v.optional(v.strictObject({ status: v.picklist(['draft', 'active']) })),
-})
+export const restoreItemSchema = v.pipe(
+  v.strictObject({
+    version: versionSchema,
+    categoryId: v.optional(idSchema),
+    undo: v.optional(v.strictObject({ status: v.picklist(['draft', 'active']) })),
+  }),
+  v.forward(v.partialCheck([['categoryId'], ['undo']], input => input.categoryId === undefined || input.undo === undefined, 'An undo puts the item back where it was'), ['categoryId']),
+)
 export type RestoreItemInput = v.InferOutput<typeof restoreItemSchema>
 
 /** The new order of a category's items (drafts and active ones), each with the version read. */

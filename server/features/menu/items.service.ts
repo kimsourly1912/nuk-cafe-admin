@@ -499,7 +499,9 @@ export async function archiveItem(db: Db, actor: Actor, id: string, input: ItemV
 }
 
 /**
- * archived → draft, at the end of its category (which must still be an active leaf). An undo (D152)
+ * archived → draft, at the end of its category, or of the one chosen instead (`categoryId`): an
+ * archived item can't be moved, so this is its way out of a category that can't hold items anymore.
+ * Whichever it is must be an active leaf, checked again in the batch. An undo (D152)
  * puts it back where it was instead (its place was kept while archived), in the status it had:
  * back to published passes Publish's checks, so it never shows customers an item with nothing to sell.
  * Either way it takes one of the cafe's places (`MAX_ITEMS`): refused while there is none.
@@ -507,20 +509,22 @@ export async function archiveItem(db: Db, actor: Actor, id: string, input: ItemV
 export async function restoreItem(db: Db, actor: Actor, id: string, input: RestoreItemInput): Promise<MenuItem> {
   const { tenantId } = actor
   const item = await openForAction(db, tenantId, id, input.version, ['archived'], 'This menu item isn\'t archived.')
-  await ensureLeafCategory(db, tenantId, item.categoryId)
+  const categoryId = input.categoryId ?? item.categoryId
+  const moving = categoryId !== item.categoryId
+  await ensureLeafCategory(db, tenantId, categoryId)
   const status = input.undo?.status ?? 'draft'
   const publishing = status === 'active'
   if (publishing && await repo.countSellable(db, tenantId, id) === 0) throw nothingToSell()
-  const changes = input.undo ? { status } : { status, sortOrder: await repo.nextItemOrder(db, tenantId, item.categoryId) }
+  const changes = input.undo ? { status } : { status, categoryId, sortOrder: await repo.nextItemOrder(db, tenantId, categoryId) }
   await runItemBatch(db, tenantId, [
     repo.touchItemStatement(db, tenantId, id, input.version, new Date(), changes, ['archived']),
     requireOneChange(db),
     // An archived item isn't counted, so coming back needs a place like a new one (D310).
     requireAtMost(db, repo.listedItemCount(db, tenantId), MAX_ITEMS),
-    repo.requireLeafCategory(db, tenantId, item.categoryId),
+    repo.requireLeafCategory(db, tenantId, categoryId),
     ...(publishing ? [repo.requireSellable(db, tenantId, id)] : []),
-    audit(db, actor, 'restore', id, input.undo ? { undo: true, status } : {}),
-  ], { itemId: id, version: input.version, addsItem: true, categoryId: item.categoryId })
+    audit(db, actor, 'restore', id, input.undo ? { undo: true, status } : moving ? { from: item.categoryId, to: categoryId } : {}),
+  ], { itemId: id, version: input.version, addsItem: true, categoryId })
   return loadItem(db, tenantId, id)
 }
 

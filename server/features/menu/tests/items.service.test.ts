@@ -392,6 +392,52 @@ describe('publishing and archiving', () => {
     await createCategory(db, actor, { name: 'Sandwiches', description: '', parentId: food.id, availabilityRuleIds: [] })
     await expectApiError(() => restoreItem(db, actor, food.item.id, { version: archived.version }), 422, 'CATEGORY_NOT_A_LEAF')
   })
+
+  describe('into another category, when its own can\'t hold items anymore', () => {
+    async function stuck() {
+      const food = await topLevelWithToast()
+      const archived = await archiveItem(db, actor, food.item.id, { version: 1 })
+      const sub = await createCategory(db, actor, { name: 'Sandwiches', description: '', parentId: food.id, availabilityRuleIds: [] })
+      return { id: food.item.id, version: archived.version, from: food.id, to: sub.id }
+    }
+
+    it('comes back as a draft at the end of the chosen one, at the version read', async () => {
+      const item = await stuck()
+      const first = await createItem(db, actor, { categoryId: item.to, name: 'Club', description: '', imageId: null, optionSetIds: [], variations: [{ valueIds: [], priceMinor: 300, status: 'active' }], modifierGroups: [], availabilityRuleIds: [] })
+      await expectApiError(() => restoreItem(db, actor, item.id, { version: item.version - 1, categoryId: item.to }), 409, 'VERSION_CONFLICT')
+      const restored = await restoreItem(db, actor, item.id, { version: item.version, categoryId: item.to })
+      expect(restored).toMatchObject({ status: 'draft', categoryId: item.to, sortOrder: first.sortOrder + 1, version: item.version + 1 })
+    })
+
+    it('refuses one that can\'t hold items either: with sub-categories, archived, or another cafe\'s', async () => {
+      const item = await stuck()
+      await expectApiError(() => restoreItem(db, actor, item.id, { version: item.version, categoryId: item.from }), 422, 'CATEGORY_NOT_A_LEAF')
+      const old = await createCategory(db, actor, { name: 'Old', description: '', parentId: null, availabilityRuleIds: [] })
+      await archiveCategory(db, actor, old.id, { version: old.version })
+      await expectApiError(() => restoreItem(db, actor, item.id, { version: item.version, categoryId: old.id }), 422, 'CATEGORY_NOT_AVAILABLE')
+      const other: Actor = { userId: 'their-admin', tenantId: 'tenant-2', role: 'owner', requestId: 'req-2' }
+      await ensureTenant(db, other.tenantId)
+      const theirs = await createCategory(db, other, { name: 'Theirs', description: '', parentId: null, availabilityRuleIds: [] })
+      await expectApiError(() => restoreItem(db, actor, item.id, { version: item.version, categoryId: theirs.id }), 422, 'CATEGORY_NOT_AVAILABLE')
+      expect(await getItem(db, TEST_TENANT, item.id)).toMatchObject({ status: 'archived', version: item.version, categoryId: item.from })
+    })
+
+    it('writes nothing when the chosen one is archived, or gets a sub-category, at the same moment', async () => {
+      const item = await stuck()
+      const sub = (await listCategories(db, TEST_TENANT, { status: 'active' })).find(c => c.id === item.to)!
+      const archiving = interleaved(db, () => archiveCategory(db, actor, sub.id, { version: sub.version }))
+      await expectApiError(() => restoreItem(archiving, actor, item.id, { version: item.version, categoryId: item.to }), 422, 'CATEGORY_NOT_AVAILABLE')
+      const main = await createCategory(db, actor, { name: 'Bakes', description: '', parentId: null, availabilityRuleIds: [] })
+      const splitting = interleaved(db, () => createCategory(db, actor, { name: 'Cakes', description: '', parentId: main.id, availabilityRuleIds: [] }))
+      await expectApiError(() => restoreItem(splitting, actor, item.id, { version: item.version, categoryId: main.id }), 422, 'CATEGORY_NOT_A_LEAF')
+      expect(await getItem(db, TEST_TENANT, item.id)).toMatchObject({ status: 'archived', version: item.version })
+    })
+
+    it('isn\'t part of an undo, which puts the item back where it was', () => {
+      expect(is(restoreItemSchema, { version: 1, categoryId: newId(), undo: { status: 'draft' } })).toBe(false)
+      expect(is(restoreItemSchema, { version: 1, categoryId: newId() })).toBe(true)
+    })
+  })
 })
 
 describe('listing and ordering', () => {

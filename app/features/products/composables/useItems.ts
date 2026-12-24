@@ -141,12 +141,13 @@ export function useItemMutations() {
     },
   })
   /**
-   * Restore: a draft at the end of its category; Undo right after an archive (D152) puts it back
+   * Restore: a draft at the end of its category, or of the one chosen in `moveTo` when its own
+   * can't hold items anymore (`ProductRestoreModal`); Undo right after an archive (D152) puts it back
    * where it was, in the status it had.
    */
   const restore = useMutation(
-    (item: ItemRef & { undo?: { status: 'draft' | 'active' } }) =>
-      apiClient.admin.items.restore({ itemId: item.id, version: item.version, ...(item.undo && { undo: item.undo }) }),
+    (item: ItemRef & { undo?: { status: 'draft' | 'active' }, moveTo?: string }) =>
+      apiClient.admin.items.restore({ itemId: item.id, version: item.version, ...(item.moveTo && { categoryId: item.moveTo }), ...(item.undo && { undo: item.undo }) }),
     {
       id: 'products:restore',
       key: item => item.id,

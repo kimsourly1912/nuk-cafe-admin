@@ -18,10 +18,11 @@
 import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
 import type { ItemStatus, MenuItemSummary } from '#shared/contracts/menu-items'
 import { useEventListener, useLocalStorage } from '@vueuse/core'
-import { CategorySelect } from '~/features/categories'
+import { CategorySelect, useCategoryOptions } from '~/features/categories'
 import { DELETE_BLOCKED, useItemCounts, useItemList, useItemMutations } from '../composables/useItems'
 import { itemOnMenuPath, ITEM_STATUS_LABELS, priceRange } from '../utils/item-display'
 import ProductCard from './ProductCard.vue'
+import ProductRestoreModal from './ProductRestoreModal.vue'
 
 const tenantPath = useTenantPath()
 
@@ -124,6 +125,25 @@ function onName(item: MenuItemSummary) {
   else if (item.status !== 'archived') selection.toggle(item, !selection.isSelected(item))
 }
 
+// --- Restore ---
+const { data: categories } = useCategoryOptions()
+const overlay = useOverlay()
+const chooseCategory = (item: MenuItemSummary) => overlay.create(ProductRestoreModal, { destroyOnClose: true }).open({ item })
+
+/**
+ * Back to its category, or asks for another when that one can't hold items anymore (archived, or it
+ * got subcategories). The server decides: a change this page hasn't read yet is refused, and the
+ * message offers the same choice.
+ */
+function restoreItem(item: MenuItemSummary) {
+  const category = categories.value.find(c => c.id === item.categoryId)
+  const holdsItems = category?.status === 'active' && !categories.value.some(c => c.parentId === item.categoryId)
+  if (category && !holdsItems) return chooseCategory(item)
+  return restore.execute(item, {
+    errorActions: ({ code }) => (code === 'CATEGORY_NOT_A_LEAF' || code === 'CATEGORY_NOT_AVAILABLE' ? [{ label: 'Choose a category', onClick: () => chooseCategory(item) }] : []),
+  })
+}
+
 // --- Table (List view) ---
 const columns = computed<TableColumn<MenuItemSummary>[]>(() => [
   ...(selecting.value ? [{ id: 'select' }] : []),
@@ -142,7 +162,7 @@ function rowActions(item: MenuItemSummary): DropdownMenuItem[] {
   if (item.status === 'archived') {
     return [
       { label: 'View', icon: 'i-lucide-eye', onSelect: () => openForm(item) },
-      { label: 'Restore', icon: 'i-lucide-archive-restore', onSelect: () => restore.execute(item) },
+      { label: 'Restore', icon: 'i-lucide-archive-restore', onSelect: () => restoreItem(item) },
       { type: 'separator' },
       deleteForGood,
     ]
@@ -163,7 +183,6 @@ function rowActions(item: MenuItemSummary): DropdownMenuItem[] {
 
 // A new slide-over each time: Save and next (D160) opens the next item while the last one is still
 // closing, and a reused instance would keep the item it was set up with.
-const overlay = useOverlay()
 const newPanel = (form: ItemForm) => overlay.create(form, { destroyOnClose: true })
 let formPanel: ReturnType<typeof newPanel> | undefined
 function openPanel(form: ItemForm, props: InstanceType<ItemForm>['$props']) {
