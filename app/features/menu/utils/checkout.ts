@@ -27,8 +27,6 @@ const keyOf = (line: Pick<QuoteLine, 'variationId' | 'modifierIds'>) => lineKey(
 export interface PriceChange {
   /** The unit price the customer saw, by line key, for the lines whose price changed. */
   previousUnitPrices: Map<string, number>
-  /** The total the customer saw, when it changed for another reason than their own edits. */
-  previousTotalMinor: number | null
 }
 
 /**
@@ -39,14 +37,20 @@ export function priceChange(seen: CheckoutQuote | null | undefined, next: Checko
   if (!seen) return null
   const before = new Map(seen.lines.flatMap(line => (line.unitPriceMinor === null ? [] : [[keyOf(line), line.unitPriceMinor] as const])))
   const previousUnitPrices = new Map<string, number>()
-  let previousTotalMinor = next.totalMinor
   for (const line of next.lines) {
     const old = before.get(keyOf(line))
     if (old === undefined || line.unitPriceMinor === null || old === line.unitPriceMinor) continue
     previousUnitPrices.set(keyOf(line), old)
-    previousTotalMinor -= (line.unitPriceMinor - old) * line.quantity
   }
-  return previousUnitPrices.size ? { previousUnitPrices, previousTotalMinor } : null
+  return previousUnitPrices.size ? { previousUnitPrices } : null
+}
+
+/** What the lines and quantities quoted now would cost at the old prices, to strike through beside the total. */
+export function previousTotalMinor(change: PriceChange, quote: CheckoutQuote): number {
+  return quote.lines.reduce((total, line) => {
+    const old = change.previousUnitPrices.get(keyOf(line))
+    return old === undefined || line.unitPriceMinor === null ? total : total - (line.unitPriceMinor - old) * line.quantity
+  }, quote.totalMinor)
 }
 
 /** The API transport retains ofetch's response on the normalized error's cause. */

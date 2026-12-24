@@ -659,6 +659,28 @@ describe('a refusal and the next quote', () => {
       expect(keys[1]).toBe(keys[0])
     }
   })
+
+  it('the crossed-out total is for the quantities on the page, not the ones when the price changed', async () => {
+    const { page } = await open('/c/nuk')
+    await addToOrder(page, 'Blueberry Muffin')
+    await reviewOrder(page)
+    await page.getByLabel('Your name').fill('Old total guest')
+    await button(page, 'Place order · $2.00').waitFor()
+    await setMuffinPrice(250)
+    try {
+      await button(page, 'Place order · $2.00').click()
+      const summary = page.getByRole('complementary', { name: 'Order summary' })
+      await expect.poll(() => summary.locator('.line-through').allTextContents()).toEqual(['$2.00'])
+      const add = button(page, 'Increase quantity of Blueberry Muffin')
+      await add.click()
+      await add.click()
+      await button(page, 'Place order · $7.50').waitFor()
+      expect(await summary.locator('.line-through').allTextContents()).toEqual(['$6.00'])
+    }
+    finally {
+      await setMuffinPrice(200)
+    }
+  })
 })
 
 describe('dine-in', () => {
