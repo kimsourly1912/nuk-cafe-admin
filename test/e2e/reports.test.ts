@@ -251,7 +251,52 @@ describe('Reports: Summary', () => {
   })
 })
 
+/** Types in a search box and presses a button in one browser task: always inside the 300 ms search delay. */
+async function searchThenPress(page: Page, placeholder: string, text: string, buttonName: string) {
+  await page.getByRole('button', { name: buttonName, exact: true }).evaluate((button, [placeholder, text]) => {
+    const input = document.querySelector<HTMLInputElement>(`input[placeholder="${placeholder}"]`)!
+    input.value = text!
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    if (!(button instanceof HTMLButtonElement)) throw new Error('Expected a button')
+    button.click()
+  }, [placeholder, text])
+}
+
+describe('Reports: Order history', () => {
+  it('exports the order number just typed, before the search delay ends, keeping the filters', async () => {
+    const csvQueries: URLSearchParams[] = []
+    const { page } = await open('/c/nuk/admin/reports/orders?payment=paid', {
+      'GET /admin/reports/orders.csv': ({ url: u }) => {
+        csvQueries.push(params(u))
+        return 'Order\r\n042\r\n'
+      },
+    })
+    await page.getByRole('button', { name: 'Order #042' }).waitFor()
+    const download = page.waitForEvent('download')
+    await searchThenPress(page, 'Order number', ' 042 ', 'Download CSV')
+    await download
+    expect(csvQueries).toHaveLength(1)
+    expect(lastQuery(csvQueries)).toEqual({ branchId: 'branch-1', from: TODAY, to: TODAY, search: '042', payment: 'paid', sort: 'placed', direction: 'desc' })
+    await expect.poll(() => new URL(page.url()).searchParams.get('search')).toBe('042')
+  })
+})
+
 describe('Reports: Sales by item', () => {
+  it('sends the search just typed to Telegram, before the search delay ends', async () => {
+    const previews: unknown[] = []
+    const { page } = await open('/c/nuk/admin/reports/items?categoryId=cat-2', {
+      'GET /admin/reports/destinations': () => ({ enabled: true, destinations: [] }),
+      'POST /admin/reports/telegram-preview': ({ body }) => {
+        previews.push(body)
+        return { text: 'Sales by item', receipt: { asOf: '2026-09-30T07:35:00.000Z', fingerprint: 'a'.repeat(64) } }
+      },
+    })
+    await page.getByText('Totals for 2 items').waitFor()
+    await searchThenPress(page, 'Find an item…', '  Latte  ', 'Send to Telegram')
+    await expect.poll(() => previews.length).toBeGreaterThan(0)
+    expect(previews[0]).toMatchObject({ kind: 'items', query: { branchId: 'branch-1', from: TODAY, to: TODAY, search: 'Latte', categoryId: 'cat-2' } })
+  })
+
   it('exports the visible search before the debounce fires, keeping the category and sort', async () => {
     const csvQueries: URLSearchParams[] = []
     const { page } = await open('/c/nuk/admin/reports/items?categoryId=cat-2&sort=sales&direction=asc', {
@@ -262,14 +307,7 @@ describe('Reports: Sales by item', () => {
     })
     await page.getByText('Totals for 2 items').waitFor()
     const download = page.waitForEvent('download')
-    // One browser task keeps even a slow runner inside the search delay.
-    await page.getByRole('button', { name: 'Download CSV' }).evaluate((button) => {
-      const input = document.querySelector<HTMLInputElement>('input[placeholder="Find an item…"]')!
-      input.value = '  Latte  '
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-      if (!(button instanceof HTMLButtonElement)) throw new Error('Expected a download button')
-      button.click()
-    })
+    await searchThenPress(page, 'Find an item…', '  Latte  ', 'Download CSV')
     await download
     expect(csvQueries).toHaveLength(1)
     expect(lastQuery(csvQueries)).toMatchObject({ search: 'Latte', categoryId: 'cat-2', sort: 'sales', direction: 'asc' })

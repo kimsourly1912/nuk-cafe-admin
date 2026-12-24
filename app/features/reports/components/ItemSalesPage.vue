@@ -75,6 +75,7 @@ const telegram = useReportDestinations()
 const sendModal = useOverlay().create(SendToTelegramModal)
 function openSend() {
   if (!request.value || !period.value || !branch.value) return
+  itemSearch.value?.apply()
   const label = periodButtonLabel(period.value, branch.value.today)
   const dates = periodLabel(period.value)
   sendModal.open({ kind: 'items', title: `Sales by item · ${label === dates ? dates : `${label} (${dates})`}`, query: queryText(request.value) })
