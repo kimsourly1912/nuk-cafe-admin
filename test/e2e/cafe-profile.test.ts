@@ -36,9 +36,10 @@ async function chooseLogo(page: Page) {
   return dialog
 }
 
-async function open(options: { width?: number, conflictOnce?: boolean } = {}) {
+async function open(options: { width?: number, conflictOnce?: Partial<CafeSettings> } = {}) {
   let settings = SAVED
-  let conflict = options.conflictOnce ?? false
+  let conflict = Boolean(options.conflictOnce)
+  const theirs = options.conflictOnce
   const saved: unknown[] = []
   const page = await createPage()
   await page.setViewportSize({ width: options.width ?? 1440, height: 900 })
@@ -50,7 +51,7 @@ async function open(options: { width?: number, conflictOnce?: boolean } = {}) {
       saved.push(body)
       if (conflict) {
         conflict = false
-        settings = { ...settings, version: settings.version + 1, name: 'Someone else\'s name' }
+        settings = { ...settings, version: settings.version + 1, ...theirs }
         throw failures.conflict('VERSION_CONFLICT', 'The cafe was changed by someone else. Reload it and try again.')
       }
       const input = body as { version: number, name: string, logoAssetId: string | null }
@@ -123,14 +124,28 @@ describe('Cafe profile', () => {
     expect(saved).toEqual([])
   })
 
-  it('someone else\'s save meanwhile: Reload keeps the input, then saves at the new version', async () => {
-    const { page, saved } = await open({ conflictOnce: true })
+  it('someone else\'s logo meanwhile: Reload takes it and keeps the typed name, and the save keeps both', async () => {
+    const { page, saved } = await open({ conflictOnce: { logoAssetId: 'asset-7', logoUrl: '/media/asset-7.webp' } })
+    await page.getByLabel('Cafe name').fill('Nuk Coffee House')
+    await page.getByRole('button', { name: 'Save changes' }).first().click()
+    await page.getByRole('button', { name: 'Reload' }).click()
+    await page.getByText('Someone else changed the cafe profile').waitFor({ state: 'detached' })
+    expect(await page.getByLabel('Cafe name').inputValue()).toBe('Nuk Coffee House')
+    expect(await page.getByText('You both changed the same settings').count()).toBe(0)
+    await page.getByRole('button', { name: 'Save changes' }).first().click()
+    await toast(page, 'Cafe profile saved').waitFor()
+    expect(saved.at(-1)).toEqual({ version: 3, name: 'Nuk Coffee House', logoAssetId: 'asset-7' })
+  })
+
+  it('both changed the name: Reload keeps this one, says so, then saves at the new version', async () => {
+    const { page, saved } = await open({ conflictOnce: { name: 'Someone else\'s name' } })
     await page.getByLabel('Cafe name').fill('Nuk Coffee House')
     await page.getByRole('button', { name: 'Save changes' }).first().click()
     await page.getByText('Someone else changed the cafe profile').waitFor()
     await page.getByRole('button', { name: 'Reload' }).click()
     await page.getByText('Someone else changed the cafe profile').waitFor({ state: 'detached' })
     expect(await page.getByLabel('Cafe name').inputValue()).toBe('Nuk Coffee House')
+    await page.getByText('Your edits were kept for Cafe name. Check them before saving.').waitFor()
     await page.getByRole('button', { name: 'Save changes' }).first().click()
     await toast(page, 'Cafe profile saved').waitFor()
     expect(saved).toEqual([

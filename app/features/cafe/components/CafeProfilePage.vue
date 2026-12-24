@@ -3,7 +3,8 @@
  * Cafe profile (`/admin/cafe`, D143; page-patterns §3, the settings blueprint): the cafe's name and
  * logo, shown on its menu, the counter, this admin and the account pages. One draft, one **Save
  * changes**: in the navbar from `lg`, in the bottom bar below it, while the draft has changes.
- * Leaving with changes asks first. Someone else's save (409) keeps the input and offers Reload. The
+ * Leaving with changes asks first. Someone else's save (409) keeps the input and offers Reload, which
+ * takes their profile and keeps only what this person changed (D153). The
  * web address is read-only: the platform team changes it (D142), since printed QR codes and links
  * carry it.
  */
@@ -11,7 +12,7 @@ import type { CafeSettings } from '#shared/contracts/cafe'
 import { CAFE_NAME_MAX } from '#shared/contracts/cafe'
 import { fetchCafeSettings, useCafeMutations, useCafeSettings } from '../composables/useCafeSettings'
 import type { CafeForm } from '../schemas/cafe-form'
-import { cafeFormSchema, toCafeForm, toUpdateCafeBody } from '../schemas/cafe-form'
+import { cafeFormSchema, mergeCafeForm, toCafeForm, toUpdateCafeBody } from '../schemas/cafe-form'
 
 /** The logo is shown at 20 to 48 px: 256 px stays sharp on a 3× screen. */
 const LOGO_MAX_EDGE = 256
@@ -37,6 +38,9 @@ watch(data, (settings) => {
 }, { immediate: true })
 
 const conflict = ref(false)
+const reloading = ref(false)
+/** After Reload: what both changed, where this input was kept. */
+const overlap = ref<string[]>([])
 const lastError = ref<string>()
 
 async function submit() {
@@ -44,13 +48,14 @@ async function submit() {
 }
 
 async function onSubmit() {
-  if (saving.value || uploading.value || !saved.value) return
+  if (saving.value || uploading.value || reloading.value || !saved.value) return
   saving.value = true
   lastError.value = undefined
   conflict.value = false
   const result = await save.execute(toUpdateCafeBody(state, saved.value.version))
   saving.value = false
   if (result.ok) {
+    overlap.value = []
     saved.value = result.data
     Object.assign(state, toCafeForm(result.data))
     unsaved.markClean()
@@ -58,6 +63,7 @@ async function onSubmit() {
   }
   if (result.status !== 'error') return
   if (result.error.code === 'VERSION_CONFLICT') {
+    overlap.value = []
     conflict.value = true
     return
   }
@@ -67,12 +73,28 @@ async function onSubmit() {
   if (!fieldErrors.length) lastError.value = result.error.message
 }
 
-/** Someone else saved: take their version, keep this input, save again to overwrite. */
+/** Someone else saved: their profile is the new baseline, with only this person's changes on top. */
 async function reload() {
-  const latest = await fetchCafeSettings().catch(() => undefined)
-  if (!latest) return
-  saved.value = latest
-  conflict.value = false
+  if (!saved.value || saving.value || uploading.value || reloading.value) return
+  reloading.value = true
+  lastError.value = undefined
+  try {
+    const latest = await fetchCafeSettings()
+    const theirs = toCafeForm(latest)
+    const result = mergeCafeForm(toCafeForm(saved.value), { ...state }, theirs)
+    saved.value = latest
+    unsaved.markClean(theirs)
+    Object.assign(state, result.merged)
+    form.value?.clear()
+    overlap.value = result.overlap
+    conflict.value = false
+  }
+  catch (error) {
+    lastError.value = getErrorMessage(error)
+  }
+  finally {
+    reloading.value = false
+  }
 }
 
 useSubmitShortcut(submit)
@@ -102,7 +124,7 @@ const address = computed(() => (saved.value ? `${origin}${tenantUrl(saved.value.
               label="Save changes"
               icon="i-lucide-save"
               class="hidden lg:inline-flex"
-              :disabled="!unsaved.isDirty.value || uploading"
+              :disabled="!unsaved.isDirty.value || uploading || reloading"
               :loading="saving"
               @click="submit()"
             />
@@ -142,8 +164,15 @@ const address = computed(() => (saved.value ? `${origin}${tenantUrl(saved.value.
           variant="subtle"
           icon="i-lucide-triangle-alert"
           title="Someone else changed the cafe profile"
-          description="Reload to base your changes on theirs (your input stays), then save again."
-          :actions="[{ label: 'Reload', color: 'neutral', variant: 'outline', onClick: reload }]"
+          description="Reload to get their changes and keep your edits. Review the result before saving."
+          :actions="[{ label: 'Reload', color: 'neutral', variant: 'outline', loading: reloading, disabled: uploading, onClick: reload }]"
+        />
+        <UAlert
+          v-if="overlap.length && unsaved.isDirty.value"
+          color="warning"
+          variant="subtle"
+          title="You both changed the same settings"
+          :description="`Your edits were kept for ${overlap.join(', ')}. Check them before saving.`"
         />
         <UAlert
           v-if="lastError"
@@ -261,7 +290,7 @@ const address = computed(() => (saved.value ? `${origin}${tenantUrl(saved.value.
           label="Save changes"
           icon="i-lucide-save"
           :loading="saving"
-          :disabled="uploading"
+          :disabled="uploading || reloading"
         />
       </BottomActionBar>
     </template>
