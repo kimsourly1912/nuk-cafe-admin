@@ -2,18 +2,21 @@ import { Api } from 'grammy'
 import type { Update } from 'grammy/types'
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
+import type { OrderSource } from '#shared/contracts/marketing'
 import type { CreatePromotionInput } from '#shared/contracts/menu-promotions'
 import { defaultCaption, postMenuUrl } from '#shared/contracts/marketing'
 import { updateBranchSettings } from '#server/features/branches'
-import type { Actor } from '#server/features/identity'
+import type { Actor, BranchActor } from '#server/features/identity'
 import { uploadImage } from '#server/features/media/media.service'
 import type { ObjectStore } from '#server/features/media/media.service'
 import { createCategory } from '#server/features/menu/categories.service'
 import { createItem, publishItem } from '#server/features/menu/items.service'
 import { createPromotion, endPromotion, getPromotion, updatePromotion } from '#server/features/menu/promotions.service'
 import type { TelegramSettings } from '#server/features/notifications/notifications.settings'
+import { completeOrder, markOrderReady, payOrder } from '#server/features/orders/counter.service'
 import { orders } from '#server/features/orders/orders.schema'
 import { placeOrder } from '#server/features/orders/orders.service'
+import { refundOrder } from '#server/features/orders/refund.service'
 import { promotionResults } from '#server/features/orders/reports.service'
 import * as postRepo from '#server/features/marketing/marketing.posts.repository'
 import { marketingChannelLinks, marketingChannels, marketingPosts } from '#server/features/marketing/marketing.schema'
@@ -566,5 +569,35 @@ describe('where orders came from', () => {
     const results = await promotionResults(db, TEST_TENANT, promotion.id)
     expect(results).toMatchObject({ orders: 2, bySource: { telegram: 1, facebook: 0 } })
     expectOutput(apiContract.admin.promotions.results, results)
+  })
+
+  it('leaves a refunded order out of the results, refunded while ready or after it was completed', async () => {
+    const menu = await setUpMenu(admin, 'Tea')
+    await updateBranchSettings(db, admin, menu.branchId, { version: 1, hours: [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, startMinute: 420, endMinute: 1260 })) })
+    const promotion = await createPromotion(db, admin, promotionInput({ name: 'Second', categoryIds: [menu.categoryId] }), crypto.randomUUID(), NOW)
+    const cashier: BranchActor = { ...admin, branchId: menu.branchId }
+    const line = { itemId: menu.item.id, variationId: menu.item.variations[0]!.id, modifierIds: [], quantity: 2, note: null }
+    /** An order for 2 at the promotion's price, paid and ready; collected too when `completed`. */
+    async function sold(source: OrderSource | undefined, completed: boolean) {
+      const customer: Actor = { userId: (await createUser(db)).id, tenantId: TEST_TENANT, role: 'customer' }
+      const { orderId } = await placeOrder(db, customer, { branchId: menu.branchId, tableToken: null, lines: [line], expectedTotalMinor: 560, source }, crypto.randomUUID(), NOW)
+      await payOrder(db, cashier, orderId, { version: 1, method: 'cash_usd' }, crypto.randomUUID(), later(1))
+      await markOrderReady(db, cashier, orderId, { version: 2 }, crypto.randomUUID(), later(2))
+      if (completed) await completeOrder(db, cashier, orderId, { version: 3 }, crypto.randomUUID(), later(3))
+      return orderId
+    }
+    const refund = (orderId: string, version: number) => refundOrder(db, cashier, orderId, { version, returnMethod: 'cash', note: 'Wrong drink' }, crypto.randomUUID(), later(10))
+    const results = () => promotionResults(db, TEST_TENANT, promotion.id)
+
+    const collected = await sold('telegram', true)
+    const ready = await sold('facebook', false)
+    await sold(undefined, true)
+    expect(await results()).toEqual({ orders: 3, units: 6, discountMinor: 420, salesMinor: 1680, bySource: { telegram: 1, facebook: 1 } })
+    await refund(collected, 4)
+    expect(await results()).toEqual({ orders: 2, units: 4, discountMinor: 280, salesMinor: 1120, bySource: { telegram: 0, facebook: 1 } })
+    await refund(ready, 3)
+    expect(await results()).toEqual({ orders: 1, units: 2, discountMinor: 140, salesMinor: 560, bySource: { telegram: 0, facebook: 0 } })
+    // Another cafe asking about the same promotion gets nothing.
+    expect(await promotionResults(db, OTHER, promotion.id)).toMatchObject({ orders: 0, salesMinor: 0 })
   })
 })

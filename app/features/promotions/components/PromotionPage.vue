@@ -200,7 +200,7 @@ const more = computed<DropdownMenuItem[]>(() => {
               v-if="promotion.phase === 'live' || promotion.phase === 'ended'"
               class="text-xs text-muted"
             >
-              Orders paid and not cancelled, with at least one item at this promotion's price.<template v-if="results?.bySource.telegram">
+              Orders paid and not cancelled or refunded, with at least one item at this promotion's price.<template v-if="results?.bySource.telegram">
                 {{ ' ' }}<strong class="text-highlighted">{{ pluralize(results.bySource.telegram, ['order', 'orders']) }} from Telegram posts.</strong>
               </template>
             </p>

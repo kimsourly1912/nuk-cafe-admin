@@ -72,8 +72,7 @@ export type PromotionTargetRef = v.InferOutput<typeof promotionTargetRefSchema>
 
 export type Promotion = v.InferOutput<typeof promotionSchema>
 
-/** How a promotion did (`GET …/promotions/{id}/results`): orders paid and not cancelled. */
-/** How a promotion did (`GET …/promotions/{id}/results`): orders paid and not cancelled. */
+/** How a promotion did (`GET …/promotions/{id}/results`): orders paid and not cancelled or refunded. */
 export type PromotionResults = v.InferOutput<typeof promotionResultsSchema>
 
 /** On the customer menu: a live promotion with what it applies to now. */
