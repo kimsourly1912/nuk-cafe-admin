@@ -35,7 +35,7 @@ const tenantPath = useTenantPath()
 
 const route = useRoute()
 const branchId = computed(() => String(route.params.branchId ?? ''))
-const { user } = useCounterSession()
+const { user, can } = useCounterSession()
 const branch = computed(() => user.value?.branches.find(b => b.id === branchId.value) ?? null)
 
 const { query, queue, now, serverOffset, updatedAt, localNow, isNew, muted, sound } = useCounterQueue(branchId)
@@ -52,7 +52,7 @@ const opening = useBranchOpening(branchId, { fromQueue: true })
 const closedNote = computed(() => (opening.value ? openingText(opening.value) : undefined))
 // Online orders paused (D199): part of the queue's answer, so another tablet's pause shows here too.
 const { current: pause, pausedUntil, resume } = useBranchPause(branchId, { fromQueue: true })
-const canResume = computed(() => !!branch.value && branch.value.role !== 'staff')
+const canResume = computed(() => can(branchId.value, 'branch:pause'))
 const pauseDetail = computed(() => [pause.value?.pausedByName && `By ${pause.value.pausedByName}`, pause.value?.reason].filter(Boolean).join(' · ') || undefined)
 
 const { isCompact } = useLayoutContext()

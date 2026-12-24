@@ -267,6 +267,33 @@ describe('pausing online orders at the counter (D199)', () => {
     }
   })
 
+  it('Resume now follows the permission, not the role\'s name: an owner on the branch\'s staff has it, plain staff don\'t', { timeout: 60_000 }, async () => {
+    const cookie = await cookieOf(seed.customers.popupManager)
+    const client = e2eDatabase(seed.dbFile)
+    const paused = await (await post(`${branchId}/pause`, cookie, { for: '30m' })).json() as { pausedUntil: string }
+    try {
+      await client.execute({ sql: 'insert into branch_staff (tenant_id, branch_id, user_id, role, created_at) select b.tenant_id, b.id, u.id, \'staff\', ? from branches b, user u where b.id = ? and u.email = ?', args: [Date.now(), branchId, seed.owner.email] })
+      const owner = await atCounter(1180, undefined, seed.owner)
+      const session = await (await owner.request.get(url('/api/c/nuk/counter/me'))).json() as { branches: { id: string, role: string }[] }
+      expect(session.branches.find(b => b.id === branchId)?.role).toBe('staff')
+      const banner = (page: Page) => page.getByRole('status').filter({ hasText: 'Online orders paused until' })
+      await banner(owner).getByRole('button', { name: 'Resume now' }).waitFor({ timeout: 5000 })
+
+      // Riverside takes other files' orders, so only this tab's answer says it's paused.
+      const staff = await atCounter(1180, page => page.route(`**/api/c/nuk/counter/${seed.openBranchId}/orders`, async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: { ...await response.json(), pause: { branchId: seed.openBranchId, pausedUntil: paused.pausedUntil, reason: null, pausedByName: null } } })
+      }), seed.customers.cashier, `/c/nuk/counter/${seed.openBranchId}`)
+      await banner(staff).waitFor()
+      expect(await banner(staff).getByRole('button', { name: 'Resume now' }).count()).toBe(0)
+    }
+    finally {
+      await client.execute({ sql: 'delete from branch_staff where branch_id = ? and user_id = (select id from user where email = ?)', args: [branchId, seed.owner.email] })
+      client.close()
+      expect((await post(`${branchId}/resume`, cookie, { expectedUntil: paused.pausedUntil })).status).toBe(200)
+    }
+  })
+
   it('checkout drops "isn\'t taking online orders" once a new quote shows the pause has ended', { timeout: 60_000 }, async () => {
     const cookie = await cookieOf(seed.customers.popupManager)
     const page = await createPage()
