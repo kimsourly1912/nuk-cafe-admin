@@ -3,6 +3,7 @@ import type { Page, Request } from 'playwright-core'
 import { describe, expect, it } from 'vitest'
 import type { Promotion, PromotionResults } from '../../shared/contracts/menu-promotions'
 import { AIRPORT, failures, MENU_COFFEE, MENU_TEA, menuItemSummaryOf, mockApi, pageOf, RIVERSIDE, setupE2e, toast } from './support/mock-api'
+import { allowBrowserProblems } from './support/browser-problems'
 import { uploadedImage } from './support/uploads'
 
 await setupE2e()
@@ -51,6 +52,8 @@ interface Options {
   promotions?: Promotion[]
   results?: PromotionResults
   conflictOnce?: boolean
+  /** What the other admin's save did, when `conflictOnce`: their fields, or the draft deleted. */
+  theirs?: Partial<Promotion> | 'deleted'
 }
 
 async function open(path: string, options: Options = {}) {
@@ -80,7 +83,8 @@ async function open(path: string, options: Options = {}) {
       if (conflict) {
         conflict = false
         const current = store.get(idOf(u))!
-        store.set(current.id, { ...current, version: current.version + 1, name: 'Someone else' })
+        if (options.theirs === 'deleted') store.delete(current.id)
+        else store.set(current.id, { ...current, version: current.version + 1, ...(options.theirs ?? { name: 'Someone else' }) })
         throw failures.conflict('VERSION_CONFLICT', 'This promotion was changed by someone else.')
       }
       const current = store.get(idOf(u))!
@@ -313,6 +317,59 @@ describe('Promotions', () => {
     await page.getByRole('button', { name: 'Save changes' }).click()
     await toast(page, '"Coffee fortnight" saved').waitFor()
     expect(sent.map(s => (s.body as { version: number }).version)).toEqual([1, 2])
+  })
+
+  it('reload takes a price someone else saved, keeps this admin\'s own change, and saves both', async () => {
+    const { page, sent } = await open(`/admin/promotions/${COFFEE_WEEK.id}/edit`, { conflictOnce: true, theirs: { discount: { kind: 'percent', percent: 10 }, label: '10% off', endsOn: day(9) } })
+    await page.getByLabel('Description').fill('Every coffee, all week.')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await page.getByRole('button', { name: 'Reload' }).click()
+    await expect.poll(() => page.getByRole('spinbutton').first().inputValue()).toBe('10')
+    await page.getByText('Their changes are in the form, with yours kept.', { exact: false }).waitFor()
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await toast(page, '"Coffee week" saved').waitFor()
+    expect(sent[1]!.body).toMatchObject({ version: 2, description: 'Every coffee, all week.', discount: { kind: 'percent', percent: 10 }, startsOn: day(-1), endsOn: day(9) })
+  })
+
+  it('reload names what both admins changed, before saving', async () => {
+    const { page, sent } = await open(`/admin/promotions/${COFFEE_WEEK.id}/edit`, { conflictOnce: true, theirs: { discount: { kind: 'percent', percent: 10 }, label: '10% off', name: 'Someone else' } })
+    const percent = page.getByRole('spinbutton').first()
+    await percent.fill('30')
+    await percent.blur()
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await page.getByRole('button', { name: 'Reload' }).click()
+    await page.getByText('You both changed the discount: yours are kept. Check them, then save.').waitFor()
+    expect(await percent.inputValue()).toBe('30')
+    expect(await page.getByLabel('Name').inputValue()).toBe('Someone else')
+    expect(sent).toHaveLength(1)
+  })
+
+  it('reload says when the promotion ended, was deleted, or can\'t be loaded', async () => {
+    const reload = async (id: string, theirs: Options['theirs'], save: string) => {
+      const opened = await open(`/admin/promotions/${id}/edit`, { conflictOnce: true, theirs })
+      await opened.page.getByLabel('Name').fill('Changed')
+      await opened.page.getByRole('button', { name: save }).click()
+      await opened.page.getByRole('button', { name: 'Reload' }).waitFor()
+      return opened
+    }
+    const ended = await reload(COFFEE_WEEK.id, { status: 'ended', phase: 'ended', endedAt: new Date().toISOString() }, 'Save changes')
+    await ended.page.getByRole('button', { name: 'Reload' }).click()
+    await ended.page.getByText('Someone ended this promotion meanwhile.', { exact: false }).waitFor()
+
+    const deleted = await reload(DRAFT.id, 'deleted', 'Save draft')
+    await deleted.page.getByRole('button', { name: 'Reload' }).click()
+    await deleted.page.getByText('Someone deleted this draft meanwhile.', { exact: false }).waitFor()
+    expect(await deleted.page.getByLabel('Name').inputValue()).toBe('Changed')
+
+    const offline = await reload(COFFEE_WEEK.id, { name: 'Theirs' }, 'Save changes')
+    allowBrowserProblems(/GET \/api\/c\/nuk\/admin\/menu\/promotions\/promo-1 → 500/)
+    offline.api.set({ 'GET /admin/menu/promotions/{id}': () => {
+      throw failures.server()
+    } })
+    await offline.page.getByRole('button', { name: 'Reload' }).click()
+    await offline.page.getByText('Couldn\'t load the latest version.', { exact: false }).waitFor()
+    // Reload is still there to try again.
+    await offline.page.getByRole('button', { name: 'Reload' }).waitFor()
   })
 
   it('deletes a draft from the library after asking', async () => {

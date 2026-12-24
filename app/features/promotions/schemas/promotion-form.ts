@@ -1,6 +1,8 @@
 import * as v from 'valibot'
 import type { CreatePromotionInput, Discount, Promotion, PromotionPhase } from '#shared/contracts/menu-promotions'
 import { PROMOTION_DESCRIPTION_MAX, PROMOTION_NAME_MAX, PROMOTION_TARGETS_MAX } from '#shared/contracts/menu-promotions'
+import type { FormPart } from '~/utils/form-value'
+import { mergeFormChanges } from '~/utils/form-value'
 import { fromMinor, toMinor } from '~/utils/money'
 import { previewList } from '~/utils/text'
 
@@ -99,6 +101,51 @@ export function toPromotionBody(form: PromotionForm): Omit<CreatePromotionInput,
     endsOn: form.endsOn,
     posterId: form.posterId ?? null,
   }
+}
+
+const FORM_PARTS: FormPart<PromotionForm>[] = [
+  { label: 'Name', keys: ['name'] },
+  { label: 'Description', keys: ['description'] },
+  { label: 'Discount', keys: ['kind', 'percent', 'amount'] },
+  { label: 'What\'s included', keys: ['scope', 'itemIds', 'categoryIds'] },
+  { label: 'First day', keys: ['startsOn'] },
+  { label: 'Last day', keys: ['endsOn'] },
+  { label: 'Branches', keys: ['allBranches', 'branchIds'] },
+  { label: 'Poster', keys: ['posterId', 'posterUrl'] },
+]
+
+/** `ids` in the order of the first of `lists` that holds the same ones: another order is no change. */
+const inOrderOf = (ids: string[], ...lists: string[][]) =>
+  lists.find(list => list.length === ids.length && list.every(id => ids.includes(id))) ?? ids
+
+/**
+ * Someone else saved the promotion while this form was open: their version with this admin's
+ * changes on top (D153). `overlap` names what both changed, where this admin's input was kept.
+ * What a choice leaves behind and doesn't save (an amount typed before going back to percent)
+ * isn't a change.
+ */
+export function mergePromotionForm(base: PromotionForm, mine: PromotionForm, theirs: PromotionForm) {
+  const chosen = mine.scope === 'selected'
+  const { merged, overlap } = mergeFormChanges({
+    base,
+    theirs,
+    mine: {
+      ...mine,
+      percent: mine.kind === 'percent' ? mine.percent : undefined,
+      amount: mine.kind === 'amount' ? mine.amount : undefined,
+      itemIds: chosen ? inOrderOf(mine.itemIds, base.itemIds, theirs.itemIds) : [],
+      categoryIds: chosen ? inOrderOf(mine.categoryIds, base.categoryIds, theirs.categoryIds) : [],
+      branchIds: mine.allBranches ? [] : inOrderOf(mine.branchIds, base.branchIds, theirs.branchIds),
+    },
+    parts: FORM_PARTS,
+  })
+  // One moved the first day past the other's last day: this admin's two days stay together.
+  if (mine.endsOn === null || mine.endsOn >= mine.startsOn) {
+    if (merged.endsOn !== null && merged.endsOn < merged.startsOn) {
+      return { merged: { ...merged, startsOn: mine.startsOn, endsOn: mine.endsOn }, overlap: [...overlap.filter(part => part !== 'First day' && part !== 'Last day'), 'Dates'] }
+    }
+  }
+  return { merged, overlap }
 }
 
 // --- Dates ---

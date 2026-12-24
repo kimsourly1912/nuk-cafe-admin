@@ -4,8 +4,8 @@
  * the order an owner thinks (what it's called, how much off, on what, when, where, the poster), and
  * beside them from `lg` how customers will see it. A new promotion or a draft saves as a draft or
  * publishes; a published one saves its changes (the menu shows them at once). `copy` starts a new
- * one from another (Run again). Leaving with changes asks first; someone else's save (409) keeps
- * the input and offers Reload.
+ * one from another (Run again). Leaving with changes asks first; someone else's save (409) offers
+ * Reload: their version with this admin's changes on top (`mergePromotionForm`, D153).
  */
 import type { Promotion } from '#shared/contracts/menu-promotions'
 import { discountLabel, discountOff, PROMOTION_DESCRIPTION_MAX } from '#shared/contracts/menu-promotions'
@@ -13,7 +13,7 @@ import { useCategoryOptions } from '~/features/categories'
 import { useBranchOptions } from '~/features/branches'
 import { fetchPromotion, usePromotionList, usePromotionMenuItems, usePromotionMutations } from '../composables/usePromotions'
 import type { PromotionForm } from '../schemas/promotion-form'
-import { addDays, categoryPath, daysBetween, formDiscount, localToday, newPromotionForm, overlapping, pickerTree, promotionFormSchema, toPromotionBody, toPromotionForm, whenText } from '../schemas/promotion-form'
+import { addDays, categoryPath, daysBetween, formDiscount, localToday, mergePromotionForm, newPromotionForm, overlapping, pickerTree, promotionFormSchema, toPromotionBody, toPromotionForm, whenText } from '../schemas/promotion-form'
 import PromotionDateField from './PromotionDateField.vue'
 import PromotionPosterInput from './PromotionPosterInput.vue'
 import PromotionTargetsModal from './PromotionTargetsModal.vue'
@@ -135,6 +135,14 @@ const example = computed(() => {
 // --- Saving ---
 
 const conflict = ref(false)
+const reloading = ref(false)
+/** After Reload: what both admins changed, where this input was kept. */
+const reloaded = ref<{ overlap: string[] } | null>(null)
+const reloadedText = computed(() => {
+  const overlap = reloaded.value?.overlap ?? []
+  if (!overlap.length) return 'Their changes are in the form, with yours kept. Save to keep both.'
+  return `You both changed the ${previewList(overlap.map(part => part.toLowerCase()), overlap.length)}: yours are kept. Check them, then save.`
+})
 const lastError = ref<string>()
 const publishing = ref(false)
 
@@ -147,10 +155,11 @@ const FIELD: Record<string, string> = { 'discount.percent': 'percent', 'discount
 const fieldOf = (path: string) => FIELD[path] ?? path.replace(/\.\d+$/, '')
 
 async function onSubmit() {
-  if (saving.value || uploading.value) return
+  if (saving.value || uploading.value || reloading.value) return
   saving.value = true
   lastError.value = undefined
   conflict.value = false
+  reloaded.value = null
   const body = toPromotionBody(state)
   const result = saved.value
     ? await update.execute({ id: saved.value.id, wasDraft: saved.value.status === 'draft', body: { ...body, version: saved.value.version, publish: publishing.value } })
@@ -172,13 +181,42 @@ async function onSubmit() {
   if (!fieldErrors.length) lastError.value = result.error.message
 }
 
-/** Someone else saved: base the save on their version, keeping this input. */
+/** Someone else saved: takes their version, with what this admin changed kept on top. */
 async function reload() {
-  if (!saved.value) return
-  const latest = await fetchPromotion(saved.value.id).catch(() => undefined)
-  if (!latest) return
+  const current = saved.value
+  if (!current || reloading.value) return
+  reloading.value = true
+  lastError.value = undefined
+  let latest: Promotion
+  try {
+    latest = await fetchPromotion(current.id)
+  }
+  catch (error) {
+    if (ApiError.from(error).kind === 'not_found') {
+      conflict.value = false
+      lastError.value = 'Someone deleted this draft meanwhile. To keep your changes, copy them into a new promotion.'
+    }
+    else {
+      lastError.value = 'Couldn\'t load the latest version. Check the connection and try again.'
+    }
+    return
+  }
+  finally {
+    reloading.value = false
+  }
+  if (latest.status === 'ended') {
+    conflict.value = false
+    lastError.value = 'Someone ended this promotion meanwhile. It can\'t be changed anymore: use Run again on its page to start a new one.'
+    return
+  }
+  const theirs = toPromotionForm(latest)
+  const { merged, overlap } = mergePromotionForm(toPromotionForm(current), cloneFormValue(state), theirs)
   saved.value = latest
+  unsaved.markClean(theirs)
+  Object.assign(state, merged)
+  form.value?.clear()
   conflict.value = false
+  reloaded.value = { overlap }
 }
 
 useSubmitShortcut(() => submit(!isDraft.value))
@@ -255,8 +293,16 @@ useSubmitShortcut(() => submit(!isDraft.value))
             variant="subtle"
             icon="i-lucide-triangle-alert"
             title="Someone else changed this promotion"
-            description="Reload to base your changes on theirs (your input stays), then save again."
-            :actions="[{ label: 'Reload', color: 'neutral', variant: 'outline', onClick: reload }]"
+            description="Nothing was saved. Reload to get their changes: what you changed stays in the form."
+            :actions="[{ label: 'Reload', color: 'neutral', variant: 'outline', loading: reloading, onClick: reload }]"
+          />
+          <UAlert
+            v-if="reloaded"
+            :color="reloaded.overlap.length ? 'warning' : 'info'"
+            variant="subtle"
+            icon="i-lucide-git-merge"
+            title="Loaded the latest version"
+            :description="reloadedText"
           />
           <UAlert
             v-if="lastError"

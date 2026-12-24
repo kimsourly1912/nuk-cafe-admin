@@ -1,7 +1,7 @@
 import * as v from 'valibot'
 import { describe, expect, it } from 'vitest'
 import type { Promotion } from '#shared/contracts/menu-promotions'
-import { addDays, categoryPath, dateText, newPromotionForm, overlapping, pickerTree, promotionFormSchema, targetsText, timingText, toPromotionBody, toPromotionForm, whenText } from '../schemas/promotion-form'
+import { addDays, categoryPath, dateText, mergePromotionForm, newPromotionForm, overlapping, pickerTree, promotionFormSchema, targetsText, timingText, toPromotionBody, toPromotionForm, whenText } from '../schemas/promotion-form'
 
 const issues = (form: unknown) => v.safeParse(promotionFormSchema, form).issues?.map(i => [v.getDotPath(i), i.message]) ?? []
 
@@ -39,6 +39,48 @@ describe('the promotion form', () => {
   it('opens a saved promotion as it was saved', () => {
     const form = toPromotionForm(promotion({ discount: { kind: 'amount', amountMinor: 125 }, poster: { id: 'a1', url: '/media/a1.png', smallUrl: '/media/small.webp' }, branches: [{ id: 'b1', name: 'Riverside' }] }))
     expect(form).toMatchObject({ kind: 'amount', amount: 1.25, percent: undefined, categoryIds: ['coffee'], allBranches: false, branchIds: ['b1'], posterId: 'a1', posterUrl: '/media/a1.png' })
+  })
+})
+
+describe('someone else saved first (Reload)', () => {
+  const base = toPromotionForm(promotion({
+    items: [{ id: 'a', name: 'Latte', status: 'active' }, { id: 'b', name: 'Mocha', status: 'active' }],
+    branches: [{ id: 'b1', name: 'Riverside' }, { id: 'b2', name: 'Kiosk' }],
+    poster: { id: 'old', url: '/media/old.png', smallUrl: '/media/old.png' },
+  }))
+  const theirs = {
+    ...base, name: 'Theirs', kind: 'amount' as const, percent: undefined, amount: 1, scope: 'menu' as const, itemIds: [], categoryIds: [],
+    allBranches: true, branchIds: [], startsOn: '2026-10-16', endsOn: '2026-10-30', posterId: 'new', posterUrl: '/media/new.png',
+  }
+
+  it('takes every field this admin didn\'t change, and keeps the one they did', () => {
+    const { merged, overlap } = mergePromotionForm(base, { ...base, description: 'Mine' }, theirs)
+    expect(merged).toEqual({ ...theirs, description: 'Mine' })
+    expect(overlap).toEqual([])
+  })
+
+  it('names what both changed, and keeps this admin\'s', () => {
+    const mine = {
+      ...base, name: 'Mine', percent: 30, itemIds: ['a'], branchIds: ['b1'], startsOn: '2026-10-17', endsOn: '2026-10-25', posterId: undefined, posterUrl: undefined,
+    }
+    const { merged, overlap } = mergePromotionForm(base, mine, theirs)
+    expect(merged).toEqual(mine)
+    expect(overlap).toEqual(['Name', 'Discount', 'What\'s included', 'First day', 'Last day', 'Branches', 'Poster'])
+  })
+
+  it('doesn\'t take a choice left behind, or the same ids in another order, for a change', () => {
+    // Switched to an amount, typed one, and back to percent: the discount is what it was.
+    const mine = { ...base, amount: 2, itemIds: ['b', 'a'], branchIds: ['b2', 'b1'] }
+    expect(mergePromotionForm(base, mine, theirs)).toEqual({ merged: theirs, overlap: [] })
+    // Both chose the same items in another order: nothing to check.
+    const added = { ...base, itemIds: ['a', 'b', 'c'] }
+    expect(mergePromotionForm(base, { ...base, itemIds: ['c', 'b', 'a'] }, added)).toEqual({ merged: added, overlap: [] })
+  })
+
+  it('never puts a first day after the last: both days stay this admin\'s, and are named', () => {
+    const { merged, overlap } = mergePromotionForm(base, { ...base, startsOn: '2026-10-20' }, { ...base, endsOn: '2026-10-18' })
+    expect(merged).toMatchObject({ startsOn: '2026-10-20', endsOn: base.endsOn })
+    expect(overlap).toEqual(['Dates'])
   })
 })
 
