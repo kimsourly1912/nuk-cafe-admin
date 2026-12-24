@@ -72,16 +72,28 @@ export const checkoutWaitMessage = (seconds: number) => seconds > 0
  */
 export type PlaceFailure = 'requote' | 'table' | 'signIn' | 'stop' | 'retry' | 'rateLimit' | 'keyConflict'
 
-export function placeFailure(error: unknown): { kind: PlaceFailure, message: string } {
+export interface CheckoutFailure {
+  kind: PlaceFailure
+  message: string
+  /**
+   * The refusal says the order couldn't be ordered then, so an orderable quote proves it solved.
+   * Never on the others: a quote doesn't say what happened to an order already sent, nor that the
+   * customer has seen the new prices.
+   */
+  untilOrderable?: true
+}
+
+export function placeFailure(error: unknown): CheckoutFailure {
   const apiError = ApiError.from(error)
   if (apiError.kind === 'rate_limited') return { kind: 'rateLimit', message: checkoutWaitMessage(checkoutRetrySeconds(apiError)) }
   switch (apiError.code) {
     case 'IDEMPOTENCY_MISMATCH':
       return { kind: 'keyConflict', message: 'Check Your orders for your earlier order before placing another.' }
     case 'PRICES_CHANGED':
+      return { kind: 'requote', message: apiError.message }
     case 'ORDER_NOT_ORDERABLE':
     case 'ORDERING_CLOSED':
-      return { kind: 'requote', message: apiError.message }
+      return { kind: 'requote', message: apiError.message, untilOrderable: true }
     case 'TABLE_UNAVAILABLE':
       return { kind: 'table', message: apiError.message }
     case 'TOO_MANY_UNPAID_ORDERS':

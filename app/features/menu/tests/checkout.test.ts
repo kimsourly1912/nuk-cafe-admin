@@ -61,9 +61,18 @@ describe('a refused order', () => {
   const refused = (status: number, code: string) => ApiError.fromResponse(status, { statusCode: status, data: { code, message: `server: ${code}` } })
 
   it('prices, items or hours changed: ask again and say why', () => {
-    for (const code of ['PRICES_CHANGED', 'ORDER_NOT_ORDERABLE', 'ORDERING_CLOSED']) {
-      expect(placeFailure(refused(409, code))).toEqual({ kind: 'requote', message: `server: ${code}` })
+    expect(placeFailure(refused(409, 'PRICES_CHANGED'))).toEqual({ kind: 'requote', message: 'server: PRICES_CHANGED' })
+    for (const code of ['ORDER_NOT_ORDERABLE', 'ORDERING_CLOSED']) {
+      expect(placeFailure(refused(409, code))).toEqual({ kind: 'requote', message: `server: ${code}`, untilOrderable: true })
     }
+  })
+
+  it('only "can\'t be ordered now" is solved by an orderable quote', () => {
+    const others = [
+      refused(409, 'PRICES_CHANGED'), refused(409, 'TABLE_UNAVAILABLE'), refused(409, 'TOO_MANY_UNPAID_ORDERS'), refused(422, 'IDEMPOTENCY_MISMATCH'),
+      ApiError.fromResponse(401, {}), ApiError.fromResponse(429, {}), ApiError.fromResponse(500, {}), new TypeError('Failed to fetch'),
+    ]
+    for (const error of others) expect(placeFailure(error).untilOrderable).toBeUndefined()
   })
 
   it('a table, the unpaid limit, the gates, and a lost answer', () => {

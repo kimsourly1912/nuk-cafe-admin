@@ -267,6 +267,33 @@ describe('pausing online orders at the counter (D199)', () => {
     }
   })
 
+  it('checkout drops "isn\'t taking online orders" once a new quote shows the pause has ended', { timeout: 60_000 }, async () => {
+    const cookie = await cookieOf(seed.customers.popupManager)
+    const page = await createPage()
+    await asNewVisitor(page)
+    await page.clock.install()
+    await page.addInitScript(id => localStorage.setItem('nuk-cafe:branch', id), branchId)
+    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    await page.getByRole('button', { name: 'Add Banana Bread to order' }).filter({ visible: true }).click()
+    await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
+    await page.getByLabel('Your name').fill('Paused guest')
+    const place = page.getByRole('button', { name: /^Place order/ }).filter({ visible: true })
+    await expect.poll(() => place.isEnabled()).toBe(true)
+
+    const paused = await (await post(`${branchId}/pause`, cookie, { for: '15m' })).json() as { pausedUntil: string }
+    const refusal = page.getByRole('alert').filter({ hasText: 'isn\'t taking online orders right now' })
+    try {
+      await place.click()
+      await refusal.waitFor()
+    }
+    finally {
+      expect((await post(`${branchId}/resume`, cookie, { expectedUntil: paused.pausedUntil })).status).toBe(200)
+    }
+    await page.clock.runFor('01:01')
+    await expect.poll(() => place.isEnabled()).toBe(true)
+    await refusal.waitFor({ state: 'hidden', timeout: 5000 })
+  })
+
   it('offers timed pauses and refuses Until closing for a branch with no closing time', async () => {
     const page = await atCounter()
     await page.getByText('Open', { exact: true }).first().waitFor()
