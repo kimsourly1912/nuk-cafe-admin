@@ -163,7 +163,7 @@ describe('the QR for an order', () => {
     await saveKhqrSettings(db, owner, SETTINGS)
     const orderId = await place()
     await expectApiError(() => qr(orderId, 'KHR'), 409, 'NO_EXCHANGE_RATE')
-    await setExchangeRate(db, owner, { khrPerUsd: 4100 }, monday('11:00'))
+    await setExchangeRate(db, owner, { version: 0, khrPerUsd: 4100 }, monday('11:00'))
     const charge = await qr(orderId, 'KHR')
     expect(charge).toMatchObject({ currency: 'KHR', amount: toRiel(875, 4100), khrPerUsd: 4100 })
     expect(charge.amount).toBe(35_900)
@@ -201,14 +201,14 @@ describe('paying with the QR shown', () => {
 
   it('retains the paid riel after the rate changes, including when the owner records a refund', async () => {
     await saveKhqrSettings(db, owner, SETTINGS)
-    await setExchangeRate(db, owner, { khrPerUsd: 4100 }, monday('11:00'))
+    await setExchangeRate(db, owner, { version: 0, khrPerUsd: 4100 }, monday('11:00'))
     const id = await place()
     const charge = await qr(id, 'KHR')
     const key = () => crypto.randomUUID()
     const paid = await payOrder(db, cashier, id, { version: 1, method: 'khqr', chargeId: charge.id, reference: null }, key(), monday('12:03'))
     const payment = { method: 'khqr', amountMinor: 875, amountKhr: null, khqrPaid: { currency: 'KHR', amount: 35_900 } }
     expect(paid.payment).toMatchObject(payment)
-    await setExchangeRate(db, owner, { khrPerUsd: 5000 }, monday('12:04'))
+    await setExchangeRate(db, owner, { version: 1, khrPerUsd: 5000 }, monday('12:04'))
     await markOrderReady(db, cashier, id, { version: 2 }, key(), monday('12:05'))
     await completeOrder(db, cashier, id, { version: 3 }, key(), monday('12:06'))
     const detail = await refundOrder(db, { ...owner, branchId }, id, { version: 4, returnMethod: 'khqr', note: 'Returned in bank app' }, key(), monday('12:07'))
@@ -283,8 +283,8 @@ describe('QR authorization at commit', () => {
 
   it('refuses a riel rate changed after validation and can retry with the new rate', async () => {
     const id = await place()
-    await setExchangeRate(db, owner, { khrPerUsd: 4100 }, monday('12:01'))
-    const on = interleaved(db, () => setExchangeRate(db, owner, { khrPerUsd: 4200 }, monday('12:03')))
+    await setExchangeRate(db, owner, { version: 0, khrPerUsd: 4100 }, monday('12:01'))
+    const on = interleaved(db, () => setExchangeRate(db, owner, { version: 1, khrPerUsd: 4200 }, monday('12:03')))
     await expectApiError(() => createKhqrCharge(on, cashier, id, { currency: 'KHR' }, monday('12:04')), 409, 'ORDER_CHANGED')
     expect(await db.select().from(khqrCharges)).toHaveLength(0)
     expect((await qr(id, 'KHR', monday('12:04'))).amount).toBe(toRiel(875, 4200))

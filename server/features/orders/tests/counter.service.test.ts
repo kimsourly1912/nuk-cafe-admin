@@ -141,7 +141,7 @@ describe('the queue', () => {
   })
 
   it('carries the riel rate in force', async () => {
-    await setExchangeRate(db, rateSetter, { khrPerUsd: 4100 }, monday('09:00'))
+    await setExchangeRate(db, rateSetter, { version: 0, khrPerUsd: 4100 }, monday('09:00'))
     expect((await listCounterQueue(db, cashier, NOON)).khrRate).toEqual({ khrPerUsd: 4100, effectiveFrom: monday('09:00').toISOString(), setBy: { name: 'Kim' } })
   })
 
@@ -205,7 +205,7 @@ describe('taking payment', () => {
   })
 
   it('cash in riel: the riel at the rate in force, rounded up to 100, and the rate are recorded', async () => {
-    await setExchangeRate(db, rateSetter, { khrPerUsd: 4100 }, monday('09:00'))
+    await setExchangeRate(db, rateSetter, { version: 0, khrPerUsd: 4100 }, monday('09:00'))
     const orderId = await place(sokha)
     const order = await pay(orderId, { version: 1, method: 'cash_khr', khrPerUsd: 4100 })
     expect(order.payment).toMatchObject({ method: 'cash_khr', amountMinor: 875, amountKhr: 35_900, khrPerUsd: 4100 })
@@ -214,7 +214,7 @@ describe('taking payment', () => {
   it('cash in riel is refused without a rate, and at a rate other than the one in force', async () => {
     const orderId = await place(sokha)
     await expectApiError(() => pay(orderId, { version: 1, method: 'cash_khr', khrPerUsd: 4100 }), 409, 'NO_EXCHANGE_RATE')
-    await setExchangeRate(db, rateSetter, { khrPerUsd: 4150 }, monday('09:00'))
+    await setExchangeRate(db, rateSetter, { version: 0, khrPerUsd: 4150 }, monday('09:00'))
     await expectApiError(() => pay(orderId, { version: 1, method: 'cash_khr', khrPerUsd: 4100 }), 409, 'EXCHANGE_RATE_CHANGED')
     expect(await paymentsOf(orderId)).toEqual([])
     expect(await statusOf(orderId)).toBe('awaiting_payment')
@@ -233,7 +233,7 @@ describe('taking payment', () => {
     ]
 
     it.each(methods)('cannot be paid by hand by that cashier with %s; nothing is written', async (_name, input) => {
-      await setExchangeRate(db, rateSetter, { khrPerUsd: 4100 }, monday('09:00'))
+      await setExchangeRate(db, rateSetter, { version: 0, khrPerUsd: 4100 }, monday('09:00'))
       const orderId = await place(cashier)
       const k = key()
       await expectApiError(() => pay(orderId, input, cashier, monday('12:05'), db, k), 403, 'OWN_ORDER_PAYMENT')
@@ -346,12 +346,12 @@ describe('two cashiers, or a retry', () => {
   })
 
   it('a riel payment retried after the rate changed still returns the first answer', async () => {
-    await setExchangeRate(db, rateSetter, { khrPerUsd: 4100 }, monday('09:00'))
+    await setExchangeRate(db, rateSetter, { version: 0, khrPerUsd: 4100 }, monday('09:00'))
     const orderId = await place(sokha)
     const same = key()
     const input: PayOrderInput = { version: 1, method: 'cash_khr', khrPerUsd: 4100 }
     const first = await pay(orderId, input, cashier, monday('12:05'), db, same)
-    await setExchangeRate(db, rateSetter, { khrPerUsd: 4200 }, monday('12:06'))
+    await setExchangeRate(db, rateSetter, { version: 1, khrPerUsd: 4200 }, monday('12:06'))
     expect(await pay(orderId, input, cashier, monday('12:07'), db, same)).toEqual(first)
   })
 })
@@ -441,14 +441,52 @@ describe('the riel rate', () => {
   })
 
   it('keeps every change, newest first; setting the same rate again changes nothing', async () => {
-    expect(await getExchangeRates(db, TEST_TENANT, monday('08:00'))).toEqual({ current: null, history: [] })
-    await setExchangeRate(db, rateSetter, { khrPerUsd: 4100 }, monday('09:00'))
-    await setExchangeRate(db, rateSetter, { khrPerUsd: 4100 }, monday('09:30'))
-    const rates = await setExchangeRate(db, rateSetter, { khrPerUsd: 4120 }, monday('10:00'))
+    expect(await getExchangeRates(db, TEST_TENANT, monday('08:00'))).toEqual({ version: 0, current: null, history: [] })
+    await setExchangeRate(db, rateSetter, { version: 0, khrPerUsd: 4100 }, monday('09:00'))
+    await setExchangeRate(db, rateSetter, { version: 0, khrPerUsd: 4100 }, monday('09:30'))
+    const rates = await setExchangeRate(db, rateSetter, { version: 1, khrPerUsd: 4120 }, monday('10:00'))
     expect(rates.current).toMatchObject({ khrPerUsd: 4120, setBy: { name: 'Kim' } })
     expect(rates.history.map(rate => rate.khrPerUsd)).toEqual([4120, 4100])
     expectOutput(apiContract.admin.exchangeRates.set, rates)
     expect((await db.select().from(auditEvents).where(eq(auditEvents.action, 'orders.exchange_rate.set')))).toHaveLength(2)
+  })
+})
+
+describe('the riel rate, set by two owners', () => {
+  const ratesOf = async (tenantId = TEST_TENANT) => (await getExchangeRates(db, tenantId, monday('12:00'))).history.map(rate => rate.khrPerUsd)
+  const audits = () => db.select().from(auditEvents).where(eq(auditEvents.action, 'orders.exchange_rate.set'))
+  let other: Actor
+
+  beforeEach(async () => {
+    other = { ...rateSetter, userId: (await createUser(db, 'vuthy@example.com', 'Vuthy')).id }
+  })
+
+  it('a rate based on an older one is refused; the version read last is accepted, also to go back', async () => {
+    const first = await setExchangeRate(db, rateSetter, { version: 0, khrPerUsd: 4100 }, monday('09:00'))
+    expect(first.version).toBe(1)
+    expect((await setExchangeRate(db, other, { version: 1, khrPerUsd: 4200 }, monday('09:10'))).version).toBe(2)
+    await expectApiError(() => setExchangeRate(db, rateSetter, { version: 1, khrPerUsd: 4100 }, monday('09:20')), 409, 'VERSION_CONFLICT')
+    expect(await ratesOf()).toEqual([4200, 4100])
+    expect(await audits()).toHaveLength(2)
+    await setExchangeRate(db, rateSetter, { version: 2, khrPerUsd: 4100 }, monday('09:30'))
+    expect(await ratesOf()).toEqual([4100, 4200, 4100])
+  })
+
+  it('a retry whose first try was saved changes nothing', async () => {
+    await setExchangeRate(db, rateSetter, { version: 0, khrPerUsd: 4100 }, monday('09:00'))
+    expect((await setExchangeRate(db, rateSetter, { version: 0, khrPerUsd: 4100 }, monday('09:01'))).version).toBe(1)
+    expect(await ratesOf()).toEqual([4100])
+    expect(await audits()).toHaveLength(1)
+  })
+
+  it('both at once: only one rate is written, for the very first rate and a later one', async () => {
+    const firstOn = interleaved(db, () => setExchangeRate(db, other, { version: 0, khrPerUsd: 4000 }, monday('09:00')))
+    await expectApiError(() => setExchangeRate(firstOn, rateSetter, { version: 0, khrPerUsd: 4100 }, monday('09:00')), 409, 'VERSION_CONFLICT')
+    expect(await ratesOf()).toEqual([4000])
+    const laterOn = interleaved(db, () => setExchangeRate(db, other, { version: 1, khrPerUsd: 4200 }, monday('09:10')))
+    await expectApiError(() => setExchangeRate(laterOn, rateSetter, { version: 1, khrPerUsd: 4300 }, monday('09:10')), 409, 'VERSION_CONFLICT')
+    expect(await ratesOf()).toEqual([4200, 4000])
+    expect(await audits()).toHaveLength(2)
   })
 })
 
@@ -519,9 +557,9 @@ describe('finished today (step 10.2, D117)', () => {
 describe('payment conditions at commit', () => {
   it('rolls back the payment, event and retry key when the riel rate changes after validation', async () => {
     const id = await place(sokha)
-    await setExchangeRate(db, rateSetter, { khrPerUsd: 4100 }, monday('12:01'))
+    await setExchangeRate(db, rateSetter, { version: 0, khrPerUsd: 4100 }, monday('12:01'))
     const k = key()
-    const on = interleaved(db, () => setExchangeRate(db, rateSetter, { khrPerUsd: 4200 }, monday('12:04')))
+    const on = interleaved(db, () => setExchangeRate(db, rateSetter, { version: 1, khrPerUsd: 4200 }, monday('12:04')))
     await expectApiError(() => pay(id, { version: 1, method: 'cash_khr', khrPerUsd: 4100 }, cashier, monday('12:05'), on, k), 409, 'EXCHANGE_RATE_CHANGED')
     expect(await paymentsOf(id)).toHaveLength(0)
     expect(await eventsOf(id)).toHaveLength(1)

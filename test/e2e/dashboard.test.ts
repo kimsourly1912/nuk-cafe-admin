@@ -36,7 +36,7 @@ const RUNNING: Record<string, MockHandler> = {
   'GET /admin/reports/today': (): ReportToday[] => [{ branch: BRANCH, summary: summary(BRANCH) }],
   'GET /admin/branches/counts': () => ({ active: 1, withHours: 1 }),
   'GET /admin/menu/items': () => pageOf([menuItemSummaryOf('item-1', 'Latte', { status: 'active' })]),
-  'GET /admin/exchange-rates': () => ({ current: { khrPerUsd: 4100, effectiveFrom: '2026-10-01T00:00:00.000Z', setBy: { name: 'Alice' } }, history: [] }),
+  'GET /admin/exchange-rates': () => ({ version: 1, current: { khrPerUsd: 4100, effectiveFrom: '2026-10-01T00:00:00.000Z', setBy: { name: 'Alice' } }, history: [] }),
   'GET /admin/staff': () => pageOf([staffOf(ADMIN.userId, 'alice')]),
 }
 

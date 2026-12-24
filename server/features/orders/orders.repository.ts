@@ -448,6 +448,21 @@ export async function currentRate(db: Db, tenantId: string, now: Date): Promise<
   return row
 }
 
+/**
+ * The rate in force and its version: how many rates the tenant has set up to `now`. The table is
+ * append-only, so the number names one rate; 0 is a cafe without one. One read, so they match.
+ */
+export function currentRateAtVersion(db: Db, tenantId: string, now: Date): Promise<(RateRow & { version: number }) | undefined> {
+  const rate = currentRateQuery(db, tenantId, now).as('current_rate')
+  const version = db.$count(exchangeRates, inTenant(exchangeRates, tenantId, eq(exchangeRates.currency, 'KHR'), lte(exchangeRates.effectiveFrom, now)))
+  return firstRow(db.select({ perUsd: rate.perUsd, effectiveFrom: rate.effectiveFrom, setByName: rate.setByName, version }).from(rate))
+}
+
+/** A new rate's guard: aborts the batch when the tenant has set another one since `version`. */
+export function requireRateVersion(db: Db, tenantId: string, version: number): Statement {
+  return requireCount(db, db.$count(exchangeRates, inTenant(exchangeRates, tenantId, eq(exchangeRates.currency, 'KHR'))), version)
+}
+
 export interface CounterContextRow {
   timeZone: string
   rate: RateRow | null

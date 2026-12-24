@@ -57,7 +57,7 @@ async function open(path = '/c/nuk/admin/staff', width = 1440, prepare?: (page: 
     'GET /admin/staff': () => ({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 1 }),
     // The pages the tests visit, empty: only the panel matters here.
     'GET /admin/branches/options': () => [],
-    'GET /admin/exchange-rates': () => ({ current: null, history: [] }),
+    'GET /admin/exchange-rates': () => ({ version: 0, current: null, history: [] }),
     'GET /admin/khqr': () => ({ version: 0, enabled: false, accountId: null, merchantName: null, merchantCity: null, currencies: [], updatedAt: null, updatedBy: null, automaticCheck: false, token: null, tokenStorage: true }),
   })
   // The Ask button and the shortcut work once the assistant's status has loaded.

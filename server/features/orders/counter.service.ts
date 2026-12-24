@@ -1,7 +1,7 @@
 import type { CancelOrderInput, CounterCommandInput, CounterFinishedOrders, CounterOrder, CounterOrderHistory, CounterQueue, ExchangeRate, ExchangeRates, KhqrCurrency, OrderStatus, PayOrderInput, SetExchangeRateInput } from '#shared/contracts/orders'
 import { toRiel } from '#shared/contracts/orders'
 import type { Db } from '#server/utils/batch'
-import { requireOneChange } from '#server/utils/batch'
+import { requireOneChange, runBatch } from '#server/utils/batch'
 import { toIso } from '#server/utils/time'
 import { findBranchClock, getBranchOpening, getBranchPause } from '#server/features/branches'
 import type { Actor, BranchActor } from '#server/features/identity'
@@ -9,7 +9,7 @@ import { auditStatement, outboxStatement } from '#server/features/platform'
 import type { OrderCommand, OrderStep } from './commands'
 import { paymentClock } from './checkout.repository'
 import { runOrderCommand } from './commands'
-import { exchangeRateChanged, noExchangeRate, orderChanged, orderNotCancellable, orderNotFound, ownOrderPayment, paymentExpired, returnMethodInvalid } from './orders.errors'
+import { exchangeRateChanged, exchangeRateStale, noExchangeRate, orderChanged, orderNotCancellable, orderNotFound, ownOrderPayment, paymentExpired, returnMethodInvalid } from './orders.errors'
 import { finishRecoveryStatement } from './khqr-recovery.repository'
 import { requireOrderCharge } from './khqr.service'
 import { ORDER_EVENTS } from './orders.events'
@@ -320,18 +320,24 @@ export async function cancelOrderAtCounter(db: Db, actor: BranchActor, orderId: 
 const HISTORY = 20
 
 export async function getExchangeRates(db: Db, tenantId: string, now = new Date()): Promise<ExchangeRates> {
-  const [current, history] = await Promise.all([repo.currentRate(db, tenantId, now), repo.rateHistory(db, tenantId, HISTORY)])
-  return { current: current ? toRate(current) : null, history: history.map(toRate) }
+  const [current, history] = await Promise.all([repo.currentRateAtVersion(db, tenantId, now), repo.rateHistory(db, tenantId, HISTORY)])
+  return { version: current?.version ?? 0, current: current ? toRate(current) : null, history: history.map(toRate) }
 }
 
-/** A new rate from now on; the history keeps every earlier one. Setting the current rate again changes nothing. */
+/**
+ * A new rate from now on, based on the one the page read (`version`): refused (409) when another was
+ * set meanwhile, also one that lands during this save. The history keeps every earlier rate. Setting
+ * the current rate again changes nothing, whatever it was based on: that is a retry's answer too.
+ */
 export async function setExchangeRate(db: Db, actor: Actor, input: SetExchangeRateInput, now = new Date()): Promise<ExchangeRates> {
-  const current = await repo.currentRate(db, actor.tenantId, now)
+  const current = await repo.currentRateAtVersion(db, actor.tenantId, now)
   if (current?.perUsd !== input.khrPerUsd) {
-    await db.batch([
+    if ((current?.version ?? 0) !== input.version) throw exchangeRateStale()
+    await runBatch(db, [
+      repo.requireRateVersion(db, actor.tenantId, input.version),
       repo.insertRateStatement(db, { tenantId: actor.tenantId, perUsd: input.khrPerUsd, effectiveFrom: now, setBy: actor.userId }),
       auditStatement(db, actor, { action: 'orders.exchange_rate.set', targetType: 'exchange_rate', metadata: { from: current?.perUsd ?? null, to: input.khrPerUsd } }),
-    ])
+    ], exchangeRateStale)
   }
   return getExchangeRates(db, actor.tenantId, now)
 }

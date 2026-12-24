@@ -331,8 +331,9 @@ export type CounterTimelineStep = v.InferOutput<typeof counterTimelineStepSchema
 /** `GET /api/counter/{branchId}/orders/{id}/history`: the order with every step and who took it. */
 export type CounterOrderHistory = v.InferOutput<typeof counterOrderHistorySchema>
 
-/** `POST /api/admin/exchange-rates`: a new riel rate, from now on. */
+/** `POST /api/admin/exchange-rates`: a new riel rate, from now on, based on the version read (0 without a rate). */
 export const setExchangeRateSchema = v.strictObject({
+  version: v.pipe(v.number(), v.integer(), v.minValue(0)),
   khrPerUsd: v.pipe(v.number(), v.integer(), v.minValue(KHR_PER_USD_MIN, `At least ${KHR_PER_USD_MIN}`), v.maxValue(KHR_PER_USD_MAX, `At most ${KHR_PER_USD_MAX}`)),
 })
 export type SetExchangeRateInput = v.InferOutput<typeof setExchangeRateSchema>
@@ -850,6 +851,8 @@ export const counterOrdersContract = {
 // --- The admin's money settings: riel rate and KHQR (D291 A4g) ---
 
 export const exchangeRatesSchema = v.object({
+  /** Which rate is current; send it back to set a new one (409 when someone set another meanwhile). 0 without a rate. */
+  version: v.number(),
   current: v.nullable(exchangeRateSchema),
   history: v.array(exchangeRateSchema),
 })
