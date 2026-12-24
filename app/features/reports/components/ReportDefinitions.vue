@@ -9,7 +9,7 @@ defineProps<{ kind: Kind }>()
 const LINES: Record<Kind, string[]> = {
   summary: [
     'Paid sales: payments taken in this period, whenever the order was placed.',
-    'Refunds: money returned in this period for cancelled paid orders. Net sales = paid sales − refunds.',
+    'Refunds: money returned in this period, for paid orders that were cancelled and completed orders that were refunded. Net sales = paid sales − refunds.',
     'Average order: paid sales ÷ paid orders.',
     'Orders placed and cancelled orders count on the day the order was placed.',
     'A business day runs from 4:00 AM to 4:00 AM in the branch\'s time zone.',

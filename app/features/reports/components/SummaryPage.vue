@@ -169,7 +169,7 @@ const paymentsTotal = (report: ReportSummary) => ({
           </template>
           <!-- As tall as the chart, so nothing moves when it arrives -->
           <div
-            v-if="data.paid.orders"
+            v-if="data.paid.salesMinor"
             class="min-h-48"
           >
             <SalesChart :trend="data.trend" />
@@ -178,7 +178,7 @@ const paymentsTotal = (report: ReportSummary) => ({
             v-else
             class="py-8 text-center text-sm text-muted"
           >
-            No paid orders in this period.
+            {{ data.paid.orders ? `${pluralize(data.paid.orders, ['paid order', 'paid orders'])} in this period, for $0.00 in total.` : 'No paid orders in this period.' }}
           </p>
         </UCard>
 

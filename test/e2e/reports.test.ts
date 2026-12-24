@@ -203,6 +203,17 @@ describe('Reports: Summary', () => {
     await expect.poll(() => report.evaluate(el => el.closest('[data-slot="body"]')!.scrollTop)).toBeGreaterThan(0)
   })
 
+  it('a day with only $0 orders says so instead of an empty chart', async () => {
+    const { page } = await open('/c/nuk/admin/reports/summary', {
+      'GET /admin/reports/summary': () => summaryOf(TODAY, TODAY, {
+        paid: { salesMinor: 0, orders: 2, averageMinor: 0 },
+        trend: { unit: 'hour', points: ['08', '09', '10', '11'].map((key, i) => ({ key, salesMinor: 0, orders: [0, 1, 0, 1][i]! })) },
+      }),
+    })
+    await page.getByText('2 paid orders in this period, for $0.00 in total.').waitFor()
+    expect(await page.getByRole('img', { name: 'Paid sales by hour' }).count()).toBe(0)
+  })
+
   it('Download CSV saves the server\'s file with its byte-order mark and the page\'s period', async () => {
     const csvQueries: URLSearchParams[] = []
     const { page } = await open('/c/nuk/admin/reports/summary', {
@@ -234,6 +245,7 @@ describe('Reports: Summary', () => {
       page.waitForEvent('download'),
       page.getByRole('button', { name: 'Download CSV' }).click(),
     ])
+    // Chromium on Linux needs a UTF-8 locale for this (`LANG=C.UTF-8`, as on CI): without one it says "download".
     expect(download.suggestedFilename()).toBe(`សាខាភ្នំពេញ-${TODAY}-summary.csv`)
   })
 
@@ -444,6 +456,9 @@ describe('Reports: an owner\'s refund (D233)', () => {
     expect(posts[0]!.body).toEqual({ version: 4, returnMethod: 'khqr', note: 'Wrong drink' })
     expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/)
 
+    // Each step says its day: a refund can be days after the order.
+    await panel.getByText('Placed · Wed 30 Sep, 9:02 AM', { exact: true }).waitFor()
+    await panel.getByText(/^Refunded · (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [A-Z][a-z]{2}, \d+:\d\d [AP]M$/).waitFor()
     await panel.getByText(/Money returned \(KHQR\) by Kim/).waitFor()
     await panel.getByText('Refunded', { exact: true }).first().waitFor()
     await panel.getByText('Wrong drink').waitFor()
