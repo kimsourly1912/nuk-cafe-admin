@@ -5,6 +5,7 @@ import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import type { BranchSettings, DiningTable } from '../../shared/contracts/branches'
 import type { MockHandler } from './support/mock-api'
+import { allowBrowserProblems } from './support/browser-problems'
 import { AIRPORT, failures, gotoViaSidebar, MockFailure, mockApi, RIVERSIDE, setupE2e, toast, toastAction } from './support/mock-api'
 
 await setupE2e()
@@ -449,6 +450,130 @@ describe('dining tables', () => {
     const dialog = page.getByRole('dialog', { name: 'QR code: Table 01' })
     await expect.poll(() => dialog.getByLabel('QR link').inputValue()).toBe(rotated.qrUrl)
     expect(bodies).toEqual([{ version: 1 }])
+  })
+
+  /** Table 01 on the server, which gives it a new code at each accepted request. */
+  function rotatingServer() {
+    let table = T1
+    const versions: number[] = []
+    const rotate = ({ body }: { body: unknown }) => {
+      const { version } = body as { version: number }
+      versions.push(version)
+      if (version !== table.version) throw failures.conflict('VERSION_CONFLICT', 'This table was changed by someone else. Reload it and try again.')
+      table = tableOf('table-1', 'Table 01', { version: version + 1, qrUrl: `http://localhost/table/${`code${version + 1}`.padEnd(22, 'n')}` })
+      return table
+    }
+    return { rotate, versions, current: () => table, tables: () => [table, T2] }
+  }
+  const askNewQr = async (page: Page) => {
+    await card(page, 'Table 01').getByRole('button', { name: 'New QR code for Table 01' }).click()
+    await page.getByRole('button', { name: 'New QR code', exact: true }).click()
+  }
+
+  it('a new QR code whose reply was lost: the old one is never offered again, and the next try works', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/branches\/.*\/rotate-qr → 503/)
+    const server = rotatingServer()
+    let lost = true
+    let answer!: () => void
+    const { page, api } = await openTables({
+      'GET /admin/branches/{id}/tables': server.tables,
+      'POST /admin/branches/{id}/tables/{id}/rotate-qr': (request) => {
+        const table = server.rotate(request)
+        if (!lost) return table
+        lost = false
+        // The list isn't read yet when the failure shows.
+        api.set({ 'GET /admin/branches/{id}/tables': () => new Promise(resolve => (answer = () => resolve(server.tables()))) })
+        throw new MockFailure(503, 'UNAVAILABLE', 'Service unavailable')
+      },
+    })
+    await askNewQr(page)
+    await toast(page, 'Could not change the QR code of "Table 01"').waitFor()
+    await expect.poll(() => typeof answer).toBe('function')
+    // Not by keyboard either.
+    await card(page, 'Table 01').getByLabel('Working…').waitFor()
+    await card(page, 'Table 01').getByRole('button', { name: 'View QR for Table 01' }).focus()
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(300)
+    expect(await page.getByRole('dialog').count()).toBe(0)
+
+    answer()
+    api.set({ 'GET /admin/branches/{id}/tables': server.tables })
+    await card(page, 'Table 01').getByLabel('Working…').waitFor({ state: 'detached' })
+    await card(page, 'Table 01').getByRole('button', { name: 'View QR for Table 01' }).click()
+    const dialog = page.getByRole('dialog', { name: 'QR code: Table 01' })
+    expect(await dialog.getByLabel('QR link').inputValue()).toBe(server.current().qrUrl)
+    await page.keyboard.press('Escape')
+    await askNewQr(page)
+    await expect.poll(() => dialog.getByLabel('QR link').inputValue()).toBe(server.current().qrUrl)
+    expect(server.versions).toEqual([1, 2])
+  })
+
+  it('a conflict on New QR code reads the tables again, so the next try works', async () => {
+    const server = rotatingServer()
+    const { page } = await openTables({
+      'GET /admin/branches/{id}/tables': server.tables,
+      'POST /admin/branches/{id}/tables/{id}/rotate-qr': server.rotate,
+    })
+    // Someone else gives it a new code while this page is open.
+    server.rotate({ body: { version: 1 } })
+    await askNewQr(page)
+    await toast(page, 'Could not change the QR code of "Table 01"').waitFor()
+    await card(page, 'Table 01').getByLabel('Working…').waitFor({ state: 'detached' })
+    await askNewQr(page)
+    await expect.poll(() => page.getByRole('dialog', { name: 'QR code: Table 01' }).getByLabel('QR link').inputValue()).toBe(server.current().qrUrl)
+    expect(server.versions).toEqual([1, 1, 2])
+  })
+
+  it('an open QR code follows one someone else replaced, and closes when its table is archived', async () => {
+    const server = rotatingServer()
+    let archived = false
+    const { page } = await openTables({
+      'GET /admin/branches/{id}/tables': () => archived ? [{ ...server.current(), status: 'archived', qrUrl: null, version: 9 }] : server.tables(),
+    })
+    const reconnect = async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event('offline')))
+      await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    }
+    await card(page, 'Table 01').getByRole('button', { name: 'View QR for Table 01' }).click()
+    const dialog = page.getByRole('dialog', { name: 'QR code: Table 01' })
+    expect(await dialog.getByLabel('QR link').inputValue()).toBe(T1.qrUrl)
+    server.rotate({ body: { version: 1 } })
+    await reconnect()
+    await expect.poll(() => dialog.getByLabel('QR link').inputValue()).toBe(server.current().qrUrl)
+    archived = true
+    await reconnect()
+    await dialog.waitFor({ state: 'detached' })
+  })
+
+  it('someone else changed the table: Reload keeps what was typed, takes the rest, and the save names their version', async () => {
+    let latest = T1
+    const bodies: unknown[] = []
+    const { page } = await openTables({
+      'GET /admin/branches/{id}/tables': () => [latest, T2],
+      'PATCH /admin/branches/{id}/tables/{id}': ({ body }) => {
+        const input = body as { version: number }
+        bodies.push(body)
+        if (input.version !== latest.version) throw failures.conflict('VERSION_CONFLICT', 'This table was changed by someone else. Reload it and try again.')
+        latest = { ...latest, ...input, version: input.version + 1 }
+        return latest
+      },
+    })
+    await card(page, 'Table 01').getByRole('button', { name: 'Actions for Table 01' }).click()
+    await page.getByRole('menuitem', { name: 'Edit' }).click()
+    const form = page.getByRole('dialog', { name: 'Edit table' })
+    await form.getByLabel('Name').fill('Window 1')
+    latest = tableOf('table-1', 'Table 01', { area: 'Terrace', seats: 6, version: 4 })
+    await form.getByRole('button', { name: 'Save' }).click()
+    await form.getByText('This table has changed').waitFor()
+    expect(await form.getByRole('button', { name: 'Save' }).isDisabled()).toBe(true)
+    await form.getByRole('button', { name: 'Reload' }).click()
+    await form.getByText('You have the latest version').waitFor()
+    expect(await form.getByLabel('Name').inputValue()).toBe('Window 1')
+    expect(await form.getByLabel('Area').inputValue()).toBe('Terrace')
+    expect(await form.getByLabel('Seats').inputValue()).toBe('6')
+    await form.getByRole('button', { name: 'Save' }).click()
+    await toast(page, 'Table "Window 1" saved').waitFor()
+    expect(bodies.at(-1)).toEqual({ label: 'Window 1', area: 'Terrace', seats: 6, version: 4 })
   })
 
   it('archives from the menu at once with Undo (D152) and restores from the card, each from the version read', async () => {

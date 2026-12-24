@@ -24,8 +24,11 @@ const tablesOf = (surface: TablesSurface) => surface === 'counter' ? apiClient.c
 
 /** Every table of the branch, active and archived: a branch has few, so the page filters them itself. */
 export function useBranchTables(branchId: string, surface: TablesSurface = 'admin') {
-  return useApiQuery(`branches:tables:${branchId}`, request => tablesOf(surface).list({ branchId, status: 'all' }, request))
+  return useApiQuery(`branches:tables:${branchId}`, request => fetchBranchTables(branchId, surface, request))
 }
+
+/** The tables as saved now (the edit form's Reload). */
+export const fetchBranchTables = (branchId: string, surface: TablesSurface = 'admin', request?: ApiFetchOptions) => tablesOf(surface).list({ branchId, status: 'all' }, request)
 
 export interface BranchSettingsSave {
   branchId: string
@@ -82,9 +85,25 @@ export interface TableEdit extends TableChange {
 
 const tableLock = (change: TableChange) => `dining-table:${change.table.id}`
 
-/** Table mutations on the admin's or the counter's API; each resolves to the table as it now is. */
+/**
+ * Listed tables (the very objects) that may no longer be what the server has: their QR code was
+ * replaced or stopped, or a change failed without saying whether it was saved. A later read brings
+ * new objects, so nothing has to be taken out, and the set keeps none of them alive.
+ */
+const outdated = shallowReactive(new WeakSet<DiningTable>())
+
+/**
+ * Table mutations on the admin's or the counter's API; each resolves to the table as it now is. A
+ * failed change reads the tables again too: after a conflict, or a reply that never came, the list's
+ * version and QR code may be old, and every retry from them would be refused.
+ */
 export function useTableMutations(surface: TablesSurface = 'admin') {
   const tables = tablesOf(surface)
+  const nuxtApp = useNuxtApp()
+  const readAgain = (error: ApiError, change?: TableChange) => {
+    if (change) outdated.add(change.table)
+    if (!isSilentError(error)) void nuxtApp.runWithContext(() => invalidate('branches'))
+  }
   const at = (table: DiningTable) => ({ branchId: table.branchId, tableId: table.id, version: table.version })
   const create = useMutation(
     (input: NewTable) => tables.create({ branchId: input.branchId, label: input.label, area: input.area, seats: input.seats }),
@@ -94,6 +113,7 @@ export function useTableMutations(surface: TablesSurface = 'admin') {
       successMessage: (_, input) => `Table "${input.label}" added`,
       errorMessage: input => `Could not add "${input.label}"`,
       invalidate: ['branches'],
+      onError: error => readAgain(error),
     },
   )
 
@@ -106,6 +126,7 @@ export function useTableMutations(surface: TablesSurface = 'admin') {
       successMessage: (table: DiningTable) => `Table "${table.label}" saved`,
       errorMessage: input => `Could not save "${input.table.label}"`,
       invalidate: ['branches'],
+      onError: readAgain,
     },
   )
 
@@ -120,6 +141,8 @@ export function useTableMutations(surface: TablesSurface = 'admin') {
       successMessage: (_, input) => `Table "${input.table.label}" archived · its QR code stops working until it's restored`,
       errorMessage: input => `Could not archive "${input.table.label}"`,
       invalidate: ['branches'],
+      onSuccess: (_, input) => outdated.add(input.table),
+      onError: readAgain,
     },
   )
 
@@ -132,6 +155,7 @@ export function useTableMutations(surface: TablesSurface = 'admin') {
       successMessage: (_, input) => `Table "${input.table.label}" restored`,
       errorMessage: input => `Could not restore "${input.table.label}"`,
       invalidate: ['branches'],
+      onError: readAgain,
     },
   )
 
@@ -150,6 +174,8 @@ export function useTableMutations(surface: TablesSurface = 'admin') {
       successMessage: (_, input) => `New QR code for "${input.table.label}"`,
       errorMessage: input => `Could not change the QR code of "${input.table.label}"`,
       invalidate: ['branches'],
+      onSuccess: (_, input) => outdated.add(input.table),
+      onError: readAgain,
     },
   )
 
@@ -173,6 +199,7 @@ export function useTableMutations(surface: TablesSurface = 'admin') {
       successMessage: (_, input) => `Table "${input.table.label}" deleted`,
       errorMessage: input => `Could not delete "${input.table.label}"`,
       invalidate: ['branches'],
+      onError: readAgain,
     },
   )
 
@@ -180,7 +207,10 @@ export function useTableMutations(surface: TablesSurface = 'admin') {
   /** Deleted: hidden until the refetch arrives. */
   const isRemoved = (tableId: string) => remove.isRemoved(`dining-table:${tableId}`)
 
-  return { create, update, archive, restore, rotate, remove, isBusy, isRemoved }
+  /** Its QR code may no longer work: not to be shown or printed until the tables are read again. */
+  const isOutdated = (table: DiningTable) => outdated.has(table)
+
+  return { create, update, archive, restore, rotate, remove, isBusy, isRemoved, isOutdated }
 }
 
 /**

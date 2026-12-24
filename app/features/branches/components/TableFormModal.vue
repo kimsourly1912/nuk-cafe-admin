@@ -2,11 +2,12 @@
 /**
  * Add a table or change its name, area and seats (D91; D273: the shop designer draws its chairs).
  * Full screen on phones; stays open on an error with the input kept, the server's field errors on
- * their fields. A new table gets its QR code at once. Open via `useOverlay().create(TableFormModal)`; emits `close(table)` with the table as saved.
+ * their fields. When someone else saved the table first (409), Reload takes their version with this
+ * person's changes on top (D153). A new table gets its QR code at once. Open via `useOverlay().create(TableFormModal)`; emits `close(table)` with the table as saved.
  */
 import type { DiningTable } from '#shared/contracts/branches'
 import { TABLE_AREA_MAX, TABLE_LABEL_MAX, TABLE_SEATS_DEFAULT, TABLE_SEATS_MAX, TABLE_SEATS_MIN } from '#shared/contracts/branches'
-import { useTableMutations } from '../composables/useBranches'
+import { fetchBranchTables, useTableMutations } from '../composables/useBranches'
 import type { TablesSurface } from '../composables/useBranches'
 
 const props = defineProps<{
@@ -18,7 +19,10 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'close': [saved?: DiningTable], 'update:open': [open: boolean] }>()
 
-const state = reactive({ label: props.table?.label ?? '', area: props.table?.area ?? '', seats: props.table?.seats ?? TABLE_SEATS_DEFAULT })
+const toForm = (table?: DiningTable) => ({ label: table?.label ?? '', area: table?.area ?? '', seats: table?.seats ?? TABLE_SEATS_DEFAULT })
+const state = reactive(toForm(props.table))
+/** The table as last read: a save names its version, and its values are what the input is compared with. */
+const base = shallowRef(props.table)
 const saving = ref(false)
 const { isCompact: fullscreen } = useLayoutContext()
 const unsaved = useModalUnsavedChanges(state, { paused: saving, close: () => emit('close') })
@@ -44,16 +48,56 @@ watch(() => state.label, () => (serverIssues.value.label = undefined))
 watch(() => state.area, () => (serverIssues.value.area = undefined))
 watch(() => state.seats, () => (serverIssues.value.seats = undefined))
 
+/** Someone else saved first (409): Save is refused until `reload()`. */
+const conflict = ref(false)
+const reloading = ref(false)
+/** After Reload: what both changed, where this input was kept. */
+const overlap = ref<string[]>()
+
+/** Takes the version someone else saved, with this input on top (D153). */
+async function reload() {
+  const current = base.value
+  if (!current || reloading.value) return
+  reloading.value = true
+  serverError.value = undefined
+  try {
+    const latest = (await fetchBranchTables(props.branchId, props.surface)).find(table => table.id === current.id)
+    conflict.value = false
+    if (latest?.status !== 'active') {
+      serverError.value = `Someone ${latest ? 'archived' : 'deleted'} this table meanwhile, so it can't be saved.`
+      return
+    }
+    const theirs = toForm(latest)
+    const result = mergeFormChanges({
+      base: toForm(current),
+      mine: { ...state },
+      theirs,
+      parts: [{ label: 'Name', keys: ['label'] }, { label: 'Area', keys: ['area'] }, { label: 'Seats', keys: ['seats'] }],
+    })
+    base.value = latest
+    unsaved.markClean(theirs)
+    Object.assign(state, result.merged)
+    overlap.value = result.overlap
+  }
+  catch {
+    serverError.value = 'Couldn\'t load the latest version. Check the connection and try again.'
+  }
+  finally {
+    reloading.value = false
+  }
+}
+
 async function save() {
   touched.value = true
-  if (labelIssue.value || areaIssue.value || seatsIssue.value || saving.value) return
+  if (labelIssue.value || areaIssue.value || seatsIssue.value || saving.value || conflict.value) return
   saving.value = true
   serverError.value = undefined
+  overlap.value = undefined
   const label = state.label.trim()
   const area = state.area.trim() || null
   const { seats } = state
-  const result = props.table
-    ? await update.execute({ table: props.table, body: { label, area, seats } })
+  const result = base.value
+    ? await update.execute({ table: base.value, body: { label, area, seats } })
     : await create.execute({ branchId: props.branchId, label, area, seats })
   saving.value = false
   if (result.ok) {
@@ -62,6 +106,10 @@ async function save() {
     return
   }
   if (result.status !== 'error') return
+  if (result.error.code === 'VERSION_CONFLICT') {
+    conflict.value = true
+    return
+  }
   const fieldErrors = result.error.fieldErrors ?? {}
   serverIssues.value = { label: fieldErrors.label?.[0], area: fieldErrors.area?.[0], seats: fieldErrors.seats?.[0] }
   if (!serverIssues.value.label && !serverIssues.value.area && !serverIssues.value.seats) serverError.value = result.error.message
@@ -84,6 +132,23 @@ useSubmitShortcut(save)
         novalidate
         @submit.prevent="save"
       >
+        <UAlert
+          v-if="conflict"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-refresh-cw"
+          title="This table has changed"
+          description="Nothing was saved. Reload to get the latest version: what you typed stays in the form."
+          :actions="[{ label: 'Reload', color: 'neutral', variant: 'outline', loading: reloading, onClick: () => reload() }]"
+        />
+        <UAlert
+          v-if="overlap"
+          :color="overlap.length ? 'warning' : 'info'"
+          variant="subtle"
+          icon="i-lucide-git-merge"
+          title="You have the latest version"
+          :description="overlap.length ? `You both changed the ${previewList(overlap.map(part => part.toLowerCase()), overlap.length)}: yours are kept. Check them, then save.` : 'Their changes are in the form, with yours kept.'"
+        />
         <UAlert
           v-if="serverError"
           color="error"
@@ -152,7 +217,7 @@ useSubmitShortcut(save)
             form="table-form"
             :label="table ? 'Save' : 'Add table'"
             :loading="saving"
-            :disabled="Boolean(table) && !unsaved.isDirty.value"
+            :disabled="Boolean(table) && (!unsaved.isDirty.value || conflict)"
           />
         </UTooltip>
       </div>
