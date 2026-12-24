@@ -10,7 +10,7 @@ import type { BranchSettings } from '#shared/contracts/branches'
 import { useAuth } from '~/features/auth'
 import { fetchBranchSettings, useBranchMutations } from '../composables/useBranches'
 import type { BranchForm } from '../schemas/branch-form'
-import { branchFormSchema, formFieldOf, isClosedAllWeek, toBranchForm, toUpdateBranchBody } from '../schemas/branch-form'
+import { branchFormSchema, formFieldOf, isClosedAllWeek, mergeBranchForm, toBranchForm, toUpdateBranchBody } from '../schemas/branch-form'
 import BranchHoursEditor from './BranchHoursEditor.vue'
 
 const exploreEnabled = useRuntimeConfig().public.explore
@@ -59,6 +59,8 @@ const zones = computed(() => timezoneOptions(saved.value.timezone))
 
 // --- Save ---
 const conflict = ref(false)
+const reloading = ref(false)
+const overlappingFields = ref<string[]>([])
 const lastError = ref<string>()
 
 async function save() {
@@ -66,13 +68,14 @@ async function save() {
 }
 
 async function onSubmit() {
-  if (saving.value) return
+  if (saving.value || reloading.value) return
   saving.value = true
   lastError.value = undefined
   conflict.value = false
   const result = await update.execute({ branchId: saved.value.id, body: toUpdateBranchBody(state, saved.value.version, exploreEnabled ? saved.value : undefined) })
   saving.value = false
   if (result.ok) {
+    overlappingFields.value = []
     saved.value = result.data
     Object.assign(state, toBranchForm(result.data))
     unsaved.markSaved()
@@ -81,6 +84,7 @@ async function onSubmit() {
   }
   if (result.status !== 'error') return
   if (result.error.code === 'VERSION_CONFLICT') {
+    overlappingFields.value = []
     conflict.value = true
     return
   }
@@ -90,13 +94,29 @@ async function onSubmit() {
   if (!fieldErrors.length) lastError.value = result.error.message
 }
 
-/** Someone else saved: take their version, keep this input, save again to overwrite. */
+/** Use the latest settings as the clean baseline and keep only this owner's edits (D153). */
 async function reload() {
-  const latest = await fetchBranchSettings(saved.value.id).catch(() => undefined)
-  if (!latest) return
-  saved.value = latest
-  conflict.value = false
-  emit('saved', latest)
+  if (saving.value || reloading.value) return
+  reloading.value = true
+  lastError.value = undefined
+  try {
+    const latest = await fetchBranchSettings(saved.value.id)
+    const theirs = toBranchForm(latest)
+    const { merged, overlap } = mergeBranchForm(toBranchForm(saved.value), state, theirs)
+    saved.value = latest
+    unsaved.markClean(theirs)
+    Object.assign(state, merged)
+    form.value?.clear()
+    overlappingFields.value = overlap
+    conflict.value = false
+    emit('saved', latest)
+  }
+  catch (error) {
+    lastError.value = getErrorMessage(error)
+  }
+  finally {
+    reloading.value = false
+  }
 }
 
 function pastePin(event: ClipboardEvent) {
@@ -109,7 +129,8 @@ function pastePin(event: ClipboardEvent) {
 
 useSubmitShortcut(save)
 
-defineExpose({ save, isDirty: unsaved.isDirty, saving })
+const canSave = computed(() => unsaved.isDirty.value && !reloading.value)
+defineExpose({ save, isDirty: canSave, saving })
 </script>
 
 <template>
@@ -207,8 +228,15 @@ defineExpose({ save, isDirty: unsaved.isDirty, saving })
       variant="subtle"
       icon="i-lucide-triangle-alert"
       title="Someone else changed these settings"
-      description="Reload to base your changes on theirs (your input stays), then save again."
-      :actions="[{ label: 'Reload', color: 'neutral', variant: 'outline', onClick: reload }]"
+      description="Reload to get their changes and keep your edits. Review the result before saving."
+      :actions="[{ label: 'Reload', color: 'neutral', variant: 'outline', loading: reloading, onClick: reload }]"
+    />
+    <UAlert
+      v-if="overlappingFields.length && unsaved.isDirty.value"
+      color="warning"
+      variant="subtle"
+      title="You both changed the same settings"
+      :description="`Your edits were kept for ${overlappingFields.join(', ')}. Check them before saving.`"
     />
     <UAlert
       v-if="lastError"
@@ -369,7 +397,7 @@ defineExpose({ save, isDirty: unsaved.isDirty, saving })
         label="Save changes"
         icon="i-lucide-save"
         :loading="saving"
-        :disabled="!unsaved.isDirty.value"
+        :disabled="!canSave"
       />
     </BottomActionBar>
   </div>

@@ -1,7 +1,7 @@
 import * as v from 'valibot'
 import { describe, expect, it } from 'vitest'
 import type { BranchSettings } from '#shared/contracts/branches'
-import { branchFormSchema, copyDay, formFieldOf, isClosedAllWeek, newBranchFormSchema, newWindow, toBranchForm, toCreateBranchBody, toHours, toUpdateBranchBody } from '../schemas/branch-form'
+import { branchFormSchema, copyDay, formFieldOf, isClosedAllWeek, mergeBranchForm, newBranchFormSchema, newWindow, toBranchForm, toCreateBranchBody, toHours, toUpdateBranchBody } from '../schemas/branch-form'
 
 const settings = (hours: BranchSettings['hours']): BranchSettings => ({
   id: 'b-1',
@@ -20,6 +20,36 @@ const settings = (hours: BranchSettings['hours']): BranchSettings => ({
 })
 const w = (weekday: number, startMinute: number, endMinute: number) => ({ weekday, startMinute, endMinute })
 const errorsOf = (form: unknown) => (v.safeParse(branchFormSchema, form).issues ?? []).map(issue => `${v.getDotPath(issue)}: ${issue.message}`)
+
+describe('reload after a branch settings conflict', () => {
+  it('combines edits to different days and keeps the newer details', () => {
+    const base = toBranchForm(settings([w(1, 480, 1140), w(2, 480, 1140)]))
+    const mine = toBranchForm(settings([w(1, 480, 1140)]))
+    mine.name = 'Riverside'
+    const theirs = toBranchForm({ ...settings([w(1, 480, 1020), w(2, 480, 1140)]), address: 'Main Street' })
+    const { merged, overlap } = mergeBranchForm(base, mine, theirs)
+    expect(overlap).toEqual([])
+    expect(toUpdateBranchBody(merged, 5)).toMatchObject({
+      name: 'Riverside', address: 'Main Street', version: 5, hours: [w(1, 480, 1020)],
+    })
+    expect(toHours(theirs)).toHaveLength(2)
+  })
+
+  it('names overlapping days and keeps phone and pin pairs together', () => {
+    const base = toBranchForm(settings([w(1, 480, 1140)]))
+    const mine = toBranchForm(settings([w(1, 480, 1020)]))
+    const theirs = toBranchForm(settings([w(1, 480, 1080)]))
+    mine.phone = '12 345 679'
+    theirs.phoneCountry = 'HK'
+    mine.latitude = '11'
+    theirs.longitude = '104'
+    mine.name = 'Central'
+    theirs.name = 'Central'
+    const { merged, overlap } = mergeBranchForm(base, mine, theirs)
+    expect(overlap).toEqual(['Phone', 'Map pin', 'Monday'])
+    expect(merged).toEqual(mine)
+  })
+})
 
 describe('branch form', () => {
   it('opens each day with its windows; closed days keep default times', () => {
