@@ -44,6 +44,10 @@ Published items stay on the customer menu the whole time, under the temporary ca
 - Several at once: **Select** (or **S**), tick rows, then **Archive selected** or **Restore selected**.
 - **⋮ → Delete permanently** (on an archived category): removes it for good. It asks first, and it can't be restored. Only an **empty** category nothing was ordered from can be deleted: no menu items and no subcategories in it (archived ones count too: delete them first, in **Menu items** and here), never used for an order, and in no promotion. Otherwise the action is greyed out and says why, and the category stays archived so your reports keep it.
 
+## An archived menu item whose category got subcategories
+
+It can't go back into that category. Open **Menu items → Archived**, press **⋮ → Restore** on it and choose another category: it comes back there as a draft. The same choice opens when its category was archived.
+
 ## Common problems
 
 - **"A cafe can have at most 200 categories, archived ones included."**: delete one that nothing uses first. Archiving doesn't make room.

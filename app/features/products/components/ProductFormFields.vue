@@ -12,6 +12,7 @@ import { AvailabilityRuleSelect } from '~/features/availability-rules'
 import { CategorySelect } from '~/features/categories'
 import { useOptionSetOptions } from '~/features/option-sets'
 import { buildGrid, formFieldOf, itemFormSchema, optionSetFromLibrary, sectionOf } from '../schemas/item-form'
+import type { ItemReloaded } from '../composables/useItemEditor'
 import type { FormOptionSet, ItemForm, ItemFormSection } from '../schemas/item-form'
 import ItemAddOnGroups from './ItemAddOnGroups.vue'
 import ItemPriceGrid from './ItemPriceGrid.vue'
@@ -24,11 +25,15 @@ const props = withDefaults(defineProps<{
   archived?: boolean
   /** The last refused save, shown at the top. */
   lastError?: string
-  /** Someone else saved first (D153): offers Reload. */
-  conflict?: boolean
+  /** Someone else saved first (D153), or changed the option sets' values: offers Reload. */
+  conflict?: 'item' | 'options' | false
   reloading?: boolean
-  /** After Reload: the parts both changed, where this input was kept. */
-  reloaded?: { overlap: string[] } | null
+  /** After Reload: the parts both changed, where this input was kept, and the option values that changed. */
+  reloaded?: ItemReloaded | null
+  /** A new item's save got no answer: it may have been made. */
+  uncertain?: boolean
+  /** An earlier save made the item after all; what changed since isn't saved yet. */
+  firstTry?: boolean
   section?: ItemFormSection | 'all'
   /** Focus the name when it opens (the slide-over; not on phones, where it'd open the keyboard). */
   autofocus?: boolean
@@ -41,11 +46,18 @@ const uploading = defineModel<boolean>('uploading', { default: false })
 const photoPending = defineModel<boolean>('photoPending', { default: false })
 const emit = defineEmits<{ submit: [], invalid: [section: ItemFormSection], reload: [] }>()
 
+const conflictText = computed(() => (props.conflict === 'options'
+  ? { title: 'Its option values changed', description: 'Someone added or archived a value in Options. Nothing was saved. Reload to get the current values: what you typed stays in the form.' }
+  : { title: 'Someone else saved this menu item', description: 'Nothing was saved. Reload to get their changes: what you typed stays in the form.' }))
+
 const reloadedText = computed(() => {
-  const overlap = props.reloaded?.overlap ?? []
-  if (!overlap.length) return 'Their changes are in the form, with yours kept. Save to keep both.'
-  const parts = previewList(overlap.map(part => part.toLowerCase()), overlap.length)
-  return `You both changed the ${parts}: yours are kept. Check them, then save.`
+  const { overlap = [], added = [], removed = [] } = props.reloaded ?? {}
+  const values = [
+    ...(added.length ? [`New in Options: ${previewList(added)}. Switch it on and give it a price to sell it.`] : []),
+    ...(removed.length ? [`No longer in Options: ${previewList(removed)}.`] : []),
+  ]
+  if (overlap.length) values.push(`You both changed the ${previewList(overlap.map(part => part.toLowerCase()), overlap.length)}: yours are kept. Check them, then save.`)
+  return values.length ? values.join(' ') : 'Their changes are in the form, with yours kept. Save to keep both.'
 })
 
 const shows = (section: ItemFormSection) => props.section === 'all' || props.section === section
@@ -109,17 +121,33 @@ defineExpose({ submit: () => form.value?.submit(), setServerErrors })
       color="warning"
       variant="subtle"
       icon="i-lucide-refresh-cw"
-      title="Someone else saved this menu item"
-      description="Nothing was saved. Reload to get their changes: what you typed stays in the form."
+      :title="conflictText.title"
+      :description="conflictText.description"
       :actions="[{ label: 'Reload', color: 'neutral', variant: 'outline', loading: reloading, onClick: () => emit('reload') }]"
     />
     <UAlert
       v-if="reloaded"
-      :color="reloaded.overlap.length ? 'warning' : 'info'"
+      :color="reloaded.overlap.length || reloaded.added.length ? 'warning' : 'info'"
       variant="subtle"
       icon="i-lucide-git-merge"
       title="Loaded the latest version"
       :description="reloadedText"
+    />
+    <UAlert
+      v-if="firstTry"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-triangle-alert"
+      title="Your first try was saved"
+      description="It has the values from then. What you changed since is still in the form, not saved yet: save again to put it on the same menu item."
+    />
+    <UAlert
+      v-if="uncertain"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-triangle-alert"
+      title="No answer from the server"
+      description="It may have been saved. Save again to find out: it won't be made twice."
     />
     <UAlert
       v-if="lastError"

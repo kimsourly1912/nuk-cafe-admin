@@ -40,7 +40,7 @@ A **period** is a range of business dates, `from` to `to` inclusive (at most 93)
 | **Average order** | Paid sales ÷ paid orders, in whole cents rounded half up; none when there are no paid orders | Payment time |
 | **Refunds** | Sum of the USD amount of payments whose money was returned in the period (the full payment) | Return time (`returned_at`) |
 | **Refunds given back** | The same refunds by how the money went back (`return_method`): cash, KHQR, and "Not recorded" only when one has no saved method. Adds up to Refunds | Return time |
-| **Change against the period before** | Paid sales against a period as long, just before. For today: yesterday up to the same time on the branch's clock | Payment time |
+| **Change against the period before** | Paid sales against a period as long, just before. When it includes today: only up to the same time on the branch's clock, as many days back as the period is long | Payment time |
 | **Net sales** | Paid sales − refunds (both in the period; a payment and its refund can fall in different periods) | as above |
 | **Payments by method** | Per method: orders, USD amount; for cash riel also the riel amount (each at its own recorded rate, never today's) | Payment time |
 | **Paid sales by hour / day** | Paid sales grouped by the local hour (one business day) or business date (longer periods) | Payment time |

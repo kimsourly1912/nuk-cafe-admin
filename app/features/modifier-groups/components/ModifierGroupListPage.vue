@@ -8,7 +8,7 @@
  */
 import type { DropdownMenuItem } from '@nuxt/ui'
 import type { ModifierGroup } from '#shared/contracts/menu-modifiers'
-import { MODIFIER_IN_USE, useModifierGroupList, useModifierGroupMutations } from '../composables/useModifierGroups'
+import { archiveGroupConfirm, MODIFIER_IN_USE, useModifierGroupList, useModifierGroupMutations } from '../composables/useModifierGroups'
 import { searchModifierGroup } from '../schemas/modifier-group-display'
 import ModifierGroupCard from './ModifierGroupCard.vue'
 import ModifierGroupCreateModal from './ModifierGroupCreateModal.vue'
@@ -49,9 +49,14 @@ async function create() {
   if (created) await navigateTo(tenantPath(`/admin/add-ons/${created.id}`))
 }
 
+/** Asks first when menu items offer the group: customers lose the choice at once. Undo either way (D152). */
+function archiveGroup(group: ModifierGroup) {
+  return archive.execute({ group }, { confirm: group.itemCount > 0 && archiveGroupConfirm(group) })
+}
+
 function actions(group: ModifierGroup): DropdownMenuItem[] {
   // The card's own button opens the group; the menu only changes its status, or deletes an unused archived one (D200).
-  if (group.status === 'active') return [{ label: 'Archive', icon: 'i-lucide-archive', onSelect: () => archive.execute({ group }) }]
+  if (group.status === 'active') return [{ label: 'Archive', icon: 'i-lucide-archive', onSelect: () => archiveGroup(group) }]
   return [
     { label: 'Restore', icon: 'i-lucide-archive-restore', onSelect: () => restore.execute({ group }) },
     { type: 'separator' },

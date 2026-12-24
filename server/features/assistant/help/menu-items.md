@@ -43,7 +43,7 @@ From the item's **⋮** menu in the list:
 - **Unpublish**: takes it off the menu and back to draft.
 - **Archive**: hides it and makes it read-only. Past orders keep it. Several at once: **Select**, tick the items, **Archive selected**.
 - **Publish several at once**: **Select**, tick the items, **Publish selected** (only drafts are published; the button says how many). Items that can't be published stay ticked, and the message says why.
-- **Restore** (on an archived item): back to draft, editable again.
+- **Restore** (on an archived item): back to draft, editable again, at the end of its category. If that category was archived or got subcategories, Restore asks which category the item goes to.
 - **Delete permanently** (on an archived item, or a draft): removes it for good, with its versions, prices and photo. It asks first, and it can't be undone or restored. Only an item that was **never ordered** and isn't in any promotion can be deleted. Otherwise an archived item's action is greyed out and says why ("it was ordered", "it is in a promotion"), a draft only offers Archive, and the item stays so your order history and reports keep it. To delete a published item, archive it first.
 
 **Undo:** Archive and Unpublish happen at once, without a question. The message that appears has **Undo** for a few seconds: it puts the item back exactly as it was (published or draft, in the same place in its category). Missed it? Restore the item from the **Archived** tab (it comes back as a draft).
@@ -63,7 +63,7 @@ Customers see a category's items in the order you set here, for example best sel
 3. Drag an item by its handle, or use its up and down buttons.
 4. Press **Save order**. Archived items aren't listed and keep their place.
 
-If someone changed one of these items at the same moment, nothing is moved: press **Reload**, then move them again.
+If someone changed one of these items at the same moment, nothing is saved: press **Reload**. Your moves stay, on the latest items, and the message says what was added, removed or moved. Check the order, then press **Save order** again.
 
 ## Edit a menu item
 
@@ -85,6 +85,12 @@ To add a similar item (an Iced Latte after the Latte), open the item's **⋮** m
 ## Someone else saved the same item
 
 If someone saves the item while you have it open, your **Save** is refused: "Someone else saved this menu item". Nothing you typed is lost. Press **Reload**: their changes come into the form, and yours stay on top. If you both changed the same part (for example the prices), yours are kept and the message names it: check that part, then **Save**. If they archived the item meanwhile, restore it from the list and open it again: your changes are offered back. Your changes are kept only in this browser, for 7 days, and only you see them. **Log out** removes them all.
+
+If the message says **"Its option values changed"**, someone added or archived a value in **Options** (for example a new size). Press **Reload**: your input stays, the new size appears switched off and without a price, and an archived one goes. Switch the new size on and give it a price to sell it, then **Save**.
+
+## No answer when creating an item
+
+If the connection drops while you press **Create**, the form says "No answer from the server". Save again: the item isn't made twice. If you changed something in between, the form continues with the item already made.
 
 ## Common problems
 

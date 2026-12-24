@@ -135,9 +135,15 @@ async function saveSettings() {
 const overlay = useOverlay()
 const addOnModal = overlay.create(AddOnFormModal)
 
+/** The dialog's Reload: the page reads the group again and both show it. */
+async function latestGroup() {
+  await refresh()
+  return error.value ? undefined : group.value
+}
+
 async function openAddOn(modifier?: Modifier) {
   if (!group.value) return
-  const saved = await addOnModal.open({ group: group.value, modifier }).result
+  const saved = await addOnModal.open({ group: group.value, modifier, latestGroup }).result
   if (saved) {
     lastError.value = null
     take(saved)
@@ -390,7 +396,9 @@ const headerActions = computed(() => archived.value
           color="neutral"
           variant="subtle"
           title="This add-on group is archived"
-          :description="`Menu items that offer it keep it, but it can't be added to other items. Restore it to edit it.`"
+          :description="group.itemCount
+            ? `Customers don't see it on the ${pluralize(group.itemCount, ['menu item', 'menu items'])} that ${group.itemCount === 1 ? 'uses' : 'use'} it. Restore it to bring the choice back and to edit it.`
+            : 'It can\'t be added to menu items. Restore it to edit it.'"
           :actions="[{ label: 'Restore group', icon: 'i-lucide-archive-restore', color: 'primary', variant: 'solid', loading: busy, onClick: restoreGroup }]"
         />
 

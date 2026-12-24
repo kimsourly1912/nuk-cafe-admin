@@ -9,6 +9,7 @@
  * publish" / "Create and publish" (D125): saved, then published; a refused publish leaves a draft.
  */
 import type { MenuItem } from '#shared/contracts/menu-items'
+import type { CreateAttempt } from '../composables/useItemEditor'
 import { useItemEditor } from '../composables/useItemEditor'
 import type { ItemForm } from '../schemas/item-form'
 import ProductFormFields from './ProductFormFields.vue'
@@ -22,6 +23,8 @@ const props = defineProps<{
   item?: MenuItem
   /** Restores unsaved input (used by "Reopen"). */
   draft?: ItemForm
+  /** A new item's earlier saves (used by "Reopen"). */
+  attempt?: CreateAttempt
   /** Duplicate (D154): a new item filled from this one. */
   copyOf?: string
   /** Menu items' "No photo" filter (D160): Save says it opens the next item (the list does that). */
@@ -39,12 +42,17 @@ const editor = useItemEditor({
   itemId: props.itemId,
   item: props.item,
   draft: props.draft,
+  attempt: props.attempt,
   copyOf: props.copyOf,
   onLoaded: () => unsaved.markClean(),
   onReloaded: saved => unsaved.markClean(saved),
-  reopen: (item, draft) => overlay.create(ProductFormSlideover, { destroyOnClose: true }).open({ item, draft }),
+  onContinued: (saved) => {
+    unsaved.markSaved()
+    unsaved.markClean(saved)
+  },
+  reopen: (item, draft, attempt) => overlay.create(ProductFormSlideover, { destroyOnClose: true }).open({ item, draft, attempt }),
 })
-const { isEdit, itemQuery, loaded, ready, archived, canPublish, state, saving, uploading, photoPending, photoWait, lastError, conflict, reloading, reloaded } = editor
+const { isEdit, itemQuery, loaded, ready, archived, canPublish, state, saving, uploading, photoPending, photoWait, lastError, conflict, reloading, reloaded, uncertain, firstTry } = editor
 
 const unsaved = useModalUnsavedChanges(state, {
   initial: editor.initial,
@@ -55,7 +63,7 @@ const unsaved = useModalUnsavedChanges(state, {
 })
 
 /** Save, Create, or Save and next (D160). */
-const saveLabel = computed(() => (!isEdit ? 'Create' : props.saveAndNext ? 'Save and next' : 'Save'))
+const saveLabel = computed(() => (!isEdit.value ? 'Create' : props.saveAndNext ? 'Save and next' : 'Save'))
 
 const fields = useTemplateRef('fields')
 /** Which button submitted the form: "Save and publish" sets it (D125); Save and Ctrl/⌘+Enter clear it. */
@@ -116,6 +124,8 @@ async function onSubmit() {
           :conflict="conflict"
           :reloading="reloading"
           :reloaded="reloaded"
+          :uncertain="uncertain"
+          :first-try="firstTry"
           autofocus
           @submit="onSubmit"
           @reload="editor.reload"

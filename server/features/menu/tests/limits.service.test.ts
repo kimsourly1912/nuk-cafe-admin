@@ -197,8 +197,10 @@ describe('the limit of menu items', () => {
 
   it('refuses a restore and an undo while full, and the item stays archived; archiving another makes room', async () => {
     const { id, version } = await archivedItem()
+    await db.insert(menuCategories).values({ id: 'elsewhere', tenantId: TEST_TENANT, name: 'Elsewhere', sortOrder: 2, createdAt: NOW, updatedAt: NOW })
     await fill(TEST_TENANT, MAX_ITEMS)
     await expectApiError(() => restoreItem(db, ours, id, { version }), ...LIMIT)
+    await expectApiError(() => restoreItem(db, ours, id, { version, categoryId: 'elsewhere' }), ...LIMIT)
     await expectApiError(() => restoreItem(db, ours, id, { version, undo: { status: 'draft' } }), ...LIMIT)
     await expectApiError(() => restoreItem(db, ours, id, { version, undo: { status: 'active' } }), ...LIMIT)
     expect(await statusOf(id)).toBe('archived')

@@ -3,9 +3,9 @@ import type { NuxtPage } from '@nuxt/test-utils/e2e'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import type { BranchSettings } from '../../shared/contracts/branches'
-import type { MenuItem } from '../../shared/contracts/menu-items'
+import type { MenuItem, UpdateItemInput } from '../../shared/contracts/menu-items'
 import type { MockApi, MockHandler } from './support/mock-api'
-import { ADMIN, failures, menuItemOf, mockApi, RIVERSIDE, setupE2e, toast } from './support/mock-api'
+import { ADMIN, failures, menuItemOf, mockApi, MockFailure, RIVERSIDE, setupE2e, toast } from './support/mock-api'
 
 // Unsaved input kept in the browser (D151): the menu item editor and the branch settings keep what
 // was typed, so a crash, a dropped tab or an expired session doesn't lose it. Cases:
@@ -94,6 +94,38 @@ describe('the menu item editor keeps its unsaved input', () => {
     item = { ...LATTE, name: 'Latte (theirs)', version: 4 }
     await reload(page)
     await banner(page).getByText('Someone saved this menu item after that').waitFor()
+  })
+
+  it('a draft from before an option value was added can still be saved: Reload brings the value, the typing stays', async () => {
+    const values = [{ id: 'val-s', name: 'Small', status: 'active' as const }, { id: 'val-m', name: 'Medium', status: 'active' as const }]
+    const withValues = (count: number): MenuItem => ({
+      ...LATTE,
+      optionSets: [{ id: 'set-size', name: 'Size', status: 'active', values: values.slice(0, count) }],
+      variations: [{ id: 'v1', valueIds: ['val-s'], label: 'Small', priceMinor: 350, status: 'active', sellable: true }],
+    })
+    let count = 1
+    const bodies: UpdateItemInput[] = []
+    const { page } = await open({
+      ...itemBackend(() => withValues(count)),
+      'PATCH /admin/menu/items/{id}': ({ body }) => {
+        const input = body as UpdateItemInput
+        bodies.push(input)
+        if (input.variations!.length !== count) throw new MockFailure(422, 'PRICE_GRID', 'The price grid is missing 1 combination', { variations: ['The price grid is missing 1 combination'] })
+        return { ...withValues(count), name: 'Latte draft', version: 4 }
+      },
+    })
+    await typeName(page, 'Latte draft')
+    count = 2
+    await reload(page)
+    await banner(page).getByRole('button', { name: 'Restore' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByText('Its option values changed').waitFor()
+    await page.getByRole('button', { name: 'Reload' }).click()
+    await page.getByText('New in Options: Medium.', { exact: false }).waitFor()
+    expect(await nameField(page).inputValue()).toBe('Latte draft')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await toast(page, 'Menu item "Latte draft" updated').waitFor()
+    expect(bodies.at(-1)).toMatchObject({ version: 3, name: 'Latte draft', variations: [{ valueIds: ['val-s'], priceMinor: 350, status: 'active' }, { valueIds: ['val-m'], priceMinor: null, status: 'disabled' }] })
   })
 
   it('is never offered to another person on this browser', async () => {

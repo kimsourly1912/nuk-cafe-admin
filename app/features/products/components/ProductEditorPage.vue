@@ -32,14 +32,18 @@ const editor = useItemEditor({
   copyOf: props.id === 'new' ? props.copyOf : undefined,
   onLoaded: () => unsaved.markClean(),
   onReloaded: saved => unsaved.markClean(saved),
+  onContinued: (saved) => {
+    unsaved.markSaved()
+    unsaved.markClean(saved)
+  },
   // The page may be gone by then: reopen the input in the slide-over, which works on any page.
-  reopen: (item, draft) => overlay.create(ProductFormSlideover, { destroyOnClose: true }).open({ item, draft }),
+  reopen: (item, draft, attempt) => overlay.create(ProductFormSlideover, { destroyOnClose: true }).open({ item, draft, attempt }),
 })
-const { isEdit, itemQuery, loaded, ready, archived, canPublish, state, saving, uploading, photoPending, photoWait, lastError, conflict, reloading, reloaded } = editor
+const { isEdit, itemQuery, loaded, ready, archived, canPublish, state, saving, uploading, photoPending, photoWait, lastError, conflict, reloading, reloaded, uncertain, firstTry } = editor
 
 const unsaved = useUnsavedChanges(state, { initial: editor.initial, paused: saving, pending: photoPending, draft: editor.keptDraft })
 
-const title = computed(() => loaded.value?.name ?? (isEdit ? 'Menu item' : 'New menu item'))
+const title = computed(() => loaded.value?.name ?? (isEdit.value ? 'Menu item' : 'New menu item'))
 
 // --- Sections: one at a time on phones ---
 const { isCompact } = useLayoutContext()
@@ -184,6 +188,8 @@ async function onSubmit() {
             :conflict="conflict"
             :reloading="reloading"
             :reloaded="reloaded"
+            :uncertain="uncertain"
+            :first-try="firstTry"
             @submit="onSubmit"
             @reload="editor.reload"
             @invalid="next => section = next"

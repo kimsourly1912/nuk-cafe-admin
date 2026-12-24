@@ -10,7 +10,7 @@ import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import type { Actor } from '#server/features/identity'
 import { attachStatements, imageSets, mediaNotAvailable, releaseStatement } from '#server/features/media'
-import { auditStatement } from '#server/features/platform'
+import { auditStatement, withIdempotency } from '#server/features/platform'
 import * as availabilityRepo from './availability.repository'
 import { planRuleLinks, ruleLinksFailure } from './availability.service'
 import { categoryNotALeaf, categoryNotAvailable, itemChanged, itemHasHistory, itemInWrongState, itemLimit, itemNotFound, itemSelectionRules, itemsChanged, modifierGroupNotAvailable, modifierNotAvailable, nothingToSell, optionSetNotAvailable, priceGrid } from './items.errors'
@@ -262,55 +262,73 @@ const addOnGuards = (db: Db, tenantId: string, plan: AddOnPlan | undefined): Sta
 const audit = (db: Db, actor: Actor, action: string, itemId: string, metadata: Record<string, unknown>) =>
   auditStatement(db, actor, { action: `menu.item.${action}`, targetType: 'menu_item', targetId: itemId, metadata })
 
-/**
- * Runs an item write. When a guard stops it, finds out which: the item changed, the cafe has as many
- * as it can (`addsItem`: a new or restored one), its category (or the target one) is no longer an
- * active leaf, an option set or value, add-on group or add-on, or newly chosen availability rule was
- * archived, or the image expired.
- */
-async function runItemBatch(db: Db, tenantId: string, statements: Statement[], check: { itemId?: string, version?: number, addsItem?: boolean, categoryId?: string, setIds?: string[], valueIds?: string[], addOns?: { input: ItemModifierGroupsInput, plan: AddOnPlan }, rules?: { ids: string[], added: string[] }, imageId?: string | null }) {
+/** What an item write's guards depend on, to say which one stopped it. */
+interface ItemCheck {
+  itemId?: string
+  version?: number
+  /** A new or restored item: it takes one of the cafe's places. */
+  addsItem?: boolean
+  categoryId?: string
+  setIds?: string[]
+  valueIds?: string[]
+  addOns?: { input: ItemModifierGroupsInput, plan: AddOnPlan }
+  rules?: { ids: string[], added: string[] }
+  imageId?: string | null
+}
+
+/** Runs an item write; when a guard stops it, says which. */
+async function runItemBatch(db: Db, tenantId: string, statements: Statement[], check: ItemCheck) {
   try {
     await db.batch(statements as [Statement, ...Statement[]])
   }
   catch (error) {
     if (!isStaleWrite(error)) throw error
-    if (check.itemId !== undefined) {
-      const item = await repo.findItem(db, tenantId, check.itemId)
-      if (!item) throw itemNotFound()
-      if (item.version !== check.version) throw itemChanged()
-    }
-    if (check.addsItem && await repo.listedItemCount(db, tenantId) >= MAX_ITEMS) throw itemLimit()
-    if (check.categoryId) await ensureLeafCategory(db, tenantId, check.categoryId)
-    if (check.setIds?.length) {
-      const sets = await repo.setsWithValues(db, tenantId, check.setIds)
-      const archivedSet = check.setIds.findIndex(id => sets.find(s => s.id === id)?.status !== 'active')
-      if (archivedSet >= 0) throw optionSetNotAvailable(archivedSet)
-      const activeValues = new Set(sets.flatMap(s => s.values.filter(v => v.status === 'active').map(v => v.id)))
-      if (check.valueIds?.some(id => !activeValues.has(id))) throw priceGrid({ field: 'variations', message: 'An option value was archived while saving. Reload the item and try again.' })
-    }
-    if (check.addOns) {
-      const { input, plan } = check.addOns
-      const groups = await repo.groupsWithModifiers(db, tenantId, input.map(g => g.groupId))
-      const isActive = (groupId: string) => groups.find(g => g.id === groupId)?.status === 'active'
-      const archivedGroup = input.findIndex(g => plan.newGroupIds.includes(g.groupId) && !isActive(g.groupId))
-      if (archivedGroup >= 0) throw modifierGroupNotAvailable(archivedGroup)
-      const activeModifiers = new Set(groups.flatMap(g => g.modifiers.filter(m => m.status === 'active').map(m => m.id)))
-      for (const [i, group] of input.entries()) {
-        const j = group.prices.findIndex(p => plan.newPricedIds.includes(p.modifierId) && !activeModifiers.has(p.modifierId))
-        if (j >= 0) throw modifierNotAvailable(`modifierGroups.${i}.prices.${j}.modifierId`)
-      }
-    }
-    const ruleError = check.rules && await ruleLinksFailure(db, tenantId, check.rules.ids, check.rules.added)
-    if (ruleError) throw ruleError
-    if (check.imageId) throw mediaNotAvailable('imageId')
-    throw itemChanged()
+    await itemRefusal(db, tenantId, check)
   }
+}
+
+/**
+ * Why a guard stopped an item write: the item changed, the cafe has as many as it can, its category
+ * (or the target one) is no longer an active leaf, an option set or value, add-on group or add-on,
+ * or newly chosen availability rule was archived, or the image expired.
+ */
+async function itemRefusal(db: Db, tenantId: string, check: ItemCheck): Promise<never> {
+  if (check.itemId !== undefined) {
+    const item = await repo.findItem(db, tenantId, check.itemId)
+    if (!item) throw itemNotFound()
+    if (item.version !== check.version) throw itemChanged()
+  }
+  if (check.addsItem && await repo.listedItemCount(db, tenantId) >= MAX_ITEMS) throw itemLimit()
+  if (check.categoryId) await ensureLeafCategory(db, tenantId, check.categoryId)
+  if (check.setIds?.length) {
+    const sets = await repo.setsWithValues(db, tenantId, check.setIds)
+    const archivedSet = check.setIds.findIndex(id => sets.find(s => s.id === id)?.status !== 'active')
+    if (archivedSet >= 0) throw optionSetNotAvailable(archivedSet)
+    const activeValues = new Set(sets.flatMap(s => s.values.filter(v => v.status === 'active').map(v => v.id)))
+    if (check.valueIds?.some(id => !activeValues.has(id))) throw priceGrid({ field: 'variations', message: 'An option value was archived while saving. Reload the item and try again.' })
+  }
+  if (check.addOns) {
+    const { input, plan } = check.addOns
+    const groups = await repo.groupsWithModifiers(db, tenantId, input.map(g => g.groupId))
+    const isActive = (groupId: string) => groups.find(g => g.id === groupId)?.status === 'active'
+    const archivedGroup = input.findIndex(g => plan.newGroupIds.includes(g.groupId) && !isActive(g.groupId))
+    if (archivedGroup >= 0) throw modifierGroupNotAvailable(archivedGroup)
+    const activeModifiers = new Set(groups.flatMap(g => g.modifiers.filter(m => m.status === 'active').map(m => m.id)))
+    for (const [i, group] of input.entries()) {
+      const j = group.prices.findIndex(p => plan.newPricedIds.includes(p.modifierId) && !activeModifiers.has(p.modifierId))
+      if (j >= 0) throw modifierNotAvailable(`modifierGroups.${i}.prices.${j}.modifierId`)
+    }
+  }
+  const ruleError = check.rules && await ruleLinksFailure(db, tenantId, check.rules.ids, check.rules.added)
+  if (ruleError) throw ruleError
+  if (check.imageId) throw mediaNotAvailable('imageId')
+  throw itemChanged()
 }
 
 // --- Writes ---
 
-/** A new item, as a draft at the end of its category. */
-export async function createItem(db: Db, actor: Actor, input: CreateItemInput): Promise<MenuItem> {
+/** Checks a new item, and plans its write: a draft at the end of its category. */
+async function planNewItem(db: Db, actor: Actor, input: CreateItemInput): Promise<{ id: string, statements: Statement[], check: ItemCheck }> {
   const { tenantId } = actor
   await ensureLeafCategory(db, tenantId, input.categoryId)
   const sets = await loadSets(db, tenantId, input.optionSetIds)
@@ -322,7 +340,7 @@ export async function createItem(db: Db, actor: Actor, input: CreateItemInput): 
   const id = newId()
   const now = new Date()
   const valueIds = gridValueIds(grid)
-  await runItemBatch(db, tenantId, [
+  const statements = [
     repo.requireLeafCategory(db, tenantId, input.categoryId),
     ...(input.optionSetIds.length ? [repo.requireActiveSets(db, tenantId, input.optionSetIds)] : []),
     ...(valueIds.length ? [repo.requireActiveValues(db, tenantId, valueIds)] : []),
@@ -337,8 +355,44 @@ export async function createItem(db: Db, actor: Actor, input: CreateItemInput): 
     ...availabilityRepo.replaceItemRulesStatements(db, tenantId, id, input.availabilityRuleIds),
     ...imageStatements,
     audit(db, actor, 'create', id, { categoryId: input.categoryId, optionSets: input.optionSetIds.length, versions: grid.cells.length, addOnGroups: addOns.groups.length, availabilityRules: input.availabilityRuleIds }),
-  ], { addsItem: true, categoryId: input.categoryId, setIds: input.optionSetIds, valueIds, addOns: { input: input.modifierGroups, plan: addOns }, rules: { ids: input.availabilityRuleIds, added: addedRules }, imageId: input.imageId })
-  return loadItem(db, tenantId, id)
+  ]
+  const check = { addsItem: true, categoryId: input.categoryId, setIds: input.optionSetIds, valueIds, addOns: { input: input.modifierGroups, plan: addOns }, rules: { ids: input.availabilityRuleIds, added: addedRules }, imageId: input.imageId }
+  return { id, statements, check }
+}
+
+/** A new item, as a draft. Every call makes one: a request goes through `createItemOnce`. */
+export async function createItem(db: Db, actor: Actor, input: CreateItemInput): Promise<MenuItem> {
+  const { id, statements, check } = await planNewItem(db, actor, input)
+  await runItemBatch(db, actor.tenantId, statements, check)
+  return loadItem(db, actor.tenantId, id)
+}
+
+/**
+ * A new item from a request (header `Idempotency-Key`): a retry after a lost answer gets the item
+ * already made, as it is now, never a second one. 404 when it was deleted since.
+ */
+export async function createItemOnce(db: Db, actor: Actor, input: CreateItemInput, key: string): Promise<MenuItem> {
+  const { tenantId } = actor
+  const scope = { tenantId, actorId: actor.userId, operation: 'menu.item.create', key }
+  let check: ItemCheck = {}
+  async function work() {
+    const planned = await planNewItem(db, actor, input)
+    check = planned.check
+    return { statements: planned.statements, response: { id: planned.id } }
+  }
+  let created: { response: { id: string } }
+  try {
+    created = await withIdempotency(db, scope, input, work)
+  }
+  catch (error) {
+    // The same request may have committed while this one was checked: its photo then reads as in
+    // use. That's the item already made, not a refusal.
+    const replayed = await withIdempotency(db, scope, input, work, { replayOnly: () => error as Error }).catch((refusal: unknown) => {
+      if (!isStaleWrite(refusal)) throw refusal
+    })
+    created = replayed ?? await itemRefusal(db, tenantId, check)
+  }
+  return loadItem(db, tenantId, created.response.id)
 }
 
 /**
@@ -445,7 +499,9 @@ export async function archiveItem(db: Db, actor: Actor, id: string, input: ItemV
 }
 
 /**
- * archived → draft, at the end of its category (which must still be an active leaf). An undo (D152)
+ * archived → draft, at the end of its category, or of the one chosen instead (`categoryId`): an
+ * archived item can't be moved, so this is its way out of a category that can't hold items anymore.
+ * Whichever it is must be an active leaf, checked again in the batch. An undo (D152)
  * puts it back where it was instead (its place was kept while archived), in the status it had:
  * back to published passes Publish's checks, so it never shows customers an item with nothing to sell.
  * Either way it takes one of the cafe's places (`MAX_ITEMS`): refused while there is none.
@@ -453,20 +509,22 @@ export async function archiveItem(db: Db, actor: Actor, id: string, input: ItemV
 export async function restoreItem(db: Db, actor: Actor, id: string, input: RestoreItemInput): Promise<MenuItem> {
   const { tenantId } = actor
   const item = await openForAction(db, tenantId, id, input.version, ['archived'], 'This menu item isn\'t archived.')
-  await ensureLeafCategory(db, tenantId, item.categoryId)
+  const categoryId = input.categoryId ?? item.categoryId
+  const moving = categoryId !== item.categoryId
+  await ensureLeafCategory(db, tenantId, categoryId)
   const status = input.undo?.status ?? 'draft'
   const publishing = status === 'active'
   if (publishing && await repo.countSellable(db, tenantId, id) === 0) throw nothingToSell()
-  const changes = input.undo ? { status } : { status, sortOrder: await repo.nextItemOrder(db, tenantId, item.categoryId) }
+  const changes = input.undo ? { status } : { status, categoryId, sortOrder: await repo.nextItemOrder(db, tenantId, categoryId) }
   await runItemBatch(db, tenantId, [
     repo.touchItemStatement(db, tenantId, id, input.version, new Date(), changes, ['archived']),
     requireOneChange(db),
     // An archived item isn't counted, so coming back needs a place like a new one (D310).
     requireAtMost(db, repo.listedItemCount(db, tenantId), MAX_ITEMS),
-    repo.requireLeafCategory(db, tenantId, item.categoryId),
+    repo.requireLeafCategory(db, tenantId, categoryId),
     ...(publishing ? [repo.requireSellable(db, tenantId, id)] : []),
-    audit(db, actor, 'restore', id, input.undo ? { undo: true, status } : {}),
-  ], { itemId: id, version: input.version, addsItem: true, categoryId: item.categoryId })
+    audit(db, actor, 'restore', id, input.undo ? { undo: true, status } : moving ? { from: item.categoryId, to: categoryId } : {}),
+  ], { itemId: id, version: input.version, addsItem: true, categoryId })
   return loadItem(db, tenantId, id)
 }
 

@@ -44,7 +44,7 @@ function summaryOf(from = TODAY, to = TODAY, overrides: Partial<ReportSummary> =
     bestSellers: [item('item-1', 'Iced Latte', 42, 18_900), item('item-2', 'Croissant', 31, 9_300)],
     cancelledUnpaid: { customer: 6, cafe: 3, system: 4 },
     ordersPlaced: 1204,
-    current: oneDay && from === TODAY ? { awaitingPayment: 3, preparing: 5, ready: 2 } : null,
+    current: from <= TODAY && TODAY <= to ? { awaitingPayment: 3, preparing: 5, ready: 2 } : null,
     ...overrides,
   }
 }
@@ -152,15 +152,22 @@ describe('Reports: Summary', () => {
     await expect.poll(() => page.url()).toContain(`from=${TODAY}&to=${TODAY}`)
   })
 
+  it('a finished period compares in full, and has no current orders', async () => {
+    const { page } = await open('/c/nuk/admin/reports/summary?from=2026-09-20&to=2026-09-26')
+    await page.getByText('vs the 7 days before', { exact: true }).waitFor()
+    await page.getByRole('heading', { name: 'Orders placed in this period' }).waitFor()
+    expect(await page.getByRole('heading', { name: 'Current orders' }).count()).toBe(0)
+  })
+
   it('a preset changes the period in the URL, and the next report keeps it', async () => {
     const { page, requests } = await open('/c/nuk/admin/reports/summary')
     await page.getByText('$1,284.50').first().waitFor()
     await choosePreset(page, 'Last 7 days')
     await expect.poll(() => lastQuery(requests).from).toBe('2026-09-24')
     await page.getByRole('heading', { name: 'Paid sales by day' }).waitFor()
-    await page.getByRole('heading', { name: 'Orders placed in this period' }).waitFor()
-    expect(await page.getByRole('heading', { name: 'Current orders' }).count()).toBe(0)
-    await page.getByText('vs the 7 days before').waitFor()
+    await page.getByRole('heading', { name: 'Current orders' }).waitFor()
+    // Today is one of the seven, so the days before count up to the same time too.
+    await page.getByText('vs the 7 days before, up to the same time', { exact: true }).waitFor()
 
     // The sidebar's link has no dates: the period this tab last looked at is kept.
     await page.locator('a[href="/c/nuk/admin/reports/items"]').click()

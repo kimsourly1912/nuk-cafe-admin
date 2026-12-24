@@ -199,7 +199,7 @@ async function createNew() {
   const result = await create.execute({ body: sent.body, key: createKey, unanswered: unanswered.map(attempt => attempt.body) })
   saving.value = false
   if (result.ok) {
-    const { promotion, earlier } = result.data
+    const { record: promotion, earlier } = result.data
     if (!earlier) {
       unsaved.markClean()
       await navigateTo(tenantPath(`/admin/promotions/${promotion.id}`))

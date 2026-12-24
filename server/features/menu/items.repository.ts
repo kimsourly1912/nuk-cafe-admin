@@ -1,5 +1,6 @@
 import { and, asc, count, eq, exists, inArray, isNotNull, isNull, ne, not, notExists, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 import type { ItemCountsQuery, ItemDeleteBlocker, ItemListQuery, ItemStatus } from '#shared/contracts/menu-items'
 import type { Db, Statement } from '#server/utils/batch'
 import { chunk, insertAll, readInChunks, replaceAll, requireCount, updateAtVersion } from '#server/utils/batch'
@@ -60,6 +61,9 @@ export interface GroupWithModifiers {
   /** In the group's order. */
   modifiers: { id: string, name: string, priceDeltaMinor: number, isDefault: boolean, status: 'active' | 'archived' }[]
 }
+
+/** The main category of an item's subcategory. */
+const parentCategory = alias(menuCategories, 'parent_category')
 
 const itemColumns = {
   id: menuItems.id,
@@ -147,7 +151,7 @@ export function findItemForDelete(db: Db, tenantId: string, id: string): Promise
 }
 
 /**
- * A page of items by category order, then position, with their category's name and sellable price
+ * A page of items in the customer menu's order (main category, subcategory, position), with their category's name and sellable price
  * range, and how many match: one batch. Without a status, archived items are left out.
  */
 export function listItems(db: Db, tenantId: string, query: ItemListQuery): Promise<{ rows: ItemSummaryRow[], total: number }> {
@@ -179,7 +183,16 @@ export function listItems(db: Db, tenantId: string, query: ItemListQuery): Promi
       .innerJoin(menuCategories, and(eq(menuCategories.tenantId, menuItems.tenantId), eq(menuCategories.id, menuItems.categoryId)))
       .leftJoin(prices, eq(prices.itemId, menuItems.id))
       .where(where)
-      .orderBy(asc(menuCategories.sortOrder), asc(menuCategories.name), asc(menuItems.sortOrder), asc(menuItems.name), asc(menuItems.id))
+      .leftJoin(parentCategory, and(eq(parentCategory.tenantId, menuCategories.tenantId), eq(parentCategory.id, menuCategories.parentId)))
+      // The customer menu's order: main category, subcategory, item. A subcategory's position counts
+      // only within its main one, so its main one goes first; ids keep pages stable between equals.
+      .orderBy(
+        asc(sql`coalesce(${parentCategory.sortOrder}, ${menuCategories.sortOrder})`),
+        asc(sql`coalesce(${parentCategory.name}, ${menuCategories.name})`),
+        asc(sql`coalesce(${parentCategory.id}, ${menuCategories.id})`),
+        asc(menuCategories.sortOrder), asc(menuCategories.name), asc(menuCategories.id),
+        asc(menuItems.sortOrder), asc(menuItems.name), asc(menuItems.id),
+      )
       .$dynamic(),
     db.select({ total: count() }).from(menuItems).where(where),
     query)

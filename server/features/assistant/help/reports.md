@@ -10,7 +10,7 @@ A **business day runs from 4:00 AM to 4:00 AM** in the branch's time zone (Asia/
 
 ## Summary
 
-- **Paid sales**: payments taken in the period, whenever the order was placed; with the change against the period before. For **Today** it compares with yesterday **up to the same time**; finished days and longer periods compare in full.
+- **Paid sales**: payments taken in the period, whenever the order was placed; with the change against the period before. While the period includes today (**Today**, **Last 7 days**, **This month**), the period before counts only **up to the same time**; finished periods compare in full.
 - **Paid orders**, **Average order** (paid sales ÷ paid orders), **Refunds** (money returned in the period: paid orders cancelled at the counter, and refunds recorded here), and **Net sales** = paid sales − refunds.
 - **Paid sales by hour** for one day, **by day** for longer periods. Point at or tap a bar (or Tab to the chart and use the arrow keys) to see its sales and number of orders.
 - **Payments**: Cash USD, Cash riel (the riel taken, each at the rate used that day, and its dollar value), KHQR, and the total. **Refunds given back** below it shows how refunds went back, by cash or by KHQR, on the day the money was returned. It can differ from how the order was paid.

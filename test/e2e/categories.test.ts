@@ -168,33 +168,59 @@ describe('categories tree', () => {
     expect(await form.getByRole('combobox', { name: 'Parent category', exact: true }).isDisabled()).toBe(true)
   })
 
-  it('a save refused because someone else saved first keeps the input; Reload takes the latest version', async () => {
-    const versions: number[] = []
-    let current = FOOD
-    const { page } = await open(backend(undefined, {
-      'GET /admin/menu/categories': () => [DRINKS, current, COFFEE, JUICE, TOAST],
-      'PATCH /admin/menu/categories/{id}': ({ body }) => {
-        const version = (body as { version: number }).version
-        versions.push(version)
-        if (version !== current.version) throw failures.conflict('VERSION_CONFLICT', 'This category was changed by someone else.')
-        return { ...current, name: 'Meals', version: version + 1 }
-      },
-    }))
-    await item(page, 'Food').getByRole('button', { name: 'Food', exact: true }).click()
-    const form = page.getByRole('dialog', { name: 'Edit category' })
-    await form.getByLabel('Name').fill('Meals')
-    // Someone else saves Food meanwhile.
-    current = { ...FOOD, description: 'Changed elsewhere', version: 3 }
-    await form.getByRole('button', { name: 'Save' }).click()
-    await form.getByText('Someone else changed this category since you opened it.', { exact: false }).waitFor()
-    expect(await form.getByLabel('Name').inputValue()).toBe('Meals')
+  describe('a save refused because someone else saved first', () => {
+    const ruleRow = (rule: typeof BREAKFAST) => ({ ...rule, windows: [], itemCount: 0, categoryCount: 0, version: 1, createdAt: '', updatedAt: '', deleteBlocker: null })
 
-    await form.getByRole('button', { name: 'Reload' }).click()
-    await form.getByText('Not saved').waitFor({ state: 'hidden' })
-    expect(await form.getByLabel('Name').inputValue()).toBe('Meals')
-    await form.getByRole('button', { name: 'Save' }).click()
-    await toast(page, 'Category "Meals" updated').waitFor()
-    expect(versions).toEqual([2, 3])
+    /** Food, open with the name changed to Meals, after a colleague saved `theirs` and this save was refused. */
+    async function refused(theirs: Partial<Row>) {
+      const bodies: Record<string, unknown>[] = []
+      let current = FOOD
+      const { page } = await open(backend(undefined, {
+        'GET /admin/menu/categories': () => [DRINKS, current, COFFEE, JUICE, TOAST],
+        'GET /admin/menu/availability-rules': () => [ruleRow(BREAKFAST), ruleRow(LUNCH), ruleRow(DINNER)],
+        'PATCH /admin/menu/categories/{id}': ({ body }) => {
+          bodies.push(body as Record<string, unknown>)
+          if (bodies.at(-1)!.version !== current.version) throw failures.conflict('VERSION_CONFLICT', 'This category was changed by someone else.')
+          return { ...current, name: 'Meals', version: current.version + 1 }
+        },
+      }))
+      await item(page, 'Food').getByRole('button', { name: 'Food', exact: true }).click()
+      const form = page.getByRole('dialog', { name: 'Edit category' })
+      await form.getByLabel('Name').fill('Meals')
+      current = { ...FOOD, version: 3, ...theirs }
+      await form.getByRole('button', { name: 'Save' }).click()
+      await form.getByText('Someone else saved this category').waitFor()
+      expect(await form.getByLabel('Name').inputValue()).toBe('Meals')
+      expect(await form.getByRole('button', { name: 'Save' }).isDisabled()).toBe(true)
+      return { page, form, bodies }
+    }
+    const DINNER = { id: 'rule-3', name: 'Dinner', status: 'active' as const }
+
+    it('Reload keeps this input and their changes: a rule they added stays', async () => {
+      const { page, form, bodies } = await refused({ description: 'Changed elsewhere', availabilityRules: [BREAKFAST, LUNCH, DINNER] })
+      await form.getByRole('button', { name: 'Reload' }).click()
+      await form.getByText('Their changes are in the form, with yours kept. Save to keep both.').waitFor()
+      expect(await form.getByLabel('Name').inputValue()).toBe('Meals')
+      expect(await form.getByLabel('Description').inputValue()).toBe('Changed elsewhere')
+      await form.getByRole('button', { name: 'Save' }).click()
+      await toast(page, 'Category "Meals" updated').waitFor()
+      expect(bodies.map(body => body.version)).toEqual([2, 3])
+      expect(bodies[1]).toEqual({ version: 3, name: 'Meals', description: 'Changed elsewhere', parentId: null, availabilityRuleIds: ['rule-1', 'rule-2', 'rule-3'] })
+    })
+
+    it('names what both changed', async () => {
+      const { form } = await refused({ name: 'Dishes' })
+      await form.getByRole('button', { name: 'Reload' }).click()
+      await form.getByText('You both changed the name: yours are kept. Check them, then save.').waitFor()
+      expect(await form.getByLabel('Name').inputValue()).toBe('Meals')
+    })
+
+    it('says so when they archived it', async () => {
+      const { form } = await refused({ status: 'archived' })
+      await form.getByRole('button', { name: 'Reload' }).click()
+      await form.getByText('This category was archived meanwhile.', { exact: false }).waitFor()
+      expect(await form.getByLabel('Name').inputValue()).toBe('Meals')
+    })
   })
 
   it('shows the load error with Retry', async () => {

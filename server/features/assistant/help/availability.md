@@ -8,7 +8,7 @@
 - An item with **several rules** is sold when **any** of them allows the time.
 - A **category's** rules apply to every item in it, on top of the item's own rules: the item is sold only when both allow it.
 - Outside its times, the item is hidden from the customer menu.
-- Times use the cafe's time zone. A rule never extends the branch's opening hours: the branch must also be open.
+- Each branch follows these times on its own clock (the branch's time zone). A rule never extends the branch's opening hours: the branch must also be open.
 
 ## Create a rule
 
@@ -30,6 +30,8 @@
 
 ## Common problems
 
+- **"Someone else saved this rule"**: press **Reload**. Their changes come in and what you typed stays; the message names what you both changed. Then **Save** again.
+- **"Already used by another availability rule"**: choose another name.
 - **"A cafe can have at most 200 availability rules, archived ones included."**: delete one that nothing uses first. Archiving doesn't make room.
 - **"This rule is used by …. Remove it from them first."**: archive is blocked while items or categories use the rule.
 - **"Menu items still use this availability rule (archived ones count too)."**: delete is blocked while any item or category, archived or not, still has the rule.

@@ -14,7 +14,7 @@ import { contentDisposition, csvCell, csvFilename, moneyText } from '#server/fea
 import { counterPayments } from '#server/features/orders/orders.schema'
 import { itemsMessage, periodText } from '#server/features/orders/reports.message'
 import { itemSalesExport, itemSalesReport, orderHistory, orderHistoryDetail, orderHistoryExport, reportBranches, reportMessage, reportSummary, reportToday, summaryExport } from '#server/features/orders/reports.service'
-import { businessDateAt, paymentWindows, periodInstants, sameTimeDayBefore } from '#server/features/orders/reports.rules'
+import { businessDateAt, paymentWindows, periodInstants, sameTimeDaysBefore } from '#server/features/orders/reports.rules'
 import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
@@ -219,9 +219,17 @@ describe('the summary (D110)', () => {
     await pay(tuesday.orderId, at(TUE, '08:05'))
     expect(await previous(TUE, at(WED, '04:00'))).toBe(4100)
     expect(await previous(TUE, at(WED, '09:00'))).toBe(4100)
-    // A longer period keeps comparing whole periods, also when it ends today.
-    expect(await previous(TUE, at(TUE, '09:00'), WED)).toBe(4100)
-    expect(await previous(TUE, at(WED, '09:00'), WED)).toBe(4100)
+    // A longer period that ends today stops as many days back as it's long: two days, so Monday.
+    expect(await previous(TUE, at(WED, '09:05'), WED)).toBe(0)
+    expect(await previous(TUE, at(WED, '10:06'), WED)).toBe(1475)
+    const THU = '2026-10-01'
+    expect(await previous(TUE, at(THU, '00:31'), WED)).toBe(4100)
+    // Finished: in full again, from 04:00 on Thursday.
+    expect(await previous(TUE, at(THU, '04:00'), WED)).toBe(4100)
+    // "Last 7 days" and "This month": Monday is the last day of the 7 (or 30) before.
+    expect(await previous(TUE, at('2026-10-05', '11:06'), '2026-10-05')).toBe(2350)
+    expect(await previous(TUE, at('2026-10-06', '09:00'), '2026-10-05')).toBe(4100)
+    expect(await previous(TUE, at('2026-10-28', '09:06'), '2026-10-28')).toBe(875)
 
     // The Overview says the same, for each branch and never from another cafe.
     const airport = newId()
@@ -282,10 +290,11 @@ describe('the summary (D110)', () => {
     expect(message.csv!.csv).toContain('Refunds given back,Not recorded,1,-6.00,')
   })
 
-  it('finds yesterday\'s same time on the branch\'s clock when the clock changed between', () => {
+  it('finds the same time days back on the branch\'s clock when the clock changed between', () => {
     // New York goes back an hour on Sunday 1 November 2026 at 02:00.
-    expect(sameTimeDayBefore(new Date('2026-11-01T15:30:20.000Z'), 'America/New_York').toISOString()).toBe('2026-10-31T14:30:20.000Z')
-    expect(sameTimeDayBefore(at(TUE, '00:30'), 'Asia/Phnom_Penh')).toEqual(at(MON, '00:30'))
+    expect(sameTimeDaysBefore(new Date('2026-11-01T15:30:20.000Z'), 1, 'America/New_York').toISOString()).toBe('2026-10-31T14:30:20.000Z')
+    expect(sameTimeDaysBefore(new Date('2026-11-04T15:30:20.000Z'), 7, 'America/New_York').toISOString()).toBe('2026-10-28T14:30:20.000Z')
+    expect(sameTimeDaysBefore(at(TUE, '00:30'), 1, 'Asia/Phnom_Penh')).toEqual(at(MON, '00:30'))
   })
 
   it('shows sales by hour for one day, by business date for longer', async () => {

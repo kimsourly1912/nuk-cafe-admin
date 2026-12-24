@@ -2,7 +2,7 @@ import * as v from 'valibot'
 import type { CreatePromotionInput, Discount, Promotion, PromotionPhase } from '#shared/contracts/menu-promotions'
 import { PROMOTION_DESCRIPTION_MAX, PROMOTION_NAME_MAX, PROMOTION_TARGETS_MAX } from '#shared/contracts/menu-promotions'
 import type { FormPart } from '~/utils/form-value'
-import { mergeFormChanges } from '~/utils/form-value'
+import { inOrderOf, mergeFormChanges } from '~/utils/form-value'
 import { fromMinor, toMinor } from '~/utils/money'
 import { previewList } from '~/utils/text'
 
@@ -113,10 +113,6 @@ const FORM_PARTS: FormPart<PromotionForm>[] = [
   { label: 'Branches', keys: ['allBranches', 'branchIds'] },
   { label: 'Poster', keys: ['posterId', 'posterUrl'] },
 ]
-
-/** `ids` in the order of the first of `lists` that holds the same ones: another order is no change. */
-const inOrderOf = (ids: string[], ...lists: string[][]) =>
-  lists.find(list => list.length === ids.length && list.every(id => ids.includes(id))) ?? ids
 
 /**
  * Someone else saved the promotion while this form was open: their version with this admin's

@@ -168,7 +168,7 @@ export const reportSummarySchema = v.object({
     byMethod: v.array(refundMethodTotalSchema),
   }),
   netSalesMinor: v.number(),
-  /** Paid sales of the period before, as long as this one. For today, yesterday's up to the same time as `asOf`. */
+  /** Paid sales of the period before, as long as this one. When this one includes today, only up to the same time on the branch's clock, as many days back. */
   previousPaidSalesMinor: v.number(),
   trend: v.object({ unit: v.picklist(['hour', 'day']), points: v.array(trendPointSchema) }),
   payments: v.array(paymentMethodTotalSchema),

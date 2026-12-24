@@ -42,7 +42,7 @@ The first page shows:
 
 Two admins may edit the same thing at the same time. The second save is refused with a message like "…was changed by someone else. Reload it and try again."
 
-1. Press **Reload** in the message (where it's offered). Your typed changes stay on screen, on top of the latest version. In a menu item and an add-on group's settings, only the parts you changed are kept from your input; the rest comes from the other person, and the message names any part you both changed.
+1. Press **Reload** in the message (where it's offered). Your typed changes stay on screen, on top of the latest version. Only the parts you changed are kept from your input; the rest comes from the other person, and the message names any part you both changed. In **Cafe profile** all of your input is kept, so check the name and the logo.
 2. Check the result, then save again.
 
 Where there's no Reload button, close the form, open it again and redo the change.
@@ -53,7 +53,7 @@ Where there's no Reload button, close the form, open it again and redo the chang
 - **Tabs** such as All, Active, Archived filter by status and show counts. On a narrow screen, swipe the tabs sideways to see them all.
 - **Pages**: long lists (Staff, Menu items, Sales by item, Order history) show 20 rows a page. Below the list, type a page number and press Enter, or use the arrows and page numbers; **Rows per page** shows 10, 20, 50 or 100 at a time.
 - **Select**: a button in the toolbar starts selecting several rows for a bulk action (for example **Archive selected**). The same button, now **Cancel**, stops selecting (or press Escape). On a phone, Select and Reorder are in the **⋯** menu next to the filters.
-- **Archive** hides something from customers without deleting it; **Restore** brings it back. Nothing on the menu is deleted, so past orders keep their details. Archiving a menu item, an option set, an add-on group, a time rule or a table happens at once: the message offers **Undo** for a few seconds. Categories, and anything involving money or people, still ask first.
+- **Archive** hides something from customers without deleting it; **Restore** brings it back. Nothing on the menu is deleted, so past orders keep their details. Archiving a menu item, an option set, an add-on group, a time rule or a table happens at once: the message offers **Undo** for a few seconds. An add-on group that menu items offer asks first too. Categories, and anything involving money or people, still ask first.
 
 ## Search everything
 

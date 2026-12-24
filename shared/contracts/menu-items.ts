@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { cafeSlugParam, deleteAtVersion, idSchema, nameSchema, nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pageSchema, pathIdParam, textSchema, versionSchema, withPath, withPathPipe } from './common'
+import { cafeSlugParam, deleteAtVersion, idempotent, idSchema, nameSchema, nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pageSchema, pathIdParam, textSchema, versionSchema, withPath, withPathPipe } from './common'
 import { menuImageSchema } from './media'
 import { availabilityRuleIdsSchema, availabilityRuleRefSchema } from './menu-availability'
 import { MAX_MODIFIER_PRICE_MINOR, MAX_MODIFIERS } from './menu-modifiers'
@@ -152,13 +152,18 @@ export const itemVersionSchema = v.strictObject({ version: versionSchema })
 export type ItemVersionInput = v.InferOutput<typeof itemVersionSchema>
 
 /**
- * Restore an archived item. Plain: a draft at the end of its category. With `undo` (D152, the Undo
- * right after an archive): back where it was, in the status it had; `active` passes Publish's checks.
+ * Restore an archived item. Plain: a draft at the end of its category, or of `categoryId`, for when
+ * its own can't hold items anymore (it was archived, or got sub-categories). With `undo` (D152, the
+ * Undo right after an archive): back where it was, in the status it had; `active` passes Publish's checks.
  */
-export const restoreItemSchema = v.strictObject({
-  version: versionSchema,
-  undo: v.optional(v.strictObject({ status: v.picklist(['draft', 'active']) })),
-})
+export const restoreItemSchema = v.pipe(
+  v.strictObject({
+    version: versionSchema,
+    categoryId: v.optional(idSchema),
+    undo: v.optional(v.strictObject({ status: v.picklist(['draft', 'active']) })),
+  }),
+  v.forward(v.partialCheck([['categoryId'], ['undo']], input => input.categoryId === undefined || input.undo === undefined, 'An undo puts the item back where it was'), ['categoryId']),
+)
 export type RestoreItemInput = v.InferOutput<typeof restoreItemSchema>
 
 /** The new order of a category's items (drafts and active ones), each with the version read. */
@@ -234,7 +239,7 @@ export const itemModifierSchema = v.object({
 export const itemModifierGroupSchema = v.object({
   id: v.string(),
   name: v.string(),
-  /** An archived group stays on items that already offer it. */
+  /** An archived group stays linked to its items, hidden from customers until it's restored (D65). */
   status: archivable,
   /** The rules that apply on this item: its own if overridden, else the group's. */
   minSelect: v.number(),
@@ -293,8 +298,7 @@ export const adminItemsContract = {
     .route({ method: 'GET', path: '/c/{slug}/admin/menu/items/{itemId}', tags: ITEMS, summary: 'One item with its grid, add-ons and rules' })
     .input(v.object(itemPath))
     .output(menuItemSchema),
-  create: oc
-    .route({ method: 'POST', path: '/c/{slug}/admin/menu/items', tags: ITEMS, summary: 'Add an item as a draft', successStatus: 201 })
+  create: idempotent({ method: 'POST', path: '/c/{slug}/admin/menu/items', tags: ITEMS, summary: 'Add an item as a draft', successStatus: 201 })
     .input(withPath(cafePath, createItemSchema))
     .output(menuItemSchema),
   update: oc

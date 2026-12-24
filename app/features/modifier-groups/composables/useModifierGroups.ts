@@ -27,12 +27,15 @@ export function useModifierGroup(id: string) {
 export const activeModifiers = (group: ModifierGroup) => group.modifiers.filter(m => m.status === 'active')
 export const archivedModifiers = (group: ModifierGroup) => group.modifiers.filter(m => m.status === 'archived')
 
-/** The group's own page asks before archiving; the library offers Undo instead (D152). */
+/**
+ * Asked before archiving a group: always on its own page, and in the library when items offer it,
+ * because customers lose the choice at once (D65, D152).
+ */
 export function archiveGroupConfirm(group: ModifierGroup): ConfirmOptions {
   return {
     title: `Archive “${group.name}”?`,
     description: group.itemCount
-      ? `${pluralize(group.itemCount, ['menu item offers', 'menu items offer'])} this group and will keep offering it, but it can't be added to other items until restored.`
+      ? `${pluralize(group.itemCount, ['menu item loses', 'menu items lose'])} this choice: customers can't pick from it anymore. Restoring the group brings it back.`
       : 'This group can\'t be added to menu items until restored.',
     confirmLabel: 'Archive group',
   }
@@ -88,7 +91,7 @@ export function useModifierGroupMutations() {
       id: 'modifier-groups:archive',
       key: ({ group }) => groupKey(group.id),
       lock: ({ group }) => groupKey(group.id),
-      // Undo instead of asking (D152); the group's own page asks (`archiveGroupConfirm`).
+      // Undo on the toast (D152). Callers also ask first when it matters (`archiveGroupConfirm`).
       undo: ([done]) => void (done && restore.execute({ group: done.data })),
       successMessage: (_, { group }) => `Add-on group "${group.name}" archived`,
       errorMessage: ({ group }) => `Could not archive "${group.name}"`,

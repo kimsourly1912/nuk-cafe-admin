@@ -36,9 +36,12 @@ export function previousPeriod(period: { from: string, to: string }): { from: st
   return { from: addDays(period.from, -days), to: addDays(period.from, -1) }
 }
 
-/** The same time on the branch's clock one day earlier: where "vs yesterday" stops while today isn't over. */
-export function sameTimeDayBefore(now: Date, timeZone: string): Date {
-  const minute = reportInstant(addDays(localDate(now, timeZone), -1), localTime(now, timeZone).minute, timeZone)
+/**
+ * The same time on the branch's clock `days` days earlier: where the period before stops while this
+ * one, `days` long, isn't over (it includes today).
+ */
+export function sameTimeDaysBefore(now: Date, days: number, timeZone: string): Date {
+  const minute = reportInstant(addDays(localDate(now, timeZone), -days), localTime(now, timeZone).minute, timeZone)
   return new Date(minute.getTime() + now.getTime() % 60_000)
 }
 

@@ -8,7 +8,7 @@ Server side: step 3.4 (D59) and 3.5b (D61), `docs/server/data-model.md → Add-o
   1. Cards: name, the rules in words ("Required · choose 1", "Optional · up to 2"), the add-ons with default prices and a pre-selected mark, archived ones counted, "Offered by N menu items". Tabs Active / Archived, search (client-side).
   2. **Create** in a modal: name, *at least* / *at most* (or no limit), the first add-ons with prices and "pre-selected". The server's selection rules (`selectionProblem`, now in the shared contract) are checked before sending, with the same messages.
   3. **Edit** in a slide-over, each change saved at once like Options (D67): the name; the rules (checked against the active add-ons first); an add-on's name and price together; "pre-selected" on tick; add; archive; restore; reorder.
-  4. Archive and restore a group; archiving one that items offer is allowed (they keep it, D61).
+  4. Archive and restore a group; archiving one that items offer is allowed: customers stop seeing it at once, and restoring brings it back on the same items (D61, D65).
 - Out of scope: bulk actions; per-item overrides (the item form, part 3).
 
 ## Rules the screen reflects

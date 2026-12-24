@@ -241,18 +241,74 @@ describe('availability rule form', () => {
     expect(await form.getByRole('group', { name: 'Time 1' }).getByText(/Overlaps/).count()).toBe(0)
   })
 
-  it('keeps the input when someone else saved first', async () => {
-    const { page } = await open([LATE], {
-      'PATCH /admin/menu/availability-rules/{id}': () => {
-        throw failures.conflict('VERSION_CONFLICT', 'This availability rule was changed by someone else. Reload it and try again.')
-      },
-    })
+  it('shows a used name on the Name field, for a new rule and an edited one', async () => {
+    const taken = () => {
+      throw new MockFailure(409, 'AVAILABILITY_RULE_NAME_TAKEN', 'There is already an availability rule named "Breakfast".', { name: ['Already used by another availability rule'] })
+    }
+    const { page } = await open([BREAKFAST, LATE], { 'PATCH /admin/menu/availability-rules/{id}': taken })
     await card(page, 'Late night').getByRole('button', { name: 'Manage Late night' }).click()
     const form = page.getByRole('dialog')
-    await form.getByLabel('Rule name').fill('Night owls')
+    await form.getByLabel('Rule name').fill('Breakfast')
     await form.getByRole('button', { name: 'Save' }).click()
-    await toast(page, 'Could not save "Night owls"').waitFor()
-    expect(await form.getByLabel('Rule name').inputValue()).toBe('Night owls')
+    await form.getByText('Already used by another availability rule').waitFor()
+    expect(await form.getByLabel('Rule name').getAttribute('aria-invalid')).toBe('true')
+    expect(await form.getByText('Someone else saved this rule').count()).toBe(0)
+    // It goes once the name changes.
+    await form.getByLabel('Rule name').fill('Breakfast 2')
+    await expect.poll(() => form.getByText('Already used by another availability rule').count()).toBe(0)
+  })
+
+  describe('someone else saved first', () => {
+    /** Late night as the server has it now; a save from another version is refused. */
+    async function edited(theirs: Partial<AvailabilityRule> | null, answer: (body: { version: number }) => unknown = () => LATE) {
+      let now: AvailabilityRule | null = LATE
+      const bodies: { version: number }[] = []
+      const opened = await open([LATE], {
+        'GET /admin/menu/availability-rules/{id}': () => {
+          if (!now) throw failures.notFound('This availability rule was not found.')
+          return now
+        },
+        'PATCH /admin/menu/availability-rules/{id}': ({ body }) => {
+          const input = body as { version: number }
+          bodies.push(input)
+          if (!now) throw failures.notFound('This availability rule was not found.')
+          if (input.version !== now.version) throw failures.conflict('VERSION_CONFLICT', 'This availability rule was changed by someone else. Reload it and try again.')
+          return answer(input)
+        },
+      })
+      await card(opened.page, 'Late night').getByRole('button', { name: 'Manage Late night' }).click()
+      const form = opened.page.getByRole('dialog')
+      await form.getByLabel('Rule name').fill('Night owls')
+      now = theirs && { ...LATE, version: 2, ...theirs }
+      await form.getByRole('button', { name: 'Save' }).click()
+      return { ...opened, form, bodies }
+    }
+
+    it('Reload keeps this input and takes their times, and the save names the new version', async () => {
+      const { page, form, bodies } = await edited({ windows: [w(5, 1260, 120), w(6, 1260, 120)] })
+      await form.getByText('Someone else saved this rule').waitFor()
+      expect(await form.getByRole('button', { name: 'Save' }).isDisabled()).toBe(true)
+      await form.getByRole('button', { name: 'Reload' }).click()
+      await form.getByText('Their changes are in the form, with yours kept.', { exact: false }).waitFor()
+      expect(await form.getByLabel('Rule name').inputValue()).toBe('Night owls')
+      await form.getByRole('button', { name: 'Save' }).click()
+      await toast(page, 'Rule "Night owls" updated').waitFor()
+      expect(bodies.at(-1)).toEqual({ version: 2, name: 'Night owls', windows: [w(5, 1260, 120), w(6, 1260, 120)] })
+    })
+
+    it('names what both changed, keeping this input', async () => {
+      const { form } = await edited({ name: 'After hours' })
+      await form.getByRole('button', { name: 'Reload' }).click()
+      await form.getByText('You both changed the name: yours are kept. Check them, then save.').waitFor()
+      expect(await form.getByLabel('Rule name').inputValue()).toBe('Night owls')
+    })
+
+    it('says so when they archived it', async () => {
+      const { form } = await edited({ status: 'archived' })
+      await form.getByRole('button', { name: 'Reload' }).click()
+      await form.getByText('Someone archived this rule meanwhile.', { exact: false }).waitFor()
+      expect(await form.getByLabel('Rule name').inputValue()).toBe('Night owls')
+    })
   })
 })
 
@@ -298,7 +354,7 @@ describe('availability agenda', () => {
     })
     await page.getByRole('button', { name: 'New rule' }).first().click()
     const form = page.getByRole('dialog')
-    await form.getByText('Times use the cafe timezone: Asia/Phnom_Penh.', { exact: false }).waitFor()
+    await form.getByText('Each branch follows these times on its own clock (its time zone).', { exact: false }).waitFor()
     await form.getByLabel('Rule name').fill('Happy hour')
     const first = form.getByRole('group', { name: 'Time 1' })
     expect(await first.getByRole('button', { name: 'Mon', exact: true }).getAttribute('aria-pressed')).toBe('true')

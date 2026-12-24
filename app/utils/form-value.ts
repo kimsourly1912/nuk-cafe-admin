@@ -43,6 +43,13 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null
 }
 
+/**
+ * `ids` in the order of the first of `lists` that holds the same ones: for ids picked in a list,
+ * another order is no change.
+ */
+export const inOrderOf = (ids: string[], ...lists: string[][]) =>
+  lists.find(list => list.length === ids.length && list.every(id => ids.includes(id))) ?? ids
+
 /** A part of a form that changes as one (an image's id and its preview; option sets and their grid). */
 export interface FormPart<T> {
   label: string

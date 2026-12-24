@@ -5,7 +5,8 @@
  * The modal stays open while saving so backend errors can be fixed in place, but the user may
  * close it: the save continues, and if it then fails the error toast offers "Reopen" with the
  * user's input restored. A refused save also shows inside the modal (toasts are out of reach while
- * it's open); after a version conflict, Reload takes the latest version and keeps the input (D72).
+ * it's open); after a version conflict, Reload takes the latest version with this input
+ * on top, part by part, and names what both changed (D72, D153).
  * Full screen on small screens.
  */
 import type { FormSubmitEvent } from '@nuxt/ui'
@@ -13,7 +14,7 @@ import type { MenuCategory } from '#shared/contracts/menu-categories'
 import { AvailabilityRuleSelect } from '~/features/availability-rules'
 import { useCategoryMutations } from '../composables/useCategories'
 import { useAllCategories } from '../composables/useCategoryOptions'
-import { categoryFormSchema, toCategoryForm, toCreateCategoryBody, toUpdateCategoryBody } from '../schemas/category-form'
+import { categoryFormSchema, mergeCategoryForm, toCategoryForm, toCreateCategoryBody, toUpdateCategoryBody } from '../schemas/category-form'
 import type { CategoryForm } from '../schemas/category-form'
 import CategoryFormModal from './CategoryFormModal.vue'
 import CategorySelect from './CategorySelect.vue'
@@ -70,31 +71,47 @@ function reopenActions(draft: CategoryForm) {
   }]
 }
 
-/** The last refused save, shown in the modal; `conflict`: someone else saved first (409). */
-const lastError = ref<{ message: string, conflict: boolean }>()
+/** Why the last save was refused, shown in the modal. */
+const lastError = ref<string>()
+/** Someone else saved first (409): Save is refused until `reload()`. */
+const conflict = ref(false)
+/** After Reload: the parts both changed, where this input was kept. */
+const overlap = ref<string[]>()
 const all = useAllCategories()
 const reloading = ref(false)
 
-/** Takes the latest version of the category; the form keeps what the user typed. */
+/** Takes the version someone else saved, with this input on top (D153). */
 async function reload() {
-  if (!base.value) return
+  const current = base.value
+  if (!current || reloading.value) return
   reloading.value = true
+  lastError.value = undefined
   await all.refresh()
   reloading.value = false
-  const latest = all.data.value?.find(c => c.id === base.value!.id)
-  if (!latest || latest.status !== 'active') {
-    lastError.value = { message: 'This category was archived meanwhile. Close this form; restore it to edit it.', conflict: false }
+  if (all.error.value) {
+    lastError.value = 'Couldn\'t load the latest version. Check the connection and try again.'
     return
   }
+  conflict.value = false
+  const latest = all.data.value?.find(c => c.id === current.id)
+  if (latest?.status !== 'active') {
+    lastError.value = latest ? 'This category was archived meanwhile. Close this form; restore it to edit it.' : 'Someone deleted this category meanwhile, so it can\'t be saved.'
+    return
+  }
+  const result = mergeCategoryForm(current, copy(state), latest)
   base.value = latest
-  lastError.value = undefined
+  unsaved.markClean(toCategoryForm(latest))
+  Object.assign(state, result.merged)
+  overlap.value = result.overlap
 }
 
 async function onSubmit({ data }: FormSubmitEvent<CategoryForm>) {
   const draft = copy(state)
   const overrides = { errorActions: () => reopenActions(draft) }
 
+  if (conflict.value) return
   lastError.value = undefined
+  overlap.value = undefined
   saving.value = true
   const result = base.value
     ? await update.execute({ id: base.value.id, name: data.name, body: toUpdateCategoryBody(data, base.value) }, overrides)
@@ -102,7 +119,9 @@ async function onSubmit({ data }: FormSubmitEvent<CategoryForm>) {
   saving.value = false
 
   if (!result.ok) {
-    if (result.status === 'error') lastError.value = { message: result.error.message, conflict: result.error.code === 'VERSION_CONFLICT' }
+    if (result.status !== 'error') return
+    conflict.value = result.error.code === 'VERSION_CONFLICT'
+    if (!conflict.value) lastError.value = result.error.message
     return
   }
   unsaved.markClean()
@@ -129,13 +148,29 @@ async function onSubmit({ data }: FormSubmitEvent<CategoryForm>) {
         @error="focusFirstInvalid"
       >
         <UAlert
+          v-if="conflict"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-refresh-cw"
+          title="Someone else saved this category"
+          description="Nothing was saved. Reload to get their changes: what you typed stays in the form."
+          :actions="[{ label: 'Reload', color: 'neutral', variant: 'outline', loading: reloading, onClick: () => reload() }]"
+        />
+        <UAlert
+          v-if="overlap"
+          :color="overlap.length ? 'warning' : 'info'"
+          variant="subtle"
+          icon="i-lucide-git-merge"
+          title="Loaded the latest version"
+          :description="overlap.length ? `You both changed the ${previewList(overlap.map(part => part.toLowerCase()), overlap.length)}: yours are kept. Check them, then save.` : 'Their changes are in the form, with yours kept. Save to keep both.'"
+        />
+        <UAlert
           v-if="lastError"
           color="error"
           variant="subtle"
           icon="i-lucide-circle-alert"
           title="Not saved"
-          :description="lastError.conflict ? 'Someone else changed this category since you opened it. Reload to take the latest version: your input stays here, and saving then replaces their changes.' : lastError.message"
-          :actions="lastError.conflict ? [{ label: 'Reload', color: 'neutral', variant: 'outline', loading: reloading, onClick: () => reload() }] : undefined"
+          :description="lastError"
         />
         <UFormField
           label="Name"
@@ -213,7 +248,7 @@ async function onSubmit({ data }: FormSubmitEvent<CategoryForm>) {
             form="category-form"
             :label="isEdit ? 'Save' : 'Create'"
             :loading="saving"
-            :disabled="isEdit && !unsaved.isDirty.value"
+            :disabled="isEdit && (conflict || !unsaved.isDirty.value)"
           />
         </UTooltip>
       </div>

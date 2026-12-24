@@ -5,7 +5,7 @@ import type { ModifierGroup } from '#shared/contracts/menu-modifiers'
 import type { OptionSet } from '#shared/contracts/menu-options'
 import { mergeFormChanges } from '~/utils/form-value'
 import { ITEM_NAME_MAX } from '#shared/contracts/menu-items'
-import { addOnGroupFromLibrary, buildGrid, copyName, formFieldOf, ITEM_FORM_PARTS, itemFormSchema, optionSetFromLibrary, sectionOf, toCreateItemBody, toItemCopyForm, toItemForm, toUpdateItemBody } from '../schemas/item-form'
+import { addOnGroupFromLibrary, buildGrid, copyName, formFieldOf, isOutdatedGrid, ITEM_FORM_PARTS, itemFormSchema, optionSetFromLibrary, sectionOf, toCreateItemBody, toItemCopyForm, toItemForm, toUpdateItemBody, valueChanges, withLatestValues } from '../schemas/item-form'
 import type { FormOptionSet, ItemForm } from '../schemas/item-form'
 
 const STAMP = '2026-09-28T00:00:00.000Z'
@@ -252,5 +252,38 @@ describe('Duplicate (D154)', () => {
   it('keeps a long name within the limit', () => {
     expect(copyName('x'.repeat(200)).length).toBeLessThanOrEqual(ITEM_NAME_MAX)
     expect(copyName('x'.repeat(200)).endsWith(' (copy)')).toBe(true)
+  })
+})
+
+describe('option values changed in Options while the form was open', () => {
+  const MEDIUM = { id: 'm', name: 'Medium' }
+  const SIZE_NOW: FormOptionSet = { ...SIZE, values: [SIZE.values[0]!, MEDIUM] }
+
+  it('adds the new value off and without a price, drops the archived one, and keeps what was typed', () => {
+    const form = toItemForm(LATTE)
+    form.name = 'My latte'
+    form.grid[0]!.price = 9
+    const now = withLatestValues(form, [SIZE_NOW, TEMP])
+    expect(now.name).toBe('My latte')
+    expect(now.grid.map(cell => [cell.label, cell.price, cell.on])).toEqual([
+      ['Small, Hot', 9, true],
+      ['Small, Iced', 3.75, true],
+      ['Medium, Hot', undefined, false],
+      ['Medium, Iced', undefined, false],
+    ])
+    expect(valueChanges(form.optionSets, now.optionSets)).toEqual({ added: ['Medium'], removed: ['Large'] })
+  })
+
+  it('takes the saved price of a version the form doesn\'t have, never over one it has', () => {
+    const form = { ...toItemForm(LATTE), optionSets: [SIZE], grid: buildGrid([SIZE], [], true) }
+    const saved = [{ key: 'm', valueIds: ['m'], label: 'Medium', price: 4, on: true }, { key: 's', valueIds: ['s'], label: 'Small', price: 1, on: false }]
+    expect(withLatestValues(form, [SIZE_NOW], saved).grid.map(cell => [cell.label, cell.price, cell.on])).toEqual([['Small', undefined, true], ['Medium', 4, true]])
+  })
+
+  it('tells an outdated grid from a price to fix', () => {
+    expect(isOutdatedGrid({ code: 'PRICE_GRID', fieldErrors: { variations: ['The price grid is missing 1 combination'] } })).toBe(true)
+    expect(isOutdatedGrid({ code: 'PRICE_GRID', fieldErrors: { 'variations.1.valueIds': ['This value is archived; restore it in the Options library first'] } })).toBe(true)
+    expect(isOutdatedGrid({ code: 'PRICE_GRID', fieldErrors: { 'variations.1.priceMinor': ['A version that\'s on needs a price'] } })).toBe(false)
+    expect(isOutdatedGrid({ code: 'OPTION_SET_NOT_AVAILABLE', fieldErrors: {} })).toBe(false)
   })
 })

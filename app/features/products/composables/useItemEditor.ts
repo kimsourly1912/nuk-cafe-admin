@@ -1,11 +1,26 @@
-import type { MenuItem } from '#shared/contracts/menu-items'
+import type { CreateItemInput, MenuItem } from '#shared/contracts/menu-items'
 import type { ApiError } from '~/utils/api-error'
 import { useAuth } from '~/features/auth'
 import { useModifierGroupOptions } from '~/features/modifier-groups'
+import { useOptionSetOptions } from '~/features/option-sets'
 import { ITEM_STATUS_LABELS } from '../utils/item-display'
-import { ITEM_FORM_PARTS, toCreateItemBody, toItemCopyForm, toItemForm, toUpdateItemBody } from '../schemas/item-form'
+import { isOutdatedGrid, ITEM_FORM_PARTS, optionSetFromLibrary, toCreateItemBody, toItemCopyForm, toItemForm, toUpdateItemBody, valueChanges, withLatestValues } from '../schemas/item-form'
 import type { ItemForm } from '../schemas/item-form'
 import { fetchItem, useItem, useItemMutations } from './useItems'
+
+/** A new item's saves so far: the same key until it's saved, so it's never made twice. */
+export interface CreateAttempt {
+  key: string
+  /** What was sent with it and never answered, and the form as it was then. */
+  unanswered: { body: CreateItemInput, form: ItemForm }[]
+}
+
+/** What a reload brought: the parts both people changed, and option values added or archived. */
+export interface ItemReloaded {
+  overlap: string[]
+  added: string[]
+  removed: string[]
+}
 
 export interface ItemEditorOptions {
   /** The item to edit: loaded here. Omit (with `item`) to create a new one. */
@@ -14,14 +29,18 @@ export interface ItemEditorOptions {
   item?: MenuItem
   /** Restores unsaved input (used by "Reopen"). */
   draft?: ItemForm
+  /** A new item's earlier saves (used by "Reopen"): the next one finds the item they may have made. */
+  attempt?: CreateAttempt
   /** Duplicate (D154): a new item, filled from this item once it's loaded (no photo, "… (copy)"). */
   copyOf?: string
   /** The form arrived: the owner's unsaved-changes guard takes it as saved. */
   onLoaded: () => void
   /** Reload took someone else's newer version: what's saved now, for the unsaved-changes guard. */
   onReloaded: (saved: ItemForm) => void
+  /** The new item was already made by an earlier save: what's saved now. The draft of a new item goes. */
+  onContinued: (saved: ItemForm) => void
   /** A failed save after the editor was closed: offer to reopen it with this input. */
-  reopen: (item: MenuItem | undefined, draft: ItemForm) => void
+  reopen: (item: MenuItem | undefined, draft: ItemForm, attempt: CreateAttempt) => void
 }
 
 /**
@@ -41,26 +60,37 @@ export interface ItemEditorOptions {
  * with this input on top, part by part (`ITEM_FORM_PARTS`, D153). `reloaded.overlap` names the parts
  * both changed, where this input won: the editor says so, and the next Save overwrites with it.
  *
+ * Someone added or archived a value of its option sets in Options (`conflict` is `options`): the
+ * item's version doesn't move, but the grid no longer fits, so the save is refused. The same
+ * `reload()` brings the current values, for a new item and a restored draft too.
+ *
+ * A new item whose save got no answer (`uncertain`) may have been made: saving again sends the same
+ * `Idempotency-Key`, so it finds that item instead of making another. When the form changed in
+ * between, the editor continues from that item (`firstTry`) with the later changes on top, unsaved.
+ *
  * "Save and publish" (a new item or a draft, D125) saves, then publishes the version the save
  * returned, through the list's own publish action. If the server refuses to publish (nothing to
  * sell yet, a category that holds sub-categories), the item stays saved as a draft and the editor
  * closes; the toast says it was saved but not published, and why.
  */
 export function useItemEditor(options: ItemEditorOptions) {
-  const { itemId, item, draft, copyOf, onLoaded, onReloaded, reopen } = options
+  const { itemId, item, draft, copyOf, onLoaded, onReloaded, onContinued, reopen } = options
 
-  const isEdit = itemId !== undefined || item !== undefined
-  const copying = !isEdit && copyOf !== undefined && !draft
+  const opensItem = itemId !== undefined || item !== undefined
+  const copying = !opensItem && copyOf !== undefined && !draft
   /** The item being loaded: the one edited, or the one a copy is made from. */
   const itemQuery = itemId && !item ? useItem(itemId) : copying && copyOf ? useItem(copyOf) : undefined
   /** The item as loaded when the editor opened: its `version` is what the save names. */
   const loaded = shallowRef<MenuItem | undefined>(item)
+  /** Editing a saved item: opened as one, or made by an earlier save of this form. */
+  const isEdit = computed(() => opensItem || loaded.value !== undefined)
   /** The item a copy was filled from (Duplicate). */
   const copiedFrom = shallowRef<MenuItem>()
-  const ready = computed(() => (isEdit ? loaded.value !== undefined : !copying || copiedFrom.value !== undefined))
+  const ready = computed(() => (isEdit.value ? loaded.value !== undefined : !copying || copiedFrom.value !== undefined))
   const archived = computed(() => loaded.value?.status === 'archived')
 
   const { data: addOnLibrary } = useModifierGroupOptions()
+  const optionSetLibrary = useOptionSetOptions()
   /** What counts as saved: the item as read (not the draft), so a reopened draft counts as unsaved. */
   const initial = toItemForm(item, addOnLibrary.value)
   const state = reactive<ItemForm>(cloneFormValue(draft ?? initial))
@@ -76,8 +106,9 @@ export function useItemEditor(options: ItemEditorOptions) {
   })
 
   const { create, update, publish } = useItemMutations()
+  const toast = useToast()
   /** A new item or a draft can be published from the form. */
-  const canPublish = computed(() => !archived.value && (!isEdit || loaded.value?.status === 'draft'))
+  const canPublish = computed(() => !archived.value && (!isEdit.value || loaded.value?.status === 'draft'))
   const saving = ref(false)
   const uploading = ref(false)
   /** A photo uploading or failed to upload: unsaved until it's in the form, and Save waits (D160). */
@@ -89,11 +120,17 @@ export function useItemEditor(options: ItemEditorOptions) {
   })
   /** The last refused save, shown inside the editor. */
   const lastError = ref<string>()
-  /** Someone else saved since this version was read: Save is refused until `reload()`. */
-  const conflict = ref(false)
+  /** Someone else saved the item, or changed its option sets, since they were read: Save is refused until `reload()`. */
+  const conflict = ref<'item' | 'options' | false>(false)
   const reloading = ref(false)
-  /** The last reload: the parts both people changed, where this input was kept over theirs. */
-  const reloaded = ref<{ overlap: string[] } | null>(null)
+  /** The last reload; in `overlap`, this input was kept over theirs. */
+  const reloaded = ref<ItemReloaded | null>(null)
+  /** Shared with a reopened editor, so both name the same new item. */
+  const attempt: CreateAttempt = options.attempt ?? { key: crypto.randomUUID(), unanswered: [] }
+  /** The last save of a new item got no answer: it may have been made. */
+  const uncertain = ref(attempt.unanswered.length > 0)
+  /** An earlier unanswered save made the item after all; this form's later changes aren't saved yet. */
+  const firstTry = ref(false)
 
   // Editing: fill the form once, when the item arrives. Later refetches don't touch it: the form
   // keeps the version it was opened with (a stale one is refused with 409).
@@ -129,58 +166,145 @@ export function useItemEditor(options: ItemEditorOptions) {
     const publishing = Boolean(options.publish && canPublish.value)
     if (photoPending.value || archived.value) return { ok: false }
     const input = cloneFormValue(state)
-    const overrides = { errorActions: () => (closed ? [{ label: 'Reopen', onClick: () => reopen(loaded.value, input) }] : []) }
+    const reopenAction = { label: 'Reopen', onClick: () => reopen(loaded.value, input, attempt) }
+    const overrides = { errorActions: () => (closed ? [reopenAction] : []) }
 
     lastError.value = undefined
     conflict.value = false
     reloaded.value = null
+    uncertain.value = false
+    firstTry.value = false
     saving.value = true
     const result = loaded.value
       ? await update.execute({ id: loaded.value.id, name: input.name.trim(), body: toUpdateItemBody(input, loaded.value), publishing }, overrides)
-      : await create.execute({ body: toCreateItemBody(input), publishing }, overrides)
+      : await createNew(input, publishing, overrides)
 
     if (result.ok) {
       const saved = result.data
-      if (publishing) await publish.execute({ id: saved.id, name: saved.name, version: saved.version, afterSave: true })
+      // A new item someone published meanwhile (found by a second save) already is.
+      if (publishing && saved.status === 'draft') await publish.execute({ id: saved.id, name: saved.name, version: saved.version, afterSave: true })
       saving.value = false
       return { ok: true }
     }
     saving.value = false
+    if (result.status === 'continued' && closed) tellClosed(input.name.trim())
     if (result.status !== 'error') return { ok: false }
-    if (result.error.code === 'VERSION_CONFLICT') conflict.value = true
-    else lastError.value = result.error.message
+    if (result.error.code === 'VERSION_CONFLICT') conflict.value = 'item'
+    else if (isOutdatedGrid(result.error)) {
+      // Reload fixes it, not the field the server names.
+      conflict.value = 'options'
+      return { ok: false }
+    }
+    else if (!loaded.value && result.error.retryable) uncertain.value = true
+    else if (!lastError.value) lastError.value = result.error.message
     return { ok: false, error: result.error }
   }
 
+  /** The editor was closed while its save found an earlier try's item: only a toast can say so. */
+  function tellClosed(name: string) {
+    toast.add({
+      title: lastError.value ? `"${name}" wasn't saved` : `Your last changes to "${name}" aren't saved yet`,
+      description: lastError.value ?? 'Your first try was saved without them.',
+      color: 'warning',
+      icon: 'i-lucide-triangle-alert',
+      actions: [{ label: 'Reopen', onClick: () => reopen(loaded.value, cloneFormValue(state), attempt) }],
+    })
+  }
+
   /**
-   * Takes the newer version someone else saved, keeps this input on top (D153). The form stays
-   * unsaved: the next Save names the new version. An item archived meanwhile can't be edited: its
-   * input stays in this browser (D151), offered back once it's restored and opened again.
+   * Makes the new item, or finds the one an unanswered save already made. `continued`: that one
+   * isn't what the form says now (`continueFrom`), or it's gone, so there is more to do here.
+   */
+  async function createNew(input: ItemForm, publishing: boolean, overrides: Parameters<typeof create.execute>[1]) {
+    const body = toCreateItemBody(input)
+    const result = await create.execute({ body, key: attempt.key, unanswered: attempt.unanswered.map(sent => sent.body), publishing }, overrides)
+    if (result.ok) {
+      const { record, earlier } = result.data
+      if (record.status === 'archived') {
+        startOver(input)
+        lastError.value = 'Your first try was saved, but someone archived it since. Restore it from Menu items to use it, or save again to make a new one.'
+        return { ok: false, status: 'continued' } as const
+      }
+      if (!earlier) return { ok: true, status: 'success', data: record } as const
+      continueFrom(record, attempt.unanswered.find(sent => sent.body === earlier)!.form)
+      return { ok: false, status: 'continued' } as const
+    }
+    if (result.status === 'error' && result.error.retryable) attempt.unanswered.push({ body, form: input })
+    else if (result.status === 'error' && result.error.kind === 'not_found' && attempt.unanswered.length) {
+      startOver(input)
+      lastError.value = 'Your first try was saved, but it was deleted since. Save again to make a new one.'
+    }
+    return result
+  }
+
+  /** The next save makes a new item. A photo belongs to one item: the first try's stays with it. */
+  function startOver(input: ItemForm) {
+    const taken = new Set(attempt.unanswered.map(sent => sent.body.imageId))
+    attempt.key = crypto.randomUUID()
+    attempt.unanswered = []
+    for (const form of [state, input]) {
+      if (form.imageId && taken.has(form.imageId)) Object.assign(form, { imageId: undefined, imageUrl: undefined })
+    }
+  }
+
+  /** The item an earlier save made is the one being edited now, with what changed since on top. */
+  function continueFrom(made: MenuItem, sent: ItemForm) {
+    const theirs = toItemForm(made, addOnLibrary.value)
+    const { merged, overlap } = mergeFormChanges({ base: sent, mine: cloneFormValue(state), theirs, parts: ITEM_FORM_PARTS })
+    loaded.value = made
+    loadedForm = theirs
+    onContinued(theirs)
+    Object.assign(state, merged)
+    firstTry.value = true
+    // Someone else changed it before this press.
+    if (made.version > 1 && overlap.length) reloaded.value = { overlap, added: [], removed: [] }
+  }
+
+  /**
+   * Takes the newer version someone else saved and the option sets' current values, and keeps this
+   * input on top (D153). The form stays unsaved: the next Save names the new version. An item
+   * archived meanwhile can't be edited: its input stays in this browser (D151), offered back once
+   * it's restored and opened again.
    */
   async function reload() {
-    const current = loaded.value
-    if (!current || reloading.value) return
+    if (reloading.value) return
     reloading.value = true
     lastError.value = undefined
-    const latest = await fetchItem(current.id).catch(() => undefined)
+    const latest = await fetchLatest().catch(() => undefined)
     reloading.value = false
     if (!latest) {
       lastError.value = 'Couldn\'t load the latest version. Check the connection and try again.'
       return
     }
-    if (latest.status === 'archived') {
+    if (latest.item?.status === 'archived') {
       conflict.value = false
       lastError.value = 'Someone archived this menu item meanwhile. Restore it from the list and open it again: your changes are kept in this browser.'
       return
     }
-    const theirs = toItemForm(latest, addOnLibrary.value)
-    const { merged, overlap } = mergeFormChanges({ base: loadedForm, mine: cloneFormValue(state), theirs, parts: ITEM_FORM_PARTS })
-    loaded.value = latest
-    loadedForm = theirs
-    onReloaded(theirs)
+    const before = cloneFormValue(state)
+    const theirs = latest.item ? toItemForm(latest.item, addOnLibrary.value) : loadedForm
+    // First the same values on every side, so a value added in Options isn't taken for a change here.
+    const current = (form: ItemForm) => withLatestValues(form, latest.optionSets, theirs.grid)
+    const { merged, overlap } = mergeFormChanges({ base: current(loadedForm), mine: current(before), theirs, parts: ITEM_FORM_PARTS })
+    if (latest.item) {
+      loaded.value = latest.item
+      loadedForm = theirs
+      onReloaded(theirs)
+    }
     Object.assign(state, merged)
     conflict.value = false
-    reloaded.value = { overlap }
+    reloaded.value = { overlap, ...valueChanges(before.optionSets, merged.optionSets) }
+  }
+
+  /** The item as saved now (none for a new one), and the current values of the form's option sets. */
+  async function fetchLatest() {
+    const item = loaded.value && await fetchItem(loaded.value.id)
+    const ofItem = item ? toItemForm(item).optionSets : []
+    // A set chosen here, not saved on the item yet: its values come from Options.
+    if (state.optionSets.every(set => ofItem.some(s => s.id === set.id))) return { item, optionSets: ofItem }
+    await optionSetLibrary.refresh()
+    if (optionSetLibrary.error.value) throw optionSetLibrary.error.value
+    return { item, optionSets: [...ofItem, ...optionSetLibrary.data.value.map(optionSetFromLibrary)] }
   }
 
   const auth = useAuth()
@@ -199,5 +323,5 @@ export function useItemEditor(options: ItemEditorOptions) {
     version: () => loaded.value?.version,
   }
 
-  return { isEdit, itemQuery, loaded, copiedFrom, summary, ready, archived, canPublish, initial, state, saving, uploading, photoPending, photoWait, lastError, conflict, reloading, reloaded, reload, keptDraft, save }
+  return { isEdit, itemQuery, loaded, copiedFrom, summary, ready, archived, canPublish, initial, state, saving, uploading, photoPending, photoWait, lastError, conflict, reloading, reloaded, reload, uncertain, firstTry, keptDraft, save }
 }

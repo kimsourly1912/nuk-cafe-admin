@@ -2,6 +2,7 @@ import type { ApiFetchOptions } from '~/utils/api-fetch'
 import type { MenuItemSummary } from '#shared/contracts/menu-items'
 import type { CreatePromotionInput, Promotion, UpdatePromotionInput } from '#shared/contracts/menu-promotions'
 import { MAX_PAGE_SIZE } from '#shared/contracts/common'
+import type { CreateOnceRequest } from '~/utils/create-once'
 
 /** Promotions change menu prices; nothing else in the admin shows them. */
 const AFFECTED = ['promotions']
@@ -38,45 +39,6 @@ export function usePromotionMenuItems() {
   })
 }
 
-export interface CreateRequest {
-  body: CreatePromotionInput
-  /** One `Idempotency-Key` for the editor's new promotion, whatever changes before it's saved. */
-  key: string
-  /** The bodies sent with this key whose answer never came: at most one of them was saved. */
-  unanswered: CreatePromotionInput[]
-}
-
-export interface Created {
-  promotion: Promotion
-  /** The unanswered body the promotion was made from, when it isn't this request's. */
-  earlier?: CreatePromotionInput
-}
-
-/**
- * Creates the promotion once. When an unanswered try with other values was saved after all, the key
- * already belongs to it (422): sending that same body again answers the promotion it made, and can't
- * make another.
- */
-async function createOnce(request: CreateRequest): Promise<Created> {
-  const send = (body: CreatePromotionInput) => apiClient.admin.promotions.create(body, { idempotencyKey: request.key })
-  const isMismatch = (error: unknown) => ApiError.from(error).code === 'IDEMPOTENCY_MISMATCH'
-  try {
-    return { promotion: await send(request.body) }
-  }
-  catch (error) {
-    if (!isMismatch(error)) throw error
-    for (const earlier of request.unanswered) {
-      try {
-        return { promotion: await send(earlier), earlier }
-      }
-      catch (replayError) {
-        if (!isMismatch(replayError)) throw replayError
-      }
-    }
-    throw error
-  }
-}
-
 const promotionKey = (id: string) => `promotion:${id}`
 
 /**
@@ -85,7 +47,7 @@ const promotionKey = (id: string) => `promotion:${id}`
  */
 export function usePromotionMutations() {
   const create = useMutation(
-    createOnce,
+    (request: CreateOnceRequest<CreatePromotionInput>) => createOnce(request, (body, idempotencyKey) => apiClient.admin.promotions.create(body, { idempotencyKey })),
     {
       id: 'promotions:create',
       key: ({ key }) => key,

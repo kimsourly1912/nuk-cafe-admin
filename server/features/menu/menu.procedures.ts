@@ -1,7 +1,7 @@
 import { admin, api, branch, idempotencyKey, publicCafe, telegram } from '#server/orpc/base'
 import { createPosts, deliverDuePosts, listPosts } from '#server/features/marketing'
 import { promotionResults } from '#server/features/orders'
-import { addModifier, addOptionValue, archiveAvailabilityRule, archiveCategory, archiveItem, archiveModifier, archiveModifierGroup, archiveOptionSet, archiveOptionValue, countItems, createAvailabilityRule, createCategory, createItem, createModifierGroup, createOptionSet, createPromotion, deleteAvailabilityRule, deletePromotion, endPromotion, getAvailabilityRule, getPromotion, listAvailabilityRules, listPromotions, publishPromotion, restoreAvailabilityRule, updateAvailabilityRule, updatePromotion, deleteCategory, deleteItem, deleteModifier, deleteModifierGroup, deleteOptionSet, deleteOptionValue, getCategory, getItem, getModifierGroup, getOptionSet, getPublicMenu, listCategories, listItems, listModifierGroups, listOptionSets, listSoldOut, publishItem, renameOptionSet, renameOptionValue, reorderCategories, reorderItems, reorderModifiers, reorderOptionValues, restoreCategory, restoreItem, restoreModifier, restoreModifierGroup, restoreOptionSet, restoreOptionValue, setSoldOut, unpublishItem, updateCategory, updateItem, updateModifier, updateModifierGroup } from '#server/features/menu'
+import { addModifier, addOptionValue, archiveAvailabilityRule, archiveCategory, archiveItem, archiveModifier, archiveModifierGroup, archiveOptionSet, archiveOptionValue, countItems, createAvailabilityRule, createCategory, createItemOnce, createModifierGroup, createOptionSet, createPromotion, deleteAvailabilityRule, deletePromotion, endPromotion, getAvailabilityRule, getPromotion, listAvailabilityRules, listPromotions, publishPromotion, restoreAvailabilityRule, updateAvailabilityRule, updatePromotion, deleteCategory, deleteItem, deleteModifier, deleteModifierGroup, deleteOptionSet, deleteOptionValue, getCategory, getItem, getModifierGroup, getOptionSet, getPublicMenu, listCategories, listItems, listModifierGroups, listOptionSets, listSoldOut, publishItem, renameOptionSet, renameOptionValue, reorderCategories, reorderItems, reorderModifiers, reorderOptionValues, restoreCategory, restoreItem, restoreModifier, restoreModifierGroup, restoreOptionSet, restoreOptionValue, setSoldOut, unpublishItem, updateCategory, updateItem, updateModifier, updateModifierGroup } from '#server/features/menu'
 
 /**
  * What a branch sells right now, for anyone (D65). Not cached: it reads the database every time,
@@ -89,7 +89,8 @@ export const adminItemsProcedures = api.admin.items.router({
 
   create: api.admin.items.create
     .use(admin({ menu: ['write'] }))
-    .handler(({ context, input: { slug: _slug, ...input } }) => createItem(useDb(), context.actor, input)),
+    .use(idempotencyKey())
+    .handler(({ context, input: { slug: _slug, ...input } }) => createItemOnce(useDb(), context.actor, input, context.idempotencyKey)),
 
   update: api.admin.items.update
     .use(admin({ menu: ['write'] }))

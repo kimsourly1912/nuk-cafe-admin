@@ -85,14 +85,15 @@ export function periodButtonLabel(period: Period, today: string): string {
 }
 
 /**
- * What the Summary's change compares with: "vs yesterday up to the same time" while the day isn't
- * over, "vs the day before", "vs the 7 days before". From the report itself (`current` is there only
+ * What the Summary's change compares with: "vs yesterday up to the same time" and "vs the 7 days
+ * before, up to the same time" while today isn't over, else "vs the day before" and "vs the 7 days
+ * before". From the report itself (`current` is there only
  * when the server's period includes today), so a page left open past 4:00 AM isn't labelled wrongly.
  */
 export function previousLabel(report: Pick<ReportSummary, 'period' | 'current'>): string {
   const days = daysBetween(report.period.from, report.period.to) + 1
   if (days === 1) return report.current ? 'vs yesterday up to the same time' : 'vs the day before'
-  return `vs the ${days} days before`
+  return `vs the ${days} days before${report.current ? ', up to the same time' : ''}`
 }
 
 /**
