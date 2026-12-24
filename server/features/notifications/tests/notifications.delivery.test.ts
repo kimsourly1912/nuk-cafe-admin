@@ -265,9 +265,24 @@ describe('closing summary', () => {
     const text = telegram.sent()[0]!.payload!
     expect(text.text).toContain('<b>Closing summary · Riverside</b>\nMon 28 Sep 2026')
     expect(text.text).toContain('Paid sales <b>$17.50</b> · 1 order')
-    expect(text.reply_markup).toEqual({ inline_keyboard: [[{ text: 'View full report', url: `${CAFE_URL}/admin/reports/summary?from=${MON}&to=${MON}` }]] })
+    expect(text.reply_markup).toEqual({ inline_keyboard: [[{ text: 'View full report', url: `${CAFE_URL}/admin/reports/summary?branch=${branchId}&from=${MON}&to=${MON}` }]] })
     expect(telegram.sent('sendDocument')).toHaveLength(1)
     expect((await listDeliveries(db, TEST_TENANT)).map(d => d.subject).sort()).toEqual(['Closing summary · Mon 28 Sep 2026', 'Closing summary · Mon 28 Sep 2026 · CSV'])
+  })
+
+  it('each branch\'s summary links to its own report, never another branch or cafe', async () => {
+    const airport = newId()
+    await insertBranch(db, { id: airport, name: 'Airport', timezone: 'Asia/Phnom_Penh', status: 'active' })
+    await updateBranchSettings(db, admin, airport, { version: 1, hours: [{ weekday: 1, startMinute: 420, endMinute: 1260 }] })
+    const elsewhere = newId()
+    await insertBranch(db, { id: elsewhere, name: 'Elsewhere', timezone: 'Asia/Phnom_Penh', status: 'active', tenantId: 'other-cafe' })
+    await queueClosingSummaries(db, TEST_TENANT, CAFE_URL, at(MON, '21:30'))
+    const messages = (await deliveries()).filter(d => !d.dedupeKey.endsWith(':csv')).map(d => d.message)
+    const link = (name: string) => messages.find(m => m.html.includes(`Closing summary · ${name}`))?.button?.url
+    expect(messages).toHaveLength(2)
+    expect(link('Riverside')).toBe(`${CAFE_URL}/admin/reports/summary?branch=${branchId}&from=${MON}&to=${MON}`)
+    expect(link('Airport')).toBe(`${CAFE_URL}/admin/reports/summary?branch=${airport}&from=${MON}&to=${MON}`)
+    expect(JSON.stringify(messages)).not.toContain(elsewhere)
   })
 
   it('isn\'t sent on a closed day, or late after downtime', async () => {
