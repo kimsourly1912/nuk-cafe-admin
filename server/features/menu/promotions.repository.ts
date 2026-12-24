@@ -3,7 +3,7 @@ import type { SQL } from 'drizzle-orm'
 import type { PromotionScope, PromotionStatus, PromotionTargetRef } from '#shared/contracts/menu-promotions'
 import { branches } from '#server/db/tables'
 import type { Db, Statement } from '#server/utils/batch'
-import { chunk, readInChunks, replaceAll, updateAtVersion } from '#server/utils/batch'
+import { chunk, readInChunks, replaceAll, requireCount, updateAtVersion } from '#server/utils/batch'
 import { atVersion, byId, firstRow, inTenant } from '#server/utils/query'
 import { groupBy } from '#shared/utils/collections'
 import { activeCategory } from './categories.repository'
@@ -160,6 +160,17 @@ export function insertPromotionStatement(db: Db, row: PromotionValues & { id: st
  */
 export function touchPromotionStatement(db: Db, tenantId: string, id: string, version: number, statuses: PromotionStatus[], now: Date, changes: Partial<PromotionValues & Pick<PromotionRow, 'status' | 'endedAt'>> = {}): Statement {
   return updateAtVersion(db, menuPromotions, { tenantId, id, version }, { ...changes, updatedAt: now }, inArray(menuPromotions.status, statuses))
+}
+
+/**
+ * Guards for the write that names these items and categories: it stops unless each is still the
+ * cafe's and not archived, so one archived after the check can't be published. One per piece.
+ */
+export function sellableGuards(db: Db, tenantId: string, ids: { itemIds: string[], categoryIds: string[] }): Statement[] {
+  return [
+    ...chunk(ids.itemIds).map(piece => requireCount(db, db.$count(menuItems, inTenant(menuItems, tenantId, inArray(menuItems.id, piece), listedItem)), piece.length)),
+    ...chunk(ids.categoryIds).map(piece => requireCount(db, db.$count(menuCategories, inTenant(menuCategories, tenantId, inArray(menuCategories.id, piece), activeCategory)), piece.length)),
+  ]
 }
 
 /** Replaces the promotion's items, categories and branches. */

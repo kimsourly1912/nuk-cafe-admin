@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CreatePromotionInput } from '#shared/contracts/menu-promotions'
 import { PROMOTION_TARGETS_MAX } from '#shared/contracts/menu-promotions'
 import type { MenuItem } from '#shared/contracts/menu-items'
@@ -11,6 +11,7 @@ import { getPublicMenu } from '#server/features/menu/catalog.service'
 import { archiveCategory, createCategory } from '#server/features/menu/categories.service'
 import { archiveItem, createItem, publishItem } from '#server/features/menu/items.service'
 import { menuItems, menuPromotions } from '#server/features/menu/menu.schema'
+import { sellableGuards } from '#server/features/menu/promotions.repository'
 import { createPromotion, deletePromotion, endPromotion, getPromotion, listPromotions, publishPromotion, updatePromotion } from '#server/features/menu/promotions.service'
 import { countMenuData, deleteAllMenuStatements } from '#server/features/menu/reset.repository'
 import { orders } from '#server/features/orders/orders.schema'
@@ -21,7 +22,7 @@ import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
-import { interleavedRead } from '#server/tests/support/interleave'
+import { interleaved, interleavedRead } from '#server/tests/support/interleave'
 import type { Db, Statement } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 
@@ -172,6 +173,88 @@ describe('promotions', () => {
     const fresh = await archiveItem(db, admin, bread.id, { version: bread.version })
     const saved = await updatePromotion(db, admin, promotion.id, { ...input({ categoryIds: [], itemIds: [bread.id], name: 'Renamed' }), version: promotion.version }, NOW)
     expect(saved.items).toEqual([{ id: bread.id, name: 'Banana Bread', status: fresh.status }])
+  })
+
+  describe('a draft that names something archived since', () => {
+    const itemDraft = () => createPromotion(db, admin, input({ publish: false, categoryIds: [coffee], itemIds: [latte.id, bread.id] }), crypto.randomUUID(), NOW)
+    const archiveBread = () => archiveItem(db, admin, bread.id, { version: bread.version })
+    /** A category the draft names, archived later: it holds no items, so it can be. */
+    async function categoryDraft() {
+      const empty = await createCategory(db, admin, { name: 'Empty', description: '', parentId: null, availabilityRuleIds: [] })
+      const draft = await createPromotion(db, admin, input({ publish: false, categoryIds: [coffee, empty.id] }), crypto.randomUUID(), NOW)
+      return { draft, empty, archive: () => archiveCategory(db, admin, empty.id, { version: empty.version }) }
+    }
+    const statusOf = async (id: string) => {
+      const { status, version } = await getPromotion(db, TEST_TENANT, id, NOW)
+      return { status, version }
+    }
+    const refusal = 'PROMOTION_TARGET_NOT_AVAILABLE'
+
+    it('isn\'t published, from its page or the editor; it can still be saved as a draft', async () => {
+      const draft = await itemDraft()
+      await archiveBread()
+      await expectApiError(() => publishPromotion(db, admin, draft.id, { version: draft.version }, NOW), 422, refusal, undefined, 'A menu item you chose doesn\'t exist or is archived.')
+      const body = input({ categoryIds: [coffee], itemIds: [latte.id, bread.id] })
+      await expectApiError(() => updatePromotion(db, admin, draft.id, { ...body, version: draft.version }, NOW), 422, refusal, ['itemIds.1'])
+      expect(await statusOf(draft.id)).toEqual({ status: 'draft', version: draft.version })
+
+      const saved = await updatePromotion(db, admin, draft.id, { ...body, publish: false, name: 'Later', version: draft.version }, NOW)
+      expect(saved).toMatchObject({ status: 'draft', name: 'Later' })
+      // Without the archived item it goes live.
+      expect(await updatePromotion(db, admin, draft.id, { ...body, itemIds: [latte.id], version: saved.version }, NOW)).toMatchObject({ status: 'published' })
+    })
+
+    it('isn\'t published with an archived category either', async () => {
+      const { draft, archive } = await categoryDraft()
+      await archive()
+      await expectApiError(() => publishPromotion(db, admin, draft.id, { version: draft.version }, NOW), 422, refusal, ['categoryIds.1'], 'A category you chose doesn\'t exist or is archived.')
+      expect(await statusOf(draft.id)).toEqual({ status: 'draft', version: draft.version })
+    })
+
+    it('isn\'t published when the item or category is archived at the same moment', async () => {
+      const first = await itemDraft()
+      const { draft: second, empty, archive } = await categoryDraft()
+      const editor = input({ categoryIds: [coffee, empty.id] })
+      const names = vi.fn(archive)
+      // The read of what it names is a batch too: the write is the second. The page's order is by name.
+      await expectApiError(() => updatePromotion(interleaved(db, names, 1), admin, second.id, { ...editor, version: second.version }, NOW), 422, refusal, ['categoryIds.1'])
+      expect(names).toHaveBeenCalledOnce()
+      const items = vi.fn(archiveBread)
+      await expectApiError(() => publishPromotion(interleaved(db, items, 1), admin, first.id, { version: first.version }, NOW), 422, refusal, ['itemIds.0'])
+      expect(items).toHaveBeenCalledOnce()
+      expect([await statusOf(first.id), await statusOf(second.id)]).toEqual([{ status: 'draft', version: 1 }, { status: 'draft', version: 1 }])
+    })
+
+    it('isn\'t created published when the item is archived at the same moment', async () => {
+      const archive = vi.fn(archiveBread)
+      await expectApiError(() => createPromotion(interleaved(db, archive), admin, input({ categoryIds: [], itemIds: [bread.id] }), crypto.randomUUID(), NOW), 422, refusal, ['itemIds.0'])
+      expect(archive).toHaveBeenCalledOnce()
+      expect(await listPromotions(db, TEST_TENANT, NOW)).toEqual([])
+    })
+
+    it('says someone else changed it, before the item, when both happened', async () => {
+      const draft = await itemDraft()
+      const both = async () => {
+        await archiveBread()
+        await updatePromotion(db, admin, draft.id, { ...input({ publish: false, categoryIds: [coffee], itemIds: [latte.id, bread.id] }), version: draft.version }, NOW)
+      }
+      await expectApiError(() => publishPromotion(interleaved(db, both, 1), admin, draft.id, { version: draft.version }, NOW), 409, 'VERSION_CONFLICT')
+    })
+
+    it('ignores what it still names for a whole-menu promotion, and another cafe\'s archived item', async () => {
+      const whole = await createPromotion(db, admin, input({ publish: false, scope: 'menu', categoryIds: [] }), crypto.randomUUID(), NOW)
+      await ensureTenant(db, OTHER)
+      const theirCategory = await createCategory(db, theirs, { name: 'Tea', description: '', parentId: null, availabilityRuleIds: [] })
+      const tea = await published(theirCategory.id, 'Tea', 200, theirs)
+      const theirDraft = await createPromotion(db, theirs, input({ publish: false, categoryIds: [], itemIds: [tea.id] }), crypto.randomUUID(), NOW)
+      await archiveBread()
+      expect(await publishPromotion(db, admin, whole.id, { version: whole.version }, NOW)).toMatchObject({ status: 'published' })
+      expect(await publishPromotion(db, theirs, theirDraft.id, { version: theirDraft.version }, NOW)).toMatchObject({ status: 'published' })
+      // The guard itself counts the cafe's own rows only.
+      await expect(db.batch(sellableGuards(db, TEST_TENANT, { itemIds: [tea.id], categoryIds: [] }) as [Statement])).rejects.toThrow()
+      await expect(db.batch(sellableGuards(db, TEST_TENANT, { itemIds: [], categoryIds: [theirCategory.id] }) as [Statement])).rejects.toThrow()
+      await db.batch(sellableGuards(db, OTHER, { itemIds: [tea.id], categoryIds: [theirCategory.id] }) as [Statement])
+    })
   })
 
   it('is another cafe\'s to neither read, change, nor apply', async () => {

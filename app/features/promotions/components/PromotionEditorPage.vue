@@ -161,8 +161,12 @@ async function submit(publish: boolean) {
   await form.value?.submit()
 }
 
-const FIELD: Record<string, string> = { 'discount.percent': 'percent', 'discount.amountMinor': 'amount', 'posterId': 'posterId' }
-const fieldOf = (path: string) => FIELD[path] ?? path.replace(/\.\d+$/, '')
+/** The form's field for a request's; items and categories are chosen, and refused, in one place. */
+const FIELD: Record<string, string> = { 'discount.percent': 'percent', 'discount.amountMinor': 'amount', 'categoryIds': 'itemIds' }
+function fieldOf(path: string) {
+  const field = path.replace(/\.\d+$/, '')
+  return FIELD[field] ?? field
+}
 
 async function onSubmit() {
   if (saving.value || uploading.value || reloading.value) return
