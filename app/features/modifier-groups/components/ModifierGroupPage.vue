@@ -135,9 +135,15 @@ async function saveSettings() {
 const overlay = useOverlay()
 const addOnModal = overlay.create(AddOnFormModal)
 
+/** The dialog's Reload: the page reads the group again and both show it. */
+async function latestGroup() {
+  await refresh()
+  return error.value ? undefined : group.value
+}
+
 async function openAddOn(modifier?: Modifier) {
   if (!group.value) return
-  const saved = await addOnModal.open({ group: group.value, modifier }).result
+  const saved = await addOnModal.open({ group: group.value, modifier, latestGroup }).result
   if (saved) {
     lastError.value = null
     take(saved)

@@ -422,6 +422,102 @@ describe('add-on group page', () => {
     expect(await dialog.getByLabel('Name').inputValue()).toBe('Rice milk')
   })
 
+  describe('someone else changed the group while the add-on form was open', () => {
+    /** The group page with a server that refuses any version but the latest; `change` is the colleague's save. */
+    async function shared() {
+      const bodies: Record<string, unknown>[] = []
+      const save = ({ body }: { body: unknown }) => {
+        const input = body as Record<string, unknown>
+        bodies.push(input)
+        const now = current(MILK)
+        if (input.version !== now.version) throw failures.conflict('VERSION_CONFLICT', 'This add-on group was changed by someone else. Reload it and try again.')
+        const next = { ...now, version: now.version + 1 }
+        latest.set(now.id, next)
+        return next
+      }
+      const { page } = await openGroup(backend(undefined, {
+        'POST /admin/menu/modifier-groups/{id}/modifiers': save,
+        'PATCH /admin/menu/modifier-groups/{id}/modifiers/{id}': save,
+      }))
+      const change = (edit: (modifiers: Modifier[]) => Modifier[], group: Partial<ModifierGroup> = {}) =>
+        latest.set(MILK.id, { ...MILK, ...group, version: 2, modifiers: edit(MILK.modifiers) })
+      const openOat = async () => {
+        await row(page, 'Oat milk').getByRole('button', { name: 'Oat milk', exact: true }).click()
+        return page.getByRole('dialog', { name: 'Edit add-on' })
+      }
+      return { page, bodies, change, openOat }
+    }
+    const oat = (changes: Partial<Modifier>) => (modifiers: Modifier[]) => modifiers.map(m => (m.id === 'mod-2' ? { ...m, ...changes } : m))
+
+    it('a new add-on: Reload keeps the input, and it can be added', async () => {
+      const { page, bodies, change } = await shared()
+      await page.getByRole('button', { name: 'Add add-on' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Add add-on' })
+      await dialog.getByLabel('Name').fill('Rice milk')
+      change(modifiers => [...modifiers, addOn('mod-11', 'Pea milk', 40)])
+      await dialog.getByRole('button', { name: 'Add add-on' }).click()
+      await dialog.getByText('Someone else changed this add-on group').waitFor()
+      expect(await dialog.getByRole('button', { name: 'Add add-on' }).isDisabled()).toBe(true)
+      await dialog.getByRole('button', { name: 'Reload' }).click()
+      await dialog.getByText('What you typed is still here.', { exact: false }).waitFor()
+      expect(await dialog.getByLabel('Name').inputValue()).toBe('Rice milk')
+      await dialog.getByRole('button', { name: 'Add add-on' }).click()
+      await toast(page, '"Rice milk" added').waitFor()
+      expect(bodies.map(body => body.version)).toEqual([1, 2])
+      await row(page, 'Pea milk').waitFor()
+    })
+
+    it('an edited one: their price comes in, this name stays; both changing the name is said', async () => {
+      const { page, bodies, change, openOat } = await shared()
+      const dialog = await openOat()
+      await dialog.getByLabel('Name').fill('Oat')
+      change(oat({ name: 'Oat drink', priceDeltaMinor: 60 }))
+      await dialog.getByRole('button', { name: 'Save' }).click()
+      await dialog.getByRole('button', { name: 'Reload' }).click()
+      await dialog.getByText('You both changed the name: yours are kept. Check them, then save.').waitFor()
+      expect(await dialog.getByRole('spinbutton', { name: 'Default price' }).inputValue()).toBe('$0.60')
+      await dialog.getByRole('button', { name: 'Save' }).click()
+      await toast(page, '"Oat" saved').waitFor()
+      expect(bodies.at(-1)).toEqual({ version: 2, name: 'Oat', priceDeltaMinor: 60, isDefault: false })
+    })
+
+    it('says so when they archived the add-on, or the whole group', async () => {
+      const first = await shared()
+      const dialog = await first.openOat()
+      await dialog.getByLabel('Name').fill('Oat')
+      first.change(oat({ status: 'archived' }))
+      await dialog.getByRole('button', { name: 'Save' }).click()
+      await dialog.getByRole('button', { name: 'Reload' }).click()
+      await dialog.getByText('Someone archived this add-on meanwhile.', { exact: false }).waitFor()
+      expect(await dialog.getByLabel('Name').inputValue()).toBe('Oat')
+
+      const second = await shared()
+      const other = await second.openOat()
+      await other.getByLabel('Name').fill('Oat')
+      second.change(modifiers => modifiers, { status: 'archived' })
+      await other.getByRole('button', { name: 'Save' }).click()
+      await other.getByRole('button', { name: 'Reload' }).click()
+      await other.getByText('Someone archived this group meanwhile.', { exact: false }).waitFor()
+    })
+
+    it('closed without Reload: the page reads the group again, so the next try works', async () => {
+      const { page, bodies, change, openOat } = await shared()
+      const dialog = await openOat()
+      await dialog.getByLabel('Name').fill('Oat')
+      change(oat({ priceDeltaMinor: 60 }))
+      await dialog.getByRole('button', { name: 'Save' }).click()
+      await dialog.getByText('Someone else changed this add-on group').waitFor()
+      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      await page.getByRole('button', { name: 'Discard', exact: true }).click()
+      await row(page, 'Oat milk').getByText('$0.60', { exact: true }).waitFor()
+      const again = await openOat()
+      await again.getByLabel('Name').fill('Oat')
+      await again.getByRole('button', { name: 'Save' }).click()
+      await toast(page, '"Oat" saved').waitFor()
+      expect(bodies.at(-1)).toMatchObject({ version: 2, priceDeltaMinor: 60 })
+    })
+  })
+
   it('pre-selects with the checkbox, but not past the group\'s maximum', async () => {
     const toggle = answering(SYRUPS, (group, body) => ({ modifiers: group.modifiers.map(m => (m.id === 'syr-1' ? { ...m, isDefault: Boolean(body.isDefault) } : m)) }))
     const { page } = await openGroup(backend(undefined, { 'PATCH /admin/menu/modifier-groups/{id}/modifiers/{id}': toggle.handler }), 'grp-2')
