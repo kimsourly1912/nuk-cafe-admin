@@ -6,6 +6,7 @@ export const StaffErrorCodes = {
   LAST_ADMIN: 'LAST_ADMIN',
   STAFF_ELSEWHERE: 'STAFF_ELSEWHERE',
   STAFF_OWN_PASSWORD: 'STAFF_OWN_PASSWORD',
+  EMAIL_NOT_VERIFIED: 'EMAIL_NOT_VERIFIED',
 } as const
 
 export const staffNotFound = () => notFound('This staff member')
@@ -35,6 +36,12 @@ export const staffElsewhere = () =>
 /** A password reset for an account this cafe didn't create, or has no record of creating (D315). */
 export const staffOwnPassword = () =>
   apiError(409, StaffErrorCodes.STAFF_OWN_PASSWORD, 'This account wasn\'t created by your cafe, so only this person can reset its password. Ask them to use “Forgot password?” on the customer sign-in page.')
+
+/** An existing account gets access only once its email is confirmed (D315). */
+export const staffEmailNotConfirmed = () =>
+  apiError(409, StaffErrorCodes.EMAIL_NOT_VERIFIED, 'This person already has an account, but hasn\'t confirmed its email. They must confirm their email first.', {
+    fieldErrors: { email: ['They must confirm their email first'] },
+  })
 
 /** Memberships naming a branch that doesn't exist or is archived. */
 export const unknownBranches = (indexes: number[]) => apiError(400, ErrorCodes.VALIDATION_FAILED, 'Some branches can\'t be used.', {

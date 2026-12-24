@@ -134,9 +134,9 @@ export async function applyMigration(client: Client, file: string) {
 
 let users = 0
 
-/** A Better Auth user row (what sign-up creates). */
+/** A Better Auth user row: what sign-up creates, with its email confirmed. */
 export async function createUser(db: Db, email = `user${++users}@example.com`, name = 'Test User') {
-  const rows: { id: string, email: string }[] = await db.insert(user).values({ id: crypto.randomUUID(), email, name }).returning({ id: user.id, email: user.email })
+  const rows: { id: string, email: string }[] = await db.insert(user).values({ id: crypto.randomUUID(), email, name, emailVerified: true }).returning({ id: user.id, email: user.email })
   return rows[0]!
 }
 

@@ -5,7 +5,7 @@ import type { CafeRequestDetail, CafeRequestSummary, MyCafeRequest } from '../..
 import { createCafeRequestSchema } from '../../shared/contracts/cafe-requests'
 import type { PlatformSession, TenantDetail } from '../../shared/contracts/tenants'
 import type { MockHandler } from './support/mock-api'
-import { failures, mockApi, setupE2e } from './support/mock-api'
+import { failures, MockFailure, mockApi, setupE2e } from './support/mock-api'
 
 await setupE2e()
 
@@ -178,6 +178,19 @@ describe('the console\'s requests', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Approve and create cafe' }).click()
     await expect.poll(() => new URL(page.url()).pathname).toBe('/platform/cafes/cafe-9')
     expect(api.calls).toContain('POST /platform/cafe-requests/req-1/approve')
+  })
+
+  it('says why it can\'t approve while the applicant\'s email is unconfirmed (D315)', async () => {
+    const message = 'This person already has an account, but hasn\'t confirmed its email. They must confirm their email first.'
+    const { page } = await openConsole('/platform/requests/req-1', {
+      'POST /platform/cafe-requests/{id}/approve': () => {
+        throw new MockFailure(409, 'EMAIL_NOT_VERIFIED', message, { 'owner.userId': ['They must confirm their email first'] })
+      },
+    })
+    await page.getByRole('button', { name: 'Approve' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Approve and create cafe' }).click()
+    await page.getByText(message).first().waitFor()
+    expect(new URL(page.url()).pathname).toBe('/platform/requests/req-1')
   })
 
   it('rejects with a reason and a message to the applicant', async () => {

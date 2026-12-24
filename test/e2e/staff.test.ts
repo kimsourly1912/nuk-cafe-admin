@@ -6,8 +6,9 @@ import { describe, expect, inject, it } from 'vitest'
 import type { CreatedStaff, StaffMember, StaffPasswordReset } from '../../shared/contracts/staff'
 import { expectHttpError } from './support/api-errors'
 import { allowBrowserProblems, OFFLINE_MANIFEST_FETCH } from './support/browser-problems'
-import { ADMIN, AIRPORT, failures, mockApi, paginatedHandler, RIVERSIDE, setupE2e, staffOf, stretchedTarget, toast } from './support/mock-api'
+import { ADMIN, AIRPORT, failures, MockFailure, mockApi, paginatedHandler, RIVERSIDE, setupE2e, staffOf, stretchedTarget, toast } from './support/mock-api'
 import { asNewVisitor } from './support/client-address'
+import { e2eDatabase } from './support/database'
 import { authPost, signInHttp } from './support/http-auth'
 
 await setupE2e()
@@ -110,6 +111,25 @@ describe('adding staff', () => {
     expect(sent).toEqual({ name: 'Dara', email: 'dara@example.com', admin: false, memberships: [{ branchId: AIRPORT.id, role: 'manager' }] })
     await passwordModal.getByRole('button', { name: 'Done' }).click()
     await passwordModal.waitFor({ state: 'hidden' })
+    expect(writes(api.calls)).toEqual(['POST /admin/staff'])
+  })
+
+  it('says an existing account must confirm its email first, and keeps the form (D315)', async () => {
+    const message = 'This person already has an account, but hasn\'t confirmed its email. They must confirm their email first.'
+    const { page, api } = await open(undefined, {
+      'POST /admin/staff': () => {
+        throw new MockFailure(409, 'EMAIL_NOT_VERIFIED', message, { email: ['They must confirm their email first'] })
+      },
+    })
+    await page.getByRole('button', { name: 'Add staff member' }).first().click()
+    const form = page.getByRole('dialog', { name: 'Add staff member' })
+    await form.getByText('They must have confirmed the email first.').waitFor()
+    await form.getByLabel('Name', { exact: true }).fill('Dara')
+    await form.getByLabel(/^Email/).fill('dara@example.com')
+    await form.getByRole('checkbox', { name: AIRPORT.name }).check()
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    await page.locator('li', { has: toast(page, 'Could not add dara@example.com') }).getByText(message).waitFor()
+    expect(await form.getByLabel(/^Email/).inputValue()).toBe('dara@example.com')
     expect(writes(api.calls)).toEqual(['POST /admin/staff'])
   })
 
@@ -495,6 +515,10 @@ describe('Staff on the seeded server', () => {
     const password = 'counter fixture password'
     const name = 'Branch picker fixture'
     expect((await authPost('sign-up/email', { name, email, password })).status).toBe(200)
+    // An existing account gets access once its email is confirmed (D315).
+    const database = e2eDatabase(seed.dbFile)
+    await database.execute({ sql: 'update user set email_verified = 1 where email = ?', args: [email] })
+    database.close()
     const staff = '/api/c/nuk/admin/staff'
     const headers = { 'content-type': 'application/json', 'origin': new URL(url('/')).origin, 'cookie': owner }
     const memberships = [seed.openBranchId, seed.closedBranchId].map(branchId => ({ branchId, role: 'staff' }))

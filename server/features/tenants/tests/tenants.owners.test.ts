@@ -129,7 +129,7 @@ describe('adding an owner', () => {
   })
 
   it('another super admin may be made an owner (QT4, 2026-10-19)', async () => {
-    await db.insert(user).values({ id: 'superadmin-2', email: 'second@example.com', name: 'Second', role: 'superadmin' })
+    await db.insert(user).values({ id: 'superadmin-2', email: 'second@example.com', name: 'Second', role: 'superadmin', emailVerified: true })
     await addOwner(db, actor, TEST_TENANT, await addInput(existing('superadmin-2')))
     expect(await roleIn('superadmin-2')).toBe('owner')
   })
@@ -311,6 +311,54 @@ describe('transferring ownership', () => {
     const racing = interleaved(db, () => banKeepingVersion(next.id))
     await expectApiError(() => transferOwner(racing, actor, TEST_TENANT, old.userId, input), 422, 'VALIDATION_FAILED', ['owner.userId'])
     expect([await roleIn(old.userId), await roleIn(next.id)]).toEqual(['owner', undefined])
+  })
+})
+
+describe('an existing account becomes an owner only with a confirmed email (D315)', () => {
+  /** The confirmed state changed but not the version (a change by hand): only the in-batch guard can catch it. */
+  async function setConfirmed(userId: string, emailVerified: boolean) {
+    const [row] = await db.select({ at: user.updatedAt }).from(user).where(eq(user.id, userId))
+    await db.update(user).set({ emailVerified, updatedAt: row!.at }).where(eq(user.id, userId))
+  }
+
+  it.each(['add', 'transfer'] as const)('%s: refused, writing nothing, until it is confirmed; then allowed, in this cafe only', async (path) => {
+    const old = await createAdmin(db, 'old@example.com')
+    const next = await createUser(db, 'next@example.com')
+    await setConfirmed(next.id, false)
+    const give = async (on: Db) => {
+      const input = await addInput(existing(next.id))
+      return path === 'add' ? addOwner(on, actor, TEST_TENANT, input) : transferOwner(on, actor, TEST_TENANT, old.userId, input)
+    }
+    const before = await versionOf()
+    await expectApiError(() => give(db), 409, 'EMAIL_NOT_VERIFIED', ['owner.userId'])
+
+    await setConfirmed(next.id, true)
+    await expectApiError(() => give(interleaved(db, () => setConfirmed(next.id, false))), 409, 'EMAIL_NOT_VERIFIED', ['owner.userId'])
+    expect(await versionOf()).toBe(before)
+    expect([await roleIn(old.userId), await roleIn(next.id), await roleIn(next.id, OTHER)]).toEqual(['owner', undefined, undefined])
+    expect(await auditsOf(`tenant.owner.${path}`)).toEqual([])
+
+    await setConfirmed(next.id, true)
+    await give(db)
+    expect([await roleIn(next.id), await roleIn(next.id, OTHER)]).toEqual(['owner', undefined])
+  })
+
+  it('an owner of another cafe is refused here too while their email is unconfirmed, and keeps the other cafe', async () => {
+    const other = await createAdmin(db, 'other@example.com', OTHER)
+    await setConfirmed(other.userId, false)
+    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput(existing(other.userId))), 409, 'EMAIL_NOT_VERIFIED', ['owner.userId'])
+    expect([await roleIn(other.userId), await roleIn(other.userId, OTHER)]).toEqual([undefined, 'owner'])
+  })
+
+  it('typed as a new person, an unconfirmed account\'s email says to confirm it, not to choose the account', async () => {
+    const next = await createUser(db, 'next@example.com')
+    await setConfirmed(next.id, false)
+    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput({ kind: 'new', name: 'Next', email: 'next@example.com' })), 409, 'EMAIL_NOT_VERIFIED', ['owner.email'])
+  })
+
+  it('a new account made here is confirmed already', async () => {
+    await addOwner(db, actor, TEST_TENANT, await addInput({ kind: 'new', name: 'Bea', email: 'bea@example.com' }))
+    expect(await db.select({ emailVerified: user.emailVerified }).from(user).where(eq(user.email, 'bea@example.com'))).toEqual([{ emailVerified: true }])
   })
 })
 

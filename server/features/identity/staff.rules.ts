@@ -1,3 +1,5 @@
+import type { UpdateStaffAccessInput } from '#shared/contracts/staff'
+
 /** Pure rules for staff management (no I/O). */
 
 // No 0/O, 1/l/I: the password is read off a screen and typed in by hand.
@@ -24,6 +26,16 @@ export function generateTemporaryPassword(): string {
  */
 export function nextVersion(current: Date, now = new Date()): Date {
   return new Date(Math.max(now.getTime(), current.getTime() + 1))
+}
+
+type Access = Pick<UpdateStaffAccessInput, 'admin' | 'memberships'>
+
+/** Whether `next` lets the person do anything `current` doesn't: admin, another branch, or manager where they were staff. */
+export function givesMoreAccess(current: Access, next: Access): boolean {
+  if (current.admin) return false
+  if (next.admin) return true
+  const roles = new Map(current.memberships.map(m => [m.branchId, m.role]))
+  return next.memberships.some(m => roles.get(m.branchId) !== m.role && roles.get(m.branchId) !== 'manager')
 }
 
 /** `user.role` may hold several comma-separated roles (Better Auth); ours only ever set one. */

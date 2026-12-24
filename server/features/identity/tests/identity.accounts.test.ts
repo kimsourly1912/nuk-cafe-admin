@@ -227,6 +227,7 @@ describe('customer profile', () => {
 
   it('is created when an existing account joins another cafe\'s staff', async () => {
     const { userId } = await signUp('sophea@example.com')
+    await db.update(userTable).set({ emailVerified: true }).where(eq(userTable.id, userId))
     const other = await ensureTenant(db, 'tenant-2')
     const branchId = newId()
     await insertBranch(db, { id: branchId, name: 'Their branch', timezone: 'Asia/Phnom_Penh', tenantId: other })

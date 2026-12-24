@@ -303,7 +303,7 @@ export async function seedShop(dbFile: string, qrSecret: string, bakong: { encry
   // Created as a visitor would (hashed password, customer profile, a queued verification email), but
   // without the breached-password lookup (an external API). Their queued emails carry test links.
   for (const customer of Object.values(CUSTOMERS)) await auth.api.signUpEmail({ body: customer })
-  for (const customer of [CUSTOMERS.verified, CUSTOMERS.reset, CUSTOMERS.shopperA, CUSTOMERS.shopperB, CUSTOMERS.shopperC, CUSTOMERS.counterCustomer, CUSTOMERS.counterShopperA, CUSTOMERS.counterShopperB, CUSTOMERS.tracker, CUSTOMERS.followerA, CUSTOMERS.followerB, CUSTOMERS.followerC, CUSTOMERS.followerD, CUSTOMERS.a11yGuest, CUSTOMERS.tableGuest, CUSTOMERS.cafeHopper, CUSTOMERS.guestLinker, CUSTOMERS.cashier, CUSTOMERS.beanOwner, CUSTOMERS.layoutOwner, CUSTOMERS.budgetShopper, CUSTOMERS.leaver, CUSTOMERS.applicant, CUSTOMERS.manager, CUSTOMERS.popupManager, CUSTOMERS.twoStepCashier]) {
+  for (const customer of [CUSTOMERS.verified, CUSTOMERS.reset, CUSTOMERS.shopperA, CUSTOMERS.shopperB, CUSTOMERS.shopperC, CUSTOMERS.counterCustomer, CUSTOMERS.counterShopperA, CUSTOMERS.counterShopperB, CUSTOMERS.tracker, CUSTOMERS.followerA, CUSTOMERS.followerB, CUSTOMERS.followerC, CUSTOMERS.followerD, CUSTOMERS.a11yGuest, CUSTOMERS.tableGuest, CUSTOMERS.cafeHopper, CUSTOMERS.guestLinker, CUSTOMERS.cashier, CUSTOMERS.beanOwner, CUSTOMERS.layoutOwner, CUSTOMERS.budgetShopper, CUSTOMERS.leaver, CUSTOMERS.applicant, CUSTOMERS.manager, CUSTOMERS.popupManager, CUSTOMERS.twoStepCashier, CUSTOMERS.temporaryStaff]) {
     await db.update(user).set({ emailVerified: true }).where(eq(user.email, customer.email))
   }
   // An existing account keeps its password when it's given branch access (D49).

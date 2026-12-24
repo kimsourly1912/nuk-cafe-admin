@@ -208,7 +208,7 @@ async function onSubmit({ data }: FormSubmitEvent<StaffForm>) {
           <UFormField
             label="Email"
             name="email"
-            help="If this email already has a customer account, that account gets the access and keeps its password."
+            help="If this email already has an account, that account gets the access and keeps its password. They must have confirmed the email first."
             required
           >
             <UInput

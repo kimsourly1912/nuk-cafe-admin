@@ -46,7 +46,7 @@ export interface OwnerAddPlan {
 
 /**
  * Makes an existing account an owner: only at the version read and while it can still own a cafe
- * (not banned, not a guest), so a ban or another change meanwhile aborts the batch. It keeps its
+ * (not banned, not a guest, its email confirmed: D315), so a ban or another change meanwhile aborts the batch. It keeps its
  * branch roles here, its password and its other cafes; it gets a customer profile here (D137).
  */
 export function planExistingOwner(db: Db, tenantId: string, facts: OwnershipFacts, now: Date): OwnerAddPlan {
@@ -57,6 +57,7 @@ export function planExistingOwner(db: Db, tenantId: string, facts: OwnershipFact
       repo.touchAccountStatement(db, facts.userId, facts.version, nextVersion(facts.version, now)),
       requireOneChange(db),
       repo.requireEligibleAccount(db, facts.userId),
+      repo.requireConfirmedEmail(db, facts.userId),
       ...repo.setTenantRoleStatements(db, tenantId, facts.userId, 'owner', now),
       profileStatement(db, tenantId, facts.userId),
     ],

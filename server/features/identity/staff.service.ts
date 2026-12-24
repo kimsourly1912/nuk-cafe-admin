@@ -14,10 +14,10 @@ import type { Actor } from './identity.types'
 import { confirmationRequired } from './identity.errors'
 import { findTenantRole } from './identity.repository'
 import { lastWorkspaceVisits } from './visits.service'
-import { lastAdmin, ownAccess, staffAlreadyExists, staffChanged, staffElsewhere, staffNotFound, staffOwnPassword, unknownBranches } from './staff.errors'
+import { lastAdmin, ownAccess, staffAlreadyExists, staffChanged, staffElsewhere, staffEmailNotConfirmed, staffNotFound, staffOwnPassword, unknownBranches } from './staff.errors'
 import * as repo from './staff.repository'
 import type { AccountRow } from './staff.repository'
-import { generateTemporaryPassword, isSuperadmin, nextVersion } from './staff.rules'
+import { generateTemporaryPassword, givesMoreAccess, isSuperadmin, nextVersion } from './staff.rules'
 
 /**
  * Staff management (docs/server/security.md → Staff onboarding, D49, D134), in one tenant. Only its
@@ -85,7 +85,7 @@ const accessMetadata = (admin: boolean, memberships: Memberships) => ({ admin, m
  * Runs a batch that changes an account's access. A guard failure is either a stale version (someone
  * changed the account) or the last-owner guard; which one is told apart by reading the account again.
  */
-async function runAccessBatch(db: Db, statements: Statement[], userId: string, expectedVersion: number) {
+async function runAccessBatch(db: Db, statements: Statement[], userId: string, expectedVersion: number, needsConfirmedEmail = false) {
   try {
     await db.batch(statements as [Statement, ...Statement[]])
   }
@@ -94,6 +94,7 @@ async function runAccessBatch(db: Db, statements: Statement[], userId: string, e
     const current = await repo.findAccount(db, userId)
     if (!current) throw staffNotFound()
     if (current.updatedAt.getTime() !== expectedVersion) throw staffChanged()
+    if (needsConfirmedEmail && !current.emailVerified) throw staffEmailNotConfirmed()
     throw lastAdmin()
   }
 }
@@ -110,7 +111,8 @@ export async function getStaffMember(db: Db, actor: Actor, userId: string): Prom
 
 /**
  * Creates a staff account with a temporary password, or gives access to an existing account with
- * that email (a customer, or someone working at another cafe: they keep their password; D49).
+ * that email (a customer, or someone working at another cafe: they keep their password; D49), once
+ * its email is confirmed (D315): until then, whoever signed up with it may not be the person.
  */
 export async function createStaff(db: Db, actor: Actor, input: CreateStaffInput): Promise<CreatedStaff> {
   return createStaffAs(db, actor, actor.tenantId, input)
@@ -119,7 +121,8 @@ export async function createStaff(db: Db, actor: Actor, input: CreateStaffInput)
 /**
  * The writes that create a staff member (or give an existing account access), for one batch: the
  * caller adds its own statements around them (a new cafe's, D142). For an existing account, the
- * first two statements guard its version: the batch fails as a stale write when it changed.
+ * first two statements guard its version: the batch fails as a stale write when it changed. Its
+ * email must be confirmed, checked here and in the batch (D315), so every caller gets the rule.
  */
 export interface StaffCreatePlan {
   userId: string
@@ -133,6 +136,7 @@ export async function planStaffCreate(db: Db, by: AuditActor, tenantId: string, 
   if (existing) {
     if (existing.anonymizedAt) throw staffNotFound()
     if (await findTenantRole(db, tenantId, existing.id)) throw staffAlreadyExists()
+    if (!existing.emailVerified) throw staffEmailNotConfirmed()
     return {
       userId: existing.id,
       temporaryPassword: null,
@@ -140,6 +144,7 @@ export async function planStaffCreate(db: Db, by: AuditActor, tenantId: string, 
         repo.touchAccountStatement(db, existing.id, existing.updatedAt, nextVersion(existing.updatedAt, now)),
         requireOneChange(db),
         repo.requireUnanonymizedAccount(db, existing.id),
+        repo.requireConfirmedEmail(db, existing.id),
         ...repo.grantAccessStatements(db, tenantId, existing.id, tenantRole(input.admin), input.memberships, now),
         // Their profile in this cafe (D137): they're a customer here too.
         profileStatement(db, tenantId, existing.id),
@@ -177,6 +182,7 @@ async function createStaffAs(db: Db, by: AuditActor, tenantId: string, input: Cr
       const current = await repo.findAccount(db, plan.userId)
       if (!current || current.anonymizedAt) throw staffNotFound()
       if (await findTenantRole(db, tenantId, plan.userId)) throw staffAlreadyExists()
+      if (!current.emailVerified) throw staffEmailNotConfirmed()
       throw staffChanged()
     }
     throw error
@@ -210,23 +216,25 @@ export async function updateStaffAccess(db: Db, actor: Actor, userId: string, in
   await ensureActiveBranches(db, tenantId, input.memberships)
 
   // A different presentation of the same roles must not end a shift or create a change event.
-  if (role === tenantRole(input.admin)) {
-    const current = await loadStaffMember(db, tenantId, userId)
-    if (current.version !== input.version) throw staffChanged()
-    if (sameStaffAccess(current, input)) return current
-  }
+  const current = await loadStaffMember(db, tenantId, userId)
+  if (current.version !== input.version) throw staffChanged()
+  if (sameStaffAccess(current, input)) return current
+  // Someone given access before the email had to be confirmed keeps it or loses some, never gets more (D315).
+  const more = givesMoreAccess(current, input)
+  if (more && !target.emailVerified) throw staffEmailNotConfirmed()
 
   const now = new Date()
   const statements: Statement[] = [
     repo.touchAccountStatement(db, userId, target.updatedAt, nextVersion(target.updatedAt, now)),
     requireOneChange(db),
     repo.requireUnanonymizedAccount(db, userId),
+    ...(more ? [repo.requireConfirmedEmail(db, userId)] : []),
     ...repo.replaceAccessStatements(db, tenantId, userId, tenantRole(input.admin), input.memberships, now),
     repo.requireAnOwner(db, tenantId),
     ...(self ? [] : [repo.deleteSessionsStatement(db, userId)]),
     staffAudit(db, actor, tenantId, 'staff.access.update', userId, accessMetadata(input.admin, input.memberships)),
   ]
-  await runAccessBatch(db, statements, userId, input.version)
+  await runAccessBatch(db, statements, userId, input.version, more)
   return loadStaffMember(db, tenantId, userId)
 }
 
@@ -351,6 +359,11 @@ export async function accountForEmail(db: Db, email: string): Promise<{ id: stri
   const account = await repo.findAccountByEmail(db, email)
   if (!account) return undefined
   return { id: account.id, eligible: Boolean(await repo.findEligibleAccount(db, account.id)) }
+}
+
+/** Whether the account's email is confirmed: an existing account becomes an owner only then (D315). */
+export async function emailConfirmed(db: Db, userId: string): Promise<boolean> {
+  return Boolean((await repo.findAccount(db, userId))?.emailVerified)
 }
 
 /** Aborts a batch unless the account can still own a cafe (the platform console's create, D185). */

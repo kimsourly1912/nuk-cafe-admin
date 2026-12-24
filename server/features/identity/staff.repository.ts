@@ -19,6 +19,7 @@ export interface AccountRow {
   role: string | null
   mustChangePassword: boolean | null
   twoFactorEnabled: boolean | null
+  emailVerified: boolean
   anonymizedAt: Date | null
   updatedAt: Date
   createdAt: Date
@@ -55,6 +56,7 @@ const accountColumns = {
   role: user.role,
   mustChangePassword: user.mustChangePassword,
   twoFactorEnabled: user.twoFactorEnabled,
+  emailVerified: user.emailVerified,
   anonymizedAt: user.anonymizedAt,
   updatedAt: user.updatedAt,
   createdAt: user.createdAt,
@@ -220,6 +222,11 @@ export function requireEligibleAccount(db: Db, userId: string): Statement {
 /** Aborts the batch unless the cafe's own history says the account was made for it (D315). */
 export function requireCreatedHere(db: Db, tenantId: string, userId: string): Statement {
   return requireCount(db, sql`(${accountCreationCount(db, tenantId, userId)}) > 0`, 1)
+}
+
+/** Aborts the batch unless the account's email is confirmed: only then may an existing account get access (D315). */
+export function requireConfirmedEmail(db: Db, userId: string): Statement {
+  return requireCount(db, db.$count(user, and(eq(user.id, userId), eq(user.emailVerified, true))), 1)
 }
 
 export function requireUnanonymizedAccount(db: Db, userId: string): Statement {

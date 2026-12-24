@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import * as v from 'valibot'
 import { createStaffSchema, updateStaffAccessSchema } from '#shared/contracts/staff'
-import type { CreateStaffInput, StaffListQuery } from '#shared/contracts/staff'
+import type { CreateStaffInput, StaffListQuery, UpdateStaffAccessInput } from '#shared/contracts/staff'
 import { seedDemoBranch } from '#server/features/branches'
 import { account, auditEvents, branchStaff, member, user } from '#server/db/tables'
 import { auditStatement } from '#server/features/platform'
@@ -35,10 +35,17 @@ async function addBranch(name: string, status = 'active') {
 const staffInput = (overrides: Partial<CreateStaffInput> = {}): CreateStaffInput =>
   ({ name: 'Sophea', email: 'sophea@example.com', admin: false, memberships: [{ branchId, role: 'staff' }], ...overrides })
 
-/** A customer who signed up by themselves. */
+/** A customer who signed up by themselves and confirmed their email. */
 async function signUpCustomer(email: string, password = 'the customer password') {
   const { user: created } = await auth.api.signUpEmail({ body: { email, password, name: 'Customer' } })
+  await setConfirmed(created.id, true)
   return created.id
+}
+
+/** Changes whether the email is confirmed, keeping the version: only an in-batch state guard can catch it. */
+async function setConfirmed(userId: string, emailVerified: boolean) {
+  const [row] = await db.select({ at: user.updatedAt }).from(user).where(eq(user.id, userId))
+  await db.update(user).set({ emailVerified, updatedAt: row!.at }).where(eq(user.id, userId))
 }
 
 const PAGE = { page: 1, pageSize: 20 }
@@ -134,6 +141,78 @@ describe('create', () => {
   it('creates an admin with no branch', async () => {
     const created = await createStaff(db, actor, staffInput({ admin: true, memberships: [] }))
     expect(created.staff).toMatchObject({ admin: true, memberships: [] })
+  })
+})
+
+describe('an existing account gets access only with a confirmed email (D315)', () => {
+  const EMAIL = 'dara@example.com'
+  const grantsOf = async (userId: string) => ({
+    member: await db.select({ tenantId: member.organizationId, role: member.role }).from(member).where(eq(member.userId, userId)),
+    branches: (await db.select({ branchId: branchStaff.branchId, role: branchStaff.role }).from(branchStaff).where(eq(branchStaff.userId, userId))),
+  })
+
+  it.each([false, true])('refuses to add an unconfirmed account (admin: %s): no access for its open session, nothing recorded', async (admin) => {
+    const id = await signUpCustomer(EMAIL)
+    await setConfirmed(id, false)
+    const input = staffInput({ email: EMAIL, admin, memberships: admin ? [] : [{ branchId, role: 'staff' }] })
+    await expectApiError(() => createStaff(db, actor, input), 409, 'EMAIL_NOT_VERIFIED', ['email'])
+    expect(await grantsOf(id)).toEqual({ member: [], branches: [] })
+    expect(await db.select().from(auditEvents).where(eq(auditEvents.targetId, id))).toEqual([])
+
+    // Once they confirm it, the same request works.
+    await setConfirmed(id, true)
+    expect((await createStaff(db, actor, input)).staff).toMatchObject({ id, admin })
+  })
+
+  it('checks again when it saves', async () => {
+    const id = await signUpCustomer(EMAIL)
+    await expectApiError(() => createStaff(interleaved(db, () => setConfirmed(id, false)), actor, staffInput({ email: EMAIL })), 409, 'EMAIL_NOT_VERIFIED', ['email'])
+    expect(await grantsOf(id)).toEqual({ member: [], branches: [] })
+  })
+
+  it('someone unconfirmed at another cafe is refused here, and keeps their access there', async () => {
+    const other = await ensureTenant(db, 'tenant-2')
+    const theirBranch = newId()
+    await insertBranch(db, { id: theirBranch, name: 'Theirs', timezone: 'Asia/Phnom_Penh', tenantId: other })
+    const id = await signUpCustomer(EMAIL)
+    await addBranchStaff(db, theirBranch, id, 'staff', other)
+    await setConfirmed(id, false)
+    await expectApiError(() => createStaff(db, actor, staffInput({ email: EMAIL })), 409, 'EMAIL_NOT_VERIFIED', ['email'])
+    expect(await grantsOf(id)).toEqual({ member: [{ tenantId: other, role: 'member' }], branches: [{ branchId: theirBranch, role: 'staff' }] })
+  })
+
+  describe('changing the access of someone unconfirmed who had it before', () => {
+    let id: string
+    const change = async (access: Pick<UpdateStaffAccessInput, 'admin' | 'memberships'>, on = db) =>
+      updateStaffAccess(on, actor, id, { version: (await getStaffMember(db, actor, id)).version, ...access }, { confirmAdminGrant: async () => {} })
+    beforeEach(async () => {
+      id = await signUpCustomer(EMAIL)
+      await addBranchStaff(db, branchId, id, 'staff')
+      await setConfirmed(id, false)
+    })
+
+    it.each([
+      ['admin', () => ({ admin: true, memberships: [] })],
+      ['a higher role', () => ({ admin: false, memberships: [{ branchId, role: 'manager' as const }] })],
+      ['another branch', () => ({ admin: false, memberships: [{ branchId, role: 'staff' as const }, { branchId: otherBranchId, role: 'staff' as const }] })],
+    ])('refuses to give %s, also when it changed at the save', async (_what, access) => {
+      const before = await grantsOf(id)
+      await expectApiError(() => change(access()), 409, 'EMAIL_NOT_VERIFIED')
+      await setConfirmed(id, true)
+      await expectApiError(() => change(access(), interleaved(db, () => setConfirmed(id, false))), 409, 'EMAIL_NOT_VERIFIED')
+      expect(await grantsOf(id)).toEqual(before)
+      await setConfirmed(id, true)
+      await expect(change(access())).resolves.toMatchObject({ id })
+    })
+
+    it('still allows taking access away', async () => {
+      await db.update(branchStaff).set({ role: 'manager' }).where(eq(branchStaff.userId, id))
+      await expect(change({ admin: false, memberships: [{ branchId, role: 'staff' }] })).resolves.toMatchObject({ memberships: [{ branchId, role: 'staff' }] })
+      await db.update(member).set({ role: 'owner' }).where(eq(member.userId, id))
+      await expect(change({ admin: false, memberships: [{ branchId: otherBranchId, role: 'manager' }] })).resolves.toMatchObject({ admin: false })
+      await disableStaff(db, actor, id, { version: (await getStaffMember(db, actor, id)).version })
+      expect(await grantsOf(id)).toEqual({ member: [], branches: [] })
+    })
   })
 })
 
@@ -343,7 +422,6 @@ describe('reset password (step 10.1, D115)', { tags: ['slow'] }, () => {
     it('refuses an account the person already had; the page knows it, and they reset it by email', async () => {
       const email = 'dara@example.com'
       const id = await signUpCustomer(email)
-      await db.update(user).set({ emailVerified: true }).where(eq(user.id, id))
       const { staff } = await createStaff(db, actor, staffInput({ email }))
       expect(staff.createdHere).toBe(false)
       expect((await listStaff(db, actor, PAGE)).items.map(s => [s.email, s.createdHere])).toEqual([[email, false], ['owner@example.com', true]])
@@ -360,7 +438,6 @@ describe('reset password (step 10.1, D115)', { tags: ['slow'] }, () => {
 
     it('still refuses it after they were disabled and added again', async () => {
       const id = await signUpCustomer('dara@example.com')
-      await db.update(user).set({ emailVerified: true }).where(eq(user.id, id))
       const first = await createStaff(db, actor, staffInput({ email: 'dara@example.com' }))
       await disableStaff(db, actor, id, { version: first.staff.version })
       const { staff } = await createStaff(db, actor, staffInput({ email: 'dara@example.com' }))

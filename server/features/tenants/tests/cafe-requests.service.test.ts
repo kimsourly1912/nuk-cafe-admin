@@ -229,6 +229,20 @@ describe('approving', () => {
     await expectApiError(() => approveCafeRequest(db, admin, mine.id, { version: 1 }), 422, 'VALIDATION_FAILED')
   })
 
+  it('the applicant\'s email no longer confirmed before or during approval: refused, nothing written; confirmed again, approved (D315)', async () => {
+    const bea = await account('bea@example.com')
+    const mine = await createCafeRequest(db, bea, input())
+    const [{ updatedAt }] = await db.select({ updatedAt: user.updatedAt }).from(user).where(eq(user.id, bea.id)) as [{ updatedAt: Date }]
+    const setConfirmed = (emailVerified: boolean) => db.update(user).set({ emailVerified, updatedAt }).where(eq(user.id, bea.id))
+    const racing = interleaved(db, () => setConfirmed(false))
+    await expectApiError(() => approveCafeRequest(racing, admin, mine.id, { version: 1 }), 409, 'EMAIL_NOT_VERIFIED')
+    await expectApiError(() => approveCafeRequest(db, admin, mine.id, { version: 1 }), 409, 'EMAIL_NOT_VERIFIED')
+    expect(await requestRow(mine.id)).toMatchObject({ status: 'pending', version: 1 })
+    expect(await tenantCount()).toBe(1)
+    await setConfirmed(true)
+    expect((await approveCafeRequest(db, admin, mine.id, { version: 1 })).request.status).toBe('approved')
+  })
+
   it('a super admin never decides their own request, even one made before they became one', async () => {
     const bea = await account('bea@example.com')
     const mine = await createCafeRequest(db, bea, input())
