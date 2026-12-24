@@ -252,6 +252,32 @@ describe('Reports: Summary', () => {
 })
 
 describe('Reports: Sales by item', () => {
+  it('exports the visible search before the debounce fires, keeping the category and sort', async () => {
+    const csvQueries: URLSearchParams[] = []
+    const { page } = await open('/c/nuk/admin/reports/items?categoryId=cat-2&sort=sales&direction=asc', {
+      'GET /admin/reports/items.csv': ({ url: u }) => {
+        csvQueries.push(params(u))
+        return 'Item,Quantity sold\r\nLatte,1\r\n'
+      },
+    })
+    await page.getByText('Totals for 2 items').waitFor()
+    const download = page.waitForEvent('download')
+    // One browser task keeps even a slow runner inside the search delay.
+    await page.getByRole('button', { name: 'Download CSV' }).evaluate((button) => {
+      const input = document.querySelector<HTMLInputElement>('input[placeholder="Find an item…"]')!
+      input.value = '  Latte  '
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      if (!(button instanceof HTMLButtonElement)) throw new Error('Expected a download button')
+      button.click()
+    })
+    await download
+    expect(csvQueries).toHaveLength(1)
+    expect(lastQuery(csvQueries)).toMatchObject({ search: 'Latte', categoryId: 'cat-2', sort: 'sales', direction: 'asc' })
+    expect(csvQueries[0]!.has('page')).toBe(false)
+    expect(csvQueries[0]!.has('pageSize')).toBe(false)
+    await expect.poll(() => new URL(page.url()).searchParams.get('search')).toBe('Latte')
+  })
+
   it('sorts on the server by a column, filters by category, and shows the totals row', async () => {
     const { page, requests } = await open('/c/nuk/admin/reports/items')
     await page.getByText('Totals for 2 items').waitFor()

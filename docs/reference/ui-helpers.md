@@ -331,6 +331,8 @@ confirm: categories => ({
 
 Search box for list toolbars. Searches **as you type**, after a pause, so it doesn't call the API on every keystroke.
 
+The component exposes `apply()` to commit the trimmed text immediately. Sales by item calls it before building the CSV request.
+
 Source: `app/components/SearchInput.vue` (VueUse `watchDebounced`). E2E: `test/e2e/list-page.test.ts`.
 
 ```vue
