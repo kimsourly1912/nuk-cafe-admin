@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Branch settings and overnight hours (2026-12-24)
+
+- [#431](https://github.com/kimsourly1912/nuk-cafe-admin/pull/431) keeps independent edits on Reload, flags overlapping fields and shows hours carried over from yesterday.
+
 ### Your cafes after session loss (2026-12-24)
 
 - [#430](https://github.com/kimsourly1912/nuk-cafe-admin/pull/430) returns an open cafe list to sign-in when the session ends and checks Retry after a temporary failure.

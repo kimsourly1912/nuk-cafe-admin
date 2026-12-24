@@ -16,7 +16,7 @@ Use this index to choose work. The scenario tables below hold the evidence. A re
 | Refunds and payment reconciliation | Refund cutoff and recorded returns (#374, #388). KHQR has separate rows (#390–#392). | KHQR deferred for the current review. |
 | Telegram | Report delivery, order alerts and order links (#375, #387, #395) | Distinguish message delivery from report accuracy. |
 | Reports | Sales by item search and CSV (#427). See the merged and checked rows. | See the immediate download scenario before repeating search timing tests. |
-| Branch operations | Ordering pauses (#381), overnight hours and checkout cutoff (#427). | Check the open overnight display finding before repeating the closing-time audit. |
+| Branch operations | Ordering pauses (#381), overnight hours and checkout cutoff (#427). | See #431 for overnight display and concurrent edits. A live hours edit while a customer has an open cart remains untested. |
 | Catalog administration | Required add-on pricing from catalog to quote (#428). | A single browser journey from admin publication to a placed order remains untested. |
 | Platform cafe management | Owner selection (#429) and Your cafes after session loss (#430). | Check a transfer with both accounts open against the same seeded database. |
 
@@ -48,8 +48,8 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and next check |
 |---|---|---|---|
-| Branch settings · today’s hours after midnight | 2026-12-23 | Open | [#427](https://github.com/kimsourly1912/nuk-cafe-admin/pull/427) · Reproduced in isolated handlers on bc6b973b. Friday 18:00–02:00 shows Open now and Closed today at 01:00 Saturday in Phnom Penh. Sunday into Monday also fails. Confirm both cards together in a browser. |
-| Your cafes · session ends while the page is open | 2026-12-24 | PR in progress | [#430](https://github.com/kimsourly1912/nuk-cafe-admin/pull/430) · Reproduced in [mocked Chrome CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51489873511/job/159122783316) on db407754 before the fix. See your-cafes.test.ts for reconnect and temporary failure with Retry. A real two-account transfer remains untested. |
+| Branch settings · today’s hours after midnight | 2026-12-24 | PR in progress | [#427](https://github.com/kimsourly1912/nuk-cafe-admin/pull/427) · Reproduced in isolated handlers on bc6b973b. Friday 18:00–02:00 shows Open now and Closed today at 01:00 Saturday in Phnom Penh. Sunday into Monday also fails. [#431](https://github.com/kimsourly1912/nuk-cafe-admin/pull/431) · [Chrome baseline](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51493939969) with mocked responses on 92eb7a20. Check a tab left open through midnight separately. |
+| Branch settings · Reload after a concurrent hours edit | 2026-12-24 | PR in progress | [#431](https://github.com/kimsourly1912/nuk-cafe-admin/pull/431) · Reproduced stale hours and address in the retry body on 0530ff62 and in the [Chrome baseline](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51493939969) on 92eb7a20. See branches.test.ts. Two owner sessions sharing a database remain untested. |
 
 ## Checked scenarios
 
@@ -66,6 +66,7 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and remaining coverage |
 |---|---|---|---|
+| Your cafes · session ends while the page is open | 2026-12-24 | Merged | [#430](https://github.com/kimsourly1912/nuk-cafe-admin/pull/430) · Reproduced in [mocked Chrome CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51489873511/job/159122783316) on db407754 before the fix. Merged on 0530ff62. [PR CI](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51490982604/job/159126674817) passed reconnect and Retry with mocked responses. A real two-account transfer remains untested. |
 | Platform · owner choice during account lookup | 2026-12-24 | Merged | [#429](https://github.com/kimsourly1912/nuk-cafe-admin/pull/429) · Merged on 199916af. All 17 platform-owners.test.ts cases passed in PR CI. Post-transfer access is tracked separately. |
 | Menu · discount badge beside the lowest price across sizes | 2026-12-24 | Merged | [#405](https://github.com/kimsourly1912/nuk-cafe-admin/pull/405) closed without merge. [#428](https://github.com/kimsourly1912/nuk-cafe-admin/pull/428) pairs the badge with the priced size after [browser reproduction](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51479974017) on 36be2147. See shop-menu.test.ts for overlapping offers and menu.test.ts for sold-out sizes. Next check a live stock change on a phone. |
 | Menu · minimum orderable price with required paid add-ons | 2026-12-24 | Merged | [#428](https://github.com/kimsourly1912/nuk-cafe-admin/pull/428) · Isolated de523aa7 replay showed $3.00 with no valid choice below $3.50. See menu.test.ts and shop-menu.test.ts. Next check a real branch menu after an add-on price edit. |
