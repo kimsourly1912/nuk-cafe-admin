@@ -3675,7 +3675,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Decision:**
   - The logo is uploaded at 256 px at most.
   - A poster is uploaded untouched with a WebP copy of at most 480 px, made in the browser and stored as its child file (`parent_id`, `variant` `small`), as menu photos are (D158). Lists use the copy; the opened offer, Download and Telegram use the original.
-  - The queue's answer carries the branch's pause. `GET …/pause` stays for the other counter pages.
+  - The queue's answer carries the branch's pause. `GET …/pause` stays for the other counter pages. **Follow-up 2026-12-24:** it also carries `opening` (open now, minutes to closing, next opening). The page read that once from the public branches, so a counter opened before opening time stayed closed and hid pauses. The other counter pages read both again every 30 seconds.
   - The sign-in middlewares start loading the page's and the layout's code before they ask for the session.
   - A cafe has at most 200 categories, 200 option sets, 200 add-on groups and 200 availability rules. Archived ones count, checked in the create's batch.
   - A cafe has at most 300 menu items, counting drafts and published ones. Archived ones don't count, because an item that was ever ordered can't be deleted (D200). So restoring one, Undo included, is checked in its batch too.
