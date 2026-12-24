@@ -307,6 +307,8 @@ export const branchSettingsSchema = v.object({
   name: v.string(),
   /** IANA zone of the branch's wall clock ("Asia/Phnom_Penh"): its hours and the menu's rules use it. */
   timezone: v.string(),
+  /** The branch has an order, so its time zone can't change any more (D315). */
+  timezoneLocked: v.boolean(),
   address: v.nullable(v.string()),
   /** E.164 (`+85512345678`, D127); a branch saved before D127 may hold free text until its next save. */
   phone: v.nullable(v.string()),

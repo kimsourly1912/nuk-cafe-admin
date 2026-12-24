@@ -18,6 +18,7 @@ const SETTINGS: BranchSettings = {
   id: RIVERSIDE.id,
   name: 'Riverside',
   timezone: 'Asia/Phnom_Penh',
+  timezoneLocked: false,
   address: '#123 St. 63',
   phone: null,
   latitude: null,
@@ -278,6 +279,42 @@ describe('branch settings', () => {
       hours: [...monToFri, w(6, 480, 1140)],
     }])
     await expect.poll(() => saveButton(page).isDisabled()).toBe(true)
+  })
+
+  it('a branch with orders shows its time zone locked and why; its other settings save (D315)', async () => {
+    const { handlers, bodies } = backend()
+    const { page } = await open({ ...handlers, 'GET /admin/branches/{id}': () => ({ ...SETTINGS, timezoneLocked: true }) })
+    expect(await page.locator('[aria-label="Time zone"]').first().isDisabled()).toBe(true)
+    await page.getByText('Locked since the first order: orders and reports are dated by this clock.').waitFor()
+    await page.getByLabel('Branch name').fill('NUK Cafe Riverside')
+    await saveButton(page).click()
+    await toast(page, 'Branch settings saved').waitFor()
+    expect(bodies).toMatchObject([{ version: 3, name: 'NUK Cafe Riverside', timezone: 'Asia/Phnom_Penh' }])
+  })
+
+  it('the first order arrives before the save (D315): the zone goes back and locks, the other edits stay to save', async () => {
+    const { handlers, bodies } = backend()
+    const patch = handlers['PATCH /admin/branches/{id}']!
+    const { page } = await open({
+      ...handlers,
+      'PATCH /admin/branches/{id}': (request) => {
+        if ((request.body as { timezone: string }).timezone === 'Asia/Phnom_Penh') return patch(request)
+        throw new MockFailure(409, 'TIMEZONE_LOCKED', 'This branch has orders, so its time zone can\'t change any more.', { timezone: ['Locked: this branch has orders'] })
+      },
+    })
+    const zone = page.locator('[aria-label="Time zone"]').first()
+    await page.getByLabel('Branch name').fill('NUK Cafe Riverside')
+    await zone.click()
+    await page.getByPlaceholder('Search time zones…').fill('tokyo')
+    await page.getByRole('option', { name: /Tokyo/ }).click()
+    await saveButton(page).click()
+    await page.getByText('This branch has orders, so its time zone can\'t change any more.').first().waitFor()
+    await expect.poll(() => zone.isDisabled()).toBe(true)
+    expect(await zone.textContent()).toContain('Phnom Penh')
+    expect(await page.getByLabel('Branch name').inputValue()).toBe('NUK Cafe Riverside')
+    await saveButton(page).click()
+    await toast(page, 'Branch settings saved').waitFor()
+    expect(bodies).toMatchObject([{ version: 3, name: 'NUK Cafe Riverside', timezone: 'Asia/Phnom_Penh' }])
   })
 
   it('a window past midnight says so, and the server\'s overlap error shows on its window', async () => {

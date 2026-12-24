@@ -11,7 +11,7 @@ import { toIso } from '#server/utils/time'
 import { isInWindow, isKnownTimeZone, localDate, localTime, MINUTES_PER_WEEK, minutesUntilClosed, nextStart, sortWindows, windowsProblem } from '#server/utils/weekly-windows'
 import type { Actor } from '#server/features/identity'
 import { auditStatement } from '#server/features/platform'
-import { branchArchived, branchChanged, branchClosedNow, branchHoursProblem, branchLimit, branchNameTaken, branchNoClosingTime, branchNotFound, tableArchived, tableChanged, tableHasOrders, tableLabelTaken, tableLimit, tableNotArchived, tableNotFound, unknownTimezone } from './branches.errors'
+import { branchArchived, branchChanged, branchClosedNow, branchHoursProblem, branchLimit, branchNameTaken, branchNoClosingTime, branchNotFound, tableArchived, tableChanged, tableHasOrders, tableLabelTaken, tableLimit, tableNotArchived, tableNotFound, timezoneLocked, unknownTimezone } from './branches.errors'
 import type { QrConfig } from './branches.qr'
 import { isTokenShaped, tableQrUrl, tableToken, tokenHash } from './branches.qr'
 import * as layoutRepo from './branches.layout.repository'
@@ -243,12 +243,13 @@ export async function loadBranch(db: Db, tenantId: string, id: string): Promise<
 /** The branch's settings, and whether it's open at `now` (its hours, in its timezone). */
 export async function getBranchSettings(db: Db, tenantId: string, id: string, now = new Date()): Promise<BranchSettings> {
   const branch = await loadBranch(db, tenantId, id)
-  const [hours, pause] = await Promise.all([repo.hoursOf(db, tenantId, id), getBranchPause(db, tenantId, id, now)])
+  const [hours, pause, timezoneLocked] = await Promise.all([repo.hoursOf(db, tenantId, id), getBranchPause(db, tenantId, id, now), repo.branchHasOrders(db, tenantId, id)])
   const at = localTime(now, branch.timezone)
   return {
     id: branch.id,
     name: branch.name,
     timezone: branch.timezone,
+    timezoneLocked,
     address: branch.address ?? null,
     phone: branch.phone ?? null,
     latitude: branch.latitude,
@@ -286,13 +287,20 @@ export async function createBranch(db: Db, actor: Actor, input: CreateBranchInpu
   return getBranchSettings(db, tenantId, id)
 }
 
-/** Saves the fields sent, from the version read: details and hours together, audited. */
+/**
+ * Saves the fields sent, from the version read: details and hours together, audited. The time zone is
+ * locked once the branch has an order (D315): orders keep the business date they were placed on, and
+ * reports date sales by the branch's zone. An order placed during this save is caught in the batch;
+ * one priced before a zone change is refused by its own checkout guard (the branch's version).
+ */
 export async function updateBranchSettings(db: Db, actor: Actor, id: string, input: UpdateBranchSettingsInput): Promise<BranchSettings> {
   const { tenantId } = actor
   const branch = await loadBranch(db, tenantId, id)
   if (branch.status === 'archived') throw branchArchived()
   if ((branch.version ?? 1) !== input.version) throw branchChanged()
   if (input.timezone !== undefined && !isKnownTimeZone(input.timezone)) throw unknownTimezone(input.timezone)
+  const movesZone = input.timezone !== undefined && input.timezone !== branch.timezone
+  if (movesZone && await repo.branchHasOrders(db, tenantId, id)) throw timezoneLocked()
   let hours
   if (input.hours) {
     const problem = windowsProblem(input.hours, 'hours')
@@ -316,13 +324,14 @@ export async function updateBranchSettings(db: Db, actor: Actor, id: string, inp
     await db.batch([
       repo.touchBranchStatement(db, tenantId, id, input.version, changes),
       requireOneChange(db),
+      ...(movesZone ? [repo.requireNoBranchOrders(db, tenantId, id)] : []),
       ...(hours ? repo.replaceHoursStatements(db, tenantId, id, hours) : []),
       audit(db, actor, 'update', 'branch', id, { ...changed, ...(hours && { hours: { from: before, to: hours } }) }),
     ] as [Statement, ...Statement[]])
   }
   catch (error) {
     if (isUniqueViolation(error)) throw branchNameTaken(input.name ?? branch.name)
-    if (isStaleWrite(error)) throw branchChanged()
+    if (isStaleWrite(error)) throw movesZone && await repo.branchHasOrders(db, tenantId, id) ? timezoneLocked() : branchChanged()
     throw error
   }
   return getBranchSettings(db, tenantId, id)

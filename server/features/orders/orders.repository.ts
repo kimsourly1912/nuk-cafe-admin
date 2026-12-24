@@ -38,6 +38,11 @@ export function tableOnAnOrder(db: Db, table: { tenantId: AnyColumn, id: AnyColu
   return exists(db.select({ one: sql`1` }).from(orders).where(and(eq(orders.tenantId, table.tenantId), eq(orders.tableId, table.id))))
 }
 
+/** Whether an order (any status) was placed at this branch of the cafe (D315). Uses `orders_branch_date_idx`. */
+export function branchOnAnOrder(db: Db, tenantId: string, branchId: string): SQL {
+  return exists(db.select({ one: sql`1` }).from(orders).where(inTenant(orders, tenantId, eq(orders.branchId, branchId))))
+}
+
 export interface NewOrder {
   id: string
   tenantId: string

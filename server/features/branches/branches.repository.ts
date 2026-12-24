@@ -3,10 +3,10 @@ import type { SQL } from 'drizzle-orm'
 import type { DiningTableStatus, TableDeleteBlocker } from '#shared/contracts/branches'
 import type { WeeklyWindow } from '#shared/contracts/common'
 import type { Db, Statement } from '#server/utils/batch'
-import { readInChunks, replaceAll, requireAtMost, updateAtVersion } from '#server/utils/batch'
+import { readInChunks, replaceAll, requireAtMost, requireCount, updateAtVersion } from '#server/utils/batch'
 import { atVersion, byId, firstRow, hasAny, inTenant, snapshotRows, withStatus } from '#server/utils/query'
 import { organization, user } from '#server/db/tables'
-import { tableOnAnOrder } from '#server/features/orders'
+import { branchOnAnOrder, tableOnAnOrder } from '#server/features/orders'
 import { branches, branchHours, branchLayouts, diningTables } from './branches.schema'
 
 // --- Row types ---
@@ -113,6 +113,17 @@ export async function hasAnyBranch(db: Db, tenantId: string): Promise<boolean> {
 
 export async function findBranch(db: Db, tenantId: string, id: string): Promise<BranchRow | undefined> {
   return firstRow(db.select(branchColumns).from(branches).where(byId(branches, tenantId, id)))
+}
+
+/** Whether the branch has an order: its time zone is locked (D315). */
+export async function branchHasOrders(db: Db, tenantId: string, id: string): Promise<boolean> {
+  const row = await firstRow(db.select({ id: branches.id }).from(branches).where(and(byId(branches, tenantId, id), branchOnAnOrder(db, tenantId, id))))
+  return row !== undefined
+}
+
+/** The guard of a time zone change: aborts the batch once the branch has an order (D315). */
+export function requireNoBranchOrders(db: Db, tenantId: string, id: string): Statement {
+  return requireCount(db, sql`select ${branchOnAnOrder(db, tenantId, id)}`, 0)
 }
 
 /** The branch's pause with who set it (`user.name`, readable by every feature). */

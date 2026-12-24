@@ -6,6 +6,7 @@ import { branches, organization, user } from '#server/db/tables'
 import type { Actor } from '#server/features/identity'
 import { auditEvents } from '#server/features/platform/platform.schema'
 import { archiveTable, branchCounts, createBranch, createTable, deleteTable, getBranchPause, getBranchSettings, getDefaultBranchId, listBranchOptions, pauseBranch, resumeBranch, getPublicBranch, listPublicBranches, listTables, resolveTableToken, restoreTable, rotateTableQr, scanTableToken, updateBranchSettings, updateTable } from '#server/features/branches/branches.service'
+import { orders } from '#server/features/orders/orders.schema'
 import { branchHours, diningTables } from '#server/features/branches/branches.schema'
 import { deleteTableStatement } from '#server/features/branches/branches.repository'
 import type { QrConfig } from '#server/features/branches/branches.qr'
@@ -109,6 +110,47 @@ describe('branch settings', () => {
 
   it('404s an unknown branch', async () => {
     await expectApiError(() => getBranchSettings(db, TEST_TENANT, newId()), 404, 'NOT_FOUND')
+  })
+})
+
+describe('the time zone locks with the first order (D315)', () => {
+  const TOKYO = 'Asia/Tokyo'
+  const zoneOf = async (id = branch) => (await getBranchSettings(db, TEST_TENANT, id)).timezone
+
+  /** An order (any status counts) at the branch. */
+  async function order(branchId: string, tenantId = TEST_TENANT) {
+    const now = new Date()
+    await db.insert(orders).values({ id: newId(), tenantId, branchId, customerId: (await createUser(db)).id, businessDate: '2026-10-24', pickupNumber: 1, orderType: 'pickup', subtotalMinor: 350, totalMinor: 350, placedAt: now, paymentDueAt: now, status: 'cancelled' })
+  }
+
+  it('changes without orders; with one it is refused on its field, and nothing of that save is kept', async () => {
+    expect((await updateBranchSettings(db, actor, branch, { version: 1, timezone: TOKYO })).timezoneLocked).toBe(false)
+    await order(branch)
+    expect((await getBranchSettings(db, TEST_TENANT, branch)).timezoneLocked).toBe(true)
+    await expectApiError(() => updateBranchSettings(db, actor, branch, { version: 2, name: 'Moved', timezone: 'Asia/Phnom_Penh' }), 409, 'TIMEZONE_LOCKED', ['timezone'])
+    expect(await getBranchSettings(db, TEST_TENANT, branch)).toMatchObject({ timezone: TOKYO, version: 2 })
+  })
+
+  it('other settings still save, also with the unchanged time zone', async () => {
+    await order(branch)
+    expect(await updateBranchSettings(db, actor, branch, { version: 1, name: 'Renamed', timezone: 'Asia/Phnom_Penh', hours: weekdays(480, 1140) }))
+      .toMatchObject({ name: 'Renamed', timezone: 'Asia/Phnom_Penh', timezoneLocked: true, version: 2 })
+  })
+
+  it('an order placed during the save is caught in the same batch', async () => {
+    const racing = interleaved(db, () => order(branch))
+    await expectApiError(() => updateBranchSettings(racing, actor, branch, { version: 1, name: 'Moved', timezone: TOKYO }), 409, 'TIMEZONE_LOCKED', ['timezone'])
+    expect(await zoneOf()).toBe('Asia/Phnom_Penh')
+    expect(await db.select().from(auditEvents).where(eq(auditEvents.targetId, branch))).toEqual([])
+  })
+
+  it('another branch\'s or another cafe\'s orders lock nothing here', async () => {
+    await order(await addBranch())
+    const theirs = newId()
+    await insertBranch(db, { id: theirs, name: 'Elsewhere', timezone: TOKYO, tenantId: 'other-cafe' })
+    await order(theirs, 'other-cafe')
+    expect(await updateBranchSettings(db, actor, branch, { version: 1, timezone: TOKYO })).toMatchObject({ timezone: TOKYO, timezoneLocked: false })
+    expect((await getBranchSettings(db, 'other-cafe', theirs)).timezoneLocked).toBe(true)
   })
 })
 
