@@ -245,6 +245,15 @@ describe('branch settings', () => {
     expect(await saveButton(page).isDisabled()).toBe(true)
   })
 
+  it('does not carry a midnight close into a closed Monday', async () => {
+    const { page } = await open(backend({
+      'GET /admin/branches/{id}': () => ({ ...SETTINGS, today: 1, openNow: false, hours: [w(7, 1080, 1440)] }),
+    }).handlers)
+    const cards = page.locator('dl').filter({ hasText: 'Current status' })
+    await cards.getByText('Closed now').waitFor()
+    await cards.getByText('Closed today').waitFor()
+  })
+
   it('saves the whole draft in one request from the version read: details, a second window, copied days', async () => {
     const { handlers, bodies } = backend()
     const { page } = await open(handlers)
@@ -308,6 +317,28 @@ describe('branch settings', () => {
     await saveButton(page).click()
     await toast(page, 'Branch settings saved').waitFor()
     expect(bodies.at(-1)).toMatchObject({ version: 5, name: 'Mine', address: 'New address', hours })
+  })
+
+  it('names a conflicting field and keeps the draft for review without saving it', async () => {
+    let changed = false
+    let writes = 0
+    const { page } = await open(backend({
+      'GET /admin/branches/{id}': () => changed ? { ...SETTINGS, version: 4, name: 'Central', address: 'New address' } : SETTINGS,
+      'PATCH /admin/branches/{id}': () => {
+        writes++
+        changed = true
+        throw failures.conflict()
+      },
+    }).handlers)
+    await page.getByLabel('Branch name').fill('Mine')
+    await saveButton(page).click()
+    await page.getByRole('button', { name: 'Reload' }).click()
+    await page.getByText('Your edits were kept for Branch name. Check them before saving.').waitFor()
+    expect(await page.getByLabel('Branch name').inputValue()).toBe('Mine')
+    expect(await page.getByLabel('Address', { exact: true }).inputValue()).toBe('New address')
+    expect(writes).toBe(1)
+    await page.getByLabel('Branch name').fill('Central')
+    await expect.poll(() => saveButton(page).isDisabled()).toBe(true)
   })
 
   it('switching tabs keeps the draft without asking; leaving the page asks', async () => {

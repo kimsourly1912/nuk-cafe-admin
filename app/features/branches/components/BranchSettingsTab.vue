@@ -49,8 +49,12 @@ useFormErrorRecheck(form)
 
 // --- Status cards: what's saved ---
 const todaysHours = computed(() => {
-  const windows = saved.value.hours.filter(w => w.weekday === saved.value.today)
-  return windows.length ? windows.map(w => timeRange(w.startMinute, w.endMinute)).join(', ') : 'Closed today'
+  const { hours, today } = saved.value
+  const yesterday = today === 1 ? 7 : today - 1
+  const overnight = hours.find(w => w.weekday === yesterday && isOvernight(w.startMinute, w.endMinute))
+  const ranges = hours.filter(w => w.weekday === today).map(w => timeRange(w.startMinute, w.endMinute))
+  if (overnight) ranges.unshift(timeRange(0, overnight.endMinute))
+  return ranges.join(', ') || 'Closed today'
 })
 
 // Built from the saved zone, not the draft: picking a zone doesn't rebuild ~420 options (each needs a
