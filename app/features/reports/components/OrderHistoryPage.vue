@@ -392,8 +392,9 @@ const zone = computed(() => data.value?.branch.timeZone ?? branch.value?.timeZon
             </template>
           </UTable>
 
-          <p class="text-sm text-muted print:hidden">
-            {{ range }} · The CSV includes all matching orders.
+          <!-- Only this page's rows print, under totals or filters that cover more: paper says so too. -->
+          <p class="text-sm text-muted">
+            <span class="hidden print:inline">Printed: orders </span>{{ range }}<span class="print:hidden"> · The CSV includes all matching orders.</span>
           </p>
           <ListPagination
             v-model:page="page"

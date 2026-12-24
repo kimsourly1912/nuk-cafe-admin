@@ -279,6 +279,16 @@ describe('Reports: Order history', () => {
     expect(lastQuery(csvQueries)).toEqual({ branchId: 'branch-1', from: TODAY, to: TODAY, search: '042', payment: 'paid', sort: 'placed', direction: 'desc' })
     await expect.poll(() => new URL(page.url()).searchParams.get('search')).toBe('042')
   })
+
+  it('says on paper which orders are printed out of how many', async () => {
+    const { page } = await open('/c/nuk/admin/reports/orders', {
+      'GET /admin/reports/orders': ({ url: u }) => ({ ...historyOf(params(u)), total: 1045, totalPages: 523, pageSize: 2 }),
+    })
+    await page.getByRole('button', { name: 'Order #042' }).waitFor()
+    await page.emulateMedia({ media: 'print' })
+    await page.getByText('Printed: orders 1–2 of 1,045').waitFor()
+    expect(await page.getByText('The CSV includes all matching orders.', { exact: false }).isVisible()).toBe(false)
+  })
 })
 
 describe('Reports: Sales by item', () => {
@@ -295,6 +305,18 @@ describe('Reports: Sales by item', () => {
     await searchThenPress(page, 'Find an item…', '  Latte  ', 'Send to Telegram')
     await expect.poll(() => previews.length).toBeGreaterThan(0)
     expect(previews[0]).toMatchObject({ kind: 'items', query: { branchId: 'branch-1', from: TODAY, to: TODAY, search: 'Latte', categoryId: 'cat-2' } })
+  })
+
+  it('says on paper which items are printed out of how many; the screen keeps its line', async () => {
+    const { page } = await open('/c/nuk/admin/reports/items?page=2', {
+      'GET /admin/reports/items': ({ url: u }) => ({ ...itemsOf(params(u)), page: 2, total: 45, totalPages: 3, totals: { items: 45, quantity: 60, salesMinor: 27_000, refundedMinor: 450 } }),
+    })
+    await page.getByText('21–22 of 45 · The CSV includes all matching items.').waitFor()
+    expect(await page.getByText('Printed:', { exact: false }).isVisible()).toBe(false)
+    await page.emulateMedia({ media: 'print' })
+    await page.getByText('Totals for 45 items').waitFor()
+    await page.getByText('Printed: items 21–22 of 45').waitFor()
+    expect(await page.getByText('The CSV includes all matching items.', { exact: false }).isVisible()).toBe(false)
   })
 
   it('exports the visible search before the debounce fires, keeping the category and sort', async () => {

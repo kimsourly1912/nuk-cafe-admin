@@ -295,8 +295,9 @@ const range = computed(() => {
             </template>
           </UTable>
 
-          <p class="text-sm text-muted print:hidden">
-            {{ range }} · The CSV includes all matching items.
+          <!-- Only this page's rows print, under totals or filters that cover more: paper says so too. -->
+          <p class="text-sm text-muted">
+            <span class="hidden print:inline">Printed: items </span>{{ range }}<span class="print:hidden"> · The CSV includes all matching items.</span>
           </p>
           <ListPagination
             v-model:page="page"
