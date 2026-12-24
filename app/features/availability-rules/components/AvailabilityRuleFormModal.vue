@@ -5,7 +5,9 @@
  * (schemas/availability-rule-form.ts).
  *
  * Like the other forms it stays open while saving but can be closed: the save continues, and a
- * failure offers "Reopen" with the input restored. An overlap the server finds is shown on its row.
+ * failure offers "Reopen" with the input restored. An overlap the server finds is shown on its row,
+ * a used name on the Name field. When someone else saved first, Reload takes their version with this
+ * input on top, part by part (D153).
  *
  * Weekly agenda (D76): each row is a card with seven day toggles (and Weekdays / Weekend / Every day
  * / Clear presets, which only change that row's days), From and Until, and an "overnight" note when
@@ -16,6 +18,7 @@ import type { FormSubmitEvent } from '@nuxt/ui'
 import type { AvailabilityRule } from '#shared/contracts/menu-availability'
 import { AVAILABILITY_RULE_NAME_MAX } from '#shared/contracts/menu-availability'
 import { useAvailabilityRuleMutations } from '../composables/useAvailabilityRules'
+import type { FormPart } from '~/utils/form-value'
 import type { AvailabilityRuleForm } from '../schemas/availability-rule-form'
 import { availabilityRuleFormSchema, rowOfWindow, toAvailabilityRuleForm, toCreateAvailabilityRuleBody, toUpdateAvailabilityRuleBody, toWindows } from '../schemas/availability-rule-form'
 import { scheduleLines, timeRange, isOvernight, WEEKDAYS } from '../utils/windows'
@@ -37,6 +40,9 @@ const readOnly = props.rule?.status === 'archived'
 const { isCompact: fullscreen } = useLayoutContext()
 const copy = (form: AvailabilityRuleForm): AvailabilityRuleForm => ({ name: form.name, rows: form.rows.map(row => ({ ...row, days: [...row.days] })) })
 const state = reactive<AvailabilityRuleForm>(copy(props.draft ?? toAvailabilityRuleForm(props.rule)))
+
+/** The rule as last read: a save names its version, and its values are what the input is compared with. */
+const base = shallowRef(props.rule)
 
 const { create, update, restore } = useAvailabilityRuleMutations()
 const saving = ref(false)
@@ -86,8 +92,6 @@ async function restoreRule() {
   if (result.ok) emit('close', true)
 }
 
-const cafeZone = useRuntimeConfig().public.cafeTimeZone
-
 function addRow() {
   state.rows.push({ days: [], start: undefined, end: undefined })
 }
@@ -106,6 +110,48 @@ function showServerErrors(fieldErrors: Record<string, string[]> | undefined, sub
     if (row !== undefined) errors[row] = messages[0] ?? 'Check this time'
   }
   rowErrors.value = errors
+  const name = fieldErrors?.name?.[0]
+  if (name) form.value?.setErrors([{ name: 'name', message: name }], 'name')
+  return Boolean(name) || Object.keys(errors).length > 0
+}
+
+/** Someone else saved first (409): Save is refused until `reload()`. */
+const conflict = ref(false)
+const reloading = ref(false)
+/** Why it isn't saved, when no field says so. */
+const lastError = ref<string>()
+/** After Reload: the parts both changed, where this input was kept. */
+const overlap = ref<string[]>()
+const PARTS: FormPart<AvailabilityRuleForm>[] = [{ label: 'Name', keys: ['name'] }, { label: 'Weekly times', keys: ['rows'] }]
+
+/** Takes the version someone else saved, with this input on top (D153). */
+async function reload() {
+  const current = base.value
+  if (!current || reloading.value) return
+  reloading.value = true
+  lastError.value = undefined
+  try {
+    const latest = await apiClient.admin.availabilityRules.get({ ruleId: current.id })
+    conflict.value = false
+    if (latest.status === 'archived') {
+      lastError.value = 'Someone archived this rule meanwhile. Close this form and restore the rule to edit it.'
+      return
+    }
+    const theirs = toAvailabilityRuleForm(latest)
+    const result = mergeFormChanges({ base: toAvailabilityRuleForm(current), mine: copy(state), theirs, parts: PARTS })
+    base.value = latest
+    unsaved.markClean(theirs)
+    Object.assign(state, result.merged)
+    overlap.value = result.overlap
+  }
+  catch (error) {
+    const gone = ApiError.from(error).status === 404
+    if (gone) conflict.value = false
+    lastError.value = gone ? 'Someone deleted this rule meanwhile, so it can\'t be saved.' : 'Couldn\'t load the latest version. Check the connection and try again.'
+  }
+  finally {
+    reloading.value = false
+  }
 }
 
 // If the user closes the modal mid-save, a failure offers to reopen it with their input.
@@ -118,7 +164,7 @@ function reopenActions(draft: AvailabilityRuleForm) {
   if (!closed) return []
   return [{
     label: 'Reopen',
-    onClick: () => overlay.create(AvailabilityRuleFormModal, { destroyOnClose: true }).open({ rule: props.rule, draft }),
+    onClick: () => overlay.create(AvailabilityRuleFormModal, { destroyOnClose: true }).open({ rule: base.value, draft }),
   }]
 }
 
@@ -126,14 +172,20 @@ async function onSubmit({ data }: FormSubmitEvent<AvailabilityRuleForm>) {
   const draft = copy(state)
   const overrides = { errorActions: () => reopenActions(draft) }
 
+  if (conflict.value) return
+  lastError.value = undefined
+  overlap.value = undefined
   saving.value = true
-  const result = props.rule
-    ? await update.execute({ id: props.rule.id, name: data.name, body: toUpdateAvailabilityRuleBody(data, props.rule) }, overrides)
+  const result = base.value
+    ? await update.execute({ id: base.value.id, name: data.name, body: toUpdateAvailabilityRuleBody(data, base.value) }, overrides)
     : await create.execute(toCreateAvailabilityRuleBody(data), overrides)
   saving.value = false
 
   if (!result.ok) {
-    if (result.status === 'error') showServerErrors(result.error.fieldErrors, data)
+    if (result.status !== 'error') return
+    conflict.value = result.error.code === 'VERSION_CONFLICT'
+    const onAField = showServerErrors(result.error.fieldErrors, data)
+    if (!conflict.value && !onAField) lastError.value = result.error.message
     return
   }
   unsaved.markClean()
@@ -161,6 +213,31 @@ async function onSubmit({ data }: FormSubmitEvent<AvailabilityRuleForm>) {
         @submit="onSubmit"
         @error="focusFirstInvalid"
       >
+        <UAlert
+          v-if="conflict"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-refresh-cw"
+          title="Someone else saved this rule"
+          description="Nothing was saved. Reload to get their changes: what you typed stays in the form."
+          :actions="[{ label: 'Reload', color: 'neutral', variant: 'outline', loading: reloading, onClick: () => reload() }]"
+        />
+        <UAlert
+          v-if="overlap"
+          :color="overlap.length ? 'warning' : 'info'"
+          variant="subtle"
+          icon="i-lucide-git-merge"
+          title="Loaded the latest version"
+          :description="overlap.length ? `You both changed the ${previewList(overlap.map(part => part.toLowerCase()), overlap.length)}: yours are kept. Check them, then save.` : 'Their changes are in the form, with yours kept. Save to keep both.'"
+        />
+        <UAlert
+          v-if="lastError"
+          color="error"
+          variant="subtle"
+          icon="i-lucide-circle-alert"
+          title="Not saved"
+          :description="lastError"
+        />
         <UFormField
           label="Rule name"
           name="name"
@@ -179,7 +256,7 @@ async function onSubmit({ data }: FormSubmitEvent<AvailabilityRuleForm>) {
           label="Weekly times"
           name="rows"
           required
-          :description="`Times use the cafe timezone: ${cafeZone}. If the end time is earlier than the start time, the schedule continues into the next day.`"
+          description="Each branch follows these times on its own clock (its time zone). If the end time is earlier than the start time, the schedule continues into the next day."
         >
           <div class="space-y-3">
             <fieldset
@@ -369,7 +446,7 @@ async function onSubmit({ data }: FormSubmitEvent<AvailabilityRuleForm>) {
               form="availability-rule-form"
               :label="isEdit ? 'Save' : 'Create'"
               :loading="saving"
-              :disabled="isEdit && !unsaved.isDirty.value"
+              :disabled="isEdit && (conflict || !unsaved.isDirty.value)"
             />
           </UTooltip>
         </template>
