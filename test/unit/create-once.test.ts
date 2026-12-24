@@ -28,9 +28,9 @@ describe('createOnce', () => {
   it('passes on a mismatch no try explains, and any other refusal at once', async () => {
     await expect(createOnce({ body: 'Latte', key: 'k', unanswered: ['Lat'] }, server('Mocha'))).rejects.toMatchObject({ code: 'IDEMPOTENCY_MISMATCH' })
     const send = vi.fn(async () => {
-      throw new ApiError('Can\'t reach the server.', { kind: 'network' })
+      throw new ApiError('Can\'t reach the server.', { kind: 'network', status: 0 })
     })
-    await expect(createOnce({ body: 'Latte', key: 'k', unanswered: ['Lat'] }, send)).rejects.toMatchObject({ kind: 'network' })
+    await expect(createOnce({ body: 'Latte', key: 'k', unanswered: ['Lat'] }, send)).rejects.toMatchObject({ kind: 'network', status: 0 })
     expect(send).toHaveBeenCalledTimes(1)
   })
 })
