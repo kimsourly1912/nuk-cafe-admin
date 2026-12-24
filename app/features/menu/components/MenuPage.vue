@@ -18,7 +18,7 @@
  * - **An item's address** (`?item=<id>`, D145): opens that item's detail once the menu is shown.
  *
  * Server-rendered (D95): what differs by width is CSS, never `useLayoutContext`, so the server's page
- * and the browser's first render agree. The menu is the server's first branch until the browser's
+ * and the browser's first render agree. The menu is the server's default branch (D315) until the browser's
  * stored table or branch choice (read after mounting) asks for another.
  */
 import { createReusableTemplate, useElementSize } from '@vueuse/core'
@@ -60,6 +60,11 @@ useOrderingStatus(shop, () => branch.value, () => {
 })
 /** The branch whose menu is shown (the order belongs to it). */
 const branchId = computed(() => branch.value?.id)
+// The menu's answer came with a new default the branch list doesn't know yet: read it, so an order
+// at the earlier branch is found again (D315).
+watch(branchId, (id) => {
+  if (id && !requestedBranchId.value && shop.defaultBranchId.value && id !== shop.defaultBranchId.value) void shop.refresh()
+})
 /**
  * The table this tab scanned, when it's at the branch shown: one scanned at another branch or
  * another cafe (one tab, one table; D141) isn't this menu's, as checkout also decides.

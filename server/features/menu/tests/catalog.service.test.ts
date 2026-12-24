@@ -4,6 +4,7 @@ import type { OptionSet } from '#shared/contracts/menu-options'
 import type { PublicMenu } from '#shared/contracts/public-menu'
 import { branches } from '#server/db/tables'
 import type { Actor, BranchActor } from '#server/features/identity'
+import { branchHours } from '#server/features/branches/branches.schema'
 import { mediaAssets } from '#server/features/media/media.schema'
 import { archiveAvailabilityRule, createAvailabilityRule } from '#server/features/menu/availability.service'
 import { getPublicMenu } from '#server/features/menu/catalog.service'
@@ -196,11 +197,13 @@ describe('the public menu', () => {
     expect(there.map(i => [i.name, i.soldOut])).toEqual([['Latte', false], ['Tea', false]])
   })
 
-  it('reads the first active branch by name when none is named (D95)', async () => {
-    const result = await getPublicMenu(db, TEST_TENANT, {}, monday('09:00'))
-    const names = await db.select().from(branches)
-    const first = names.filter(b => b.status === 'active').sort((a, b) => a.name.localeCompare(b.name))[0]!
-    expect(result.branch.id).toBe(first.id)
+  it('reads the first active branch by name that has hours when none is named (D315)', async () => {
+    const all = await db.select().from(branches)
+    const [first, second] = all.filter(b => b.status === 'active').sort((a, b) => a.name.localeCompare(b.name))
+    await db.delete(branchHours)
+    expect((await getPublicMenu(db, TEST_TENANT, {}, monday('09:00'))).branch.id).toBe(first!.id)
+    await db.insert(branchHours).values({ tenantId: TEST_TENANT, branchId: second!.id, weekday: 1, startMinute: 0, endMinute: 1440 })
+    expect((await getPublicMenu(db, TEST_TENANT, {}, monday('09:00'))).branch.id).toBe(second!.id)
   })
 
   it('is 404 for an unknown or archived branch', async () => {

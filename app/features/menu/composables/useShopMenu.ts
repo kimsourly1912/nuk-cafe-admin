@@ -1,4 +1,4 @@
-import { createSharedComposable, useDocumentVisibility, useIntervalFn, useLocalStorage, useSessionStorage } from '@vueuse/core'
+import { createSharedComposable, useDocumentVisibility, useIntervalFn, useLocalStorage, useMounted, useSessionStorage } from '@vueuse/core'
 import type { PublicBranch, PublicTable } from '#shared/contracts/branches'
 import { LAST_ORDERS_MINUTES, ORDER_MAX_LINES } from '#shared/contracts/order-values'
 import type { CartLine } from '../utils/cart'
@@ -78,19 +78,37 @@ export function useShopBranch() {
   // Kept between visits (D173): Review order and Place order check the branch is open on the server.
   const query = useApiQuery('menu:branches', request => apiClient.public.branches.list(undefined, request), { staleTime: REFERENCE_STALE_TIME })
   const branches = computed(() => query.data.value ?? [])
-  /**
-   * A table's branch first, then the customer's pick while it's still active; otherwise none, and
-   * the server serves its first branch (the same on the server and in the browser, D95).
-   */
-  const requestedBranchId = computed(() => {
-    const ids = branches.value.map(b => b.id)
-    if (table.value && ids.includes(table.value.branchId)) return table.value.branchId
-    if (chosen.value && ids.includes(chosen.value)) return chosen.value
+  const isActive = (id: string | null | undefined): id is string => branches.value.some(b => b.id === id)
+  /** The server's choice for a customer who picked none (D315). */
+  const defaultBranchId = computed(() => branches.value.find(b => b.isDefault)?.id)
+  /** A table's branch first, then the customer's pick while it's still active. */
+  const pickedBranchId = computed(() => {
+    if (isActive(table.value?.branchId)) return table.value?.branchId
+    if (isActive(chosen.value)) return chosen.value
     return undefined
   })
+
+  // An order in this browser keeps its branch when the default is another one (D315). Decided when
+  // the page opens and when the default changes, not when the order does: emptying it never moves
+  // the customer to another branch's menu.
+  const carts = useStoredCarts()
+  const mounted = useMounted()
+  const orderBranchId = shallowRef<string>()
+  watch([mounted, defaultBranchId], ([ready, current], [, before]) => {
+    if (!ready || !current) return
+    const kept = [orderBranchId.value, before, current, ...branches.value.map(b => b.id)]
+      .find(id => isActive(id) && carts.value[id]?.length)
+    orderBranchId.value = kept === current ? undefined : kept
+  })
+
+  /** The branch to ask for; none: the server serves its default (the same on the server and in the browser, D95). */
+  const requestedBranchId = computed(() => pickedBranchId.value
+    ?? (isActive(orderBranchId.value) ? orderBranchId.value : undefined))
   return {
     ...query,
     branches,
+    defaultBranchId,
+    pickedBranchId,
     requestedBranchId,
     choose: (id: string) => {
       chosen.value = id
@@ -124,7 +142,7 @@ export function useOrderingStatus(shop: ReturnType<typeof useShopBranch>, curren
   }, 30_000)
 }
 
-/** What the branch sells now, with its open status (`GET /api/public/menu`); the server's first branch without one. */
+/** What the branch sells now, with its open status (`GET /api/public/menu`); the server's default branch without one. */
 export function usePublicMenu(branchId: Ref<string | undefined>) {
   return useApiQuery(
     () => `menu:public:${branchId.value ?? 'default'}`,

@@ -179,6 +179,8 @@ export const publicBranchListEntrySchema = v.object({
   latitude: v.nullable(v.number()),
   longitude: v.nullable(v.number()),
   hasExplore: v.boolean(),
+  /** The one shown to a customer who picked none, as the menu without a branch answers (D315). */
+  isDefault: v.boolean(),
 })
 export type PublicBranchListEntry = v.InferOutput<typeof publicBranchListEntrySchema>
 

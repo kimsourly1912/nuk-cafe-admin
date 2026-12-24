@@ -69,6 +69,11 @@ export async function listBranchOptions(db: Db, tenantId: string): Promise<{ id:
   return (await repo.listActiveBranches(db, tenantId)).map(({ id, name }) => ({ id, name }))
 }
 
+/** The branch customers see before they pick one (D315); `undefined` when the cafe has no active branch. */
+export async function getDefaultBranchId(db: Db, tenantId: string): Promise<string | undefined> {
+  return repo.findDefaultBranchId(db, tenantId)
+}
+
 /** A branch and its clock (its time zone): what another feature needs to date its work. */
 export interface BranchClock {
   id: string
@@ -157,6 +162,7 @@ export async function listPublicBranches(db: Db, tenantId: string, now = new Dat
     latitude: branch.latitude,
     longitude: branch.longitude,
     hasExplore: exploreEnabled && branch.hasExplore,
+    isDefault: branch.isDefault,
   }))
 }
 

@@ -101,7 +101,7 @@ export const publicMenuSchema = v.object({
 export type PublicMenu = v.InferOutput<typeof publicMenuSchema>
 
 export const publicMenuQuerySchema = v.object({
-  /** Omitted: the first active branch by name (launch has one, D45), so a page can render without knowing it (D95). */
+  /** Omitted: the first active branch by name that has opening hours, else the first by name (D315), so a page can render without knowing it (D95). */
   branchId: v.optional(idSchema),
 })
 export type PublicMenuQuery = v.InferOutput<typeof publicMenuQuerySchema>
