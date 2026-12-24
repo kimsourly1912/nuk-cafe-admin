@@ -103,6 +103,21 @@ describe('Payments', () => {
     await expect.poll(() => page.locator('tbody tr').count()).toBe(3)
   })
 
+  it('a typed rate is saved as typed, not rounded to 10; + and - still move it by 10', async () => {
+    const { page, posted } = await open({ current: HISTORY[0]!, history: HISTORY })
+    const field = page.getByRole('spinbutton', { name: 'Riel per $1' })
+    await field.fill('4013')
+    await field.blur()
+    expect(await field.inputValue()).toBe('4,013')
+    await field.press('ArrowUp')
+    await expect.poll(() => field.inputValue()).toBe('4,023')
+    await field.press('ArrowDown')
+    await expect.poll(() => field.inputValue()).toBe('4,013')
+    await page.getByRole('button', { name: 'Save rate' }).click()
+    await toast(page, 'Riel rate set to ៛4,013 per $1').waitFor()
+    expect(posted).toEqual([{ khrPerUsd: 4013 }])
+  })
+
   it('first load (D238): the rate field and the KHQR card wait as skeletons shaped like them; the rate card doesn\'t move when they arrive', async () => {
     let release!: () => void
     const hold = new Promise<void>((resolve) => {

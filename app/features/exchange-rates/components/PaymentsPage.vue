@@ -143,6 +143,7 @@ const columns: TableColumn<ExchangeRate>[] = [
                     :min="KHR_PER_USD_MIN"
                     :max="KHR_PER_USD_MAX"
                     :step="10"
+                    :step-snapping="false"
                     class="w-full"
                   />
                 </UFormField>
