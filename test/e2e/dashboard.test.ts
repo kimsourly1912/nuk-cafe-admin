@@ -2,7 +2,7 @@ import { createPage, url } from '@nuxt/test-utils/e2e'
 import type { Page } from 'playwright-core'
 import { describe, expect, it } from 'vitest'
 import type { ReportBranch, ReportSummary, ReportToday } from '../../shared/contracts/reports'
-import { allowBrowserProblems } from './support/browser-problems'
+import { allowBrowserProblems, OFFLINE_MANIFEST_FETCH } from './support/browser-problems'
 import type { MockHandler } from './support/mock-api'
 import { ADMIN, failures, menuItemSummaryOf, mockApi, pageOf, RIVERSIDE, setupE2e, staffOf } from './support/mock-api'
 
@@ -19,7 +19,7 @@ const summary = (branch: ReportBranch, overrides: Partial<ReportSummary> = {}): 
   period: { from: TODAY, to: TODAY, start: '2026-10-09T21:00:00.000Z', end: '2026-10-10T21:00:00.000Z' },
   asOf: '2026-10-10T03:00:00.000Z',
   paid: { salesMinor: 12_050, orders: 25, averageMinor: 482 },
-  refunds: { amountMinor: 0, orders: 0 },
+  refunds: { amountMinor: 0, orders: 0, byMethod: [] },
   netSalesMinor: 12_050,
   previousPaidSalesMinor: 10_000,
   trend: { unit: 'hour', points: [] },
@@ -74,6 +74,7 @@ describe('dashboard', () => {
     const today = page.getByRole('region', { name: 'Today' })
     await today.getByText('$120.50').waitFor()
     await today.getByText('+21%').waitFor()
+    await today.getByText('vs yesterday up to the same time', { exact: true }).waitFor()
     await today.getByText('30', { exact: true }).waitFor()
     expect(await today.getByText('Waiting for payment').locator('..').getByText('2', { exact: true }).count()).toBe(1)
     expect(await today.getByText('Preparing or ready').locator('..').getByText('3', { exact: true }).count()).toBe(1)
@@ -123,6 +124,36 @@ describe('dashboard', () => {
     })
     await stepRow(page, 'Publish your first menu item').getByText('Couldn\'t check this one. Open it to see.').waitFor()
     await stepRow(page, 'Set your opening hours').getByText('Done:', { exact: false }).waitFor()
+  })
+
+  it('a refresh that fails says so and gives the time of the numbers still shown; Retry brings new ones', async () => {
+    allowBrowserProblems(OFFLINE_MANIFEST_FETCH, /GET \/api\/c\/nuk\/admin\/reports\/today → 500/)
+    const tokyo: ReportBranch = { ...BRANCH, id: 'branch-2', name: 'Tokyo', timeZone: 'Asia/Tokyo' }
+    const at = (asOf: string, salesMinor: number): ReportToday[] => [BRANCH, tokyo].map(branch => ({ branch, summary: summary(branch, { asOf, paid: { salesMinor, orders: 25, averageMinor: 482 } }) }))
+    const { page, api } = await open({ ...RUNNING, 'GET /admin/reports/today': () => at('2026-10-10T03:00:00.000Z', 12_050) })
+    const riverside = page.getByRole('region', { name: 'Today at Riverside' })
+    await riverside.getByText('$120.50').waitFor()
+    expect(await page.getByText(/Numbers from/).count()).toBe(0)
+
+    api.set({
+      'GET /admin/reports/today': () => {
+        throw failures.server()
+      },
+    })
+    // The connection comes back: every query on screen is read again.
+    await page.context().setOffline(true)
+    await page.context().setOffline(false)
+    await page.getByText('Couldn\'t update today\'s numbers').waitFor()
+    await riverside.getByText('$120.50').waitFor()
+    // Each branch's own clock.
+    await riverside.getByText('Numbers from Sat 10 Oct, 10:00 AM').waitFor()
+    await page.getByRole('region', { name: 'Today at Tokyo' }).getByText('Numbers from Sat 10 Oct, 12:00 PM').waitFor()
+
+    api.set({ 'GET /admin/reports/today': () => at('2026-10-10T04:00:00.000Z', 20_000) })
+    await page.getByRole('button', { name: 'Retry' }).click()
+    await riverside.getByText('$200.00').waitFor()
+    await expect.poll(() => page.getByText('Couldn\'t update today\'s numbers').count()).toBe(0)
+    expect(await page.getByText(/Numbers from/).count()).toBe(0)
   })
 
   it('several branches: today for each, by name', async () => {

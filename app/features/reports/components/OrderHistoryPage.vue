@@ -50,6 +50,7 @@ const request = computed(() => scope.value
   : undefined)
 const history = useOrderHistory(request)
 const download = useReportDownload()
+const orderSearch = useTemplateRef('orderSearch')
 
 const data = computed(() => history.data.value ?? undefined)
 const error = computed(() => branches.error.value ?? history.error.value)
@@ -127,6 +128,7 @@ const panelOpen = computed({
 
 function downloadCsv() {
   if (!request.value || !branch.value) return
+  orderSearch.value?.apply()
   download.execute({ kind: 'orders', branchName: branch.value.name, query: request.value })
 }
 const printPage = () => window.print()
@@ -165,6 +167,7 @@ const zone = computed(() => data.value?.branch.timeZone ?? branch.value?.timeZon
       >
         <template #left>
           <SearchInput
+            ref="orderSearch"
             v-model="filters.search"
             placeholder="Order number"
             class="min-w-0 flex-1 sm:w-48 sm:flex-none"
@@ -389,8 +392,9 @@ const zone = computed(() => data.value?.branch.timeZone ?? branch.value?.timeZon
             </template>
           </UTable>
 
-          <p class="text-sm text-muted print:hidden">
-            {{ range }} · The CSV includes all matching orders.
+          <!-- Only this page's rows print, under totals or filters that cover more: paper says so too. -->
+          <p class="text-sm text-muted">
+            <span class="hidden print:inline">Printed: orders </span>{{ range }}<span class="print:hidden"> · The CSV includes all matching orders.</span>
           </p>
           <ListPagination
             v-model:page="page"

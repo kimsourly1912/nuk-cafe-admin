@@ -282,7 +282,7 @@ export async function queueClosingSummaries(db: Db, tenantId: string, cafeUrl?: 
 
       const report = await reportMessage(db, tenantId, { kind: 'summary', query: { branchId: branch.id, from: date, to: date } }, { attachCsv: missing.some(t => t.attachCsv), title: 'Closing summary' }, now)
       const button = cafeUrl?.startsWith('https://')
-        ? { text: 'View full report', url: `${cafeUrl}/admin/reports/summary?from=${date}&to=${date}` }
+        ? { text: 'View full report', url: `${cafeUrl}/admin/reports/summary?branch=${encodeURIComponent(branch.id)}&from=${date}&to=${date}` }
         : undefined
       const deliveries: deliveryRepo.NewDelivery[] = []
       for (const target of missing) {

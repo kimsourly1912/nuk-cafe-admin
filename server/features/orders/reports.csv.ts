@@ -1,8 +1,17 @@
-import type { OrderStatus, OrderType, PaymentMethod } from '#shared/contracts/orders'
+import type { OrderStatus, OrderType, PaymentMethod, ReturnMethod } from '#shared/contracts/orders'
 import type { ItemSalesRow, OrderHistoryRow, PaymentState, ReportSummary } from '#shared/contracts/reports'
 import { localDate, localTime } from '#server/utils/weekly-windows'
 
 export { csvFilename } from '#shared/contracts/reports'
+
+/**
+ * The download header of a file. Headers hold bytes, not Khmer letters: such a name goes encoded in
+ * `filename*` (RFC 6266), which browsers prefer, with an ASCII `filename` beside it.
+ */
+export function contentDisposition(filename: string): string {
+  const ascii = filename.replace(/[^\w.-]+/g, '_')
+  return `attachment; filename="${ascii}"${ascii === filename ? '' : `; filename*=UTF-8''${encodeURIComponent(filename)}`}`
+}
 
 /**
  * The reports as CSV (step 8.1b, D111): every matching row, the page's filters and order kept.
@@ -46,6 +55,16 @@ export function localStamp(iso: string, timeZone: string): string {
 }
 
 export const METHOD_LABELS: Record<PaymentMethod, string> = { cash_usd: 'Cash USD', cash_khr: 'Cash riel', khqr: 'KHQR' }
+/** A CSV export as the file the browser saves (`textFileDownload`), never kept by a cache. */
+export function csvDownload(file: { filename: string, csv: string }) {
+  return {
+    headers: { 'content-disposition': contentDisposition(file.filename), 'cache-control': 'no-store' },
+    body: new File([file.csv], file.filename, { type: 'text/csv; charset=utf-8' }),
+  }
+}
+
+/** How a refund went back; `null`: an older one that doesn't say. */
+export const returnLabel = (method: ReturnMethod | null) => (method === null ? 'Not recorded' : { cash: 'Cash', khqr: 'KHQR' }[method])
 export const PAYMENT_LABELS: Record<PaymentState, string> = { unpaid: 'Unpaid', paid: 'Paid', refunded: 'Refunded', not_paid: 'Not paid' }
 export const PROGRESS_LABELS: Record<OrderStatus, string> = { awaiting_payment: 'Waiting for payment', preparing: 'Preparing', ready: 'Ready', completed: 'Completed', cancelled: 'Cancelled' }
 const TYPE_LABELS: Record<OrderType, string> = { pickup: 'Pickup', dine_in: 'Dine-in' }
@@ -62,6 +81,7 @@ export function summaryCsv(summary: ReportSummary): string {
     ['Sales', 'Net sales', null, amount(summary.netSalesMinor), null],
     ['Sales', 'Orders placed', summary.ordersPlaced, null, null],
     ...summary.payments.map((p): Cell[] => ['Payments', METHOD_LABELS[p.method], p.orders, amount(p.amountMinor), p.amountKhr]),
+    ...summary.refunds.byMethod.map((r): Cell[] => ['Refunds given back', returnLabel(r.method), r.orders, amount(-r.amountMinor), null]),
     ...summary.trend.points.map((p): Cell[] => [summary.trend.unit === 'hour' ? 'Paid sales by hour' : 'Paid sales by day', summary.trend.unit === 'hour' ? `${p.key}:00` : p.key, p.orders, amount(p.salesMinor), null]),
     ...summary.bestSellers.map((row): Cell[] => ['Best sellers', row.name, row.quantity, amount(row.salesMinor), null]),
     ['Cancelled, not paid', 'By customer', summary.cancelledUnpaid.customer, null, null],

@@ -125,6 +125,40 @@ describe('closing time', () => {
     expect(closingInstant([hours(1, 420, 1260)], TUE, zone)).toBeNull()
     expect(closingInstant([], MON, zone)).toBeNull()
   })
+
+  const daily = (startMinute: number, endMinute: number) => [1, 2, 3, 4, 5, 6, 7].map(weekday => hours(weekday, startMinute, endMinute))
+
+  it('a window open across 4:00 AM counts for both business days, and the first ends at 4:00 AM', () => {
+    // Open 24 hours, midnight to midnight: Monday's business day ends at 04:00 on Tuesday.
+    expect(closingInstant(daily(0, 1440), MON, zone)).toEqual(at(TUE, '04:00'))
+    expect(closingInstant(daily(0, 0), MON, zone)).toEqual(at(TUE, '04:00'))
+    // 03:30 to 14:00 every day: Tuesday's first half hour is still Monday's.
+    expect(closingInstant(daily(210, 840), MON, zone)).toEqual(at(TUE, '04:00'))
+    // The same on Tuesday only: the half hour is Monday's, the rest Tuesday's own.
+    expect(closingInstant([hours(2, 210, 840)], MON, zone)).toEqual(at(TUE, '04:00'))
+    expect(closingInstant([hours(2, 210, 840)], TUE, zone)).toEqual(at(TUE, '14:00'))
+    // Ending at 04:00 exactly leaves nothing for the day that starts then.
+    expect(closingInstant([hours(2, 0, 240)], MON, zone)).toEqual(at(TUE, '04:00'))
+    expect(closingInstant([hours(2, 0, 240)], TUE, zone)).toBeNull()
+    // Several windows: the last one still closes the day.
+    expect(closingInstant([hours(1, 210, 600), hours(1, 1020, 1320)], MON, zone)).toEqual(at(MON, '22:00'))
+    // Sunday night into Monday morning.
+    expect(closingInstant([hours(1, 210, 840)], '2026-09-27', zone)).toEqual(at(MON, '04:00'))
+  })
+
+  it('hours opening at 4:00 AM or later close the day they opened, even after the next 4:00 AM', () => {
+    expect(closingInstant([hours(1, 240, 720)], MON, zone)).toEqual(at(MON, '12:00'))
+    expect(closingInstant([hours(1, 240, 720)], '2026-09-27', zone)).toBeNull()
+    expect(closingInstant([hours(1, 1080, 300)], MON, zone)).toEqual(at(TUE, '05:00'))
+    expect(closingInstant([hours(1, 1080, 300)], TUE, zone)).toBeNull()
+  })
+
+  it('follows the branch\'s clock in another zone, also when it changes', () => {
+    expect(closingInstant(daily(0, 1440), MON, 'America/New_York')?.toISOString()).toBe('2026-09-29T08:00:00.000Z')
+    // New York puts the clock back at 02:00 on Sunday 1 November 2026: 04:00 is then 09:00 UTC.
+    expect(closingInstant([hours(7, 0, 240)], '2026-10-31', 'America/New_York')?.toISOString()).toBe('2026-11-01T09:00:00.000Z')
+    expect(closingInstant(daily(0, 1440), '2026-10-31', 'America/New_York')?.toISOString()).toBe('2026-11-01T09:00:00.000Z')
+  })
 })
 
 describe('order events', () => {
@@ -265,9 +299,60 @@ describe('closing summary', () => {
     const text = telegram.sent()[0]!.payload!
     expect(text.text).toContain('<b>Closing summary · Riverside</b>\nMon 28 Sep 2026')
     expect(text.text).toContain('Paid sales <b>$17.50</b> · 1 order')
-    expect(text.reply_markup).toEqual({ inline_keyboard: [[{ text: 'View full report', url: `${CAFE_URL}/admin/reports/summary?from=${MON}&to=${MON}` }]] })
+    expect(text.reply_markup).toEqual({ inline_keyboard: [[{ text: 'View full report', url: `${CAFE_URL}/admin/reports/summary?branch=${branchId}&from=${MON}&to=${MON}` }]] })
     expect(telegram.sent('sendDocument')).toHaveLength(1)
     expect((await listDeliveries(db, TEST_TENANT)).map(d => d.subject).sort()).toEqual(['Closing summary · Mon 28 Sep 2026', 'Closing summary · Mon 28 Sep 2026 · CSV'])
+  })
+
+  it.each([
+    ['open 24 hours', 0, 1440, '04:30'],
+    ['open 3:30 AM to 2 PM', 210, 840, '04:30'],
+    ['open 7 AM to 2 AM', 420, 120, '02:30'],
+  ])('%s: every business day is sent once, soon after its own end', async (_name, startMinute, endMinute, sentAt) => {
+    await updateBranchSettings(db, admin, branchId, { version: 2, hours: [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, startMinute, endMinute })) })
+    const sent: [string, string][] = []
+    // Every half hour for a week from Tuesday 00:00, before Monday's summary is due.
+    const start = at(TUE, '00:00').getTime()
+    for (let half = 0; half < 7 * 48; half++) {
+      const now = new Date(start + half * 30 * 60_000)
+      const ids = await queueClosingSummaries(db, TEST_TENANT, CAFE_URL, now)
+      for (const d of (await deliveries()).filter(d => ids.includes(d.id) && !d.dedupeKey.endsWith(':csv'))) {
+        sent.push([d.dedupeKey.split(':').at(-1)!, new Date(now.getTime() + 7 * 60 * 60_000).toISOString().slice(0, 16)])
+      }
+    }
+    const dates = [MON, TUE, '2026-09-30', '2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04', '2026-10-05']
+    expect(sent).toEqual(dates.slice(0, 7).map((date, i) => [date, `${dates[i + 1]}T${sentAt}`]))
+  })
+
+  it('each branch\'s summary links to its own report, never another branch or cafe', async () => {
+    const airport = newId()
+    await insertBranch(db, { id: airport, name: 'Airport', timezone: 'Asia/Phnom_Penh', status: 'active' })
+    await updateBranchSettings(db, admin, airport, { version: 1, hours: [{ weekday: 1, startMinute: 420, endMinute: 1260 }] })
+    const elsewhere = newId()
+    await insertBranch(db, { id: elsewhere, name: 'Elsewhere', timezone: 'Asia/Phnom_Penh', status: 'active', tenantId: 'other-cafe' })
+    await queueClosingSummaries(db, TEST_TENANT, CAFE_URL, at(MON, '21:30'))
+    const messages = (await deliveries()).filter(d => !d.dedupeKey.endsWith(':csv')).map(d => d.message)
+    const link = (name: string) => messages.find(m => m.html.includes(`Closing summary · ${name}`))?.button?.url
+    expect(messages).toHaveLength(2)
+    expect(link('Riverside')).toBe(`${CAFE_URL}/admin/reports/summary?branch=${branchId}&from=${MON}&to=${MON}`)
+    expect(link('Airport')).toBe(`${CAFE_URL}/admin/reports/summary?branch=${airport}&from=${MON}&to=${MON}`)
+    expect(JSON.stringify(messages)).not.toContain(elsewhere)
+  })
+
+  it('sends the file under a Khmer branch\'s own name', async () => {
+    const khmer = newId()
+    await insertBranch(db, { id: khmer, name: 'សាខាភ្នំពេញ', timezone: 'Asia/Phnom_Penh', status: 'active' })
+    await updateBranchSettings(db, admin, khmer, { version: 1, hours: [{ weekday: 1, startMinute: 420, endMinute: 1260 }] })
+    await queueClosingSummaries(db, TEST_TENANT, CAFE_URL, at(MON, '21:30'))
+    const files: string[] = []
+    const api = new Api(SETTINGS.botToken, {
+      fetch: (async (url: string | URL, init?: { body?: BodyInit }) => {
+        if (String(url).endsWith('/sendDocument')) files.push(await new Response(init!.body).text())
+        return new Response(JSON.stringify({ ok: true, result: true }), { headers: { 'content-type': 'application/json' } })
+      }) as unknown as typeof fetch,
+    })
+    await deliverDue(db, api, at(MON, '21:31'))
+    expect(files.map(body => /filename=(.+)\r\n/.exec(body)?.[1]).sort()).toEqual([`riverside-${MON}-summary.csv`, `សាខាភ្នំពេញ-${MON}-summary.csv`])
   })
 
   it('isn\'t sent on a closed day, or late after downtime', async () => {

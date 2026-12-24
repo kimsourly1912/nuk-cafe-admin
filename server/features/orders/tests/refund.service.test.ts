@@ -135,8 +135,8 @@ describe('a completed order', () => {
     const period = (day: string) => parseInput(reportPeriodQuerySchema, { branchId, from: day, to: day })
     const monday = await reportSummary(db, TEST_TENANT, period(MON), at(TUE, '12:00'))
     const tuesday = await reportSummary(db, TEST_TENANT, period(TUE), at(TUE, '12:00'))
-    expect([monday.paid.salesMinor, monday.refunds]).toEqual([875, { amountMinor: 0, orders: 0 }])
-    expect([tuesday.paid.salesMinor, tuesday.refunds]).toEqual([0, { amountMinor: 875, orders: 1 }])
+    expect([monday.paid.salesMinor, monday.refunds]).toEqual([875, expect.objectContaining({ amountMinor: 0, orders: 0 })])
+    expect([tuesday.paid.salesMinor, tuesday.refunds]).toEqual([0, expect.objectContaining({ amountMinor: 875, orders: 1 })])
   })
 })
 

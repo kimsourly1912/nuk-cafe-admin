@@ -2,7 +2,7 @@ import { BUSINESS_DAY_START_MINUTE } from '#shared/contracts/orders'
 import type { ItemSalesQuery, ItemSalesRow, ReportContext, ReportSummary } from '#shared/contracts/reports'
 import { localTime } from '#server/utils/weekly-windows'
 import { businessDateAt } from './reports.rules'
-import { METHOD_LABELS } from './reports.csv'
+import { METHOD_LABELS, returnLabel } from './reports.csv'
 
 /**
  * A report as a Telegram message (step 8.1c, D112): Telegram's HTML (`<b>` only), short enough
@@ -60,10 +60,13 @@ export function summaryMessage(summary: ReportSummary, title = 'Summary'): strin
   if (summary.refunds.orders) lines.push(`Refunds −${money(summary.refunds.amountMinor)} (${summary.refunds.orders}) · net sales ${money(summary.netSalesMinor)}`)
   const payments = summary.payments.filter(p => p.orders).map(p => `${METHOD_LABELS[p.method]} ${p.amountKhr === null ? money(p.amountMinor) : riel(p.amountKhr)}`)
   if (payments.length) lines.push(payments.join(' · '))
+  const givenBack = summary.refunds.byMethod.filter(r => r.orders).map(r => `${returnLabel(r.method)} −${money(r.amountMinor)}`)
+  if (givenBack.length) lines.push(`Given back: ${givenBack.join(' · ')}`)
   if (summary.bestSellers.length) lines.push(`Top: ${summary.bestSellers.slice(0, 3).map(item => `${esc(item.name)} ${item.quantity}`).join(', ')}`)
   const open = summary.current && [
     summary.current.awaitingPayment && `${summary.current.awaitingPayment} waiting for payment`,
     summary.current.preparing && `${summary.current.preparing} preparing`,
+    summary.current.ready && `${summary.current.ready} ready`,
   ].filter(Boolean)
   if (open?.length) lines.push(`Still open: ${open.join(', ')}`)
   const cancelled = summary.cancelledUnpaid.customer + summary.cancelledUnpaid.cafe + summary.cancelledUnpaid.system

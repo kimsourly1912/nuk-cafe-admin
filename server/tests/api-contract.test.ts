@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 import * as v from 'valibot'
 import { ACCOUNT_KINDS } from '#shared/contracts/accounts'
 import { apiContract, CAFE_SURFACES } from '#shared/contracts/api'
+import { csvDownload } from '#server/features/orders/reports.csv'
 import { deleteAtVersion, intParam, textFileDownload, withPath, withPathPipe } from '#shared/contracts/common'
 import { LAYOUT_MAX_BODY_BYTES, publicExploreLayoutOutput } from '#shared/contracts/shop-layout'
 import { STAFF_ROLE_FILTERS, staffListQuerySchema } from '#shared/contracts/staff'
@@ -690,6 +691,16 @@ describe('textFileDownload', () => {
     expect(response!.headers.get('cache-control')).toBe('no-store')
     const bytes = new Uint8Array(await response!.arrayBuffer())
     expect([...bytes.subarray(0, 3)]).toEqual([0xEF, 0xBB, 0xBF])
+  })
+
+  it('answers a file named in Khmer', async () => {
+    const filename = 'ភ្នំពេញ-2026-11-30-summary.csv'
+    const khmer = os.router({
+      csv: os.csv.handler(() => csvDownload({ filename, csv: 'Section' })),
+    })
+    const { response } = await new OpenAPIHandler(khmer).handle(new Request('http://localhost/report.csv'))
+    expect(response!.status).toBe(200)
+    expect(decodeURIComponent(response!.headers.get('content-disposition')!.split('filename*=UTF-8\'\'')[1]!)).toBe(filename)
   })
 
   it('is documented as the file\'s media type', async () => {

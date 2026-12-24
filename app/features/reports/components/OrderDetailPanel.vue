@@ -13,7 +13,6 @@ import { useReportSurface } from '../composables/useReportSurface'
 import { useRefundWindow } from '../composables/useRefundWindow'
 import RefundOrderModal from './RefundOrderModal.vue'
 import {
-  clockIn,
   eventBy,
   eventReason,
   eventTitle,
@@ -60,7 +59,7 @@ const modifierText = (line: OrderHistoryDetail['lines'][number]) =>
 
 const timeline = computed(() => (order.value?.timeline ?? []).map((event, index) => ({
   value: index,
-  title: `${eventTitle(event)} · ${clockIn(event.at, order.value!.branch.timeZone)}`,
+  title: `${eventTitle(event)} · ${stampIn(event.at, order.value!.branch.timeZone)}`,
   description: [eventBy(event), eventReason(event)].filter(Boolean).join(' · '),
   icon: event.toStatus === 'cancelled' ? 'i-lucide-circle-x' : 'i-lucide-circle-check',
 })))

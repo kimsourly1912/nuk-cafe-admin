@@ -9,7 +9,7 @@
 import type { ReportSummary } from '#shared/contracts/reports'
 import { queryText, useReportDestinations, useReportDownload, useReportScope, useReportSummary } from '../composables/useReports'
 import { useReportSurface } from '../composables/useReportSurface'
-import { METHOD_LABELS, negativeMinor } from '../utils/display'
+import { METHOD_LABELS, negativeMinor, returnLabel } from '../utils/display'
 import { periodButtonLabel, periodLabel, previousLabel } from '../utils/period'
 import ReportDefinitions from './ReportDefinitions.vue'
 import SendToTelegramModal from './SendToTelegramModal.vue'
@@ -125,8 +125,8 @@ const paymentsTotal = (report: ReportSummary) => ({
             <StatCard
               label="Paid sales"
               :value="formatMinor(data.paid.salesMinor)"
-              :change="change && period && branch ? change : undefined"
-              :change-label="period && branch ? previousLabel(period, branch.today) : undefined"
+              :change="change ?? undefined"
+              :change-label="previousLabel(data)"
             />
             <StatCard
               label="Paid orders"
@@ -169,7 +169,7 @@ const paymentsTotal = (report: ReportSummary) => ({
           </template>
           <!-- As tall as the chart, so nothing moves when it arrives -->
           <div
-            v-if="data.paid.orders"
+            v-if="data.paid.salesMinor"
             class="min-h-48"
           >
             <SalesChart :trend="data.trend" />
@@ -178,7 +178,7 @@ const paymentsTotal = (report: ReportSummary) => ({
             v-else
             class="py-8 text-center text-sm text-muted"
           >
-            No paid orders in this period.
+            {{ data.paid.orders ? `${pluralize(data.paid.orders, ['paid order', 'paid orders'])} in this period, for $0.00 in total.` : 'No paid orders in this period.' }}
           </p>
         </UCard>
 
@@ -252,6 +252,47 @@ const paymentsTotal = (report: ReportSummary) => ({
                   </td>
                 </tr>
               </tfoot>
+            </table>
+            <!-- The Refunds above, by how the money went back (it can differ from how it was paid). -->
+            <table
+              v-if="data.refunds.orders"
+              class="w-full border-t border-default text-sm"
+            >
+              <caption class="px-4 pt-3 pb-1 text-left font-semibold text-highlighted">
+                Refunds given back
+              </caption>
+              <thead class="sr-only">
+                <tr>
+                  <th scope="col">
+                    Method
+                  </th>
+                  <th scope="col">
+                    Orders
+                  </th>
+                  <th scope="col">
+                    Amount
+                  </th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-default">
+                <tr
+                  v-for="refund in data.refunds.byMethod"
+                  :key="refund.method ?? 'none'"
+                >
+                  <th
+                    scope="row"
+                    class="px-4 py-3 text-left font-medium text-highlighted"
+                  >
+                    {{ returnLabel(refund.method) }}
+                  </th>
+                  <td class="px-4 py-3 text-right text-muted tabular-nums">
+                    {{ refund.orders }} {{ refund.orders === 1 ? 'order' : 'orders' }}
+                  </td>
+                  <td class="px-4 py-3 text-right tabular-nums">
+                    {{ negativeMinor(refund.amountMinor) }}
+                  </td>
+                </tr>
+              </tbody>
             </table>
           </UCard>
 

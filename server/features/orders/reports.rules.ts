@@ -1,7 +1,7 @@
 import { CalendarDateTime, toZoned } from '@internationalized/date'
 import type { OrderStatus } from '#shared/contracts/orders'
-import { BUSINESS_DAY_START_MINUTE } from '#shared/contracts/orders'
-import type { ItemSalesQuery, ItemSalesRow, PaymentState, TrendPoint } from '#shared/contracts/reports'
+import { BUSINESS_DAY_START_MINUTE, RETURN_METHODS } from '#shared/contracts/orders'
+import type { ItemSalesQuery, ItemSalesRow, PaymentState, RefundMethodTotal, ReportSummary, TrendPoint } from '#shared/contracts/reports'
 import { daysBetween } from '#shared/contracts/reports'
 import { addDays, localDate, localTime } from '#server/utils/weekly-windows'
 
@@ -34,6 +34,12 @@ export function periodInstants(period: { from: string, to: string }, timeZone: s
 export function previousPeriod(period: { from: string, to: string }): { from: string, to: string } {
   const days = daysBetween(period.from, period.to) + 1
   return { from: addDays(period.from, -days), to: addDays(period.from, -1) }
+}
+
+/** The same time on the branch's clock one day earlier: where "vs yesterday" stops while today isn't over. */
+export function sameTimeDayBefore(now: Date, timeZone: string): Date {
+  const minute = reportInstant(addDays(localDate(now, timeZone), -1), localTime(now, timeZone).minute, timeZone)
+  return new Date(minute.getTime() + now.getTime() % 60_000)
 }
 
 /** Every business date from `from` to `to`, in order. */
@@ -78,6 +84,17 @@ export function salesTrend(payments: { collectedAt: Date, amountMinor: number, o
     point.orders += payment.orders ?? 1
   }
   return { unit, points: [...points.values()] }
+}
+
+/** Refunds in total and by how the money went back; one with no saved method stays "not recorded" (`null`). */
+export function refundTotals(rows: RefundMethodTotal[]): ReportSummary['refunds'] {
+  const of = (method: RefundMethodTotal['method']) => rows.find(row => row.method === method)
+  const unrecorded = of(null)
+  return {
+    amountMinor: rows.reduce((sum, row) => sum + row.amountMinor, 0),
+    orders: rows.reduce((sum, row) => sum + row.orders, 0),
+    byMethod: [...RETURN_METHODS.map(method => of(method) ?? { method, amountMinor: 0, orders: 0 }), ...(unrecorded ? [unrecorded] : [])],
+  }
 }
 
 /** Paid sales ÷ paid orders in whole cents, half up; none without paid orders. */

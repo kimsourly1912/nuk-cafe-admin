@@ -50,6 +50,8 @@ export type ReportContext = v.InferOutput<typeof reportContextSchema>
 
 export type PaymentMethodTotal = v.InferOutput<typeof paymentMethodTotalSchema>
 
+export type RefundMethodTotal = v.InferOutput<typeof refundMethodTotalSchema>
+
 export type TrendPoint = v.InferOutput<typeof trendPointSchema>
 
 export type ItemSalesRow = v.InferOutput<typeof itemSalesRowSchema>
@@ -132,6 +134,12 @@ export const paymentMethodTotalSchema = v.object({
   amountKhr: v.nullable(v.number()),
 })
 
+export const refundMethodTotalSchema = v.object({
+  method: v.nullable(v.picklist(RETURN_METHODS)),
+  orders: v.number(),
+  amountMinor: v.number(),
+})
+
 export const trendPointSchema = v.object({
   /** `07` for an hour of the day, `2026-09-30` for a business date. */
   key: v.string(),
@@ -153,9 +161,14 @@ export const itemSalesRowSchema = v.object({
 export const reportSummarySchema = v.object({
   ...reportContextSchema.entries,
   paid: v.object({ salesMinor: v.number(), orders: v.number(), averageMinor: v.nullable(v.number()) }),
-  refunds: v.object({ amountMinor: v.number(), orders: v.number() }),
+  refunds: v.object({
+    amountMinor: v.number(),
+    orders: v.number(),
+    /** The same refunds by how the money went back: cash and KHQR always, `null` (not recorded) only when there are any. */
+    byMethod: v.array(refundMethodTotalSchema),
+  }),
   netSalesMinor: v.number(),
-  /** Paid sales of the period before, as long as this one (for "vs yesterday"). */
+  /** Paid sales of the period before, as long as this one. For today, yesterday's up to the same time as `asOf`. */
   previousPaidSalesMinor: v.number(),
   trend: v.object({ unit: v.picklist(['hour', 'day']), points: v.array(trendPointSchema) }),
   payments: v.array(paymentMethodTotalSchema),

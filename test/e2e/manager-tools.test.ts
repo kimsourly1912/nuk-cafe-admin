@@ -84,9 +84,20 @@ describe('manager tools on the counter (D198)', () => {
 
   it('a manager reads the branch\'s reports to view and print, without CSV or Telegram', async () => {
     const { page, api } = await atCounter(seed.customers.manager)
+    // The server's own answer, with two refunds put in: the seed has none.
+    await page.route(u => u.pathname.endsWith(`/counter/${seed.openBranchId}/reports/summary`), async (route) => {
+      const response = await route.fetch()
+      const summary = await response.json()
+      expect(summary.refunds.byMethod.map((r: { method: string }) => r.method)).toEqual(['cash', 'khqr'])
+      await route.fulfill({ response, json: { ...summary, refunds: { amountMinor: 1400, orders: 2, byMethod: [{ method: 'cash', amountMinor: 500, orders: 1 }, { method: 'khqr', amountMinor: 900, orders: 1 }] } } })
+    })
     await openManage(page, 'Reports')
     await page.waitForURL(u => u.pathname === `${counterHome}/reports/summary`)
     await page.getByRole('button', { name: 'Print' }).waitFor()
+    // How refunds went back, the same as the owner's Summary.
+    const givenBack = page.getByRole('table', { name: 'Refunds given back' })
+    await givenBack.getByRole('row', { name: 'Cash 1 order −$5.00' }).waitFor()
+    await givenBack.getByRole('row', { name: 'KHQR 1 order −$9.00' }).waitFor()
     await page.getByText('Riverside ·', { exact: false }).first().waitFor()
     expect(await page.getByRole('button', { name: 'Download CSV' }).count()).toBe(0)
     expect(await page.getByRole('button', { name: 'Send to Telegram' }).count()).toBe(0)

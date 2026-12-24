@@ -30,7 +30,7 @@ function summaryOf(from = TODAY, to = TODAY, overrides: Partial<ReportSummary> =
   return {
     ...context(from, to),
     paid: { salesMinor: 128_450, orders: 187, averageMinor: 687 },
-    refunds: { amountMinor: 1400, orders: 2 },
+    refunds: { amountMinor: 1400, orders: 2, byMethod: [{ method: 'cash', amountMinor: 500, orders: 1 }, { method: 'khqr', amountMinor: 900, orders: 1 }] },
     netSalesMinor: 127_050,
     previousPaidSalesMinor: 114_687,
     trend: oneDay
@@ -132,10 +132,14 @@ describe('Reports: Summary', () => {
     expect(lastQuery(requests)).toEqual({ branchId: 'branch-1', from: TODAY, to: TODAY })
     await page.getByText('Riverside · Asia/Phnom_Penh · business day 4:00 AM – 4:00 AM · Updated 2:35 PM').waitFor()
     await page.getByText('+12%').waitFor()
-    await page.getByText('vs yesterday').waitFor()
+    await page.getByText('vs yesterday up to the same time', { exact: true }).waitFor()
     await page.getByText('−$14.00').waitFor()
     await page.getByText('$1,270.50').waitFor()
     await page.getByText('៛1,650,000').waitFor()
+    const givenBack = page.getByRole('table', { name: 'Refunds given back' })
+    await givenBack.getByRole('row', { name: 'Cash 1 order −$5.00' }).waitFor()
+    await givenBack.getByRole('row', { name: 'KHQR 1 order −$9.00' }).waitFor()
+    expect(await givenBack.getByText('Not recorded').count()).toBe(0)
     await page.getByRole('heading', { name: 'Current orders' }).waitFor()
     await page.getByRole('row', { name: /Iced Latte/ }).waitFor()
     await page.getByText('Expired unpaid').waitFor()
@@ -199,6 +203,17 @@ describe('Reports: Summary', () => {
     await expect.poll(() => report.evaluate(el => el.closest('[data-slot="body"]')!.scrollTop)).toBeGreaterThan(0)
   })
 
+  it('a day with only $0 orders says so instead of an empty chart', async () => {
+    const { page } = await open('/c/nuk/admin/reports/summary', {
+      'GET /admin/reports/summary': () => summaryOf(TODAY, TODAY, {
+        paid: { salesMinor: 0, orders: 2, averageMinor: 0 },
+        trend: { unit: 'hour', points: ['08', '09', '10', '11'].map((key, i) => ({ key, salesMinor: 0, orders: [0, 1, 0, 1][i]! })) },
+      }),
+    })
+    await page.getByText('2 paid orders in this period, for $0.00 in total.').waitFor()
+    expect(await page.getByRole('img', { name: 'Paid sales by hour' }).count()).toBe(0)
+  })
+
   it('Download CSV saves the server\'s file with its byte-order mark and the page\'s period', async () => {
     const csvQueries: URLSearchParams[] = []
     const { page } = await open('/c/nuk/admin/reports/summary', {
@@ -218,6 +233,20 @@ describe('Reports: Summary', () => {
     expect(bytes.subarray(3).toString('utf8')).toBe('Section,Measure\r\nSales,Paid sales\r\n')
     expect(Object.fromEntries(csvQueries[0]!.entries())).toEqual({ branchId: 'branch-1', from: TODAY, to: TODAY })
     await toast(page, `Downloaded riverside-${TODAY}-summary.csv`).waitFor()
+  })
+
+  it('Download CSV names the file after a Khmer branch', async () => {
+    const { page } = await open('/c/nuk/admin/reports/summary', {
+      'GET /admin/reports/branches': () => [{ ...BRANCH, name: 'សាខាភ្នំពេញ' }],
+      'GET /admin/reports/summary.csv': () => 'Section\r\n',
+    })
+    await page.getByText('$1,284.50').first().waitFor()
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download CSV' }).click(),
+    ])
+    // Chromium on Linux needs a UTF-8 locale for this (`LANG=C.UTF-8`, as on CI): without one it says "download".
+    expect(download.suggestedFilename()).toBe(`សាខាភ្នំពេញ-${TODAY}-summary.csv`)
   })
 
   it('a refused download shows the server\'s reason', async () => {
@@ -251,7 +280,74 @@ describe('Reports: Summary', () => {
   })
 })
 
+/** Types in a search box and presses a button in one browser task: always inside the 300 ms search delay. */
+async function searchThenPress(page: Page, placeholder: string, text: string, buttonName: string) {
+  await page.getByRole('button', { name: buttonName, exact: true }).evaluate((button, [placeholder, text]) => {
+    const input = document.querySelector<HTMLInputElement>(`input[placeholder="${placeholder}"]`)!
+    input.value = text!
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    if (!(button instanceof HTMLButtonElement)) throw new Error('Expected a button')
+    button.click()
+  }, [placeholder, text])
+}
+
+describe('Reports: Order history', () => {
+  it('exports the order number just typed, before the search delay ends, keeping the filters', async () => {
+    const csvQueries: URLSearchParams[] = []
+    const { page } = await open('/c/nuk/admin/reports/orders?payment=paid', {
+      'GET /admin/reports/orders.csv': ({ url: u }) => {
+        csvQueries.push(params(u))
+        return 'Order\r\n042\r\n'
+      },
+    })
+    await page.getByRole('button', { name: 'Order #042' }).waitFor()
+    const download = page.waitForEvent('download')
+    await searchThenPress(page, 'Order number', ' 042 ', 'Download CSV')
+    await download
+    expect(csvQueries).toHaveLength(1)
+    expect(lastQuery(csvQueries)).toEqual({ branchId: 'branch-1', from: TODAY, to: TODAY, search: '042', payment: 'paid', sort: 'placed', direction: 'desc' })
+    await expect.poll(() => new URL(page.url()).searchParams.get('search')).toBe('042')
+  })
+
+  it('says on paper which orders are printed out of how many', async () => {
+    const { page } = await open('/c/nuk/admin/reports/orders', {
+      'GET /admin/reports/orders': ({ url: u }) => ({ ...historyOf(params(u)), total: 1045, totalPages: 523, pageSize: 2 }),
+    })
+    await page.getByRole('button', { name: 'Order #042' }).waitFor()
+    await page.emulateMedia({ media: 'print' })
+    await page.getByText('Printed: orders 1–2 of 1,045').waitFor()
+    expect(await page.getByText('The CSV includes all matching orders.', { exact: false }).isVisible()).toBe(false)
+  })
+})
+
 describe('Reports: Sales by item', () => {
+  it('sends the search just typed to Telegram, before the search delay ends', async () => {
+    const previews: unknown[] = []
+    const { page } = await open('/c/nuk/admin/reports/items?categoryId=cat-2', {
+      'GET /admin/reports/destinations': () => ({ enabled: true, destinations: [] }),
+      'POST /admin/reports/telegram-preview': ({ body }) => {
+        previews.push(body)
+        return { text: 'Sales by item', receipt: { asOf: '2026-09-30T07:35:00.000Z', fingerprint: 'a'.repeat(64) } }
+      },
+    })
+    await page.getByText('Totals for 2 items').waitFor()
+    await searchThenPress(page, 'Find an item…', '  Latte  ', 'Send to Telegram')
+    await expect.poll(() => previews.length).toBeGreaterThan(0)
+    expect(previews[0]).toMatchObject({ kind: 'items', query: { branchId: 'branch-1', from: TODAY, to: TODAY, search: 'Latte', categoryId: 'cat-2' } })
+  })
+
+  it('says on paper which items are printed out of how many; the screen keeps its line', async () => {
+    const { page } = await open('/c/nuk/admin/reports/items?page=2', {
+      'GET /admin/reports/items': ({ url: u }) => ({ ...itemsOf(params(u)), page: 2, total: 45, totalPages: 3, totals: { items: 45, quantity: 60, salesMinor: 27_000, refundedMinor: 450 } }),
+    })
+    await page.getByText('21–22 of 45 · The CSV includes all matching items.').waitFor()
+    expect(await page.getByText('Printed:', { exact: false }).isVisible()).toBe(false)
+    await page.emulateMedia({ media: 'print' })
+    await page.getByText('Totals for 45 items').waitFor()
+    await page.getByText('Printed: items 21–22 of 45').waitFor()
+    expect(await page.getByText('The CSV includes all matching items.', { exact: false }).isVisible()).toBe(false)
+  })
+
   it('exports the visible search before the debounce fires, keeping the category and sort', async () => {
     const csvQueries: URLSearchParams[] = []
     const { page } = await open('/c/nuk/admin/reports/items?categoryId=cat-2&sort=sales&direction=asc', {
@@ -262,14 +358,7 @@ describe('Reports: Sales by item', () => {
     })
     await page.getByText('Totals for 2 items').waitFor()
     const download = page.waitForEvent('download')
-    // One browser task keeps even a slow runner inside the search delay.
-    await page.getByRole('button', { name: 'Download CSV' }).evaluate((button) => {
-      const input = document.querySelector<HTMLInputElement>('input[placeholder="Find an item…"]')!
-      input.value = '  Latte  '
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-      if (!(button instanceof HTMLButtonElement)) throw new Error('Expected a download button')
-      button.click()
-    })
+    await searchThenPress(page, 'Find an item…', '  Latte  ', 'Download CSV')
     await download
     expect(csvQueries).toHaveLength(1)
     expect(lastQuery(csvQueries)).toMatchObject({ search: 'Latte', categoryId: 'cat-2', sort: 'sales', direction: 'asc' })
@@ -367,6 +456,9 @@ describe('Reports: an owner\'s refund (D233)', () => {
     expect(posts[0]!.body).toEqual({ version: 4, returnMethod: 'khqr', note: 'Wrong drink' })
     expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/)
 
+    // Each step says its day: a refund can be days after the order.
+    await panel.getByText('Placed · Wed 30 Sep, 9:02 AM', { exact: true }).waitFor()
+    await panel.getByText(/^Refunded · (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [A-Z][a-z]{2}, \d+:\d\d [AP]M$/).waitFor()
     await panel.getByText(/Money returned \(KHQR\) by Kim/).waitFor()
     await panel.getByText('Refunded', { exact: true }).first().waitFor()
     await panel.getByText('Wrong drink').waitFor()
