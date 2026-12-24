@@ -37,7 +37,7 @@ describe('analytics and sensitive-page headers', () => {
     expect(response.headers.get('referrer-policy')).toBe('strict-origin')
   })
 
-  it.each(['/table/not-a-real-token', '/reset-password?token=not-a-secret', '/verify-email'])('prevents edge HTML transformation and caching on %s', async (path) => {
+  it.each(['/table/not-a-real-token', '/reset-password?token=not-a-secret', '/verify-email', '/email-verified?token=not-a-secret'])('prevents edge HTML transformation and caching on %s', async (path) => {
     const response = await fetch(`${host}${path}`, { redirect: 'manual' })
     const cache = response.headers.get('cache-control')!
     expect(cache).toContain('no-transform')

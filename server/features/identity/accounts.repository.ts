@@ -212,6 +212,24 @@ export function deleteTwoFactorStatement(db: Db, userId: string): Statement {
   return db.delete(twoFactor).where(eq(twoFactor.userId, userId))
 }
 
+/**
+ * After a password reset by email, for an account whose email wasn't confirmed yet (D315): the email
+ * is confirmed, and two-step sign-in and any session from before end. Each statement applies only
+ * while the account is unconfirmed, so the last one, which confirms it, comes last. A super admin
+ * keeps two-step sign-in: theirs is reset by hand only (D188).
+ */
+export function confirmByResetStatements(db: Db, userId: string, now: Date): [Statement, ...Statement[]] {
+  const unconfirmed = and(eq(user.id, userId), eq(user.emailVerified, false))
+  const notPlatform = and(unconfirmed, sql`instr(coalesce(${user.role}, ''), 'superadmin') = 0`)
+  const accountIn = (condition: SQL | undefined) => db.select({ id: user.id }).from(user).where(condition)
+  return [
+    db.delete(twoFactor).where(inArray(twoFactor.userId, accountIn(notPlatform))),
+    db.delete(session).where(inArray(session.userId, accountIn(unconfirmed))),
+    db.update(user).set({ twoFactorEnabled: false }).where(notPlatform),
+    db.update(user).set({ emailVerified: true, updatedAt: now }).where(unconfirmed),
+  ]
+}
+
 export function updateTemporaryPasswordStatement(db: Db, userId: string, expected: Date, next: Date): Statement {
   return db.update(user)
     .set({ mustChangePassword: true, updatedAt: next })
