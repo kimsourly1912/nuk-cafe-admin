@@ -15,7 +15,7 @@ import { orderNotFound, reportPreviewChanged } from './orders.errors'
 import { csvFilename, itemsCsv, ordersCsv, summaryCsv } from './reports.csv'
 import { itemsMessage, periodText, plainText, summaryMessage } from './reports.message'
 import * as repo from './reports.repository'
-import { averageMinor, bestSellers, businessDateAt, categoriesOf, firstName, itemSalesRows, itemSalesTable, paymentState, paymentWindows, periodInstants, previousPeriod, salesTrend, sameTimeDayBefore } from './reports.rules'
+import { averageMinor, bestSellers, businessDateAt, categoriesOf, firstName, itemSalesRows, itemSalesTable, paymentState, paymentWindows, periodInstants, previousPeriod, refundTotals, salesTrend, sameTimeDayBefore } from './reports.rules'
 
 /**
  * The reports (step 8.1, docs/plans/reports.md, D110): one branch, a range of business dates, read
@@ -68,7 +68,7 @@ export async function reportSummary(db: Db, tenantId: string, query: ReportPerio
   if (query.from === today && query.to === today) previous.end = sameTimeDayBefore(now, ctx.branch.timeZone)
   const dates = { tenantId, branchId: ctx.branch.id, from: query.from, to: query.to }
 
-  const { payments, refunds, previousPaidSalesMinor, paidItems, placed, cancelled, current } = await repo.summaryRows(
+  const { payments, refunds: returned, previousPaidSalesMinor, paidItems, placed, cancelled, current } = await repo.summaryRows(
     db, ctx.range, paymentWindows(query, ctx.branch.timeZone), { tenantId, branchId: ctx.branch.id, ...previous }, dates, includesToday ? now : null,
   )
 
@@ -85,6 +85,8 @@ export async function reportSummary(db: Db, tenantId: string, query: ReportPerio
   }
   const cancelledBy = (by: 'customer' | 'cafe' | 'system') => cancelled.find(row => row.by === by)?.n ?? 0
   const currentOf = (status: 'awaiting_payment' | 'preparing' | 'ready') => current?.find(row => row.status === status)?.n ?? 0
+
+  const refunds = refundTotals(returned)
 
   return {
     ...reportContext(ctx),

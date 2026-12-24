@@ -30,7 +30,7 @@ function summaryOf(from = TODAY, to = TODAY, overrides: Partial<ReportSummary> =
   return {
     ...context(from, to),
     paid: { salesMinor: 128_450, orders: 187, averageMinor: 687 },
-    refunds: { amountMinor: 1400, orders: 2 },
+    refunds: { amountMinor: 1400, orders: 2, byMethod: [{ method: 'cash', amountMinor: 500, orders: 1 }, { method: 'khqr', amountMinor: 900, orders: 1 }] },
     netSalesMinor: 127_050,
     previousPaidSalesMinor: 114_687,
     trend: oneDay
@@ -136,6 +136,10 @@ describe('Reports: Summary', () => {
     await page.getByText('−$14.00').waitFor()
     await page.getByText('$1,270.50').waitFor()
     await page.getByText('៛1,650,000').waitFor()
+    const givenBack = page.getByRole('table', { name: 'Refunds given back' })
+    await givenBack.getByRole('row', { name: 'Cash 1 order −$5.00' }).waitFor()
+    await givenBack.getByRole('row', { name: 'KHQR 1 order −$9.00' }).waitFor()
+    expect(await givenBack.getByText('Not recorded').count()).toBe(0)
     await page.getByRole('heading', { name: 'Current orders' }).waitFor()
     await page.getByRole('row', { name: /Iced Latte/ }).waitFor()
     await page.getByText('Expired unpaid').waitFor()

@@ -42,10 +42,12 @@ function paidSalesTotalQuery(db: Db, range: Range) {
     .where(inTenant(counterPayments, range.tenantId, eq(counterPayments.branchId, range.branchId), gte(counterPayments.collectedAt, range.start), lt(counterPayments.collectedAt, range.end)))
 }
 
+/** Refunds by the day the money went back, one row per way it did. */
 function refundsReturnedQuery(db: Db, range: Range) {
-  return db.select({ amountMinor: sql<number>`coalesce(sum(${counterPayments.amountMinor}), 0)`, orders: count() })
+  return db.select({ method: counterPayments.returnMethod, amountMinor: sql<number>`sum(${counterPayments.amountMinor})`, orders: count() })
     .from(counterPayments)
     .where(inTenant(counterPayments, range.tenantId, eq(counterPayments.branchId, range.branchId), gte(counterPayments.returnedAt, range.start), lt(counterPayments.returnedAt, range.end)))
+    .groupBy(counterPayments.returnMethod)
 }
 
 /**
@@ -113,7 +115,7 @@ function currentCountsQuery(db: Db, tenantId: string, branchId: string, now: Dat
 
 /** One transactional read of every monetary/count input to a summary. Uses the payment date indexes. */
 export async function summaryRows(db: Db, range: Range, windows: { start: number, end: number }[], previous: Range, dates: DateRange, currentAt: Date | null) {
-  const [payments, [refunds], [previousPaid], paidItems, [placed], cancelled, current] = await db.batch([
+  const [payments, refunds, [previousPaid], paidItems, [placed], cancelled, current] = await db.batch([
     paymentsCollectedQuery(db, range, windows),
     refundsReturnedQuery(db, range),
     paidSalesTotalQuery(db, previous),
@@ -122,7 +124,7 @@ export async function summaryRows(db: Db, range: Range, windows: { start: number
     cancelledUnpaidQuery(db, dates),
     currentCountsQuery(db, range.tenantId, range.branchId, currentAt ?? range.start, currentAt !== null),
   ])
-  return { payments, refunds: refunds ?? { amountMinor: 0, orders: 0 }, previousPaidSalesMinor: previousPaid?.total ?? 0, paidItems, placed: placed?.n ?? 0, cancelled, current: currentAt ? current : null }
+  return { payments, refunds, previousPaidSalesMinor: previousPaid?.total ?? 0, paidItems, placed: placed?.n ?? 0, cancelled, current: currentAt ? current : null }
 }
 
 /** Collected and returned item totals in one snapshot, shared by page, CSV and Telegram. */

@@ -95,7 +95,8 @@ export function eventReason(event: Pick<OrderHistoryEvent, 'reason' | 'note' | '
   return event.note ? `${reason}: ${event.note}` : reason
 }
 
-export const returnLabel = (method: ReturnMethod) => RETURN_LABELS[method]
+/** `null`: an older refund that doesn't say how the money went back. */
+export const returnLabel = (method: ReturnMethod | null) => (method === null ? 'Not recorded' : RETURN_LABELS[method])
 
 /** "−$14.00": a refund shown as money going out; "—" for none. */
 export const negativeMinor = (minor: number) => (minor === 0 ? '—' : `−${formatMinor(minor)}`)

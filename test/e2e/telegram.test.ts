@@ -228,7 +228,7 @@ describe('Send to Telegram', () => {
     period: { from: TODAY, to: TODAY, start: '', end: '' },
     asOf: '2026-09-30T07:35:00.000Z',
     paid: { salesMinor: 4100, orders: 5, averageMinor: 820 },
-    refunds: { amountMinor: 0, orders: 0 },
+    refunds: { amountMinor: 0, orders: 0, byMethod: [] },
     netSalesMinor: 4100,
     previousPaidSalesMinor: 0,
     trend: { unit: 'hour', points: [] },

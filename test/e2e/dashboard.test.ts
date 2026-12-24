@@ -19,7 +19,7 @@ const summary = (branch: ReportBranch, overrides: Partial<ReportSummary> = {}): 
   period: { from: TODAY, to: TODAY, start: '2026-10-09T21:00:00.000Z', end: '2026-10-10T21:00:00.000Z' },
   asOf: '2026-10-10T03:00:00.000Z',
   paid: { salesMinor: 12_050, orders: 25, averageMinor: 482 },
-  refunds: { amountMinor: 0, orders: 0 },
+  refunds: { amountMinor: 0, orders: 0, byMethod: [] },
   netSalesMinor: 12_050,
   previousPaidSalesMinor: 10_000,
   trend: { unit: 'hour', points: [] },

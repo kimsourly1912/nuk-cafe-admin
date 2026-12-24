@@ -1,4 +1,5 @@
 import { paymentsCollected } from '#server/features/orders/reports.repository'
+import { eq, sql } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { PayOrderInput } from '#shared/contracts/orders'
 import { toRiel } from '#shared/contracts/orders'
@@ -10,6 +11,7 @@ import { cancelOrderAtCounter, markOrderReady, payOrder, setExchangeRate } from 
 import { expireUnpaidOrders } from '#server/features/orders/expiry.service'
 import { cancelMyOrder, placeOrder } from '#server/features/orders/orders.service'
 import { contentDisposition, csvCell, csvFilename, moneyText } from '#server/features/orders/reports.csv'
+import { counterPayments } from '#server/features/orders/orders.schema'
 import { itemsMessage, periodText } from '#server/features/orders/reports.message'
 import { itemSalesExport, itemSalesReport, orderHistory, orderHistoryDetail, orderHistoryExport, reportBranches, reportMessage, reportSummary, reportToday, summaryExport } from '#server/features/orders/reports.service'
 import { businessDateAt, paymentWindows, periodInstants, sameTimeDayBefore } from '#server/features/orders/reports.rules'
@@ -174,7 +176,7 @@ describe('the summary (D110)', () => {
     await monday()
     const summary = await reportSummary(db, TEST_TENANT, period(MON), at(TUE, '12:00'))
     expect(summary.paid).toEqual({ salesMinor: 4100, orders: 5, averageMinor: 820 })
-    expect(summary.refunds).toEqual({ amountMinor: 0, orders: 0 })
+    expect(summary.refunds).toEqual({ amountMinor: 0, orders: 0, byMethod: [{ method: 'cash', amountMinor: 0, orders: 0 }, { method: 'khqr', amountMinor: 0, orders: 0 }] })
     expect(summary.netSalesMinor).toBe(4100)
     expect(summary.payments).toEqual([
       { method: 'cash_usd', orders: 2, amountMinor: 1750, amountKhr: null },
@@ -193,7 +195,7 @@ describe('the summary (D110)', () => {
 
     const tuesday = await reportSummary(db, TEST_TENANT, period(TUE), at(TUE, '12:00'))
     expect(tuesday.paid).toEqual({ salesMinor: 0, orders: 0, averageMinor: null })
-    expect(tuesday.refunds).toEqual({ amountMinor: 875, orders: 1 })
+    expect(tuesday.refunds).toMatchObject({ amountMinor: 875, orders: 1 })
     expect(tuesday.netSalesMinor).toBe(-875)
     // Asked at noon: Monday's payments until noon (A, B, C), not all of Monday's $41.00.
     expect(tuesday.previousPaidSalesMinor).toBe(2350)
@@ -225,6 +227,56 @@ describe('the summary (D110)', () => {
     const today = async (tenantId: string) => (await reportToday(db, tenantId, at(TUE, '12:00'))).map(entry => [entry.branch.name, entry.summary.previousPaidSalesMinor])
     expect(await today(TEST_TENANT)).toEqual([['Airport', 0], ['Riverside', 2350]])
     expect(await today('other-cafe')).toEqual([['Elsewhere', 0]])
+  })
+
+  it('splits refunds by how the money went back, on the business day it did', async () => {
+    const o = await monday()
+    const WED = '2026-09-30'
+    // G ($8.75, paid in cash) went back in cash Tuesday 09:00. B ($6.00, KHQR) goes back in cash and C
+    // ($8.75, riel) by KHQR at 03:59 Wednesday, still Tuesday's business day; H by KHQR at 04:00, Wednesday's.
+    const back = (orderId: string, returnMethod: 'cash' | 'khqr', when: Date) =>
+      cancelOrderAtCounter(db, cashier, orderId, { version: 2, reason: 'other', note: 'Spilled', returnMethod }, crypto.randomUUID(), when)
+    await back(o.b.orderId, 'cash', at(WED, '03:59'))
+    await back(o.c.orderId, 'khqr', at(WED, '03:59'))
+    await back(o.h.orderId, 'khqr', at(WED, '04:00'))
+
+    const refunds = async (from: string, to = from, branch = branchId, tenant = TEST_TENANT) => (await reportSummary(db, tenant, { branchId: branch, from, to }, at(WED, '12:00'))).refunds
+    const none = [{ method: 'cash', amountMinor: 0, orders: 0 }, { method: 'khqr', amountMinor: 0, orders: 0 }]
+    expect(await refunds(MON)).toEqual({ amountMinor: 0, orders: 0, byMethod: none })
+    expect(await refunds(TUE)).toEqual({ amountMinor: 2350, orders: 3, byMethod: [{ method: 'cash', amountMinor: 1475, orders: 2 }, { method: 'khqr', amountMinor: 875, orders: 1 }] })
+    expect(await refunds(WED)).toEqual({ amountMinor: 875, orders: 1, byMethod: [none[0], { method: 'khqr', amountMinor: 875, orders: 1 }] })
+    // What was paid per method stays as it was.
+    expect((await reportSummary(db, TEST_TENANT, period(MON), at(WED, '12:00'))).payments.map(p => p.amountMinor)).toEqual([1750, 875, 1475])
+
+    // Another branch, and another cafe's branch, have none of it.
+    const airport = newId()
+    await insertBranch(db, { id: airport, name: 'Airport', timezone: 'Asia/Phnom_Penh', status: 'active' })
+    const elsewhere = newId()
+    await insertBranch(db, { id: elsewhere, name: 'Elsewhere', timezone: 'Asia/Phnom_Penh', tenantId: 'other-cafe' })
+    expect((await refunds(MON, WED, airport)).byMethod).toEqual(none)
+    expect((await refunds(MON, WED, elsewhere, 'other-cafe')).byMethod).toEqual(none)
+    await expectApiError(() => refunds(MON, WED, branchId, 'other-cafe'), 404, 'NOT_FOUND')
+
+    // The message and the CSV say it too.
+    const message = await reportMessage(db, TEST_TENANT, { kind: 'summary', query: period(TUE) }, { attachCsv: true }, at(WED, '12:00'))
+    expect(message.text).toContain('Refunds −$23.50 (3)')
+    expect(message.text).toContain('Given back: Cash −$14.75 · KHQR −$8.75')
+    expect(message.csv!.csv).toContain('Refunds given back,Cash,2,-14.75,\r\nRefunds given back,KHQR,1,-8.75,\r\n')
+    expect((await reportMessage(db, TEST_TENANT, { kind: 'summary', query: period(MON) }, { attachCsv: false }, at(WED, '12:00'))).text).not.toContain('Given back')
+  })
+
+  it('shows a refund without a saved method as not recorded, never guessed', async () => {
+    const o = await monday()
+    // The database refuses such a row today (`counter_payments_return_check`): one from before is made by hand.
+    await db.run(sql`pragma ignore_check_constraints = on`)
+    await db.update(counterPayments).set({ returnedAt: at(TUE, '10:00') }).where(eq(counterPayments.orderId, o.b.orderId))
+    await db.run(sql`pragma ignore_check_constraints = off`)
+    const summary = await reportSummary(db, TEST_TENANT, period(TUE), at(TUE, '12:00'))
+    expect(summary.refunds).toEqual({ amountMinor: 1475, orders: 2, byMethod: [{ method: 'cash', amountMinor: 875, orders: 1 }, { method: 'khqr', amountMinor: 0, orders: 0 }, { method: null, amountMinor: 600, orders: 1 }] })
+    expectOutput(apiContract.admin.reports.summary, summary)
+    const message = await reportMessage(db, TEST_TENANT, { kind: 'summary', query: period(TUE) }, { attachCsv: true }, at(TUE, '12:00'))
+    expect(message.text).toContain('Given back: Cash −$8.75 · Not recorded −$6.00')
+    expect(message.csv!.csv).toContain('Refunds given back,Not recorded,1,-6.00,')
   })
 
   it('finds yesterday\'s same time on the branch\'s clock when the clock changed between', () => {
