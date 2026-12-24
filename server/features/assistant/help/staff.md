@@ -22,7 +22,7 @@ Branches are the locations of your cafe: they share one menu, one staff list and
 4. Press **Add**, then **Copy** the **Temporary password** that appears and give it to the person in person or through a private channel. It won't be shown again, so this step is part of adding them.
 5. At their first sign-in they must choose their own password.
 
-If the email already belongs to a customer account (someone who orders on the website), that account gets the access instead; they keep their own password and no temporary password is shown.
+If the email already belongs to an account (someone who orders on the website, or works at another cafe), that account gets the access instead; they keep their own password and no temporary password is shown. They must have confirmed their email first, with the link the app emailed them.
 
 Staff sign in to the counter app at `/counter/sign-in`; admins sign in to this portal at `/admin/login`.
 
@@ -37,6 +37,8 @@ From their row's menu choose **Disable**. They lose admin and branch access and 
 ## Reset a forgotten password
 
 From their row's menu choose **Reset password**, then confirm. A **Temporary password** appears: **Copy** it and give it to the person in person or through a private channel. It won't be shown again. Their old password stops working at once and they are signed out everywhere (the admin portal and the counter app). At their next sign-in they must choose a new password.
+
+**Reset password** is only for people whose account was made for this cafe. Someone who already had an account resets it themselves: **Forgot password?** on the customer sign-in page (`/sign-in`) emails them a link.
 
 You can't reset your own password here: use **Change password** in your account menu.
 
@@ -58,5 +60,6 @@ Changing how you enter the same roles leaves Save disabled. When you change some
 - **"You can't remove your own admin role."**: another admin must do it.
 - **"Pick at least one branch"**: a Manager or Staff needs a branch; tick one, or choose **Admin**.
 - **"This person already has staff access. Edit them instead."**: find them in the list and change their access.
-- **A staff member forgot their password**: use **Reset password** from their row's menu (above).
+- **"This person already has an account, but hasn't confirmed its email. They must confirm their email first."**: ask them to sign in on the customer site and open the link in the confirmation email (their account menu can send it again), then add them again.
+- **A staff member forgot their password**: use **Reset password** from their row's menu (above). If it's off ("They reset it themselves"), they use **Forgot password?** on the customer sign-in page.
 - **"You can't reset your own password here."**: use **Change password** in your account menu.

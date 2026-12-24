@@ -1326,6 +1326,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
   - server `staff.service.test.ts` +5: the new password works and the old one doesn't, sessions end, must change; a person who had changed theirs and another admin; the audit entry without the password; own account, stale version, a customer, a disabled staff member and an unknown account refused; **two admins resetting at once: one wins and only its password works** (checked to fail with `requireOneChange` removed: both "succeed" and one handed-over password is dead). `identity.permissions.test.ts`: only admins hold `reset-password`.
   - e2e `staff.test.ts` +3 (mocked API): confirm, the version sent, the password shown once with the reset wording; Cancel sends nothing; one's own row has it disabled with the reason.
   - lint, typecheck, unit + server 783.
+- **Follow-up (2026-12-24, D315):** the reset is only for an account this cafe created.
 
 ### D116: Consistent Nuxt server import aliases, 2026-10-01
 
@@ -3760,3 +3761,13 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Tried and dropped:** leaving out Nuxt's prefetch hints (166 ms, within the noise, and later pages open slower); asking for the session and the layout earlier on the item list (once better, once worse); letting every waiting photo go when the app starts (sometimes 52 files at once).
 - **Alternatives:** the browser's own lazy loading is what fetched them: Chrome starts about 1250 px ahead on a fast connection and more on a slow one, and a page can't change that. `fetchpriority="low"` changes the order, not the bytes, and Chrome's hint is only a hint.
 - **Consequences:** someone who scrolls far in the first seconds waits about half a second longer for those photos. Without JavaScript, photos below the fourth item stay blurred on a phone. A card's file is still 480 px for an 88 px box: a smaller stored size would help more, and is the owner's decision.
+
+### D315: Staff access and existing accounts: the cafe that made it, and a confirmed email (2026-12-24)
+
+- **Context:** a cafe can add a new person, whose account it creates, or someone who already has an account (D49). The second kind belongs to the person, so the cafe's tools and the way access is given must treat it as theirs.
+- **Decision** (owner):
+  - **A cafe resets the password only of an account that this cafe created.** Anyone else uses "Forgot password?". This narrows D115. The record is this cafe's own audit row (`staff.create` with `existingAccount: false`, or an owner the platform added to it as a new account), checked again in the batch. No record means no. The platform's own account tools are unchanged.
+  - **An existing account gets staff or owner access only when its email is confirmed**, on every path that gives access, checked again in the batch. Changing access asks it only when the change gives more. An account a cafe creates is confirmed from the start, as before.
+  - **An email is confirmed by its signed-in account or by a password reset.** The confirmation link works in a browser signed in to that account, and starts no session. A reset by email on an unconfirmed account confirms it and ends the sessions and two-step sign-in it had; a confirmed account keeps its two-step sign-in, and so does a super admin.
+- **Alternatives:** a new column for the cafe that created an account needs a migration and can't be filled in better than from the audit. Asking for a confirmed email before anyone may order was already refused (D156).
+- **Consequences:** `audit_events` rows for `staff.create`, `tenant.owner.add` and `tenant.owner.transfer` now decide something: never delete them or rename their metadata without moving this rule. Accounts with no such row can't be reset by the cafe. Someone who opens the confirmation link on another device signs in once first. Access given before this decision stays as it is.
