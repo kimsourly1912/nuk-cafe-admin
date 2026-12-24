@@ -1650,31 +1650,85 @@ describe('reordering a category\'s items (step 10.3, D118)', () => {
     expect(api.calls.filter(c => c.startsWith('PUT'))).toEqual(['PUT /admin/menu/items/order'])
   })
 
-  it('someone changed an item meanwhile: says so, nothing moves, Reload brings the latest order', async () => {
-    const handlers = reorderBackend(() => {
-      throw failures.conflict('ITEMS_CHANGED', 'These menu items were changed by someone else.')
-    })
-    const read = handlers['GET /admin/menu/items']!
+  const orderShown = (dialog: Locator) => dialog.getByRole('listitem').evaluateAll(rows => rows.map(row => row.getAttribute('aria-label')))
+
+  it('someone changed an item meanwhile: says so, nothing is saved, and Reload keeps the moves, saved with the latest versions', async () => {
+    const sent: unknown[] = []
+    let tea = [CHAI, GREEN, OOLONG]
     const reloadRead = deferred()
     let holdReads = false
-    handlers['GET /admin/menu/items'] = ((input: Parameters<MockHandler>[0]) => (holdReads ? reloadRead.handler(input) : read(input))) as MockHandler
-    const { page } = await open(handlers)
+    const { page } = await open({
+      ...reorderBackend(({ body }) => {
+        sent.push(body)
+        if (sent.length === 1) throw failures.conflict('VERSION_CONFLICT', 'The items of this category changed.')
+        return null
+      }),
+      'GET /admin/menu/items': (request) => {
+        if (request.url.searchParams.get('categoryId') !== 'cat-1') return paginatedHandler([LATTE_ROW, MATCHA_ROW])(request)
+        return holdReads ? reloadRead.handler(request) : { items: tea, page: 1, pageSize: 100, total: tea.length, totalPages: 1 }
+      },
+    })
     const dialog = await openReorder(page)
     await dialog.getByRole('button', { name: 'Move Chai down' }).click()
+    // Meanwhile a colleague renames Green tea.
+    tea = [CHAI, { ...GREEN, name: 'Sencha', version: 6 }, OOLONG]
     await dialog.getByRole('button', { name: 'Save order' }).click()
     await dialog.getByText('Someone changed these items meanwhile').waitFor()
 
-    // While the latest order loads, the refused one stays refused: the alert stays and Save is off.
+    // While the latest items load, the refused order stays refused: the alert stays and Save is off.
     holdReads = true
     await dialog.getByRole('button', { name: 'Reload' }).click()
     await reloadRead.started()
     await dialog.getByText('Someone changed these items meanwhile').waitFor()
     expect(await dialog.getByRole('button', { name: 'Save order' }).isDisabled()).toBe(true)
 
-    reloadRead.release(read({ url: new URL('http://localhost/api/admin/menu/items?categoryId=cat-1') } as Parameters<MockHandler>[0]))
+    holdReads = false
+    reloadRead.release({ items: tea, page: 1, pageSize: 100, total: 3, totalPages: 1 })
     await expect.poll(() => dialog.getByText('Someone changed these items meanwhile').count()).toBe(0)
-    expect(await dialog.getByRole('listitem').first().getAttribute('aria-label')).toBe('Chai')
-    expect(await dialog.getByRole('button', { name: 'Save order' }).isDisabled()).toBe(true)
+    expect(await orderShown(dialog)).toEqual(['Sencha', 'Chai', 'Oolong'])
+    await dialog.getByRole('button', { name: 'Save order' }).click()
+    await toast(page, 'Order saved').waitFor()
+    expect(sent[1]).toEqual({ categoryId: 'cat-1', items: [{ id: 'item-21', version: 6 }, { id: 'item-20', version: 3 }, { id: 'item-22', version: 7 }] })
+  })
+
+  it('the list read again in the background keeps the moves, and says what someone else added, archived and moved', async () => {
+    let sent: unknown
+    let tea = [CHAI, GREEN, OOLONG]
+    let reads = 0
+    const { page } = await open({
+      ...reorderBackend(({ body }) => {
+        sent = body
+        return null
+      }),
+      'GET /admin/menu/items': (request) => {
+        if (request.url.searchParams.get('categoryId') !== 'cat-1') return paginatedHandler([LATTE_ROW, MATCHA_ROW])(request)
+        reads++
+        return { items: tea, page: 1, pageSize: 100, total: tea.length, totalPages: 1 }
+      },
+    })
+    const dialog = await openReorder(page)
+    await dialog.getByRole('button', { name: 'Move Oolong up' }).click()
+    expect(await orderShown(dialog)).toEqual(['Chai', 'Oolong', 'Green tea'])
+
+    // A colleague in another tab: the data-changed message makes this one read the list again.
+    const readAgain = () => page.evaluate(() => new BroadcastChannel('nuk-cafe-admin:data-changed').postMessage({ features: ['products'] }))
+    const before = reads
+    await readAgain()
+    await expect.poll(() => reads).toBeGreaterThan(before)
+    expect(await orderShown(dialog)).toEqual(['Chai', 'Oolong', 'Green tea'])
+    expect(await dialog.getByText('These items changed meanwhile').count()).toBe(0)
+
+    const ROOIBOS = summaryOf(menuItemOf('item-24', 'Rooibos', { categoryId: 'cat-1' }), { sortOrder: 4, version: 1 })
+    tea = [{ ...OOLONG, sortOrder: 1, version: 8 }, { ...GREEN, sortOrder: 2, version: 6 }, ROOIBOS]
+    await readAgain()
+    await dialog.getByText('Added at the end: “Rooibos”. Not in this category anymore: “Chai”. Someone else moved items too: your order replaces theirs.', { exact: false }).waitFor()
+    // Chai's row slides out first.
+    await expect.poll(() => orderShown(dialog)).toEqual(['Oolong', 'Green tea', 'Rooibos'])
+
+    await dialog.getByRole('button', { name: 'Move Rooibos up' }).click()
+    await dialog.getByRole('button', { name: 'Save order' }).click()
+    await toast(page, 'Order saved').waitFor()
+    expect(sent).toEqual({ categoryId: 'cat-1', items: [{ id: 'item-22', version: 8 }, { id: 'item-24', version: 1 }, { id: 'item-21', version: 6 }] })
   })
 
   it('filtered on a main category: starts with no category (its items sit in sub-categories), then a sub-category reorders', async () => {

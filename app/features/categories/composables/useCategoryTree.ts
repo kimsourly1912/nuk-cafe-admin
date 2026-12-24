@@ -1,5 +1,5 @@
 import type { MenuCategory } from '#shared/contracts/menu-categories'
-import { mergeOrder, moveItem } from '../schemas/category-sort'
+import { moveItem } from '../schemas/category-sort'
 import type { CategoryTree, TreeOrder } from '../schemas/category-tree'
 import { buildTree, countStatuses, filterTree, orderOf, reorderRequests } from '../schemas/category-tree'
 import { useCategoryMutations } from './useCategories'

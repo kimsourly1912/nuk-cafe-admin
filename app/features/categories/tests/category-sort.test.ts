@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bySortOrder, mergeOrder, moveItem } from '../schemas/category-sort'
+import { bySortOrder, moveItem } from '../schemas/category-sort'
 
 const category = (id: string, name: string, sortOrder: number) => ({ id, name, sortOrder })
 
@@ -7,12 +7,6 @@ describe('category sort order', () => {
   it('orders by sortOrder, then name', () => {
     const list = [category('a', 'Tea', 2), category('b', 'Juice', 1), category('c', 'Coffee', 2)]
     expect(bySortOrder(list).map(c => c.name)).toEqual(['Juice', 'Coffee', 'Tea'])
-  })
-
-  it('keeps a local order in line with the latest list', () => {
-    // 'c' was deleted elsewhere, 'h' was added elsewhere.
-    expect(mergeOrder(['d', 'c', 'a'], ['a', 'd', 'h'])).toEqual(['d', 'a', 'h'])
-    expect(mergeOrder([], ['b', 'a'])).toEqual(['b', 'a'])
   })
 
   it('moves one entry and ignores moves past either end', () => {
