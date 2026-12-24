@@ -102,6 +102,11 @@ export const staffMemberSchema = v.object({
   /** Signs in with a code from an authenticator app too (two-step sign-in, D242). Shown, never changed here. */
   twoFactorEnabled: v.boolean(),
   /**
+   * The account was made for this cafe, so an admin can give it a new temporary password (D315).
+   * `false`: the person had it before, or there is no record; they reset it by email.
+   */
+  createdHere: v.boolean(),
+  /**
    * When they last opened **this cafe's** admin or counter, to the hour (D248); `null`: not since it
    * was recorded. Never their sign-in at another cafe or as a customer.
    */

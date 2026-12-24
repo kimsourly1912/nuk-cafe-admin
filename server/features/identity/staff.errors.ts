@@ -5,6 +5,7 @@ export const StaffErrorCodes = {
   OWN_ACCESS: 'OWN_ACCESS',
   LAST_ADMIN: 'LAST_ADMIN',
   STAFF_ELSEWHERE: 'STAFF_ELSEWHERE',
+  STAFF_OWN_PASSWORD: 'STAFF_OWN_PASSWORD',
 } as const
 
 export const staffNotFound = () => notFound('This staff member')
@@ -30,6 +31,10 @@ export const lastAdmin = () =>
 /** A password reset for someone who also works at another cafe (D134): the password opens every one. */
 export const staffElsewhere = () =>
   apiError(409, StaffErrorCodes.STAFF_ELSEWHERE, 'This person also has access to another cafe, so you can\'t reset their password here. They can reset it from the sign-in page.')
+
+/** A password reset for an account this cafe didn't create, or has no record of creating (D315). */
+export const staffOwnPassword = () =>
+  apiError(409, StaffErrorCodes.STAFF_OWN_PASSWORD, 'This account wasn\'t created by your cafe, so only this person can reset its password. Ask them to use “Forgot password?” on the customer sign-in page.')
 
 /** Memberships naming a branch that doesn't exist or is archived. */
 export const unknownBranches = (indexes: number[]) => apiError(400, ErrorCodes.VALIDATION_FAILED, 'Some branches can\'t be used.', {

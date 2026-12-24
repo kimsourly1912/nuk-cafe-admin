@@ -1,6 +1,7 @@
-import { and, count, desc, eq, gte, lt } from 'drizzle-orm'
+import { and, count, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
+import { readInChunks } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { inJsonArray } from '#server/utils/query'
 import { auditEvents } from './platform.schema'
@@ -9,6 +10,24 @@ import type { AuditActor, AuditEntry, AuditFilter, AuditRow } from './platform.t
 // --- Columns and conditions ---
 
 const auditColumns = { id: auditEvents.id, at: auditEvents.at, tenantId: auditEvents.tenantId, actorId: auditEvents.actorId, action: auditEvents.action, targetType: auditEvents.targetType, targetId: auditEvents.targetId, metadata: auditEvents.metadata }
+
+/** A `staff.create` entry of the cafe that made a new account (its target), not one that existed. */
+const newStaffAccount = (tenantId: string) => and(
+  eq(auditEvents.targetType, 'user'),
+  eq(auditEvents.tenantId, tenantId),
+  eq(auditEvents.action, 'staff.create'),
+  sql`json_extract(${auditEvents.metadata}, '$.existingAccount') = 0`,
+)
+
+/** A platform entry that made a new account as the cafe's owner. The cafe is the target; `newOwnerId` is the person. */
+const newOwnerAccount = (tenantId: string) => and(
+  eq(auditEvents.targetType, 'tenant'),
+  eq(auditEvents.targetId, tenantId),
+  eq(auditEvents.tenantId, tenantId),
+  inArray(auditEvents.action, ['tenant.owner.add', 'tenant.owner.transfer']),
+  sql`json_extract(${auditEvents.metadata}, '$.newAccount') = 1`,
+)
+const newOwnerId = sql<string>`coalesce(json_extract(${auditEvents.metadata}, '$.ownerId'), json_extract(${auditEvents.metadata}, '$.toId'))`
 
 // --- Reads ---
 
@@ -36,6 +55,24 @@ export async function listAuditEvents(db: Db, filter: AuditFilter): Promise<{ ro
 /** Across cafes: what one platform actor did since `since`, as a scalar subquery for a guard in the caller's batch. */
 export function actorAuditCountSince(db: Db, actorId: string, action: string, since: Date): SQL {
   return db.$count(auditEvents, and(eq(auditEvents.actorId, actorId), eq(auditEvents.action, action), gte(auditEvents.at, since)))
+}
+
+/** Of these accounts, the ones the cafe's own history says were made for it. No entry: not in the set. */
+export async function accountsCreatedFor(db: Db, tenantId: string, userIds: string[]): Promise<Set<string>> {
+  const [staff, owners] = await Promise.all([
+    readInChunks(userIds, ids => db.select({ userId: auditEvents.targetId }).from(auditEvents)
+      .where(and(newStaffAccount(tenantId), inArray(auditEvents.targetId, ids)))),
+    readInChunks(userIds, ids => db.select({ userId: newOwnerId }).from(auditEvents)
+      .where(and(newOwnerAccount(tenantId), inArray(newOwnerId, ids)))),
+  ])
+  return new Set([...staff, ...owners].flatMap(row => row.userId ?? []))
+}
+
+/** The entries that say the account was made for the cafe, as a scalar for a guard in the caller's batch. */
+export function accountCreationCount(db: Db, tenantId: string, userId: string): SQL {
+  const staff = db.$count(auditEvents, and(newStaffAccount(tenantId), eq(auditEvents.targetId, userId)))
+  const owners = db.$count(auditEvents, and(newOwnerAccount(tenantId), eq(newOwnerId, userId)))
+  return sql`${staff} + ${owners}`
 }
 
 // --- Write statements ---

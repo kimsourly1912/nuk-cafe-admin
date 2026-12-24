@@ -8,15 +8,15 @@ import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import { profileStatement } from '#server/features/customers'
-import { auditStatement } from '#server/features/platform'
+import { accountsCreatedFor, auditStatement } from '#server/features/platform'
 import type { AuditActor } from '#server/features/platform'
 import type { Actor } from './identity.types'
 import { confirmationRequired } from './identity.errors'
 import { findTenantRole } from './identity.repository'
 import { lastWorkspaceVisits } from './visits.service'
-import { lastAdmin, ownAccess, staffAlreadyExists, staffChanged, staffElsewhere, staffNotFound, unknownBranches } from './staff.errors'
+import { lastAdmin, ownAccess, staffAlreadyExists, staffChanged, staffElsewhere, staffNotFound, staffOwnPassword, unknownBranches } from './staff.errors'
 import * as repo from './staff.repository'
-import type { AccountRow, MembershipRow } from './staff.repository'
+import type { AccountRow } from './staff.repository'
 import { generateTemporaryPassword, isSuperadmin, nextVersion } from './staff.rules'
 
 /**
@@ -29,7 +29,19 @@ import { generateTemporaryPassword, isSuperadmin, nextVersion } from './staff.ru
 
 type Memberships = { branchId: string, role: BranchRoleName }[]
 
-function toStaffMember(row: AccountRow, owners: Set<string>, memberships: MembershipRow[], visits: Map<string, Date>): StaffMember {
+/** What the cafe knows about these people besides their account. */
+async function staffFacts(db: Db, tenantId: string, ids: string[]) {
+  const [owners, memberships, visits, createdHere] = await Promise.all([
+    repo.ownersAmong(db, tenantId, ids),
+    repo.membershipsOf(db, tenantId, ids),
+    lastWorkspaceVisits(db, tenantId, ids),
+    accountsCreatedFor(db, tenantId, ids),
+  ])
+  return { owners, memberships, visits, createdHere }
+}
+
+function toStaffMember(row: AccountRow, facts: Awaited<ReturnType<typeof staffFacts>>): StaffMember {
+  const { owners, memberships, visits, createdHere } = facts
   return {
     id: row.id,
     name: row.name,
@@ -38,6 +50,7 @@ function toStaffMember(row: AccountRow, owners: Set<string>, memberships: Member
     memberships: memberships.filter(m => m.userId === row.id).map(m => ({ branchId: m.branchId, branchName: m.branchName, role: m.role as BranchRoleName })),
     mustChangePassword: Boolean(row.mustChangePassword),
     twoFactorEnabled: Boolean(row.twoFactorEnabled),
+    createdHere: createdHere.has(row.id),
     lastActiveAt: visits.has(row.id) ? toIso(visits.get(row.id)!) : null,
     version: row.updatedAt.getTime(),
     createdAt: toIso(row.createdAt),
@@ -48,7 +61,7 @@ function toStaffMember(row: AccountRow, owners: Set<string>, memberships: Member
 async function loadStaffMember(db: Db, tenantId: string, userId: string): Promise<StaffMember> {
   const row = await repo.findAccount(db, userId)
   if (!row || !await findTenantRole(db, tenantId, userId)) throw staffNotFound()
-  return toStaffMember(row, await repo.ownersAmong(db, tenantId, [userId]), await repo.membershipsOf(db, tenantId, [userId]), await lastWorkspaceVisits(db, tenantId, [userId]))
+  return toStaffMember(row, await staffFacts(db, tenantId, [userId]))
 }
 
 async function ensureActiveBranches(db: Db, tenantId: string, memberships: Memberships) {
@@ -87,9 +100,8 @@ async function runAccessBatch(db: Db, statements: Statement[], userId: string, e
 
 export async function listStaff(db: Db, actor: Actor, query: StaffListQuery): Promise<Page<StaffMember>> {
   const { rows, total } = await repo.listStaff(db, actor.tenantId, query)
-  const ids = rows.map(r => r.id)
-  const [owners, memberships, visits] = await Promise.all([repo.ownersAmong(db, actor.tenantId, ids), repo.membershipsOf(db, actor.tenantId, ids), lastWorkspaceVisits(db, actor.tenantId, ids)])
-  return toPage(rows.map(row => toStaffMember(row, owners, memberships, visits)), query, total)
+  const facts = await staffFacts(db, actor.tenantId, rows.map(r => r.id))
+  return toPage(rows.map(row => toStaffMember(row, facts)), query, total)
 }
 
 export async function getStaffMember(db: Db, actor: Actor, userId: string): Promise<StaffMember> {
@@ -248,7 +260,9 @@ export async function disableStaff(db: Db, actor: Actor, userId: string, input: 
  * so the old password (or whoever knew it) is out at once. Only for staff (a customer resets by
  * email), never one's own (Change password), and audited without the password. The password opens
  * every cafe the account belongs to, so only for an account of **this** cafe alone (D134): someone
- * who also works elsewhere, or a super admin, resets their own by email.
+ * who also works elsewhere, or a super admin, resets their own by email. And only for an account
+ * made for this cafe (D315), by its own history: anyone who had their account before, or whose
+ * account has no such record, resets it by email too.
  */
 export async function resetStaffPassword(db: Db, actor: Actor, userId: string, input: ResetStaffPasswordInput): Promise<StaffPasswordReset> {
   const { tenantId } = actor
@@ -256,6 +270,8 @@ export async function resetStaffPassword(db: Db, actor: Actor, userId: string, i
   const target = await repo.findAccount(db, userId)
   if (!target || target.anonymizedAt || !await findTenantRole(db, tenantId, userId)) throw staffNotFound()
   if (isSuperadmin(target.role) || await repo.hasAccessElsewhere(db, tenantId, userId)) throw staffElsewhere()
+  const createdHere = async () => (await accountsCreatedFor(db, tenantId, [userId])).has(userId)
+  if (!await createdHere()) throw staffOwnPassword()
   if (target.updatedAt.getTime() !== input.version) throw staffChanged()
 
   const temporaryPassword = generateTemporaryPassword()
@@ -264,6 +280,7 @@ export async function resetStaffPassword(db: Db, actor: Actor, userId: string, i
     repo.updatePasswordRequirementStatement(db, userId, target.updatedAt, nextVersion(target.updatedAt, now)),
     requireOneChange(db),
     repo.requireUnanonymizedAccount(db, userId),
+    repo.requireCreatedHere(db, tenantId, userId),
     repo.setPasswordStatement(db, userId, await hashPassword(temporaryPassword), now, await repo.hasPasswordAccount(db, userId)),
     repo.deleteSessionsStatement(db, userId),
     staffAudit(db, actor, tenantId, 'staff.password.reset', userId, {}),
@@ -272,9 +289,10 @@ export async function resetStaffPassword(db: Db, actor: Actor, userId: string, i
     await db.batch(statements as [Statement, ...Statement[]])
   }
   catch (error) {
+    if (!isStaleWrite(error)) throw error
+    if (!await createdHere()) throw staffOwnPassword()
     // Someone changed the account between the read and the write.
-    if (isStaleWrite(error)) throw staffChanged()
-    throw error
+    throw staffChanged()
   }
   return { staff: await loadStaffMember(db, tenantId, userId), temporaryPassword }
 }

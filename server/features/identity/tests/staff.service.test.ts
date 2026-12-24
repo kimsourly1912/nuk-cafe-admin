@@ -6,6 +6,7 @@ import type { CreateStaffInput, StaffListQuery } from '#shared/contracts/staff'
 import { seedDemoBranch } from '#server/features/branches'
 import { account, auditEvents, branchStaff, member, user } from '#server/db/tables'
 import { auditStatement } from '#server/features/platform'
+import { outboxMessages } from '#server/features/platform/platform.schema'
 import { newId } from '#server/utils/ids'
 import type { Db } from '#server/utils/batch'
 import { createTestAuth, signIn } from '#server/tests/support/auth'
@@ -327,6 +328,95 @@ describe('reset password (step 10.1, D115)', { tags: ['slow'] }, () => {
     await disableStaff(db, actor, created.staff.id, { version: created.staff.version })
     expect(await failure(resetStaffPassword(db, actor, created.staff.id, { version: created.staff.version }))).toEqual({ status: 404, code: 'NOT_FOUND' })
     expect(await failure(resetStaffPassword(db, actor, newId(), { version: 1 }))).toEqual({ status: 404, code: 'NOT_FOUND' })
+  })
+
+  /** The person's version now, as the staff page has it. */
+  const versionOf = async (id: string) => (await getStaffMember(db, actor, id)).version
+
+  describe('only for an account made for this cafe (D315)', () => {
+    /** Nothing about the sign-in changed: the password still works and no reset was recorded. */
+    async function expectUnchanged(email: string, password: string) {
+      await expect(signIn(auth, email, password)).resolves.toBeDefined()
+      expect(await db.select().from(auditEvents).where(eq(auditEvents.action, 'staff.password.reset'))).toEqual([])
+    }
+
+    it('refuses an account the person already had; the page knows it, and they reset it by email', async () => {
+      const email = 'dara@example.com'
+      const id = await signUpCustomer(email)
+      await db.update(user).set({ emailVerified: true }).where(eq(user.id, id))
+      const { staff } = await createStaff(db, actor, staffInput({ email }))
+      expect(staff.createdHere).toBe(false)
+      expect((await listStaff(db, actor, PAGE)).items.map(s => [s.email, s.createdHere])).toEqual([[email, false], ['owner@example.com', true]])
+      await expectApiError(() => resetStaffPassword(db, actor, id, { version: staff.version }), 409, 'STAFF_OWN_PASSWORD')
+      await expectUnchanged(email, 'the customer password')
+
+      await auth.api.requestPasswordReset({ body: { email, redirectTo: 'https://cafe.example/reset-password' } })
+      const [mail] = await db.select().from(outboxMessages).where(eq(outboxMessages.kind, 'identity.reset-password'))
+      const token = new URL((mail!.payload as { url: string }).url).pathname.split('/').at(-1)!
+      await auth.api.resetPassword({ body: { token, newPassword: 'their own new password' } })
+      const headers = await signIn(auth, email, 'their own new password')
+      expect((await auth.api.getSession({ headers }))?.user).toMatchObject({ id, mustChangePassword: false })
+    })
+
+    it('still refuses it after they were disabled and added again', async () => {
+      const id = await signUpCustomer('dara@example.com')
+      await db.update(user).set({ emailVerified: true }).where(eq(user.id, id))
+      const first = await createStaff(db, actor, staffInput({ email: 'dara@example.com' }))
+      await disableStaff(db, actor, id, { version: first.staff.version })
+      const { staff } = await createStaff(db, actor, staffInput({ email: 'dara@example.com' }))
+      await expectApiError(() => resetStaffPassword(db, actor, id, { version: staff.version }), 409, 'STAFF_OWN_PASSWORD')
+    })
+
+    it('allows an account this cafe made, also after they were disabled and added again', async () => {
+      const made = await createStaff(db, actor, staffInput())
+      expect(made.staff.createdHere).toBe(true)
+      await disableStaff(db, actor, made.staff.id, { version: made.staff.version })
+      const again = await createStaff(db, actor, staffInput())
+      expect(again).toMatchObject({ temporaryPassword: null, staff: { createdHere: true } })
+      const { temporaryPassword } = await resetStaffPassword(db, actor, made.staff.id, { version: again.staff.version })
+      await expect(signIn(auth, 'sophea@example.com', temporaryPassword)).resolves.toBeDefined()
+    })
+
+    it('refuses an account with no record of who made it', async () => {
+      const id = await signUpCustomer('dara@example.com')
+      await addBranchStaff(db, branchId, id, 'staff')
+      expect((await getStaffMember(db, actor, id)).createdHere).toBe(false)
+      const version = await versionOf(id)
+      await expectApiError(() => resetStaffPassword(db, actor, id, { version }), 409, 'STAFF_OWN_PASSWORD')
+      await expectUnchanged('dara@example.com', 'the customer password')
+      // An entry that doesn't say whether the account existed says nothing.
+      await db.batch([auditStatement(db, actor, { action: 'staff.create', targetType: 'user', targetId: id, metadata: { tenantId: TEST_TENANT } })])
+      await expectApiError(() => resetStaffPassword(db, actor, id, { version }), 409, 'STAFF_OWN_PASSWORD')
+    })
+
+    it('counts only this cafe\'s own record: another cafe having made the account isn\'t enough', async () => {
+      const other = await ensureTenant(db, 'tenant-2')
+      const otherOwner = await seedFirstOwner(db, other, { name: 'Their owner', email: 'their-owner@example.com' })
+      const theirs: Actor = { userId: otherOwner!.staff.id, tenantId: other, role: 'owner' }
+      const theirBranch = newId()
+      await insertBranch(db, { id: theirBranch, name: 'Their branch', timezone: 'Asia/Phnom_Penh', tenantId: other })
+      const made = await createStaff(db, theirs, staffInput({ memberships: [{ branchId: theirBranch, role: 'staff' }] }))
+      await disableStaff(db, theirs, made.staff.id, { version: made.staff.version })
+
+      const { staff } = await createStaff(db, actor, staffInput())
+      expect(staff.createdHere).toBe(false)
+      await expectApiError(() => resetStaffPassword(db, actor, staff.id, { version: staff.version }), 409, 'STAFF_OWN_PASSWORD')
+      await expectUnchanged('sophea@example.com', made.temporaryPassword!)
+    })
+
+    it('checks the record again when it saves', async () => {
+      const { staff, temporaryPassword } = await createStaff(db, actor, staffInput())
+      const racing = interleaved(db, () => db.delete(auditEvents).where(eq(auditEvents.targetId, staff.id)))
+      await expectApiError(() => resetStaffPassword(racing, actor, staff.id, { version: staff.version }), 409, 'STAFF_OWN_PASSWORD')
+      await expectUnchanged('sophea@example.com', temporaryPassword!)
+    })
+
+    it('an account changed between the read and the save gets no new password', async () => {
+      const { staff, temporaryPassword } = await createStaff(db, actor, staffInput())
+      const racing = interleaved(db, () => db.update(user).set({ updatedAt: new Date(staff.version + 1) }).where(eq(user.id, staff.id)))
+      await expectApiError(() => resetStaffPassword(racing, actor, staff.id, { version: staff.version }), 409, 'VERSION_CONFLICT')
+      await expectUnchanged('sophea@example.com', temporaryPassword!)
+    })
   })
 
   it('two admins resetting the same person at once: one wins, and only its password works', async () => {

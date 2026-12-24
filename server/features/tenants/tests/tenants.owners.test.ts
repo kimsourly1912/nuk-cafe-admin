@@ -10,8 +10,8 @@ import { addBranchStaff, createAdmin, createTestDb, createUser, ensureTenant, in
 import { createTestAuth, signIn } from '#server/tests/support/auth'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
-import { banAccount, disableStaff, updateStaffAccess } from '#server/features/identity'
-import { addOwner, getOwnerAccount, getTenant, listTenants, removeOwner, searchOwnerAccounts, transferOwner, updateTenantNotes } from '#server/features/tenants'
+import { banAccount, disableStaff, getStaffMember, resetStaffPassword, updateStaffAccess } from '#server/features/identity'
+import { addOwner, createTenant, getOwnerAccount, getTenant, listTenants, removeOwner, searchOwnerAccounts, transferOwner, updateTenantNotes } from '#server/features/tenants'
 import { tenantNotes } from '#server/features/tenants/tenants.schema'
 
 // A cafe's owners and internal notes in the platform console (step P2, D189): add, remove and
@@ -371,5 +371,44 @@ describe('internal notes', () => {
   it('refuses a phone that isn\'t one, and an unknown cafe', async () => {
     expect(v.safeParse(updateTenantNotesSchema, { version: 0, contactName: '', contactPhone: '12', notes: '' }).success).toBe(false)
     await expectApiError(() => updateTenantNotes(db, actor, 'tenant-404', notes(0)), 404, 'NOT_FOUND')
+  })
+})
+
+describe('password reset by the cafe, for owners the platform added (D315)', () => {
+  /** Another owner of the cafe tries to reset the person's password. */
+  async function resetAs(ownerId: string, userId: string) {
+    const { version, createdHere } = await getStaffMember(db, ownerActor(ownerId), userId)
+    return { createdHere, reset: () => resetStaffPassword(db, ownerActor(ownerId), userId, { version }) }
+  }
+
+  it.each(['add', 'transfer'] as const)('allows an account made by %s, refuses one that existed', async (how) => {
+    const keeper = await createAdmin(db, 'keeper@example.com')
+    const change = async (owner: AddOwnerInput['owner']) => {
+      if (how === 'add') return addOwner(db, actor, TEST_TENANT, await addInput(owner))
+      const leaving = await createAdmin(db, `leaving-${owner.kind}@example.com`)
+      return transferOwner(db, actor, TEST_TENANT, leaving.userId, await addInput(owner))
+    }
+    const person = await createUser(db, 'dara@example.com', 'Dara')
+    await db.update(user).set({ emailVerified: true }).where(eq(user.id, person.id))
+    await change(existing(person.id))
+    const refused = await resetAs(keeper.userId, person.id)
+    expect(refused.createdHere).toBe(false)
+    await expectApiError(refused.reset, 409, 'STAFF_OWN_PASSWORD')
+
+    await change({ kind: 'new', name: 'Nary', email: 'nary@example.com' })
+    const [made] = await db.select({ id: user.id }).from(user).where(eq(user.email, 'nary@example.com'))
+    const allowed = await resetAs(keeper.userId, made!.id)
+    expect(allowed.createdHere).toBe(true)
+    await expect(allowed.reset()).resolves.toMatchObject({ temporaryPassword: expect.any(String) })
+  })
+
+  it('knows the first owner of a new cafe the same way', async () => {
+    const person = await createUser(db, 'dara@example.com', 'Dara')
+    await db.update(user).set({ emailVerified: true }).where(eq(user.id, person.id))
+    const newCafe = (slug: string, owner: AddOwnerInput['owner']) => createTenant(db, actor, { name: slug, slug, branchName: 'First', timezone: 'Asia/Phnom_Penh', owner })
+    const firstOwner = async (created: Awaited<ReturnType<typeof newCafe>>) =>
+      getStaffMember(db, { userId: created.owner.id, tenantId: created.tenant.id, role: 'owner' }, created.owner.id)
+    expect((await firstOwner(await newCafe('made-new', { kind: 'new', name: 'Nary', email: 'nary@example.com' }))).createdHere).toBe(true)
+    expect((await firstOwner(await newCafe('had-one', existing(person.id)))).createdHere).toBe(false)
   })
 })

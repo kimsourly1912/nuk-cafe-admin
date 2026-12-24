@@ -6,6 +6,7 @@ import { insertAll, readInChunks, requireCount } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { byName, firstRow, hasAny, inTenant, readPage, searchIn } from '#server/utils/query'
 import { activeBranch } from '#server/features/branches'
+import { accountCreationCount } from '#server/features/platform'
 import { account, branches, branchStaff, member, session, user } from '#server/db/tables'
 import { accountCanSignIn, ownerCanSignIn, registeredAccount } from './identity.repository'
 
@@ -214,6 +215,11 @@ export function otherOwnerCanSignIn(db: Db, tenantId: string, userId: string): P
 /** Aborts the batch unless the account is still eligible: disabling it meanwhile must not be missed. */
 export function requireEligibleAccount(db: Db, userId: string): Statement {
   return requireCount(db, db.$count(user, and(eq(user.id, userId), eligibleAccount)), 1)
+}
+
+/** Aborts the batch unless the cafe's own history says the account was made for it (D315). */
+export function requireCreatedHere(db: Db, tenantId: string, userId: string): Statement {
+  return requireCount(db, sql`(${accountCreationCount(db, tenantId, userId)}) > 0`, 1)
 }
 
 export function requireUnanonymizedAccount(db: Db, userId: string): Statement {

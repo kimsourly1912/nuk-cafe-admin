@@ -356,6 +356,14 @@ describe('resetting a password (step 10.1, D115)', () => {
     expect(writes(api.calls)).toEqual([])
   })
 
+  it.each([undefined, 390])('doesn\'t offer it for an account the person already had, and says what they do (width %s, D315)', async (width) => {
+    const { page, api } = await open([SELF, { ...SOPHEA, createdHere: false }, VANNA], {}, width)
+    const item = await rowAction(page, 'Sophea', 'Reset password')
+    await expect.poll(() => item.getAttribute('data-disabled')).not.toBeNull()
+    await item.getByText('They reset it themselves: “Forgot password?” on the customer sign-in page').waitFor()
+    expect(writes(api.calls)).toEqual([])
+  })
+
   it('won\'t reset your own (Change password is in your account menu)', async () => {
     const { page } = await open()
     const item = await rowAction(page, 'alice', 'Reset password')
