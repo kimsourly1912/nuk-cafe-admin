@@ -18,6 +18,7 @@
  */
 import type { CounterOrder } from '#shared/contracts/orders'
 import { openingText } from '~/features/menu'
+import { useBranchOpening } from '../composables/useBranchOpening'
 import { useBranchPause } from '../composables/useBranchPause'
 import { useCounterActions } from '../composables/useCounterActions'
 import { useCounterQueue } from '../composables/useCounterQueue'
@@ -46,9 +47,9 @@ watch(longStale, (stale) => {
 })
 // The tab says how many orders wait for payment, so a background tab still shows them (D149).
 useHead({ title: () => queueTitle(queue.value?.orders ?? [], longStale.value) })
-const status = useApiQuery('counter:branch-status', request => apiClient.public.branches.list(undefined, request), { server: false })
-const branchStatus = computed(() => status.data.value?.find(b => b.id === branchId.value) ?? null)
-const closedNote = computed(() => (branchStatus.value ? openingText(branchStatus.value) : undefined))
+// Open or closed is part of the queue's answer too, so it follows the branch while the page stays open.
+const opening = useBranchOpening(branchId, { fromQueue: true })
+const closedNote = computed(() => (opening.value ? openingText(opening.value) : undefined))
 // Online orders paused (D199): part of the queue's answer, so another tablet's pause shows here too.
 const { current: pause, pausedUntil, resume } = useBranchPause(branchId, { fromQueue: true })
 const canResume = computed(() => !!branch.value && branch.value.role !== 'staff')
@@ -136,7 +137,7 @@ useSeoMeta({ robots: 'noindex' })
     <CounterHeader
       v-model:search="search"
       :branch-id="branchId"
-      pause-from-queue
+      from-queue
     />
 
     <div
@@ -163,7 +164,7 @@ useSeoMeta({ robots: 'noindex' })
         :finished-count="queue?.finishedToday ?? null"
       />
       <div
-        v-if="closedNote || (branchStatus && !branchStatus.openNow)"
+        v-if="opening && !opening.openNow"
         class="px-4 pt-3"
       >
         <UAlert
@@ -174,7 +175,7 @@ useSeoMeta({ robots: 'noindex' })
         />
       </div>
       <div
-        v-if="pausedUntil && branchStatus?.openNow !== false"
+        v-if="pausedUntil && opening?.openNow !== false"
         class="px-4 pt-3"
       >
         <!-- A status, announced politely: another tablet's pause appears here without a click. -->

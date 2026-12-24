@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CancelOrderInput, PayOrderInput } from '#shared/contracts/orders'
 import { cancelOrderSchema, toRiel } from '#shared/contracts/orders'
-import { pauseBranch, updateBranchSettings } from '#server/features/branches'
+import { getBranchOpening, pauseBranch, updateBranchSettings } from '#server/features/branches'
 import type { Actor, BranchActor } from '#server/features/identity'
 import { createCategory, createItem, publishItem } from '#server/features/menu'
 import { auditEvents, idempotencyKeys } from '#server/features/platform/platform.schema'
@@ -155,6 +155,25 @@ describe('the queue', () => {
     expect(paused).toMatchObject({ pausedUntil: monday('12:15').toISOString(), reason: 'Rush' })
     expectOutput(apiContract.counter.orders.queue, elsewhere)
     expect((await listCounterQueue(db, { ...cashier, branchId: otherBranchId }, monday('12:15'))).pause.pausedUntil).toBeNull()
+  })
+
+  it('says whether the branch is open at each refresh, from its own hours (7:00 to 21:00)', async () => {
+    await updateBranchSettings(db, admin, otherBranchId, { version: 2, hours: [] })
+    const opening = async (hhmm: string, by = cashier) => (await listCounterQueue(db, by, monday(hhmm))).opening
+    expect(await opening('06:45')).toEqual({ openNow: false, closesInMinutes: null, nextOpening: { weekday: 1, startMinute: 420, inDays: 0 } })
+    expect(await opening('07:00')).toEqual({ openNow: true, closesInMinutes: 840, nextOpening: null })
+    expect(await opening('20:59')).toEqual({ openNow: true, closesInMinutes: 1, nextOpening: null })
+    expect(await opening('21:00')).toEqual({ openNow: false, closesInMinutes: null, nextOpening: { weekday: 2, startMinute: 420, inDays: 1 } })
+    expect(await opening('12:00', { ...cashier, branchId: otherBranchId })).toEqual({ openNow: false, closesInMinutes: null, nextOpening: null })
+  })
+
+  it('another cafe\'s hours never open this one', async () => {
+    const foreign = newId()
+    await insertBranch(db, { id: foreign, name: 'Bean Street', tenantId: 'tenant-2', timezone: 'Asia/Phnom_Penh', status: 'active' })
+    await updateBranchSettings(db, { ...admin, tenantId: 'tenant-2' }, foreign, { version: 1, hours: allWeek })
+    const clock = { id: foreign, timeZone: 'Asia/Phnom_Penh' }
+    expect((await getBranchOpening(db, 'tenant-2', clock, NOON)).openNow).toBe(true)
+    expect((await getBranchOpening(db, TEST_TENANT, clock, NOON)).openNow).toBe(false)
   })
 
   it('another branch\'s order is not found, like an unknown one', async () => {

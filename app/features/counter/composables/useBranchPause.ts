@@ -1,4 +1,6 @@
+import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
 import type { BranchPause, PauseBranchInput } from '#shared/contracts/branches'
+import { HEADER_REFRESH_MS } from './useBranchOpening'
 import { useCounterQueueQuery } from './useCounterQueue'
 
 /** Where a counter page reads the pause from, and where a pause saved here goes at once. */
@@ -21,7 +23,11 @@ function pauseInQueue(branchId: MaybeRefOrGetter<string>): PauseSource {
 }
 
 function pauseAlone(branchId: MaybeRefOrGetter<string>): PauseSource {
-  const { data, refresh } = useApiQuery(() => `counter:pause:${toValue(branchId)}`, request => apiClient.counter.pause.get({ branchId: toValue(branchId) }, request), { server: false })
+  const { data, pending, refresh } = useApiQuery(() => `counter:pause:${toValue(branchId)}`, request => apiClient.counter.pause.get({ branchId: toValue(branchId) }, request), { server: false })
+  const visibility = useDocumentVisibility()
+  useIntervalFn(() => {
+    if (visibility.value === 'visible' && !pending.value) void refresh()
+  }, HEADER_REFRESH_MS)
   return {
     current: computed(() => data.value ?? null),
     save: (saved) => {
@@ -36,7 +42,8 @@ function pauseAlone(branchId: MaybeRefOrGetter<string>): PauseSource {
  * the queue's banner), set by managers and owners (the server checks `branch: ['pause']`).
  *
  * `fromQueue` (the queue page and its header): read from the queue's answer, so each refresh is one
- * request and another tablet's pause shows within 10 seconds. The other counter pages ask for it.
+ * request and another tablet's pause shows within 10 seconds. The other counter pages
+ * ask for it, every 30 seconds.
  *
  * A saved pause shows at once. An answer asked for before it can't put the old state back: the
  * mutation's `invalidate` drops every counter read already on its way, then reads again.

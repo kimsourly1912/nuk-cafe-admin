@@ -1,5 +1,5 @@
 import { captureSnapshotGuard } from '#server/utils/query'
-import type { BranchCounts, BranchPause, BranchSettings, CreateBranchInput, PauseBranchInput, PauseChoice, CreateTableInput, DiningTable, PublicBranch, PublicBranchListEntry, PublicTable, ScannedTable, TableListQuery, TableVersionInput, UpdateBranchSettingsInput, UpdateTableInput } from '#shared/contracts/branches'
+import type { BranchCounts, BranchOpening, BranchPause, BranchSettings, CreateBranchInput, PauseBranchInput, PauseChoice, CreateTableInput, DiningTable, PublicBranch, PublicBranchListEntry, PublicTable, ScannedTable, TableListQuery, TableVersionInput, UpdateBranchSettingsInput, UpdateTableInput } from '#shared/contracts/branches'
 import { MAX_BRANCH_TABLES, MAX_BRANCHES } from '#shared/contracts/branches'
 import type { WeeklyWindow } from '#shared/contracts/common'
 import { LAST_ORDERS_MINUTES } from '#shared/contracts/orders'
@@ -87,15 +87,30 @@ export async function listActiveBranchClocks(db: Db, tenantId: string): Promise<
   return (await repo.listActiveBranches(db, tenantId)).map(branch => ({ id: branch.id, name: branch.name, timeZone: branch.timezone }))
 }
 
+/** Open by these hours at the branch's local time, or when it opens. */
+function openingAt(hours: WeeklyWindow[], at: ReturnType<typeof localTime>): BranchOpening {
+  const openNow = hours.some(window => isInWindow(window, at))
+  const closesInMinutes = openNow ? minutesUntilClosed(hours, at) : null
+  return {
+    openNow,
+    closesInMinutes: closesInMinutes === MINUTES_PER_WEEK ? null : closesInMinutes,
+    nextOpening: openNow ? null : nextStart(hours, at),
+  }
+}
+
+/** Whether the branch is open at `now`, for a caller that already has its clock (the counter's queue). */
+export async function getBranchOpening(db: Db, tenantId: string, branch: Pick<BranchClock, 'id' | 'timeZone'>, now: Date): Promise<BranchOpening> {
+  return openingAt(await repo.hoursOf(db, tenantId, branch.id), localTime(now, branch.timeZone))
+}
+
 /** The branch as customers see it at `now`: open by its hours on its own clock, or when it opens. */
 function toPublicBranch(branch: BranchRow, hours: WeeklyWindow[], now: Date): PublicBranch {
   const at = localTime(now, branch.timezone)
-  const openNow = hours.some(window => isInWindow(window, at))
-  const closesInMinutes = openNow ? minutesUntilClosed(hours, at) : null
+  const { openNow, closesInMinutes, nextOpening: opensNext } = openingAt(hours, at)
   const pausedUntil = openNow ? activePause(branch, now) : null
-  let nextOpening = openNow ? null : nextStart(hours, at)
+  let nextOpening = opensNext
   // A pause ending during the last 15 minutes leaves no time to place an order.
-  const pausedThroughCutoff = pausedUntil !== null && closesInMinutes !== null && closesInMinutes !== MINUTES_PER_WEEK
+  const pausedThroughCutoff = pausedUntil !== null && closesInMinutes !== null
     && Date.parse(pausedUntil) >= minuteStart(now) + (closesInMinutes - LAST_ORDERS_MINUTES) * 60_000
   if (pausedThroughCutoff && closesInMinutes !== null) {
     // Skip adjacent windows. Keep the offset relative to today, including overnight hours.
@@ -108,7 +123,7 @@ function toPublicBranch(branch: BranchRow, hours: WeeklyWindow[], now: Date): Pu
     phone: branch.phone ?? null,
     timezone: branch.timezone,
     openNow,
-    closesInMinutes: closesInMinutes === MINUTES_PER_WEEK ? null : closesInMinutes,
+    closesInMinutes,
     nextOpening,
     pausedUntil,
     ...(pausedThroughCutoff && { pausedThroughCutoff: true }),
