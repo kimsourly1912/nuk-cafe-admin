@@ -82,7 +82,7 @@ The webhook must receive `channel_post`: making a code adds it to the webhook's 
 
 - `marketing_channels`: kind (`telegram_channel`), the Telegram chat id, title, username, subscribers, status (connected, removed, disconnected), who connected it and when; unique per tenant and chat, so one channel can serve two cafes.
 - `marketing_channel_links`: the code's hash, its status (waiting, confirm, connected, cancelled), the channel found, who made it, expiry.
-- `marketing_posts`: the promotion and the channel, status (pending, sent, failed, cancelled), the caption and the message as sent (HTML, the poster's key, the button), when, tries, the next try, the post's id and link in Telegram, the reason.
+- `marketing_posts`: the promotion and the channel, status (pending, sent, failed, cancelled), the caption and the message (HTML, the button, and the poster's key when made with one: the promotion's current poster is sent), when, tries, the next try, the post's id and link in Telegram, the reason.
 - `orders.source` (`telegram`, `facebook` or null).
 
 ### API
@@ -101,8 +101,8 @@ Scheduled posts: `marketing:deliver-posts` every minute.
 ### Screens
 
 - **Channels**: the Telegram channels (Connected, or Bot removed with Reconnect; ⋮ Open in Telegram, Disconnect) and a Facebook Page card marked Coming soon.
-- **A promotion's page**: **Posts** (Sent with View post, Scheduled with Cancel, Sending or Retrying, Failed with the reason and Try again, Cancelled) and **Post to channels** for a live or scheduled promotion: the channels, the caption started from the promotion, Include the poster, Now or Later (this device's time, up to 30 days), the post as followers see it. Results add "N orders from Telegram posts".
-- **The customer menu**: `?promo=<id>` opens that offer (or says it isn't on anymore); `?src=telegram` is kept in the browser for 24 hours and sent with the next order. Both leave the address.
+- **A promotion's page**: **Posts** (Sent with View post, Scheduled with Cancel, Sending or Retrying, Failed with the reason and Try again, Cancelled) and **Post to channels** for a live or scheduled promotion: the channels, the caption started from the promotion, Include the poster, Now or Later (this device's time, up to 30 days and not after the last day), the post as followers see it. Results add "N orders from Telegram posts".
+- **The customer menu**: `?promo=<id>` opens that offer (or says it isn't on right now); `?src=telegram` is kept in the browser for 24 hours and sent with the next order. Both leave the address.
 
 ## M2b: post to a Facebook Page (planned)
 
