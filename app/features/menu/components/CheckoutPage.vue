@@ -25,7 +25,7 @@ import { tableName } from '~/features/orders'
 import { useCheckout } from '../composables/useCheckout'
 import type { CartLine } from '../utils/cart'
 import { priceKey } from '../utils/cart'
-import { checkoutWaitMessage } from '../utils/checkout'
+import { checkoutWaitMessage, previousTotalMinor } from '../utils/checkout'
 import { openingText } from '../utils/opening'
 import CheckoutLine from './CheckoutLine.vue'
 import bagPicture from '~/assets/illustrations/cafe-shopping-bag.svg?no-inline'
@@ -49,6 +49,12 @@ const needsPricesForEditedOrder = computed(() => recovery.value === 'approved' &
 // By key, not position: removing a line keeps the others' prices while the new quote comes.
 const quotedLine = (cartLine: CartLine) =>
   quoted.value?.lines.find(line => priceKey(line) === priceKey(cartLine))
+/** The old prices' total for the order as it is now, when it differs. */
+const oldTotal = computed(() => {
+  if (!change.value || !quoted.value) return undefined
+  const total = previousTotalMinor(change.value, quoted.value)
+  return total === quoted.value.totalMinor ? undefined : total
+})
 // No price for a line yet means its quote is on its way, unless the quote failed (said above).
 const lineLoading = (cartLine: CartLine) => !quotedLine(cartLine) && !quote.error.value
 const linesLoading = computed(() => lines.value.some(lineLoading))
@@ -412,9 +418,9 @@ useSeoMeta({ robots: 'noindex' })
                     class="text-lg font-semibold text-highlighted"
                   >
                     <span
-                      v-if="change?.previousTotalMinor !== undefined && change?.previousTotalMinor !== null && change.previousTotalMinor !== quoted.totalMinor"
+                      v-if="oldTotal !== undefined"
                       class="me-1 text-sm font-normal text-muted line-through"
-                    >{{ formatMinor(change.previousTotalMinor) }}</span>
+                    >{{ formatMinor(oldTotal) }}</span>
                     {{ formatMinor(quoted.totalMinor) }}
                   </span>
                 </div>

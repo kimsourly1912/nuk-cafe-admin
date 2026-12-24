@@ -26,6 +26,7 @@ async function signInOverHttp(account: { email: string, password: string }) {
   return response.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
 }
 
+const ALWAYS_OPEN = { openNow: true, closesInMinutes: null, nextOpening: null }
 const NOT_PAUSED = { branchId: '', pausedUntil: null, reason: null, pausedByName: null }
 
 /** One Banana Bread ($2.25) at Riverside, placed by `customer`. */
@@ -111,7 +112,7 @@ async function longQueue(page: Page) {
     paymentDueAt: new Date(now + 1_800_000).toISOString(),
   }))
   await page.route('**/api/c/nuk/counter/*/orders', route => route.fulfill({
-    json: { orders, khrRate: null, khqr: null, pause: NOT_PAUSED, serverTime: new Date(now).toISOString(), finishedToday: 0 },
+    json: { orders, khrRate: null, khqr: null, pause: NOT_PAUSED, opening: ALWAYS_OPEN, serverTime: new Date(now).toISOString(), finishedToday: 0 },
   }))
 }
 
@@ -135,7 +136,7 @@ describe('the counter', () => {
     }))
     const { page } = await cashierAtCounter(1180, async (page) => {
       await page.route('**/api/c/nuk/counter/*/orders', route => route.fulfill({
-        json: { orders, khrRate: null, khqr: null, pause: NOT_PAUSED, serverTime: now, finishedToday: 2 },
+        json: { orders, khrRate: null, khqr: null, pause: NOT_PAUSED, opening: ALWAYS_OPEN, serverTime: now, finishedToday: 2 },
       }))
     })
     const search = page.getByRole('textbox', { name: 'Search orders by number or name' })

@@ -169,6 +169,10 @@ export const publicBranchSchema = v.object({
 })
 export type PublicBranch = v.InferOutput<typeof publicBranchSchema>
 
+/** Whether a branch is open now by its hours, as the counter's queue carries it. */
+export const branchOpeningSchema = v.pick(publicBranchSchema, ['openNow', 'closesInMinutes', 'nextOpening'])
+export type BranchOpening = v.InferOutput<typeof branchOpeningSchema>
+
 /** The public branch list also describes Explore availability. */
 export const publicBranchListEntrySchema = v.object({
   ...publicBranchSchema.entries,

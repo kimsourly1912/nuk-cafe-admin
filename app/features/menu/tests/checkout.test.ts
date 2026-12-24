@@ -3,7 +3,7 @@ import type { CheckoutQuote, QuoteLine } from '#shared/contracts/orders'
 import { ApiError } from '~/utils/api-error'
 import { addLine, canAddLine, lineKey, parseLines, setLineNote } from '../utils/cart'
 import type { CartLine } from '../utils/cart'
-import { checkoutRetrySeconds, orderLines, placeFailure, priceChange } from '../utils/checkout'
+import { checkoutRetrySeconds, orderLines, placeFailure, previousTotalMinor, priceChange } from '../utils/checkout'
 
 const cartLine = (variationId: string, over: Partial<CartLine> = {}): CartLine =>
   ({ key: lineKey(variationId, []), itemId: `item-${variationId}`, variationId, modifierIds: [], quantity: 1, name: variationId, note: null, ...over })
@@ -46,7 +46,17 @@ describe('price changes the customer didn\'t cause', () => {
     const next = quote([quoteLine('v1', 450, 2), quoteLine('v2', 250)])
     const change = priceChange(seen, next)!
     expect([...change.previousUnitPrices]).toEqual([[lineKey('v1', []), 425]])
-    expect([seen.totalMinor, change.previousTotalMinor, next.totalMinor]).toEqual([1100, 1100, 1150])
+    expect([seen.totalMinor, previousTotalMinor(change, next), next.totalMinor]).toEqual([1100, 1100, 1150])
+  })
+
+  it('the old total follows the order on the page: a new quantity, another line, or the changed line removed', () => {
+    const change = priceChange(quote([quoteLine('v1', 300)]), quote([quoteLine('v1', 350)]))!
+    const oldTotal = (lines: QuoteLine[]) => previousTotalMinor(change, quote(lines))
+    expect(oldTotal([quoteLine('v1', 350, 3)])).toBe(900)
+    expect(oldTotal([quoteLine('v1', 350), quoteLine('v2', 250)])).toBe(550)
+    // Nothing on the page changed price: the same as the total, so nothing is struck through.
+    expect(oldTotal([quoteLine('v2', 250, 2)])).toBe(500)
+    expect(oldTotal([quoteLine('v1', null), quoteLine('v2', 250)])).toBe(250)
   })
 
   it('their own quantity change, a removed line, or the first quote isn\'t', () => {
@@ -61,9 +71,18 @@ describe('a refused order', () => {
   const refused = (status: number, code: string) => ApiError.fromResponse(status, { statusCode: status, data: { code, message: `server: ${code}` } })
 
   it('prices, items or hours changed: ask again and say why', () => {
-    for (const code of ['PRICES_CHANGED', 'ORDER_NOT_ORDERABLE', 'ORDERING_CLOSED']) {
-      expect(placeFailure(refused(409, code))).toEqual({ kind: 'requote', message: `server: ${code}` })
+    expect(placeFailure(refused(409, 'PRICES_CHANGED'))).toEqual({ kind: 'requote', message: 'server: PRICES_CHANGED' })
+    for (const code of ['ORDER_NOT_ORDERABLE', 'ORDERING_CLOSED']) {
+      expect(placeFailure(refused(409, code))).toEqual({ kind: 'requote', message: `server: ${code}`, untilOrderable: true })
     }
+  })
+
+  it('only "can\'t be ordered now" is solved by an orderable quote', () => {
+    const others = [
+      refused(409, 'PRICES_CHANGED'), refused(409, 'TABLE_UNAVAILABLE'), refused(409, 'TOO_MANY_UNPAID_ORDERS'), refused(422, 'IDEMPOTENCY_MISMATCH'),
+      ApiError.fromResponse(401, {}), ApiError.fromResponse(429, {}), ApiError.fromResponse(500, {}), new TypeError('Failed to fetch'),
+    ]
+    for (const error of others) expect(placeFailure(error).untilOrderable).toBeUndefined()
   })
 
   it('a table, the unpaid limit, the gates, and a lost answer', () => {

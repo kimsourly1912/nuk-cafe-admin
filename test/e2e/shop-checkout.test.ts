@@ -604,6 +604,85 @@ describe('placing an order', () => {
   })
 })
 
+describe('a refusal and the next quote', () => {
+  it('sold out at Place order: the refusal goes once the item is removed and the new quote is good', async () => {
+    const { page } = await open('/c/nuk')
+    await addToOrder(page, 'Banana Bread')
+    await addToOrder(page, 'Blueberry Muffin')
+    await reviewOrder(page)
+    await page.getByLabel('Your name').fill('Sold out guest')
+    await button(page, 'Place order · $4.25').waitFor()
+    const muffin = '(select v.id from menu_item_variations v join menu_items i on i.id = v.item_id where i.name = \'Blueberry Muffin\' and i.tenant_id = b.tenant_id limit 1)'
+    await sql(`insert or replace into branch_item_states (tenant_id, branch_id, variation_id, sold_out, updated_by, updated_at) select b.tenant_id, b.id, ${muffin}, 1, 'e2e', ? from branches b where b.id = ?`, [Date.now(), seed.openBranchId])
+    try {
+      await button(page, 'Place order · $4.25').click()
+      const refusal = page.getByRole('alert').filter({ hasText: 'Something in your order can\'t be ordered right now.' })
+      await refusal.waitFor()
+      // The quote asked for after the refusal still has the problem: the refusal stays with it.
+      const line = page.getByRole('listitem', { name: 'Blueberry Muffin' })
+      await line.getByRole('button', { name: /^Remove/ }).first().click()
+      await expect.poll(() => button(page, 'Place order · $2.25').isEnabled()).toBe(true)
+      await refusal.waitFor({ state: 'hidden', timeout: 5000 })
+    }
+    finally {
+      await sql('update branch_item_states set sold_out = 0 where updated_by = \'e2e\' and branch_id = ?', [seed.openBranchId])
+    }
+  })
+
+  it.each([
+    { status: 503, code: 'INTERNAL', message: /couldn't confirm your order/i },
+    { status: 422, code: 'IDEMPOTENCY_MISMATCH', message: /Check Your orders for your earlier order before placing another/ },
+  ])('$code stays after a good quote: the quote can\'t say what happened to the order', async ({ status, code, message }) => {
+    const { page } = await open('/c/nuk')
+    await addToOrder(page, 'Banana Bread')
+    await page.clock.install()
+    await reviewOrder(page)
+    await page.getByLabel('Your name').fill('Unknown reply guest')
+    allowBrowserProblems(/POST \/api\/c\/nuk\/shop\/orders → (503|422)/)
+    const keys: (string | undefined)[] = []
+    await page.route('**/api/c/nuk/shop/orders', async (route) => {
+      keys.push(route.request().headers()['idempotency-key'])
+      await route.fulfill({ status, json: { statusCode: status, data: { code } } })
+    })
+    await button(page, 'Place order · $2.25').click()
+    const notice = page.getByRole('alert').filter({ hasText: message })
+    await notice.waitFor()
+
+    const quoted = page.waitForResponse(response => response.url().endsWith('/public/checkout/quote'))
+    await page.clock.runFor('01:01')
+    expect((await (await quoted).json() as CheckoutQuote).orderable).toBe(true)
+    await page.waitForTimeout(300)
+    expect(await notice.isVisible()).toBe(true)
+    if (status === 503) {
+      await notice.getByRole('button', { name: 'Try again' }).click()
+      await expect.poll(() => keys.length).toBe(2)
+      expect(keys[1]).toBe(keys[0])
+    }
+  })
+
+  it('the crossed-out total is for the quantities on the page, not the ones when the price changed', async () => {
+    const { page } = await open('/c/nuk')
+    await addToOrder(page, 'Blueberry Muffin')
+    await reviewOrder(page)
+    await page.getByLabel('Your name').fill('Old total guest')
+    await button(page, 'Place order · $2.00').waitFor()
+    await setMuffinPrice(250)
+    try {
+      await button(page, 'Place order · $2.00').click()
+      const summary = page.getByRole('complementary', { name: 'Order summary' })
+      await expect.poll(() => summary.locator('.line-through').allTextContents()).toEqual(['$2.00'])
+      const add = button(page, 'Increase quantity of Blueberry Muffin')
+      await add.click()
+      await add.click()
+      await button(page, 'Place order · $7.50').waitFor()
+      expect(await summary.locator('.line-through').allTextContents()).toEqual(['$6.00'])
+    }
+    finally {
+      await setMuffinPrice(200)
+    }
+  })
+})
+
 describe('dine-in', () => {
   it('an invalid QR clears the earlier table and keeps the cart for pickup', async () => {
     const { page } = await open(`/table/${seed.openTableToken}`)

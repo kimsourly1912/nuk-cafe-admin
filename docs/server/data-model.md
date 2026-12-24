@@ -486,7 +486,7 @@ placed (unpaid) ──payment recorded──► preparing ──► ready ──
 | Route | Permission | Does |
 |---|---|---|
 | `GET /api/counter/me` | signed in (a temporary password too) | The counter app's session (D102): the branches this account works at with its role and `permissions` there (`resource:action`, from `branchRoles`; all of them for an owner, whatever their role at the branch, D240), every active branch for an owner; 403 `NOT_STAFF` for an account at no branch |
-| `GET …/orders` | `order: ['read']` | `{ orders, khrRate, pause, serverTime }` (`pause`: the branch's `BranchPause`, so a refresh of the queue is one request, D310): to pay (not past their time), preparing and ready, oldest first, with lines, the customer's name and the payment |
+| `GET …/orders` | `order: ['read']` | `{ orders, khrRate, khqr, finishedToday, pause, opening, serverTime }` (`pause`: the branch's `BranchPause`; `opening`: whether it's open now, `closesInMinutes` and `nextOpening`; so a refresh of the queue is one request, D310): to pay (not past their time), preparing and ready, oldest first, with lines, the customer's name and the payment |
 | `GET …/orders/finished` | `order: ['read']` | Today's business day's completed and cancelled orders (Finished today, D117) |
 | `GET …/orders/{orderId}` | `order: ['read']` | One of the branch's orders, any status; another branch's is 404 |
 | `GET …/orders/{orderId}/history` | `order: ['read']` | The order with every step and who took it (Finished today's detail) |

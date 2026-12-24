@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { branchPauseSchema, publicBranchSchema } from './branches'
+import { branchOpeningSchema, branchPauseSchema, publicBranchSchema } from './branches'
 import { cafeSlugParam, counterPath, deleteAtVersion, idempotencyErrors, idempotent, idSchema, nullableString, pageQuerySchema, pageSchema, pathIdParam, withPath } from './common'
 import { ORDER_SOURCES } from './marketing'
 import { orderReadyAlertSchema, orderReadyLinkSchema } from './notifications'
@@ -665,6 +665,8 @@ export const counterQueueSchema = v.object({
   finishedToday: v.number(),
   /** Whether online orders are paused (D199), read with every refresh instead of by a second request (D310). */
   pause: branchPauseSchema,
+  /** Whether the branch is open now, so a counter open since before opening time follows it (D310). */
+  opening: branchOpeningSchema,
 })
 
 /** Today's business day's orders that left the queue, the most recently finished first (step 10.2, D117). */

@@ -7,6 +7,7 @@ import type { CheckoutQuote } from '#shared/contracts/orders'
 import type { PublicMenu } from '#shared/contracts/public-menu'
 import type { SeedCustomer } from './support/seed'
 import { asNewVisitor, clientHeaders } from './support/client-address'
+import { e2eDatabase } from './support/database'
 import { setupE2e, toast } from './support/mock-api'
 
 await setupE2e()
@@ -42,18 +43,42 @@ async function quote(): Promise<CheckoutQuote> {
   return await response.json() as CheckoutQuote
 }
 
-async function atCounter(width = 1180, before?: (page: Page) => Promise<unknown>) {
+async function atCounter(width = 1180, before?: (page: Page) => Promise<unknown>, account = seed.customers.popupManager, home = counterHome) {
   const page = await createPage()
   await asNewVisitor(page)
   await before?.(page)
   await page.setViewportSize({ width, height: width < 640 ? 844 : 820 })
-  await page.goto(url('/c/nuk/counter'), { waitUntil: 'hydration' })
+  await page.goto(url(home), { waitUntil: 'hydration' })
   await page.waitForURL(u => u.pathname === '/c/nuk/counter/sign-in')
-  await page.getByLabel('Email').fill(seed.customers.popupManager.email)
-  await page.getByLabel('Password', { exact: true }).fill(seed.customers.popupManager.password)
+  await page.getByLabel('Email').fill(account.email)
+  await page.getByLabel('Password', { exact: true }).fill(account.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await page.waitForURL(u => u.pathname === counterHome)
+  await page.waitForURL(u => u.pathname === home)
   return page
+}
+
+const ALL_DAY = [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, startMinute: 0, endMinute: 1440 }))
+/** Only the day after tomorrow at the branch, from 7:00: closed now, with a next opening to show. */
+const NOT_TODAY = () => {
+  const today = new Date(Date.now() + 7 * 3_600_000).getUTCDay() || 7
+  return [{ weekday: (today + 1) % 7 + 1, startMinute: 420, endMinute: 1260 }]
+}
+
+/** Zulu Pop-up's hours, as if its opening or closing time passed while a page is open. */
+async function setHours(hours: typeof ALL_DAY) {
+  const client = e2eDatabase(seed.dbFile)
+  try {
+    await client.batch([
+      { sql: 'delete from branch_hours where branch_id = ?', args: [branchId] },
+      ...hours.map(h => ({
+        sql: 'insert into branch_hours (tenant_id, branch_id, weekday, start_minute, end_minute) select tenant_id, id, ?, ?, ? from branches where id = ?',
+        args: [h.weekday, h.startMinute, h.endMinute, branchId],
+      })),
+    ], 'write')
+  }
+  finally {
+    client.close()
+  }
 }
 
 async function pauseFromManage(page: Page, choice: string, reason?: string) {
@@ -172,6 +197,128 @@ describe('pausing online orders at the counter (D199)', () => {
     await release()
     expect(await banner.isVisible()).toBe(false)
     expect((await quote()).orderable).toBe(true)
+  })
+
+  it('follows the branch opening and closing while the queue stays open, and another tablet\'s pause after opening', { timeout: 60_000 }, async () => {
+    const cookie = await cookieOf(seed.customers.popupManager)
+    await setHours(NOT_TODAY())
+    try {
+      const page = await atCounter(1180, page => page.clock.install())
+      const badge = (label: string) => page.getByRole('banner').getByText(label, { exact: true })
+      const closed = page.getByText(/^Closed now · Opens \w+ at 7:00 AM$/)
+      const pauseItem = page.getByRole('menuitem', { name: 'Pause online orders' })
+      const nextRefresh = async () => {
+        const answer = page.waitForResponse(response => response.url().endsWith(`${counterHome}/orders`))
+        await page.clock.runFor('00:10')
+        await (await answer).finished()
+      }
+      await closed.waitFor()
+      await badge('Closed').waitFor()
+      await page.getByRole('button', { name: 'Manage' }).click()
+      await expect.poll(() => pauseItem.getAttribute('aria-disabled')).toBe('true')
+      await page.keyboard.press('Escape')
+
+      await setHours(ALL_DAY)
+      await nextRefresh()
+      await badge('Open').waitFor({ timeout: 5000 })
+      await closed.waitFor({ state: 'hidden' })
+      await page.getByRole('button', { name: 'Manage' }).click()
+      await expect.poll(() => pauseItem.getAttribute('aria-disabled')).not.toBe('true')
+      await page.keyboard.press('Escape')
+
+      const banner = page.getByRole('status').filter({ hasText: 'Online orders paused until' })
+      const paused = await (await post(`${branchId}/pause`, cookie, { for: '30m', reason: 'Rush' })).json() as { pausedUntil: string }
+      await nextRefresh()
+      await banner.waitFor({ timeout: 5000 })
+      await badge('Paused').waitFor()
+      expect((await post(`${branchId}/resume`, cookie, { expectedUntil: paused.pausedUntil })).status).toBe(200)
+
+      await setHours(NOT_TODAY())
+      await nextRefresh()
+      await closed.waitFor({ timeout: 5000 })
+      await badge('Closed').waitFor()
+    }
+    finally {
+      await setHours(ALL_DAY)
+    }
+  })
+
+  it('the header follows opening and another tablet\'s pause on a counter page without the queue', { timeout: 60_000 }, async () => {
+    const cookie = await cookieOf(seed.customers.popupManager)
+    await setHours(NOT_TODAY())
+    try {
+      const page = await atCounter(1180, page => page.clock.install(), seed.customers.popupManager, `${counterHome}/sold-out`)
+      const badge = (label: string) => page.getByRole('banner').getByText(label, { exact: true })
+      await badge('Closed').waitFor()
+      await setHours(ALL_DAY)
+      await page.clock.runFor('00:31')
+      await badge('Open').waitFor({ timeout: 5000 })
+      const paused = await (await post(`${branchId}/pause`, cookie, { for: '30m' })).json() as { pausedUntil: string }
+      try {
+        await page.clock.runFor('00:31')
+        await badge('Paused').waitFor({ timeout: 5000 })
+      }
+      finally {
+        expect((await post(`${branchId}/resume`, cookie, { expectedUntil: paused.pausedUntil })).status).toBe(200)
+      }
+    }
+    finally {
+      await setHours(ALL_DAY)
+    }
+  })
+
+  it('Resume now follows the permission, not the role\'s name: an owner on the branch\'s staff has it, plain staff don\'t', { timeout: 60_000 }, async () => {
+    const cookie = await cookieOf(seed.customers.popupManager)
+    const client = e2eDatabase(seed.dbFile)
+    const paused = await (await post(`${branchId}/pause`, cookie, { for: '30m' })).json() as { pausedUntil: string }
+    try {
+      await client.execute({ sql: 'insert into branch_staff (tenant_id, branch_id, user_id, role, created_at) select b.tenant_id, b.id, u.id, \'staff\', ? from branches b, user u where b.id = ? and u.email = ?', args: [Date.now(), branchId, seed.owner.email] })
+      const owner = await atCounter(1180, undefined, seed.owner)
+      const session = await (await owner.request.get(url('/api/c/nuk/counter/me'))).json() as { branches: { id: string, role: string }[] }
+      expect(session.branches.find(b => b.id === branchId)?.role).toBe('staff')
+      const banner = (page: Page) => page.getByRole('status').filter({ hasText: 'Online orders paused until' })
+      await banner(owner).getByRole('button', { name: 'Resume now' }).waitFor({ timeout: 5000 })
+
+      // Riverside takes other files' orders, so only this tab's answer says it's paused.
+      const staff = await atCounter(1180, page => page.route(`**/api/c/nuk/counter/${seed.openBranchId}/orders`, async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: { ...await response.json(), pause: { branchId: seed.openBranchId, pausedUntil: paused.pausedUntil, reason: null, pausedByName: null } } })
+      }), seed.customers.cashier, `/c/nuk/counter/${seed.openBranchId}`)
+      await banner(staff).waitFor()
+      expect(await banner(staff).getByRole('button', { name: 'Resume now' }).count()).toBe(0)
+    }
+    finally {
+      await client.execute({ sql: 'delete from branch_staff where branch_id = ? and user_id = (select id from user where email = ?)', args: [branchId, seed.owner.email] })
+      client.close()
+      expect((await post(`${branchId}/resume`, cookie, { expectedUntil: paused.pausedUntil })).status).toBe(200)
+    }
+  })
+
+  it('checkout drops "isn\'t taking online orders" once a new quote shows the pause has ended', { timeout: 60_000 }, async () => {
+    const cookie = await cookieOf(seed.customers.popupManager)
+    const page = await createPage()
+    await asNewVisitor(page)
+    await page.clock.install()
+    await page.addInitScript(id => localStorage.setItem('nuk-cafe:branch', id), branchId)
+    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    await page.getByRole('button', { name: 'Add Banana Bread to order' }).filter({ visible: true }).click()
+    await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
+    await page.getByLabel('Your name').fill('Paused guest')
+    const place = page.getByRole('button', { name: /^Place order/ }).filter({ visible: true })
+    await expect.poll(() => place.isEnabled()).toBe(true)
+
+    const paused = await (await post(`${branchId}/pause`, cookie, { for: '15m' })).json() as { pausedUntil: string }
+    const refusal = page.getByRole('alert').filter({ hasText: 'isn\'t taking online orders right now' })
+    try {
+      await place.click()
+      await refusal.waitFor()
+    }
+    finally {
+      expect((await post(`${branchId}/resume`, cookie, { expectedUntil: paused.pausedUntil })).status).toBe(200)
+    }
+    await page.clock.runFor('01:01')
+    await expect.poll(() => place.isEnabled()).toBe(true)
+    await refusal.waitFor({ state: 'hidden', timeout: 5000 })
   })
 
   it('offers timed pauses and refuses Until closing for a branch with no closing time', async () => {

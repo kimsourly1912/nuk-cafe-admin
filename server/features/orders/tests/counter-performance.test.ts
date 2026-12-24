@@ -62,7 +62,7 @@ it('pages past 500 tied finish times without skipping, repeating or crossing bra
   await expect(listFinishedToday(db, { ...actor, tenantId: 'b' }, NOW, first.nextCursor!)).rejects.toMatchObject({ statusCode: 404 })
 })
 
-it('uses three database calls/six SQL reads per fresh poll, independent of queue ID count', async () => {
+it('uses four database calls/seven SQL reads per fresh poll, independent of queue ID count', async () => {
   const { db, queries, u, actor } = await fixture()
   const queue = Array.from({ length: 120 }, (_, i) => ({ id: `queue-${String(i).padStart(3, '0')}`, tenantId: 'a', branchId: 'a-main', customerId: u.id, businessDate: '2026-10-14', pickupNumber: i + 2, orderType: 'pickup' as const, subtotalMinor: 100, totalMinor: 100, placedAt: NOW, paymentDueAt: NOW, status: 'preparing' as const }))
   for (const piece of insertPieces(orders, queue)) await db.insert(orders).values(piece)
@@ -76,11 +76,11 @@ it('uses three database calls/six SQL reads per fresh poll, independent of queue
   expect(first.orders.every(o => o.id !== 'other' && o.id !== 'foreign')).toBe(true)
   expect(batch).toHaveBeenCalledTimes(1)
   expect(batch.mock.calls[0]![0]).toHaveLength(4)
-  // libsql logs the context read and the branch's pause (D310: no request of its own), not the batch's four statements.
-  expect(queries).toHaveLength(2)
+  // libsql logs the context read, the branch's pause and its hours (D310: no request of their own), not the batch's four statements.
+  expect(queries).toHaveLength(3)
   expect((await listCounterQueue(db, actor, NOW)).orders).toEqual(first.orders)
   expect(batch).toHaveBeenCalledTimes(2)
-  expect(queries).toHaveLength(4)
+  expect(queries).toHaveLength(6)
   await expect(listCounterQueue(db, { ...actor, tenantId: 'b' }, NOW)).rejects.toMatchObject({ statusCode: 404 })
 })
 

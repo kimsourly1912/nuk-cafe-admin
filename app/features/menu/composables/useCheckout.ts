@@ -1,7 +1,7 @@
 import { refDebounced, useIntervalFn } from '@vueuse/core'
 import type { CheckoutQuote, Order } from '#shared/contracts/orders'
 import { useAccountActions, useCustomerAccount } from '~/features/account'
-import type { PlaceFailure, PriceChange } from '../utils/checkout'
+import type { CheckoutFailure, PriceChange } from '../utils/checkout'
 import { checkoutRetrySeconds, orderLines, placeFailure, priceChange } from '../utils/checkout'
 import { checkoutFingerprint, useCheckoutAttempt } from './useCheckoutAttempt'
 import { useOrderSource } from './useOrderSource'
@@ -92,7 +92,11 @@ export function useCheckout(guestName: Ref<string>) {
   const placing = ref(false)
   /** The order was placed and the page is moving on to it. */
   const placed = ref(false)
-  const failure = ref<{ kind: PlaceFailure, message: string } | null>(null)
+  const failure = ref<CheckoutFailure | null>(null)
+  // A later quote of this same order that can be ordered solves such a refusal (sold out, closed, paused).
+  watch(quoteQuery.data, (result) => {
+    if (failure.value?.untilOrderable && result?.quote.orderable && result.key === quoteKey.value) failure.value = null
+  })
   const waitUntil = ref(0)
   const quoteWaitUntil = ref(0)
   const now = ref(0)

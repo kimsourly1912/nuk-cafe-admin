@@ -8,6 +8,7 @@
  */
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { useAccountCafes } from '~/features/cafe'
+import { useBranchOpening } from '../composables/useBranchOpening'
 import { useBranchPause } from '../composables/useBranchPause'
 import { useCounterMuted } from '../composables/useCounterQueue'
 import CounterPauseModal from './CounterPauseModal.vue'
@@ -17,8 +18,8 @@ const props = withDefaults(defineProps<{
   branchId: string
   /** The Sold out button; left out on the Sold out page itself. */
   soldOutButton?: boolean
-  /** On the queue page: its answer carries the pause, so the header doesn't ask for it (D310). */
-  pauseFromQueue?: boolean
+  /** On the queue page: its answer says whether the branch is open or paused, so the header doesn't ask (D310). */
+  fromQueue?: boolean
 }>(), { soldOutButton: true })
 /** The queue's order search; left out when not bound (the other pages have their own). */
 const search = defineModel<string | undefined>('search', { default: undefined })
@@ -34,13 +35,12 @@ const slug = useTenantSlug()
 const tenantPath = useTenantPath()
 // The branch, whether it's open and the chime setting come from here, so every page passes only the branch.
 const branch = computed(() => user.value?.branches.find(b => b.id === props.branchId) ?? null)
-const status = useApiQuery('counter:branch-status', request => apiClient.public.branches.list(undefined, request), { server: false })
-const branchStatus = computed(() => status.data.value?.find(b => b.id === props.branchId))
-const openNow = computed(() => branchStatus.value?.openNow ?? null)
-const hasClosingTime = computed(() => branchStatus.value?.openNow ? branchStatus.value.closesInMinutes !== null : undefined)
+const opening = useBranchOpening(() => props.branchId, { fromQueue: props.fromQueue })
+const openNow = computed(() => opening.value?.openNow ?? null)
+const hasClosingTime = computed(() => opening.value?.openNow ? opening.value.closesInMinutes !== null : undefined)
 const soldOutTo = computed(() => (props.soldOutButton && branch.value ? tenantPath(`/counter/${branch.value.id}/sold-out`) : undefined))
 // Online orders paused (D199): the badge says so to everyone at the counter.
-const { pausedUntil, pause: pauseOrders, resume } = useBranchPause(() => props.branchId, { fromQueue: props.pauseFromQueue })
+const { pausedUntil, pause: pauseOrders, resume } = useBranchPause(() => props.branchId, { fromQueue: props.fromQueue })
 const pauseModal = useOverlay().create(CounterPauseModal)
 
 // A manager's tools (D198), by what the session may do at this branch (D240): pausing by `branch:pause`,
