@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Promotions: concurrent edits, lost replies, posts and results (2026-12-24)
+
+- [#433](https://github.com/kimsourly1912/nuk-cafe-admin/pull/433) makes Reload keep only this admin's changes, makes a promotion once after a lost reply, sends a post with the current poster and within the promotion's dates, refuses to publish archived items, names the right day it was ended, and leaves refunded orders out of Results (owner's decision, D163).
+
 ### Counter opening status and checkout messages (2026-12-24)
 
 - [#432](https://github.com/kimsourly1912/nuk-cafe-admin/pull/432) makes the counter follow opening and closing, clears solved checkout refusals, corrects the old total, says where Order again put the items and shows Resume now by permission.

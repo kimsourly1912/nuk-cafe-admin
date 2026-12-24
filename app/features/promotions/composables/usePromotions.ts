@@ -38,6 +38,45 @@ export function usePromotionMenuItems() {
   })
 }
 
+export interface CreateRequest {
+  body: CreatePromotionInput
+  /** One `Idempotency-Key` for the editor's new promotion, whatever changes before it's saved. */
+  key: string
+  /** The bodies sent with this key whose answer never came: at most one of them was saved. */
+  unanswered: CreatePromotionInput[]
+}
+
+export interface Created {
+  promotion: Promotion
+  /** The unanswered body the promotion was made from, when it isn't this request's. */
+  earlier?: CreatePromotionInput
+}
+
+/**
+ * Creates the promotion once. When an unanswered try with other values was saved after all, the key
+ * already belongs to it (422): sending that same body again answers the promotion it made, and can't
+ * make another.
+ */
+async function createOnce(request: CreateRequest): Promise<Created> {
+  const send = (body: CreatePromotionInput) => apiClient.admin.promotions.create(body, { idempotencyKey: request.key })
+  const isMismatch = (error: unknown) => ApiError.from(error).code === 'IDEMPOTENCY_MISMATCH'
+  try {
+    return { promotion: await send(request.body) }
+  }
+  catch (error) {
+    if (!isMismatch(error)) throw error
+    for (const earlier of request.unanswered) {
+      try {
+        return { promotion: await send(earlier), earlier }
+      }
+      catch (replayError) {
+        if (!isMismatch(replayError)) throw replayError
+      }
+    }
+    throw error
+  }
+}
+
 const promotionKey = (id: string) => `promotion:${id}`
 
 /**
@@ -46,12 +85,13 @@ const promotionKey = (id: string) => `promotion:${id}`
  */
 export function usePromotionMutations() {
   const create = useMutation(
-    (body: CreatePromotionInput) => apiClient.admin.promotions.create(body),
+    createOnce,
     {
       id: 'promotions:create',
-      key: body => body.name.toLowerCase(),
-      successMessage: (_, body) => (body.publish ? `Promotion "${body.name}" published` : `Draft "${body.name}" saved`),
-      errorMessage: body => `Could not save "${body.name}"`,
+      key: ({ key }) => key,
+      // An earlier try's promotion doesn't have these values: the editor says so instead.
+      successMessage: ({ earlier }, { body }) => (earlier ? false : body.publish ? `Promotion "${body.name}" published` : `Draft "${body.name}" saved`),
+      errorMessage: ({ body }) => `Could not save "${body.name}"`,
       invalidate: AFFECTED,
     },
   )

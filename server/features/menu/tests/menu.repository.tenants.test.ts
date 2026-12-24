@@ -69,7 +69,7 @@ async function theirMenu() {
     endsOn: '2026-10-21',
     posterId: null,
     publish: true,
-  }, NOW)
+  }, crypto.randomUUID(), NOW)
   return { rule, drinks, coffee, tea, size, milk, oat, item, variation, promotion }
 }
 

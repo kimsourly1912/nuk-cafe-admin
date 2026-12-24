@@ -2,18 +2,21 @@ import { Api } from 'grammy'
 import type { Update } from 'grammy/types'
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
+import type { OrderSource } from '#shared/contracts/marketing'
 import type { CreatePromotionInput } from '#shared/contracts/menu-promotions'
 import { defaultCaption, postMenuUrl } from '#shared/contracts/marketing'
 import { updateBranchSettings } from '#server/features/branches'
-import type { Actor } from '#server/features/identity'
+import type { Actor, BranchActor } from '#server/features/identity'
 import { uploadImage } from '#server/features/media/media.service'
 import type { ObjectStore } from '#server/features/media/media.service'
 import { createCategory } from '#server/features/menu/categories.service'
 import { createItem, publishItem } from '#server/features/menu/items.service'
-import { createPromotion, endPromotion, getPromotion } from '#server/features/menu/promotions.service'
+import { createPromotion, endPromotion, getPromotion, updatePromotion } from '#server/features/menu/promotions.service'
 import type { TelegramSettings } from '#server/features/notifications/notifications.settings'
+import { completeOrder, markOrderReady, payOrder } from '#server/features/orders/counter.service'
 import { orders } from '#server/features/orders/orders.schema'
 import { placeOrder } from '#server/features/orders/orders.service'
+import { refundOrder } from '#server/features/orders/refund.service'
 import { promotionResults } from '#server/features/orders/reports.service'
 import * as postRepo from '#server/features/marketing/marketing.posts.repository'
 import { marketingChannelLinks, marketingChannels, marketingPosts } from '#server/features/marketing/marketing.schema'
@@ -133,7 +136,7 @@ beforeEach(async () => {
   admin.userId = (await createAdmin(db)).userId
   theirs.userId = (await createAdmin(db, undefined, OTHER)).userId
   coffee = (await setUpMenu(admin)).categoryId
-  promotionId = (await createPromotion(db, admin, promotionInput(), NOW)).id
+  promotionId = (await createPromotion(db, admin, promotionInput(), crypto.randomUUID(), NOW)).id
 })
 
 describe('rules', () => {
@@ -152,8 +155,14 @@ describe('rules', () => {
   })
 
   it('starts a caption from the promotion, and links the menu with the offer and the source', () => {
-    expect(defaultCaption({ name: 'Coffee week', label: '20% off', description: 'Every coffee.', endsOn: '2026-10-21' })).toBe('Coffee week: 20% off\n\nEvery coffee.\n\nUntil 21 Oct.')
-    expect(defaultCaption({ name: 'Always', label: '$1.00 off', description: '', endsOn: null })).toBe('Always: $1.00 off')
+    const week = { name: 'Coffee week', label: '20% off', description: 'Every coffee.', phase: 'live' as const, startsOn: '2026-10-15', endsOn: '2026-10-21' }
+    expect(defaultCaption(week)).toBe('Coffee week: 20% off\n\nEvery coffee.\n\nUntil 21 Oct.')
+    expect(defaultCaption({ ...week, name: 'Always', label: '$1.00 off', description: '', endsOn: null })).toBe('Always: $1.00 off')
+    // Not started yet: the first day too.
+    const upcoming = { ...week, phase: 'scheduled' as const, startsOn: '2026-12-28', endsOn: '2027-01-03' }
+    expect(defaultCaption(upcoming)).toBe('Coffee week: 20% off\n\nEvery coffee.\n\nFrom 28 Dec until 3 Jan.')
+    expect(defaultCaption({ ...upcoming, endsOn: null })).toBe('Coffee week: 20% off\n\nEvery coffee.\n\nFrom 28 Dec.')
+    expect(defaultCaption({ ...upcoming, endsOn: '2026-12-28' })).toBe('Coffee week: 20% off\n\nEvery coffee.\n\nOnly on 28 Dec.')
     expect(postMenuUrl('https://x.example/c/nuk/', 'p-1', 'telegram')).toBe('https://x.example/c/nuk?promo=p-1&src=telegram')
   })
 })
@@ -287,7 +296,7 @@ describe('connecting a channel', () => {
 describe('posts', () => {
   it('posts now with the poster, an escaped caption and the Order now button', async () => {
     const poster = await uploadImage(db, store, admin, { type: 'image/png', data: PNG as Uint8Array<ArrayBuffer> }, { type: 'image/webp', data: SMALL_WEBP })
-    const withPoster = await createPromotion(db, admin, promotionInput({ name: 'Poster week', posterId: poster.id }), NOW)
+    const withPoster = await createPromotion(db, admin, promotionInput({ name: 'Poster week', posterId: poster.id }), crypto.randomUUID(), NOW)
     const ch = await connect(admin)
     const [post] = await createPosts(db, admin, withPoster.id, postInput([ch.id]), crypto.randomUUID(), CAFE_URL, NOW)
     expect(post).toMatchObject({ status: 'pending', withPoster: true, attempts: 0, channel: { id: ch.id, title: 'NUK Cafe News' }, createdBy: 'Admin' })
@@ -340,7 +349,7 @@ describe('posts', () => {
     const ch = await connect(admin)
     const key = crypto.randomUUID()
     const input = postInput([ch.id])
-    const other = await createPromotion(db, admin, promotionInput({ name: 'Another promotion' }), NOW)
+    const other = await createPromotion(db, admin, promotionInput({ name: 'Another promotion' }), crypto.randomUUID(), NOW)
     await createPosts(db, admin, promotionId, input, key, CAFE_URL, NOW)
     await expectApiError(() => createPosts(db, admin, other.id, input, key, CAFE_URL, NOW), 422, 'IDEMPOTENCY_MISMATCH')
     await expectApiError(() => createPosts(db, admin, promotionId, { ...input, caption: 'Changed' }, key, CAFE_URL, NOW), 422, 'IDEMPOTENCY_MISMATCH')
@@ -349,11 +358,11 @@ describe('posts', () => {
 
   it('refuses an ended or draft promotion, and another cafe\'s promotion or channel', async () => {
     const ch = await connect(admin)
-    const draft = await createPromotion(db, admin, promotionInput({ name: 'Draft', publish: false }), NOW)
+    const draft = await createPromotion(db, admin, promotionInput({ name: 'Draft', publish: false }), crypto.randomUUID(), NOW)
     await expectApiError(() => createPosts(db, admin, draft.id, postInput([ch.id]), crypto.randomUUID(), CAFE_URL, NOW), 409, 'PROMOTION_NOT_RUNNING')
 
     const theirMenu = await setUpMenu(theirs)
-    const theirPromotion = await createPromotion(db, theirs, promotionInput({ categoryIds: [theirMenu.categoryId] }), NOW)
+    const theirPromotion = await createPromotion(db, theirs, promotionInput({ categoryIds: [theirMenu.categoryId] }), crypto.randomUUID(), NOW)
     const theirChannel = await connect(theirs, { ...channel, id: -1009, username: 'theirs' })
     await expectApiError(() => createPosts(db, admin, theirPromotion.id, postInput([ch.id]), crypto.randomUUID(), CAFE_URL, NOW), 404, 'NOT_FOUND')
     await expectApiError(() => createPosts(db, admin, promotionId, postInput([theirChannel.id]), crypto.randomUUID(), CAFE_URL, NOW), 404, 'NOT_FOUND')
@@ -457,11 +466,97 @@ describe('delivery', () => {
   })
 })
 
+describe('a time after the promotion\'s last day', () => {
+  /** On the cafe's clock (UTC+7). */
+  const local = (date: string, hhmm: string) => new Date(`${date}T${hhmm}:00+07:00`)
+
+  it('is refused by the cafe\'s date, not UTC\'s, and saves nothing', async () => {
+    const promotion = await createPromotion(db, admin, promotionInput({ name: 'Short', endsOn: '2026-10-17' }), crypto.randomUUID(), NOW)
+    const ch = await connect(admin)
+    const schedule = (at: Date) => createPosts(db, admin, promotion.id, postInput([ch.id], { at: at.toISOString() }), crypto.randomUUID(), CAFE_URL, NOW)
+    // 00:30 the next day is still the last day in UTC.
+    await expectApiError(() => schedule(local('2026-10-18', '00:30')), 422, 'POST_TIME_INVALID', ['at'])
+    expect(await listPosts(db, TEST_TENANT, promotion.id)).toEqual([])
+    const [post] = await schedule(local('2026-10-17', '23:30'))
+    expect(post).toMatchObject({ status: 'pending' })
+    // Without a last day, any time within the 30 days.
+    const always = await createPromotion(db, admin, promotionInput({ name: 'Always', endsOn: null }), crypto.randomUUID(), NOW)
+    expect(await createPosts(db, admin, always.id, postInput([ch.id], { at: local('2026-10-18', '00:30').toISOString() }), crypto.randomUUID(), CAFE_URL, NOW)).toHaveLength(1)
+  })
+})
+
+describe('a promotion changed while its post waits', () => {
+  /** A post with a poster, due in an hour, and the store its poster is read from. */
+  async function waitingPost() {
+    const image = () => uploadImage(db, store, admin, { type: 'image/png', data: PNG as Uint8Array<ArrayBuffer> })
+    const [first, second] = [await image(), await image()]
+    const input = promotionInput({ name: 'Poster week', discount: { kind: 'percent', percent: 30 }, posterId: first.id })
+    const promotion = await createPromotion(db, admin, input, crypto.randomUUID(), NOW)
+    const ch = await connect(admin)
+    const [post] = await createPosts(db, admin, promotion.id, postInput([ch.id], { caption: '30% off', at: later(60).toISOString() }), crypto.randomUUID(), CAFE_URL, NOW)
+    const read: string[] = []
+    const files = new Set([first, second].map(asset => asset.url.replace('/media/', '')))
+    const readFile = async (key: string) => {
+      read.push(key)
+      return files.has(key) ? readObject() : null
+    }
+    const change = async (over: Partial<CreatePromotionInput>) => {
+      const { publish: _publish, ...fields } = { ...input, ...over }
+      const current = await getPromotion(db, TEST_TENANT, promotion.id, NOW)
+      return updatePromotion(db, admin, promotion.id, { ...fields, publish: true, version: current.version }, later(5))
+    }
+    const state = async () => (await listPosts(db, TEST_TENANT, promotion.id)).find(p => p.id === post!.id)!
+    return { second, files, read, readFile, change, state }
+  }
+
+  it('sends the poster the promotion has now, and never rewrites the caption', async () => {
+    const { second, read, readFile, change, state } = await waitingPost()
+    await change({ discount: { kind: 'percent', percent: 10 }, posterId: second.id })
+    expect(await state()).toMatchObject({ status: 'pending', caption: '30% off', withPoster: true })
+    expect(await deliverDuePosts(db, telegram.api, readFile, later(60))).toMatchObject({ sent: 1 })
+    expect(read).toEqual([second.url.replace('/media/', '')])
+    expect(telegram.of('sendPhoto')).toHaveLength(1)
+    expect(await state()).toMatchObject({ status: 'sent', caption: '30% off' })
+  })
+
+  it('fails with the reason when the poster was removed, never as text; Try again sends a new one', async () => {
+    const { second, readFile, change, state } = await waitingPost()
+    await change({ posterId: null })
+    expect(await deliverDuePosts(db, telegram.api, readFile, later(60))).toEqual({ sent: 0, retried: 0, failed: 1, cancelled: 0 })
+    expect(await state()).toMatchObject({ status: 'failed', withPoster: true, reason: 'The promotion has no poster anymore. Add one and try again, or make a new post without it.' })
+    expect([...telegram.of('sendPhoto'), ...telegram.of('sendMessage')]).toHaveLength(0)
+
+    await change({ posterId: second.id })
+    const failed = await state()
+    await retryPost(db, admin, failed.id, { version: failed.version }, later(61))
+    expect(await deliverDuePosts(db, telegram.api, readFile, later(61))).toMatchObject({ sent: 1 })
+    expect(telegram.of('sendPhoto')).toHaveLength(1)
+  })
+
+  it('fails when the poster\'s file is missing, never as text', async () => {
+    const { files, readFile, state } = await waitingPost()
+    files.clear()
+    expect(await deliverDuePosts(db, telegram.api, readFile, later(60))).toMatchObject({ sent: 0, failed: 1 })
+    expect(await state()).toMatchObject({ status: 'failed', reason: 'The poster\'s file is missing. Upload the poster again and try again.' })
+    expect(telegram.of('sendMessage')).toHaveLength(0)
+  })
+
+  it('tries again later when the poster can\'t be read just now', async () => {
+    const { state } = await waitingPost()
+    const offline = async () => {
+      throw new Error('R2 is unavailable')
+    }
+    expect(await deliverDuePosts(db, telegram.api, offline, later(60))).toMatchObject({ retried: 1 })
+    expect(await state()).toMatchObject({ status: 'pending', attempts: 1 })
+    expect(await deliverDuePosts(db, telegram.api, readObject, later(120))).toMatchObject({ sent: 1 })
+  })
+})
+
 describe('where orders came from', () => {
   it('keeps the source on the order and counts it in the promotion\'s results', async () => {
     const menu = await setUpMenu(admin, 'Tea')
     await updateBranchSettings(db, admin, menu.branchId, { version: 1, hours: [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, startMinute: 420, endMinute: 1260 })) })
-    const promotion = await createPromotion(db, admin, promotionInput({ name: 'Second', categoryIds: [menu.categoryId] }), NOW)
+    const promotion = await createPromotion(db, admin, promotionInput({ name: 'Second', categoryIds: [menu.categoryId] }), crypto.randomUUID(), NOW)
     const customer: Actor = { userId: (await createUser(db)).id, tenantId: TEST_TENANT, role: 'customer' }
     const lines = [{ itemId: menu.item.id, variationId: menu.item.variations[0]!.id, modifierIds: [], quantity: 1, note: null }]
     const fromTelegram = await placeOrder(db, customer, { branchId: menu.branchId, tableToken: null, lines, expectedTotalMinor: 280, source: 'telegram' }, crypto.randomUUID(), NOW)
@@ -474,5 +569,35 @@ describe('where orders came from', () => {
     const results = await promotionResults(db, TEST_TENANT, promotion.id)
     expect(results).toMatchObject({ orders: 2, bySource: { telegram: 1, facebook: 0 } })
     expectOutput(apiContract.admin.promotions.results, results)
+  })
+
+  it('leaves a refunded order out of the results, refunded while ready or after it was completed', async () => {
+    const menu = await setUpMenu(admin, 'Tea')
+    await updateBranchSettings(db, admin, menu.branchId, { version: 1, hours: [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, startMinute: 420, endMinute: 1260 })) })
+    const promotion = await createPromotion(db, admin, promotionInput({ name: 'Second', categoryIds: [menu.categoryId] }), crypto.randomUUID(), NOW)
+    const cashier: BranchActor = { ...admin, branchId: menu.branchId }
+    const line = { itemId: menu.item.id, variationId: menu.item.variations[0]!.id, modifierIds: [], quantity: 2, note: null }
+    /** An order for 2 at the promotion's price, paid and ready; collected too when `completed`. */
+    async function sold(source: OrderSource | undefined, completed: boolean) {
+      const customer: Actor = { userId: (await createUser(db)).id, tenantId: TEST_TENANT, role: 'customer' }
+      const { orderId } = await placeOrder(db, customer, { branchId: menu.branchId, tableToken: null, lines: [line], expectedTotalMinor: 560, source }, crypto.randomUUID(), NOW)
+      await payOrder(db, cashier, orderId, { version: 1, method: 'cash_usd' }, crypto.randomUUID(), later(1))
+      await markOrderReady(db, cashier, orderId, { version: 2 }, crypto.randomUUID(), later(2))
+      if (completed) await completeOrder(db, cashier, orderId, { version: 3 }, crypto.randomUUID(), later(3))
+      return orderId
+    }
+    const refund = (orderId: string, version: number) => refundOrder(db, cashier, orderId, { version, returnMethod: 'cash', note: 'Wrong drink' }, crypto.randomUUID(), later(10))
+    const results = () => promotionResults(db, TEST_TENANT, promotion.id)
+
+    const collected = await sold('telegram', true)
+    const ready = await sold('facebook', false)
+    await sold(undefined, true)
+    expect(await results()).toEqual({ orders: 3, units: 6, discountMinor: 420, salesMinor: 1680, bySource: { telegram: 1, facebook: 1 } })
+    await refund(collected, 4)
+    expect(await results()).toEqual({ orders: 2, units: 4, discountMinor: 280, salesMinor: 1120, bySource: { telegram: 0, facebook: 1 } })
+    await refund(ready, 3)
+    expect(await results()).toEqual({ orders: 1, units: 2, discountMinor: 140, salesMinor: 560, bySource: { telegram: 0, facebook: 0 } })
+    // Another cafe asking about the same promotion gets nothing.
+    expect(await promotionResults(db, OTHER, promotion.id)).toMatchObject({ orders: 0, salesMinor: 0 })
   })
 })

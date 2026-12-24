@@ -5,7 +5,7 @@ import { isStaleWrite, requireOneChange } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import type { Actor } from '#server/features/identity'
-import { auditStatement } from '#server/features/platform'
+import { auditStatement, withIdempotency } from '#server/features/platform'
 import type { PosterUrls } from '#server/features/media'
 import { attachStatements, mediaNotAvailable, posterUrls, releaseStatement } from '#server/features/media'
 import { cafeToday, listBranchOptions } from '#server/features/branches'
@@ -76,32 +76,51 @@ async function openPromotion(db: Db, tenantId: string, id: string, version: numb
 
 type Fields = Omit<CreatePromotionInput, 'publish'>
 
-/**
- * The links to save, checked: every newly chosen item still sells (not archived), every newly
- * chosen category is active, every newly chosen branch is active, all of this cafe's. What the
- * promotion already named may stay, archived or not (the database keeps them the tenant's).
- * The whole menu names no item or category.
- */
-async function checkedLinks(db: Db, tenantId: string, input: Fields, current?: PromotionLinks & { id: string }) {
-  const itemIds = input.scope === 'menu' ? [] : input.itemIds
-  const categoryIds = input.scope === 'menu' ? [] : input.categoryIds
-  const had = (list: Map<string, { id: string }[]> | undefined) => new Set((current && list?.get(current.id))?.map(ref => ref.id))
-  const [oldItems, oldCategories, oldBranches] = [had(current?.items), had(current?.categories), had(current?.branches)]
-  const newItems = itemIds.filter(id => !oldItems.has(id))
-  const newCategories = categoryIds.filter(id => !oldCategories.has(id))
-  const [liveItems, activeCategories, branches] = await Promise.all([
-    repo.liveItemIds(db, tenantId, newItems),
-    repo.activeCategoryIds(db, tenantId, newCategories),
-    listBranchOptions(db, tenantId),
+/** The items and categories a write names, and those it may keep though archived. */
+interface Targets {
+  itemIds: string[]
+  categoryIds: string[]
+  kept: Set<string>
+}
+
+/** Every item still sells (not archived) and every category is active, all of this cafe's, but what's `kept`. */
+async function checkTargets(db: Db, tenantId: string, targets: Targets) {
+  const { itemIds, categoryIds } = checkedIds(targets)
+  const [liveItems, activeCategories] = await Promise.all([
+    repo.liveItemIds(db, tenantId, itemIds),
+    repo.activeCategoryIds(db, tenantId, categoryIds),
   ])
-  const missingItem = itemIds.findIndex(id => !oldItems.has(id) && !liveItems.has(id))
+  const missingItem = targets.itemIds.findIndex(id => !targets.kept.has(id) && !liveItems.has(id))
   if (missingItem >= 0) throw promotionTargetNotAvailable('itemIds', missingItem)
-  const missingCategory = categoryIds.findIndex(id => !oldCategories.has(id) && !activeCategories.has(id))
+  const missingCategory = targets.categoryIds.findIndex(id => !targets.kept.has(id) && !activeCategories.has(id))
   if (missingCategory >= 0) throw promotionTargetNotAvailable('categoryIds', missingCategory)
+}
+
+const checkedIds = (targets: Targets) => ({
+  itemIds: targets.itemIds.filter(id => !targets.kept.has(id)),
+  categoryIds: targets.categoryIds.filter(id => !targets.kept.has(id)),
+})
+
+const idsOf = (list: Map<string, { id: string }[]>, promotionId: string) => (list.get(promotionId) ?? []).map(ref => ref.id)
+
+/**
+ * The links to save, checked: every item still sells, every category and branch is active, all of
+ * this cafe's. What the promotion (`current`) already named may stay though archived (the database
+ * keeps it the tenant's), except that a draft being published (`goesLive`) must name only items and
+ * categories that still sell. The whole menu names none.
+ */
+async function checkedLinks(db: Db, tenantId: string, input: Fields, current?: { id: string, links: PromotionLinks, goesLive: boolean }) {
+  const oldBranches = new Set(current && idsOf(current.links.branches, current.id))
+  const targets: Targets = {
+    itemIds: input.scope === 'menu' ? [] : input.itemIds,
+    categoryIds: input.scope === 'menu' ? [] : input.categoryIds,
+    kept: new Set(current && !current.goesLive ? [...idsOf(current.links.items, current.id), ...idsOf(current.links.categories, current.id)] : []),
+  }
+  const [branches] = await Promise.all([listBranchOptions(db, tenantId), checkTargets(db, tenantId, targets)])
   const activeBranches = new Set(branches.map(b => b.id))
   const missingBranch = input.branchIds.findIndex(id => !oldBranches.has(id) && !activeBranches.has(id))
   if (missingBranch >= 0) throw promotionTargetNotAvailable('branchIds', missingBranch)
-  return { itemIds, categoryIds, branchIds: input.branchIds }
+  return { targets, branchIds: input.branchIds }
 }
 
 const valuesOf = (input: Fields): PromotionValues => ({
@@ -124,24 +143,33 @@ async function checkRunsAgain(db: Db, tenantId: string, endsOn: string | null, n
 const audit = (db: Db, actor: Actor, action: string, id: string, metadata: Record<string, unknown>) =>
   auditStatement(db, actor, { action: `menu.promotion.${action}`, targetType: 'menu_promotion', targetId: id, metadata })
 
+/** What a write's guards were about, besides the promotion's version. */
+interface Guarded {
+  targets?: Targets
+  posterId?: string | null
+}
+
+/** Why a guard stopped a write that found the promotion as it was read: an item or category archived meanwhile, or the new poster gone. */
+async function guardRefusal(db: Db, tenantId: string, guarded: Guarded): Promise<never> {
+  if (guarded.targets) await checkTargets(db, tenantId, guarded.targets)
+  throw guarded.posterId ? mediaNotAvailable('posterId') : promotionChanged()
+}
+
 /**
- * Runs a write on one promotion (`target`: the one read, `null` when creating). A failed guard
- * is the promotion changed meanwhile (deleted, ended, or its version moved), or else the new
- * poster gone (`posterId`).
+ * Runs a write on one promotion (`target`: the one read). A failed guard is the promotion changed
+ * meanwhile (deleted, ended, or its version moved), or else what else the write needed (`guarded`).
  */
-async function runPromotionBatch(db: Db, tenantId: string, target: { id: string, version: number } | null, statements: Statement[], posterId?: string | null) {
+async function runPromotionBatch(db: Db, tenantId: string, target: { id: string, version: number }, statements: Statement[], guarded: Guarded = {}) {
   try {
     await db.batch(statements as [Statement, ...Statement[]])
   }
   catch (error) {
     if (!isStaleWrite(error)) throw error
-    if (target) {
-      const current = await repo.findPromotion(db, tenantId, target.id)
-      if (!current) throw promotionNotFound()
-      if (current.status === 'ended') throw promotionEnded()
-      if (current.version !== target.version) throw promotionChanged()
-    }
-    throw posterId ? mediaNotAvailable('posterId') : promotionChanged()
+    const current = await repo.findPromotion(db, tenantId, target.id)
+    if (!current) throw promotionNotFound()
+    if (current.status === 'ended') throw promotionEnded()
+    if (current.version !== target.version) throw promotionChanged()
+    await guardRefusal(db, tenantId, guarded)
   }
 }
 
@@ -153,19 +181,44 @@ export function getPromotion(db: Db, tenantId: string, id: string, now = new Dat
   return loadPromotion(db, tenantId, id, now)
 }
 
-export async function createPromotion(db: Db, actor: Actor, input: CreatePromotionInput, now = new Date()): Promise<Promotion> {
+/**
+ * Adds a promotion (header `Idempotency-Key`: a retry after a lost answer gets the promotion
+ * already made, as it is now, never a second one).
+ */
+export async function createPromotion(db: Db, actor: Actor, input: CreatePromotionInput, key: string, now = new Date()): Promise<Promotion> {
   const { publish, ...fields } = input
-  const links = await checkedLinks(db, actor.tenantId, fields)
-  if (publish) await checkRunsAgain(db, actor.tenantId, fields.endsOn, now)
-  const id = newId()
-  const status: PromotionStatus = publish ? 'published' : 'draft'
-  await runPromotionBatch(db, actor.tenantId, null, [
-    repo.insertPromotionStatement(db, { id, tenantId: actor.tenantId, status, now, ...valuesOf(fields) }),
-    ...repo.replaceLinksStatements(db, actor.tenantId, id, links),
-    ...(fields.posterId ? await attachStatements(db, actor.tenantId, fields.posterId, 'posterId') : []),
-    audit(db, actor, 'create', id, { status, discount: fields.discount, scope: fields.scope, startsOn: fields.startsOn, endsOn: fields.endsOn }),
-  ], fields.posterId)
-  return loadPromotion(db, actor.tenantId, id, now)
+  const scope = { tenantId: actor.tenantId, actorId: actor.userId, operation: 'menu.promotion.create', key }
+  let targets: Targets | undefined
+  async function work() {
+    const links = await checkedLinks(db, actor.tenantId, fields)
+    targets = links.targets
+    if (publish) await checkRunsAgain(db, actor.tenantId, fields.endsOn, now)
+    const id = newId()
+    const status: PromotionStatus = publish ? 'published' : 'draft'
+    return {
+      statements: [
+        repo.insertPromotionStatement(db, { id, tenantId: actor.tenantId, status, now, ...valuesOf(fields) }),
+        ...repo.sellableGuards(db, actor.tenantId, checkedIds(links.targets)),
+        ...repo.replaceLinksStatements(db, actor.tenantId, id, { ...links.targets, branchIds: links.branchIds }),
+        ...(fields.posterId ? await attachStatements(db, actor.tenantId, fields.posterId, 'posterId') : []),
+        audit(db, actor, 'create', id, { status, discount: fields.discount, scope: fields.scope, startsOn: fields.startsOn, endsOn: fields.endsOn }),
+      ],
+      response: { id },
+    }
+  }
+  let created: { response: { id: string } }
+  try {
+    created = await withIdempotency(db, scope, input, work, { now })
+  }
+  catch (error) {
+    // The same request may have committed while this one was checked: its poster then reads as in
+    // use. That's the promotion already made, not a refusal.
+    const replayed = await withIdempotency(db, scope, input, work, { replayOnly: () => error as Error, now }).catch((refusal: unknown) => {
+      if (!isStaleWrite(refusal)) throw refusal
+    })
+    created = replayed ?? await guardRefusal(db, actor.tenantId, { targets, posterId: fields.posterId })
+  }
+  return loadPromotion(db, actor.tenantId, created.response.id, now)
 }
 
 /**
@@ -176,31 +229,36 @@ export async function createPromotion(db: Db, actor: Actor, input: CreatePromoti
 export async function updatePromotion(db: Db, actor: Actor, id: string, input: UpdatePromotionInput, now = new Date()): Promise<Promotion> {
   const { publish, version, ...fields } = input
   const current = await openPromotion(db, actor.tenantId, id, version)
-  const links = await checkedLinks(db, actor.tenantId, fields, { id, ...await repo.linksOf(db, actor.tenantId, [id]) })
   const status: PromotionStatus = current.status === 'draft' && !publish ? 'draft' : 'published'
+  const goesLive = status !== current.status
+  const { targets, branchIds } = await checkedLinks(db, actor.tenantId, fields, { id, links: await repo.linksOf(db, actor.tenantId, [id]), goesLive })
   if (status === 'published') await checkRunsAgain(db, actor.tenantId, fields.endsOn, now)
   const posterChanging = fields.posterId !== current.posterAssetId
   await runPromotionBatch(db, actor.tenantId, { id, version }, [
     repo.touchPromotionStatement(db, actor.tenantId, id, version, [current.status], now, { ...valuesOf(fields), status }),
     requireOneChange(db),
-    ...repo.replaceLinksStatements(db, actor.tenantId, id, links),
+    ...repo.sellableGuards(db, actor.tenantId, checkedIds(targets)),
+    ...repo.replaceLinksStatements(db, actor.tenantId, id, { ...targets, branchIds }),
     ...(posterChanging && current.posterAssetId ? [releaseStatement(db, actor.tenantId, current.posterAssetId)] : []),
     ...(posterChanging && fields.posterId ? await attachStatements(db, actor.tenantId, fields.posterId, 'posterId') : []),
-    audit(db, actor, status !== current.status ? 'publish' : 'update', id, { discount: fields.discount, scope: fields.scope, startsOn: fields.startsOn, endsOn: fields.endsOn }),
-  ], posterChanging ? fields.posterId : undefined)
+    audit(db, actor, goesLive ? 'publish' : 'update', id, { discount: fields.discount, scope: fields.scope, startsOn: fields.startsOn, endsOn: fields.endsOn }),
+  ], { targets, posterId: posterChanging ? fields.posterId : null })
   return loadPromotion(db, actor.tenantId, id, now)
 }
 
-/** A draft goes live on its start date (at once if that's today or earlier). */
+/** A draft goes live on its start date (at once if that's today or earlier), if everything it names still sells. */
 export async function publishPromotion(db: Db, actor: Actor, id: string, input: PromotionVersionInput, now = new Date()): Promise<Promotion> {
   const current = await openPromotion(db, actor.tenantId, id, input.version)
   if (current.status !== 'draft') return loadPromotion(db, actor.tenantId, id, now)
   await checkRunsAgain(db, actor.tenantId, current.endsOn, now)
+  const links = await repo.linksOf(db, actor.tenantId, [id])
+  const targets: Targets = { itemIds: idsOf(links.items, id), categoryIds: idsOf(links.categories, id), kept: new Set() }
   await runPromotionBatch(db, actor.tenantId, { id, version: input.version }, [
     repo.touchPromotionStatement(db, actor.tenantId, id, input.version, ['draft'], now, { status: 'published' }),
     requireOneChange(db),
+    ...repo.sellableGuards(db, actor.tenantId, checkedIds(targets)),
     audit(db, actor, 'publish', id, {}),
-  ])
+  ], { targets })
   return loadPromotion(db, actor.tenantId, id, now)
 }
 

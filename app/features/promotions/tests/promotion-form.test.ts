@@ -1,7 +1,7 @@
 import * as v from 'valibot'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Promotion } from '#shared/contracts/menu-promotions'
-import { addDays, categoryPath, dateText, newPromotionForm, overlapping, pickerTree, promotionFormSchema, targetsText, timingText, toPromotionBody, toPromotionForm, whenText } from '../schemas/promotion-form'
+import { addDays, categoryPath, dateText, mergePromotionForm, newPromotionForm, overlapping, pickerTree, promotionFormSchema, targetsText, timingText, toPromotionBody, toPromotionForm, whenText } from '../schemas/promotion-form'
 
 const issues = (form: unknown) => v.safeParse(promotionFormSchema, form).issues?.map(i => [v.getDotPath(i), i.message]) ?? []
 
@@ -42,6 +42,48 @@ describe('the promotion form', () => {
   })
 })
 
+describe('someone else saved first (Reload)', () => {
+  const base = toPromotionForm(promotion({
+    items: [{ id: 'a', name: 'Latte', status: 'active' }, { id: 'b', name: 'Mocha', status: 'active' }],
+    branches: [{ id: 'b1', name: 'Riverside' }, { id: 'b2', name: 'Kiosk' }],
+    poster: { id: 'old', url: '/media/old.png', smallUrl: '/media/old.png' },
+  }))
+  const theirs = {
+    ...base, name: 'Theirs', kind: 'amount' as const, percent: undefined, amount: 1, scope: 'menu' as const, itemIds: [], categoryIds: [],
+    allBranches: true, branchIds: [], startsOn: '2026-10-16', endsOn: '2026-10-30', posterId: 'new', posterUrl: '/media/new.png',
+  }
+
+  it('takes every field this admin didn\'t change, and keeps the one they did', () => {
+    const { merged, overlap } = mergePromotionForm(base, { ...base, description: 'Mine' }, theirs)
+    expect(merged).toEqual({ ...theirs, description: 'Mine' })
+    expect(overlap).toEqual([])
+  })
+
+  it('names what both changed, and keeps this admin\'s', () => {
+    const mine = {
+      ...base, name: 'Mine', percent: 30, itemIds: ['a'], branchIds: ['b1'], startsOn: '2026-10-17', endsOn: '2026-10-25', posterId: undefined, posterUrl: undefined,
+    }
+    const { merged, overlap } = mergePromotionForm(base, mine, theirs)
+    expect(merged).toEqual(mine)
+    expect(overlap).toEqual(['Name', 'Discount', 'What\'s included', 'First day', 'Last day', 'Branches', 'Poster'])
+  })
+
+  it('doesn\'t take a choice left behind, or the same ids in another order, for a change', () => {
+    // Switched to an amount, typed one, and back to percent: the discount is what it was.
+    const mine = { ...base, amount: 2, itemIds: ['b', 'a'], branchIds: ['b2', 'b1'] }
+    expect(mergePromotionForm(base, mine, theirs)).toEqual({ merged: theirs, overlap: [] })
+    // Both chose the same items in another order: nothing to check.
+    const added = { ...base, itemIds: ['a', 'b', 'c'] }
+    expect(mergePromotionForm(base, { ...base, itemIds: ['c', 'b', 'a'] }, added)).toEqual({ merged: added, overlap: [] })
+  })
+
+  it('never puts a first day after the last: both days stay this admin\'s, and are named', () => {
+    const { merged, overlap } = mergePromotionForm(base, { ...base, startsOn: '2026-10-20' }, { ...base, endsOn: '2026-10-18' })
+    expect(merged).toMatchObject({ startsOn: '2026-10-20', endsOn: base.endsOn })
+    expect(overlap).toEqual(['Dates'])
+  })
+})
+
 describe('words', () => {
   it('writes dates and ranges briefly', () => {
     expect(dateText('2026-10-05')).toBe('5 Oct 2026')
@@ -61,6 +103,20 @@ describe('words', () => {
     expect(timingText(promotion({ endsOn: '2026-10-21' }), today)).toBe('Ends in 6 days')
     expect(timingText(promotion({ endsOn: null }), today)).toBe('Runs until you end it')
     expect(timingText(promotion({ phase: 'ended', endedAt: '2026-10-12T03:00:00.000Z' }), today)).toBe('Ended by hand on 12 Oct 2026')
+  })
+
+  describe('ended by hand', () => {
+    // Node reads TZ again when it changes, as a browser has its device's zone.
+    afterEach(() => vi.unstubAllEnvs())
+
+    it.each([
+      ['Asia/Phnom_Penh', 'just after midnight', '2026-10-11T17:05:00.000Z', '12 Oct 2026'],
+      ['Asia/Phnom_Penh', 'just before midnight', '2026-10-12T16:55:00.000Z', '12 Oct 2026'],
+      ['America/New_York', 'in the evening', '2026-10-13T01:00:00.000Z', '12 Oct 2026'],
+    ])('names the day on this device\'s clock (%s, %s)', (zone, _when, endedAt, day) => {
+      vi.stubEnv('TZ', zone)
+      expect(timingText(promotion({ phase: 'ended', endedAt }), '2026-10-15')).toBe(`Ended by hand on ${day}`)
+    })
   })
 
   it('names what a promotion covers', () => {

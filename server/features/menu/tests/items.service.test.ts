@@ -444,7 +444,7 @@ describe('deleting permanently (D200)', () => {
   }
   /** A draft promotion naming `itemId`, which must be published to be chosen. */
   async function promote(itemId: string) {
-    return createPromotion(db, actor, { name: 'Coffee week', description: '', discount: { kind: 'percent', percent: 20 }, scope: 'selected', itemIds: [itemId], categoryIds: [], branchIds: [], startsOn: '2026-10-25', endsOn: '2026-10-30', posterId: null, publish: false }, new Date('2026-10-24T03:00:00Z'))
+    return createPromotion(db, actor, { name: 'Coffee week', description: '', discount: { kind: 'percent', percent: 20 }, scope: 'selected', itemIds: [itemId], categoryIds: [], branchIds: [], startsOn: '2026-10-25', endsOn: '2026-10-30', posterId: null, publish: false }, crypto.randomUUID(), new Date('2026-10-24T03:00:00Z'))
   }
 
   it('deletes a draft with its versions and links, releases its image and keeps its name in the audit', async () => {

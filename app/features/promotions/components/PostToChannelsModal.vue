@@ -42,15 +42,23 @@ watch(connected, (list) => {
 const saving = ref(false)
 const tried = ref(false)
 const unsaved = useModalUnsavedChanges(form, { paused: saving, close: () => emit('close', false) })
-const issues = computed(() => postFormIssues(form, new Date()))
+const issues = computed(() => postFormIssues(form, new Date(), props.promotion.endsOn))
+/** The server's refusal of the time (its clock is the cafe's), until something changes. */
+const refusedAt = ref<string>()
 // A time in the past is said as soon as it's chosen (it can't be fixed later by typing elsewhere);
 // the other fields wait for the first submit so an untouched form isn't shouted at.
 const shown = computed<typeof issues.value>(() => (tried.value ? issues.value : { at: issues.value.at }))
+const latest = computed(() => {
+  const limit = localInputValue(new Date(Date.now() + POST_SCHEDULE_MAX_DAYS * 86_400_000))
+  const lastDay = props.promotion.endsOn && `${props.promotion.endsOn}T23:59`
+  return lastDay && lastDay < limit ? lastDay : limit
+})
 
 /** One key per request as sent: a retry of the same post reuses it; any change makes a new one. */
 const key = ref(crypto.randomUUID())
 watch(() => JSON.stringify(form), () => {
   key.value = crypto.randomUUID()
+  refusedAt.value = undefined
 })
 
 function toggle(id: string, on: boolean) {
@@ -67,6 +75,7 @@ async function submit() {
     unsaved.markClean()
     emit('close', true)
   }
+  else if (result.status === 'error') refusedAt.value = result.error.fieldErrors?.at?.[0]
 }
 useSubmitShortcut(submit)
 
@@ -194,14 +203,14 @@ const previewChannel = computed(() => connected.value.find(c => form.channelIds.
             <UFormField
               v-if="form.when === 'later'"
               label="Date and time"
-              :error="shown.at"
+              :error="shown.at ?? refusedAt"
               :help="`Your device's time (${timezone}). Up to 30 days ahead.`"
             >
               <DateTimeInput
                 v-model="form.at"
                 label="Date and time"
                 :min="localInputValue(new Date())"
-                :max="localInputValue(new Date(Date.now() + POST_SCHEDULE_MAX_DAYS * 86_400_000))"
+                :max="latest"
                 :disabled="saving"
                 class="w-full sm:w-72"
               />

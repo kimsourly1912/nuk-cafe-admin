@@ -4,16 +4,18 @@
  * the order an owner thinks (what it's called, how much off, on what, when, where, the poster), and
  * beside them from `lg` how customers will see it. A new promotion or a draft saves as a draft or
  * publishes; a published one saves its changes (the menu shows them at once). `copy` starts a new
- * one from another (Run again). Leaving with changes asks first; someone else's save (409) keeps
- * the input and offers Reload.
+ * one from another (Run again). Leaving with changes asks first; someone else's save (409) offers
+ * Reload: their version with this admin's changes on top (`mergePromotionForm`, D153). A new
+ * promotion is made once, however often Publish is pressed: after a lost answer, a later press finds
+ * the one already made (D163).
  */
-import type { Promotion } from '#shared/contracts/menu-promotions'
+import type { CreatePromotionInput, Promotion } from '#shared/contracts/menu-promotions'
 import { discountLabel, discountOff, PROMOTION_DESCRIPTION_MAX } from '#shared/contracts/menu-promotions'
 import { useCategoryOptions } from '~/features/categories'
 import { useBranchOptions } from '~/features/branches'
 import { fetchPromotion, usePromotionList, usePromotionMenuItems, usePromotionMutations } from '../composables/usePromotions'
 import type { PromotionForm } from '../schemas/promotion-form'
-import { addDays, categoryPath, daysBetween, formDiscount, localToday, newPromotionForm, overlapping, pickerTree, promotionFormSchema, toPromotionBody, toPromotionForm, whenText } from '../schemas/promotion-form'
+import { addDays, categoryPath, daysBetween, formDiscount, localToday, mergePromotionForm, newPromotionForm, overlapping, pickerTree, promotionFormSchema, toPromotionBody, toPromotionForm, whenText } from '../schemas/promotion-form'
 import PromotionDateField from './PromotionDateField.vue'
 import PromotionPosterInput from './PromotionPosterInput.vue'
 import PromotionTargetsModal from './PromotionTargetsModal.vue'
@@ -69,7 +71,7 @@ async function load() {
 }
 if (!ready.value) void load()
 
-const isNew = computed(() => !props.id)
+const isNew = computed(() => !props.id && !saved.value)
 const isDraft = computed(() => !saved.value || saved.value.status === 'draft')
 const title = computed(() => (isNew.value ? 'New promotion' : 'Edit promotion'))
 const backTo = computed(() => tenantPath(saved.value ? `/admin/promotions/${saved.value.id}` : '/admin/promotions'))
@@ -92,7 +94,7 @@ async function chooseTargets() {
 }
 
 const pathOf = computed(() => categoryPath(categories.value, menuItems.value ?? []))
-const alongside = computed(() => overlapping(state, (list.value ?? []).filter(p => p.id !== props.id), pathOf.value))
+const alongside = computed(() => overlapping(state, (list.value ?? []).filter(p => p.id !== (saved.value?.id ?? props.id)), pathOf.value))
 
 // --- When ---
 
@@ -135,7 +137,23 @@ const example = computed(() => {
 // --- Saving ---
 
 const conflict = ref(false)
+const reloading = ref(false)
+/** After Reload: what both admins changed, where this input was kept. */
+const reloaded = ref<{ overlap: string[] } | null>(null)
+const reloadedText = computed(() => {
+  const overlap = reloaded.value?.overlap ?? []
+  if (!overlap.length) return 'Their changes are in the form, with yours kept. Save to keep both.'
+  return `You both changed the ${previewList(overlap.map(part => part.toLowerCase()), overlap.length)}: yours are kept. Check them, then save.`
+})
 const lastError = ref<string>()
+/** The new promotion's `Idempotency-Key`, the same until it's saved. */
+let createKey = crypto.randomUUID()
+/** What was sent with it and never answered, and the form as it was then. */
+let unanswered: { body: CreatePromotionInput, form: PromotionForm }[] = []
+/** The last try got no answer: it may have been saved. */
+const uncertain = ref(false)
+/** An earlier unanswered try was saved after all; this form's later changes aren't yet. */
+const firstTry = ref<'published' | 'saved as a draft'>()
 const publishing = ref(false)
 
 async function submit(publish: boolean) {
@@ -143,18 +161,24 @@ async function submit(publish: boolean) {
   await form.value?.submit()
 }
 
-const FIELD: Record<string, string> = { 'discount.percent': 'percent', 'discount.amountMinor': 'amount', 'posterId': 'posterId' }
-const fieldOf = (path: string) => FIELD[path] ?? path.replace(/\.\d+$/, '')
+/** The form's field for a request's; items and categories are chosen, and refused, in one place. */
+const FIELD: Record<string, string> = { 'discount.percent': 'percent', 'discount.amountMinor': 'amount', 'categoryIds': 'itemIds' }
+function fieldOf(path: string) {
+  const field = path.replace(/\.\d+$/, '')
+  return FIELD[field] ?? field
+}
 
 async function onSubmit() {
-  if (saving.value || uploading.value) return
+  if (saving.value || uploading.value || reloading.value) return
   saving.value = true
   lastError.value = undefined
   conflict.value = false
+  reloaded.value = null
+  uncertain.value = false
+  firstTry.value = undefined
+  if (!saved.value) return createNew()
   const body = toPromotionBody(state)
-  const result = saved.value
-    ? await update.execute({ id: saved.value.id, wasDraft: saved.value.status === 'draft', body: { ...body, version: saved.value.version, publish: publishing.value } })
-    : await create.execute({ ...body, publish: publishing.value })
+  const result = await update.execute({ id: saved.value.id, wasDraft: saved.value.status === 'draft', body: { ...body, version: saved.value.version, publish: publishing.value } })
   saving.value = false
   if (result.ok) {
     unsaved.markClean()
@@ -166,19 +190,100 @@ async function onSubmit() {
     conflict.value = true
     return
   }
-  const fieldErrors = Object.entries(result.error.fieldErrors ?? {})
-    .flatMap(([field, messages]) => (messages[0] ? [{ name: fieldOf(field), message: messages[0] }] : []))
-  form.value?.setErrors(fieldErrors)
-  if (!fieldErrors.length) lastError.value = result.error.message
+  showError(result.error)
 }
 
-/** Someone else saved: base the save on their version, keeping this input. */
+/** Creates the promotion, or finds the one an unanswered try already made. */
+async function createNew() {
+  const sent = { body: { ...toPromotionBody(state), publish: publishing.value }, form: cloneFormValue(state) }
+  const result = await create.execute({ body: sent.body, key: createKey, unanswered: unanswered.map(attempt => attempt.body) })
+  saving.value = false
+  if (result.ok) {
+    const { promotion, earlier } = result.data
+    if (!earlier) {
+      unsaved.markClean()
+      await navigateTo(tenantPath(`/admin/promotions/${promotion.id}`))
+      return
+    }
+    continueFrom(promotion, unanswered.find(attempt => attempt.body === earlier)!.form)
+    return
+  }
+  if (result.status !== 'error') return
+  if (result.error.retryable) {
+    unanswered.push(sent)
+    uncertain.value = true
+    return
+  }
+  if (result.error.kind === 'not_found' && unanswered.length) {
+    startOver()
+    lastError.value = 'Your first try was saved, but it was deleted since. Save again to make a new one.'
+    return
+  }
+  showError(result.error)
+}
+
+/** The next save makes a new promotion. */
+function startOver() {
+  createKey = crypto.randomUUID()
+  unanswered = []
+}
+
+/** The promotion an earlier try made is the one being edited now, with what changed since on top. */
+function continueFrom(promotion: Promotion, sentForm: PromotionForm) {
+  const theirs = toPromotionForm(promotion)
+  const { merged, overlap } = mergePromotionForm(sentForm, cloneFormValue(state), theirs)
+  startOver()
+  saved.value = promotion
+  unsaved.markClean(theirs)
+  Object.assign(state, merged)
+  firstTry.value = promotion.status === 'draft' ? 'saved as a draft' : 'published'
+  // Someone else changed it before this press.
+  if (overlap.length) reloaded.value = { overlap }
+}
+
+function showError(error: ApiError) {
+  const fieldErrors = Object.entries(error.fieldErrors ?? {})
+    .flatMap(([field, messages]) => (messages[0] ? [{ name: fieldOf(field), message: messages[0] }] : []))
+  form.value?.setErrors(fieldErrors)
+  if (!fieldErrors.length) lastError.value = error.message
+}
+
+/** Someone else saved: takes their version, with what this admin changed kept on top. */
 async function reload() {
-  if (!saved.value) return
-  const latest = await fetchPromotion(saved.value.id).catch(() => undefined)
-  if (!latest) return
+  const current = saved.value
+  if (!current || reloading.value) return
+  reloading.value = true
+  lastError.value = undefined
+  let latest: Promotion
+  try {
+    latest = await fetchPromotion(current.id)
+  }
+  catch (error) {
+    if (ApiError.from(error).kind === 'not_found') {
+      conflict.value = false
+      lastError.value = 'Someone deleted this draft meanwhile. To keep your changes, copy them into a new promotion.'
+    }
+    else {
+      lastError.value = 'Couldn\'t load the latest version. Check the connection and try again.'
+    }
+    return
+  }
+  finally {
+    reloading.value = false
+  }
+  if (latest.status === 'ended') {
+    conflict.value = false
+    lastError.value = 'Someone ended this promotion meanwhile. It can\'t be changed anymore: use Run again on its page to start a new one.'
+    return
+  }
+  const theirs = toPromotionForm(latest)
+  const { merged, overlap } = mergePromotionForm(toPromotionForm(current), cloneFormValue(state), theirs)
   saved.value = latest
+  unsaved.markClean(theirs)
+  Object.assign(state, merged)
+  form.value?.clear()
   conflict.value = false
+  reloaded.value = { overlap }
 }
 
 useSubmitShortcut(() => submit(!isDraft.value))
@@ -255,8 +360,32 @@ useSubmitShortcut(() => submit(!isDraft.value))
             variant="subtle"
             icon="i-lucide-triangle-alert"
             title="Someone else changed this promotion"
-            description="Reload to base your changes on theirs (your input stays), then save again."
-            :actions="[{ label: 'Reload', color: 'neutral', variant: 'outline', onClick: reload }]"
+            description="Nothing was saved. Reload to get their changes: what you changed stays in the form."
+            :actions="[{ label: 'Reload', color: 'neutral', variant: 'outline', loading: reloading, onClick: reload }]"
+          />
+          <UAlert
+            v-if="reloaded"
+            :color="reloaded.overlap.length ? 'warning' : 'info'"
+            variant="subtle"
+            icon="i-lucide-git-merge"
+            title="Loaded the latest version"
+            :description="reloadedText"
+          />
+          <UAlert
+            v-if="firstTry"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-triangle-alert"
+            :title="`Your first try was ${firstTry}`"
+            description="It has the values from then. What you changed since is still in the form, not saved yet: save again to put it on the same promotion."
+          />
+          <UAlert
+            v-if="uncertain"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-triangle-alert"
+            title="No answer from the server"
+            :description="`It may have been saved. Press ${publishing ? 'Publish' : 'Save draft'} again to find out: it won't be made twice.`"
           />
           <UAlert
             v-if="lastError"

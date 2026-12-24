@@ -10,6 +10,7 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 import { usePromotion, usePromotionMutations, usePromotionResults } from '../composables/usePromotions'
 import { dateText, localToday, PHASES, timingText, whenText } from '../schemas/promotion-form'
 import PromotionPostsCard from './PromotionPostsCard.vue'
+import PromotionPostsNotice from './PromotionPostsNotice.vue'
 
 const props = defineProps<{ id: string }>()
 
@@ -115,6 +116,11 @@ const more = computed<DropdownMenuItem[]>(() => {
         class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]"
       >
         <div class="min-w-0 space-y-6">
+          <PromotionPostsNotice
+            v-if="promotion.phase === 'live' || promotion.phase === 'scheduled'"
+            :promotion="promotion"
+          />
+
           <div class="space-y-1">
             <!-- The navbar title is cut short on a phone: the full name leads the page. -->
             <h1
@@ -194,7 +200,7 @@ const more = computed<DropdownMenuItem[]>(() => {
               v-if="promotion.phase === 'live' || promotion.phase === 'ended'"
               class="text-xs text-muted"
             >
-              Orders paid and not cancelled, with at least one item at this promotion's price.<template v-if="results?.bySource.telegram">
+              Orders paid and not cancelled or refunded, with at least one item at this promotion's price.<template v-if="results?.bySource.telegram">
                 {{ ' ' }}<strong class="text-highlighted">{{ pluralize(results.bySource.telegram, ['order', 'orders']) }} from Telegram posts.</strong>
               </template>
             </p>

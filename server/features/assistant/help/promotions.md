@@ -25,10 +25,11 @@
 
 ## A promotion's page
 
-Click a promotion's name. It shows the **Results** (orders paid at its price, items sold, the discount given and the sales), the details and the poster (**Download** to post it on social media).
+Click a promotion's name. It shows the **Results** (orders paid at its price, items sold, the discount given and the sales; cancelled and refunded orders aren't counted), the details and the poster (**Download** to post it on social media).
 
-- **Edit**: change anything; a live promotion's new prices reach the menu as soon as you save.
-- **Publish**: a draft.
+- **Edit**: change anything; a live promotion's new prices reach the menu as soon as you save. If someone else saved first, **Reload** takes their values and keeps what you changed.
+- **Scheduled posts keep their words** when you edit: the page says how many were written before the last change. Check them under **Posts**, and **Cancel** any that aren't true anymore. The poster sent is always the promotion's current one; if you remove it, the post fails with the reason.
+- **Publish**: a draft. It's refused while the draft names an archived item or category: take it out under **What's included**.
 - **End now** (⋮ menu): stops a live or scheduled promotion; prices go back at once. An ended promotion can't be restarted: use **Run again** for a new one with the same settings.
 - **Delete draft** (⋮ menu): only drafts; customers never saw them.
-- **Post to channels** (in **Posts**): post it to the cafe's Telegram channel now or at a time, with the poster and an **Order now** button. See the Channels page of this guide.
+- **Post to channels** (in **Posts**): post it to the cafe's Telegram channel now or at a time (not after its last day), with the poster and an **Order now** button. See the Channels page of this guide.

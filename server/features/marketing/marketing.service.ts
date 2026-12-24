@@ -2,8 +2,9 @@ import type { Api } from 'grammy'
 import { GrammyError, InputFile } from 'grammy'
 import type { Message, Update } from 'grammy/types'
 import type { ChannelLink, CreatePostsInput, MarketingChannel, MarketingPost, NewChannelLink, PostVersionInput } from '#shared/contracts/marketing'
-import { CHANNEL_LINK_MINUTES, POST_MAX_ATTEMPTS, POST_SCHEDULE_MAX_DAYS, postMenuUrl } from '#shared/contracts/marketing'
+import { afterLastDayText, CHANNEL_LINK_MINUTES, POST_MAX_ATTEMPTS, POST_SCHEDULE_MAX_DAYS, postMenuUrl } from '#shared/contracts/marketing'
 import type { Actor } from '#server/features/identity'
+import { cafeToday } from '#server/features/branches'
 import { getPromotion } from '#server/features/menu'
 import { telegramMembershipChangedAt } from '#server/features/notifications'
 import type { TelegramSettings } from '#server/features/notifications'
@@ -253,7 +254,8 @@ const objectKeyOf = (url: string) => url.replace(/^\/media\//, '')
 /**
  * Posts a promotion to each chosen channel (header `Idempotency-Key`: a retry after a lost answer
  * gets the same posts back, never a second set). Saved before they're sent; `at` null: due now
- * (the route sends them at once), otherwise at that time, up to 30 days ahead.
+ * (the route sends them at once), otherwise at that time, up to 30 days ahead and not after the
+ * promotion's last day.
  */
 export async function createPosts(db: Db, actor: Actor, promotionId: string, input: CreatePostsInput, key: string, cafeUrl: string | undefined, now = new Date()): Promise<MarketingPost[]> {
   if (!cafeUrl) throw apiError(500, ErrorCodes.INTERNAL, 'This server doesn\'t know its own address (NUXT_PUBLIC_SITE_URL).')
@@ -265,6 +267,8 @@ export async function createPosts(db: Db, actor: Actor, promotionId: string, inp
       scheduledAt = new Date(input.at)
       if (scheduledAt.getTime() < now.getTime() - MINUTE) throw postTimeInvalid('That time has passed. Choose a later one, or Post now.')
       if (scheduledAt.getTime() > now.getTime() + POST_SCHEDULE_MAX_DAYS * DAY) throw postTimeInvalid(`Choose a time within ${POST_SCHEDULE_MAX_DAYS} days.`)
+      // The day it would be sent, on the clock that decides the phase then (`deliverDuePosts` checks again).
+      if (promotion.endsOn !== null && await cafeToday(db, actor.tenantId, scheduledAt) > promotion.endsOn) throw postTimeInvalid(afterLastDayText(promotion.endsOn))
     }
     const channels = await repo.findChannels(db, actor.tenantId, input.channelIds)
     for (const id of input.channelIds) {
@@ -336,16 +340,31 @@ export interface PostDeliveryReport {
   cancelled: number
 }
 
+/** The post's poster is gone: it fails with this message as its reason, and Telegram isn't asked. */
+class PosterMissing extends Error {}
+
 /** Reads a stored object (the poster); `null` when it's gone. */
 export type ReadObject = (key: string) => Promise<Uint8Array<ArrayBuffer> | null>
 
-async function send(api: Api, readObject: ReadObject, chatId: string, message: postRepo.PostRow['message']) {
+/**
+ * A post made with a poster takes the one the promotion has now: the stored key only says it had
+ * one, and may be of a poster replaced since. Without a poster it isn't sent: a caption written
+ * for a picture never goes out as text (D164).
+ */
+async function readPoster(readObject: ReadObject, posterUrl: string | undefined) {
+  if (!posterUrl) throw new PosterMissing('The promotion has no poster anymore. Add one and try again, or make a new post without it.')
+  const key = objectKeyOf(posterUrl)
+  const file = await readObject(key)
+  if (!file) throw new PosterMissing('The poster\'s file is missing. Upload the poster again and try again.')
+  return new InputFile(file, key.split('/').pop())
+}
+
+async function send(api: Api, chatId: string, message: postRepo.PostRow['message'], poster: InputFile | null) {
   const options = {
     parse_mode: 'HTML' as const,
     reply_markup: { inline_keyboard: [[{ text: message.button.text, url: message.button.url }]] },
   }
-  const photo = message.photoKey ? await readObject(message.photoKey) : null
-  if (photo) return api.sendPhoto(chatId, new InputFile(photo, message.photoKey!.split('/').pop()), { ...options, caption: message.html })
+  if (poster) return api.sendPhoto(chatId, poster, { ...options, caption: message.html })
   return api.sendMessage(chatId, message.html, { ...options, link_preview_options: { is_disabled: true } })
 }
 
@@ -377,10 +396,15 @@ export async function deliverDuePosts(db: Db, api: Api, readObject: ReadObject, 
       continue
     }
     try {
-      const sent = await send(api, readObject, channel.externalId, row.message)
+      const poster = row.message.photoKey ? await readPoster(readObject, promotion.poster?.url) : null
+      const sent = await send(api, channel.externalId, row.message, poster)
       if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: 'sent', sentAt: new Date(), externalMessageId: String(sent.message_id), externalUrl: postUrl(channel, sent.message_id), reason: null })) report.sent++
     }
     catch (error) {
+      if (error instanceof PosterMissing) {
+        if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: 'failed', reason: error.message })) report.failed++
+        continue
+      }
       log('warn', 'Telegram: a post was not delivered', { postId: row.id, attempt, error: String(error) })
       if (isRemovedError(error)) {
         if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: 'failed', reason: 'The bot is no longer an admin of this channel.' })) {

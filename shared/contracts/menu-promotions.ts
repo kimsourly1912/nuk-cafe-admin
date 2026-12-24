@@ -72,8 +72,7 @@ export type PromotionTargetRef = v.InferOutput<typeof promotionTargetRefSchema>
 
 export type Promotion = v.InferOutput<typeof promotionSchema>
 
-/** How a promotion did (`GET …/promotions/{id}/results`): orders paid and not cancelled. */
-/** How a promotion did (`GET …/promotions/{id}/results`): orders paid and not cancelled. */
+/** How a promotion did (`GET …/promotions/{id}/results`): orders paid and not cancelled or refunded. */
 export type PromotionResults = v.InferOutput<typeof promotionResultsSchema>
 
 /** On the customer menu: a live promotion with what it applies to now. */
@@ -221,8 +220,7 @@ export const adminPromotionsContract = {
     .route({ method: 'GET', path: PROMOTION, tags: PROMOTIONS, summary: 'One promotion' })
     .input(v.object(promotionPath))
     .output(promotionSchema),
-  create: oc
-    .route({ method: 'POST', path: '/c/{slug}/admin/menu/promotions', tags: PROMOTIONS, summary: 'Add a promotion (a draft, or published with `publish`)', successStatus: 201 })
+  create: idempotent({ method: 'POST', path: '/c/{slug}/admin/menu/promotions', tags: PROMOTIONS, summary: 'Add a promotion (a draft, or published with `publish`)', successStatus: 201 })
     .input(withPathPipe(cafePath, createPromotionSchema))
     .output(promotionSchema),
   update: oc

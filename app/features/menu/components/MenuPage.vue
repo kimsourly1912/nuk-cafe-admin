@@ -236,7 +236,7 @@ watch([settled, menu, () => menuQuery.pending.value], async ([ready, current, pe
   void router.replace({ query: { ...route.query, promo: undefined, src: undefined } })
   if (!promo) return
   await nextTick()
-  if (!offersPanel.value?.showById(promo)) toast.add({ title: 'This offer isn\'t on right now', description: 'It may have ended. Here is the menu.', color: 'warning', icon: 'i-lucide-circle-alert' })
+  if (!offersPanel.value?.showById(promo)) toast.add({ title: 'This offer isn\'t on right now', description: 'It may not have started yet, or it has ended. Here is the menu.', color: 'warning', icon: 'i-lucide-circle-alert' })
 })
 
 // Closing the item leaves its address, so a reload shows the menu.

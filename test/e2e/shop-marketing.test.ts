@@ -43,9 +43,10 @@ describe('a channel post\'s link', () => {
     expect(await storedSource(page)).toMatchObject({ slug: cafe.slug, source: 'telegram' })
   })
 
-  it('says when the offer has ended, and ignores an unknown source', async () => {
+  it('says when the offer isn\'t on, ended or not started, and ignores an unknown source', async () => {
     const page = await open(`/c/${seed.secondCafe.slug}?promo=promo-ended&src=instagram`)
     await toast(page, 'This offer isn\'t on right now').waitFor()
+    await page.getByText('It may not have started yet, or it has ended. Here is the menu.').first().waitFor()
     expect(await storedSource(page)).toBeNull()
   })
 

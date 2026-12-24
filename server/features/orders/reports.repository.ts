@@ -257,7 +257,8 @@ export async function orderDetailRows(db: Db, tenantId: string, orderId: string,
 
 /**
  * A promotion's results (M1, D163): the lines sold at its price on orders paid and not cancelled
- * (preparing, ready or completed). Discount = (price before − price paid) × quantity, per line.
+ * (preparing, ready or completed) or refunded (a completed order keeps its status; its payment says
+ * the money went back). Discount = (price before − price paid) × quantity, per line.
  */
 export async function promotionTotals(db: Db, tenantId: string, promotionId: string): Promise<{ orders: number, units: number, discountMinor: number, salesMinor: number, bySource: Record<OrderSource, number> }> {
   const row = await firstRow(db.select({
@@ -270,6 +271,7 @@ export async function promotionTotals(db: Db, tenantId: string, promotionId: str
   })
     .from(orderLines)
     .innerJoin(orders, and(eq(orders.tenantId, orderLines.tenantId), eq(orders.id, orderLines.orderId)))
-    .where(inTenant(orderLines, tenantId, eq(orderLines.promotionId, promotionId), inArray(orders.status, ['preparing', 'ready', 'completed']))))
+    .leftJoin(counterPayments, and(eq(counterPayments.tenantId, orders.tenantId), eq(counterPayments.orderId, orders.id)))
+    .where(inTenant(orderLines, tenantId, eq(orderLines.promotionId, promotionId), inArray(orders.status, ['preparing', 'ready', 'completed']), isNull(counterPayments.returnedAt))))
   return { orders: row?.orders ?? 0, units: row?.units ?? 0, discountMinor: row?.discountMinor ?? 0, salesMinor: row?.salesMinor ?? 0, bySource: { telegram: row?.telegram ?? 0, facebook: row?.facebook ?? 0 } }
 }
