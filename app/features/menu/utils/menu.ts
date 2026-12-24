@@ -56,12 +56,26 @@ export function groupItemsByCategory(sections: MenuSection[], itemIds: readonly 
 export const hasChoices = (item: PublicMenuItem) => item.variations.length > 1 || item.modifierGroups.length > 0
 
 /** The lowest price among what can be ordered (every version when all are sold out), and whether others cost more. */
-export function priceOf(item: PublicMenuItem): { minor: number, from: boolean, regularMinor: number | null } {
+export function priceOf(item: PublicMenuItem) {
   const orderable = item.variations.filter(v => !v.soldOut)
   const versions = orderable.length ? orderable : item.variations
   const cheapest = versions.reduce((min, v) => (v.priceMinor < min.priceMinor ? v : min))
-  // A promotion's lower price shows with the price before it, struck through (M1, D163).
-  return { minor: cheapest.priceMinor, from: versions.some(v => v.priceMinor !== cheapest.priceMinor), regularMinor: cheapest.regularPriceMinor }
+  let from = versions.some(v => v.priceMinor !== cheapest.priceMinor)
+  let requiredMinor = 0
+  for (const group of item.modifierGroups) {
+    if (!group.minSelect) continue
+    // Choices are distinct. Sort a copy so the detail keeps the cafe's display order.
+    const prices = group.modifiers.map(m => m.priceDeltaMinor).sort((a, b) => a - b)
+    for (const price of prices.slice(0, group.minSelect)) requiredMinor += price
+    if (prices.length > group.minSelect && prices[0] !== prices.at(-1)) from = true
+  }
+  // Promotions apply to the version only. The same required choices cost extra on both sides.
+  return {
+    minor: cheapest.priceMinor + requiredMinor,
+    from,
+    regularMinor: cheapest.regularPriceMinor === null ? null : cheapest.regularPriceMinor + requiredMinor,
+    promotion: cheapest.promotion,
+  }
 }
 
 // --- Search ---
