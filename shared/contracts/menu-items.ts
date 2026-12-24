@@ -234,7 +234,7 @@ export const itemModifierSchema = v.object({
 export const itemModifierGroupSchema = v.object({
   id: v.string(),
   name: v.string(),
-  /** An archived group stays on items that already offer it. */
+  /** An archived group stays linked to its items, hidden from customers until it's restored (D65). */
   status: archivable,
   /** The rules that apply on this item: its own if overridden, else the group's. */
   minSelect: v.number(),

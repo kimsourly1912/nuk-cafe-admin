@@ -180,7 +180,7 @@ describe('add-ons library', () => {
     await card(page, 'Syrups').getByText('+2 more').waitFor()
   })
 
-  it('offers only Archive (or Restore) in the card menu, never Delete; Archive offers Undo instead of asking (D152)', async () => {
+  it('offers only Archive (or Restore) in the card menu, never Delete; archiving a group items offer says how many lose it, then offers Undo (D65, D152)', async () => {
     const archive = answering(MILK, () => ({ status: 'archived' }))
     const restore = answering(OLD, () => ({ status: 'active' }))
     const undo = answering({ ...MILK, status: 'archived', version: 2 }, () => ({ status: 'active' }))
@@ -191,6 +191,10 @@ describe('add-ons library', () => {
     await page.getByRole('button', { name: 'Actions for Milk choices' }).click()
     expect(await page.getByRole('menuitem').allInnerTexts()).toEqual(['Archive'])
     await page.getByRole('menuitem', { name: 'Archive' }).click()
+    const ask = page.getByRole('alertdialog').or(page.getByRole('dialog'))
+    await ask.getByText('18 menu items lose this choice: customers can\'t pick from it anymore. Restoring the group brings it back.').waitFor()
+    expect(archive.bodies).toEqual([])
+    await ask.getByRole('button', { name: 'Archive group' }).click()
     await toastAction(page, 'Add-on group "Milk choices" archived', 'Undo').click()
     await toast(page, 'Add-on group "Milk choices" restored').waitFor()
     expect(archive.bodies).toEqual([{ version: 1 }])
@@ -202,6 +206,16 @@ describe('add-ons library', () => {
     await page.getByRole('menuitem', { name: 'Restore' }).click()
     await toast(page, 'Add-on group "Seasonal extras" restored').waitFor()
     expect(await page.getByText('Delete', { exact: true }).count()).toBe(0)
+  })
+
+  it('archives a group no item offers at once, with Undo and no question (D152)', async () => {
+    const UNUSED = groupOf('grp-9', 'Toppings', [addOn('mod-40', 'Foam', 0)])
+    const archive = answering(UNUSED, () => ({ status: 'archived' }))
+    const { page } = await open(backend([UNUSED], { 'POST /admin/menu/modifier-groups/{id}/archive': archive.handler }))
+    await page.getByRole('button', { name: 'Actions for Toppings' }).click()
+    await page.getByRole('menuitem', { name: 'Archive' }).click()
+    await toastAction(page, 'Add-on group "Toppings" archived', 'Undo').waitFor()
+    expect(archive.bodies).toEqual([{ version: 1 }])
   })
 
   it('says when every group is archived, and shows them on request', async () => {
@@ -617,9 +631,10 @@ describe('group settings', () => {
       'POST /admin/menu/modifier-groups/{id}/restore': restore.handler,
     }))
     await page.getByRole('button', { name: 'Archive group' }).click()
-    await page.getByText('18 menu items offer this group and will keep offering it').waitFor()
+    await page.getByText('18 menu items lose this choice: customers can\'t pick from it anymore.').waitFor()
     await page.getByRole('alertdialog').or(page.getByRole('dialog')).getByRole('button', { name: 'Archive group' }).click()
     await page.getByText('This add-on group is archived').waitFor()
+    await page.getByText('Customers don\'t see it on the 18 menu items that use it.').waitFor()
     expect(await page.getByRole('button', { name: 'Add add-on' }).count()).toBe(0)
     expect(await page.getByRole('button', { name: /Actions for/ }).count()).toBe(0)
     expect(await page.getByLabel('Group name').isDisabled()).toBe(true)

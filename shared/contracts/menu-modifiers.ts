@@ -186,7 +186,7 @@ export const adminModifierGroupsContract = {
     .input(withPath(groupPath, updateModifierGroupSchema))
     .output(modifierGroupSchema),
   archive: oc
-    .route({ method: 'POST', path: `${GROUP}/archive`, tags: ADD_ONS, summary: 'Archive a group (it stays on items offering it)' })
+    .route({ method: 'POST', path: `${GROUP}/archive`, tags: ADD_ONS, summary: 'Archive a group (customers stop seeing it; its items get it back on restore)' })
     .input(withPath(groupPath, modifierVersionSchema))
     .output(modifierGroupSchema),
   restore: oc

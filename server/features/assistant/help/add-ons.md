@@ -35,7 +35,7 @@ The library's prices and rules are defaults. On a menu item you can set a differ
 
 ## Archive, restore or delete a group
 
-**Archive group** (in the group's ⋮ menu): items that offer it keep it, but it can't be added to other items, and it's read-only until **Restore group**.
+**Archive group** (on its page or in the card's ⋮ menu): customers stop seeing the group at once on every item that offers it, a required one too. When items offer it, the app asks first and says how many lose the choice. It can't be added to other items, and it's read-only until **Restore group**, which brings the choice back on the same items. From the library, the message also offers **Undo**.
 
 **⋮ → Delete permanently** (on an archived group's card in the library): removes the group and its add-ons for good. It asks first, and it can't be restored. Only a group that **no menu item offers** and none of whose add-ons an item prices, archived items too, can be deleted; otherwise the action is greyed out and says so. Past orders keep the add-ons' names and prices.
 
