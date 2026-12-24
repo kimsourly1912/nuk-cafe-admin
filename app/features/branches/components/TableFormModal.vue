@@ -3,12 +3,13 @@
  * Add a table or change its name, area and seats (D91; D273: the shop designer draws its chairs).
  * Full screen on phones; stays open on an error with the input kept, the server's field errors on
  * their fields. When someone else saved the table first (409), Reload takes their version with this
- * person's changes on top (D153). A new table gets its QR code at once. Open via `useOverlay().create(TableFormModal)`; emits `close(table)` with the table as saved.
+ * person's changes on top (D153). A new table gets its QR code at once; when the server doesn't
+ * answer, a second press finds the table the first one made, never a second one (`createOnce`). Open via `useOverlay().create(TableFormModal)`; emits `close(table)` with the table as saved.
  */
 import type { DiningTable } from '#shared/contracts/branches'
 import { TABLE_AREA_MAX, TABLE_LABEL_MAX, TABLE_SEATS_DEFAULT, TABLE_SEATS_MAX, TABLE_SEATS_MIN } from '#shared/contracts/branches'
 import { fetchBranchTables, useTableMutations } from '../composables/useBranches'
-import type { TablesSurface } from '../composables/useBranches'
+import type { NewTable, TablesSurface } from '../composables/useBranches'
 
 const props = defineProps<{
   branchId: string
@@ -19,7 +20,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'close': [saved?: DiningTable], 'update:open': [open: boolean] }>()
 
-const toForm = (table?: DiningTable) => ({ label: table?.label ?? '', area: table?.area ?? '', seats: table?.seats ?? TABLE_SEATS_DEFAULT })
+const toForm = (table?: Pick<DiningTable, 'label' | 'area' | 'seats'>) => ({ label: table?.label ?? '', area: table?.area ?? '', seats: table?.seats ?? TABLE_SEATS_DEFAULT })
 const state = reactive(toForm(props.table))
 /** The table as last read: a save names its version, and its values are what the input is compared with. */
 const base = shallowRef(props.table)
@@ -53,6 +54,60 @@ const conflict = ref(false)
 const reloading = ref(false)
 /** After Reload: what both changed, where this input was kept. */
 const overlap = ref<string[]>()
+
+/** The new table's `Idempotency-Key`, and what was sent with it and never answered. */
+let createKey = crypto.randomUUID()
+let unanswered: NewTable[] = []
+/** The last try got no answer: it may have been saved. */
+const uncertain = ref(false)
+/** An earlier unanswered try was saved after all; this form's later changes aren't yet. */
+const firstTry = ref<string>()
+
+/** Adds the table, or finds the one an unanswered try already made. */
+async function add(body: NewTable) {
+  const result = await create.execute({ body, key: createKey, unanswered })
+  if (result.ok) {
+    const { record, earlier } = result.data
+    if (record.status === 'archived') return startOver('archived')
+    if (!earlier) {
+      unsaved.markClean()
+      emit('close', record)
+      return
+    }
+    // The next save changes that table: only what was typed since is still to save.
+    firstTry.value = record.label
+    base.value = record
+    const theirs = toForm(record)
+    const { merged } = mergeFormChanges({ base: toForm(earlier), mine: { ...state }, theirs })
+    unsaved.markClean(theirs)
+    Object.assign(state, merged)
+    return
+  }
+  if (result.status !== 'error') return
+  if (result.error.retryable) {
+    unanswered.push(body)
+    uncertain.value = true
+  }
+  else if (result.error.kind === 'not_found' && unanswered.length) {
+    startOver('deleted')
+  }
+  else {
+    showError(result.error)
+  }
+}
+
+/** The table an earlier try made is gone: the next save adds a new one. */
+function startOver(change: 'archived' | 'deleted') {
+  createKey = crypto.randomUUID()
+  unanswered = []
+  serverError.value = `Your first try was saved, but someone ${change} that table since. Save again to add a new one.`
+}
+
+function showError(error: ApiError) {
+  const fieldErrors = error.fieldErrors ?? {}
+  serverIssues.value = { label: fieldErrors.label?.[0], area: fieldErrors.area?.[0], seats: fieldErrors.seats?.[0] }
+  if (!serverIssues.value.label && !serverIssues.value.area && !serverIssues.value.seats) serverError.value = error.message
+}
 
 /** Takes the version someone else saved, with this input on top (D153). */
 async function reload() {
@@ -93,12 +148,17 @@ async function save() {
   saving.value = true
   serverError.value = undefined
   overlap.value = undefined
+  uncertain.value = false
+  firstTry.value = undefined
   const label = state.label.trim()
   const area = state.area.trim() || null
   const { seats } = state
-  const result = base.value
-    ? await update.execute({ table: base.value, body: { label, area, seats } })
-    : await create.execute({ branchId: props.branchId, label, area, seats })
+  if (!base.value) {
+    await add({ branchId: props.branchId, label, area, seats })
+    saving.value = false
+    return
+  }
+  const result = await update.execute({ table: base.value, body: { label, area, seats } })
   saving.value = false
   if (result.ok) {
     unsaved.markClean()
@@ -110,9 +170,7 @@ async function save() {
     conflict.value = true
     return
   }
-  const fieldErrors = result.error.fieldErrors ?? {}
-  serverIssues.value = { label: fieldErrors.label?.[0], area: fieldErrors.area?.[0], seats: fieldErrors.seats?.[0] }
-  if (!serverIssues.value.label && !serverIssues.value.area && !serverIssues.value.seats) serverError.value = result.error.message
+  showError(result.error)
 }
 
 useSubmitShortcut(save)
@@ -120,8 +178,8 @@ useSubmitShortcut(save)
 
 <template>
   <AppModal
-    :title="table ? 'Edit table' : 'New table'"
-    :description="table ? 'Its QR code stays the same.' : 'It gets its QR code at once.'"
+    :title="base ? 'Edit table' : 'New table'"
+    :description="base ? 'Its QR code stays the same.' : 'It gets its QR code at once.'"
     :fullscreen="fullscreen"
     @update:open="unsaved.onOpenChange"
   >
@@ -148,6 +206,22 @@ useSubmitShortcut(save)
           icon="i-lucide-git-merge"
           title="You have the latest version"
           :description="overlap.length ? `You both changed the ${previewList(overlap.map(part => part.toLowerCase()), overlap.length)}: yours are kept. Check them, then save.` : 'Their changes are in the form, with yours kept.'"
+        />
+        <UAlert
+          v-if="firstTry"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          :title="`Your first try was saved as “${firstTry}”`"
+          description="What you changed since is still in the form, not saved yet: save again to put it on the same table."
+        />
+        <UAlert
+          v-if="uncertain"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          title="No answer from the server"
+          description="It may have been saved. Press Add table again to find out: it won't be added twice."
         />
         <UAlert
           v-if="serverError"
@@ -209,15 +283,15 @@ useSubmitShortcut(save)
           @click="unsaved.requestClose()"
         />
         <UTooltip
-          :text="table ? 'Save' : 'Add table'"
+          :text="base ? 'Save' : 'Add table'"
           :kbds="['meta', 'enter']"
         >
           <UButton
             type="submit"
             form="table-form"
-            :label="table ? 'Save' : 'Add table'"
+            :label="base ? 'Save' : 'Add table'"
             :loading="saving"
-            :disabled="Boolean(table) && (!unsaved.isDirty.value || conflict)"
+            :disabled="Boolean(base) && (!unsaved.isDirty.value || conflict)"
           />
         </UTooltip>
       </div>

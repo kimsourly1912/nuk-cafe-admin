@@ -103,6 +103,28 @@ describe('branch page', () => {
   })
 })
 
+/** Adds like the real server: one record per key, whose first reply never arrives. */
+function addsOnce<T>(make: (body: Record<string, unknown>) => T) {
+  const made: string[] = []
+  const keys: string[] = []
+  const stored = new Map<string, { request: string, record: T }>()
+  const add: MockHandler = ({ body, headers }) => {
+    const key = headers['idempotency-key']!
+    keys.push(key)
+    const request = JSON.stringify(body)
+    const earlier = stored.get(key)
+    if (earlier) {
+      if (earlier.request !== request) throw new MockFailure(422, 'IDEMPOTENCY_MISMATCH', 'This request reuses the key of a different request. Start the action again.')
+      return earlier.record
+    }
+    const input = body as Record<string, unknown>
+    stored.set(key, { request, record: make(input) })
+    made.push((input.label ?? input.name) as string)
+    throw new MockFailure(503, 'UNAVAILABLE', 'Service unavailable')
+  }
+  return { add, made, keys }
+}
+
 describe('adding a branch (D197)', () => {
   const NEW: BranchSettings = { ...SETTINGS, id: 'branch-9', name: 'Airport', address: null, hours: [], openNow: false, version: 1 }
 
@@ -146,6 +168,34 @@ describe('adding a branch (D197)', () => {
     await dialog.getByRole('button', { name: 'Add branch' }).click()
     await dialog.getByText('There is already a branch named "Riverside".').waitFor()
     expect(await dialog.getByLabel('Name', { exact: true }).inputValue()).toBe('Riverside')
+  })
+
+  it('a lost reply: a second press finds the branch the first made, also under another name; nothing is added twice', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/branches → (503|422)/)
+    const branches = [RIVERSIDE]
+    const server = addsOnce((body) => {
+      branches.push({ id: NEW.id, name: body.name as string })
+      return { ...NEW, name: body.name as string }
+    })
+    const { page } = await open(backend({
+      'GET /admin/branches/options': () => branches,
+      'GET /admin/branches/{id}': ({ url }) => (url.pathname.endsWith(NEW.id) ? NEW : SETTINGS),
+      'POST /admin/branches': server.add,
+    }).handlers)
+    await page.getByRole('button', { name: 'Add branch' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Add branch' })
+    await dialog.getByLabel('Name', { exact: true }).fill('Airport')
+    await dialog.getByRole('button', { name: 'Add branch' }).click()
+    await dialog.getByText('Press Add branch again to find out: it won\'t be added twice.', { exact: false }).waitFor()
+    // Behind the dialog, the page already knows the cafe has two.
+    await page.getByLabel('All branches').waitFor({ state: 'attached' })
+    await dialog.getByLabel('Name', { exact: true }).fill('Airport North')
+    await dialog.getByRole('button', { name: 'Add branch' }).click()
+    await dialog.getByText('Your first try was saved as “Airport”').waitFor()
+    await dialog.getByRole('button', { name: 'Open branch' }).click()
+    await expect.poll(() => new URL(page.url()).pathname).toBe(`/c/nuk/admin/branches/${NEW.id}`)
+    expect(server.made).toEqual(['Airport'])
+    expect(new Set(server.keys).size).toBe(1)
   })
 
   it('with several, adds from the list, which explains branches; at the limit the button is off', async () => {
@@ -470,6 +520,55 @@ describe('dining tables', () => {
     await form.getByRole('button', { name: 'Add table' }).click()
     await toast(page, 'Table "Table 02" added').waitFor()
     expect(bodies).toEqual([{ label: 'Table 01', area: 'Main floor', seats: 4 }, { label: 'Table 02', area: 'Main floor', seats: 4 }])
+  })
+
+  it('a lost reply when adding a table: it is listed, and a second press finds it instead of a used name', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/branches\/.*\/tables → 503/)
+    const rows = [T1]
+    const server = addsOnce((body) => {
+      const row = tableOf('table-9', body.label as string)
+      rows.push(row)
+      return row
+    })
+    const { page } = await openTables({ 'GET /admin/branches/{id}/tables': () => [...rows], 'POST /admin/branches/{id}/tables': server.add })
+    await page.getByRole('button', { name: 'New table' }).click()
+    const form = page.getByRole('dialog', { name: 'New table' })
+    await form.getByLabel('Name').fill('Table 02')
+    await form.getByRole('button', { name: 'Add table' }).click()
+    await form.getByText('No answer from the server').waitFor()
+    await page.locator('article', { hasText: 'Table 02' }).waitFor()
+    await form.getByRole('button', { name: 'Add table' }).click()
+    await toast(page, 'Table "Table 02" added').waitFor()
+    await form.waitFor({ state: 'detached' })
+    expect(server.made).toEqual(['Table 02'])
+    expect(new Set(server.keys).size).toBe(1)
+  })
+
+  it('a lost reply, then another name: the form goes on with the table already made', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/branches\/.*\/tables → (503|422)/)
+    const patches: unknown[] = []
+    const server = addsOnce(body => tableOf('table-9', body.label as string, { area: null }))
+    const { page } = await openTables({
+      'POST /admin/branches/{id}/tables': server.add,
+      'PATCH /admin/branches/{id}/tables/{id}': ({ body }) => {
+        patches.push(body)
+        return tableOf('table-9', 'Terrace 1', { area: null, version: 2 })
+      },
+    })
+    await page.getByRole('button', { name: 'New table' }).click()
+    const form = page.getByRole('dialog', { name: 'New table' })
+    await form.getByLabel('Name').fill('Table 02')
+    await form.getByRole('button', { name: 'Add table' }).click()
+    await form.getByText('No answer from the server').waitFor()
+    await form.getByLabel('Name').fill('Terrace 1')
+    await form.getByRole('button', { name: 'Add table' }).click()
+    const edit = page.getByRole('dialog', { name: 'Edit table' })
+    await edit.getByText('Your first try was saved as “Table 02”').waitFor()
+    expect(await edit.getByLabel('Name').inputValue()).toBe('Terrace 1')
+    await edit.getByRole('button', { name: 'Save', exact: true }).click()
+    await toast(page, 'Table "Terrace 1" saved').waitFor()
+    expect(patches).toEqual([{ version: 1, label: 'Terrace 1', area: null, seats: 2 }])
+    expect(server.made).toEqual(['Table 02'])
   })
 
   it('a new QR code asks first, then shows the new one to print', async () => {

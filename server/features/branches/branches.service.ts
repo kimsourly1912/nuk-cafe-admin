@@ -10,7 +10,8 @@ import { notFound } from '#server/utils/errors'
 import { toIso } from '#server/utils/time'
 import { isInWindow, isKnownTimeZone, localDate, localTime, MINUTES_PER_WEEK, minutesUntilClosed, nextStart, sortWindows, windowsProblem } from '#server/utils/weekly-windows'
 import type { Actor } from '#server/features/identity'
-import { auditStatement } from '#server/features/platform'
+import type { IdempotencyScope, IdempotentWork } from '#server/features/platform'
+import { auditStatement, withIdempotency } from '#server/features/platform'
 import { branchArchived, branchChanged, branchClosedNow, branchHoursProblem, branchLimit, branchNameTaken, branchNoClosingTime, branchNotFound, tableArchived, tableChanged, tableHasOrders, tableLabelTaken, tableLimit, tableNotArchived, tableNotFound, timezoneLocked, unknownTimezone } from './branches.errors'
 import type { QrConfig } from './branches.qr'
 import { isTokenShaped, tableQrUrl, tableToken, tokenHash } from './branches.qr'
@@ -264,27 +265,48 @@ export async function getBranchSettings(db: Db, tenantId: string, id: string, no
 }
 
 /**
- * Adds a branch to the actor's cafe, never open until its hours are set. The limit is a guard in the
+ * Makes a branch or a table once per key, and answers its id. A try refused because the same request
+ * committed while this one was checked (its own name then reads as taken, its place as the last one)
+ * finds what that one made.
+ */
+async function createdOnce(db: Db, scope: IdempotencyScope, request: unknown, work: () => Promise<IdempotentWork<{ id: string }>>): Promise<string> {
+  try {
+    return (await withIdempotency(db, scope, request, work)).response.id
+  }
+  catch (error) {
+    return (await withIdempotency(db, scope, request, work, { replayOnly: () => error as Error })).response.id
+  }
+}
+
+/**
+ * Adds a branch to the actor's cafe, never open until its hours are set (header `Idempotency-Key`: a
+ * retry after a lost answer gets the branch already made, as it is now). The limit is a guard in the
  * insert's batch (two owners adding the last branch at once: one gets `branchLimit`); a name used
  * by another active branch, ignoring case, is `branchNameTaken` (the database's unique index).
  */
-export async function createBranch(db: Db, actor: Actor, input: CreateBranchInput): Promise<BranchSettings> {
+export async function createBranch(db: Db, actor: Actor, input: CreateBranchInput, key: string): Promise<BranchSettings> {
   const { tenantId } = actor
   if (!isKnownTimeZone(input.timezone)) throw unknownTimezone(input.timezone)
-  const id = newId()
+  async function work() {
+    const id = newId()
+    return {
+      statements: [
+        repo.insertBranchStatement(db, { id, tenantId, name: input.name, timezone: input.timezone, now: new Date() }),
+        repo.activeBranchesAtMost(db, tenantId, MAX_BRANCHES),
+        audit(db, actor, 'create', 'branch', id, { name: input.name, timezone: input.timezone }),
+      ],
+      response: { id },
+    }
+  }
   try {
-    await db.batch([
-      repo.insertBranchStatement(db, { id, tenantId, name: input.name, timezone: input.timezone, now: new Date() }),
-      repo.activeBranchesAtMost(db, tenantId, MAX_BRANCHES),
-      audit(db, actor, 'create', 'branch', id, { name: input.name, timezone: input.timezone }),
-    ])
+    const id = await createdOnce(db, { tenantId, actorId: actor.userId, operation: 'branches.branch.create', key }, input, work)
+    return await getBranchSettings(db, tenantId, id)
   }
   catch (error) {
     if (isUniqueViolation(error)) throw branchNameTaken(input.name)
     if (isStaleWrite(error)) throw branchLimit()
     throw error
   }
-  return getBranchSettings(db, tenantId, id)
 }
 
 /**
@@ -402,19 +424,48 @@ export async function listTables(db: Db, tenantId: string, branchId: string, que
 }
 
 /**
- * Adds a table with its first QR. At most `MAX_BRANCH_TABLES` per branch (a soft cap, checked
- * before the write: two simultaneous adds at the limit can both pass).
+ * Checks a new table and plans its write, with its first QR. At most `MAX_BRANCH_TABLES` per branch (a
+ * soft cap, checked before the write: two simultaneous adds at the limit can both pass).
  */
-export async function createTable(db: Db, actor: Actor, branchId: string, input: CreateTableInput, qr: QrConfig): Promise<DiningTable> {
+async function planNewTable(db: Db, actor: Actor, branchId: string, input: CreateTableInput, qr: QrConfig): Promise<{ id: string, statements: Statement[] }> {
   await loadActiveBranch(db, actor.tenantId, branchId)
   if (await repo.countTables(db, actor.tenantId, branchId) >= MAX_BRANCH_TABLES) throw tableLimit()
   const id = newId()
   const hash = await tokenHash(await tableToken(qr.secret, id, 1))
-  await runTableBatch(db, [
-    repo.insertTableStatement(db, { id, tenantId: actor.tenantId, branchId, label: input.label, area: input.area, seats: input.seats, qrTokenHash: hash, now: new Date() }),
-    audit(db, actor, 'table.create', 'dining_table', id, { branchId, label: input.label, area: input.area, seats: input.seats }),
-  ], input.label)
+  return {
+    id,
+    statements: [
+      repo.insertTableStatement(db, { id, tenantId: actor.tenantId, branchId, label: input.label, area: input.area, seats: input.seats, qrTokenHash: hash, now: new Date() }),
+      audit(db, actor, 'table.create', 'dining_table', id, { branchId, label: input.label, area: input.area, seats: input.seats }),
+    ],
+  }
+}
+
+/** Adds a table. Every call makes one: a request goes through `createTableOnce`. */
+export async function createTable(db: Db, actor: Actor, branchId: string, input: CreateTableInput, qr: QrConfig): Promise<DiningTable> {
+  const { id, statements } = await planNewTable(db, actor, branchId, input, qr)
+  await runTableBatch(db, statements, input.label)
   return loadTable(db, actor.tenantId, branchId, id, qr)
+}
+
+/**
+ * A new table from a request (header `Idempotency-Key`): a retry after a lost answer gets the table
+ * already made, as it is now, never a second one. 404 when it was deleted since.
+ */
+export async function createTableOnce(db: Db, actor: Actor, branchId: string, input: CreateTableInput, key: string, qr: QrConfig): Promise<DiningTable> {
+  const scope = { tenantId: actor.tenantId, actorId: actor.userId, operation: 'branches.table.create', key }
+  async function work() {
+    const { id, statements } = await planNewTable(db, actor, branchId, input, qr)
+    return { statements, response: { id } }
+  }
+  try {
+    const id = await createdOnce(db, scope, { branchId, ...input }, work)
+    return await loadTable(db, actor.tenantId, branchId, id, qr)
+  }
+  catch (error) {
+    if (isUniqueViolation(error)) throw tableLabelTaken(input.label)
+    throw error
+  }
 }
 
 /** Renames the table or changes its area or seats; its QR stays the same. */

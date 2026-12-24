@@ -1,5 +1,6 @@
 import type { ApiFetchOptions } from '~/utils/api-fetch'
-import type { BranchSettings, CreateBranchInput, CreateTableInput, DiningTable, UpdateBranchSettingsInput, UpdateTableInput } from '#shared/contracts/branches'
+import type { CreateOnceRequest } from '~/utils/create-once'
+import type { CreateBranchInput, CreateTableInput, DiningTable, UpdateBranchSettingsInput, UpdateTableInput } from '#shared/contracts/branches'
 import type { CreateItemLookInput, CreateLayoutGroupInput, CreateLookInput, CustomItemLook, CustomLook, LayoutGroup, SaveLayoutInput, UpdateItemLookInput } from '#shared/contracts/shop-layout'
 
 /** Staff lists show branch names. */
@@ -36,14 +37,20 @@ export interface BranchSettingsSave {
 }
 
 export function useBranchMutations() {
+  const nuxtApp = useNuxtApp()
+  // Once per form, also when its answer was lost (`createOnce`); the branches are read again then too.
   const create = useMutation(
-    (input: CreateBranchInput) => apiClient.admin.branches.create(input),
+    (request: CreateOnceRequest<CreateBranchInput>) => createOnce(request, (body, idempotencyKey) => apiClient.admin.branches.create(body, { idempotencyKey })),
     {
       id: 'branches:create',
-      key: input => input.name.toLowerCase(),
-      successMessage: (branch: BranchSettings) => `Branch "${branch.name}" added`,
-      errorMessage: input => `Could not add "${input.name}"`,
+      key: ({ key }) => key,
+      // An earlier try's branch doesn't have these values: the form says so instead.
+      successMessage: ({ record, earlier }) => (earlier ? false : `Branch "${record.name}" added`),
+      errorMessage: ({ body }) => `Could not add "${body.name}"`,
       invalidate: AFFECTED,
+      onError: (error) => {
+        if (!isSilentError(error)) void nuxtApp.runWithContext(() => invalidate(...AFFECTED))
+      },
     },
   )
 
@@ -106,12 +113,13 @@ export function useTableMutations(surface: TablesSurface = 'admin') {
   }
   const at = (table: DiningTable) => ({ branchId: table.branchId, tableId: table.id, version: table.version })
   const create = useMutation(
-    (input: NewTable) => tables.create({ branchId: input.branchId, label: input.label, area: input.area, seats: input.seats }),
+    (request: CreateOnceRequest<NewTable>) => createOnce(request, (body, idempotencyKey) => tables.create(body, { idempotencyKey })),
     {
       id: `branches:${surface}:table-create`,
-      key: input => `${input.branchId}:${input.label.toLowerCase()}`,
-      successMessage: (_, input) => `Table "${input.label}" added`,
-      errorMessage: input => `Could not add "${input.label}"`,
+      key: ({ key }) => key,
+      // An earlier try's table doesn't have these values: the form says so instead.
+      successMessage: ({ record, earlier }) => (earlier || record.status !== 'active' ? false : `Table "${record.label}" added`),
+      errorMessage: ({ body }) => `Could not add "${body.label}"`,
       invalidate: ['branches'],
       onError: error => readAgain(error),
     },

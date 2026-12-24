@@ -1,11 +1,12 @@
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
+import type { BranchSettings, DiningTable } from '#shared/contracts/branches'
 import type { WeeklyWindow } from '#shared/contracts/common'
 import { MAX_BRANCH_TABLES, MAX_BRANCHES } from '#shared/contracts/branches'
 import { branches, organization, user } from '#server/db/tables'
 import type { Actor } from '#server/features/identity'
 import { auditEvents } from '#server/features/platform/platform.schema'
-import { archiveTable, branchCounts, createBranch, createTable, deleteTable, getBranchPause, getBranchSettings, getDefaultBranchId, listBranchOptions, pauseBranch, resumeBranch, getPublicBranch, listPublicBranches, listTables, resolveTableToken, restoreTable, rotateTableQr, scanTableToken, updateBranchSettings, updateTable } from '#server/features/branches/branches.service'
+import { archiveTable, branchCounts, createBranch, createTable, createTableOnce, deleteTable, getBranchPause, getBranchSettings, getDefaultBranchId, listBranchOptions, pauseBranch, resumeBranch, getPublicBranch, listPublicBranches, listTables, resolveTableToken, restoreTable, rotateTableQr, scanTableToken, updateBranchSettings, updateTable } from '#server/features/branches/branches.service'
 import { orders } from '#server/features/orders/orders.schema'
 import { branchHours, diningTables } from '#server/features/branches/branches.schema'
 import { deleteTableStatement } from '#server/features/branches/branches.repository'
@@ -113,6 +114,73 @@ describe('branch settings', () => {
   })
 })
 
+describe('adding once per Idempotency-Key', () => {
+  const body = { label: 'T1', area: 'Patio', seats: 2 }
+  const airport = { name: 'Airport', timezone: 'Asia/Phnom_Penh' }
+  const add = (on: Db, key: string, input = body, by = actor) => createTableOnce(on, by, branch, input, key, qr)
+  const labels = async () => (await listTables(db, TEST_TENANT, branch, { status: 'all' }, qr)).map(table => table.label)
+
+  it('a table: a retry after a lost answer gets the one already made, as it is now; audited once', async () => {
+    const key = crypto.randomUUID()
+    const first = await add(db, key)
+    expect(await add(db, key)).toEqual(first)
+    const renamed = await updateTable(db, actor, branch, first.id, { version: 1, label: 'Corner' }, qr)
+    expect(await add(db, key)).toEqual(renamed)
+    expect(await labels()).toEqual(['Corner'])
+    expect(await db.select().from(auditEvents).where(eq(auditEvents.action, 'branch.table.create'))).toHaveLength(1)
+  })
+
+  it('a branch: the same, also when its settings changed since', async () => {
+    const key = crypto.randomUUID()
+    const first = await createBranch(db, actor, airport, key)
+    expect(await createBranch(db, actor, airport, key)).toEqual(first)
+    const hours = await updateBranchSettings(db, actor, first.id, { version: 1, hours: weekdays(480, 1140) })
+    expect(await createBranch(db, actor, airport, key)).toMatchObject({ id: first.id, version: hours.version, hours: hours.hours })
+    expect((await branchCounts(db, TEST_TENANT)).active).toBe(2)
+  })
+
+  it('both tries at once make one, not a used name', async () => {
+    const key = crypto.randomUUID()
+    let first: DiningTable | undefined
+    const raced = interleaved(db, async () => {
+      first = await add(db, key)
+    })
+    expect(await add(raced, key)).toEqual(first)
+    const branchKey = crypto.randomUUID()
+    let made: BranchSettings | undefined
+    const racedBranch = interleaved(db, async () => {
+      made = await createBranch(db, actor, airport, branchKey)
+    })
+    expect((await createBranch(racedBranch, actor, airport, branchKey)).id).toBe(made!.id)
+  })
+
+  it('the key names one request; another person\'s real clash is still a used name, and leaves the key free', async () => {
+    const key = crypto.randomUUID()
+    await add(db, key)
+    await expectApiError(() => add(db, key, { ...body, label: 'T2' }), 422, 'IDEMPOTENCY_MISMATCH')
+    const theirs = crypto.randomUUID()
+    const colleague = { ...actor, userId: 'admin-2' }
+    await expectApiError(() => add(db, key, body, colleague), 409, 'TABLE_LABEL_TAKEN', ['label'])
+    await expectApiError(() => add(db, theirs), 409, 'TABLE_LABEL_TAKEN', ['label'])
+    expect((await add(db, theirs, { ...body, label: 'T3' })).label).toBe('T3')
+    await createBranch(db, actor, airport, key)
+    await expectApiError(() => createBranch(db, colleague, airport, key), 409, 'BRANCH_NAME_TAKEN', ['name'])
+  })
+
+  it('another cafe\'s same key and names make its own (two cafes)', async () => {
+    const key = crypto.randomUUID()
+    const theirBranch = newId()
+    await insertBranch(db, { id: theirBranch, name: 'Elsewhere', timezone: 'Asia/Phnom_Penh', tenantId: 'other-cafe' })
+    const theirOwner = { ...actor, tenantId: 'other-cafe' }
+    const ours = await add(db, key)
+    const theirs = await createTableOnce(db, theirOwner, theirBranch, body, key, qr)
+    expect(theirs.id).not.toBe(ours.id)
+    await expectApiError(() => createTableOnce(db, theirOwner, branch, body, crypto.randomUUID(), qr), 404, 'NOT_FOUND')
+    const both = [await createBranch(db, actor, airport, key), await createBranch(db, theirOwner, airport, key)]
+    expect(new Set(both.map(b => b.id)).size).toBe(2)
+  })
+})
+
 describe('the time zone locks with the first order (D315)', () => {
   const TOKYO = 'Asia/Tokyo'
   const zoneOf = async (id = branch) => (await getBranchSettings(db, TEST_TENANT, id)).timezone
@@ -190,7 +258,7 @@ describe('adding branches (D197)', () => {
   }
 
   it('adds an active branch in the cafe: closed until its hours are set, listed, audited', async () => {
-    const added = await createBranch(db, actor, { name: 'Riverside', timezone: 'Asia/Bangkok' })
+    const added = await createBranch(db, actor, { name: 'Riverside', timezone: 'Asia/Bangkok' }, crypto.randomUUID())
     expect(added).toMatchObject({ name: 'Riverside', timezone: 'Asia/Bangkok', status: 'active', hours: [], openNow: false, address: null, phone: null, version: 1 })
     expect((await listBranchOptions(db, TEST_TENANT)).map(b => b.name)).toContain('Riverside')
     const [row] = await auditOf(added.id)
@@ -199,27 +267,27 @@ describe('adding branches (D197)', () => {
   })
 
   it('refuses an unknown time zone on its field, writing nothing', async () => {
-    await expectApiError(() => createBranch(db, actor, { name: 'Riverside', timezone: 'Mars/Olympus' }), 422, 'UNKNOWN_TIMEZONE', ['timezone'])
+    await expectApiError(() => createBranch(db, actor, { name: 'Riverside', timezone: 'Mars/Olympus' }, crypto.randomUUID()), 422, 'UNKNOWN_TIMEZONE', ['timezone'])
     expect(await listBranchOptions(db, TEST_TENANT)).toHaveLength(1)
   })
 
   it('refuses a name another active branch of the cafe has, in any case, also on a rename', async () => {
-    await createBranch(db, actor, { name: 'Riverside', timezone: 'Asia/Phnom_Penh' })
-    await expectApiError(() => createBranch(db, actor, { name: 'RIVERSIDE', timezone: 'Asia/Phnom_Penh' }), 409, 'BRANCH_NAME_TAKEN', ['name'])
+    await createBranch(db, actor, { name: 'Riverside', timezone: 'Asia/Phnom_Penh' }, crypto.randomUUID())
+    await expectApiError(() => createBranch(db, actor, { name: 'RIVERSIDE', timezone: 'Asia/Phnom_Penh' }, crypto.randomUUID()), 409, 'BRANCH_NAME_TAKEN', ['name'])
     await expectApiError(() => updateBranchSettings(db, actor, branch, { version: 1, name: 'riverside' }), 409, 'BRANCH_NAME_TAKEN', ['name'])
     // An archived branch's name and another cafe's don't count.
     await insertBranch(db, { id: newId(), name: 'Old Town', timezone: 'Asia/Phnom_Penh', status: 'archived' })
     await insertBranch(db, { id: newId(), name: 'Airport', timezone: 'Asia/Phnom_Penh', tenantId: OTHER })
-    await createBranch(db, actor, { name: 'Old Town', timezone: 'Asia/Phnom_Penh' })
-    await createBranch(db, actor, { name: 'Airport', timezone: 'Asia/Phnom_Penh' })
+    await createBranch(db, actor, { name: 'Old Town', timezone: 'Asia/Phnom_Penh' }, crypto.randomUUID())
+    await createBranch(db, actor, { name: 'Airport', timezone: 'Asia/Phnom_Penh' }, crypto.randomUUID())
   })
 
   it(`allows at most ${MAX_BRANCHES} active branches per cafe; archived ones and other cafes' don't count`, async () => {
     await fillTo(MAX_BRANCHES - 1)
     await insertBranch(db, { id: newId(), name: 'Closed down', timezone: 'Asia/Phnom_Penh', status: 'archived' })
     await fillTo(MAX_BRANCHES, OTHER)
-    const last = await createBranch(db, actor, { name: 'Tenth', timezone: 'Asia/Phnom_Penh' })
-    await expectApiError(() => createBranch(db, actor, { name: 'Eleventh', timezone: 'Asia/Phnom_Penh' }), 409, 'BRANCH_LIMIT')
+    const last = await createBranch(db, actor, { name: 'Tenth', timezone: 'Asia/Phnom_Penh' }, crypto.randomUUID())
+    await expectApiError(() => createBranch(db, actor, { name: 'Eleventh', timezone: 'Asia/Phnom_Penh' }, crypto.randomUUID()), 409, 'BRANCH_LIMIT')
     expect(await listBranchOptions(db, TEST_TENANT)).toHaveLength(MAX_BRANCHES)
     expect((await listBranchOptions(db, TEST_TENANT)).map(b => b.name)).not.toContain('Eleventh')
     expect((await db.select().from(auditEvents).where(eq(auditEvents.action, 'branch.create'))).map(r => r.targetId)).toEqual([last.id])
@@ -228,14 +296,14 @@ describe('adding branches (D197)', () => {
   it('the limit holds when another branch is added between the check and the write', async () => {
     await fillTo(MAX_BRANCHES - 1)
     const racing = interleaved(db, () => insertBranch(db, { id: newId(), name: 'Meanwhile', timezone: 'Asia/Phnom_Penh' }))
-    await expectApiError(() => createBranch(racing, actor, { name: 'Tenth', timezone: 'Asia/Phnom_Penh' }), 409, 'BRANCH_LIMIT')
+    await expectApiError(() => createBranch(racing, actor, { name: 'Tenth', timezone: 'Asia/Phnom_Penh' }, crypto.randomUUID()), 409, 'BRANCH_LIMIT')
     expect((await listBranchOptions(db, TEST_TENANT)).map(b => b.name)).not.toContain('Tenth')
   })
 
   it('adds to the actor\'s cafe only', async () => {
     const theirOwner: Actor = { userId: 'their-owner', tenantId: OTHER, role: 'owner' }
     await ensureTenant(db, OTHER)
-    const theirs = await createBranch(db, theirOwner, { name: 'Their branch', timezone: 'Asia/Phnom_Penh' })
+    const theirs = await createBranch(db, theirOwner, { name: 'Their branch', timezone: 'Asia/Phnom_Penh' }, crypto.randomUUID())
     await expectApiError(() => getBranchSettings(db, TEST_TENANT, theirs.id), 404, 'NOT_FOUND')
     expect((await listBranchOptions(db, TEST_TENANT)).map(b => b.id)).toEqual([branch])
     expect((await db.select({ tenantId: branches.tenantId }).from(branches).where(eq(branches.id, theirs.id)))).toEqual([{ tenantId: OTHER }])
@@ -546,7 +614,7 @@ describe('the customers\' default branch', () => {
 
   it('stays at the branch with hours when one without them is added before it by name', async () => {
     await updateBranchSettings(db, actor, branch, { version: 1, name: 'Bean Street', hours: ALL_WEEK })
-    const airport = await createBranch(db, actor, { name: 'Airport', timezone: 'Asia/Phnom_Penh' })
+    const airport = await createBranch(db, actor, { name: 'Airport', timezone: 'Asia/Phnom_Penh' }, crypto.randomUUID())
     expect(await getDefaultBranchId(db, TEST_TENANT)).toBe(branch)
     expect(await marked()).toEqual([branch])
     // With hours too, it's the first by name.
@@ -557,7 +625,7 @@ describe('the customers\' default branch', () => {
 
   it('is the first by name when none has hours, never an archived one, and none without a branch', async () => {
     await updateBranchSettings(db, actor, branch, { version: 1, name: 'Bean Street', hours: [] })
-    const airport = await createBranch(db, actor, { name: 'Airport', timezone: 'Asia/Phnom_Penh' })
+    const airport = await createBranch(db, actor, { name: 'Airport', timezone: 'Asia/Phnom_Penh' }, crypto.randomUUID())
     expect(await getDefaultBranchId(db, TEST_TENANT)).toBe(airport.id)
     expect(await marked()).toEqual([airport.id])
     await updateBranchSettings(db, actor, airport.id, { version: 1, hours: ALL_WEEK })
