@@ -1,5 +1,6 @@
 import type { ApiFetchOptions } from '~/utils/api-fetch'
 import type { CreateItemInput, ItemCountsQuery, ItemDeleteBlocker, ItemListQuery, ItemStatus, MenuItem, MenuItemSummary, UpdateItemInput } from '#shared/contracts/menu-items'
+import type { CreateOnceRequest } from '~/utils/create-once'
 import type { MutationOptions } from '~/utils/mutation'
 
 const NOUN: [string, string] = ['menu item', 'menu items']
@@ -101,12 +102,14 @@ function action(name: 'publish' | 'unpublish' | 'archive', past: string, options
 export function useItemMutations() {
   // `publishing`: the form publishes right after (D125), and that toast says what happened.
   const create = useMutation(
-    ({ body }: { body: CreateItemInput, publishing?: boolean }) => apiClient.admin.items.create(body),
+    (request: CreateOnceRequest<CreateItemInput> & { publishing?: boolean }) =>
+      createOnce(request, (body, idempotencyKey) => apiClient.admin.items.create(body, { idempotencyKey })),
     {
       id: 'products:create',
-      // Same name in the same category in flight = the same submission (a double submit).
-      key: ({ body }) => `${body.categoryId}:${body.name.trim().toLowerCase()}`,
-      successMessage: (_, { body, publishing }) => (publishing ? false : `Menu item "${body.name}" created as a draft`),
+      key: ({ key }) => key,
+      // An earlier try's item doesn't have these values, or was archived since: the editor says so instead.
+      successMessage: ({ record, earlier }, { body, publishing }) =>
+        (earlier || record.status === 'archived' || (publishing && record.status === 'draft') ? false : `Menu item "${body.name}" ${record.status === 'active' ? 'is published' : 'created as a draft'}`),
       errorMessage: ({ body }) => `Could not create "${body.name}"`,
       invalidate: AFFECTED,
     },

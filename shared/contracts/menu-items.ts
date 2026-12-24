@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { cafeSlugParam, deleteAtVersion, idSchema, nameSchema, nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pageSchema, pathIdParam, textSchema, versionSchema, withPath, withPathPipe } from './common'
+import { cafeSlugParam, deleteAtVersion, idempotent, idSchema, nameSchema, nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pageSchema, pathIdParam, textSchema, versionSchema, withPath, withPathPipe } from './common'
 import { menuImageSchema } from './media'
 import { availabilityRuleIdsSchema, availabilityRuleRefSchema } from './menu-availability'
 import { MAX_MODIFIER_PRICE_MINOR, MAX_MODIFIERS } from './menu-modifiers'
@@ -293,8 +293,7 @@ export const adminItemsContract = {
     .route({ method: 'GET', path: '/c/{slug}/admin/menu/items/{itemId}', tags: ITEMS, summary: 'One item with its grid, add-ons and rules' })
     .input(v.object(itemPath))
     .output(menuItemSchema),
-  create: oc
-    .route({ method: 'POST', path: '/c/{slug}/admin/menu/items', tags: ITEMS, summary: 'Add an item as a draft', successStatus: 201 })
+  create: idempotent({ method: 'POST', path: '/c/{slug}/admin/menu/items', tags: ITEMS, summary: 'Add an item as a draft', successStatus: 201 })
     .input(withPath(cafePath, createItemSchema))
     .output(menuItemSchema),
   update: oc

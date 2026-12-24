@@ -1,13 +1,13 @@
 import type { Locator, Page, Route } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
-import type { MenuItem, MenuItemSummary } from '../../shared/contracts/menu-items'
+import type { CreateItemInput, MenuItem, MenuItemSummary, UpdateItemInput } from '../../shared/contracts/menu-items'
 import type { ModifierGroup } from '../../shared/contracts/menu-modifiers'
 import type { OptionSet } from '../../shared/contracts/menu-options'
 import { allowBrowserProblems } from './support/browser-problems'
 import { builtChunk } from './support/built-files'
 import type { MockHandler } from './support/mock-api'
-import { deferred, failures, MENU_TEA, menuCategoryOf, menuItemOf, menuItemSummaryOf, mockApi, paginatedHandler, setupE2e, toast } from './support/mock-api'
+import { deferred, failures, MENU_COFFEE, MENU_TEA, menuCategoryOf, menuItemOf, menuItemSummaryOf, mockApi, MockFailure, paginatedHandler, setupE2e, toast, toastAction } from './support/mock-api'
 
 // Menu items on the new API (D70): list, filters, state actions, and the form with an image, a
 // leaf category, the option sets' price grid, add-ons with the item's own rules and prices, and
@@ -720,6 +720,93 @@ describe('menu item form', () => {
     expect(await form.getByLabel('Name', { exact: true }).inputValue()).toBe('Caffè Latte')
   })
 
+  /** Latte with Size's current values, as the server answers: the item's version doesn't move. */
+  function sizeNow(values: OptionSet['values']) {
+    const set = { ...SIZE, values, version: 2 }
+    const item: MenuItem = { ...LATTE, optionSets: [{ ...LATTE.optionSets[0]!, values: values.filter(x => x.status === 'active').map(({ id, name, status }) => ({ id, name, status })) }, LATTE.optionSets[1]!] }
+    return { set, item }
+  }
+  const MEDIUM = { id: 'val-m', name: 'Medium', sortOrder: 3, status: 'active' as const, deleteBlocker: null }
+  /** Refuses a grid that isn't exactly the sets' combinations, as our server does. */
+  function checkGrid(body: unknown, sets: OptionSet[]) {
+    const input = body as { optionSetIds: string[], variations: { valueIds: string[] }[] }
+    const used = input.optionSetIds.map(id => sets.find(set => set.id === id)!)
+    const active = used.map(set => set.values.filter(x => x.status === 'active').map(x => x.id))
+    const at = input.variations.findIndex(x => x.valueIds.some((id, i) => !active[i]!.includes(id)))
+    if (at >= 0) throw new MockFailure(422, 'PRICE_GRID', 'This value is archived; restore it in the Options library first', { [`variations.${at}.valueIds`]: ['This value is archived; restore it in the Options library first'] })
+    const missing = active.reduce((n, ids) => n * ids.length, 1) - input.variations.length
+    if (missing) throw new MockFailure(422, 'PRICE_GRID', `The price grid is missing ${missing} combinations`, { variations: [`The price grid is missing ${missing} combinations`] })
+  }
+
+  it('someone added and archived option values meanwhile: Reload keeps the input, shows the new size for a price and drops the archived one', async () => {
+    let now: { set: OptionSet, item: MenuItem } = { set: SIZE, item: LATTE }
+    const bodies: UpdateItemInput[] = []
+    const { page } = await open({
+      ...backend(),
+      'GET /admin/menu/items/{id}': () => now.item,
+      'GET /admin/menu/option-sets': () => [now.set, TEMP],
+      'PATCH /admin/menu/items/{id}': ({ body }) => {
+        bodies.push(body as UpdateItemInput)
+        checkGrid(body, [now.set, TEMP])
+        return { ...LATTE, version: 4 }
+      },
+    })
+    const form = await openEdit(page, 'Latte')
+    await form.getByLabel('Name', { exact: true }).fill('Caffè Latte')
+    await typePrice(form.getByRole('spinbutton', { name: 'Price of Small, Hot' }), '3.9')
+    now = sizeNow([SIZE.values[0]!, { ...SIZE.values[1]!, status: 'archived' }, MEDIUM])
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
+    await form.getByText('Its option values changed').waitFor()
+    // Reload fixes it: no other message sends them looking for a price to correct.
+    expect(await form.getByText('Not saved').count()).toBe(0)
+
+    await form.getByRole('button', { name: 'Reload' }).click()
+    await form.getByText('New in Options: Medium. Switch it on and give it a price to sell it. No longer in Options: Large.').waitFor()
+    expect(await form.getByLabel('Name', { exact: true }).inputValue()).toBe('Caffè Latte')
+    expect(await form.getByRole('spinbutton', { name: 'Price of Small, Hot' }).inputValue()).toBe('$3.90')
+    expect(await form.getByRole('spinbutton', { name: /Price of Large/ }).count()).toBe(0)
+
+    await form.getByRole('switch', { name: 'Sell Medium, Hot' }).click()
+    await typePrice(form.getByRole('spinbutton', { name: 'Price of Medium, Hot' }), '4')
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
+    await toast(page, 'Menu item "Caffè Latte" updated').waitFor()
+    expect(bodies.at(-1)).toMatchObject({ version: 3, variations: [
+      { valueIds: ['val-s', 'val-hot'], priceMinor: 390, status: 'active' },
+      { valueIds: ['val-s', 'val-iced'], priceMinor: 375, status: 'active' },
+      { valueIds: ['val-m', 'val-hot'], priceMinor: 400, status: 'active' },
+      { valueIds: ['val-m', 'val-iced'], priceMinor: null, status: 'disabled' },
+    ] })
+  })
+
+  it('the same for a new item, whose option set changed after it was chosen', async () => {
+    let size = SIZE
+    let sent: CreateItemInput | undefined
+    const { page } = await open({
+      ...backend(),
+      'GET /admin/menu/option-sets': () => [size, TEMP],
+      'POST /admin/menu/items': ({ body }) => {
+        checkGrid(body, [size, TEMP])
+        sent = body as CreateItemInput
+        return menuItemOf('item-9', 'Mocha')
+      },
+    })
+    const form = await openNew(page)
+    await form.getByLabel('Name', { exact: true }).fill('Mocha')
+    await form.getByRole('combobox', { name: 'Category', exact: true }).click()
+    await chooseOption(page, 'Tea')
+    await addFromMenu(form, 'Add option set', 'Size')
+    await typePrice(form.getByRole('spinbutton', { name: 'Price of Small' }), '3')
+    await typePrice(form.getByRole('spinbutton', { name: 'Price of Large' }), '4')
+    size = { ...SIZE, values: [...SIZE.values, MEDIUM], version: 2 }
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    await form.getByText('Its option values changed').waitFor()
+    await form.getByRole('button', { name: 'Reload' }).click()
+    await form.getByText('New in Options: Medium.', { exact: false }).waitFor()
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    await toast(page, 'Menu item "Mocha" created as a draft').waitFor()
+    expect(sent!.variations.map(x => [x.valueIds, x.priceMinor, x.status])).toEqual([[['val-s'], 300, 'active'], [['val-l'], 400, 'active'], [['val-m'], null, 'disabled']])
+  })
+
   it('maps a server error on a version\'s price to its cell', async () => {
     const { page } = await open({
       ...backend(),
@@ -1095,6 +1182,218 @@ describe('publishing from the form (D125)', () => {
 })
 
 // View on menu (D145): a published item opens on the customer menu, in a new tab, with its detail open.
+// One key per new item (like promotions, #433): the server below remembers it as ours does.
+describe('a new item whose save got no answer', () => {
+  const LOST = /POST \/api\/c\/nuk\/admin\/menu\/items → 500/
+  const GONE = /POST \/api\/c\/nuk\/admin\/menu\/items → 404/
+
+  function itemServer(firstCreate: 'reply-lost' | 'not-received') {
+    const store = new Map<string, MenuItem>()
+    const created = new Map<string, { body: string, id: string }>()
+    const keys: (string | undefined)[] = []
+    const patches: UpdateItemInput[] = []
+    let first: typeof firstCreate | undefined = firstCreate
+    let made = 0
+    const idOf = (path: string) => path.split('/items/')[1]!.split('/')[0]!
+    const fields = (input: CreateItemInput | UpdateItemInput) => ({
+      name: input.name!,
+      description: input.description!,
+      categoryId: input.categoryId!,
+      image: input.imageId ? { id: input.imageId, url: UPLOADED_PHOTO.image.card, display: UPLOADED_PHOTO.image } : null,
+      variations: input.variations!.map((x, i) => ({ id: `v-${i}`, valueIds: x.valueIds, label: '', priceMinor: x.priceMinor, status: x.status, sellable: true })),
+    })
+    const handlers: Record<string, MockHandler> = {
+      ...backend(),
+      'POST /admin/menu/items': ({ body, headers }) => {
+        const key = headers['idempotency-key']
+        keys.push(key)
+        const outcome = first
+        first = undefined
+        if (outcome === 'not-received') throw failures.server()
+        const earlier = key ? created.get(key) : undefined
+        if (earlier && earlier.body !== JSON.stringify(body)) throw new MockFailure(422, 'IDEMPOTENCY_MISMATCH', 'This request reuses the key of a different request. Start the action again.')
+        if (earlier) {
+          const item = store.get(earlier.id)
+          if (!item) throw failures.notFound('This menu item was not found.')
+          return item
+        }
+        const input = body as CreateItemInput
+        if (input.imageId && [...store.values()].some(item => item.image?.id === input.imageId)) throw new MockFailure(422, 'MEDIA_NOT_AVAILABLE', 'That image is no longer available. Upload it again.')
+        const item = menuItemOf(`item-${90 + made++}`, input.name, fields(input))
+        store.set(item.id, item)
+        created.set(key ?? crypto.randomUUID(), { body: JSON.stringify(body), id: item.id })
+        if (outcome === 'reply-lost') throw failures.server()
+        return item
+      },
+      'PATCH /admin/menu/items/{id}': ({ url: address, body }) => {
+        const input = body as UpdateItemInput
+        patches.push(input)
+        const current = store.get(idOf(address.pathname))!
+        if (input.version !== current.version) throw failures.conflict('VERSION_CONFLICT', 'This menu item was changed by someone else.')
+        const next = { ...current, ...fields(input), version: current.version + 1 }
+        store.set(next.id, next)
+        return next
+      },
+      'POST /admin/menu/items/{id}/publish': ({ url: address }) => {
+        const current = store.get(idOf(address.pathname))!
+        const next = { ...current, status: 'active' as const, version: current.version + 1 }
+        store.set(next.id, next)
+        return next
+      },
+    }
+    return { handlers, store, keys, patches }
+  }
+
+  async function fillMocha(page: Page) {
+    const form = await openNew(page)
+    await form.getByLabel('Name', { exact: true }).fill('Mocha')
+    await form.getByRole('combobox', { name: 'Category', exact: true }).click()
+    await chooseOption(page, 'Tea')
+    await typePrice(form.getByRole('spinbutton', { name: 'Price' }), '4.2')
+    return form
+  }
+  const mayBeSaved = (form: Locator) => form.getByText('It may have been saved. Save again to find out: it won\'t be made twice.')
+
+  it('Create again finds the one item it made, photo included', async () => {
+    allowBrowserProblems(LOST)
+    const server = itemServer('reply-lost')
+    const { page } = await open(server.handlers)
+    const form = await fillMocha(page)
+    await capturePhotoUpload(page)
+    const editor = await openPhotoEditor(form)
+    await choosePhoto(editor, await photoFile(page, 1600, 1200))
+    await editor.getByRole('button', { name: 'Use photo' }).click()
+    await expect.poll(() => form.getByRole('img', { name: 'Menu item photo' }).getAttribute('src')).toBe(UPLOADED_PHOTO.image.card)
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    await mayBeSaved(form).waitFor()
+
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    await toast(page, 'Menu item "Mocha" created as a draft').waitFor()
+    await form.waitFor({ state: 'hidden' })
+    expect([...server.store.values()].map(item => [item.name, item.image?.id])).toEqual([['Mocha', UPLOADED_PHOTO.id]])
+    expect(server.keys[0]).toMatch(/^[0-9a-f-]{36}$/)
+    expect(server.keys).toEqual([server.keys[0], server.keys[0]])
+  })
+
+  it('Create and publish again publishes the one it made', async () => {
+    allowBrowserProblems(LOST)
+    const server = itemServer('reply-lost')
+    const { page } = await open(server.handlers)
+    const form = await fillMocha(page)
+    await form.getByRole('button', { name: 'Create and publish' }).click()
+    await mayBeSaved(form).waitFor()
+    await form.getByRole('button', { name: 'Create and publish' }).click()
+    await toast(page, 'Menu item "Mocha" published').waitFor()
+    expect([...server.store.values()].map(item => item.status)).toEqual(['active'])
+  })
+
+  it('a changed form continues from the item already made, never a second one', async () => {
+    allowBrowserProblems(LOST)
+    const server = itemServer('reply-lost')
+    const { page } = await open(server.handlers)
+    await fillMocha(page).then(form => form.getByRole('button', { name: 'Create', exact: true }).click())
+    const form = page.getByRole('dialog', { name: /menu item/ })
+    await mayBeSaved(form).waitFor()
+    await typePrice(form.getByRole('spinbutton', { name: 'Price' }), '4.8')
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    await form.getByText('Your first try was saved', { exact: true }).waitFor()
+    expect(await toast(page, 'Menu item "Mocha" created as a draft').count()).toBe(0)
+    // Nobody else touched it: nothing to compare.
+    expect(await form.getByText('Loaded the latest version').count()).toBe(0)
+    expect(await form.getByRole('spinbutton', { name: 'Price' }).inputValue()).toBe('$4.80')
+    // Still unsaved: closing asks.
+    await form.getByRole('button', { name: 'Cancel' }).click()
+    await page.getByRole('button', { name: 'Keep editing' }).click()
+
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
+    await toast(page, 'Menu item "Mocha" updated').waitFor()
+    expect(server.patches).toMatchObject([{ version: 1, name: 'Mocha', variations: [{ priceMinor: 480 }] }])
+    expect(server.store.size).toBe(1)
+  })
+
+  it('names what a colleague changed on it meanwhile too', async () => {
+    allowBrowserProblems(LOST)
+    const server = itemServer('reply-lost')
+    const { page } = await open(server.handlers)
+    const form = await fillMocha(page)
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    await mayBeSaved(form).waitFor()
+    const [made] = [...server.store.values()]
+    server.store.set(made!.id, { ...made!, name: 'Mocha (large cup)', description: 'With cocoa', version: 2 })
+    await form.getByLabel('Name', { exact: true }).fill('Dark mocha')
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    const continued = page.getByRole('dialog', { name: 'Edit menu item' })
+    await continued.getByText('You both changed the name: yours are kept. Check them, then save.').waitFor()
+    expect(await continued.getByLabel('Description').inputValue()).toBe('With cocoa')
+    await continued.getByRole('button', { name: 'Save', exact: true }).click()
+    await toast(page, 'Menu item "Dark mocha" updated').waitFor()
+    expect(server.patches).toMatchObject([{ version: 2, name: 'Dark mocha', description: 'With cocoa' }])
+  })
+
+  it.each([
+    ['deleted', 'Your first try was saved, but it was deleted since. Save again to make a new one.'],
+    ['archived', 'Your first try was saved, but someone archived it since. Restore it from Menu items to use it, or save again to make a new one.'],
+  ])('says so when it was %s since; the next press makes a new one', async (what, message) => {
+    allowBrowserProblems(LOST, GONE)
+    const server = itemServer('reply-lost')
+    const { page } = await open(server.handlers)
+    const form = await fillMocha(page)
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    await mayBeSaved(form).waitFor()
+    const [made] = [...server.store.values()]
+    if (what === 'deleted') server.store.clear()
+    else server.store.set(made!.id, { ...made!, status: 'archived', version: 2 })
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    await form.getByText(message).waitFor()
+    expect(await toast(page, 'Menu item "Mocha" created as a draft').count()).toBe(0)
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    await toast(page, 'Menu item "Mocha" created as a draft').waitFor()
+    expect(server.keys[2]).not.toBe(server.keys[0])
+    expect([...server.store.values()].filter(item => item.status === 'draft')).toHaveLength(1)
+  })
+
+  it('a change after a request that never arrived is what gets created', async () => {
+    allowBrowserProblems(LOST)
+    const server = itemServer('not-received')
+    const { page } = await open(server.handlers)
+    const form = await fillMocha(page)
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    await mayBeSaved(form).waitFor()
+    await form.getByLabel('Name', { exact: true }).fill('Dark mocha')
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    await toast(page, 'Menu item "Dark mocha" created as a draft').waitFor()
+    expect([...server.store.values()].map(item => item.name)).toEqual(['Dark mocha'])
+  })
+
+  it('closed while saving: Reopen keeps the key, so saving finds the same item', async () => {
+    allowBrowserProblems(LOST)
+    const server = itemServer('reply-lost')
+    const answer = deferred()
+    const create = server.handlers['POST /admin/menu/items']!
+    let held = true
+    const { page } = await open({ ...server.handlers, 'POST /admin/menu/items': async (request) => {
+      if (held) {
+        held = false
+        await answer.handler(request)
+      }
+      return create(request)
+    } })
+    const form = await fillMocha(page)
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    await answer.started()
+    await form.getByRole('button', { name: 'Close', exact: true }).last().click()
+    await form.waitFor({ state: 'hidden' })
+    answer.release(null)
+    await toastAction(page, 'Could not create "Mocha"', 'Reopen').click()
+    const again = page.getByRole('dialog', { name: 'New menu item' })
+    await mayBeSaved(again).waitFor()
+    await again.getByRole('button', { name: 'Create', exact: true }).click()
+    await toast(page, 'Menu item "Mocha" created as a draft').waitFor()
+    expect(server.store.size).toBe(1)
+    expect(server.keys).toEqual([server.keys[0], server.keys[0]])
+  })
+})
+
 describe('View on menu', () => {
   it('opens a published item on the customer menu in a new tab, from its form and its row', async () => {
     const { page } = await open()

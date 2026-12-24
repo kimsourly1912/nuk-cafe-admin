@@ -1,13 +1,15 @@
 import { eq } from 'drizzle-orm'
+import { is } from 'valibot'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { ITEM_NAME_MAX } from '#shared/contracts/menu-items'
+import { ITEM_NAME_MAX, restoreItemSchema } from '#shared/contracts/menu-items'
 import type { CreateItemInput } from '#shared/contracts/menu-items'
 import type { OptionSet } from '#shared/contracts/menu-options'
 import type { Actor } from '#server/features/identity'
 import { mediaAssets } from '#server/features/media/media.schema'
 import { auditEvents } from '#server/features/platform/platform.schema'
-import { archiveCategory, createCategory, updateCategory } from '#server/features/menu/categories.service'
-import { archiveItem, countItems, createItem, deleteItem, getItem, listItems, publishItem, reorderItems, restoreItem, unpublishItem, updateItem } from '#server/features/menu/items.service'
+import { archiveCategory, createCategory, listCategories, updateCategory } from '#server/features/menu/categories.service'
+import { archiveItem, countItems, createItem, createItemOnce, deleteItem, getItem, listItems, publishItem, reorderItems, restoreItem, unpublishItem, updateItem } from '#server/features/menu/items.service'
+import { loadCatalog } from '#server/features/menu/catalog.service'
 import { deleteItemStatement } from '#server/features/menu/items.repository'
 import { menuCategories, menuItems, menuItemVariations, menuOptionSets, menuOptionValues, menuPromotionItems } from '#server/features/menu/menu.schema'
 import { createPromotion } from '#server/features/menu/promotions.service'
@@ -16,7 +18,7 @@ import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, ensureTenant, insertSoldLine, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
-import { interleaved } from '#server/tests/support/interleave'
+import { interleaved, interleavedRead } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 
@@ -130,6 +132,96 @@ describe('creating', () => {
   })
 })
 
+describe('created again with the same key', () => {
+  const OTHER = 'tenant-2'
+  const theirs: Actor = { userId: 'their-admin', tenantId: OTHER, role: 'owner', requestId: 'req-2' }
+  const input = (overrides: Partial<CreateItemInput> = {}): CreateItemInput => ({ categoryId: hot, name: 'Latte', description: '', imageId: null, optionSetIds: [size.id], variations: grid([size]), modifierGroups: [], availabilityRuleIds: [], ...overrides })
+  const rows = () => db.select({ id: menuItems.id, tenantId: menuItems.tenantId }).from(menuItems)
+
+  /** Both batches start before either commits. */
+  function together(): Db {
+    let open!: () => void
+    const all = new Promise<void>((resolve) => {
+      open = resolve
+    })
+    let arrived = 0
+    const racer = Object.create(db) as Db
+    racer.batch = (async (statements: Parameters<Db['batch']>[0]) => {
+      if (++arrived === 2) open()
+      await all
+      return db.batch(statements)
+    }) as unknown as Db['batch']
+    return racer
+  }
+
+  it('returns the item already made, photo and prices included, as it is now', async () => {
+    const [body, key] = [input({ imageId: await upload() }), crypto.randomUUID()]
+    const first = await createItemOnce(db, actor, body, key)
+    expect(await createItemOnce(db, actor, body, key)).toEqual(first)
+    expect(first.image?.id).toBe(body.imageId)
+    const published = await publishItem(db, actor, first.id, { version: first.version })
+    expect(await createItemOnce(db, actor, body, key)).toEqual(published)
+    expect(await rows()).toHaveLength(1)
+  })
+
+  it('makes one when two identical requests arrive together', async () => {
+    const [body, key, both] = [input(), crypto.randomUUID(), together()]
+    const [a, b] = await Promise.all([createItemOnce(both, actor, body, key), createItemOnce(both, actor, body, key)])
+    expect(a.id).toBe(b.id)
+    expect(await rows()).toHaveLength(1)
+  })
+
+  it('returns it when the first request took the photo while this one was checked', async () => {
+    const [body, key] = [input({ imageId: await upload() }), crypto.randomUUID()]
+    let first: Awaited<ReturnType<typeof createItemOnce>> | undefined
+    const raced = interleavedRead(db, sql => sql.includes('idempotency_keys'), async () => {
+      first = await createItemOnce(db, actor, body, key)
+    })
+    expect((await createItemOnce(raced, actor, body, key)).id).toBe(first!.id)
+    expect(await rows()).toHaveLength(1)
+  })
+
+  it('refuses other values with the same key, and changes nothing', async () => {
+    const key = crypto.randomUUID()
+    const first = await createItemOnce(db, actor, input(), key)
+    await expectApiError(() => createItemOnce(db, actor, input({ name: 'Mocha' }), key), 422, 'IDEMPOTENCY_MISMATCH')
+    expect(await getItem(db, TEST_TENANT, first.id)).toEqual(first)
+    expect(await rows()).toHaveLength(1)
+  })
+
+  it('answers an archived item as archived, and 404 for a deleted one: never a second one', async () => {
+    const [body, key] = [input(), crypto.randomUUID()]
+    const first = await createItemOnce(db, actor, body, key)
+    const archived = await archiveItem(db, actor, first.id, { version: first.version })
+    expect(await createItemOnce(db, actor, body, key)).toEqual(archived)
+    await deleteItem(db, actor, first.id, { version: archived.version })
+    await expectApiError(() => createItemOnce(db, actor, body, key), 404, 'NOT_FOUND')
+    expect(await rows()).toEqual([])
+  })
+
+  it('says why a create was refused at the write, and keeps the key free for the next try', async () => {
+    const [body, key] = [input({ imageId: await upload() }), crypto.randomUUID()]
+    const racing = interleaved(db, () => db.update(menuOptionValues).set({ status: 'archived' }).where(eq(menuOptionValues.id, v(size, 'Large'))), 1) // After the batch that reads the sets.
+    await expectApiError(() => createItemOnce(racing, actor, body, key), 422, 'PRICE_GRID')
+    expect(await rows()).toEqual([])
+    const made = await createItemOnce(db, actor, { ...body, variations: body.variations.filter(x => !x.valueIds.includes(v(size, 'Large'))) }, key)
+    expect(made.name).toBe('Latte')
+  })
+
+  it('keeps another cafe\'s and another admin\'s same key apart, and refuses another cafe\'s category', async () => {
+    await ensureTenant(db, OTHER)
+    const theirCategory = (await createCategory(db, theirs, { name: 'Tea', description: '', parentId: null, availabilityRuleIds: [] })).id
+    const plain = { optionSetIds: [], variations: [{ valueIds: [], priceMinor: 300, status: 'active' as const }] }
+    const key = crypto.randomUUID()
+    const ours = await createItemOnce(db, actor, input(plain), key)
+    const colleague = await createItemOnce(db, { ...actor, userId: 'admin-2' }, input(plain), key)
+    const other = await createItemOnce(db, theirs, input({ ...plain, categoryId: theirCategory }), key)
+    expect(new Set([ours.id, colleague.id, other.id]).size).toBe(3)
+    expect((await rows()).filter(row => row.tenantId === OTHER)).toEqual([{ id: other.id, tenantId: OTHER }])
+    await expectApiError(() => createItemOnce(db, theirs, input(plain), crypto.randomUUID()), 422, 'CATEGORY_NOT_AVAILABLE')
+  })
+})
+
 /** A top-level category with an item directly in it (a leaf, since it has no sub-categories). */
 async function topLevelWithToast() {
   const id = (await createCategory(db, actor, { name: 'Food', description: '', parentId: null, availabilityRuleIds: [] })).id
@@ -193,6 +285,18 @@ describe('updating', () => {
     const bigger = await addOptionValue(db, actor, size.id, { version: size.version, name: 'Extra large' })
     await expectApiError(() => updateItem(db, actor, item.id, { version: 1, variations: grid([size, temp]) }), 422, 'PRICE_GRID')
     await expect(updateItem(db, actor, item.id, { version: 1, variations: grid([bigger, temp]) })).resolves.toMatchObject({ version: 2 })
+  })
+
+  it('refuses a grid read before a value was added or archived, at the same version, and takes it once it matches (the editor\'s Reload)', async () => {
+    const item = await latte({ optionSetIds: [size.id], variations: grid([size]) })
+    const now = await addOptionValue(db, actor, size.id, { version: size.version, name: 'Medium' })
+    // The item's version doesn't move for a change in Options: only the grid can say so.
+    expect((await getItem(db, TEST_TENANT, item.id)).version).toBe(item.version)
+    await expectApiError(() => updateItem(db, actor, item.id, { version: item.version, variations: grid([size]) }), 422, 'PRICE_GRID')
+    const withoutLarge = await archiveOptionValue(db, actor, size.id, v(size, 'Large'), { version: now.version })
+    await expectApiError(() => updateItem(db, actor, item.id, { version: item.version, variations: grid([now]) }), 422, 'PRICE_GRID')
+    const saved = await updateItem(db, actor, item.id, { version: item.version, variations: grid([withoutLarge]) })
+    expect(saved.variations.filter(x => x.sellable).map(x => x.label)).toEqual(['Small', 'Medium'])
   })
 
   it('moves the item to the end of another leaf category', async () => {

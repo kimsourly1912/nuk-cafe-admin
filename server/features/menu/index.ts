@@ -4,7 +4,7 @@ export { addOptionValue, archiveOptionSet, archiveOptionValue, createOptionSet, 
 export { OptionErrorCodes } from './options.errors'
 export { addModifier, archiveModifier, archiveModifierGroup, createModifierGroup, deleteModifier, deleteModifierGroup, getModifierGroup, listModifierGroups, reorderModifiers, restoreModifier, restoreModifierGroup, updateModifier, updateModifierGroup } from './modifiers.service'
 export { ModifierErrorCodes } from './modifiers.errors'
-export { archiveItem, countItems, createItem, deleteItem, getItem, listItems, publishItem, reorderItems, restoreItem, unpublishItem, updateItem } from './items.service'
+export { archiveItem, countItems, createItem, createItemOnce, deleteItem, getItem, listItems, publishItem, reorderItems, restoreItem, unpublishItem, updateItem } from './items.service'
 export { ItemErrorCodes } from './items.errors'
 export { archiveAvailabilityRule, createAvailabilityRule, deleteAvailabilityRule, getAvailabilityRule, listAvailabilityRules, restoreAvailabilityRule, updateAvailabilityRule } from './availability.service'
 export { AvailabilityErrorCodes } from './availability.errors'

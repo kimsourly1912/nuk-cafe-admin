@@ -4,6 +4,7 @@ import type { ModifierGroup } from '#shared/contracts/menu-modifiers'
 import { MAX_MODIFIER_PRICE_MINOR, MAX_MODIFIERS, selectionProblem } from '#shared/contracts/menu-modifiers'
 import type { OptionSet } from '#shared/contracts/menu-options'
 import * as v from 'valibot'
+import type { ApiError } from '~/utils/api-error'
 import type { FormPart } from '~/utils/form-value'
 import { fromMinor, toMinor } from '~/utils/money'
 
@@ -89,6 +90,26 @@ export function buildGrid(sets: readonly FormOptionSet[], previous: readonly Gri
     const before = kept.get(key)
     return { key, valueIds, label: values.map(value => value.name).join(', '), price: before?.price, on: before ? before.on : on }
   })
+}
+
+/**
+ * A form whose option sets changed in Options since it was filled (or since its draft was kept): the
+ * same sets with their `latest` values and the grid they make. A cell this form has keeps its price
+ * and switch; one it doesn't have takes the saved item's (`saved`), else it starts off, without a
+ * price. Archived values leave the grid (the server keeps their versions, D60).
+ */
+export function withLatestValues(form: ItemForm, latest: readonly FormOptionSet[], saved: readonly GridCell[] = []): ItemForm {
+  const optionSets = form.optionSets.map(set => latest.find(l => l.id === set.id) ?? set)
+  return { ...form, optionSets, grid: buildGrid(optionSets, [...saved, ...form.grid], false) }
+}
+
+/** The names of the values the same option sets gained and lost between two forms. */
+export function valueChanges(before: readonly FormOptionSet[], after: readonly FormOptionSet[]) {
+  const only = (these: readonly FormOptionSet[], those: readonly FormOptionSet[]) => these.flatMap((set) => {
+    const other = those.find(o => o.id === set.id)
+    return other ? set.values.filter(value => !other.values.some(o => o.id === value.id)).map(value => value.name) : []
+  })
+  return { added: only(after, before), removed: only(before, after) }
 }
 
 const toFormSet = (set: ItemOptionSet | OptionSet): FormOptionSet => ({
@@ -317,6 +338,15 @@ export function toUpdateItemBody(form: ItemForm, item: MenuItem): UpdateItemInpu
 }
 
 // --- Errors and sections ---
+
+/**
+ * The save was refused because the option sets' values changed since the form was filled: the item's
+ * version doesn't move for that. The form's own checks leave no other reason for a refused grid but
+ * a price, which is shown on its cell.
+ */
+export function isOutdatedGrid(error: Pick<ApiError, 'code' | 'fieldErrors'>) {
+  return error.code === 'PRICE_GRID' && !Object.keys(error.fieldErrors ?? {}).some(field => field.endsWith('.priceMinor'))
+}
 
 /** A server field name as the form names it, so a refused field shows its message where it's edited. */
 export function formFieldOf(serverField: string): string {
