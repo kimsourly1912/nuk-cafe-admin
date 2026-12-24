@@ -121,6 +121,50 @@ describe('following an order', () => {
     expect(problems).toEqual([])
   })
 
+  it('Order again with a table scanned at another branch says where the items went; Switch to pickup shows them there', { timeout: 60_000 }, async () => {
+    const order = await placeOrder(seed.customers.followerA)
+    await counter(order, 'pay', 1)
+    await counter(order, 'ready', 2)
+    await counter(order, 'complete', 3)
+    const { page, problems } = await signedIn(seed.customers.followerA, `/c/nuk/orders/${order.id}`)
+    await page.goto(url(`/table/${seed.closedTableToken}`), { waitUntil: 'hydration' })
+    await button(page, 'Order type: Table K01').waitFor()
+    await page.goto(url(`/c/nuk/orders/${order.id}`), { waitUntil: 'hydration' })
+
+    await button(page, 'Order again').click()
+    await page.waitForURL(u => u.pathname === '/c/nuk')
+    // The scanned table still decides the menu (D141), and its order got nothing.
+    await button(page, 'Order type: Table K01').waitFor()
+    await page.getByText('Added 2 items to your order at Riverside', { exact: true }).first().waitFor({ timeout: 5000 })
+    await page.getByText('This menu is for Table K01 at Zeta Kiosk.', { exact: false }).first().waitFor()
+    const carts = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('nuk-cafe:cart') ?? '{}')))
+    expect(carts).toEqual([seed.openBranchId])
+
+    await button(page, 'Switch to pickup').click()
+    const panel = page.getByRole('complementary', { name: 'Your order' })
+    await panel.getByText('Banana Bread', { exact: true }).waitFor()
+    await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
+    await page.getByText('Pickup at Riverside', { exact: true }).waitFor()
+    expect(problems).toEqual([])
+  })
+
+  it('Order again with a table scanned at the same branch keeps the table and says nothing more', { timeout: 60_000 }, async () => {
+    const order = await placeOrder(seed.customers.followerA)
+    await counter(order, 'pay', 1)
+    await counter(order, 'ready', 2)
+    await counter(order, 'complete', 3)
+    const { page } = await signedIn(seed.customers.followerA, `/c/nuk/orders/${order.id}`)
+    await page.goto(url(`/table/${seed.openTableToken}`), { waitUntil: 'hydration' })
+    await button(page, 'Order type: Table T01').waitFor()
+    await page.goto(url(`/c/nuk/orders/${order.id}`), { waitUntil: 'hydration' })
+    await button(page, 'Order again').click()
+    await page.waitForURL(u => u.pathname === '/c/nuk')
+    await page.getByText('Added 2 items to your order', { exact: true }).first().waitFor()
+    await button(page, 'Order type: Table T01').waitFor()
+    expect(await button(page, 'Switch to pickup').count()).toBe(0)
+    await page.getByRole('complementary', { name: 'Your order' }).getByText('Banana Bread', { exact: true }).waitFor()
+  })
+
   it('Order again counts only the items that fit in the cart', async () => {
     const order = await placeOrder(seed.customers.followerA)
     await counter(order, 'pay', 1)

@@ -16,7 +16,7 @@ import { savingsOf } from '#shared/contracts/order-values'
 import { accountLink, ACCOUNT_PATHS } from '~/features/account'
 import { useOrderAgain } from '~/features/menu'
 import { useOrderTracking } from '../composables/useOrders'
-import { cancellationText, countdown, formatPickupNumber, isInProgress, nextStep, orderTypeText, paymentText, refundText, statusBadge } from '../utils/order'
+import { cancellationText, countdown, formatPickupNumber, isInProgress, nextStep, orderTypeText, paymentText, refundText, statusBadge, tableName } from '../utils/order'
 import CancelOrderSheet from './CancelOrderSheet.vue'
 import OrderReadyTelegram from './OrderReadyTelegram.vue'
 import OrdersHeader from './OrdersHeader.vue'
@@ -70,7 +70,7 @@ function onCancelled(result: Order) {
 }
 
 // --- Order again ---
-const { orderAgain } = useOrderAgain()
+const { orderAgain, switchToPickup } = useOrderAgain()
 const reordering = ref(false)
 const notify = useNotify()
 async function again(from: Order) {
@@ -92,11 +92,15 @@ async function again(from: Order) {
     const skipped = result.skipped.length ? `${previewList(result.skipped)} ${result.skipped.length === 1 ? 'isn\'t' : 'aren\'t'} available now.` : ''
     const didNotFit = result.didNotFit ? `${pluralize(result.didNotFit, ['item', 'items'])} couldn't fit in your order.` : ''
     const needsAddOnChoices = result.needsAddOnChoices.length ? `Choose add-ons again for ${previewList(result.needsAddOnChoices)}.` : ''
+    // The menu opens at the scanned table's branch, not this order's: say where the items are.
+    const table = result.added ? result.tableElsewhere : null
+    const elsewhere = table ? `This menu is for ${tableName(table.label)} at ${table.branchName}. Switch to pickup to see your items.` : ''
     toast.add({
-      title: result.added ? `Added ${pluralize(result.added, ['item', 'items'])} to your order` : 'No items added to your order',
-      description: [didNotFit, skipped, needsAddOnChoices].filter(Boolean).join(' ') || undefined,
+      title: result.added ? `Added ${pluralize(result.added, ['item', 'items'])} to your order${table ? ` at ${from.branch.name}` : ''}` : 'No items added to your order',
+      description: [elsewhere, didNotFit, skipped, needsAddOnChoices].filter(Boolean).join(' ') || undefined,
       color: didNotFit || skipped || needsAddOnChoices ? 'warning' : 'success',
       icon: 'i-lucide-shopping-bag',
+      ...(table && { actions: [{ label: 'Switch to pickup', color: 'neutral', variant: 'outline', onClick: switchToPickup }], duration: 10_000 }),
     })
     if (result.added) await navigateTo(tenantPath('/'))
   }
