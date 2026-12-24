@@ -4,8 +4,9 @@ import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import type { OwnerChange, PlatformOwner, PlatformSession, TenantDetail, TenantOwner, TenantSummary } from '../../shared/contracts/tenants'
+import { allowBrowserProblems } from './support/browser-problems'
 import type { MockHandler } from './support/mock-api'
-import { failures, MockFailure, mockApi, paginatedHandler, setupE2e, toast } from './support/mock-api'
+import { deferred, failures, MockFailure, mockApi, paginatedHandler, setupE2e, toast } from './support/mock-api'
 
 await setupE2e()
 
@@ -174,6 +175,71 @@ describe('a cafe\'s owners', () => {
     await form.getByRole('button', { name: 'Use existing account' }).click()
     await form.getByTestId('chosen-owner').getByText('zoe@example.com').waitFor()
   })
+
+  for (const outcome of ['match', 'empty', 'error'] as const) {
+    it(`requires a fresh account after an email conflict during transfer (${outcome})`, async () => {
+      const lookup = deferred()
+      const sent: unknown[] = []
+      const other = { id: '0a1b2c3d-0000-4000-8000-000000000014', name: 'Kim Lim', email: 'kim@example.com', cafes: [] }
+      if (outcome === 'error') allowBrowserProblems(/GET \/api\/platform\/owner-candidates.* → 500/)
+      const { page } = await open('/platform/cafes/cafe-1', {
+        'GET /platform/owner-candidates': request => request.url.searchParams.get('search') === 'zoe@example.com'
+          ? lookup.handler(request)
+          : [other],
+        'POST /platform/tenants/{id}/owners/{id}/transfer': ({ body }) => {
+          sent.push(body)
+          if (sent.length === 1) throw new MockFailure(409, 'ACCOUNT_EXISTS', 'This email already has an account.')
+          return { tenant: cafeOf(), temporaryPassword: null } satisfies OwnerChange
+        },
+      })
+      await (await ownerAction(page, 'Bea Brown', 'Transfer ownership')).click()
+      const form = dialog(page)
+      const submit = form.getByRole('button', { name: 'Transfer ownership', exact: true })
+      const create = form.getByRole('radio', { name: /Create new account/ })
+      await chooseAccount(page, 'kim', /kim@example\.com/)
+      await create.check()
+      await form.getByLabel('Owner name').fill('Zoe')
+      await form.getByLabel('Email').fill('zoe@example.com')
+      await form.getByLabel('Reason').fill('Handover')
+      await submit.click()
+      await form.getByRole('button', { name: 'Use existing account' }).click()
+      await lookup.started()
+      try {
+        expect(await form.getByTestId('chosen-owner').count()).toBe(0)
+        await submit.click()
+        await form.getByText('Choose an account', { exact: true }).waitFor()
+        expect(sent).toHaveLength(1)
+      }
+      finally {
+        if (outcome === 'error') lookup.fail(failures.server())
+        else lookup.release(outcome === 'match' ? ACCOUNTS : [])
+      }
+      if (outcome === 'match') {
+        await form.getByTestId('chosen-owner').getByText('zoe@example.com').waitFor()
+        await chooseAccount(page, 'kim', /kim@example\.com/)
+        await create.check()
+        await form.getByRole('radio', { name: /Use existing account/ }).check()
+        await form.getByTestId('chosen-owner').getByText('kim@example.com').waitFor()
+        await form.getByRole('combobox', { name: 'Account', exact: true }).click()
+        expect(await page.getByPlaceholder('Search by name or email…').inputValue()).toBe('')
+        await page.keyboard.press('Escape')
+      }
+      else {
+        await form.getByRole('combobox', { name: 'Account', exact: true }).click()
+        await page.getByText(outcome === 'error' ? 'Could not search. Try again.' : 'No accounts match “zoe@example.com”').waitFor()
+        await page.keyboard.press('Escape')
+        await submit.click()
+        await form.getByText('Choose an account', { exact: true }).waitFor()
+        expect(sent).toHaveLength(1)
+        await chooseAccount(page, 'kim', /kim@example\.com/)
+      }
+      await submit.click()
+      await form.waitFor({ state: 'detached' })
+      expect(sent).toHaveLength(2)
+      expect(sent[1]).toEqual({ version: 4, owner: { kind: 'existing', userId: other.id }, reason: 'Handover' })
+      expect(lookup.calls).toBe(1)
+    })
+  }
 
   it('removes an owner with a reason; the last one who can sign in can\'t be removed', async () => {
     let cafe = cafeOf()

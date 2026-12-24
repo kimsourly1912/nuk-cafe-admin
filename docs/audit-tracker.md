@@ -18,7 +18,7 @@ Use this index to choose work. The scenario tables below hold the evidence. A re
 | Reports | Sales by item search and CSV (#427). See the merged and checked rows. | See the immediate download scenario before repeating search timing tests. |
 | Branch operations | Ordering pauses (#381), overnight hours and checkout cutoff (#427). | Check the open overnight display finding before repeating the closing-time audit. |
 | Catalog administration | Required add-on pricing from catalog to quote (#428). | A single browser journey from admin publication to a placed order remains untested. |
-| Platform cafe management | No row for handing ownership to another person. | Check both owners’ cafe lists and access after a transfer. |
+| Platform cafe management | Owner selection during transfer (#429). | Check both owners’ cafe lists and access after a transfer. |
 
 Maintain one line per journey. Update its scope when a scenario adds meaningful coverage. Mark a gap as covered only when a scenario records the result. Recheck deferred scope against the current request.
 
@@ -49,8 +49,7 @@ Run a **Regression check** on the current revision. Replay the original failure 
 | Scenario | Last audited | Status | Evidence and next check |
 |---|---|---|---|
 | Branch settings · today’s hours after midnight | 2026-12-23 | Open | [#427](https://github.com/kimsourly1912/nuk-cafe-admin/pull/427) · Reproduced in isolated handlers on bc6b973b. Friday 18:00–02:00 shows Open now and Closed today at 01:00 Saturday in Phnom Penh. Sunday into Monday also fails. Confirm both cards together in a browser. |
-| Menu · minimum orderable price with required paid add-ons | 2026-12-24 | PR in progress | [#428](https://github.com/kimsourly1912/nuk-cafe-admin/pull/428) · Isolated de523aa7 replay showed $3.00 with no valid choice below $3.50. See menu.test.ts and shop-menu.test.ts. Next check a real branch menu after an add-on price edit. |
-| Menu · discount badge beside the lowest price across sizes | 2026-12-24 | PR in progress | [#405](https://github.com/kimsourly1912/nuk-cafe-admin/pull/405) closed without merge. [#428](https://github.com/kimsourly1912/nuk-cafe-admin/pull/428) pairs the badge with the priced size after [browser reproduction](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51479974017) on 36be2147. See shop-menu.test.ts for overlapping offers and menu.test.ts for sold-out sizes. Next check a live stock change on a phone. |
+| Platform · owner choice during account lookup | 2026-12-24 | PR in progress | [#429](https://github.com/kimsourly1912/nuk-cafe-admin/pull/429) · Isolated form replay on ea0e7b1a. See platform-owners.test.ts for selection and mode changes. Next check both accounts’ cafe lists after a real transfer. |
 
 ## Checked scenarios
 
@@ -66,6 +65,8 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and remaining coverage |
 |---|---|---|---|
+| Menu · discount badge beside the lowest price across sizes | 2026-12-24 | Merged | [#405](https://github.com/kimsourly1912/nuk-cafe-admin/pull/405) closed without merge. [#428](https://github.com/kimsourly1912/nuk-cafe-admin/pull/428) pairs the badge with the priced size after [browser reproduction](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51479974017) on 36be2147. See shop-menu.test.ts for overlapping offers and menu.test.ts for sold-out sizes. Next check a live stock change on a phone. |
+| Menu · minimum orderable price with required paid add-ons | 2026-12-24 | Merged | [#428](https://github.com/kimsourly1912/nuk-cafe-admin/pull/428) · Isolated de523aa7 replay showed $3.00 with no valid choice below $3.50. See menu.test.ts and shop-menu.test.ts. Next check a real branch menu after an add-on price edit. |
 | Sales by item · download immediately after typing | 2026-12-23 | Merged | [#427](https://github.com/kimsourly1912/nuk-cafe-admin/pull/427) · Reproduced in isolated handlers on bc6b973b. The visible Latte search exported 26 rows before the 300 ms delay and 22 after. [Browser test](https://github.com/kimsourly1912/nuk-cafe-admin/actions/runs/51385548826) on aba3ff06 passed the immediate click with category and sort. Next check mobile download from the Actions menu. |
 | Email password reset · interrupted Save password | 2026-12-23 | Merged | [#426](https://github.com/kimsourly1912/nuk-cafe-admin/pull/426) · Reproduced with isolated handlers on 3ba4f805. See auth-state.test.ts for manual retry with used and available links. Next check real session revocation after an interrupted save. |
 | Workspace password change · interrupted response | 2026-12-23 | Merged | [#425](https://github.com/kimsourly1912/nuk-cafe-admin/pull/425) · Reproduced in isolated handlers on 4805c373 across admin, counter and platform. See password.test.ts for mocked admin recovery. Next check real session rotation after a lost cookie. |

@@ -29,18 +29,24 @@ const items = computed<SelectMenuItem[]>(() => {
   return [...chosen, ...found].map(toItem)
 })
 
+// A manual choice takes precedence over a pending email lookup.
+let wanted = ''
 function pick(id: unknown) {
   const owner = [...search.items.value, ...(account.value ? [account.value] : [])].find(candidate => candidate.id === id)
-  if (owner) account.value = owner
+  if (!owner) return
+  wanted = ''
+  account.value = owner
 }
 
-// An email to find and choose, once its answer is in.
-let wanted = ''
+// Choose the exact email once, unless the user starts a different search.
 watch(() => props.seed, (seed) => {
   if (!seed) return
   wanted = seed.email.trim().toLowerCase()
   term.value = seed.email
 }, { immediate: true })
+watch(term, (value) => {
+  if (value.trim().toLowerCase() !== wanted) wanted = ''
+}, { flush: 'sync' })
 watch([search.items, search.searching], () => {
   if (!wanted || search.searching.value) return
   const match = search.items.value.find(owner => owner.email.toLowerCase() === wanted)
