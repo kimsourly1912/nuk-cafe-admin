@@ -14,10 +14,11 @@
  * can be read) opens over whatever page is showing, and a failure offers "Reopen".
  */
 import type { FormSubmitEvent, RadioGroupItem } from '@nuxt/ui'
-import type { CreateTenantInput, PlatformOwner } from '#shared/contracts/tenants'
+import type { CreateTenantInput } from '#shared/contracts/tenants'
 import { slugFromName } from '#shared/contracts/tenants'
 import { CAFES_PATH } from '../composables/usePlatformSession'
 import { reopenCafeForm, takeReopenedCafeForm, useCafeMutations, useNewCafeSlugAvailability, useOwnerAccount } from '../composables/useCafes'
+import { useOwnerChoice } from '../composables/useOwnerChoice'
 import { afterCreationSteps, cafeFormSchema, emptyCafeForm, ownedCafesLine } from '../schemas/cafe-form'
 import type { CafeForm } from '../schemas/cafe-form'
 import CafeCreatedModal from './CafeCreatedModal.vue'
@@ -53,44 +54,26 @@ const OWNER_CHOICES: RadioGroupItem[] = [
   { label: 'Create new account', description: 'Generate a temporary password.', value: 'new' },
   { label: 'Use existing account', description: 'Keep their current password.', value: 'existing' },
 ]
-const account = ref<PlatformOwner>()
-// Sync: the picker's change/blur validation runs in the same tick as the pick, so a later flush
-// would validate the old (empty) id and show "Choose an account" for a valid choice.
-watch(account, (chosen) => {
-  state.owner.userId = chosen?.id ?? ''
-}, { flush: 'sync' })
+const { account, emailHasAccount, seed, chooseExistingAccount } = useOwnerChoice(state.owner)
 
 // An account chosen before the page (a cafe's page, a failed save's draft): read from the server.
 const preset = useOwnerAccount(presetId)
 const presetFailed = computed(() => Boolean(presetId && preset.error.value))
 watch(() => preset.data.value, (found) => {
-  if (found && !account.value) account.value = found
+  if (found && found.id === state.owner.userId && !account.value) account.value = found
 }, { immediate: true })
 
 const saving = ref(false)
 const unsaved = useUnsavedChanges(state, { initial, paused: saving })
 // The account can't be chosen (unknown, disabled, a guest): the page opens as a new account, clean.
 watch(presetFailed, (failed) => {
-  if (!failed) return
+  if (!failed || state.owner.userId !== presetId) return
   state.owner.kind = 'new'
   state.owner.userId = ''
   const base = structuredClone(initial)
   base.owner = { ...base.owner, kind: 'new', userId: '' }
   unsaved.markClean(base)
 })
-
-// "Create new account" found an account with the email: say so, and offer it as an existing one.
-const emailHasAccount = ref<string>()
-watch(() => state.owner.email, () => {
-  emailHasAccount.value = undefined
-})
-/** Each choice is a new object, so choosing the same email again searches again. */
-const seed = ref<{ email: string }>()
-function chooseExistingAccount() {
-  if (emailHasAccount.value) seed.value = { email: emailHasAccount.value }
-  state.owner.kind = 'existing'
-  emailHasAccount.value = undefined
-}
 
 const { create } = useCafeMutations()
 

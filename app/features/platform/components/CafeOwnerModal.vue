@@ -8,9 +8,10 @@
 import { useClipboard } from '@vueuse/core'
 import type { FormSubmitEvent, RadioGroupItem } from '@nuxt/ui'
 import type * as v from 'valibot'
-import type { PlatformOwner, TenantDetail, TenantOwner } from '#shared/contracts/tenants'
+import type { TenantDetail, TenantOwner } from '#shared/contracts/tenants'
 import { OWNERSHIP_REASON_MAX } from '#shared/contracts/tenants'
 import { useCafeMutations } from '../composables/useCafes'
+import { useOwnerChoice } from '../composables/useOwnerChoice'
 import { ownedCafesLine } from '../schemas/cafe-form'
 import type { OwnerForm } from '../schemas/owner-form'
 import { emptyOwnerForm, ownerFormSchema, removalLine } from '../schemas/owner-form'
@@ -26,11 +27,7 @@ const OWNER_CHOICES: RadioGroupItem[] = [
 
 const initial = emptyOwnerForm()
 const state = reactive<OwnerForm>(structuredClone(initial))
-const account = ref<PlatformOwner>()
-// Sync: the picker validates in the same tick as the pick (as on Create a cafe, D185).
-watch(account, (chosen) => {
-  state.owner.userId = chosen?.id ?? ''
-}, { flush: 'sync' })
+const { account, emailHasAccount, seed, chooseExistingAccount } = useOwnerChoice(state.owner)
 
 const form = useTemplateRef('form')
 useFormErrorRecheck(form)
@@ -39,18 +36,6 @@ const saving = ref(false)
 const password = ref<string | null>(null)
 const clipboard = useClipboard({ source: () => password.value ?? '', copiedDuring: 2000 })
 const unsaved = useModalUnsavedChanges(state, { initial, paused: saving, close: () => emit('close', false) })
-
-// "Create new account" found an account with the email: offer it as an existing one (D185).
-const emailHasAccount = ref<string>()
-watch(() => state.owner.email, () => {
-  emailHasAccount.value = undefined
-})
-const seed = ref<{ email: string }>()
-function chooseExistingAccount() {
-  if (emailHasAccount.value) seed.value = { email: emailHasAccount.value }
-  state.owner.kind = 'existing'
-  emailHasAccount.value = undefined
-}
 
 const title = computed(() => props.from ? `Transfer ${props.from.name}'s ownership` : `Add an owner to ${props.cafe.name}`)
 const description = computed(() => props.from

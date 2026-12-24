@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Platform owner selection (2026-12-24)
+
+- [#429](https://github.com/kimsourly1912/nuk-cafe-admin/pull/429) shares account selection across new cafes, adding owners and ownership transfers.
+
 ### Menu card prices and discounts (2026-12-24)
 
 - [#428](https://github.com/kimsourly1912/nuk-cafe-admin/pull/428) includes the cheapest required choices in both prices and shows the discount of the size used for the starting price.
