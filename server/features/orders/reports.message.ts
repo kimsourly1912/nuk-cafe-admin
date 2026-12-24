@@ -64,6 +64,7 @@ export function summaryMessage(summary: ReportSummary, title = 'Summary'): strin
   const open = summary.current && [
     summary.current.awaitingPayment && `${summary.current.awaitingPayment} waiting for payment`,
     summary.current.preparing && `${summary.current.preparing} preparing`,
+    summary.current.ready && `${summary.current.ready} ready`,
   ].filter(Boolean)
   if (open?.length) lines.push(`Still open: ${open.join(', ')}`)
   const cancelled = summary.cancelledUnpaid.customer + summary.cancelledUnpaid.cafe + summary.cancelledUnpaid.system

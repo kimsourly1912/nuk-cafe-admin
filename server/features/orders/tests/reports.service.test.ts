@@ -222,6 +222,8 @@ describe('the summary (D110)', () => {
     expect(waiting).toBeTruthy()
     const summary = await reportSummary(db, TEST_TENANT, period(MON), at(MON, '15:10'))
     expect(summary.current).toEqual({ awaitingPayment: 1, preparing: 1, ready: 1 })
+    const message = async (now: Date) => (await reportMessage(db, TEST_TENANT, { kind: 'summary', query: period(MON) }, { attachCsv: false }, now)).text
+    expect(await message(at(MON, '15:10'))).toContain('Still open: 1 waiting for payment, 1 preparing, 1 ready')
     // Past its 30 minutes, a waiting order isn't counted (the expiry task cancels it).
     expect((await reportSummary(db, TEST_TENANT, period(MON), at(MON, '15:40'))).current?.awaitingPayment).toBe(0)
   })
