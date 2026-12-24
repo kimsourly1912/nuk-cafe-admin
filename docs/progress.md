@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Cafe and branch setup: default branch, time zone, riel rate and lost replies (2026-12-24)
+
+- [#436](https://github.com/kimsourly1912/nuk-cafe-admin/pull/436) keeps an order at its branch and makes the first branch with hours the default, never shows a refused QR, keeps the other admin's cafe profile changes, saves the riel rate as typed and refuses one based on an older rate, locks a branch's time zone with its first order, adds a table or branch once, and names Khmer QR files apart (owner's decisions, D315).
+
 ### Menu setup: concurrent edits, lost replies and archived records (2026-12-24)
 
 - [#435](https://github.com/kimsourly1912/nuk-cafe-admin/pull/435) says what archiving an add-on group does, makes an item once after a lost reply, keeps reorder moves, offers Reload for changed option values, availability rules and add-ons, merges the category Reload, restores an item into another category, and lists items in menu order. Periods that include today compare up to the same time (owner's decision, D110).

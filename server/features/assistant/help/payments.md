@@ -53,6 +53,8 @@ When a payment needs review, Telegram tells the chats that get **Server errors a
 1. Enter **Riel per $1**, for example 4100. It must be between 1,000 and 10,000.
 2. Press **Save rate**.
 
+- **"Someone else changed the riel rate"**: press **Reload** to see the rate now in use. What you typed stays; check it, then save again.
+
 The new rate applies at once to every payment taken after it. The page shows who set the current rate and when, and a **Rate history** of the latest 20 rates (the current one marked **Current**).
 
 Example: at 4,100 riel per dollar, a $4.30 order is ៛17,630, rounded up to **៛17,700**.
