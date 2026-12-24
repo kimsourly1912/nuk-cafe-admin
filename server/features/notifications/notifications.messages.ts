@@ -196,23 +196,23 @@ const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay() ||
 
 /**
  * When business date `date` closes (D113): the end of its last opening window, in the branch's zone.
- * A business day runs 04:00 to 04:00, so its windows are the ones starting on `date` from 04:00 and
- * those starting on the next calendar day before 04:00 (after midnight). An overnight window ends
- * the next day. `null`: no window, a closed day, and no closing summary (R4).
+ * A business day runs 04:00 to 04:00. A window that opens from 04:00 on is its own day's to its end,
+ * even past the next 04:00. One that opens before 04:00 is split there: until 04:00 it's the day
+ * before's, and what's left is its own day's (open 24 hours, the day before ends at 04:00, not at
+ * the next midnight). `null`: no window, a closed day, and no closing summary (R4).
  */
 export function closingInstant(windows: WeeklyWindow[], date: string, timeZone: string): Date | null {
   const next = addDays(date, 1)
-  let end: number | null = null
+  let last: Date | null = null
   for (const window of windows) {
-    const startDate = window.weekday === weekdayOf(date) && window.startMinute >= BUSINESS_DAY_START_MINUTE
-      ? date
-      : window.weekday === weekdayOf(next) && window.startMinute < BUSINESS_DAY_START_MINUTE ? next : null
-    if (!startDate) continue
-    const length = window.endMinute > window.startMinute ? window.endMinute - window.startMinute : window.endMinute + MINUTES_PER_DAY - window.startMinute
-    const windowEnd = zonedInstant(startDate, window.startMinute, timeZone).getTime() + length * 60_000
-    if (end === null || windowEnd > end) end = windowEnd
+    // Minutes from the window's own midnight: past 24:00 when it ends the next day.
+    const end = window.endMinute > window.startMinute ? window.endMinute : window.endMinute + MINUTES_PER_DAY
+    const ends: Date[] = []
+    if (window.weekday === weekdayOf(date) && end > BUSINESS_DAY_START_MINUTE) ends.push(zonedInstant(date, end, timeZone))
+    if (window.weekday === weekdayOf(next) && window.startMinute < BUSINESS_DAY_START_MINUTE) ends.push(zonedInstant(next, Math.min(end, BUSINESS_DAY_START_MINUTE), timeZone))
+    for (const at of ends) if (!last || at > last) last = at
   }
-  return end === null ? null : new Date(end)
+  return last
 }
 
 /** How long after closing the summary goes: the last orders are usually finished by then. */

@@ -125,6 +125,40 @@ describe('closing time', () => {
     expect(closingInstant([hours(1, 420, 1260)], TUE, zone)).toBeNull()
     expect(closingInstant([], MON, zone)).toBeNull()
   })
+
+  const daily = (startMinute: number, endMinute: number) => [1, 2, 3, 4, 5, 6, 7].map(weekday => hours(weekday, startMinute, endMinute))
+
+  it('a window open across 4:00 AM counts for both business days, and the first ends at 4:00 AM', () => {
+    // Open 24 hours, midnight to midnight: Monday's business day ends at 04:00 on Tuesday.
+    expect(closingInstant(daily(0, 1440), MON, zone)).toEqual(at(TUE, '04:00'))
+    expect(closingInstant(daily(0, 0), MON, zone)).toEqual(at(TUE, '04:00'))
+    // 03:30 to 14:00 every day: Tuesday's first half hour is still Monday's.
+    expect(closingInstant(daily(210, 840), MON, zone)).toEqual(at(TUE, '04:00'))
+    // The same on Tuesday only: the half hour is Monday's, the rest Tuesday's own.
+    expect(closingInstant([hours(2, 210, 840)], MON, zone)).toEqual(at(TUE, '04:00'))
+    expect(closingInstant([hours(2, 210, 840)], TUE, zone)).toEqual(at(TUE, '14:00'))
+    // Ending at 04:00 exactly leaves nothing for the day that starts then.
+    expect(closingInstant([hours(2, 0, 240)], MON, zone)).toEqual(at(TUE, '04:00'))
+    expect(closingInstant([hours(2, 0, 240)], TUE, zone)).toBeNull()
+    // Several windows: the last one still closes the day.
+    expect(closingInstant([hours(1, 210, 600), hours(1, 1020, 1320)], MON, zone)).toEqual(at(MON, '22:00'))
+    // Sunday night into Monday morning.
+    expect(closingInstant([hours(1, 210, 840)], '2026-09-27', zone)).toEqual(at(MON, '04:00'))
+  })
+
+  it('hours opening at 4:00 AM or later close the day they opened, even after the next 4:00 AM', () => {
+    expect(closingInstant([hours(1, 240, 720)], MON, zone)).toEqual(at(MON, '12:00'))
+    expect(closingInstant([hours(1, 240, 720)], '2026-09-27', zone)).toBeNull()
+    expect(closingInstant([hours(1, 1080, 300)], MON, zone)).toEqual(at(TUE, '05:00'))
+    expect(closingInstant([hours(1, 1080, 300)], TUE, zone)).toBeNull()
+  })
+
+  it('follows the branch\'s clock in another zone, also when it changes', () => {
+    expect(closingInstant(daily(0, 1440), MON, 'America/New_York')?.toISOString()).toBe('2026-09-29T08:00:00.000Z')
+    // New York puts the clock back at 02:00 on Sunday 1 November 2026: 04:00 is then 09:00 UTC.
+    expect(closingInstant([hours(7, 0, 240)], '2026-10-31', 'America/New_York')?.toISOString()).toBe('2026-11-01T09:00:00.000Z')
+    expect(closingInstant(daily(0, 1440), '2026-10-31', 'America/New_York')?.toISOString()).toBe('2026-11-01T09:00:00.000Z')
+  })
 })
 
 describe('order events', () => {
@@ -268,6 +302,26 @@ describe('closing summary', () => {
     expect(text.reply_markup).toEqual({ inline_keyboard: [[{ text: 'View full report', url: `${CAFE_URL}/admin/reports/summary?branch=${branchId}&from=${MON}&to=${MON}` }]] })
     expect(telegram.sent('sendDocument')).toHaveLength(1)
     expect((await listDeliveries(db, TEST_TENANT)).map(d => d.subject).sort()).toEqual(['Closing summary · Mon 28 Sep 2026', 'Closing summary · Mon 28 Sep 2026 · CSV'])
+  })
+
+  it.each([
+    ['open 24 hours', 0, 1440, '04:30'],
+    ['open 3:30 AM to 2 PM', 210, 840, '04:30'],
+    ['open 7 AM to 2 AM', 420, 120, '02:30'],
+  ])('%s: every business day is sent once, soon after its own end', async (_name, startMinute, endMinute, sentAt) => {
+    await updateBranchSettings(db, admin, branchId, { version: 2, hours: [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, startMinute, endMinute })) })
+    const sent: [string, string][] = []
+    // Every half hour for a week from Tuesday 00:00, before Monday's summary is due.
+    const start = at(TUE, '00:00').getTime()
+    for (let half = 0; half < 7 * 48; half++) {
+      const now = new Date(start + half * 30 * 60_000)
+      const ids = await queueClosingSummaries(db, TEST_TENANT, CAFE_URL, now)
+      for (const d of (await deliveries()).filter(d => ids.includes(d.id) && !d.dedupeKey.endsWith(':csv'))) {
+        sent.push([d.dedupeKey.split(':').at(-1)!, new Date(now.getTime() + 7 * 60 * 60_000).toISOString().slice(0, 16)])
+      }
+    }
+    const dates = [MON, TUE, '2026-09-30', '2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04', '2026-10-05']
+    expect(sent).toEqual(dates.slice(0, 7).map((date, i) => [date, `${dates[i + 1]}T${sentAt}`]))
   })
 
   it('each branch\'s summary links to its own report, never another branch or cafe', async () => {
