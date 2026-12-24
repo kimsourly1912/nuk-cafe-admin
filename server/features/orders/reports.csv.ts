@@ -55,6 +55,14 @@ export function localStamp(iso: string, timeZone: string): string {
 }
 
 export const METHOD_LABELS: Record<PaymentMethod, string> = { cash_usd: 'Cash USD', cash_khr: 'Cash riel', khqr: 'KHQR' }
+/** A CSV export as the file the browser saves (`textFileDownload`), never kept by a cache. */
+export function csvDownload(file: { filename: string, csv: string }) {
+  return {
+    headers: { 'content-disposition': contentDisposition(file.filename), 'cache-control': 'no-store' },
+    body: new File([file.csv], file.filename, { type: 'text/csv; charset=utf-8' }),
+  }
+}
+
 /** How a refund went back; `null`: an older one that doesn't say. */
 export const returnLabel = (method: ReturnMethod | null) => (method === null ? 'Not recorded' : { cash: 'Cash', khqr: 'KHQR' }[method])
 export const PAYMENT_LABELS: Record<PaymentState, string> = { unpaid: 'Unpaid', paid: 'Paid', refunded: 'Refunded', not_paid: 'Not paid' }

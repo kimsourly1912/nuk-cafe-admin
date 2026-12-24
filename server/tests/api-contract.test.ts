@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import * as v from 'valibot'
 import { ACCOUNT_KINDS } from '#shared/contracts/accounts'
 import { apiContract, CAFE_SURFACES } from '#shared/contracts/api'
-import { contentDisposition } from '#server/features/orders/reports.csv'
+import { csvDownload } from '#server/features/orders/reports.csv'
 import { deleteAtVersion, intParam, textFileDownload, withPath, withPathPipe } from '#shared/contracts/common'
 import { LAYOUT_MAX_BODY_BYTES, publicExploreLayoutOutput } from '#shared/contracts/shop-layout'
 import { STAFF_ROLE_FILTERS, staffListQuerySchema } from '#shared/contracts/staff'
@@ -696,10 +696,7 @@ describe('textFileDownload', () => {
   it('answers a file named in Khmer', async () => {
     const filename = 'ភ្នំពេញ-2026-11-30-summary.csv'
     const khmer = os.router({
-      csv: os.csv.handler(() => ({
-        headers: { 'content-disposition': contentDisposition(filename), 'cache-control': 'no-store' },
-        body: new File(['Section'], filename, { type: 'text/csv; charset=utf-8' }),
-      })),
+      csv: os.csv.handler(() => csvDownload({ filename, csv: 'Section' })),
     })
     const { response } = await new OpenAPIHandler(khmer).handle(new Request('http://localhost/report.csv'))
     expect(response!.status).toBe(200)

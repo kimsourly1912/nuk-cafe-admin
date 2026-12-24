@@ -214,8 +214,11 @@ describe('the summary (D110)', () => {
     expect(await previous(TUE, at(WED, '00:00'))).toBe(3225)
     expect(await previous(TUE, at(WED, '00:31'))).toBe(4100)
     expect(await previous(TUE, at(WED, '03:59'))).toBe(4100)
-    // From 04:00 Tuesday is finished: whole days.
+    // From 04:00 Tuesday is finished: whole days, and never Tuesday's own sales.
+    const tuesday = await place(at(TUE, '08:00'), [{ item: latte, quantity: 1 }], 875)
+    await pay(tuesday.orderId, at(TUE, '08:05'))
     expect(await previous(TUE, at(WED, '04:00'))).toBe(4100)
+    expect(await previous(TUE, at(WED, '09:00'))).toBe(4100)
     // A longer period keeps comparing whole periods, also when it ends today.
     expect(await previous(TUE, at(TUE, '09:00'), WED)).toBe(4100)
     expect(await previous(TUE, at(WED, '09:00'), WED)).toBe(4100)

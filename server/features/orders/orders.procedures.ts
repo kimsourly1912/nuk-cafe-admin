@@ -1,6 +1,6 @@
 import { admin, answerWithStatus, api, branch, confirmed, customer, idempotencyKey, publicCafe, signedIn, telegram } from '#server/orpc/base'
 import { createOrderReadyLink, listDestinations, orderReadyAlert, sendReport } from '#server/features/notifications'
-import { checkKhqrAgain, getExchangeRates, getKhqrSettings, listKhqrReviews, recordKhqrReturn, removeBakongToken, saveBakongToken, saveKhqrSettings, setExchangeRate, testBakongConnection, cancelMyOrder, cancelOrderAtCounter, checkKhqrCharge, completeOrder, contentDisposition, createKhqrCharge, getCheckoutQuote, getCounterOrder, getCounterOrderHistory, getOrder, itemSalesExport, itemSalesReport, listCounterQueue, listFinishedToday, listMyOrders, markOrderReady, orderHistory, orderHistoryDetail, orderHistoryExport, payOrder, placeOrder, previewTelegramReport, refundOrder, reportBranches, reportSummary, reportToday, reviewedTelegramReport, summaryExport } from '#server/features/orders'
+import { checkKhqrAgain, getExchangeRates, getKhqrSettings, listKhqrReviews, recordKhqrReturn, removeBakongToken, saveBakongToken, saveKhqrSettings, setExchangeRate, testBakongConnection, cancelMyOrder, cancelOrderAtCounter, checkKhqrCharge, completeOrder, csvDownload, createKhqrCharge, getCheckoutQuote, getCounterOrder, getCounterOrderHistory, getOrder, itemSalesExport, itemSalesReport, listCounterQueue, listFinishedToday, listMyOrders, markOrderReady, orderHistory, orderHistoryDetail, orderHistoryExport, payOrder, placeOrder, previewTelegramReport, refundOrder, reportBranches, reportSummary, reportToday, reviewedTelegramReport, summaryExport } from '#server/features/orders'
 
 const orderIdOf = (event: Parameters<typeof readIdParam>[0]) => readIdParam(event, 'orderId', 'This order')
 
@@ -159,14 +159,6 @@ export const counterReportsProcedures = api.counter.reports.router({
       .handler(({ context }) => orderHistoryDetail(useDb(), context.actor.tenantId, orderIdOf(context.event), { branchId: context.actor.branchId })),
   },
 })
-
-/** A CSV export as the file the browser saves (`textFileDownload`), never kept by a cache. */
-function csvDownload(file: { filename: string, csv: string }) {
-  return {
-    headers: { 'content-disposition': contentDisposition(file.filename), 'cache-control': 'no-store' },
-    body: new File([file.csv], file.filename, { type: 'text/csv; charset=utf-8' }),
-  }
-}
 
 /**
  * The admin's reports (step 8.1, D110, D111): any active branch of the cafe, named in the query.
