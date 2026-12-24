@@ -80,10 +80,11 @@ const summaryLink = (branchId: string, date: string) =>
           :hideable="false"
         />
 
+        <!-- A failed refresh keeps the last numbers (D150): each branch then says when they were read. -->
         <ApiErrorAlert
-          v-if="today.error.value && !today.data.value"
+          v-if="today.error.value"
           :error="today.error.value"
-          title="Couldn't load today's numbers"
+          :title="today.data.value ? 'Couldn\'t update today\'s numbers' : 'Couldn\'t load today\'s numbers'"
           @retry="today.refresh()"
         />
         <TodaySkeleton
@@ -98,12 +99,20 @@ const summaryLink = (branchId: string, date: string) =>
           :ui="{ header: 'flex flex-wrap items-center justify-between gap-x-4 gap-y-2' }"
         >
           <template #header>
-            <h2
-              :id="`today-${entry.branch.id}`"
-              class="font-semibold text-highlighted"
-            >
-              Today{{ several ? ` at ${entry.branch.name}` : '' }}
-            </h2>
+            <div>
+              <h2
+                :id="`today-${entry.branch.id}`"
+                class="font-semibold text-highlighted"
+              >
+                Today{{ several ? ` at ${entry.branch.name}` : '' }}
+              </h2>
+              <p
+                v-if="today.error.value"
+                class="text-sm text-muted"
+              >
+                Numbers from {{ formatShortDateTime(entry.summary.asOf, { timeZone: entry.branch.timeZone, weekday: true }) }}
+              </p>
+            </div>
             <div class="flex gap-1">
               <UButton
                 :to="summaryLink(entry.branch.id, entry.branch.today)"

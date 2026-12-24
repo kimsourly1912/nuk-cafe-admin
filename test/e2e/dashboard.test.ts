@@ -2,7 +2,7 @@ import { createPage, url } from '@nuxt/test-utils/e2e'
 import type { Page } from 'playwright-core'
 import { describe, expect, it } from 'vitest'
 import type { ReportBranch, ReportSummary, ReportToday } from '../../shared/contracts/reports'
-import { allowBrowserProblems } from './support/browser-problems'
+import { allowBrowserProblems, OFFLINE_MANIFEST_FETCH } from './support/browser-problems'
 import type { MockHandler } from './support/mock-api'
 import { ADMIN, failures, menuItemSummaryOf, mockApi, pageOf, RIVERSIDE, setupE2e, staffOf } from './support/mock-api'
 
@@ -123,6 +123,37 @@ describe('dashboard', () => {
     })
     await stepRow(page, 'Publish your first menu item').getByText('Couldn\'t check this one. Open it to see.').waitFor()
     await stepRow(page, 'Set your opening hours').getByText('Done:', { exact: false }).waitFor()
+  })
+
+  it('a refresh that fails says so and gives the time of the numbers still shown; Retry brings new ones', async () => {
+    allowBrowserProblems(OFFLINE_MANIFEST_FETCH, /GET \/api\/c\/nuk\/admin\/reports\/today → 500/)
+    const tokyo: ReportBranch = { ...BRANCH, id: 'branch-2', name: 'Tokyo', timeZone: 'Asia/Tokyo' }
+    const at = (asOf: string, salesMinor: number): ReportToday[] => [BRANCH, tokyo].map(branch => ({ branch, summary: summary(branch, { asOf, paid: { salesMinor, orders: 25, averageMinor: 482 } }) }))
+    const { page, api } = await open({ ...RUNNING, 'GET /admin/reports/today': () => at('2026-10-10T03:00:00.000Z', 12_050) })
+    const riverside = page.getByRole('region', { name: 'Today at Riverside' })
+    await riverside.getByText('$120.50').waitFor()
+    expect(await page.getByText(/Numbers from/).count()).toBe(0)
+
+    api.set({
+      'GET /admin/reports/today': () => {
+        throw failures.server()
+      },
+    })
+    // The connection comes back: every query on screen is read again.
+    await page.context().setOffline(true)
+    await page.context().setOffline(false)
+    const alert = page.getByRole('alert').filter({ hasText: 'Couldn\'t update today\'s numbers' })
+    await alert.waitFor()
+    await riverside.getByText('$120.50').waitFor()
+    // Each branch's own clock.
+    await riverside.getByText('Numbers from Sat 10 Oct, 10:00 AM').waitFor()
+    await page.getByRole('region', { name: 'Today at Tokyo' }).getByText('Numbers from Sat 10 Oct, 12:00 PM').waitFor()
+
+    api.set({ 'GET /admin/reports/today': () => at('2026-10-10T04:00:00.000Z', 20_000) })
+    await alert.getByRole('button', { name: 'Retry' }).click()
+    await riverside.getByText('$200.00').waitFor()
+    await expect.poll(() => page.getByText('Couldn\'t update today\'s numbers').count()).toBe(0)
+    expect(await page.getByText(/Numbers from/).count()).toBe(0)
   })
 
   it('several branches: today for each, by name', async () => {
