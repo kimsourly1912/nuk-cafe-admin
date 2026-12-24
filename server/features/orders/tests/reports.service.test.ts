@@ -12,7 +12,7 @@ import { cancelMyOrder, placeOrder } from '#server/features/orders/orders.servic
 import { contentDisposition, csvCell, csvFilename, moneyText } from '#server/features/orders/reports.csv'
 import { itemsMessage, periodText } from '#server/features/orders/reports.message'
 import { itemSalesExport, itemSalesReport, orderHistory, orderHistoryDetail, orderHistoryExport, reportBranches, reportMessage, reportSummary, reportToday, summaryExport } from '#server/features/orders/reports.service'
-import { businessDateAt, paymentWindows, periodInstants } from '#server/features/orders/reports.rules'
+import { businessDateAt, paymentWindows, periodInstants, sameTimeDayBefore } from '#server/features/orders/reports.rules'
 import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
@@ -195,7 +195,42 @@ describe('the summary (D110)', () => {
     expect(tuesday.paid).toEqual({ salesMinor: 0, orders: 0, averageMinor: null })
     expect(tuesday.refunds).toEqual({ amountMinor: 875, orders: 1 })
     expect(tuesday.netSalesMinor).toBe(-875)
-    expect(tuesday.previousPaidSalesMinor).toBe(4100)
+    // Asked at noon: Monday's payments until noon (A, B, C), not all of Monday's $41.00.
+    expect(tuesday.previousPaidSalesMinor).toBe(2350)
+  })
+
+  it('compares today with yesterday up to the same time of the business day, finished days in full', async () => {
+    await monday()
+    const WED = '2026-09-30'
+    const previous = async (from: string, now: Date, to = from) => (await reportSummary(db, TEST_TENANT, period(from, to), now)).previousPaidSalesMinor
+    // Monday: 09:05 $8.75, 10:05 $6.00, 11:05 $8.75, 14:05 $8.75, Tuesday 00:30 $8.75.
+    expect(await previous(TUE, at(TUE, '04:00'))).toBe(0)
+    expect(await previous(TUE, at(TUE, '09:05'))).toBe(0)
+    expect(await previous(TUE, at(TUE, '09:06'))).toBe(875)
+    // Around midnight and to the end of the business day at 04:00.
+    expect(await previous(TUE, at(TUE, '23:59'))).toBe(3225)
+    expect(await previous(TUE, at(WED, '00:00'))).toBe(3225)
+    expect(await previous(TUE, at(WED, '00:31'))).toBe(4100)
+    expect(await previous(TUE, at(WED, '03:59'))).toBe(4100)
+    // From 04:00 Tuesday is finished: whole days.
+    expect(await previous(TUE, at(WED, '04:00'))).toBe(4100)
+    // A longer period keeps comparing whole periods, also when it ends today.
+    expect(await previous(TUE, at(TUE, '09:00'), WED)).toBe(4100)
+    expect(await previous(TUE, at(WED, '09:00'), WED)).toBe(4100)
+
+    // The Overview says the same, for each branch and never from another cafe.
+    const airport = newId()
+    await insertBranch(db, { id: airport, name: 'Airport', timezone: 'Asia/Phnom_Penh', status: 'active' })
+    await insertBranch(db, { id: newId(), name: 'Elsewhere', timezone: 'Asia/Phnom_Penh', tenantId: 'other-cafe' })
+    const today = async (tenantId: string) => (await reportToday(db, tenantId, at(TUE, '12:00'))).map(entry => [entry.branch.name, entry.summary.previousPaidSalesMinor])
+    expect(await today(TEST_TENANT)).toEqual([['Airport', 0], ['Riverside', 2350]])
+    expect(await today('other-cafe')).toEqual([['Elsewhere', 0]])
+  })
+
+  it('finds yesterday\'s same time on the branch\'s clock when the clock changed between', () => {
+    // New York goes back an hour on Sunday 1 November 2026 at 02:00.
+    expect(sameTimeDayBefore(new Date('2026-11-01T15:30:20.000Z'), 'America/New_York').toISOString()).toBe('2026-10-31T14:30:20.000Z')
+    expect(sameTimeDayBefore(at(TUE, '00:30'), 'Asia/Phnom_Penh')).toEqual(at(MON, '00:30'))
   })
 
   it('shows sales by hour for one day, by business date for longer', async () => {

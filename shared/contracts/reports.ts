@@ -155,7 +155,7 @@ export const reportSummarySchema = v.object({
   paid: v.object({ salesMinor: v.number(), orders: v.number(), averageMinor: v.nullable(v.number()) }),
   refunds: v.object({ amountMinor: v.number(), orders: v.number() }),
   netSalesMinor: v.number(),
-  /** Paid sales of the period before, as long as this one (for "vs yesterday"). */
+  /** Paid sales of the period before, as long as this one. For today, yesterday's up to the same time as `asOf`. */
   previousPaidSalesMinor: v.number(),
   trend: v.object({ unit: v.picklist(['hour', 'day']), points: v.array(trendPointSchema) }),
   payments: v.array(paymentMethodTotalSchema),

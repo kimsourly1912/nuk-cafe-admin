@@ -43,8 +43,10 @@ describe('report periods', () => {
   })
 
   it('says what the change compares with', () => {
-    expect(previousLabel({ from: today, to: today }, today)).toBe('vs yesterday')
-    expect(previousLabel({ from: '2026-09-24', to: today }, today)).toBe('vs the 7 days before')
+    const report = (from: string, to: string, live: boolean) => ({ period: { from, to, start: '', end: '' }, current: live ? { awaitingPayment: 0, preparing: 0, ready: 0 } : null })
+    expect(previousLabel(report(today, today, true))).toBe('vs yesterday up to the same time')
+    expect(previousLabel(report('2026-09-29', '2026-09-29', false))).toBe('vs the day before')
+    expect(previousLabel(report('2026-09-24', today, true))).toBe('vs the 7 days before')
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
   })
 })

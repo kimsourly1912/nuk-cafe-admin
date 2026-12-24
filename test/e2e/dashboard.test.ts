@@ -74,6 +74,7 @@ describe('dashboard', () => {
     const today = page.getByRole('region', { name: 'Today' })
     await today.getByText('$120.50').waitFor()
     await today.getByText('+21%').waitFor()
+    await today.getByText('vs yesterday up to the same time', { exact: true }).waitFor()
     await today.getByText('30', { exact: true }).waitFor()
     expect(await today.getByText('Waiting for payment').locator('..').getByText('2', { exact: true }).count()).toBe(1)
     expect(await today.getByText('Preparing or ready').locator('..').getByText('3', { exact: true }).count()).toBe(1)

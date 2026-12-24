@@ -1,4 +1,5 @@
 import { daysBetween, REPORT_MAX_DAYS } from '#shared/contracts/report-values'
+import type { ReportSummary } from '#shared/contracts/reports'
 
 /**
  * A report's period: business dates `from` to `to` inclusive (`YYYY-MM-DD`, 04:00 to 04:00 in the
@@ -83,10 +84,14 @@ export function periodButtonLabel(period: Period, today: string): string {
   return preset ? PRESETS.find(p => p.id === preset)!.label : periodLabel(period)
 }
 
-/** "vs yesterday", "vs the 7 days before": what the Summary's change compares with. */
-export function previousLabel(period: Period, today: string): string {
-  const days = daysBetween(period.from, period.to) + 1
-  if (days === 1) return period.from === today ? 'vs yesterday' : 'vs the day before'
+/**
+ * What the Summary's change compares with: "vs yesterday up to the same time" while the day isn't
+ * over, "vs the day before", "vs the 7 days before". From the report itself (`current` is there only
+ * when the server's period includes today), so a page left open past 4:00 AM isn't labelled wrongly.
+ */
+export function previousLabel(report: Pick<ReportSummary, 'period' | 'current'>): string {
+  const days = daysBetween(report.period.from, report.period.to) + 1
+  if (days === 1) return report.current ? 'vs yesterday up to the same time' : 'vs the day before'
   return `vs the ${days} days before`
 }
 

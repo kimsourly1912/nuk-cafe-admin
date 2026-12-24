@@ -141,7 +141,7 @@ const summaryLink = (branchId: string, date: string) =>
               icon="i-lucide-banknote"
               :value="formatMinor(entry.summary.paid.salesMinor)"
               :change="changeText(entry.summary.paid.salesMinor, entry.summary.previousPaidSalesMinor) ?? undefined"
-              change-label="vs yesterday"
+              change-label="vs yesterday up to the same time"
             />
             <StatCard
               label="Orders"

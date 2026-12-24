@@ -36,6 +36,12 @@ export function previousPeriod(period: { from: string, to: string }): { from: st
   return { from: addDays(period.from, -days), to: addDays(period.from, -1) }
 }
 
+/** The same time on the branch's clock one day earlier: where "vs yesterday" stops while today isn't over. */
+export function sameTimeDayBefore(now: Date, timeZone: string): Date {
+  const minute = reportInstant(addDays(localDate(now, timeZone), -1), localTime(now, timeZone).minute, timeZone)
+  return new Date(minute.getTime() + now.getTime() % 60_000)
+}
+
 /** Every business date from `from` to `to`, in order. */
 export function datesOf(period: { from: string, to: string }): string[] {
   return Array.from({ length: daysBetween(period.from, period.to) + 1 }, (_, i) => addDays(period.from, i))

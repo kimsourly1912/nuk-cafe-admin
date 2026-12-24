@@ -125,8 +125,8 @@ const paymentsTotal = (report: ReportSummary) => ({
             <StatCard
               label="Paid sales"
               :value="formatMinor(data.paid.salesMinor)"
-              :change="change && period && branch ? change : undefined"
-              :change-label="period && branch ? previousLabel(period, branch.today) : undefined"
+              :change="change ?? undefined"
+              :change-label="previousLabel(data)"
             />
             <StatCard
               label="Paid orders"

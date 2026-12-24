@@ -132,7 +132,7 @@ describe('Reports: Summary', () => {
     expect(lastQuery(requests)).toEqual({ branchId: 'branch-1', from: TODAY, to: TODAY })
     await page.getByText('Riverside · Asia/Phnom_Penh · business day 4:00 AM – 4:00 AM · Updated 2:35 PM').waitFor()
     await page.getByText('+12%').waitFor()
-    await page.getByText('vs yesterday').waitFor()
+    await page.getByText('vs yesterday up to the same time', { exact: true }).waitFor()
     await page.getByText('−$14.00').waitFor()
     await page.getByText('$1,270.50').waitFor()
     await page.getByText('៛1,650,000').waitFor()
