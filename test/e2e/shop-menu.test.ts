@@ -367,6 +367,43 @@ describe('the customer menu', () => {
     expect(problems).toEqual([])
   })
 
+  it('pairs the cheapest size with its own offer and includes required milk on the card', async () => {
+    const page = await createPage()
+    await page.clock.install()
+    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    await heading(page, 'Coffee').waitFor()
+    await page.route('**/api/c/nuk/public/menu*', async (route) => {
+      const response = await route.fetch()
+      const menu = await response.json() as PublicMenu
+      const items = menu.categories.flatMap(c => [...c.items, ...c.categories.flatMap(sub => sub.items)])
+      const latte = items.find(item => item.name === 'Latte')!
+      latte.name = 'Fixture Latte'
+      const fixed = { id: 'fixed', name: 'Small saving', label: '$0.50 off' }
+      const percent = { id: 'percent', name: 'Large saving', label: '10% off' }
+      latte.promotion = percent
+      latte.variations.forEach((version, index) => {
+        version.soldOut = false
+        version.regularPriceMinor = index === 0 ? 300 : 1000
+        version.priceMinor = index === 0 ? 250 : 900
+        version.promotion = index === 0 ? fixed : percent
+      })
+      latte.modifierGroups = [{
+        id: 'milk', name: 'Milk', minSelect: 1, maxSelect: 1,
+        modifiers: [
+          { id: 'oat', name: 'Oat', priceDeltaMinor: 75, isDefault: true },
+          { id: 'soy', name: 'Soy', priceDeltaMinor: 50, isDefault: false },
+        ],
+      }]
+      await route.fulfill({ response, json: menu })
+    })
+    await page.clock.runFor('01:01')
+    const label = await card(page, 'Fixture Latte').innerText()
+    expect.soft(label).toContain('$0.50 off')
+    expect.soft(label).not.toContain('10% off')
+    expect.soft(label).toContain('from $3.00')
+    expect(label).toContain('$3.50')
+  })
+
   it('refreshes an open offer and closes it when only a different offer remains', async () => {
     const page = await createPage()
     await page.clock.install()
