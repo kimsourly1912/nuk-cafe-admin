@@ -9,7 +9,7 @@ import { createCategory, createItem, publishItem, updateCategory, updateItem } f
 import { cancelOrderAtCounter, markOrderReady, payOrder, setExchangeRate } from '#server/features/orders/counter.service'
 import { expireUnpaidOrders } from '#server/features/orders/expiry.service'
 import { cancelMyOrder, placeOrder } from '#server/features/orders/orders.service'
-import { csvCell, csvFilename, moneyText } from '#server/features/orders/reports.csv'
+import { contentDisposition, csvCell, csvFilename, moneyText } from '#server/features/orders/reports.csv'
 import { itemsMessage, periodText } from '#server/features/orders/reports.message'
 import { itemSalesExport, itemSalesReport, orderHistory, orderHistoryDetail, orderHistoryExport, reportBranches, reportMessage, reportSummary, reportToday, summaryExport } from '#server/features/orders/reports.service'
 import { businessDateAt, paymentWindows, periodInstants } from '#server/features/orders/reports.rules'
@@ -363,6 +363,33 @@ describe('CSV (8.1b, D111)', () => {
     expect([moneyText(875), moneyText(-1400), moneyText(5), moneyText(0)]).toEqual(['8.75', '-14.00', '0.05', '0.00'])
     expect(csvFilename('Riverside', { from: MON, to: MON }, 'summary')).toBe('riverside-2026-09-28-summary.csv')
     expect(csvFilename('Zeta Kiosk!', { from: MON, to: TUE }, 'orders')).toBe('zeta-kiosk-2026-09-28-to-2026-09-29-orders.csv')
+  })
+
+  it('names the file after a Khmer branch, vowel signs included, and stays safe in a path and a header', async () => {
+    const name = (branch: string) => csvFilename(branch, { from: MON, to: MON }, 'summary')
+    expect(name('សាខាភ្នំពេញ')).toBe('សាខាភ្នំពេញ-2026-09-28-summary.csv')
+    expect(name('ទួលគោក')).not.toBe(name('បឹងកេងកង'))
+    expect(name('NUK សៀមរាប ២')).toBe('nuk-សៀមរាប-២-2026-09-28-summary.csv')
+    expect(name('Café Éclair')).toBe('cafe-eclair-2026-09-28-summary.csv')
+    // Paths, quotes, line breaks, header separators and invisible direction marks never reach the name.
+    expect(name('../..\\សាខា/"x";\r\nset-cookie: a=b')).toBe('សាខា-x-set-cookie-a-b-2026-09-28-summary.csv')
+    expect(name('សាខា\u202Evsc.exe\u200B')).toBe('សាខាvsc-exe-2026-09-28-summary.csv')
+    expect(name('…')).toBe('branch-2026-09-28-summary.csv')
+    // The longest branch name still fits a file system's 255 bytes, never cut inside a stacked letter.
+    const long = name('ភ្នំ'.repeat(25))
+    expect(Buffer.byteLength(long)).toBeLessThan(255)
+    expect(long).not.toMatch(/\u17D2-/)
+
+    const header = contentDisposition(name('សាខាភ្នំពេញ'))
+    expect(header).toBe(`attachment; filename="_-2026-09-28-summary.csv"; filename*=UTF-8''${encodeURIComponent('សាខាភ្នំពេញ')}-2026-09-28-summary.csv`)
+    // A header holds bytes only: this throws for a raw Khmer name.
+    expect(new Headers({ 'content-disposition': header }).get('content-disposition')).toBe(header)
+    expect(contentDisposition('riverside-2026-09-28-summary.csv')).toBe('attachment; filename="riverside-2026-09-28-summary.csv"')
+    expect(contentDisposition('a"\r\nx: y.csv')).not.toMatch(/[\r\n]|a"/)
+
+    const khmer = newId()
+    await insertBranch(db, { id: khmer, name: 'សាខាភ្នំពេញ', timezone: 'Asia/Phnom_Penh', status: 'active' })
+    expect((await summaryExport(db, TEST_TENANT, { branchId: khmer, from: MON, to: MON })).filename).toBe('សាខាភ្នំពេញ-2026-09-28-summary.csv')
   })
 
   it('exports every matching row, in the page\'s order, agreeing with the report', async () => {

@@ -220,6 +220,19 @@ describe('Reports: Summary', () => {
     await toast(page, `Downloaded riverside-${TODAY}-summary.csv`).waitFor()
   })
 
+  it('Download CSV names the file after a Khmer branch', async () => {
+    const { page } = await open('/c/nuk/admin/reports/summary', {
+      'GET /admin/reports/branches': () => [{ ...BRANCH, name: 'សាខាភ្នំពេញ' }],
+      'GET /admin/reports/summary.csv': () => 'Section\r\n',
+    })
+    await page.getByText('$1,284.50').first().waitFor()
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download CSV' }).click(),
+    ])
+    expect(download.suggestedFilename()).toBe(`សាខាភ្នំពេញ-${TODAY}-summary.csv`)
+  })
+
   it('a refused download shows the server\'s reason', async () => {
     const { page } = await open('/c/nuk/admin/reports/orders', {
       'GET /admin/reports/orders.csv': () => {

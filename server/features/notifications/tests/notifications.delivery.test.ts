@@ -339,6 +339,22 @@ describe('closing summary', () => {
     expect(JSON.stringify(messages)).not.toContain(elsewhere)
   })
 
+  it('sends the file under a Khmer branch\'s own name', async () => {
+    const khmer = newId()
+    await insertBranch(db, { id: khmer, name: 'សាខាភ្នំពេញ', timezone: 'Asia/Phnom_Penh', status: 'active' })
+    await updateBranchSettings(db, admin, khmer, { version: 1, hours: [{ weekday: 1, startMinute: 420, endMinute: 1260 }] })
+    await queueClosingSummaries(db, TEST_TENANT, CAFE_URL, at(MON, '21:30'))
+    const files: string[] = []
+    const api = new Api(SETTINGS.botToken, {
+      fetch: (async (url: string | URL, init?: { body?: BodyInit }) => {
+        if (String(url).endsWith('/sendDocument')) files.push(await new Response(init!.body).text())
+        return new Response(JSON.stringify({ ok: true, result: true }), { headers: { 'content-type': 'application/json' } })
+      }) as unknown as typeof fetch,
+    })
+    await deliverDue(db, api, at(MON, '21:31'))
+    expect(files.map(body => /filename=(.+)\r\n/.exec(body)?.[1]).sort()).toEqual([`riverside-${MON}-summary.csv`, `សាខាភ្នំពេញ-${MON}-summary.csv`])
+  })
+
   it('isn\'t sent on a closed day, or late after downtime', async () => {
     expect(await queueClosingSummaries(db, TEST_TENANT, CAFE_URL, at(TUE, '22:00'))).toEqual([])
     // 12 hours after it was due: skipped rather than sent the next morning.

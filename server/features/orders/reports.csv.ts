@@ -5,6 +5,15 @@ import { localDate, localTime } from '#server/utils/weekly-windows'
 export { csvFilename } from '#shared/contracts/reports'
 
 /**
+ * The download header of a file. Headers hold bytes, not Khmer letters: such a name goes encoded in
+ * `filename*` (RFC 6266), which browsers prefer, with an ASCII `filename` beside it.
+ */
+export function contentDisposition(filename: string): string {
+  const ascii = filename.replace(/[^\w.-]+/g, '_')
+  return `attachment; filename="${ascii}"${ascii === filename ? '' : `; filename*=UTF-8''${encodeURIComponent(filename)}`}`
+}
+
+/**
  * The reports as CSV (step 8.1b, D111): every matching row, the page's filters and order kept.
  * UTF-8 with a byte-order mark (Excel then reads Khmer and ៛ correctly), CRLF lines, RFC 4180
  * quoting, and text that a spreadsheet would run as a formula (`=`, `+`, `-`, `@`, tab, CR at the
