@@ -98,10 +98,53 @@ describe('menu sections and search', () => {
   })
 
   it('prices from the cheapest orderable version, "from" only when prices differ', () => {
-    expect(priceOf(latte)).toEqual({ minor: 400, from: true, regularMinor: null })
-    expect(priceOf(item('tea'))).toEqual({ minor: 300, from: false, regularMinor: null })
+    expect(priceOf(latte)).toEqual({ minor: 400, from: true, regularMinor: null, promotion: null })
+    expect(priceOf(item('tea'))).toEqual({ minor: 300, from: false, regularMinor: null, promotion: null })
     const allOut = item('x', { variations: [{ id: 'a', valueIds: [], label: '', priceMinor: 200, soldOut: true, regularPriceMinor: null, promotion: null }] })
-    expect(priceOf(allOut)).toEqual({ minor: 200, from: false, regularMinor: null })
+    expect(priceOf(allOut)).toEqual({ minor: 200, from: false, regularMinor: null, promotion: null })
+  })
+
+  it('shows the cheapest valid required choices, independent of defaults and display order', () => {
+    const milk = group('Milk', 1, 1, ['Oat', 'Soy'], ['Oat'])
+    milk.modifiers[0]!.priceDeltaMinor = 75
+    const drink = item('tea', { modifierGroups: [milk] })
+    expect(priceOf(drink)).toMatchObject({ minor: 350, from: true })
+    expect(unitPriceOf(drink, defaultSelection(drink))).toBe(375)
+    expect(milk.modifiers.map(m => m.name)).toEqual(['Oat', 'Soy'])
+
+    milk.minSelect = 0
+    expect(priceOf(drink)).toMatchObject({ minor: 300, from: false })
+    milk.minSelect = 1
+    milk.modifiers[1]!.priceDeltaMinor = 0
+    expect(priceOf(drink)).toMatchObject({ minor: 300, from: true })
+  })
+
+  it('adds each required selection once across groups and ignores optional extras', () => {
+    const pair = group('Pair', 2, 2, ['A', 'B', 'C'])
+    const both = group('Both', 2, 2, ['D', 'E'])
+    const extra = group('Extra', 0, 1, ['F', 'G'], ['G'])
+    const drink = item('tea', { modifierGroups: [pair, both, extra] })
+    expect(priceOf(drink)).toMatchObject({ minor: 400, from: true })
+    expect(unitPriceOf(drink, { values: [], modifiers: { Pair: ['A', 'B'], Both: ['D', 'E'] } })).toBe(400)
+    expect(priceOf(item('tea', { modifierGroups: [both] }))).toMatchObject({ minor: 350, from: false })
+  })
+
+  it('keeps the offer and both prices together as sizes sell out', () => {
+    const fixed = { id: 'fixed', name: 'Small saving', label: '$0.50 off' }
+    const percent = { id: 'percent', name: 'Large saving', label: '10% off' }
+    const milk = group('Milk', 1, 1, ['Soy'])
+    milk.modifiers[0]!.priceDeltaMinor = 50
+    const small = { ...latte.variations[0]!, priceMinor: 250, regularPriceMinor: 300, promotion: fixed }
+    const large = { ...latte.variations[1]!, priceMinor: 900, regularPriceMinor: 1000, promotion: percent }
+    const drink = item('tea', { variations: [small, large], modifierGroups: [milk], promotion: percent })
+    expect(priceOf(drink)).toEqual({ minor: 300, regularMinor: 350, promotion: fixed, from: true })
+    large.soldOut = true
+    expect(priceOf(drink)).toEqual({ minor: 300, regularMinor: 350, promotion: fixed, from: false })
+    large.soldOut = false
+    small.soldOut = true
+    expect(priceOf(drink)).toEqual({ minor: 950, regularMinor: 1050, promotion: percent, from: false })
+    drink.variations = [latte.variations[0]!, large]
+    expect(priceOf(drink)).toMatchObject({ minor: 450, regularMinor: null, promotion: null })
   })
 
   it('opens the detail for anything to choose: versions or add-on groups', () => {

@@ -51,8 +51,8 @@ const inOrder = computed(() => (hasChoices(props.item) && props.quantity > 0 ? `
           class="size-22 rounded-md sm:size-24"
         />
         <UBadge
-          v-if="item.promotion && !item.soldOut"
-          :label="item.promotion.label"
+          v-if="price.promotion && !item.soldOut"
+          :label="price.promotion.label"
           color="error"
           variant="solid"
           size="sm"
