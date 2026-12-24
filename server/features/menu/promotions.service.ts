@@ -5,7 +5,7 @@ import { isStaleWrite, requireOneChange } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import type { Actor } from '#server/features/identity'
-import { auditStatement } from '#server/features/platform'
+import { auditStatement, withIdempotency } from '#server/features/platform'
 import type { PosterUrls } from '#server/features/media'
 import { attachStatements, mediaNotAvailable, posterUrls, releaseStatement } from '#server/features/media'
 import { cafeToday, listBranchOptions } from '#server/features/branches'
@@ -125,22 +125,19 @@ const audit = (db: Db, actor: Actor, action: string, id: string, metadata: Recor
   auditStatement(db, actor, { action: `menu.promotion.${action}`, targetType: 'menu_promotion', targetId: id, metadata })
 
 /**
- * Runs a write on one promotion (`target`: the one read, `null` when creating). A failed guard
- * is the promotion changed meanwhile (deleted, ended, or its version moved), or else the new
+ * Runs a write on one promotion (`target`: the one read). A failed guard is the promotion changed meanwhile (deleted, ended, or its version moved), or else the new
  * poster gone (`posterId`).
  */
-async function runPromotionBatch(db: Db, tenantId: string, target: { id: string, version: number } | null, statements: Statement[], posterId?: string | null) {
+async function runPromotionBatch(db: Db, tenantId: string, target: { id: string, version: number }, statements: Statement[], posterId?: string | null) {
   try {
     await db.batch(statements as [Statement, ...Statement[]])
   }
   catch (error) {
     if (!isStaleWrite(error)) throw error
-    if (target) {
-      const current = await repo.findPromotion(db, tenantId, target.id)
-      if (!current) throw promotionNotFound()
-      if (current.status === 'ended') throw promotionEnded()
-      if (current.version !== target.version) throw promotionChanged()
-    }
+    const current = await repo.findPromotion(db, tenantId, target.id)
+    if (!current) throw promotionNotFound()
+    if (current.status === 'ended') throw promotionEnded()
+    if (current.version !== target.version) throw promotionChanged()
     throw posterId ? mediaNotAvailable('posterId') : promotionChanged()
   }
 }
@@ -153,19 +150,38 @@ export function getPromotion(db: Db, tenantId: string, id: string, now = new Dat
   return loadPromotion(db, tenantId, id, now)
 }
 
-export async function createPromotion(db: Db, actor: Actor, input: CreatePromotionInput, now = new Date()): Promise<Promotion> {
+/**
+ * Adds a promotion (header `Idempotency-Key`: a retry after a lost answer gets the promotion
+ * already made, as it is now, never a second one).
+ */
+export async function createPromotion(db: Db, actor: Actor, input: CreatePromotionInput, key: string, now = new Date()): Promise<Promotion> {
   const { publish, ...fields } = input
-  const links = await checkedLinks(db, actor.tenantId, fields)
-  if (publish) await checkRunsAgain(db, actor.tenantId, fields.endsOn, now)
-  const id = newId()
-  const status: PromotionStatus = publish ? 'published' : 'draft'
-  await runPromotionBatch(db, actor.tenantId, null, [
-    repo.insertPromotionStatement(db, { id, tenantId: actor.tenantId, status, now, ...valuesOf(fields) }),
-    ...repo.replaceLinksStatements(db, actor.tenantId, id, links),
-    ...(fields.posterId ? await attachStatements(db, actor.tenantId, fields.posterId, 'posterId') : []),
-    audit(db, actor, 'create', id, { status, discount: fields.discount, scope: fields.scope, startsOn: fields.startsOn, endsOn: fields.endsOn }),
-  ], fields.posterId)
-  return loadPromotion(db, actor.tenantId, id, now)
+  const scope = { tenantId: actor.tenantId, actorId: actor.userId, operation: 'menu.promotion.create', key }
+  async function work() {
+    const links = await checkedLinks(db, actor.tenantId, fields)
+    if (publish) await checkRunsAgain(db, actor.tenantId, fields.endsOn, now)
+    const id = newId()
+    const status: PromotionStatus = publish ? 'published' : 'draft'
+    return {
+      statements: [
+        repo.insertPromotionStatement(db, { id, tenantId: actor.tenantId, status, now, ...valuesOf(fields) }),
+        ...repo.replaceLinksStatements(db, actor.tenantId, id, links),
+        ...(fields.posterId ? await attachStatements(db, actor.tenantId, fields.posterId, 'posterId') : []),
+        audit(db, actor, 'create', id, { status, discount: fields.discount, scope: fields.scope, startsOn: fields.startsOn, endsOn: fields.endsOn }),
+      ],
+      response: { id },
+    }
+  }
+  let created: { response: { id: string } }
+  try {
+    created = await withIdempotency(db, scope, input, work, { onStale: () => mediaNotAvailable('posterId'), now })
+  }
+  catch (error) {
+    // The same request may have committed while this one was checked: its poster then reads as in
+    // use. That's the promotion already made, not a refusal.
+    created = await withIdempotency(db, scope, input, work, { replayOnly: () => error as Error, now })
+  }
+  return loadPromotion(db, actor.tenantId, created.response.id, now)
 }
 
 /**

@@ -133,7 +133,7 @@ beforeEach(async () => {
   admin.userId = (await createAdmin(db)).userId
   theirs.userId = (await createAdmin(db, undefined, OTHER)).userId
   coffee = (await setUpMenu(admin)).categoryId
-  promotionId = (await createPromotion(db, admin, promotionInput(), NOW)).id
+  promotionId = (await createPromotion(db, admin, promotionInput(), crypto.randomUUID(), NOW)).id
 })
 
 describe('rules', () => {
@@ -287,7 +287,7 @@ describe('connecting a channel', () => {
 describe('posts', () => {
   it('posts now with the poster, an escaped caption and the Order now button', async () => {
     const poster = await uploadImage(db, store, admin, { type: 'image/png', data: PNG as Uint8Array<ArrayBuffer> }, { type: 'image/webp', data: SMALL_WEBP })
-    const withPoster = await createPromotion(db, admin, promotionInput({ name: 'Poster week', posterId: poster.id }), NOW)
+    const withPoster = await createPromotion(db, admin, promotionInput({ name: 'Poster week', posterId: poster.id }), crypto.randomUUID(), NOW)
     const ch = await connect(admin)
     const [post] = await createPosts(db, admin, withPoster.id, postInput([ch.id]), crypto.randomUUID(), CAFE_URL, NOW)
     expect(post).toMatchObject({ status: 'pending', withPoster: true, attempts: 0, channel: { id: ch.id, title: 'NUK Cafe News' }, createdBy: 'Admin' })
@@ -340,7 +340,7 @@ describe('posts', () => {
     const ch = await connect(admin)
     const key = crypto.randomUUID()
     const input = postInput([ch.id])
-    const other = await createPromotion(db, admin, promotionInput({ name: 'Another promotion' }), NOW)
+    const other = await createPromotion(db, admin, promotionInput({ name: 'Another promotion' }), crypto.randomUUID(), NOW)
     await createPosts(db, admin, promotionId, input, key, CAFE_URL, NOW)
     await expectApiError(() => createPosts(db, admin, other.id, input, key, CAFE_URL, NOW), 422, 'IDEMPOTENCY_MISMATCH')
     await expectApiError(() => createPosts(db, admin, promotionId, { ...input, caption: 'Changed' }, key, CAFE_URL, NOW), 422, 'IDEMPOTENCY_MISMATCH')
@@ -349,11 +349,11 @@ describe('posts', () => {
 
   it('refuses an ended or draft promotion, and another cafe\'s promotion or channel', async () => {
     const ch = await connect(admin)
-    const draft = await createPromotion(db, admin, promotionInput({ name: 'Draft', publish: false }), NOW)
+    const draft = await createPromotion(db, admin, promotionInput({ name: 'Draft', publish: false }), crypto.randomUUID(), NOW)
     await expectApiError(() => createPosts(db, admin, draft.id, postInput([ch.id]), crypto.randomUUID(), CAFE_URL, NOW), 409, 'PROMOTION_NOT_RUNNING')
 
     const theirMenu = await setUpMenu(theirs)
-    const theirPromotion = await createPromotion(db, theirs, promotionInput({ categoryIds: [theirMenu.categoryId] }), NOW)
+    const theirPromotion = await createPromotion(db, theirs, promotionInput({ categoryIds: [theirMenu.categoryId] }), crypto.randomUUID(), NOW)
     const theirChannel = await connect(theirs, { ...channel, id: -1009, username: 'theirs' })
     await expectApiError(() => createPosts(db, admin, theirPromotion.id, postInput([ch.id]), crypto.randomUUID(), CAFE_URL, NOW), 404, 'NOT_FOUND')
     await expectApiError(() => createPosts(db, admin, promotionId, postInput([theirChannel.id]), crypto.randomUUID(), CAFE_URL, NOW), 404, 'NOT_FOUND')
@@ -463,7 +463,7 @@ describe('a promotion changed while its post waits', () => {
     const image = () => uploadImage(db, store, admin, { type: 'image/png', data: PNG as Uint8Array<ArrayBuffer> })
     const [first, second] = [await image(), await image()]
     const input = promotionInput({ name: 'Poster week', discount: { kind: 'percent', percent: 30 }, posterId: first.id })
-    const promotion = await createPromotion(db, admin, input, NOW)
+    const promotion = await createPromotion(db, admin, input, crypto.randomUUID(), NOW)
     const ch = await connect(admin)
     const [post] = await createPosts(db, admin, promotion.id, postInput([ch.id], { caption: '30% off', at: later(60).toISOString() }), crypto.randomUUID(), CAFE_URL, NOW)
     const read: string[] = []
@@ -528,7 +528,7 @@ describe('where orders came from', () => {
   it('keeps the source on the order and counts it in the promotion\'s results', async () => {
     const menu = await setUpMenu(admin, 'Tea')
     await updateBranchSettings(db, admin, menu.branchId, { version: 1, hours: [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, startMinute: 420, endMinute: 1260 })) })
-    const promotion = await createPromotion(db, admin, promotionInput({ name: 'Second', categoryIds: [menu.categoryId] }), NOW)
+    const promotion = await createPromotion(db, admin, promotionInput({ name: 'Second', categoryIds: [menu.categoryId] }), crypto.randomUUID(), NOW)
     const customer: Actor = { userId: (await createUser(db)).id, tenantId: TEST_TENANT, role: 'customer' }
     const lines = [{ itemId: menu.item.id, variationId: menu.item.variations[0]!.id, modifierIds: [], quantity: 1, note: null }]
     const fromTelegram = await placeOrder(db, customer, { branchId: menu.branchId, tableToken: null, lines, expectedTotalMinor: 280, source: 'telegram' }, crypto.randomUUID(), NOW)

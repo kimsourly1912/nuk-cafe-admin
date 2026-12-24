@@ -88,7 +88,9 @@ async function open(path: string, options: Options = {}) {
       if (outcome === 'not-received') throw failures.server()
       const earlier = key ? created.get(key) : undefined
       if (earlier && earlier.body !== JSON.stringify(body)) throw new MockFailure(422, 'IDEMPOTENCY_MISMATCH', 'This request reuses the key of a different request. Start the action again.')
-      if (earlier) return store.get(earlier.id)
+      if (earlier) return store.get(earlier.id) ?? (() => {
+        throw failures.notFound()
+      })()
       const input = body as Promotion & { publish: boolean }
       const made = promotionOf(`promo-${9 + created.size}`, input.name, { discount: input.discount, status: input.publish ? 'published' : 'draft', phase: input.publish ? 'live' : 'draft', startsOn: input.startsOn, endsOn: input.endsOn, scope: input.scope, categories: [] })
       store.set(made.id, made)
@@ -409,6 +411,79 @@ describe('Promotions', () => {
     // The whole caption, so it can be checked, and Cancel beside it.
     await page.getByText('Only this Sunday.').first().waitFor()
     await page.getByRole('button', { name: 'Cancel the post to NUK Cafe News' }).first().waitFor()
+  })
+
+  /** Fills a new whole-menu promotion of `percent` off. */
+  async function fillNew(page: Page, percentOff: string) {
+    await page.getByLabel('Name').fill('Weekend')
+    await page.getByRole('radio', { name: /Whole menu/ }).click()
+    const percent = page.getByRole('spinbutton').first()
+    await percent.fill(percentOff)
+    await percent.blur()
+  }
+  const LOST = /POST \/api\/c\/nuk\/admin\/menu\/promotions → 500/
+
+  it('pressing Publish again after a lost reply shows the one promotion it made', async () => {
+    allowBrowserProblems(LOST)
+    const { page, store, keys } = await open('/admin/promotions/new', { promotions: [], firstCreate: 'reply-lost' })
+    await fillNew(page, '20')
+    await page.getByRole('button', { name: 'Publish' }).click()
+    await page.getByText('It may have been saved', { exact: false }).waitFor()
+    await page.getByRole('button', { name: 'Publish' }).click()
+    await page.waitForURL(/\/admin\/promotions\/promo-9$/)
+    expect([...store.keys()]).toEqual(['promo-9'])
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/)
+    expect(keys).toEqual([keys[0], keys[0]])
+  })
+
+  it('a change after a lost reply is saved on the promotion already made, never as a second one', async () => {
+    allowBrowserProblems(LOST)
+    const { page, store, sent } = await open('/admin/promotions/new', { promotions: [], firstCreate: 'reply-lost' })
+    await fillNew(page, '90')
+    await page.getByRole('button', { name: 'Publish' }).click()
+    await page.getByText('It may have been saved', { exact: false }).waitFor()
+    const percent = page.getByRole('spinbutton').first()
+    await percent.fill('9')
+    await percent.blur()
+    await page.getByRole('button', { name: 'Publish' }).click()
+    await page.getByText('Your first try was published').waitFor()
+    expect([...store.values()].map(p => p.discount)).toEqual([{ kind: 'percent', percent: 90 }])
+    expect(await toast(page, 'Promotion "Weekend" published').count()).toBe(0)
+    expect(await percent.inputValue()).toBe('9')
+
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await toast(page, '"Weekend" saved').waitFor()
+    expect(sent.at(-1)).toMatchObject({ method: 'PUT', path: 'promo-9', body: { version: 1, discount: { kind: 'percent', percent: 9 } } })
+    expect([...store.keys()]).toEqual(['promo-9'])
+  })
+
+  it('says so when the promotion of the lost reply was deleted since, and then makes a new one', async () => {
+    allowBrowserProblems(LOST, /POST \/api\/c\/nuk\/admin\/menu\/promotions → 404/)
+    const { page, store, keys } = await open('/admin/promotions/new', { promotions: [], firstCreate: 'reply-lost' })
+    await fillNew(page, '20')
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await page.getByText('It may have been saved', { exact: false }).waitFor()
+    store.clear()
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await page.getByText('Your first try was saved, but it was deleted since. Save again to make a new one.').waitFor()
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await page.waitForURL(/\/admin\/promotions\/promo-10$/)
+    expect([...store.keys()]).toEqual(['promo-10'])
+    expect(keys[2]).not.toBe(keys[0])
+  })
+
+  it('a change after a request that never arrived is what gets created', async () => {
+    allowBrowserProblems(LOST)
+    const { page, store } = await open('/admin/promotions/new', { promotions: [], firstCreate: 'not-received' })
+    await fillNew(page, '90')
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await page.getByText('It may have been saved', { exact: false }).waitFor()
+    const percent = page.getByRole('spinbutton').first()
+    await percent.fill('9')
+    await percent.blur()
+    await page.getByRole('button', { name: 'Publish' }).click()
+    await toast(page, 'Promotion "Weekend" published').waitFor()
+    expect([...store.values()].map(p => [p.status, p.discount])).toEqual([['published', { kind: 'percent', percent: 9 }]])
   })
 
   it('deletes a draft from the library after asking', async () => {

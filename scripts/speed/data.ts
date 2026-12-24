@@ -92,7 +92,7 @@ export async function seedSpeedCafe(options: { dir: string, qrSecret: string, en
 
   const poster = await uploadImage(db, store, owner, webp(photos[0]!.detail), webp(photos[0]!.card))
   const discounted = items.filter(item => item.name.startsWith('House Special')).slice(0, 6)
-  await createPromotion(db, owner, { name: 'House week', description: 'Our house specials, 20% off all week.', discount: { kind: 'percent', percent: 20 }, scope: 'selected', itemIds: discounted.map(item => item.id), categoryIds: [], branchIds: [], startsOn: '2026-01-01', endsOn: null, posterId: poster.id, publish: true })
+  await createPromotion(db, owner, { name: 'House week', description: 'Our house specials, 20% off all week.', discount: { kind: 'percent', percent: 20 }, scope: 'selected', itemIds: discounted.map(item => item.id), categoryIds: [], branchIds: [], startsOn: '2026-01-01', endsOn: null, posterId: poster.id, publish: true }, crypto.randomUUID())
 
   // The queue: orders placed by the seeded customers, paid and made ready by the cashier.
   const branchId = seed.openBranchId

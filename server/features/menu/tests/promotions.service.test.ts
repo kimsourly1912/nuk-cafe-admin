@@ -21,6 +21,7 @@ import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
+import { interleavedRead } from '#server/tests/support/interleave'
 import type { Db, Statement } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 
@@ -102,7 +103,7 @@ beforeEach(async () => {
 
 describe('promotions', () => {
   it('a published promotion lowers the price on the menu at once; a draft doesn\'t', async () => {
-    const draft = await createPromotion(db, admin, input({ publish: false }), NOW)
+    const draft = await createPromotion(db, admin, input({ publish: false }), crypto.randomUUID(), NOW)
     expect(draft).toMatchObject({ status: 'draft', phase: 'draft', label: '20% off', categories: [{ id: coffee, name: 'Coffee', status: 'active' }], branches: [] })
     expect(await priceOf(latte)).toEqual({ priceMinor: 350, regularPriceMinor: null, label: null })
 
@@ -118,7 +119,7 @@ describe('promotions', () => {
   })
 
   it('runs from its first day to its last, on each branch\'s calendar', async () => {
-    const promotion = await createPromotion(db, admin, input({ startsOn: '2026-10-16', endsOn: '2026-10-17' }), NOW)
+    const promotion = await createPromotion(db, admin, input({ startsOn: '2026-10-16', endsOn: '2026-10-17' }), crypto.randomUUID(), NOW)
     expect(promotion.phase).toBe('scheduled')
     expect((await priceOf(latte, at('2026-10-15', '23:59'))).label).toBeNull()
     expect((await priceOf(latte, at('2026-10-16', '00:00'))).label).toBe('20% off')
@@ -128,46 +129,46 @@ describe('promotions', () => {
   })
 
   it('runs at the chosen branches only', async () => {
-    await createPromotion(db, admin, input({ branchIds: [kiosk] }), NOW)
+    await createPromotion(db, admin, input({ branchIds: [kiosk] }), crypto.randomUUID(), NOW)
     expect((await priceOf(latte, NOW, riverside)).label).toBeNull()
     expect((await priceOf(latte, NOW, kiosk)).label).toBe('20% off')
   })
 
   it('never adds two promotions: the bigger discount wins', async () => {
-    await createPromotion(db, admin, input({ name: 'Small', discount: { kind: 'percent', percent: 10 } }), NOW)
-    await createPromotion(db, admin, input({ name: 'Whole menu', scope: 'menu', categoryIds: [], discount: { kind: 'amount', amountMinor: 100 } }), NOW)
+    await createPromotion(db, admin, input({ name: 'Small', discount: { kind: 'percent', percent: 10 } }), crypto.randomUUID(), NOW)
+    await createPromotion(db, admin, input({ name: 'Whole menu', scope: 'menu', categoryIds: [], discount: { kind: 'amount', amountMinor: 100 } }), crypto.randomUUID(), NOW)
     expect(await priceOf(latte)).toEqual({ priceMinor: 250, regularPriceMinor: 350, label: '$1.00 off' })
     expect(await priceOf(bread)).toEqual({ priceMinor: 150, regularPriceMinor: 250, label: '$1.00 off' })
   })
 
   it('refuses to publish a promotion whose last day has passed', async () => {
-    await expectApiError(() => createPromotion(db, admin, input({ startsOn: '2026-10-01', endsOn: '2026-10-14' }), NOW), 422, 'PROMOTION_DATES_PASSED')
+    await expectApiError(() => createPromotion(db, admin, input({ startsOn: '2026-10-01', endsOn: '2026-10-14' }), crypto.randomUUID(), NOW), 422, 'PROMOTION_DATES_PASSED')
     // As a draft, it can be saved and fixed later.
-    const draft = await createPromotion(db, admin, input({ startsOn: '2026-10-01', endsOn: '2026-10-14', publish: false }), NOW)
+    const draft = await createPromotion(db, admin, input({ startsOn: '2026-10-01', endsOn: '2026-10-14', publish: false }), crypto.randomUUID(), NOW)
     await expectApiError(() => publishPromotion(db, admin, draft.id, { version: draft.version }, NOW), 422, 'PROMOTION_DATES_PASSED')
   })
 
   it('refuses archived items and categories, and another cafe\'s', async () => {
     const old = await published(bakery, 'Old cake', 300)
     await archiveItem(db, admin, old.id, { version: old.version })
-    await expectApiError(() => createPromotion(db, admin, input({ categoryIds: [], itemIds: [bread.id, old.id] }), NOW), 422, 'PROMOTION_TARGET_NOT_AVAILABLE')
+    await expectApiError(() => createPromotion(db, admin, input({ categoryIds: [], itemIds: [bread.id, old.id] }), crypto.randomUUID(), NOW), 422, 'PROMOTION_TARGET_NOT_AVAILABLE')
 
     const gone = await createCategory(db, admin, { name: 'Seasonal', description: '', parentId: null, availabilityRuleIds: [] })
     await archiveCategory(db, admin, gone.id, { version: gone.version })
-    await expectApiError(() => createPromotion(db, admin, input({ categoryIds: [gone.id] }), NOW), 422, 'PROMOTION_TARGET_NOT_AVAILABLE')
+    await expectApiError(() => createPromotion(db, admin, input({ categoryIds: [gone.id] }), crypto.randomUUID(), NOW), 422, 'PROMOTION_TARGET_NOT_AVAILABLE')
 
     await ensureTenant(db, OTHER)
     const theirCategory = await createCategory(db, theirs, { name: 'Tea', description: '', parentId: null, availabilityRuleIds: [] })
     const theirItem = await published(theirCategory.id, 'Tea', 200, theirs)
-    await expectApiError(() => createPromotion(db, admin, input({ categoryIds: [], itemIds: [theirItem.id] }), NOW), 422, 'PROMOTION_TARGET_NOT_AVAILABLE')
-    await expectApiError(() => createPromotion(db, admin, input({ categoryIds: [theirCategory.id] }), NOW), 422, 'PROMOTION_TARGET_NOT_AVAILABLE')
+    await expectApiError(() => createPromotion(db, admin, input({ categoryIds: [], itemIds: [theirItem.id] }), crypto.randomUUID(), NOW), 422, 'PROMOTION_TARGET_NOT_AVAILABLE')
+    await expectApiError(() => createPromotion(db, admin, input({ categoryIds: [theirCategory.id] }), crypto.randomUUID(), NOW), 422, 'PROMOTION_TARGET_NOT_AVAILABLE')
     const theirBranch = newId()
     await insertBranch(db, { id: theirBranch, name: 'Theirs', timezone: 'Asia/Phnom_Penh', tenantId: OTHER })
-    await expectApiError(() => createPromotion(db, admin, input({ branchIds: [theirBranch] }), NOW), 422, 'PROMOTION_TARGET_NOT_AVAILABLE')
+    await expectApiError(() => createPromotion(db, admin, input({ branchIds: [theirBranch] }), crypto.randomUUID(), NOW), 422, 'PROMOTION_TARGET_NOT_AVAILABLE')
   })
 
   it('keeps an item it already named after the item is archived', async () => {
-    const promotion = await createPromotion(db, admin, input({ categoryIds: [], itemIds: [bread.id] }), NOW)
+    const promotion = await createPromotion(db, admin, input({ categoryIds: [], itemIds: [bread.id] }), crypto.randomUUID(), NOW)
     const fresh = await archiveItem(db, admin, bread.id, { version: bread.version })
     const saved = await updatePromotion(db, admin, promotion.id, { ...input({ categoryIds: [], itemIds: [bread.id], name: 'Renamed' }), version: promotion.version }, NOW)
     expect(saved.items).toEqual([{ id: bread.id, name: 'Banana Bread', status: fresh.status }])
@@ -175,7 +176,7 @@ describe('promotions', () => {
 
   it('is another cafe\'s to neither read, change, nor apply', async () => {
     await ensureTenant(db, OTHER)
-    const ours = await createPromotion(db, admin, input({ scope: 'menu', categoryIds: [] }), NOW)
+    const ours = await createPromotion(db, admin, input({ scope: 'menu', categoryIds: [] }), crypto.randomUUID(), NOW)
     expect(await listPromotions(db, OTHER, NOW)).toEqual([])
     await expectApiError(() => getPromotion(db, OTHER, ours.id), 404, 'NOT_FOUND')
     await expectApiError(() => updatePromotion(db, theirs, ours.id, { ...input(), version: ours.version }, NOW), 404, 'NOT_FOUND')
@@ -187,14 +188,14 @@ describe('promotions', () => {
     const tea = await published(theirCategory.id, 'Tea', 200, theirs)
     const theirBranch = newId()
     await insertBranch(db, { id: theirBranch, name: 'Theirs', timezone: 'Asia/Phnom_Penh', tenantId: OTHER })
-    await createPromotion(db, theirs, input({ scope: 'menu', categoryIds: [], discount: { kind: 'percent', percent: 50 } }), NOW)
+    await createPromotion(db, theirs, input({ scope: 'menu', categoryIds: [], discount: { kind: 'percent', percent: 50 } }), crypto.randomUUID(), NOW)
     expect(await priceOf(latte)).toEqual({ priceMinor: 280, regularPriceMinor: 350, label: '20% off' })
     const theirMenu = await getPublicMenu(db, OTHER, { branchId: theirBranch }, NOW)
     expect(theirMenu.categories[0]!.items[0]).toMatchObject({ id: tea.id, promotion: { label: '50% off' } })
   })
 
   it('refuses a save at an old version, and one of two saves at the same version', async () => {
-    const promotion = await createPromotion(db, admin, input(), NOW)
+    const promotion = await createPromotion(db, admin, input(), crypto.randomUUID(), NOW)
     await updatePromotion(db, admin, promotion.id, { ...input({ name: 'First' }), version: promotion.version }, NOW)
     await expectApiError(() => updatePromotion(db, admin, promotion.id, { ...input({ name: 'Late' }), version: promotion.version }, NOW), 409, 'VERSION_CONFLICT')
 
@@ -210,7 +211,7 @@ describe('promotions', () => {
   })
 
   it('ends a published promotion: prices go back, and it can\'t change anymore', async () => {
-    const promotion = await createPromotion(db, admin, input(), NOW)
+    const promotion = await createPromotion(db, admin, input(), crypto.randomUUID(), NOW)
     const ended = await endPromotion(db, admin, promotion.id, { version: promotion.version }, NOW)
     expect(ended).toMatchObject({ status: 'ended', phase: 'ended', endedAt: NOW.toISOString() })
     expect((await priceOf(latte)).label).toBeNull()
@@ -220,9 +221,9 @@ describe('promotions', () => {
   })
 
   it('deletes a draft, never a published one', async () => {
-    const live = await createPromotion(db, admin, input(), NOW)
+    const live = await createPromotion(db, admin, input(), crypto.randomUUID(), NOW)
     await expectApiError(() => deletePromotion(db, admin, live.id, { version: live.version }), 409, 'INVALID_STATE')
-    const draft = await createPromotion(db, admin, input({ publish: false }), NOW)
+    const draft = await createPromotion(db, admin, input({ publish: false }), crypto.randomUUID(), NOW)
     await deletePromotion(db, admin, draft.id, { version: draft.version })
     expect((await listPromotions(db, TEST_TENANT, NOW)).map(p => p.id)).toEqual([live.id])
   })
@@ -230,27 +231,83 @@ describe('promotions', () => {
   it('attaches its poster, releases the old one when replaced, and releases it when a draft is deleted', async () => {
     const first = await uploadImage(db, store, admin, { type: 'image/png', data: PNG as Uint8Array<ArrayBuffer> })
     const second = await uploadImage(db, store, admin, { type: 'image/png', data: PNG as Uint8Array<ArrayBuffer> })
-    const draft = await createPromotion(db, admin, input({ publish: false, posterId: first.id }), NOW)
+    const draft = await createPromotion(db, admin, input({ publish: false, posterId: first.id }), crypto.randomUUID(), NOW)
     // Without a small copy (a poster from before D310), lists get the original.
     expect(draft.poster).toEqual({ id: first.id, url: first.url, smallUrl: first.url })
     expect((await getAsset(db, TEST_TENANT, first.id))).toBeDefined()
     // A poster already in use can't be attached twice.
-    await expectApiError(() => createPromotion(db, admin, input({ posterId: first.id }), NOW), 422, 'MEDIA_NOT_AVAILABLE')
+    await expectApiError(() => createPromotion(db, admin, input({ posterId: first.id }), crypto.randomUUID(), NOW), 422, 'MEDIA_NOT_AVAILABLE')
 
     const replaced = await updatePromotion(db, admin, draft.id, { ...input({ publish: false, posterId: second.id }), version: draft.version }, NOW)
     expect(replaced.poster?.id).toBe(second.id)
     // The first is free again: another promotion can use it.
-    const other = await createPromotion(db, admin, input({ publish: false, posterId: first.id }), NOW)
+    const other = await createPromotion(db, admin, input({ publish: false, posterId: first.id }), crypto.randomUUID(), NOW)
     expect(other.poster?.id).toBe(first.id)
 
     await deletePromotion(db, admin, replaced.id, { version: replaced.version })
-    const again = await createPromotion(db, admin, input({ publish: false, posterId: second.id }), NOW)
+    const again = await createPromotion(db, admin, input({ publish: false, posterId: second.id }), crypto.randomUUID(), NOW)
     expect(again.poster?.id).toBe(second.id)
+  })
+
+  describe('created again with the same key', () => {
+    const rows = () => db.select({ id: menuPromotions.id, tenantId: menuPromotions.tenantId }).from(menuPromotions)
+    const upload = () => uploadImage(db, store, admin, { type: 'image/png', data: PNG as Uint8Array<ArrayBuffer> })
+
+    it.each([true, false])('returns the promotion already made, poster and all (publish: %s)', async (publish) => {
+      const poster = await upload()
+      const [body, key] = [input({ publish, posterId: poster.id }), crypto.randomUUID()]
+      const first = await createPromotion(db, admin, body, key, NOW)
+      const again = await createPromotion(db, admin, body, key, NOW)
+      expect(again).toEqual(first)
+      expect(again.poster?.id).toBe(poster.id)
+      expect(await rows()).toHaveLength(1)
+    })
+
+    it('makes one when two identical requests arrive together', async () => {
+      const [body, key] = [input(), crypto.randomUUID()]
+      const both = racing(2)
+      const [a, b] = await Promise.all([createPromotion(both, admin, body, key, NOW), createPromotion(both, admin, body, key, NOW)])
+      expect(a.id).toBe(b.id)
+      expect(await rows()).toHaveLength(1)
+    })
+
+    it('returns it when the first request took the poster while this one was checked', async () => {
+      const poster = await upload()
+      const [body, key] = [input({ scope: 'menu', categoryIds: [], posterId: poster.id }), crypto.randomUUID()]
+      let first: Awaited<ReturnType<typeof createPromotion>> | undefined
+      const raced = interleavedRead(db, sql => sql.includes('idempotency_keys'), async () => {
+        first = await createPromotion(db, admin, body, key, NOW)
+      })
+      const again = await createPromotion(raced, admin, body, key, NOW)
+      expect(again.id).toBe(first!.id)
+      expect(await rows()).toHaveLength(1)
+    })
+
+    it('refuses other values, and changes nothing', async () => {
+      const key = crypto.randomUUID()
+      const first = await createPromotion(db, admin, input({ publish: false }), key, NOW)
+      await expectApiError(() => createPromotion(db, admin, input({ publish: false, discount: { kind: 'percent', percent: 90 } }), key, NOW), 422, 'IDEMPOTENCY_MISMATCH')
+      await expectApiError(() => createPromotion(db, admin, input({ publish: true }), key, NOW), 422, 'IDEMPOTENCY_MISMATCH')
+      expect(await getPromotion(db, TEST_TENANT, first.id, NOW)).toEqual(first)
+      expect(await rows()).toHaveLength(1)
+    })
+
+    it('keeps another cafe\'s and another admin\'s same key apart', async () => {
+      await ensureTenant(db, OTHER)
+      const [body, key] = [input({ scope: 'menu', categoryIds: [] }), crypto.randomUUID()]
+      const ours = await createPromotion(db, admin, body, key, NOW)
+      const colleague = await createPromotion(db, { ...admin, userId: 'admin-2' }, body, key, NOW)
+      const other = await createPromotion(db, theirs, body, key, NOW)
+      // The same person with a role in both cafes, too.
+      const bothCafes = await createPromotion(db, { ...admin, tenantId: OTHER }, body, key, NOW)
+      expect(new Set([ours.id, colleague.id, other.id, bothCafes.id]).size).toBe(4)
+      expect((await rows()).filter(row => row.tenantId === OTHER).map(row => row.id).sort()).toEqual([other.id, bothCafes.id].sort())
+    })
   })
 
   it('prices the quote and keeps the promotion on the order as it was', async () => {
     await updateBranchSettings(db, admin, riverside, { version: 1, hours: [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, startMinute: 420, endMinute: 1260 })) })
-    const promotion = await createPromotion(db, admin, input(), NOW)
+    const promotion = await createPromotion(db, admin, input(), crypto.randomUUID(), NOW)
     const lines = [
       { itemId: latte.id, variationId: latte.variations[0]!.id, modifierIds: [], quantity: 2, note: null },
       { itemId: bread.id, variationId: bread.variations[0]!.id, modifierIds: [], quantity: 1, note: null },
@@ -283,14 +340,14 @@ describe('promotions', () => {
     for (let i = 0; i < ids.length; i += 10) {
       await db.insert(menuItems).values(ids.slice(i, i + 10).map((id, j) => ({ id, tenantId: TEST_TENANT, categoryId: bakery, name: `Cake ${i + j}`, status: 'active' as const })))
     }
-    const promotion = await createPromotion(db, admin, input({ categoryIds: [], itemIds: ids }), NOW)
+    const promotion = await createPromotion(db, admin, input({ categoryIds: [], itemIds: ids }), crypto.randomUUID(), NOW)
     expect(promotion.items).toHaveLength(PROMOTION_TARGETS_MAX)
     const saved = await updatePromotion(db, admin, promotion.id, { ...input({ categoryIds: [], itemIds: ids }), version: promotion.version }, NOW)
     expect(saved.items).toHaveLength(PROMOTION_TARGETS_MAX)
   })
 
   it('goes with the menu in a sample-data reset', async () => {
-    await createPromotion(db, admin, input(), NOW)
+    await createPromotion(db, admin, input(), crypto.randomUUID(), NOW)
     await db.batch(deleteAllMenuStatements(db, TEST_TENANT) as [Statement, ...Statement[]])
     expect(await db.select().from(menuPromotions)).toEqual([])
     expect((await countMenuData(db, TEST_TENANT)).categories).toBe(0)

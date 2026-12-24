@@ -380,11 +380,11 @@ describe('checkout state at commit', () => {
   })
 
   it('refuses a promotion starting after validation', async () => {
-    await rejectAfter(() => createPromotion(db, admin, { name: 'Lunch', description: '', discount: { kind: 'percent', percent: 20 }, scope: 'menu', itemIds: [], categoryIds: [], branchIds: [branchId], startsOn: '2026-09-28', endsOn: null, posterId: null, publish: true }, NOON), 'PRICES_CHANGED')
+    await rejectAfter(() => createPromotion(db, admin, { name: 'Lunch', description: '', discount: { kind: 'percent', percent: 20 }, scope: 'menu', itemIds: [], categoryIds: [], branchIds: [branchId], startsOn: '2026-09-28', endsOn: null, posterId: null, publish: true }, crypto.randomUUID(), NOON), 'PRICES_CHANGED')
   })
 
   it('refuses a promotion ending after validation', async () => {
-    const promotion = await createPromotion(db, admin, { name: 'Lunch', description: '', discount: { kind: 'percent', percent: 20 }, scope: 'menu', itemIds: [], categoryIds: [], branchIds: [branchId], startsOn: '2026-09-28', endsOn: null, posterId: null, publish: true }, NOON)
+    const promotion = await createPromotion(db, admin, { name: 'Lunch', description: '', discount: { kind: 'percent', percent: 20 }, scope: 'menu', itemIds: [], categoryIds: [], branchIds: [branchId], startsOn: '2026-09-28', endsOn: null, posterId: null, publish: true }, crypto.randomUUID(), NOON)
     // 2 * (325 * 0.8 + 50) + 250 * 0.8 = 820.
     await rejectAfter(() => endPromotion(db, admin, promotion.id, { version: promotion.version }, NOON), 'PRICES_CHANGED', { expectedTotalMinor: 820 })
   })
@@ -421,7 +421,7 @@ describe('checkout state at commit', () => {
 
   it('refuses a promotion discount edited after validation', async () => {
     const fields = { name: 'Lunch', description: '', discount: { kind: 'percent' as const, percent: 20 }, scope: 'menu' as const, itemIds: [], categoryIds: [], branchIds: [branchId], startsOn: '2026-09-28', endsOn: null, posterId: null, publish: true }
-    const promotion = await createPromotion(db, admin, fields, NOON)
+    const promotion = await createPromotion(db, admin, fields, crypto.randomUUID(), NOON)
     await rejectAfter(() => updatePromotion(db, admin, promotion.id, { ...fields, version: promotion.version, discount: { kind: 'percent', percent: 30 } }, NOON), 'PRICES_CHANGED', { expectedTotalMinor: 820 })
   })
 

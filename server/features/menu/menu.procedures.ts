@@ -296,7 +296,8 @@ export const adminPromotionsProcedures = api.admin.promotions.router({
 
   create: api.admin.promotions.create
     .use(admin({ menu: ['write'] }))
-    .handler(({ context, input: { slug: _slug, ...input } }) => createPromotion(useDb(), context.actor, input)),
+    .use(idempotencyKey())
+    .handler(({ context, input: { slug: _slug, ...input } }) => createPromotion(useDb(), context.actor, input, context.idempotencyKey)),
 
   update: api.admin.promotions.update
     .use(admin({ menu: ['write'] }))

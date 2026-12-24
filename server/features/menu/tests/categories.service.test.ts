@@ -334,7 +334,7 @@ describe('deleting permanently (D200)', () => {
 
   it('refuses one a promotion names, even a draft promotion', async () => {
     const herbal = await create('Herbal')
-    const draft = await createPromotion(db, actor, { name: 'Herbal week', description: '', discount: { kind: 'percent', percent: 10 }, scope: 'selected', itemIds: [], categoryIds: [herbal.id], branchIds: [], startsOn: '2026-10-25', endsOn: '2026-10-30', posterId: null, publish: false }, new Date('2026-10-24T03:00:00Z'))
+    const draft = await createPromotion(db, actor, { name: 'Herbal week', description: '', discount: { kind: 'percent', percent: 10 }, scope: 'selected', itemIds: [], categoryIds: [herbal.id], branchIds: [], startsOn: '2026-10-25', endsOn: '2026-10-30', posterId: null, publish: false }, crypto.randomUUID(), new Date('2026-10-24T03:00:00Z'))
     const archived = await archive(herbal)
     expect(archived.deleteBlocker).toBe('promotion')
     await expectApiError(() => deleteCategory(db, actor, herbal.id, { version: archived.version }), 409, 'CATEGORY_HAS_HISTORY')
@@ -352,7 +352,7 @@ describe('deleting permanently (D200)', () => {
     const sold = await create('Sold')
     await insertSoldLine(db, { itemId: 'gone', categoryId: sold.id })
     const promoted = await create('Promoted')
-    await createPromotion(db, actor, { name: 'Week', description: '', discount: { kind: 'percent', percent: 10 }, scope: 'selected', itemIds: [], categoryIds: [promoted.id], branchIds: [], startsOn: '2026-10-25', endsOn: '2026-10-30', posterId: null, publish: false }, new Date('2026-10-24T03:00:00Z'))
+    await createPromotion(db, actor, { name: 'Week', description: '', discount: { kind: 'percent', percent: 10 }, scope: 'selected', itemIds: [], categoryIds: [promoted.id], branchIds: [], startsOn: '2026-10-25', endsOn: '2026-10-30', posterId: null, publish: false }, crypto.randomUUID(), new Date('2026-10-24T03:00:00Z'))
     for (const category of [items, main, sold, promoted]) {
       const archived = await getCategory(db, TEST_TENANT, category.id).then(c => c.status === 'archived' ? c : archive(c))
       await run(archived)
@@ -363,7 +363,7 @@ describe('deleting permanently (D200)', () => {
   it('refuses when a promotion names it meanwhile (the guard in the batch)', async () => {
     const tea = await create('Tea')
     const other = await create('Other')
-    const draft = await createPromotion(db, actor, { name: 'Week', description: '', discount: { kind: 'percent', percent: 10 }, scope: 'selected', itemIds: [], categoryIds: [other.id], branchIds: [], startsOn: '2026-10-25', endsOn: '2026-10-30', posterId: null, publish: false }, new Date('2026-10-24T03:00:00Z'))
+    const draft = await createPromotion(db, actor, { name: 'Week', description: '', discount: { kind: 'percent', percent: 10 }, scope: 'selected', itemIds: [], categoryIds: [other.id], branchIds: [], startsOn: '2026-10-25', endsOn: '2026-10-30', posterId: null, publish: false }, crypto.randomUUID(), new Date('2026-10-24T03:00:00Z'))
     const archived = await archive(tea)
     const racing = interleaved(db, () => db.insert(menuPromotionCategories).values({ tenantId: TEST_TENANT, promotionId: draft.id, categoryId: tea.id }))
     await expectApiError(() => deleteCategory(racing, actor, tea.id, { version: archived.version }), 409, 'CATEGORY_HAS_HISTORY')

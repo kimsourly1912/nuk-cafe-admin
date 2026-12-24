@@ -221,8 +221,7 @@ export const adminPromotionsContract = {
     .route({ method: 'GET', path: PROMOTION, tags: PROMOTIONS, summary: 'One promotion' })
     .input(v.object(promotionPath))
     .output(promotionSchema),
-  create: oc
-    .route({ method: 'POST', path: '/c/{slug}/admin/menu/promotions', tags: PROMOTIONS, summary: 'Add a promotion (a draft, or published with `publish`)', successStatus: 201 })
+  create: idempotent({ method: 'POST', path: '/c/{slug}/admin/menu/promotions', tags: PROMOTIONS, summary: 'Add a promotion (a draft, or published with `publish`)', successStatus: 201 })
     .input(withPathPipe(cafePath, createPromotionSchema))
     .output(promotionSchema),
   update: oc

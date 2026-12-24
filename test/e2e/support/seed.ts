@@ -246,7 +246,7 @@ async function seedSecondCafe(db: Db, qr: { secret: string, baseUrl: string }): 
   await publishItem(db, actor, draft.id, { version: draft.version })
   // A promotion running all year on its whole menu (M1, D163): $3.00 → $2.40 for the customer's
   // promotion tests; Brown Bean's other tests read prices from the quote, never write them down.
-  const promotion = await createPromotion(db, actor, { name: 'Bean week', description: 'Every drink 20% off.', discount: { kind: 'percent', percent: 20 }, scope: 'menu', itemIds: [], categoryIds: [], branchIds: [], startsOn: '2026-01-01', endsOn: null, posterId: null, publish: true })
+  const promotion = await createPromotion(db, actor, { name: 'Bean week', description: 'Every drink 20% off.', discount: { kind: 'percent', percent: 20 }, scope: 'menu', itemIds: [], categoryIds: [], branchIds: [], startsOn: '2026-01-01', endsOn: null, posterId: null, publish: true }, crypto.randomUUID())
   const table = await createTable(db, actor, branchId, { label: 'B1', area: null, seats: 2 }, qr)
   return { ...cafe, branchId, itemName, tableToken: tokenOf(table.qrUrl), promotionId: promotion.id }
 }
