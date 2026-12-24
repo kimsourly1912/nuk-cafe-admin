@@ -18,7 +18,7 @@ const FILENAME_BRANCH_MAX = 60
 export function csvFilename(branchName: string, period: { from: string, to: string }, kind: 'summary' | 'items' | 'orders'): string {
   const name = branchName.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036F\p{Cf}]/gu, '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-/, '')
   // Cut, a name never ends in `-` or in the Khmer sign that stacks the next letter (U+17D2).
-  const branch = [...name].slice(0, FILENAME_BRANCH_MAX).join('').replace(/[-\u17D2]+$/, '') || 'branch'
+  const branch = [...name].slice(0, FILENAME_BRANCH_MAX).join('').replace(/(?:-|\u17D2)+$/, '') || 'branch'
   const dates = period.from === period.to ? period.from : `${period.from}-to-${period.to}`
   return `${branch}-${dates}-${kind}.csv`
 }
