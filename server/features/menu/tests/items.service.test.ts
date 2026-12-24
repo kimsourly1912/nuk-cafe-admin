@@ -441,6 +441,38 @@ describe('publishing and archiving', () => {
 })
 
 describe('listing and ordering', () => {
+  it('lists in the customer menu\'s order: main category, subcategory, item; the same page by page', async () => {
+    const add = (categoryId: string, name: string) => createItem(db, actor, { categoryId, name, description: '', imageId: null, optionSetIds: [], variations: [{ valueIds: [], priceMinor: 300, status: 'active' }], modifierGroups: [], availabilityRuleIds: [] })
+    const category = async (name: string, parentId: string | null) => (await createCategory(db, actor, { name, description: '', parentId, availabilityRuleIds: [] })).id
+    // Drinks (Hot drinks, Cold drinks), Food (Bakery, Meals), Extras: each main's subcategories start at 1.
+    const cold = await category('Cold drinks', drinks)
+    const food = await category('Food', null)
+    const bakery = await category('Bakery', food)
+    const meals = await category('Meals', food)
+    const extras = await category('Extras', null)
+    for (const [categoryId, name] of [[extras, 'Honey'], [meals, 'Curry'], [bakery, 'Muffin'], [cold, 'Soda'], [bakery, 'Bagel'], [hot, 'Latte']] as const) {
+      const item = await add(categoryId, name)
+      await publishItem(db, actor, item.id, { version: item.version })
+    }
+    const expected = ['Latte', 'Soda', 'Muffin', 'Bagel', 'Curry', 'Honey']
+    const names = async (page: number, pageSize: number) => (await listItems(db, TEST_TENANT, { page, pageSize })).items.map(item => item.name)
+    expect(await names(1, 20)).toEqual(expected)
+    expect([...await names(1, 2), ...await names(2, 2), ...await names(3, 2)]).toEqual(expected)
+
+    // The same as the customers' menu, section by section.
+    const { categories, items } = await loadCatalog(db, TEST_TENANT)
+    const mains = categories.filter(c => !c.parentId)
+    const sections = mains.flatMap(main => [main, ...categories.filter(c => c.parentId === main.id)])
+    expect(sections.flatMap(section => items.filter(item => item.categoryId === section.id).map(item => item.name))).toEqual(expected)
+  })
+
+  it('keeps pages stable between items with the same position and name', async () => {
+    const made = [await croissant(), await croissant(), await croissant(), await croissant()]
+    await db.update(menuItems).set({ sortOrder: 1 })
+    const pages = [1, 2, 3, 4].map(page => listItems(db, TEST_TENANT, { page, pageSize: 1 }))
+    expect((await Promise.all(pages)).flatMap(p => p.items.map(item => item.id))).toEqual(made.map(item => item.id).sort())
+  })
+
   // D1 refuses a LIKE pattern over 50 bytes, so a search is matched with instr(), not like (D183).
   describe('search', () => {
     const LONG_ASCII = 'Hazelnut oat milk cold brew with extra vanilla bean'.slice(0, 49)
