@@ -15,13 +15,20 @@ describe('post form', () => {
   })
 
   it('needs a channel, a caption and a time ahead within 30 days', () => {
-    expect(postFormIssues(form(), now)).toEqual({})
-    expect(postFormIssues(form({ channelIds: [], caption: '  ' }), now)).toEqual({ channelIds: 'Choose at least one channel', caption: 'Write a caption' })
-    expect(postFormIssues(form({ caption: 'x'.repeat(1001) }), now).caption).toBe('At most 1000 characters')
-    expect(postFormIssues(form({ when: 'later', at: '' }), now).at).toBe('Choose a date and time')
-    expect(postFormIssues(form({ when: 'later', at: '2026-10-15T12:00' }), now).at).toMatch(/passed/)
-    expect(postFormIssues(form({ when: 'later', at: '2026-11-20T12:00' }), now).at).toBe('Choose a time within 30 days.')
-    expect(postFormIssues(form({ when: 'later', at: '2026-10-16T09:00' }), now)).toEqual({})
+    expect(postFormIssues(form(), now, null)).toEqual({})
+    expect(postFormIssues(form({ channelIds: [], caption: '  ' }), now, null)).toEqual({ channelIds: 'Choose at least one channel', caption: 'Write a caption' })
+    expect(postFormIssues(form({ caption: 'x'.repeat(1001) }), now, null).caption).toBe('At most 1000 characters')
+    expect(postFormIssues(form({ when: 'later', at: '' }), now, null).at).toBe('Choose a date and time')
+    expect(postFormIssues(form({ when: 'later', at: '2026-10-15T12:00' }), now, null).at).toMatch(/passed/)
+    expect(postFormIssues(form({ when: 'later', at: '2026-11-20T12:00' }), now, null).at).toBe('Choose a time within 30 days.')
+    expect(postFormIssues(form({ when: 'later', at: '2026-10-16T09:00' }), now, null)).toEqual({})
+  })
+
+  it('refuses a time after the promotion\'s last day', () => {
+    const at = (value: string) => postFormIssues(form({ when: 'later', at: value }), now, '2026-10-17').at
+    expect(at('2026-10-17T23:59')).toBeUndefined()
+    expect(at('2026-10-18T00:00')).toBe('The promotion\'s last day is 17 Oct 2026. Choose an earlier time.')
+    expect(postFormIssues(form(), now, '2026-10-17')).toEqual({})
   })
 
   it('sends the trimmed caption, the poster only when there is one, and the time as ISO', () => {

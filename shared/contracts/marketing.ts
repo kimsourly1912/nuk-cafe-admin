@@ -1,6 +1,7 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
 import { cafeSlugParam, idSchema, pathIdParam, versionSchema, withPath } from './common'
+import type { PromotionPhase } from './menu-promotions'
 
 /**
  * Marketing channels and posts (step M2a, D164): the cafe's own Telegram channel, connected once,
@@ -76,12 +77,23 @@ export function postMenuUrl(cafeUrl: string, promotionId: string, source: OrderS
   return `${cafeUrl.replace(/\/+$/, '')}?promo=${encodeURIComponent(promotionId)}&src=${source}`
 }
 
-/** A caption to start from: the name with the badge, the description, the last day. */
-export function defaultCaption(promotion: { name: string, label: string, description: string, endsOn: string | null }): string {
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-  const until = promotion.endsOn ? `Until ${Number(promotion.endsOn.slice(8, 10))} ${months[Number(promotion.endsOn.slice(5, 7)) - 1]}.` : ''
-  return [`${promotion.name}: ${promotion.label}`, promotion.description, until].filter(Boolean).join('\n\n')
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** `2026-10-21` as "21 Oct". */
+const dayText = (date: string) => `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`
+
+/** A caption to start from: the name with the badge, the description, and when: the first day only while it hasn't started. */
+export function defaultCaption(promotion: { name: string, label: string, description: string, phase: PromotionPhase, startsOn: string, endsOn: string | null }): string {
+  const { startsOn, endsOn } = promotion
+  let when = endsOn ? `Until ${dayText(endsOn)}.` : ''
+  if (promotion.phase === 'scheduled') {
+    if (endsOn === null) when = `From ${dayText(startsOn)}.`
+    else when = endsOn === startsOn ? `Only on ${dayText(startsOn)}.` : `From ${dayText(startsOn)} until ${dayText(endsOn)}.`
+  }
+  return [`${promotion.name}: ${promotion.label}`, promotion.description, when].filter(Boolean).join('\n\n')
 }
+
+/** A post can't go out after the promotion's last day: the dialog and the server say it the same way. */
+export const afterLastDayText = (endsOn: string) => `The promotion's last day is ${dayText(endsOn)} ${endsOn.slice(0, 4)}. Choose an earlier time.`
 
 /** `GET /api/admin/marketing/channels`: whether this server has a Telegram bot, and the cafe's channels. */
 export type MarketingChannels = v.InferOutput<typeof marketingChannelsSchema>

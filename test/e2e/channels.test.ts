@@ -3,7 +3,7 @@ import type { Page } from 'playwright-core'
 import { describe, expect, it } from 'vitest'
 import type { ChannelLink, MarketingChannel, MarketingChannels, MarketingPost } from '../../shared/contracts/marketing'
 import type { Promotion } from '../../shared/contracts/menu-promotions'
-import { MENU_COFFEE, mockApi, setupE2e, toast } from './support/mock-api'
+import { MENU_COFFEE, mockApi, MockFailure, setupE2e, toast } from './support/mock-api'
 
 await setupE2e()
 
@@ -56,18 +56,19 @@ async function openChannels(options: { channels?: MarketingChannel[], enabled?: 
   return { page, sent, posted }
 }
 
-async function openPromotion(options: { channels?: MarketingChannel[], posts?: MarketingPost[], failOnce?: boolean } = {}) {
+async function openPromotion(options: { promotion?: Partial<Promotion>, refuseAt?: string, channels?: MarketingChannel[], posts?: MarketingPost[], failOnce?: boolean } = {}) {
   let posts = options.posts ?? []
   const sent: { key: string, body: unknown, idempotencyKey?: string }[] = []
   const page = await createPage()
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockApi(page, {
-    'GET /admin/menu/promotions/{id}': () => COFFEE_WEEK,
+    'GET /admin/menu/promotions/{id}': () => ({ ...COFFEE_WEEK, ...options.promotion }),
     'GET /admin/menu/promotions/{id}/results': () => ({ orders: 5, units: 9, discountMinor: 630, salesMinor: 2520, bySource: { telegram: 2, facebook: 0 } }),
     'GET /admin/menu/promotions/{id}/posts': () => posts,
     'GET /admin/marketing/channels': (): MarketingChannels => ({ telegram: { enabled: true, botUsername: 'NukCafeBot' }, channels: options.channels ?? [NEWS, OLD] }),
     'POST /admin/menu/promotions/{id}/posts': ({ body, headers }) => {
       sent.push({ key: 'post', body, idempotencyKey: headers['idempotency-key'] })
+      if (options.refuseAt) throw new MockFailure(422, 'POST_TIME_INVALID', options.refuseAt, { at: [options.refuseAt] })
       const input = body as { at: string | null, caption: string, withPoster: boolean }
       const created = postOf(`post-${posts.length + 1}`, input.at
         ? { status: 'pending', attempts: 0, sentAt: null, url: null, scheduledAt: input.at, caption: input.caption, withPoster: input.withPoster, version: 1 }
@@ -237,6 +238,27 @@ describe('posting a promotion', () => {
     await toast(page, 'Post to NUK Cafe News cancelled').waitFor()
     expect(sent[1]).toEqual({ key: 'cancel post-1', body: { version: 1 } })
     await posts.getByText('Cancelled', { exact: true }).waitFor()
+  })
+
+  it('starts a scheduled promotion\'s caption with its first day, and refuses a time after its last', async () => {
+    const { page, sent } = await openPromotion({ promotion: { phase: 'scheduled', startsOn: '2026-01-04', endsOn: '2026-01-05' } })
+    await page.getByRole('button', { name: 'Post to channels' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Post “Coffee week”' })
+    expect(await dialog.getByLabel('Caption').inputValue()).toBe('Coffee week: 20% off\n\nEvery coffee.\n\nFrom 4 Jan until 5 Jan.')
+    await dialog.getByRole('radio', { name: 'Later' }).check()
+    await dialog.getByText('The promotion\'s last day is 5 Jan 2026. Choose an earlier time.').waitFor()
+    await dialog.getByRole('button', { name: 'Schedule post' }).click()
+    expect(sent).toEqual([])
+  })
+
+  it('shows the server\'s refusal of a time in the dialog', async () => {
+    const refusal = 'The promotion\'s last day is 5 Jan 2026. Choose an earlier time.'
+    const { page } = await openPromotion({ refuseAt: refusal })
+    await page.getByRole('button', { name: 'Post to channels' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Post “Coffee week”' })
+    await dialog.getByRole('radio', { name: 'Later' }).check()
+    await dialog.getByRole('button', { name: 'Schedule post' }).click()
+    await dialog.getByText(refusal).waitFor()
   })
 
   it('shows why a post failed, and Try again posts it', async () => {

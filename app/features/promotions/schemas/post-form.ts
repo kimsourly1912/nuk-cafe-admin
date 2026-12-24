@@ -1,5 +1,5 @@
 import type { CreatePostsInput, MarketingPost } from '#shared/contracts/marketing'
-import { POST_CAPTION_MAX, POST_SCHEDULE_MAX_DAYS } from '#shared/contracts/marketing'
+import { afterLastDayText, POST_CAPTION_MAX, POST_SCHEDULE_MAX_DAYS } from '#shared/contracts/marketing'
 import { localInputValue } from '~/utils/date-format'
 
 /** Post to channels (M2a, D164): the dialog's state, its checks and the request. */
@@ -20,8 +20,11 @@ export function suggestedTime(now: Date): string {
   return localInputValue(next)
 }
 
-/** What's wrong with the form, per field; empty when it can be sent. */
-export function postFormIssues(form: PostForm, now: Date): Partial<Record<'channelIds' | 'caption' | 'at', string>> {
+/**
+ * What's wrong with the form, per field; empty when it can be sent. `endsOn`: the promotion's last
+ * day, read on this device's clock like the time beside it; the server checks it on the cafe's.
+ */
+export function postFormIssues(form: PostForm, now: Date, endsOn: string | null): Partial<Record<'channelIds' | 'caption' | 'at', string>> {
   const issues: Partial<Record<'channelIds' | 'caption' | 'at', string>> = {}
   if (!form.channelIds.length) issues.channelIds = 'Choose at least one channel'
   const caption = form.caption.trim()
@@ -32,6 +35,7 @@ export function postFormIssues(form: PostForm, now: Date): Partial<Record<'chann
     if (!form.at || Number.isNaN(at.getTime())) issues.at = 'Choose a date and time'
     else if (at.getTime() <= now.getTime()) issues.at = 'That time has passed. Choose a later one, or Post now.'
     else if (at.getTime() > now.getTime() + POST_SCHEDULE_MAX_DAYS * 86_400_000) issues.at = `Choose a time within ${POST_SCHEDULE_MAX_DAYS} days.`
+    else if (endsOn !== null && form.at.slice(0, 10) > endsOn) issues.at = afterLastDayText(endsOn)
   }
   return issues
 }

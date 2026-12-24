@@ -2,8 +2,9 @@ import type { Api } from 'grammy'
 import { GrammyError, InputFile } from 'grammy'
 import type { Message, Update } from 'grammy/types'
 import type { ChannelLink, CreatePostsInput, MarketingChannel, MarketingPost, NewChannelLink, PostVersionInput } from '#shared/contracts/marketing'
-import { CHANNEL_LINK_MINUTES, POST_MAX_ATTEMPTS, POST_SCHEDULE_MAX_DAYS, postMenuUrl } from '#shared/contracts/marketing'
+import { afterLastDayText, CHANNEL_LINK_MINUTES, POST_MAX_ATTEMPTS, POST_SCHEDULE_MAX_DAYS, postMenuUrl } from '#shared/contracts/marketing'
 import type { Actor } from '#server/features/identity'
+import { cafeToday } from '#server/features/branches'
 import { getPromotion } from '#server/features/menu'
 import { telegramMembershipChangedAt } from '#server/features/notifications'
 import type { TelegramSettings } from '#server/features/notifications'
@@ -253,7 +254,8 @@ const objectKeyOf = (url: string) => url.replace(/^\/media\//, '')
 /**
  * Posts a promotion to each chosen channel (header `Idempotency-Key`: a retry after a lost answer
  * gets the same posts back, never a second set). Saved before they're sent; `at` null: due now
- * (the route sends them at once), otherwise at that time, up to 30 days ahead.
+ * (the route sends them at once), otherwise at that time, up to 30 days ahead and not after the
+ * promotion's last day.
  */
 export async function createPosts(db: Db, actor: Actor, promotionId: string, input: CreatePostsInput, key: string, cafeUrl: string | undefined, now = new Date()): Promise<MarketingPost[]> {
   if (!cafeUrl) throw apiError(500, ErrorCodes.INTERNAL, 'This server doesn\'t know its own address (NUXT_PUBLIC_SITE_URL).')
@@ -265,6 +267,8 @@ export async function createPosts(db: Db, actor: Actor, promotionId: string, inp
       scheduledAt = new Date(input.at)
       if (scheduledAt.getTime() < now.getTime() - MINUTE) throw postTimeInvalid('That time has passed. Choose a later one, or Post now.')
       if (scheduledAt.getTime() > now.getTime() + POST_SCHEDULE_MAX_DAYS * DAY) throw postTimeInvalid(`Choose a time within ${POST_SCHEDULE_MAX_DAYS} days.`)
+      // The day it would be sent, on the clock that decides the phase then (`deliverDuePosts` checks again).
+      if (promotion.endsOn !== null && await cafeToday(db, actor.tenantId, scheduledAt) > promotion.endsOn) throw postTimeInvalid(afterLastDayText(promotion.endsOn))
     }
     const channels = await repo.findChannels(db, actor.tenantId, input.channelIds)
     for (const id of input.channelIds) {

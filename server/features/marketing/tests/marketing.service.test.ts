@@ -152,8 +152,14 @@ describe('rules', () => {
   })
 
   it('starts a caption from the promotion, and links the menu with the offer and the source', () => {
-    expect(defaultCaption({ name: 'Coffee week', label: '20% off', description: 'Every coffee.', endsOn: '2026-10-21' })).toBe('Coffee week: 20% off\n\nEvery coffee.\n\nUntil 21 Oct.')
-    expect(defaultCaption({ name: 'Always', label: '$1.00 off', description: '', endsOn: null })).toBe('Always: $1.00 off')
+    const week = { name: 'Coffee week', label: '20% off', description: 'Every coffee.', phase: 'live' as const, startsOn: '2026-10-15', endsOn: '2026-10-21' }
+    expect(defaultCaption(week)).toBe('Coffee week: 20% off\n\nEvery coffee.\n\nUntil 21 Oct.')
+    expect(defaultCaption({ ...week, name: 'Always', label: '$1.00 off', description: '', endsOn: null })).toBe('Always: $1.00 off')
+    // Not started yet: the first day too.
+    const upcoming = { ...week, phase: 'scheduled' as const, startsOn: '2026-12-28', endsOn: '2027-01-03' }
+    expect(defaultCaption(upcoming)).toBe('Coffee week: 20% off\n\nEvery coffee.\n\nFrom 28 Dec until 3 Jan.')
+    expect(defaultCaption({ ...upcoming, endsOn: null })).toBe('Coffee week: 20% off\n\nEvery coffee.\n\nFrom 28 Dec.')
+    expect(defaultCaption({ ...upcoming, endsOn: '2026-12-28' })).toBe('Coffee week: 20% off\n\nEvery coffee.\n\nOnly on 28 Dec.')
     expect(postMenuUrl('https://x.example/c/nuk/', 'p-1', 'telegram')).toBe('https://x.example/c/nuk?promo=p-1&src=telegram')
   })
 })
@@ -454,6 +460,25 @@ describe('delivery', () => {
     const failed = await stateOf(post.id)
     const racing = interleaved(db, () => db.update(marketingPosts).set({ status: 'pending', version: failed.version + 1 }).where(eq(marketingPosts.id, post.id)))
     await expectApiError(() => retryPost(racing, admin, post.id, { version: failed.version }, NOW), 409, 'VERSION_CONFLICT')
+  })
+})
+
+describe('a time after the promotion\'s last day', () => {
+  /** On the cafe's clock (UTC+7). */
+  const local = (date: string, hhmm: string) => new Date(`${date}T${hhmm}:00+07:00`)
+
+  it('is refused by the cafe\'s date, not UTC\'s, and saves nothing', async () => {
+    const promotion = await createPromotion(db, admin, promotionInput({ name: 'Short', endsOn: '2026-10-17' }), crypto.randomUUID(), NOW)
+    const ch = await connect(admin)
+    const schedule = (at: Date) => createPosts(db, admin, promotion.id, postInput([ch.id], { at: at.toISOString() }), crypto.randomUUID(), CAFE_URL, NOW)
+    // 00:30 the next day is still the last day in UTC.
+    await expectApiError(() => schedule(local('2026-10-18', '00:30')), 422, 'POST_TIME_INVALID', ['at'])
+    expect(await listPosts(db, TEST_TENANT, promotion.id)).toEqual([])
+    const [post] = await schedule(local('2026-10-17', '23:30'))
+    expect(post).toMatchObject({ status: 'pending' })
+    // Without a last day, any time within the 30 days.
+    const always = await createPromotion(db, admin, promotionInput({ name: 'Always', endsOn: null }), crypto.randomUUID(), NOW)
+    expect(await createPosts(db, admin, always.id, postInput([ch.id], { at: local('2026-10-18', '00:30').toISOString() }), crypto.randomUUID(), CAFE_URL, NOW)).toHaveLength(1)
   })
 })
 
