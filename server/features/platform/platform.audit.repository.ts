@@ -5,7 +5,8 @@ import type { Db, Statement } from '#server/utils/batch'
 import { readInChunks } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { inJsonArray } from '#server/utils/query'
-import { auditEvents } from './platform.schema'
+import { PLATFORM_ACTIONS } from '#shared/contracts/platform-activity'
+import { auditEvents, isAccountMaking, isPlatformEntry } from './platform.schema'
 import type { AuditActor, AuditedRows, AuditEntry, AuditFilter, AuditRow, CreationKey } from './platform.types'
 
 // --- Columns and conditions ---
@@ -17,6 +18,7 @@ const newStaffAccount = (tenantId: string) => and(
   eq(auditEvents.targetType, 'user'),
   eq(auditEvents.tenantId, tenantId),
   eq(auditEvents.action, 'staff.create'),
+  isAccountMaking,
   sql`json_extract(${auditEvents.metadata}, '$.existingAccount') = 0`,
 )
 
@@ -26,6 +28,7 @@ const newOwnerAccount = (tenantId: string) => and(
   eq(auditEvents.targetId, tenantId),
   eq(auditEvents.tenantId, tenantId),
   inArray(auditEvents.action, ['tenant.owner.add', 'tenant.owner.transfer']),
+  isAccountMaking,
   sql`json_extract(${auditEvents.metadata}, '$.newAccount') = 1`,
 )
 const newOwnerId = sql<string>`coalesce(json_extract(${auditEvents.metadata}, '$.ownerId'), json_extract(${auditEvents.metadata}, '$.toId'))`
@@ -40,14 +43,17 @@ export const GUEST_LINK_ACTION = 'identity.guest.link'
 
 /**
  * Across cafes: platform audit rows with one of `actions`, newest first, a page at a time (the platform console's Activity,
- * D191). The action list is the boundary: a cafe's own rows never match it. Served by
- * `audit_events_at_idx`, `audit_events_tenant_idx` (a cafe) and `audit_events_actor_idx` (an actor).
+ * D191). The action list is the boundary: a cafe's own rows never match it. The platform's actions
+ * are served by `audit_events_platform_idx`, which holds nothing else: `+` keeps a filter on a cafe
+ * or an actor from choosing the index of that cafe's or actor's whole history instead (D322).
  */
 export async function listAuditEvents(db: Db, filter: AuditFilter): Promise<{ rows: AuditRow[], total: number }> {
+  const platformOnly = filter.actions.every(action => (PLATFORM_ACTIONS as readonly string[]).includes(action))
   const where = and(
+    platformOnly ? isPlatformEntry : undefined,
     inJsonArray(auditEvents.action, filter.actions),
-    filter.actorId ? eq(auditEvents.actorId, filter.actorId) : undefined,
-    filter.tenantId ? eq(auditEvents.tenantId, filter.tenantId) : undefined,
+    filter.actorId ? sql`+${auditEvents.actorId} = ${filter.actorId}` : undefined,
+    filter.tenantId ? sql`+${auditEvents.tenantId} = ${filter.tenantId}` : undefined,
     filter.since ? gte(auditEvents.at, filter.since) : undefined,
     filter.before ? lt(auditEvents.at, filter.before) : undefined,
   )
@@ -64,7 +70,7 @@ export function actorAuditCountSince(db: Db, actorId: string, action: string, si
   return db.$count(auditEvents, and(eq(auditEvents.actorId, actorId), eq(auditEvents.action, action), gte(auditEvents.at, since)))
 }
 
-/** Of these accounts, the ones the cafe's own history says were made for it. No entry: not in the set. */
+/** Of these accounts, the ones the cafe's own history says were made for it. No entry: not in the set. Uses `audit_events_account_made_idx`. */
 export async function accountsCreatedFor(db: Db, tenantId: string, userIds: string[]): Promise<Set<string>> {
   const [staff, owners] = await Promise.all([
     readInChunks(userIds, ids => db.select({ userId: auditEvents.targetId }).from(auditEvents)

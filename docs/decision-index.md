@@ -14,7 +14,7 @@ History lookup only; do not read the full index or decisions log at startup. Sea
 | Orders, payment and KHQR | D98–D106, D114–D115, D130–D132, D148, D156–D157, D222, D250, D257, D265, D266, D289, D307; KHQR recovery, review cases, Bakong cooldown, customer order index |
 | Reports/Telegram/marketing | D110–D113, D157, D163–D164, D287 |
 | AI assistant | D107–D109, D254 |
-| Operations/tests/deploy | D42, D53–D54, D83, D103, D120–D123, D133, D147, D172, D174, D175, D176, D177, D211, D212, D214, D244, D249, D251, D252, D253, D255, D256, D292, D293, D308, D309, D310, D311, D312, D313, D314; image sizes, photo loading order, small poster copy, page preload, menu limits, Worker placement, latency, production, CI pinning, e2e failure evidence, browser problems, hydration, Chrome DevTools MCP, bundle and Worker size, speed on a phone, lazy hydration, Nuxt Hints, HTML validation, domains, email, bot protection |
+| Operations/tests/deploy | D42, D53–D54, D83, D103, D120–D123, D133, D147, D172, D174, D175, D176, D177, D211, D212, D214, D244, D249, D251, D252, D253, D255, D256, D292, D293, D308, D309, D310, D311, D312, D313, D314, D321, D322; image sizes, photo loading order, small poster copy, page preload, menu limits, Worker placement, latency, production, CI pinning, e2e failure evidence, browser problems, hydration, Chrome DevTools MCP, bundle and Worker size, speed on a phone, lazy hydration, Nuxt Hints, HTML validation, domains, email, bot protection |
 | Documentation loading | D167, D295, D296, D300, D301, D302, D303, D304, D306, D320; tester docs, plans index, docs check |
 
 ## Entries by ID
@@ -134,7 +134,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D100](decisions.md#d100-review-order-and-the-order-placed-step-62b-the-pages-2026-09-29) | Review order and the order placed (step 6.2b, the pages), 2026-09-29. Lost-reply recovery across reloads, scoped to cafe and buyer, a fresh quote before new orders, and rate-limit and key-conflict recovery (2026-12-01). | |
 | [D101](decisions.md#d101-the-counter-on-the-server-queue-payment-and-actions-step-63a-2026-09-29) | The counter on the server: queue, payment and actions (step 6.3a), 2026-09-29 | |
 | [D102](decisions.md#d102-the-counter-app-and-the-payments-page-step-63b-2026-09-29) | The counter app and the Payments page (step 6.3b), 2026-09-29. Counter cancellation recovers a lost reply with the original details and key, 2026-12-14. | |
-| [D103](decisions.md#d103-rate-limits-per-real-client-address-and-sqlite-waits-for-a-lock-found-in-ci-on-step-63b-2026-09-29) | Rate limits per real client address, and SQLite waits for a lock (found in CI on step 6.3b), 2026-09-29 | |
+| [D103](decisions.md#d103-rate-limits-per-real-client-address-and-sqlite-waits-for-a-lock-found-in-ci-on-step-63b-2026-09-29) | Rate limits per real client address, and SQLite waits for a lock (found in CI on step 6.3b), 2026-09-29 | D321 |
 | [D104](decisions.md#d104-unpaid-orders-cancelled-after-30-minutes-step-66-2026-09-30) | Unpaid orders cancelled after 30 minutes (step 6.6), 2026-09-30 | |
 | [D105](decisions.md#d105-the-counters-sold-out-page-step-63c-2026-09-30) | The counter's Sold out page (step 6.3c), 2026-09-30 | |
 | [D106](decisions.md#d106-order-tracking-on-the-server-step-65a-2026-09-30) | Order tracking on the server (step 6.5a), 2026-09-30. Guest history and payment retries updated 2026-12-21. | |
@@ -152,8 +152,8 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D118](decisions.md#d118-reorder-menu-items-within-a-category-step-103-2026-09-30) | Reorder menu items within a category (step 10.3), 2026-09-30. Moves kept when the list is read again, 2026-12-24. | |
 | [D119](decisions.md#d119-server-error-alerts-on-telegram-and-the-restore-drill-runbook-step-104-2026-09-30) | Server error alerts on Telegram and the restore drill runbook (step 10.4), 2026-09-30 | |
 | [D120](decisions.md#d120-the-release-check-step-105-2026-10-01) | The release check (step 10.5), 2026-10-01 | |
-| [D121](decisions.md#d121-rate-limits-on-the-public-api-without-a-domain-step-106-2026-10-01) | Rate limits on the public API without a domain (step 10.6), 2026-10-01 | |
-| [D122](decisions.md#d122-load-speed-for-customers-the-menu-page-cached-photos-made-smaller-step-107-2026-10-01) | Load speed for customers: the menu page cached, photos made smaller (step 10.7), 2026-10-01 | |
+| [D121](decisions.md#d121-rate-limits-on-the-public-api-without-a-domain-step-106-2026-10-01) | Rate limits on the public API without a domain (step 10.6), 2026-10-01 | D321 |
+| [D122](decisions.md#d122-load-speed-for-customers-the-menu-page-cached-photos-made-smaller-step-107-2026-10-01) | Load speed for customers: the menu page cached, photos made smaller (step 10.7), 2026-10-01 | D321 |
 | [D123](decisions.md#d123-the-customer-menu-stops-loading-the-admins-calendar-step-108-2026-10-01) | The customer menu stops loading the admin's calendar (step 10.8), 2026-10-01 | |
 | [D124](decisions.md#d124-the-customer-menu-revised-the-header-at-every-width-the-order-always-in-reach-staff-links-step-109-2026-10-01) | The customer menu revised: the header at every width, the order always in reach, staff links (step 10.9), 2026-10-01 | |
 | [D125](decisions.md#d125-publish-from-the-item-form-and-bulk-publish-step-1010-2026-10-02) | Publish from the item form, and bulk Publish (step 10.10), 2026-10-02 | |
@@ -187,7 +187,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D153](decisions.md#d153-someone-else-saved-first-reload-keeps-your-input-on-top-part-by-part-2026-10-10) | Someone else saved first: Reload keeps your input on top, part by part, 2026-10-10. Categories, availability rules, add-ons and changed option values, 2026-12-24. | |
 | [D154](decisions.md#d154-duplicate-a-menu-item-2026-10-10) | Duplicate a menu item, 2026-10-10 | |
 | [D155](decisions.md#d155-the-admins-home-page-today-set-up-your-cafe-shortcuts-2026-10-10) | The admin's home page: today, "Set up your cafe", shortcuts, 2026-10-10. Comparison up to the same time and the time of kept numbers, 2026-12-24. | |
-| [D156](decisions.md#d156-customers-order-without-an-account-guests-and-without-verifying-their-email-2026-10-10) | Customers order without an account (guests) or email verification, 2026-10-10. A guest order keeps the name entered for it, 2026-12-14. | D317 (orders join after a yes) |
+| [D156](decisions.md#d156-customers-order-without-an-account-guests-and-without-verifying-their-email-2026-10-10) | Customers order without an account (guests) or email verification, 2026-10-10. A guest order keeps the name entered for it, 2026-12-14. | D317 (orders join after a yes); D321 |
 | [D157](decisions.md#d157-your-order-is-ready-on-telegram-for-customers-2026-10-10) | "Your order is ready" on Telegram, for customers, 2026-10-10 | D319; D323 |
 | [D158](decisions.md#d158-menu-photos-a-photo-editor-a-square-and-a-43-file-blurred-placeholders-2026-10-10) | Menu photos: a photo editor, a square and a 4:3 file, blurred placeholders, 2026-10-10 | |
 | [D159](decisions.md#d159-a-menu-photo-uploads-in-the-form-not-in-the-editor-2026-10-11) | A menu photo uploads in the form, not in the editor, 2026-10-11 | D160 |
@@ -199,7 +199,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D165](decisions.md#d165-ui-fixes-the-order-drawers-scrollbar-reorder-chevrons-that-slide-ampm-by-a-tap-each-pre-selected-box-its-own-2026-10-13) | UI fixes: the order drawer's scrollbar, reorder chevrons that slide, AM/PM by a tap, each Pre-selected box its own, 2026-10-13 | D166 |
 | [D166](decisions.md#d166-errors-that-leave-when-fixed-preselected-without-waiting-drawer-padding-a-black-backdrop-and-the-expected-ui-behavior-written-down-2026-10-13) | Errors that leave when fixed, Preselected without waiting, drawer padding, a black backdrop, and the expected UI behavior written down, 2026-10-13 | |
 | [D167](decisions.md#d167-task-based-agent-documentation-loading-2026-10-13) | Task-based agent documentation loading, 2026-10-13 | |
-| [D168](decisions.md#d168-architecture-reliability-bounded-requests-owned-delivery-and-durable-cleanup-2026-10-14) | Architecture reliability: bounded requests, owned delivery and durable cleanup, 2026-10-14 | |
+| [D168](decisions.md#d168-architecture-reliability-bounded-requests-owned-delivery-and-durable-cleanup-2026-10-14) | Architecture reliability: bounded requests, owned delivery and durable cleanup, 2026-10-14 | D322 |
 | [D169](decisions.md#d169-server-log-privacy-fresh-catalog-reads-and-successful-job-health-2026-10-14) | Server log privacy, fresh catalog reads and successful-job health, 2026-10-14 | |
 | [D170](decisions.md#d170-tenant-scoped-admin-pricing-and-fresh-counter-batches-2026-10-14) | Tenant-scoped admin pricing and fresh counter batches, 2026-10-14 | |
 | [D171](decisions.md#d171-errors-of-a-removed-or-moved-row-follow-the-row-2026-10-16) | Errors of a removed or moved row follow the row, 2026-10-16 | |
@@ -214,7 +214,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D180](decisions.md#d180-one-crop-modal-for-every-photo-upload-2026-10-19) | One crop modal for every photo upload, 2026-10-19 | |
 | [D181](decisions.md#d181-staff-cannot-take-the-payment-of-their-own-order-by-hand-2026-10-19) | Staff cannot take the payment of their own order by hand, 2026-10-19 | |
 | [D182](decisions.md#d182-one-durable-claim-for-the-customers-order-ready-message-2026-10-19) | One durable claim for the customer's "order ready" message, 2026-10-19. Follow-up 2026-12-21 covers retry after release and confirmed sends. | |
-| [D183](decisions.md#d183-searches-match-with-instr-not-like-because-d1-limits-patterns-to-50-bytes-2026-10-19) | Searches match with `instr`, not `like`: D1 limits patterns to 50 bytes, 2026-10-19 | |
+| [D183](decisions.md#d183-searches-match-with-instr-not-like-because-d1-limits-patterns-to-50-bytes-2026-10-19) | Searches match with `instr`, not `like`: D1 limits patterns to 50 bytes, 2026-10-19 | D322 |
 | [D184](decisions.md#d184-the-staff-list-starts-from-the-cafes-memberships-not-from-every-account-2026-10-19) | The staff list starts from the cafe's memberships, not from every account, 2026-10-19 | |
 | [D185](decisions.md#d185-create-a-cafe-is-one-page-create-new-account-never-reuses-an-account-2026-10-19) | Create a cafe is one page; "Create new account" never reuses an account, 2026-10-19 | |
 | [D186](decisions.md#d186-the-platform-console-manages-the-container-never-the-contents-2026-10-19) | The platform console manages the container, never the contents, 2026-10-19 | |
@@ -222,7 +222,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D188](decisions.md#d188-two-step-sign-in-required-for-super-admins-asked-for-at-every-sign-in-2026-10-19) | Two-step sign-in, required for super admins, asked for at every sign-in, 2026-10-19. Protected accounts verify email without creating a session, 2026-12-03. | |
 | [D189](decisions.md#d189-a-cafes-owners-and-internal-notes-in-the-console-add-remove-transfer-one-batch-each-2026-10-19) | A cafe's owners and internal notes in the console: add, remove, transfer, one batch each, 2026-10-19 | D319 |
 | [D190](decisions.md#d190-a-super-admin-may-be-a-cafes-owner-qt4-answered-2026-10-19) | A super admin may be a cafe's owner (QT4 answered), 2026-10-19 | |
-| [D191](decisions.md#d191-the-consoles-overview-and-activity-counts-and-the-platforms-own-audit-rows-by-action-2026-10-19) | The console's Overview and Activity: counts, and the platform's own audit rows by action, 2026-10-19 | |
+| [D191](decisions.md#d191-the-consoles-overview-and-activity-counts-and-the-platforms-own-audit-rows-by-action-2026-10-19) | The console's Overview and Activity: counts, and the platform's own audit rows by action, 2026-10-19 | D322 |
 | [D192](decisions.md#d192-the-consoles-system-health-read-only-counts-and-dates-and-a-record-of-every-jobs-run-2026-10-19) | The console's System health: read-only counts and dates, and a record of every job's run, 2026-10-19 | |
 | [D193](decisions.md#d193-support-access-the-owner-allows-it-a-super-admin-reads-with-a-fresh-code-read-only-every-request-audited-2026-10-19) | Owner-granted, read-only support with audited requests, 2026-10-19. Atomic code attempt reservation, 2026-12-04. | D273; D319 |
 | [D194](decisions.md#d194-repositories-keep-drizzles-query-builder-one-repository-standard-2026-10-20) | Repositories keep Drizzle's query builder; one repository standard, 2026-10-20 | |
@@ -248,14 +248,14 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D214](decisions.md#d214-bot-fight-mode-stays-off-on-angderapp-2026-10-26) | Bot Fight Mode stays off on angder.app, 2026-10-26 | |
 | [D215](decisions.md#d215-cloudflare-improvements-within-the-existing-plan-domain-security-and-log-privacy-first-2026-10-26) | Cloudflare improvements within the existing plan, domain security and log privacy first, 2026-10-26 | |
 | [D216](decisions.md#d216-measure-public-menu-performance-with-privacy-boundaries-and-independent-health-checks-2026-10-26) | Measure public menu performance with privacy boundaries and independent health checks, 2026-10-26 | |
-| [D217](decisions.md#d217-verify-account-actions-with-free-turnstile-before-the-existing-auth-handler-2026-10-27) | Verify account actions with free Turnstile before the existing auth handler, 2026-10-27 | |
+| [D217](decisions.md#d217-verify-account-actions-with-free-turnstile-before-the-existing-auth-handler-2026-10-27) | Verify account actions with free Turnstile before the existing auth handler, 2026-10-27 | D321 |
 | [D218](decisions.md#d218-cache-public-image-bytes-at-the-edge-while-keeping-current-request-security-2026-10-27) | Cache public image bytes at the edge while keeping current request security, 2026-10-27 | |
-| [D219](decisions.md#d219-index-active-counter-orders-without-caching-their-state-2026-10-27) | Index active counter orders without caching their state, 2026-10-27 | |
+| [D219](decisions.md#d219-index-active-counter-orders-without-caching-their-state-2026-10-27) | Index active counter orders without caching their state, 2026-10-27 | D322 |
 | [D220](decisions.md#d220-one-setup-path-per-environment-the-dbseed-task-is-retired-2026-10-27) | One setup path per environment; the db:seed task is retired, 2026-10-27 | |
 | [D221](decisions.md#d221-nothing-guesses-a-cafe-the-sites-root-is-the-platforms-2026-10-27) | Nothing guesses a cafe; the site's root is the platform's, 2026-10-27 | |
 | [D222](decisions.md#d222-one-question-to-bakong-per-qr-every-4-seconds-2026-10-29) | One question to Bakong per QR every 4 seconds, 2026-10-29 | |
 | [D223](decisions.md#d223-platform-alerts-one-down-and-one-recovered-message-to-a-private-ops-chat-2026-10-29) | Platform alerts: one DOWN and one RECOVERED message to a private ops chat, 2026-10-29 | D224 |
-| [D224](decisions.md#d224-the-alarm-is-a-watchdog-worker-not-a-github-schedule-2026-10-29) | The alarm is a watchdog Worker, not a GitHub schedule, 2026-10-29 | |
+| [D224](decisions.md#d224-the-alarm-is-a-watchdog-worker-not-a-github-schedule-2026-10-29) | The alarm is a watchdog Worker, not a GitHub schedule, 2026-10-29 | D322 |
 | [D225](decisions.md#d225-nightly-encrypted-backups-in-a-separate-cloudflare-account-2026-10-29) | Nightly encrypted backups in a separate Cloudflare account, 2026-10-29 | |
 | [D226](decisions.md#d226-page-addresses-match-their-exact-case-2026-10-29) | Page addresses match their exact case, 2026-10-29 | |
 | [D227](decisions.md#d227-a-backup-failure-no-retry-can-fix-reports-at-once-2026-10-30) | A backup failure no retry can fix reports at once, 2026-10-30. Fixed diagnostic codes and bounded replies, 2026-12-04. | |
@@ -304,7 +304,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 
 | [D264](decisions.md#d264-leave-animations-rolling-quantity-staggered-clear-and-animated-checkboxes-2026-11-05) | Leave animations (patched `UFormField`, `FormErrorAlert`), rolling quantity, staggered "Clear order", checkbox/radio pop and tick (2026-11-05) | |
 
-| [D265](decisions.md#d265-index-customer-order-status-and-unpaid-deadlines-within-each-cafe-2026-11-05) | Customer order index `orders_tenant_customer_status_due_idx` with `PRAGMA optimize` (migration 0056) (2026-11-05) | |
+| [D265](decisions.md#d265-index-customer-order-status-and-unpaid-deadlines-within-each-cafe-2026-11-05) | Customer order index `orders_tenant_customer_status_due_idx` with `PRAGMA optimize` (migration 0056) (2026-11-05) | D322 |
 
 | [D266](decisions.md#d266-khqr-recovery-the-server-keeps-checking-each-qr-owners-review-payments-an-order-couldnt-take-2026-11-05) | KHQR recovery: `orders:recover-khqr`, automatic attach, owner-only review cases, 24 h window (2026-11-05) | |
 
@@ -369,4 +369,6 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D318](decisions.md#d318-a-create-whose-answer-cant-be-stored-is-found-again-by-its-key-2026-12-25) | Adding staff, creating a cafe, asking for one, and adding or transferring an owner take an `Idempotency-Key`; a retry finds the record and never the temporary password (extends D50), 2026-12-25 | |
 | [D319](decisions.md#d319-what-ends-with-an-ownership-and-what-waits-for-or-moves-with-a-cafe-2026-12-25) | Losing an ownership disconnects the person's private Telegram chats and ends the support they allowed; a paused cafe's posts are cancelled and its messages wait; an open page follows a cafe to its new address, 2026-12-25 | D323 |
 | [D320](decisions.md#d320-the-tester-docs-are-frozen-2026-12-25) | `tester-docs/` is frozen: no updates, no new pages, not the truth about the app; its tests read only its own folder, a notice on every `/docs` page, 2026-12-25 | |
+| [D321](decisions.md#d321-request-limits-sized-for-a-busy-cafe-a-browser-check-for-a-new-guest-one-render-per-menu-2026-12-25) | Better Auth's limits on in every environment; a new guest passes the browser check; limits for new guests, pages and photos per address, and for costly signed-in reads per account; one cached render per cafe's menu, 2026-12-25 | |
+| [D322](decisions.md#d322-reads-that-dont-grow-with-history-sent-messages-kept-30-days-a-warning-at-6-and-8-gb-2026-12-25) | Partial indexes whose condition the query repeats, reports from the days, sent outbox messages deleted after 30 days, a warning when D1 passes 6 and 8 GB, 2026-12-25 | |
 | [D323](decisions.md#d323-a-paused-cafe-takes-no-new-orders-but-finishes-the-ones-it-has-2026-12-25) | A paused cafe takes no new orders, but its staff finish the ones it has: one list of routes and pages, refused by default; the ready message goes out in a pause; deleting an account waits for its orders, 2026-12-25 | |

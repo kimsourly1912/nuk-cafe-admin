@@ -278,7 +278,7 @@ useSeoMeta({ robots: 'noindex' })
                 ? [{ label: 'Switch to pickup', color: 'neutral', variant: 'outline', disabled: placing, onClick: switchToPickup }]
                 : failure.kind === 'keyConflict'
                   ? [{ label: 'Your orders', color: 'neutral', variant: 'outline', to: tenantPath('/orders') }]
-                  : failure.kind === 'retry' || failure.kind === 'rateLimit'
+                  : failure.kind === 'retry' || failure.kind === 'rateLimit' || failure.kind === 'check'
                     ? [{ label: 'Try again', color: 'neutral', variant: 'outline', disabled: action.disabled || action.loading, onClick: submit }]
                     : undefined"
             />

@@ -49,6 +49,7 @@ Run a **Regression check** on the current revision. Replay the original failure 
 
 | Scenario | Last audited | Status | Evidence and next check |
 |---|---|---|---|
+| Checkout · browser check for a new guest | 2026-12-25 | PR in progress | [#445](https://github.com/kimsourly1912/nuk-cafe-admin/pull/445) · Cancelled, blocked or refused: nothing is sent and the items and name stay. A returning guest and a customer see no check. See shop-guest-check.test.ts. A real Turnstile token and a real phone are untested. |
 | Telegram · private chats after their owner leaves or is banned | 2026-12-25 | Merged | [#441](https://github.com/kimsourly1912/nuk-cafe-admin/pull/441) · The cause was confirmed in the code on 886a1999, and the new tests fail without the fix. A private chat kept getting the messages of a cafe its person no longer owned. See tenants.ownership-end.test.ts and telegram.test.ts. A real chat is untested. |
 | Platform support · ending a visit | 2026-12-25 | Merged | [#441](https://github.com/kimsourly1912/nuk-cafe-admin/pull/441) · The cause was confirmed in the code on 886a1999, and the new tests fail without the fix. End visit closed one of a person's open visits. See support.service.test.ts. Two real devices are untested. |
 | Platform support · the owner who allowed it leaves or is banned | 2026-12-25 | Merged | [#441](https://github.com/kimsourly1912/nuk-cafe-admin/pull/441) · The cause was confirmed in the code on 886a1999, and the new tests fail without the fix. The permission outlived the ownership. See tenants.ownership-end.test.ts. |

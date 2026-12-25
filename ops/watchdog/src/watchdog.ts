@@ -3,8 +3,14 @@
  * when production goes down (two failed checks in a row, so a blip says nothing) and once when it
  * recovers. It also says when a new version starts and sends a weekly "still watching" message,
  * so silence never hides a dead watchdog. A message that doesn't go through is sent again on the
- * next check: the state only moves on once the chat has been told.
+ * next check: the state only moves on once the chat has been told. It also says once when the
+ * database passes 6 GB and once at 8 GB (D322): it stops taking orders at 10 GB.
  */
+
+/** What `/api/health` says of the database's size, smallest first; nothing below 6 GB. */
+const DATABASE_LEVELS = ['ok', 'over-6-gb', 'over-8-gb'] as const
+type DatabaseLevel = typeof DATABASE_LEVELS[number]
+const DATABASE_SIZES = { 'over-6-gb': '6 GB', 'over-8-gb': '8 GB' }
 
 export interface WatchState {
   status: 'up' | 'down'
@@ -18,6 +24,8 @@ export interface WatchState {
   weeklySentOn: string | null
   /** The Worker version that last said it started. */
   version: string | null
+  /** The largest database size told since the last weekly message, or the one that message named. */
+  databaseTold: DatabaseLevel
 }
 
 export const INITIAL_STATE: WatchState = {
@@ -27,6 +35,7 @@ export const INITIAL_STATE: WatchState = {
   failedThisWeek: 0,
   weeklySentOn: null,
   version: null,
+  databaseTold: 'ok',
 }
 
 export interface WatchEnv {
@@ -68,20 +77,29 @@ export function cambodiaTime(ms: number) {
   }
 }
 
-/** Why production is unhealthy, or `null` when `/api/health` answers 200 with `{"status":"ok"}`. */
-export async function healthProblem(fetchFn: typeof fetch, url: string): Promise<string | null> {
+export interface Health {
+  /** Why production is unhealthy, or `null` when `/api/health` answers 200 with `{"status":"ok"}`. */
+  problem: string | null
+  /** The database's size, once a healthy answer said it. */
+  database: DatabaseLevel | null
+}
+
+export async function checkHealth(fetchFn: typeof fetch, url: string): Promise<Health> {
+  const unhealthy = (problem: string): Health => ({ problem, database: null })
   try {
     const response = await fetchFn(url, { headers: { 'user-agent': 'angder-watchdog' }, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) })
     if (response.status !== 200) {
       await response.body?.cancel()
-      return `it answered HTTP ${response.status}`
+      return unhealthy(`it answered HTTP ${response.status}`)
     }
     const text = await response.text()
-    if (text.length > HEALTH_MAX_LENGTH) return 'its answer was not a health answer'
-    return (JSON.parse(text) as { status?: unknown }).status === 'ok' ? null : 'it reported a problem'
+    if (text.length > HEALTH_MAX_LENGTH) return unhealthy('its answer was not a health answer')
+    const answer = JSON.parse(text) as { status?: unknown, database?: unknown }
+    if (answer.status !== 'ok') return unhealthy('it reported a problem')
+    return { problem: null, database: DATABASE_LEVELS.find(level => level === answer.database) ?? 'ok' }
   }
   catch (error) {
-    return error instanceof Error && error.name === 'TimeoutError' ? 'it did not answer within 10 seconds' : 'it could not be reached'
+    return unhealthy(error instanceof Error && error.name === 'TimeoutError' ? 'it did not answer within 10 seconds' : 'it could not be reached')
   }
 }
 
@@ -142,14 +160,15 @@ export async function runCheck(options: CheckOptions): Promise<{ state: WatchSta
     return ok
   }
   const site = new URL(env.HEALTH_URL).host
-  let state = { ...options.state }
+  // A state kept by an earlier version may lack a newer field.
+  let state = { ...INITIAL_STATE, ...options.state }
 
   if (state.version !== version && await send('started', `Watchdog started: checking ${site} every minute. You'll get one message when it goes down, one when it recovers, and a weekly "still watching" on Mondays.`)) {
     state.version = version
   }
 
   const checkedAt = Date.now()
-  const problem = await healthProblem(fetchFn, env.HEALTH_URL)
+  const { problem, database } = await checkHealth(fetchFn, env.HEALTH_URL)
   report.health = problem ?? 'ok'
   report.healthMs = Date.now() - checkedAt
   if (problem === null) {
@@ -167,11 +186,17 @@ export async function runCheck(options: CheckOptions): Promise<{ state: WatchSta
     }
   }
 
-  // Mondays from 09:00 Cambodia time, once.
+  if (database !== null && database !== 'ok' && DATABASE_LEVELS.indexOf(database) > DATABASE_LEVELS.indexOf(state.databaseTold)
+    && await send('database', `DATABASE: ${site}'s database is over ${DATABASE_SIZES[database]}. At 10 GB it takes no more orders. What to do: docs/plans/archive.md.`)) {
+    state.databaseTold = database
+  }
+
+  // Mondays from 09:00 Cambodia time, once. It repeats a large database, and after it a size that
+  // went down and up again may be told anew: at most once a week, not on every small change.
   const local = cambodiaTime(now)
   if (local.weekday === 1 && local.hour >= 9 && state.weeklySentOn !== local.date
-    && await send('weekly', `Weekly check (${local.date}): the watchdog is running. ${site} is ${state.status === 'up' ? 'UP' : 'DOWN'}. Failed checks in the last week: ${state.failedThisWeek}.`)) {
-    state = { ...state, weeklySentOn: local.date, failedThisWeek: 0 }
+    && await send('weekly', `Weekly check (${local.date}): the watchdog is running. ${site} is ${state.status === 'up' ? 'UP' : 'DOWN'}. Failed checks in the last week: ${state.failedThisWeek}.${database !== null && database !== 'ok' ? ` Its database is over ${DATABASE_SIZES[database]} of 10 GB.` : ''}`)) {
+    state = { ...state, weeklySentOn: local.date, failedThisWeek: 0, databaseTold: database ?? state.databaseTold }
   }
   report.status = state.status
   return { state, report }

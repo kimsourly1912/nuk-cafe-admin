@@ -3836,6 +3836,32 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternatives:** removing the layer: the owner keeps the pages. Keeping the check as a warning: nobody would act on it.
 - **Consequences:** the pages drift from the app, and a link from a page to a renamed file on GitHub breaks. The layer is still built by the dev server, the e2e suite and staging, so an upgrade of Nuxt UI, Nuxt Content or Mermaid can still need a fix in its components. The assistant's help pages are not frozen. To start again, check each page against the code first.
 
+### D321: Request limits sized for a busy cafe, a browser check for a new guest, one render per menu (2026-12-25)
+
+- **Context:** [D103](#d103-rate-limits-per-real-client-address-and-sqlite-waits-for-a-lock-found-in-ci-on-step-63b-2026-09-29), D121, D156 and D217 limit requests per client address and check browsers on account actions. A cafe's customers and staff share one address, so a limit has to tell them from a script without refusing a rush.
+- **Decision:**
+  - **Better Auth's limits are on in every environment**, set in the configuration, so development, tests and the Worker behave alike.
+  - **A client address** is `cf-connecting-ip`, set by Cloudflare. An IPv6 visitor is their /64 network, everywhere we count.
+  - **A new guest** (Place order while signed out) passes the Turnstile check of D217 first. A returning guest and a signed-in customer don't. A check that fails keeps the items and the name and sends nothing.
+  - **New guests: 30 a minute per address**, by a Workers binding. The busiest cafe of the load test had about 8 new customers a minute in its rush, and placing orders allows 20, so a cafe's Wi-Fi meets the orders limit first.
+  - **Pages 300 and photos 6,000 a minute per address:** a full cafe opening the menu at once.
+  - **Signed-in reads per account, not per address:** Your orders 60, the counter's lists 600 (one screen asks about 10 times a minute, so about 60 screens on one account), reports 120, the console 60 a minute. The access checks count them once they know the account. Writes are never counted, so no limit can stop a payment.
+  - **One cached render per cafe's menu.** The server ignores the page's query; the browser reads the values it uses.
+- **Alternatives:** the check on every guest order: it would slow every returning customer for no gain. Per-address limits for staff: one busy tablet would use up its colleagues' count. A cache key with an allowlist of query values: a render per promotion and per source, for a page that is the same.
+- **Consequences:** while Turnstile can't be reached, a new customer can't order without an account and is sent to the counter. A new query value the menu page needs is read after mounting, never on the server. Bindings count per location and approximately: they bound a script, they aren't quotas. Follow-up to D103, D121, D122, D156 and D217.
+
+### D322: Reads that don't grow with history, sent messages kept 30 days, a warning at 6 and 8 GB (2026-12-25)
+
+- **Context:** the [load test](reviews/load-test-2026-12-25.md) found screens that read a cafe's whole history when SQLite has no planner statistics, a report that compared every payment with every day, console pages that read whole tables, and a database that reaches D1's 10 GB in about 13 months.
+- **Decision:**
+  - **Partial indexes, with the condition written out in the query** (migration 0073). SQLite then uses them with no, old or fresh statistics. A plain index would not do: it moved other queries to worse plans.
+  - **Reports start from the days** and look up each day's payments. "Orders in play now" uses the counter queue's active-order condition. A test keeps the old queries as the reference and compares every answer.
+  - **Sent outbox messages are deleted after 30 days** by the hourly job, in batches of 500. Waiting and failed ones are never deleted.
+  - **The size comes with every D1 answer** (`meta.size_after`), so the warning at 6 and 8 GB needs no new service or secret. `/api/health` is public and names only the level; the watchdog tells the ops chat once per level and in its weekly message.
+  - **Migrations that add an index end with `PRAGMA optimize`.**
+- **Alternatives:** relying on statistics: they are missing on a new database and go out of date. Forcing an index by name: a query fails if the index is ever renamed. A daily totals table: a second truth to keep right; not needed at these numbers. Cloudflare's API for the size: a token to keep.
+- **Consequences:** each finished order writes two more index rows. A new platform action needs a migration that makes `audit_events_platform_idx` again (`pnpm nuxt db generate` shows it). Promotion results and the number of round trips are left as they are. Moving old orders out is [planned](plans/archive.md), not built. Changes D168 (retention was off by default); follow-up to D183, D191, D219, D224 and D265.
+
 ### D323: A paused cafe takes no new orders, but finishes the ones it has (2026-12-25)
 
 - **Context:** a pause (D142) closed everything. A customer who had paid couldn't collect, a cashier couldn't take or return money, and an owner couldn't refund. The owner decided: no new orders, but staff finish what was already there.

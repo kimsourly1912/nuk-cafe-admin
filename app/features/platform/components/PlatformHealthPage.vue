@@ -1,15 +1,16 @@
 <script setup lang="ts">
 /**
- * System health (`/platform/health`, step P4, D192): the platform's machinery, read-only. Scheduled
+ * System health (`/platform/health`, step P4, D192): the platform's machinery, read-only. The
+ * database's size (D322), scheduled
  * jobs, unsent outbox messages per kind and cafe, failing Telegram deliveries per cafe and each
  * cafe's Bakong token expiry. Counts and dates only: never a secret, a message or an error's text.
  * Each cafe links to its page. A snapshot: Refresh (in the body, so the scrolling body always has
  * something to focus) reads it again.
  */
-import { TELEGRAM_HEALTH_DAYS } from '#shared/contracts/platform-health'
+import { DATABASE_LIMIT_BYTES, TELEGRAM_HEALTH_DAYS } from '#shared/contracts/platform-health'
 import { usePlatformHealth } from '../composables/useActivity'
 import { CAFES_PATH } from '../composables/usePlatformSession'
-import { BAKONG_STATES, JOB_LABELS, lastAt, JOB_STATES, outboxKindLabel, scheduleLabel } from '../schemas/health'
+import { BAKONG_STATES, DATABASE_STATES, gigabytes, JOB_LABELS, lastAt, JOB_STATES, outboxKindLabel, scheduleLabel } from '../schemas/health'
 
 const { data: health, loading, refreshing, error, refresh } = usePlatformHealth()
 const cafePath = (id: string) => `${CAFES_PATH}/${id}`
@@ -21,6 +22,7 @@ const problems = computed(() => {
   const failingJobs = value.jobs.filter(job => job.state === 'failing').length
   const expired = value.bakong.filter(token => token.state === 'expired').length
   return [
+    value.database && value.database.level !== 'ok' && `The database holds ${gigabytes(value.database.bytes)} of ${gigabytes(DATABASE_LIMIT_BYTES)}: old orders must move out`,
     failingJobs && `${failingJobs} scheduled ${failingJobs === 1 ? 'job is' : 'jobs are'} failing`,
     value.outbox.dead && `${value.outbox.dead} outbox ${value.outbox.dead === 1 ? 'message was' : 'messages were'} given up on`,
     value.telegram.length && `${value.telegram.length} ${value.telegram.length === 1 ? 'cafe has' : 'cafes have'} failing Telegram messages`,
@@ -87,6 +89,37 @@ const problems = computed(() => {
           icon="i-lucide-circle-check"
           title="Nothing is failing"
         />
+
+        <UCard variant="outline">
+          <template #header>
+            <h2 class="font-semibold text-highlighted">
+              Database
+            </h2>
+            <p class="text-sm text-muted">
+              Every cafe's orders and history. At {{ gigabytes(DATABASE_LIMIT_BYTES) }} it takes no more orders.
+            </p>
+          </template>
+          <div
+            v-if="health.database"
+            class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm"
+          >
+            <p class="text-highlighted tabular-nums">
+              {{ gigabytes(health.database.bytes) }} used
+            </p>
+            <UBadge
+              :color="DATABASE_STATES[health.database.level].color"
+              variant="subtle"
+            >
+              {{ DATABASE_STATES[health.database.level].label }}
+            </UBadge>
+          </div>
+          <p
+            v-else
+            class="text-sm text-muted"
+          >
+            This database doesn't tell its size.
+          </p>
+        </UCard>
 
         <UCard variant="outline">
           <template #header>

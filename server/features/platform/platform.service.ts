@@ -1,5 +1,6 @@
 import type { Db, Statement } from '#server/utils/batch'
 import { isStaleWrite, isUniqueViolation, requireCount } from '#server/utils/batch'
+import { drainMaintenance } from '#server/utils/maintenance'
 import { idempotencyMismatch } from './platform.errors'
 import * as repo from './platform.repository'
 import * as auditRepo from './platform.audit.repository'
@@ -203,14 +204,18 @@ export async function saveJobCursor(db: Db, job: string, cursor: string | null, 
 export const jobProgress = jobsRepo.findJobProgress
 export const oldestDueOutbox = outboxRepo.oldestDueOutbox
 
-/** Bounded maintenance; zero retention means keep sent metadata until policy is configured. */
+/**
+ * Hourly maintenance: scrubs up to `limit` expired links, then deletes what was sent more than
+ * `sentRetentionDays` ago, `limit` rows a batch, until none is left or its time is up (the next run
+ * goes on). Zero days keeps sent metadata. Unsent and failed messages are never deleted.
+ */
 export async function maintainOutbox(db: Db, options: { now?: Date, limit?: number, sentRetentionDays?: number } = {}) {
   const now = options.now ?? new Date()
   const limit = options.limit ?? 500
   const redacted = await outboxRepo.redactExpiredMail(db, now, limit)
   const days = options.sentRetentionDays ?? 0
   const removed = Number.isInteger(days) && days > 0
-    ? await outboxRepo.deleteSentOutboxBefore(db, new Date(now.getTime() - days * 86400_000), limit)
+    ? await drainMaintenance(batch => outboxRepo.deleteSentOutboxBefore(db, new Date(now.getTime() - days * 86400_000), batch), { batchSize: limit, budgetMs: 2500 })
     : 0
   return { redacted, removed }
 }

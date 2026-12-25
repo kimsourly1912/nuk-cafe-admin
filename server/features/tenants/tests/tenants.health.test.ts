@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SCHEDULED_JOBS } from '#shared/scheduled-tasks'
 import type { Db } from '#server/utils/batch'
 import { user } from '#server/db/tables'
@@ -28,6 +28,12 @@ beforeEach(async () => {
 })
 
 describe('system health', () => {
+  it('gives the database\'s size and level, or null where it isn\'t known (D322)', async () => {
+    expect((await getPlatformHealth(db, NOW)).database).toBeNull()
+    vi.spyOn(db, 'run').mockResolvedValueOnce({ meta: { size_after: 6_200_000_000 } } as never)
+    expect((await getPlatformHealth(db, NOW)).database).toEqual({ bytes: 6_200_000_000, level: 'over-6-gb' })
+  })
+
   it('counts unsent outbox messages per kind and cafe: waiting, failing, dead; never what they carry', async () => {
     await db.insert(outboxMessages).values([
       { tenantId: TEST_TENANT, kind: 'orders.event', payload: { note: 'SECRET-PAYLOAD' }, createdAt: minutes(-30) },

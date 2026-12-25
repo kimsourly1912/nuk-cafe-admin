@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { expireIdempotencyKeys, maintainOutbox, outboxStatement } from '#server/features/platform'
 import { idempotencyKeys, outboxMessages } from '#server/features/platform/platform.schema'
 import { createTestDb, ensureTenant, TEST_TENANT } from '#server/tests/support/db'
@@ -35,18 +35,31 @@ describe('bounded platform maintenance', () => {
     expect(payloads.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))).toEqual([{ to: 'recent@example.com' }, {}])
   })
 
-  it('keeps metadata by default; configured retention removes only a bounded page of sent work', async () => {
+  it('deletes what was sent over 30 days ago in batches, never unsent or failed messages (D322)', async () => {
     const db = await createTestDb()
-    const now = new Date()
-    for (let i = 0; i < 3; i++) await db.batch([outboxStatement(db, null, 'mail.test', {})])
-    await db.update(outboxMessages).set({ status: 'sent', sentAt: new Date(now.getTime() - 10 * 86400_000) })
-    const [pending] = await db.select().from(outboxMessages)
-    await db.update(outboxMessages).set({ status: 'pending' }).where(eq(outboxMessages.id, pending!.id))
+    await ensureTenant(db)
+    const now = new Date('2026-12-25T05:00:00Z')
+    const ago = (days: number, ms = 0) => new Date(now.getTime() - days * 86400_000 + ms)
+    const row = (id: string, status: 'pending' | 'sent' | 'failed', sentAt: Date | null) =>
+      ({ id, tenantId: id.startsWith('old') ? TEST_TENANT : null, kind: 'orders.event', payload: {}, status, sentAt, attempts: 1, createdAt: ago(400), nextAttemptAt: ago(400) })
+    for (const message of [
+      ...[0, 1, 2, 3, 4].map(i => row(`old-${i}`, 'sent', ago(31 + i))),
+      row('just-over', 'sent', ago(30, -1)),
+      row('exactly', 'sent', ago(30)),
+      row('recent', 'sent', ago(1)),
+      row('waiting', 'pending', null),
+      row('given-up', 'failed', null),
+      // Not states the app makes, but an old date alone must never delete unsent work.
+      row('waiting-dated', 'pending', ago(200)),
+      row('given-up-dated', 'failed', ago(200)),
+    ]) await db.insert(outboxMessages).values(message)
+    const kept = ['exactly', 'given-up', 'given-up-dated', 'recent', 'waiting', 'waiting-dated']
     expect(await maintainOutbox(db, { now })).toEqual({ redacted: 0, removed: 0 })
-    expect(await maintainOutbox(db, { now, sentRetentionDays: 7, limit: 1 })).toEqual({ redacted: 0, removed: 1 })
-    expect(await maintainOutbox(db, { now, sentRetentionDays: 7, limit: 1 })).toEqual({ redacted: 0, removed: 1 })
-    expect(await db.select().from(outboxMessages)).toHaveLength(1)
-    expect((await db.select().from(outboxMessages))[0]?.status).toBe('pending')
+    const batches = vi.spyOn(db, 'delete')
+    expect(await maintainOutbox(db, { now, sentRetentionDays: 30, limit: 2 })).toEqual({ redacted: 0, removed: 6 })
+    expect(batches).toHaveBeenCalledTimes(4)
+    expect((await db.select().from(outboxMessages)).map(message => message.id).sort()).toEqual(kept)
+    expect(await maintainOutbox(db, { now, sentRetentionDays: 30, limit: 2 })).toEqual({ redacted: 0, removed: 0 })
   })
 
   it('expires keys across cafes in bounded batches', async () => {
