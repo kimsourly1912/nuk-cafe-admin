@@ -625,6 +625,37 @@ describe('placing an order', () => {
     expect(await page.locator(`a[href="${orderPath}"]`).count()).toBe(0)
   })
 
+  it('signing out empties every cafe\'s cart, in the other tabs too; a session that only ended keeps it (D317)', async () => {
+    const { page } = await signedIn(seed.customers.shopperB)
+    const carts = () => page.evaluate(() => JSON.parse(localStorage.getItem('nuk-cafe:cart') ?? '{}') as Record<string, unknown[]>)
+    await addToOrder(page, 'Banana Bread')
+    await page.evaluate(() => {
+      const kept = JSON.parse(localStorage.getItem('nuk-cafe:cart')!) as Record<string, unknown>
+      localStorage.setItem('nuk-cafe:cart', JSON.stringify({ ...kept, 'branch-of-another-cafe': Object.values(kept)[0] }))
+    })
+
+    // This browser's session ends on the server.
+    const cookie = (await page.context().cookies()).find(c => c.name.endsWith('session_token'))!
+    await sql('delete from session where token = ?', [decodeURIComponent(cookie.value).split('.')[0]!])
+    await reviewOrder(page)
+    await page.getByLabel('Your name').waitFor()
+    expect(Object.keys(await carts())).toHaveLength(2)
+
+    await page.getByRole('link', { name: 'Have an account? Sign in' }).click()
+    await page.waitForURL(at('/sign-in'))
+    await signIn(page, seed.customers.shopperB)
+    await page.waitForURL(at('/c/nuk/checkout'))
+    await button(page, 'Place order · $2.25').waitFor()
+    const [other] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void window.open('/c/nuk/checkout'))])
+    await button(other, 'Place order · $2.25').waitFor()
+
+    await button(page, /account:/).click()
+    await button(page, 'Sign out').click()
+    await heading(page, 'Your order is empty').waitFor()
+    await heading(other, 'Your order is empty').waitFor()
+    expect(await carts()).toEqual({})
+  })
+
   it('a counter sign-in on the guest\'s device never asks (D317)', async () => {
     const { page } = await open('/c/nuk')
     await orderAsGuest(page, 'Guest at the counter')

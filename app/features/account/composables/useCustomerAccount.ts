@@ -173,7 +173,8 @@ export function useAccountActions() {
       if (target) {
         throw new TemporaryPasswordError(target)
       }
-      if (!await signOut()) {
+      // Not the person's choice: what they have in the cart stays.
+      if (!await confirmSignOut(() => authFetch('/sign-out'))) {
         identity.assertCurrent(startedIn)
         throw new ApiError('Your session may still be active. Retry sign-out before leaving this device.', {
           kind: 'business', status: 0, code: 'SIGN_OUT_UNCONFIRMED',
@@ -201,8 +202,11 @@ export function useAccountActions() {
   }
 
   const confirmSignOut = useConfirmedSignOut()
-  function signOut() {
-    return confirmSignOut(() => authFetch('/sign-out'))
+  /** The person's own choice: their carts leave this browser too (D317). */
+  async function signOut() {
+    if (!await confirmSignOut(() => authFetch('/sign-out'))) return false
+    await identity.forgetVisitor()
+    return true
   }
 
   async function resendVerification(email: string, from?: unknown) {
@@ -290,6 +294,7 @@ export function useDeleteAccount(onDeleted: () => void) {
       // Resolve this modal's successful result before the boundary closes remaining overlays.
       onDeleted()
       await identity.change('logout')
+      await identity.forgetVisitor()
     },
     {
       id: 'account:delete',

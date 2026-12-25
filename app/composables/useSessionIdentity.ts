@@ -33,11 +33,20 @@ export function useSessionIdentity() {
   }
 
   /**
+   * After the person signed out or deleted their account (D317): what this browser keeps for them,
+   * such as every cafe's cart, goes. Never for a session that only ended (expired, signed out from
+   * another device, a password reset): that is `change('logout')` alone.
+   */
+  async function forgetVisitor() {
+    await nuxtApp.callHook('app:visitor-left')
+  }
+
+  /**
    * "Not you?" (D317): the guest's session ended. Guests are no account, so `change` sees nothing
    * to leave; this forgets what the guest left here, and what every open tab knows of them.
    */
   async function guestLeft(broadcast = true) {
-    if (broadcast) await nuxtApp.callHook('app:visitor-left')
+    if (broadcast) await forgetVisitor()
     await advance(false, 'account')
     if (broadcast) await nuxtApp.callHook('app:auth-changed', 'guest-left')
   }
@@ -56,5 +65,5 @@ export function useSessionIdentity() {
     return state.value.known && state.value.userId === userId
   }
 
-  return { matchesUser, generation, isSignedIn: computed(() => state.value.known && state.value.userId !== null), observe, change, guestLeft, updated, assertCurrent }
+  return { matchesUser, generation, isSignedIn: computed(() => state.value.known && state.value.userId !== null), observe, change, forgetVisitor, guestLeft, updated, assertCurrent }
 }

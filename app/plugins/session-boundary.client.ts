@@ -15,6 +15,9 @@
  *
  * 6. A checkout attempt whose answer never came is forgotten, except when a guest signs in or up on
  *    the customer site: checkout then still warns before a second order.
+ * 7. Every cafe's cart in this browser, with its notes, goes when the person chose to leave: signed
+ *    out anywhere, deleted their account, or a guest's "Not you?" (D317). A session that only ended
+ *    keeps it, and a guest who signs in keeps their own.
  *
  * Cases and tests: docs/reference/app-behavior.md → "Session loss", test/e2e/session.test.ts.
  */

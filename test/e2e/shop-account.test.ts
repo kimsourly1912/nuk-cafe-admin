@@ -261,6 +261,7 @@ describe('deleting the account (D237)', () => {
     const { page, problems } = await open('/sign-in?redirect=/c/nuk', 390)
     await signIn(page, leaver)
     await page.waitForURL(url('/c/nuk'))
+    await page.evaluate(() => localStorage.setItem('nuk-cafe:cart', JSON.stringify({ 'branch-of-another-cafe': [{ itemId: 'i', variationId: 'v', modifierIds: [], quantity: 1, name: 'Latte', note: 'For Kanha' }] })))
     await button(page, 'KL, account: Kanha Leav').click()
     await page.getByRole('dialog').getByRole('button', { name: 'Delete account' }).click()
     const dialog = page.getByRole('dialog', { name: 'Delete your account?' })
@@ -283,6 +284,8 @@ describe('deleting the account (D237)', () => {
     await button(page, 'Account').waitFor()
     expect(await button(page, 'KL, account: Kanha Leav').count()).toBe(0)
     expect(new URL(page.url()).pathname).toBe('/c/nuk')
+    // The carts and their notes left this browser with the account (D317).
+    expect(await page.evaluate(() => localStorage.getItem('nuk-cafe:cart'))).toBe('{}')
 
     // Signed out everywhere: the other session too, and the password no longer works.
     expect((await fetch(url('/api/c/nuk/shop/me'), { headers: { cookie } })).status).toBe(401)

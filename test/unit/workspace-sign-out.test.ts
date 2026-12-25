@@ -79,6 +79,8 @@ describe('workspace sign-out', () => {
     expect(f.check).toHaveBeenCalledTimes(1)
     expect(f.session.user.value).toBeNull()
     expect(f.callHook).toHaveBeenCalledWith('app:auth-changed', 'logout')
+    // The person's own choice: this browser's carts go too (D317).
+    expect(f.callHook).toHaveBeenLastCalledWith('app:visitor-left')
   })
 
   it('accepts a confirmed end without repeating the write', async () => {
@@ -106,6 +108,7 @@ describe('workspace sign-out', () => {
     expect(f.session.user.value?.userId).toBe('bob')
     expect(f.session.signingOut.value).toBe(false)
     expect(f.callHook).not.toHaveBeenCalledWith('app:auth-changed', 'logout')
+    expect(f.callHook).not.toHaveBeenCalledWith('app:visitor-left')
   })
 
   it('only broadcasts the latest change after async cleanup', async () => {
@@ -136,6 +139,8 @@ describe('account and refused workspace sign-out', () => {
       expect(await f.confirm(f.send)).toBe(true)
     }
     expect(f.callHook).toHaveBeenCalledWith('app:auth-changed', 'logout')
+    // Ending a session by itself (a refused workspace, a temporary password) keeps the carts.
+    expect(f.callHook).not.toHaveBeenCalledWith('app:visitor-left')
   })
 
   it.each(['send', 'check', 'cleanup'])('preserves a newer login during %s', async (step) => {

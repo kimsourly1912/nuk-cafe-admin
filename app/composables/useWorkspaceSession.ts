@@ -151,6 +151,7 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
           reset(true)
           await identity.change('logout', surface)
           cleared = identity.generation.value === startedIn + 1
+          if (cleared) await identity.forgetVisitor()
         }
       }
       finally {
