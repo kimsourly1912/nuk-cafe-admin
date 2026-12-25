@@ -342,8 +342,8 @@ export default defineNuxtConfig({
     googleAuth: { clientId: '', clientSecret: '' },
     // Only deployed environments enable the account browser gate (D217).
     humanCheck: { enabled: false, secret: '' },
-    // NUXT_MAINTENANCE_OUTBOX_RETENTION_DAYS: 0 keeps metadata until retention is agreed.
-    maintenance: { outboxRetentionDays: 0, notificationMaxAgeSeconds: 0, deliveryMaxAgeSeconds: 0 },
+    // NUXT_MAINTENANCE_OUTBOX_RETENTION_DAYS: sent messages are deleted after this many days (D322); 0 keeps them.
+    maintenance: { outboxRetentionDays: 30, notificationMaxAgeSeconds: 0, deliveryMaxAgeSeconds: 0 },
     // The dev server's test accounts (server/tasks/dev/, D209): NUXT_DEV_ACCOUNTS_PASSWORD, else DEV_PASSWORD.
     devAccounts: { password: '' },
     // Account emails (docs/server/operations.md → Email, D212): sent through the Worker's `EMAIL`

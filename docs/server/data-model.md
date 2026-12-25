@@ -476,6 +476,19 @@ placed (unpaid) ──payment recorded──► preparing ──► ready ──
 
 **Counter read index (D219):** migration `0049_orders_active_queue` adds `orders_active_queue_idx (tenant_id, branch_id, placed_at, id)` for awaiting-payment/preparing/ready orders. All three active queue reads use its matching literal status term, then exclude expired unpaid orders. Reads stay fresh; old preparing/ready orders are retained. The index adds storage and status-transition maintenance; existing indexes and the finished-day count remain. [Measurement](../reviews/cloudflare-d1-queue-2026-10-27.md).
 
+**History reads (D322):** migration `0073_finished_history_indexes` adds partial indexes that hold only the rows a read asks for, so its cost doesn't grow with the years, with or without planner statistics:
+
+| Index | Rows it holds | Read by |
+|---|---|---|
+| `orders_finished_day_idx (tenant_id, branch_id, business_date)` | Completed and cancelled orders | Counter queue's finished count, Finished today |
+| `orders_finished_customer_idx (tenant_id, customer_id, placed_at, id)` | The same | Your orders |
+| `audit_events_account_made_idx (tenant_id, target_type, target_id)` | Accounts made for a cafe | Staff list |
+| `audit_events_platform_idx (at, id)` | The platform team's own actions | The console's Activity |
+| `outbox_messages_unsent_idx (kind, tenant_id)` | Pending and failed messages | System health |
+| `user_registered_idx (created_at, id)`, `user_guests_idx (updated_at, id)` | Registered accounts; guests not emptied yet | The console's accounts and counts; the daily guest job |
+
+The two on `user` are written by hand in the migration (Better Auth generates that table). [Measurements](../reviews/load-test-2026-12-25.md#after-the-fixes-2026-12-25).
+
 ### KHQR recovery
 
 **KHQR recovery (D266):** `orders:recover-khqr` asks Bakong about each open QR (every 2 minutes while it works, then at 1 and 10 minutes, 1, 6 and 24 hours after it expires). Matching money for an order still awaiting payment is recorded like the counter's check (status/version guard, one payment per order, event and audit with no actor, `collected_by` = the QR's cashier). Money the order can't take opens one review case; money to another account opens none and stops the QR's checks (`account_mismatch`). A payment naming the QR, or a case, ends its checks (`done`); the window's end stops them (`stopped`, with the last problem when Bakong couldn't answer). [Decision](../decisions.md#d266-khqr-recovery-the-server-keeps-checking-each-qr-owners-review-payments-an-order-couldnt-take-2026-11-05). **Check again** ([D298](../decisions.md#d298-khqr-check-again-and-the-owners-telegram-alert-for-review-cases-2026-12-05)) opens the newest 25 unchecked QRs of the last 30 days once more (`stopped` → `open`, due now or when a Bakong rate limit ends), none while earlier ones wait; past their window, the next run asks once and settles each as above. A case's batch also writes the outbox event `orders.khqr_review` (`{ reviewId }`), the owners' Telegram alert.
@@ -536,9 +549,9 @@ Feature: `platform`.
 
 | Table | Columns | Notes |
 |---|---|---|
-| `audit_events` | `tenant_id` (nullable, → organization: the tenant it happened in; `null` = the platform's; D139), `actor_id` (`null` = system), `action`, `target_type`, `target_id`, `branch_id`, `metadata` (JSON, no secrets or personal values), `request_id`, `at` | Append-only, written in the same batch as the change. Indexes: target, `at`, (actor, `at`), (tenant, `at`) |
+| `audit_events` | `tenant_id` (nullable, → organization: the tenant it happened in; `null` = the platform's; D139), `actor_id` (`null` = system), `action`, `target_type`, `target_id`, `branch_id`, `metadata` (JSON, no secrets or personal values), `request_id`, `at` | Append-only, written in the same batch as the change. Indexes: target, `at`, (actor, `at`), (tenant, `at`), and two partial ones (D322) |
 | `idempotency_keys` | `tenant_id` (D139), `actor_id`, `operation`, `key`, `request_hash` (SHA-256 of canonical JSON), `response` (JSON), `created_at`, `expires_at`; unique (`tenant_id`, `actor_id`, `operation`, `key`) | Removed after 24 h; a key counts until removed |
-| `outbox_messages` | `tenant_id` (nullable, → organization: the tenant whose change it is; `null` = the platform's, e.g. account emails; D138), `kind`, `payload` (JSON), `status` (`pending` \| `sent` \| `failed`), `attempts`, `next_attempt_at`, `locked_until` (delivery claim), `claim_token` (owner, D168), `last_error` (one line), `created_at`, `sent_at` | Must-not-lose side effects, delivered at least once by `platform:deliver-outbox` |
+| `outbox_messages` | `tenant_id` (nullable, → organization: the tenant whose change it is; `null` = the platform's, e.g. account emails; D138), `kind`, `payload` (JSON), `status` (`pending` \| `sent` \| `failed`), `attempts`, `next_attempt_at`, `locked_until` (delivery claim), `claim_token` (owner, D168), `last_error` (one line), `created_at`, `sent_at` | Must-not-lose side effects, delivered at least once by `platform:deliver-outbox`; removed 30 days after sending (D322) |
 
 The platform console's own tables (feature `tenants`, D142, D189):
 

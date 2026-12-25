@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import type { OrderSource } from '#shared/contracts/marketing'
@@ -9,15 +9,19 @@ import type { Db } from '#server/utils/batch'
 import { firstRow, inTenant, readPage } from '#server/utils/query'
 import { counterPayments, orderEvents, orderLines, orders } from './orders.schema'
 import type { ItemTotalsRow } from './reports.rules'
-import { orderDetailQueries } from './orders.repository'
+import { activeOrdersWhere, orderDetailQueries } from './orders.repository'
 
 /** The reports' SQL (step 8.1, D110). Money is summed as integers in SQL, never as floats. */
 
 /** A cafe's branch and an instant range `[start, end)`. */
 export interface Range { tenantId: string, branchId: string, start: Date, end: Date }
 
-/** At most one row per method/window, independent of sales volume. One JSON bind respects D1's limit. */
-function paymentsCollectedQuery(db: Db, range: Range, windows: { start: number, end: number }[]) {
+/**
+ * At most one row per method/window, independent of sales volume. One JSON bind respects D1's limit.
+ * The windows cut the whole range and nothing else (`paymentWindows`). The query starts from them and
+ * seeks each one's payments in `counter_payments_branch_idx`: `cross join` fixes that order (D322).
+ */
+function paymentsCollectedQuery(db: Db, branch: Pick<Range, 'tenantId' | 'branchId'>, windows: { start: number, end: number }[]) {
   return db.select({
     method: counterPayments.method,
     amountMinor: sql<number>`sum(${counterPayments.amountMinor})`,
@@ -25,9 +29,14 @@ function paymentsCollectedQuery(db: Db, range: Range, windows: { start: number, 
     collectedAt: sql<Date>`min(${counterPayments.collectedAt})`.mapWith(value => new Date(Number(value))),
     orders: count(),
   })
-    .from(counterPayments)
-    .innerJoin(sql`json_each(${JSON.stringify(windows)}) as bucket`, sql`${counterPayments.collectedAt} >= json_extract(bucket.value, '$.start') and ${counterPayments.collectedAt} < json_extract(bucket.value, '$.end')`)
-    .where(inTenant(counterPayments, range.tenantId, eq(counterPayments.branchId, range.branchId), gte(counterPayments.collectedAt, range.start), lt(counterPayments.collectedAt, range.end)))
+    .from(sql`json_each(${JSON.stringify(windows)}) as bucket`)
+    .crossJoin(counterPayments)
+    .where(inTenant(
+      counterPayments,
+      branch.tenantId,
+      eq(counterPayments.branchId, branch.branchId),
+      sql`${counterPayments.collectedAt} >= json_extract(bucket.value, '$.start') and ${counterPayments.collectedAt} < json_extract(bucket.value, '$.end')`,
+    ))
     .groupBy(counterPayments.method, sql`bucket.key`)
 }
 
@@ -99,17 +108,11 @@ function cancelledUnpaidQuery(db: Db, range: DateRange) {
     .groupBy(by)
 }
 
-/** Live counts of the branch's orders in play (waiting ones only while still due). */
+/** Live counts of the branch's orders in play (waiting ones only while still due). Uses `orders_active_queue_idx`. */
 function currentCountsQuery(db: Db, tenantId: string, branchId: string, now: Date, enabled = true) {
   return db.select({ status: orders.status, n: count() })
     .from(orders)
-    .where(inTenant(
-      orders,
-      tenantId,
-      eq(orders.branchId, branchId),
-      enabled ? undefined : sql`0`,
-      or(inArray(orders.status, ['preparing', 'ready']), and(eq(orders.status, 'awaiting_payment'), gt(orders.paymentDueAt, now))),
-    ))
+    .where(and(activeOrdersWhere(tenantId, branchId, now), enabled ? undefined : sql`0`))
     .groupBy(orders.status)
 }
 

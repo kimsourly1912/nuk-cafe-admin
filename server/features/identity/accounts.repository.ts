@@ -62,6 +62,13 @@ const notSuperadmin = not(superadmin)
 /** Banned now: a timed ban past its end stays on the row until the next sign-in, but holds nobody back. */
 const isBanned = () => and(eq(user.banned, true), or(isNull(user.banExpires), gt(user.banExpires, new Date())))
 
+/**
+ * Registered accounts, for a read of all of them. The range every account is in (`created_at` is
+ * never empty) makes SQLite walk `user_registered_idx`, not every guest too, even when its
+ * statistics are from a time with few guests (D322).
+ */
+const everyRegistered = and(registeredAccount, sql`${user.createdAt} >= 0`)
+
 const withRole = (db: Db, role: 'owner' | 'member') => inArray(user.id, db.select({ id: member.userId }).from(member).where(eq(member.role, role)))
 
 const withAnyMembership = (db: Db) => inArray(user.id, db.select({ id: member.userId }).from(member))
@@ -91,10 +98,10 @@ function kindCondition(db: Db, kind: AccountListQuery['kind']): SQL | undefined 
   }
 }
 
-/** Across cafes: the platform console's registered accounts, newest first, filtered and paginated. A search scans `user` with `instr` (D183). */
+/** Across cafes: the platform console's registered accounts, newest first, filtered and paginated. A search reads every registered account with `instr` (D183); `user_registered_idx` leaves the guests out. */
 export async function listAccounts(db: Db, query: AccountListQuery): Promise<{ rows: PlatformAccountRow[], total: number }> {
   const where = and(
-    registeredAccount,
+    everyRegistered,
     kindCondition(db, query.kind),
     searchIn(query.search, user.name, user.email),
   )
@@ -139,7 +146,7 @@ export async function currentSessions(db: Db, userId: string, now: Date): Promis
 
 /** Registered accounts banned now (the console's Overview, D191). */
 export async function countBanned(db: Db): Promise<number> {
-  const rows = await db.select({ total: count() }).from(user).where(and(registeredAccount, isBanned()))
+  const rows = await db.select({ total: count() }).from(user).where(and(everyRegistered, isBanned()))
   return rows[0]?.total ?? 0
 }
 

@@ -512,6 +512,13 @@
       "when": 1797222678362,
       "tag": "0072_guest_order_name",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "6",
+      "when": 1798187234190,
+      "tag": "0073_finished_history_indexes",
+      "breakpoints": true
     }
   ]
 }

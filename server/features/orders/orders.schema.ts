@@ -71,6 +71,11 @@ export const orders = sqliteTable('orders', {
   // Queue polls skip finished history and return active orders in their display order (D219).
   index('orders_active_queue_idx').on(t.tenantId, t.branchId, t.placedAt, t.id)
     .where(sql`${t.status} in ('awaiting_payment', 'preparing', 'ready')`),
+  // Finished today, its count on every queue poll, and a customer's past orders (D322).
+  index('orders_finished_day_idx').on(t.tenantId, t.branchId, t.businessDate)
+    .where(sql`${t.status} in ('completed', 'cancelled')`),
+  index('orders_finished_customer_idx').on(t.tenantId, t.customerId, t.placedAt, t.id)
+    .where(sql`${t.status} in ('completed', 'cancelled')`),
   // The counter's finished orders of a business day (step 10.2).
   index('orders_branch_date_idx').on(t.branchId, t.businessDate),
   // A dining table's history (D200): whether an order was placed at it.

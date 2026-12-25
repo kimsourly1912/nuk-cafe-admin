@@ -1,9 +1,10 @@
 import type { BakongTokenState, JobHealth, PlatformHealth } from '#shared/contracts/platform-health'
-import { TELEGRAM_HEALTH_DAYS } from '#shared/contracts/platform-health'
+import { databaseLevel, TELEGRAM_HEALTH_DAYS } from '#shared/contracts/platform-health'
 import { BAKONG_TOKEN_WARNING_DAYS } from '#shared/contracts/orders'
 import { SCHEDULED_JOBS } from '#shared/scheduled-tasks'
 import type { CafeRef } from '#shared/contracts/tenants'
 import type { Db } from '#server/utils/batch'
+import { databaseSize } from '#server/utils/database-size'
 import { toIso } from '#server/utils/time'
 import { telegramDeliveryHealth } from '#server/features/notifications'
 import { bakongTokenExpiries } from '#server/features/orders'
@@ -12,7 +13,7 @@ import * as repo from './tenants.repository'
 
 /**
  * The platform console's System health (step P4, D192): read-only counts and dates from the
- * outbox, the scheduled jobs, Telegram deliveries and the Bakong tokens' expiry, each cafe named
+ * database's size, the outbox, the scheduled jobs, Telegram deliveries and the Bakong tokens' expiry, each cafe named
  * and linked. Never a secret or a message: each feature answers counts and dates, and only these
  * fields are put together here.
  */
@@ -27,7 +28,8 @@ function bakongState(expiresAt: Date | null, now: Date): BakongTokenState {
 }
 
 export async function getPlatformHealth(db: Db, now = new Date()): Promise<PlatformHealth> {
-  const [outbox, runs, telegram, tokens] = await Promise.all([
+  const [size, outbox, runs, telegram, tokens] = await Promise.all([
+    databaseSize(db),
     outboxHealth(db),
     jobRunRows(db),
     telegramDeliveryHealth(db, new Date(now.getTime() - TELEGRAM_HEALTH_DAYS * DAY_MS)),
@@ -56,6 +58,7 @@ export async function getPlatformHealth(db: Db, now = new Date()): Promise<Platf
     .sort((a, b) => (b.dead - a.dead) || (b.failing - a.failing) || (b.waiting - a.waiting) || a.kind.localeCompare(b.kind))
   return {
     checkedAt: toIso(now),
+    database: size === null ? null : { bytes: size, level: databaseLevel(size) },
     outbox: {
       waiting: groups.reduce((sum, group) => sum + group.waiting, 0),
       failing: groups.reduce((sum, group) => sum + group.failing, 0),

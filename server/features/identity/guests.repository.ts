@@ -1,4 +1,4 @@
-import { and, asc, eq, exists, gt, gte, inArray, isNull, lt, not, or } from 'drizzle-orm'
+import { and, asc, eq, exists, gt, gte, inArray, isNull, lt, not, or, sql } from 'drizzle-orm'
 import type { SQL, SQLWrapper } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
 import { account, session, user } from '#server/db/tables'
@@ -14,8 +14,8 @@ export const EMPTIED_GUEST_NAME = 'Guest'
  */
 function idleGuest(db: Db, cutoff: Date): SQL {
   return and(
-    eq(user.isAnonymous, true),
-    isNull(user.anonymizedAt),
+    // The condition of `user_guests_idx` (migration 0073), written out so SQLite can use it (D322).
+    sql`${user.isAnonymous} = 1 and ${user.anonymizedAt} is null`,
     lt(user.updatedAt, cutoff),
     not(exists(db.select({ id: session.id }).from(session).where(and(eq(session.userId, user.id), gte(session.updatedAt, cutoff))))),
   )!
@@ -31,7 +31,7 @@ export interface GuestCursor {
 
 /**
  * Across cafes: a guest is a person's (D156). The next idle guests after `after`, oldest change
- * first. Scans `user` (no index serves `is_anonymous`): one daily job, bounded by its pages.
+ * first. Uses `user_guests_idx`: guests not emptied yet, by their last change.
  */
 export function idleGuests(db: Db, cutoff: Date, after: GuestCursor | null, limit: number): Promise<GuestCursor[]> {
   const next = after ? or(gt(user.updatedAt, after.updatedAt), and(eq(user.updatedAt, after.updatedAt), gt(user.id, after.id))) : undefined

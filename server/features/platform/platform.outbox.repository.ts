@@ -69,7 +69,7 @@ export async function oldestDueOutbox(db: Db, now: Date): Promise<Date | null> {
   return row?.at ?? null
 }
 
-/** Across cafes: unsent outbox messages per kind and cafe (`outbox_messages_due_idx` by status); sent ones are not read. */
+/** Across cafes: unsent outbox messages per kind and cafe (`outbox_messages_unsent_idx`, so the statuses are written out); sent ones are not read. */
 export async function outboxHealth(db: Db): Promise<OutboxHealthRow[]> {
   const rows = await db.select({
     kind: outboxMessages.kind,
@@ -79,7 +79,7 @@ export async function outboxHealth(db: Db): Promise<OutboxHealthRow[]> {
     dead: sql<number>`sum(case when ${outboxMessages.status} = 'failed' then 1 else 0 end)`.mapWith(Number),
     oldestAt: min(outboxMessages.createdAt),
   }).from(outboxMessages)
-    .where(inArray(outboxMessages.status, ['pending', 'failed']))
+    .where(sql`${outboxMessages.status} in ('pending', 'failed')`)
     .groupBy(outboxMessages.kind, outboxMessages.tenantId)
   return rows
 }
@@ -165,7 +165,7 @@ export async function redactExpiredMail(db: Db, now: Date, limit: number): Promi
   return rows.length
 }
 
-/** Across cafes: opt-in metadata retention. Never touches financial history, audit, pending or failed work. */
+/** Across cafes: metadata retention (`outbox_messages_sent_idx`). Never touches financial history, audit, pending or failed work. */
 export async function deleteSentOutboxBefore(db: Db, before: Date, limit: number): Promise<number> {
   return deleteOldest(db, outboxMessages, outboxMessages.id, and(eq(outboxMessages.status, 'sent'), lt(outboxMessages.sentAt, before))!, [asc(outboxMessages.sentAt), asc(outboxMessages.id)], limit)
 }

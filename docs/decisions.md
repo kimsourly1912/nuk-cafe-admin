@@ -3850,6 +3850,18 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternatives:** the check on every guest order: it would slow every returning customer for no gain. Per-address limits for staff: one busy tablet would use up its colleagues' count. A cache key with an allowlist of query values: a render per promotion and per source, for a page that is the same.
 - **Consequences:** while Turnstile can't be reached, a new customer can't order without an account and is sent to the counter. A new query value the menu page needs is read after mounting, never on the server. Bindings count per location and approximately: they bound a script, they aren't quotas. Follow-up to D103, D121, D122, D156 and D217.
 
+### D322: Reads that don't grow with history, sent messages kept 30 days, a warning at 6 and 8 GB (2026-12-25)
+
+- **Context:** the [load test](reviews/load-test-2026-12-25.md) found screens that read a cafe's whole history when SQLite has no planner statistics, a report that compared every payment with every day, console pages that read whole tables, and a database that reaches D1's 10 GB in about 13 months.
+- **Decision:**
+  - **Partial indexes, with the condition written out in the query** (migration 0073). SQLite then uses them with no, old or fresh statistics. A plain index would not do: it moved other queries to worse plans.
+  - **Reports start from the days** and look up each day's payments. "Orders in play now" uses the counter queue's active-order condition. A test keeps the old queries as the reference and compares every answer.
+  - **Sent outbox messages are deleted after 30 days** by the hourly job, in batches of 500. Waiting and failed ones are never deleted.
+  - **The size comes with every D1 answer** (`meta.size_after`), so the warning at 6 and 8 GB needs no new service or secret. `/api/health` is public and names only the level; the watchdog tells the ops chat once per level and in its weekly message.
+  - **Migrations that add an index end with `PRAGMA optimize`.**
+- **Alternatives:** relying on statistics: they are missing on a new database and go out of date. Forcing an index by name: a query fails if the index is ever renamed. A daily totals table: a second truth to keep right; not needed at these numbers. Cloudflare's API for the size: a token to keep.
+- **Consequences:** each finished order writes two more index rows. A new platform action needs a migration that makes `audit_events_platform_idx` again (`pnpm nuxt db generate` shows it). Promotion results and the number of round trips are left as they are. Moving old orders out is [planned](plans/archive.md), not built. Changes D168 (retention was off by default); follow-up to D183, D191, D219, D224 and D265.
+
 ### D323: A paused cafe takes no new orders, but finishes the ones it has (2026-12-25)
 
 - **Context:** a pause (D142) closed everything. A customer who had paid couldn't collect, a cashier couldn't take or return money, and an owner couldn't refund. The owner decided: no new orders, but staff finish what was already there.

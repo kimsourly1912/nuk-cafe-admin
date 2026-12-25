@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
-import { expect, it } from 'vitest'
-import { operationalHealth } from '#server/utils/health'
+import { expect, it, vi } from 'vitest'
+import { healthAnswer, operationalHealth } from '#server/utils/health'
 import { outboxStatement, saveJobCursor } from '#server/features/platform'
 import { outboxMessages } from '#server/features/platform/platform.schema'
 import { notificationDeliveries, telegramDestinations } from '#server/features/notifications/notifications.schema'
@@ -47,4 +47,18 @@ it('detects an overdue notification even when the outbox is empty', async () => 
   expect(await operationalHealth(db, settings, now)).toBe(false)
   await db.update(notificationDeliveries).set({ status: 'failed' }).where(eq(notificationDeliveries.id, 'delivery'))
   expect(await operationalHealth(db, settings, now)).toBe(true)
+})
+
+it('names a database over 6 and 8 GB, and nothing else about it (D322)', async () => {
+  const db = await createTestDb()
+  // Local SQLite says no size.
+  expect(await healthAnswer(db, disabled)).toEqual({ status: 'ok' })
+  const run = vi.spyOn(db, 'run')
+  for (const [size, database] of [[1, undefined], [5_999_999_999, undefined], [6e9, 'over-6-gb'], [7_999_999_999, 'over-6-gb'], [8e9, 'over-8-gb'], [11e9, 'over-8-gb']] as const) {
+    run.mockResolvedValueOnce({ meta: { size_after: size } } as never)
+    expect(await healthAnswer(db, disabled)).toEqual(database ? { status: 'ok', database } : { status: 'ok' })
+  }
+  // A large database never hides a problem.
+  run.mockResolvedValueOnce({ meta: { size_after: 9e9 } } as never)
+  await expect(healthAnswer(db, { ...disabled, notificationMaxAgeSeconds: 300 })).rejects.toThrow('no recent success')
 })
