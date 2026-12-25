@@ -296,6 +296,54 @@ describe('deleting the account (D237)', () => {
     expect(refusals).toHaveLength(2)
     expect(problems.filter(p => !refusals.includes(p))).toEqual([])
   })
+
+  /** A new account of its own, signed in on the menu, with the dialog open. */
+  async function openDialog(prepare?: (userId: string) => Promise<unknown>) {
+    const email = `delete-${crypto.randomUUID()}@example.com`
+    const password = 'a-password-to-delete-81'
+    const signUp = await fetch(url('/api/auth/sign-up/email'), { method: 'POST', headers: { 'content-type': 'application/json', origin, ...clientHeaders() }, body: JSON.stringify({ email, password, name: 'Leaving Soon' }) })
+    expect(signUp.status).toBe(200)
+    const { user } = await signUp.json() as { user: { id: string } }
+    const { page, problems } = await open('/sign-in?redirect=/c/nuk')
+    await signIn(page, { email, password })
+    await page.waitForURL(url('/c/nuk'))
+    if (prepare) {
+      await prepare(user.id)
+      await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    }
+    await button(page, 'LS, account: Leaving Soon').click()
+    await button(page, 'Delete account').click()
+    const dialog = page.getByRole('dialog', { name: 'Delete your account?' })
+    await dialog.waitFor()
+    return { page, problems, dialog, email, userId: user.id }
+  }
+
+  it('an account that signs in with Google only is told to set a password first, never asked for one (D317)', async () => {
+    const { page, dialog, email, userId } = await openDialog(id => sql('update account set provider_id = ?, password = null where user_id = ?', ['google', id]))
+    await dialog.getByText('Set a password first').waitFor()
+    expect(await dialog.getByLabel('Your password').count()).toBe(0)
+    expect(await dialog.getByRole('button', { name: 'Delete account' }).count()).toBe(0)
+
+    // The way there works to the end: a password, then the deletion.
+    await dialog.getByRole('link', { name: 'Forgot password' }).click()
+    await page.waitForURL(u => u.pathname === '/forgot-password')
+    await page.getByLabel('Email').fill(email)
+    await button(page, 'Send reset link').click()
+    await heading(page, 'Check your email').waitFor()
+    await page.goto(await mailLink(email, 'identity.reset-password'), { waitUntil: 'hydration' })
+    const password = 'my-first-password-here-72'
+    await page.getByLabel('New password').fill(password)
+    await page.getByLabel('New password').press('Enter')
+    await page.waitForURL(u => u.pathname === '/sign-in')
+    await signIn(page, { email, password })
+    await page.waitForURL(url('/c/nuk'))
+    await button(page, 'LS, account: Leaving Soon').click()
+    await button(page, 'Delete account').click()
+    await dialog.getByLabel('Your password').fill(password)
+    await dialog.getByRole('button', { name: 'Delete account' }).click()
+    await toast(page, 'Your account was deleted').waitFor()
+    expect(await sql('select name from user where id = ?', [userId])).toEqual([{ name: 'Deleted account' }])
+  })
 })
 
 describe('verifying the email', () => {

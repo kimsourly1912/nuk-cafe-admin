@@ -3,17 +3,22 @@
  * "Delete your account?" (D237): what goes (sign-in everywhere, name, email and phone in every
  * cafe), what stays (the cafes' past orders, without the name), then the password. Open via
  * `useOverlay().create(DeleteAccountModal)`; emits `close(true)` once deleted, `close()` otherwise.
+ * An account that signs in with Google only never had a password: it's told to set one first, with
+ * the way there (D317).
  * A refusal stays here (toasts are out of reach while it's open), the password kept for a retry.
  */
 import type { FormSubmitEvent } from '@nuxt/ui'
 import { deleteAccountSchema } from '#shared/contracts/account'
 import type { DeleteAccountInput } from '#shared/contracts/account'
 import { useDeleteAccount } from '../composables/useCustomerAccount'
+import { ACCOUNT_PATHS, accountLink } from '../utils/account'
 import PasswordInput from './PasswordInput.vue'
 
-defineProps<{ email: string }>()
+defineProps<{ email: string, hasPassword: boolean }>()
 const emit = defineEmits<{ 'close': [deleted?: boolean], 'update:open': [open: boolean] }>()
 
+const route = useRoute()
+const forgotLink = computed(() => accountLink(ACCOUNT_PATHS.forgotPassword, route.fullPath))
 const schema = deleteAccountSchema
 const state = reactive({ password: '' })
 const saving = ref(false)
@@ -83,7 +88,16 @@ async function onSubmit({ data }: FormSubmitEvent<DeleteAccountInput>) {
             You can create a new account with this email later.
           </li>
         </ul>
+        <UAlert
+          v-if="!hasPassword"
+          color="info"
+          variant="subtle"
+          icon="i-lucide-key-round"
+          title="Set a password first"
+          description="You sign in with Google, so this account has no password yet. Use Forgot password to set one, sign in with it, then delete your account."
+        />
         <UFormField
+          v-else
           label="Your password"
           name="password"
           required
@@ -109,6 +123,14 @@ async function onSubmit({ data }: FormSubmitEvent<DeleteAccountInput>) {
           @click="emit('close')"
         />
         <UButton
+          v-if="!hasPassword"
+          label="Forgot password"
+          :to="forgotLink"
+          class="max-sm:flex-1 max-sm:justify-center"
+          @click="emit('close')"
+        />
+        <UButton
+          v-else
           type="submit"
           form="delete-account-form"
           label="Delete account"

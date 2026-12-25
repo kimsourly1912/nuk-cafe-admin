@@ -36,10 +36,10 @@ const initials = computed(() => (account.value ? initialsOf(account.value.name, 
 
 const overlay = useOverlay()
 const withDeleteAccount = useDialogFile(() => import('./DeleteAccountModal.vue'), 'Could not open Delete account')
-function deleteAccount(email: string) {
+function deleteAccount(props: { email: string, hasPassword: boolean }) {
   return withDeleteAccount(async (modal) => {
     // Deleted: signed out everywhere, so back to this cafe's menu, signed out.
-    if (await overlay.create(modal, { destroyOnClose: true }).open({ email }).result) await navigateTo(tenantPath('/'))
+    if (await overlay.create(modal, { destroyOnClose: true }).open(props).result) await navigateTo(tenantPath('/'))
   })
 }
 </script>
@@ -139,7 +139,7 @@ function deleteAccount(email: string) {
       <AccountMenuContent
         :account="account"
         @close="open = false"
-        @delete="deleteAccount(account.email)"
+        @delete="deleteAccount({ email: account.email, hasPassword: account.hasPassword })"
       />
     </template>
   </UPopover>

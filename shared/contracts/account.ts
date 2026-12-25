@@ -125,6 +125,8 @@ export const customerAccountSchema = v.object({
   createdAt: v.string(),
   /** Links for the account menu, decided on the server; each workspace still checks access itself. */
   workspaces: v.array(v.picklist(WORKSPACES)),
+  /** False: signs in with Google only, so it sets a password before deleting itself (D317). */
+  hasPassword: v.boolean(),
   /**
    * Orders this browser placed as a guest before signing in here, waiting for the person to say
    * whether they join the account (D317). `0`: a guest was here with no saved order. `null`: nothing to ask.

@@ -1,12 +1,12 @@
 import type { ShopMe } from '#shared/contracts/account'
 import { api, signedIn } from '#server/orpc/base'
 import { ensureProfile } from '#server/features/customers'
-import { workspacesOf } from '#server/features/identity'
+import { hasPasswordAccount, workspacesOf } from '#server/features/identity'
 import { countGuestOrders } from '#server/features/orders'
 
 /**
  * The customer site's session check (D97, D156): a guest, or the account with its profile at this
- * cafe (made on first visit), the workspaces its menu links to, and the guest orders to ask about.
+ * cafe (made on first visit), the workspaces its menu links to, whether it has a password, and the guest orders to ask about.
  */
 export const shopMeProcedures = api.shop.me.router({
   get: api.shop.me.get
@@ -24,6 +24,7 @@ export const shopMeProcedures = api.shop.me.router({
         emailVerified: session!.user.emailVerified,
         ...profile,
         workspaces: await workspacesOf(db, session!.user as Parameters<typeof workspacesOf>[1], context.actor.tenantId),
+        hasPassword: await hasPasswordAccount(db, context.actor.userId),
         guestOrders: guest ? await countGuestOrders(db, guest.guestId) : null,
       }
     }),

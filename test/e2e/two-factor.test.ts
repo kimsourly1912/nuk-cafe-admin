@@ -244,7 +244,7 @@ describe('signing in with two-step sign-in', () => {
         signedIn = true
         return { token: 't', user }
       },
-      'GET /shop/me': () => ({ guest: false, name: 'Ops', email: user.email, emailVerified: true, memberCode: 'ABCD-EFGH', phone: null, marketingOptIn: false, createdAt: '2026-10-01T00:00:00.000Z', workspaces: [], guestOrders: null }),
+      'GET /shop/me': () => ({ guest: false, name: 'Ops', email: user.email, emailVerified: true, memberCode: 'ABCD-EFGH', phone: null, marketingOptIn: false, createdAt: '2026-10-01T00:00:00.000Z', workspaces: [], hasPassword: true, guestOrders: null }),
       // The menu it returns to: held back, it isn't what this test checks.
       'GET /public/branches': menu.handler,
       'GET /public/menu': menu.handler,
