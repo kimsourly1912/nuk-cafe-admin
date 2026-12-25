@@ -32,7 +32,7 @@ export const registeredAccount = or(eq(user.isAnonymous, false), isNull(user.isA
 export const emailProven = (db: Db) => and(eq(user.emailVerified, true), not(confirmationUnknown(db, user.id)))!
 
 /** As `accountCanSignIn`, for a person who isn't here now: a ban past its end still sits on the row until their next sign-in, which clears it. */
-const couldSignIn = (now: Date) => and(isNull(user.anonymizedAt), or(eq(user.banned, false), isNull(user.banned), lte(user.banExpires, now)))!
+export const couldSignIn = (now: Date) => and(isNull(user.anonymizedAt), or(eq(user.banned, false), isNull(user.banned), lte(user.banExpires, now)))!
 
 /** An owner's membership whose account can sign in; reused by reads and the last-owner guard. */
 export const ownerCanSignIn = (db: Db, accountCondition?: SQL): SQL => and(
