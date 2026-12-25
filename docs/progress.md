@@ -4,7 +4,7 @@
 
 ### Speed and storage after the load test (2026-12-25)
 
-- [#PRB](https://github.com/kimsourly1912/nuk-cafe-admin/pull/PRB) makes the counter, Your orders, reports, staff list and console read only the rows they show, with or without planner statistics (migration 0073, same report answers), deletes sent outbox messages after 30 days, warns at 6 and 8 GB, and plans [moving old orders out](plans/archive.md) (D322).
+- [#447](https://github.com/kimsourly1912/nuk-cafe-admin/pull/447) makes the counter, Your orders, reports, staff list and console read only the rows they show, with or without planner statistics (migration 0073, same report answers), deletes sent outbox messages after 30 days, warns at 6 and 8 GB, and plans [moving old orders out](plans/archive.md) (D322).
 
 ### Finishing the orders of a paused cafe (2026-12-25)
 
