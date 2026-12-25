@@ -35,7 +35,7 @@ async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof schema>>)
 <template>
   <AppModal
     :title="password ? 'Temporary password' : `Set a temporary password for ${account.name}?`"
-    :description="password ? undefined : 'Their current password stops working and every device they use is signed out. They choose a new password at their next sign-in.'"
+    :description="password ? undefined : 'Their current password stops working and every device they use is signed out. They choose a new password at their next sign-in, and confirm their email again.'"
     :dismissible="!password && !saving"
     :close="!password"
   >

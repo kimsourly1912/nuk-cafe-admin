@@ -251,6 +251,7 @@ const emailConfirmedAudit = (db: Db, userId: string) =>
 
 export function updateTemporaryPasswordStatement(db: Db, userId: string, expected: Date, next: Date): Statement {
   return db.update(user)
-    .set({ mustChangePassword: true, updatedAt: next })
+    // The email is confirmed again by the person only (D316), as after a cafe's reset.
+    .set({ mustChangePassword: true, emailVerified: false, updatedAt: next })
     .where(and(changeable(userId, expected), accountCanSignIn))
 }

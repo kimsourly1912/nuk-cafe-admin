@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { accountListQuerySchema } from '#shared/contracts/accounts'
 import * as v from 'valibot'
 import type { Db } from '#server/utils/batch'
-import { account, auditEvents, member, session, twoFactor, user } from '#server/db/tables'
+import { account, auditEvents, member, session, twoFactor, user, verification } from '#server/db/tables'
 import { addBranchStaff, createAdmin, createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { createTestAuth, signIn } from '#server/tests/support/auth'
 import type { TestAuth } from '#server/tests/support/auth'
@@ -283,6 +283,19 @@ describe('a temporary password', () => {
     expect(rows).toHaveLength(1)
     expect(JSON.stringify(rows[0])).not.toContain(temporaryPassword)
     expect(rows[0]!.metadata).toEqual({ reason: 'Owner lost access' })
+  })
+
+  it('makes a confirmed email unconfirmed until the person proves it: a reset by email then ends two-step sign-in too (D316)', async () => {
+    const userId = await signUp('dara@example.com')
+    await db.update(user).set({ emailVerified: true, twoFactorEnabled: true }).where(eq(user.id, userId))
+    await db.insert(twoFactor).values({ id: 'tf', secret: 'sealed-secret', backupCodes: 'sealed-codes', userId })
+    const { account: changed } = await setTemporaryPassword(db, actor, userId, { version: await versionOf(userId), reason: 'Lost access' })
+    expect(changed).toMatchObject({ emailVerified: false, twoFactorEnabled: true })
+
+    await auth.api.requestPasswordReset({ body: { email: 'dara@example.com' } })
+    const [reset] = await db.select().from(verification).where(eq(verification.value, userId))
+    await auth.api.resetPassword({ body: { newPassword: 'a password of their own', token: reset!.identifier.replace('reset-password:', '') } })
+    expect(await getPlatformAccount(db, userId)).toMatchObject({ emailVerified: true, twoFactorEnabled: false, mustChangePassword: false })
   })
 
   it('works for an account that had no password', async () => {

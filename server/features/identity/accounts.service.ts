@@ -155,7 +155,8 @@ export async function signOutAccount(db: Db, actor: PlatformAccountActor, userId
 
 /**
  * Gives an account a temporary password, returned once (as D115 for staff): the account must choose
- * its own at the next sign-in, and every session ends, so whoever knew the old password is out.
+ * its own at the next sign-in, and every session ends, so whoever knew the old password is out. The
+ * email is unconfirmed until the person proves it again (D316).
  * For an owner or customer who lost access while email can't be sent (Q4). Never for a banned
  * account (unban first).
  */
