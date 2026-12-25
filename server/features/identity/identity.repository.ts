@@ -60,8 +60,8 @@ export function checkoutBuyer(db: Db, userId: string) {
   }).from(user).where(eq(user.id, userId)))
 }
 
-/** A new order must still have a usable buyer when its batch commits. */
-export function checkoutBuyerGuard(db: Db, userId: string): Statement {
+/** A new order must still have a usable buyer when its batch commits. `userId` may be a scalar subquery. */
+export function checkoutBuyerGuard(db: Db, userId: string | SQL): Statement {
   return requireCount(db, db.$count(user, and(
     eq(user.id, userId), accountCanSignIn,
     or(eq(user.mustChangePassword, false), isNull(user.mustChangePassword)),

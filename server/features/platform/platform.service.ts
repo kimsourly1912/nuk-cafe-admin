@@ -150,6 +150,8 @@ export const accountsCreatedFor = auditRepo.accountsCreatedFor
 export const accountCreationCount = auditRepo.accountCreationCount
 export const confirmationUnknown = auditRepo.confirmationUnknown
 export const EMAIL_CONFIRMED_ACTION = auditRepo.EMAIL_CONFIRMED_ACTION
+export const accountLinkedTo = auditRepo.accountLinkedTo
+export const GUEST_LINK_ACTION = auditRepo.GUEST_LINK_ACTION
 
 /** System health (P4, D192): each job's latest outcome, and unsent outbox messages per kind and cafe. */
 export async function recordJobRun(db: Db, job: string, outcome: 'success' | 'failure', now: Date): Promise<void> {

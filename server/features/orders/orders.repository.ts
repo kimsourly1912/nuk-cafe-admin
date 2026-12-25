@@ -8,6 +8,7 @@ import { branches, user } from '#server/db/tables'
 import type { Db, Statement } from '#server/utils/batch'
 import { insertAll, readInChunks, requireAtMost, requireCount } from '#server/utils/batch'
 import type { PageQuery } from '#server/utils/query'
+import { accountLinkedTo } from '#server/features/platform'
 import { byId, captureSnapshotGuard, firstRow, inTenant, readPage } from '#server/utils/query'
 import { bakongTokens, counterPayments, exchangeRates, khqrCharges, khqrSettings, orderEvents, orderLines, orders } from './orders.schema'
 
@@ -47,8 +48,8 @@ export interface NewOrder {
   id: string
   tenantId: string
   branchId: string
-  customerId: string
-  guestName?: string | null
+  customerId: string | SQL<string>
+  guestName?: string | SQL<string | null> | null
   businessDate: string
   orderType: OrderType
   tableId: string | null
@@ -92,12 +93,25 @@ export function insertOrderStatement(db: Db, order: NewOrder): Statement {
   return db.insert(orders).values({ ...order, pickupNumber: next, status: 'awaiting_payment' })
 }
 
+/**
+ * Across cafes: who a guest's new order belongs to, resolved by the statement that uses it: the
+ * account their orders joined, if they did (D156), which has its own name; else the guest, under
+ * the name given.
+ */
+export function guestBuyer(db: Db, guestId: string, guestName: string) {
+  const account = accountLinkedTo(db, guestId)
+  return {
+    customerId: sql<string>`coalesce(${account}, ${guestId})`,
+    guestName: sql<string | null>`case when ${account} is null then ${guestName} end`,
+  }
+}
+
 /** The lines, in pieces small enough for D1's parameter limit (30 lines at most anyway). */
 export function insertLinesStatements(db: Db, tenantId: string, orderId: string, lines: NewOrderLine[]): Statement[] {
   return insertAll(db, orderLines, lines.map(line => ({ ...line, tenantId, orderId })))
 }
 
-const dueUnpaid = (tenantId: string, customerId: string, now: Date) =>
+const dueUnpaid = (tenantId: string, customerId: string | SQL, now: Date) =>
   inTenant(orders, tenantId, eq(orders.customerId, customerId), eq(orders.status, 'awaiting_payment'), gt(orders.paymentDueAt, now))
 
 /**
@@ -105,7 +119,7 @@ const dueUnpaid = (tenantId: string, customerId: string, now: Date) =>
  * this batch inserts (put it after the insert). Concurrent placements can't both slip under it.
  * Uses `orders_tenant_customer_status_due_idx`, including the strict payment deadline range (D265).
  */
-export function requireUnpaidAtMost(db: Db, tenantId: string, customerId: string, now: Date, max: number): Statement {
+export function requireUnpaidAtMost(db: Db, tenantId: string, customerId: string | SQL, now: Date, max: number): Statement {
   return requireAtMost(db, db.$count(orders, dueUnpaid(tenantId, customerId, now)), max)
 }
 
@@ -569,7 +583,7 @@ export function moveOrdersStatement(db: Db, fromCustomerId: string, toCustomerId
 }
 
 /** Due unpaid orders, for the refusal after an atomic checkout guard rolls back. */
-export async function countUnpaid(db: Db, tenantId: string, customerId: string, now: Date): Promise<number> {
+export async function countUnpaid(db: Db, tenantId: string, customerId: string | SQL, now: Date): Promise<number> {
   return db.$count(orders, dueUnpaid(tenantId, customerId, now))
 }
 

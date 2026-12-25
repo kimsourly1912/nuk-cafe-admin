@@ -15,6 +15,7 @@ import { createTestAuth, sessionHeaders } from '#server/tests/support/auth'
 import type { TestAuth } from '#server/tests/support/auth'
 import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
+import { interleavedBatch } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 
@@ -68,6 +69,9 @@ async function signInAsGuest() {
   const sessionUser = (await auth.api.getSession({ headers: session }))!.user as SessionUser
   return { headers: session, sessionUser, actor: await authorizeCustomer(db, sessionUser, TEST_TENANT) }
 }
+
+/** Runs `meanwhile` right before the batch that inserts the order, after all of its checks. */
+const beforeOrderInsert = (target: Db, meanwhile: () => Promise<unknown>) => interleavedBatch(target, statement => statement.startsWith('insert into "orders"'), meanwhile)
 
 const nameOf = async (userId: string) => (await db.select({ name: user.name }).from(user).where(eq(user.id, userId)))[0]!.name
 
@@ -166,6 +170,30 @@ describe('a guest (D156)', () => {
     }
     const period = { branchId, from: '2026-09-28', to: '2026-09-28' }
     expect((await reportSummary(db, TEST_TENANT, period, NOON)).cancelledUnpaid).toEqual({ customer: 2, cafe: 0, system: 0 })
+  })
+
+  it.each(['before', 'after'] as const)('an order saved %s the guest joins an account ends with the account', async (saved) => {
+    const guest = await signInAsGuest()
+    const account: Actor = { userId: (await createUser(db, 'dara@example.com', 'Dara')).id, tenantId: TEST_TENANT, role: 'customer' }
+    const join = () => moveGuestOrders(db, guest.actor.userId, account.userId)
+    // `after`: the guest passed every check, then joins just before the order's own batch.
+    const { orderId } = await placeOrder(saved === 'after' ? beforeOrderInsert(db, join) : db, guest.actor, input({ guestName: 'Srey' }), crypto.randomUUID(), NOON)
+    if (saved === 'before') await join()
+
+    expect(await db.select({ customerId: orders.customerId, guestName: orders.guestName }).from(orders)).toEqual([{ customerId: account.userId, guestName: null }])
+    expect((await getOrder(db, account, orderId)).id).toBe(orderId)
+    await expectApiError(() => getOrder(db, guest.actor, orderId), 404, 'NOT_FOUND')
+    expect((await getCounterOrder(db, { ...admin, branchId }, orderId)).customer.name).toBe('Dara')
+  })
+
+  it('an order that follows a guest to an account counts towards the account\'s two unpaid orders', async () => {
+    const guest = await signInAsGuest()
+    const account: Actor = { userId: (await createUser(db)).id, tenantId: TEST_TENANT, role: 'customer' }
+    await place(account)
+    await place(account)
+    const late = beforeOrderInsert(db, () => moveGuestOrders(db, guest.actor.userId, account.userId))
+    await expectApiError(() => placeOrder(late, guest.actor, input({ guestName: 'Srey' }), crypto.randomUUID(), NOON), 409, 'TOO_MANY_UNPAID_ORDERS')
+    expect(await db.select().from(orders)).toHaveLength(2)
   })
 
   it('moves orders in every cafe, and nobody else\'s', async () => {
