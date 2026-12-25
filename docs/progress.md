@@ -6,6 +6,10 @@
 
 - [#446](https://github.com/kimsourly1912/nuk-cafe-admin/pull/446) lets staff finish, customers follow and owners refund the orders a paused cafe already has, from one list of routes that refuses the rest (owner's decision, D323), shows an ended ban as ended, makes the account pages follow a former address, and fixes the cause of the flaky checkout browser test.
 
+### The tester docs are frozen (2026-12-25)
+
+- [#444](https://github.com/kimsourly1912/nuk-cafe-admin/pull/444) ends the duty to update `tester-docs/` (D320): its tests read only that folder, CI's check job fetches one commit, and every `/docs` page says it may not match the app.
+
 ### First load test: 5,000 users a day (2026-12-25)
 
 - [#442](https://github.com/kimsourly1912/nuk-cafe-admin/pull/442) adds `scripts/load.mjs` (local only, not in CI) and the [results](reviews/load-test-2026-12-25.md): yes, after fixes. Orders stayed right at 10 times a rush; without planner statistics some screens read a cafe's whole history, and D1's 10 GB is reached in about 13 months. No product code changed; fixes wait for the owner.

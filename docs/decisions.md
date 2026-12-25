@@ -3823,6 +3823,19 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternatives:** a column that marks a chat as disconnected by the system: a migration for what its audit entry already records. Sending late posts after Resume: an offer of last week as news. Refusing a former address with an error the app handles: every screen would have to retry its own write, and an older open page couldn't. Moving at once: a typed name or a payment sheet would be lost.
 - **Consequences:** the `notifications.destination.disconnect` audit entries with a reason feed the Telegram page: keep them. A client other than a browser must follow a 307. An installed app keeps the address it was installed from: it opens at the new one, with the browser's address bar, until it is installed again. Follow-up to D113, D142, D157, D189 and D193.
 
+### D320: The tester docs are frozen (2026-12-25)
+
+- **Context:** every screen change had to update its page in `tester-docs/`, and a test failed when a page's source file had a newer commit than the page, so almost any code change forced an edit. The owner: "the tester-docs should not update it anymore because it take time for our implementation" (2026-12-25).
+- **Decision:**
+  - `tester-docs/` and its pages stay as they are. No pull request updates them or adds pages, and they are not the truth about the app. The rule is in AGENTS.md.
+  - Every `/docs` page says it is frozen since 2026-12-25 and may not match the app (one line in the layout).
+  - The tests of `tester-docs/` read only that folder. Gone: the staleness check, and the checks that a page's sources, its links to repository files and its icons exist in the app. The layer keeps its own copy of the QR drawing and lists its own icons, so moving or removing the app's doesn't touch it.
+  - Kept: the layer stays out of the production build, and WebAssembly is allowed only on `/docs` (`tester-docs/tests/build.test.ts`, `test/e2e/tester-docs.test.ts`).
+  - CI's `check` job fetches one commit instead of the full history: only the staleness check read it.
+- **Changes:** D295 (pages updated with the code, the staleness check, sources and links checked, full history in CI), D300 (a screen change updates its page), D302 (more pages rewritten to the standard), D311 (the check of uncommitted work, tester pages in the "docs only" level). D301, D303 and D304 stay: they describe how the pages look.
+- **Alternatives:** removing the layer: the owner keeps the pages. Keeping the check as a warning: nobody would act on it.
+- **Consequences:** the pages drift from the app, and a link from a page to a renamed file on GitHub breaks. The layer is still built by the dev server, the e2e suite and staging, so an upgrade of Nuxt UI, Nuxt Content or Mermaid can still need a fix in its components. The assistant's help pages are not frozen. To start again, check each page against the code first.
+
 ### D323: A paused cafe takes no new orders, but finishes the ones it has (2026-12-25)
 
 - **Context:** a pause (D142) closed everything. A customer who had paid couldn't collect, a cashier couldn't take or return money, and an owner couldn't refund. The owner decided: no new orders, but staff finish what was already there.
