@@ -119,7 +119,7 @@ describe('verifying email with two-step sign-in enabled', () => {
 
     const response = await auth.handler(new Request(url, { headers }))
 
-    // Only the account's own session confirms (D315); no link ever starts or changes a session.
+    // Only the account's own session confirms (D316); no link ever starts or changes a session.
     const same = browser === 'the same account'
     expect(response.status).toBe(302)
     expect(response.headers.get('location')).toBe(same ? callbackURL : `/email-verified?token=${url.searchParams.get('token')}&redirect=%2Fc%2Fnuk`)

@@ -33,13 +33,13 @@ export const lastAdmin = () =>
 export const staffElsewhere = () =>
   apiError(409, StaffErrorCodes.STAFF_ELSEWHERE, 'This person also has access to another cafe, so you can\'t reset their password here. They can reset it from the sign-in page.')
 
-/** A password reset for an account this cafe didn't create, or has no record of creating (D315). */
+/** A password reset for an account this cafe didn't create, or has no record of creating (D316). */
 export const staffOwnPassword = () =>
   apiError(409, StaffErrorCodes.STAFF_OWN_PASSWORD, 'This account wasn\'t created by your cafe, so only this person can reset its password. Ask them to use “Forgot password?” on the customer sign-in page.')
 
-/** An existing account gets access only once its email is confirmed (D315). */
+/** An existing account gets access only once its email is confirmed (D316). */
 export const staffEmailNotConfirmed = () =>
-  apiError(409, StaffErrorCodes.EMAIL_NOT_VERIFIED, 'This person already has an account, but hasn\'t confirmed its email. They must confirm their email first.', {
+  apiError(409, StaffErrorCodes.EMAIL_NOT_VERIFIED, 'This person already has an account, but hasn\'t confirmed its email. They must confirm their email first: “Forgot password?” on the customer sign-in page does it.', {
     fieldErrors: { email: ['They must confirm their email first'] },
   })
 

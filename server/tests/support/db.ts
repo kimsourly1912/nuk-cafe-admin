@@ -140,6 +140,12 @@ export async function createUser(db: Db, email = `user${++users}@example.com`, n
   return rows[0]!
 }
 
+/** The person proved their email (D316), keeping the account's version. A cafe-made account starts without. */
+export async function setEmailConfirmed(db: Db, userId: string, emailVerified = true) {
+  const [row] = await db.select({ at: user.updatedAt }).from(user).where(eq(user.id, userId))
+  await db.update(user).set({ emailVerified, updatedAt: row!.at }).where(eq(user.id, userId))
+}
+
 /** The tenant tests act in (D134): `ensureTenant` creates it, actors name it. */
 export const TEST_TENANT = 'tenant-1'
 

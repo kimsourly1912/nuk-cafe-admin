@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { workspaceVisits } from '#server/db/tables'
-import { createTestDb, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { createTestDb, ensureTenant, insertBranch, setEmailConfirmed, TEST_TENANT } from '#server/tests/support/db'
 import { createStaff, getStaffMember, listStaff, seedFirstOwner, updateStaffAccess } from '#server/features/identity/staff.service'
 import { recordWorkspaceVisit, VISIT_INTERVAL_MS } from '#server/features/identity/visits.service'
 import type { Actor } from '#server/features/identity/identity.types'
@@ -37,6 +37,7 @@ beforeEach(async () => {
 /** Sophea works at both cafes, as staff. */
 async function staffAtBoth() {
   const { staff } = await createStaff(db, ours, { name: 'Sophea', email: 'sophea@example.com', admin: false, memberships: [{ branchId: ourBranch, role: 'staff' }] })
+  await setEmailConfirmed(db, staff.id)
   await createStaff(db, theirs, { name: 'Sophea', email: 'sophea@example.com', admin: false, memberships: [{ branchId: theirBranch, role: 'staff' }] })
   return staff
 }

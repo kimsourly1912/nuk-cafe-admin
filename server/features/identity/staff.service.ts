@@ -75,6 +75,11 @@ const staffAudit = (db: Db, by: AuditActor, tenantId: string, action: string, us
 
 const tenantRole = (admin: boolean) => admin ? 'owner' as const : 'member' as const
 
+/** Whether this cafe may give the account (more) access: its email is proven, or the account was made for this cafe (D316). */
+async function grantable(db: Db, tenantId: string, userId: string): Promise<boolean> {
+  return await repo.emailConfirmed(db, userId) || (await accountsCreatedFor(db, tenantId, [userId])).has(userId)
+}
+
 const refuseUnconfirmed = async () => {
   throw confirmationRequired()
 }
@@ -85,7 +90,7 @@ const accessMetadata = (admin: boolean, memberships: Memberships) => ({ admin, m
  * Runs a batch that changes an account's access. A guard failure is either a stale version (someone
  * changed the account) or the last-owner guard; which one is told apart by reading the account again.
  */
-async function runAccessBatch(db: Db, statements: Statement[], userId: string, expectedVersion: number, needsConfirmedEmail = false) {
+async function runAccessBatch(db: Db, statements: Statement[], userId: string, expectedVersion: number, grantTo?: string) {
   try {
     await db.batch(statements as [Statement, ...Statement[]])
   }
@@ -94,7 +99,7 @@ async function runAccessBatch(db: Db, statements: Statement[], userId: string, e
     const current = await repo.findAccount(db, userId)
     if (!current) throw staffNotFound()
     if (current.updatedAt.getTime() !== expectedVersion) throw staffChanged()
-    if (needsConfirmedEmail && !current.emailVerified) throw staffEmailNotConfirmed()
+    if (grantTo && !await grantable(db, grantTo, userId)) throw staffEmailNotConfirmed()
     throw lastAdmin()
   }
 }
@@ -112,7 +117,8 @@ export async function getStaffMember(db: Db, actor: Actor, userId: string): Prom
 /**
  * Creates a staff account with a temporary password, or gives access to an existing account with
  * that email (a customer, or someone working at another cafe: they keep their password; D49), once
- * its email is confirmed (D315): until then, whoever signed up with it may not be the person.
+ * its email is confirmed by the person (D316). The cafe that made the account can always give it
+ * access again.
  */
 export async function createStaff(db: Db, actor: Actor, input: CreateStaffInput): Promise<CreatedStaff> {
   return createStaffAs(db, actor, actor.tenantId, input)
@@ -122,7 +128,7 @@ export async function createStaff(db: Db, actor: Actor, input: CreateStaffInput)
  * The writes that create a staff member (or give an existing account access), for one batch: the
  * caller adds its own statements around them (a new cafe's, D142). For an existing account, the
  * first two statements guard its version: the batch fails as a stale write when it changed. Its
- * email must be confirmed, checked here and in the batch (D315), so every caller gets the rule.
+ * email must be confirmed, checked here and in the batch (D316), so every caller gets the rule.
  */
 export interface StaffCreatePlan {
   userId: string
@@ -136,7 +142,7 @@ export async function planStaffCreate(db: Db, by: AuditActor, tenantId: string, 
   if (existing) {
     if (existing.anonymizedAt) throw staffNotFound()
     if (await findTenantRole(db, tenantId, existing.id)) throw staffAlreadyExists()
-    if (!existing.emailVerified) throw staffEmailNotConfirmed()
+    if (!await grantable(db, tenantId, existing.id)) throw staffEmailNotConfirmed()
     return {
       userId: existing.id,
       temporaryPassword: null,
@@ -144,7 +150,7 @@ export async function planStaffCreate(db: Db, by: AuditActor, tenantId: string, 
         repo.touchAccountStatement(db, existing.id, existing.updatedAt, nextVersion(existing.updatedAt, now)),
         requireOneChange(db),
         repo.requireUnanonymizedAccount(db, existing.id),
-        repo.requireConfirmedEmail(db, existing.id),
+        repo.requireGrantable(db, tenantId, existing.id),
         ...repo.grantAccessStatements(db, tenantId, existing.id, tenantRole(input.admin), input.memberships, now),
         // Their profile in this cafe (D137): they're a customer here too.
         profileStatement(db, tenantId, existing.id),
@@ -163,7 +169,7 @@ export async function planStaffCreate(db: Db, by: AuditActor, tenantId: string, 
       // Better Auth's sign-up hook doesn't run for these writes (D49).
       profileStatement(db, tenantId, userId),
       ...repo.grantAccessStatements(db, tenantId, userId, tenantRole(input.admin), input.memberships, now),
-      staffAudit(db, by, tenantId, 'staff.create', userId, { ...accessMetadata(input.admin, input.memberships), existingAccount: false }),
+      staffAudit(db, by, tenantId, 'staff.create', userId, { ...accessMetadata(input.admin, input.memberships), existingAccount: false, startsUnconfirmed: true }),
     ],
   }
 }
@@ -182,7 +188,7 @@ async function createStaffAs(db: Db, by: AuditActor, tenantId: string, input: Cr
       const current = await repo.findAccount(db, plan.userId)
       if (!current || current.anonymizedAt) throw staffNotFound()
       if (await findTenantRole(db, tenantId, plan.userId)) throw staffAlreadyExists()
-      if (!current.emailVerified) throw staffEmailNotConfirmed()
+      if (!await grantable(db, tenantId, plan.userId)) throw staffEmailNotConfirmed()
       throw staffChanged()
     }
     throw error
@@ -219,22 +225,22 @@ export async function updateStaffAccess(db: Db, actor: Actor, userId: string, in
   const current = await loadStaffMember(db, tenantId, userId)
   if (current.version !== input.version) throw staffChanged()
   if (sameStaffAccess(current, input)) return current
-  // Someone given access before the email had to be confirmed keeps it or loses some, never gets more (D315).
+  // Someone given access before the email had to be confirmed keeps it or loses some, never gets more (D316).
   const more = givesMoreAccess(current, input)
-  if (more && !target.emailVerified) throw staffEmailNotConfirmed()
+  if (more && !await grantable(db, tenantId, userId)) throw staffEmailNotConfirmed()
 
   const now = new Date()
   const statements: Statement[] = [
     repo.touchAccountStatement(db, userId, target.updatedAt, nextVersion(target.updatedAt, now)),
     requireOneChange(db),
     repo.requireUnanonymizedAccount(db, userId),
-    ...(more ? [repo.requireConfirmedEmail(db, userId)] : []),
+    ...(more ? [repo.requireGrantable(db, tenantId, userId)] : []),
     ...repo.replaceAccessStatements(db, tenantId, userId, tenantRole(input.admin), input.memberships, now),
     repo.requireAnOwner(db, tenantId),
     ...(self ? [] : [repo.deleteSessionsStatement(db, userId)]),
     staffAudit(db, actor, tenantId, 'staff.access.update', userId, accessMetadata(input.admin, input.memberships)),
   ]
-  await runAccessBatch(db, statements, userId, input.version, more)
+  await runAccessBatch(db, statements, userId, input.version, more ? tenantId : undefined)
   return loadStaffMember(db, tenantId, userId)
 }
 
@@ -269,8 +275,8 @@ export async function disableStaff(db: Db, actor: Actor, userId: string, input: 
  * email), never one's own (Change password), and audited without the password. The password opens
  * every cafe the account belongs to, so only for an account of **this** cafe alone (D134): someone
  * who also works elsewhere, or a super admin, resets their own by email. And only for an account
- * made for this cafe (D315), by its own history: anyone who had their account before, or whose
- * account has no such record, resets it by email too.
+ * made for this cafe (D316), by its own history: anyone who had their account before, or whose
+ * account has no such record, resets it by email too. The person then confirms the email again (D316).
  */
 export async function resetStaffPassword(db: Db, actor: Actor, userId: string, input: ResetStaffPasswordInput): Promise<StaffPasswordReset> {
   const { tenantId } = actor
@@ -361,9 +367,9 @@ export async function accountForEmail(db: Db, email: string): Promise<{ id: stri
   return { id: account.id, eligible: Boolean(await repo.findEligibleAccount(db, account.id)) }
 }
 
-/** Whether the account's email is confirmed: an existing account becomes an owner only then (D315). */
+/** Whether the account's email is confirmed: an existing account becomes an owner only then (D316). */
 export async function emailConfirmed(db: Db, userId: string): Promise<boolean> {
-  return Boolean((await repo.findAccount(db, userId))?.emailVerified)
+  return repo.emailConfirmed(db, userId)
 }
 
 /** Aborts a batch unless the account can still own a cafe (the platform console's create, D185). */

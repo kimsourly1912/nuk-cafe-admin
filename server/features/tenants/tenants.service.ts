@@ -361,7 +361,7 @@ export async function addOwner(db: Db, actor: PlatformActor, tenantId: string, i
   await runOwnershipBatch(db, tenantId, input.version, [
     ...ownershipVersion(db, tenantId, input.version),
     ...plan.statements,
-    audit(db, actor, tenantId, 'tenant.owner.add', { ownerId: plan.userId, newAccount: plan.temporaryPassword !== null, reason: input.reason }),
+    audit(db, actor, tenantId, 'tenant.owner.add', { ownerId: plan.userId, newAccount: plan.temporaryPassword !== null, ...(plan.temporaryPassword === null ? {} : { startsUnconfirmed: true }), reason: input.reason }),
   ], { owner: input.owner })
   return { tenant: await getTenant(db, tenantId), temporaryPassword: plan.temporaryPassword }
 }
@@ -408,7 +408,7 @@ export async function transferOwner(db: Db, actor: PlatformActor, tenantId: stri
     ...plan.statements,
     ...removal.statements,
     requireAnOwner(db, tenantId),
-    audit(db, actor, tenantId, 'tenant.owner.transfer', { fromId: fromUserId, toId: plan.userId, newAccount: plan.temporaryPassword !== null, staysStaff: removal.staysStaff, reason: input.reason }),
+    audit(db, actor, tenantId, 'tenant.owner.transfer', { fromId: fromUserId, toId: plan.userId, newAccount: plan.temporaryPassword !== null, ...(plan.temporaryPassword === null ? {} : { startsUnconfirmed: true }), staysStaff: removal.staysStaff, reason: input.reason }),
   ], { owner: input.owner, removing: fromUserId })
   return { tenant: await getTenant(db, tenantId), temporaryPassword: plan.temporaryPassword }
 }

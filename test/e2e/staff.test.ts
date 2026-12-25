@@ -114,8 +114,8 @@ describe('adding staff', () => {
     expect(writes(api.calls)).toEqual(['POST /admin/staff'])
   })
 
-  it('says an existing account must confirm its email first, and keeps the form (D315)', async () => {
-    const message = 'This person already has an account, but hasn\'t confirmed its email. They must confirm their email first.'
+  it('says an existing account must confirm its email first, and keeps the form (D316)', async () => {
+    const message = 'This person already has an account, but hasn\'t confirmed its email. They must confirm their email first: “Forgot password?” on the customer sign-in page does it.'
     const { page, api } = await open(undefined, {
       'POST /admin/staff': () => {
         throw new MockFailure(409, 'EMAIL_NOT_VERIFIED', message, { email: ['They must confirm their email first'] })
@@ -376,7 +376,7 @@ describe('resetting a password (step 10.1, D115)', () => {
     expect(writes(api.calls)).toEqual([])
   })
 
-  it.each([undefined, 390])('doesn\'t offer it for an account the person already had, and says what they do (width %s, D315)', async (width) => {
+  it.each([undefined, 390])('doesn\'t offer it for an account the person already had, and says what they do (width %s, D316)', async (width) => {
     const { page, api } = await open([SELF, { ...SOPHEA, createdHere: false }, VANNA], {}, width)
     const item = await rowAction(page, 'Sophea', 'Reset password')
     await expect.poll(() => item.getAttribute('data-disabled')).not.toBeNull()
@@ -515,7 +515,7 @@ describe('Staff on the seeded server', () => {
     const password = 'counter fixture password'
     const name = 'Branch picker fixture'
     expect((await authPost('sign-up/email', { name, email, password })).status).toBe(200)
-    // An existing account gets access once its email is confirmed (D315).
+    // An existing account gets access once its email is confirmed (D316).
     const database = e2eDatabase(seed.dbFile)
     await database.execute({ sql: 'update user set email_verified = 1 where email = ?', args: [email] })
     database.close()
@@ -581,7 +581,13 @@ describe('Staff on the seeded server', () => {
     await expectHttpError(await read(`${staff}/${id}`, beanOwner), 403, 'FORBIDDEN')
     await expectHttpError(await read(`${bean}/${id}`, beanOwner), 404, 'NOT_FOUND')
 
-    const join = await post(bean, beanOwner, { ...input, memberships: [{ branchId: seed.secondCafe.branchId, role: 'staff' }] })
+    const joining = { ...input, memberships: [{ branchId: seed.secondCafe.branchId, role: 'staff' }] }
+    await expectHttpError(await post(bean, beanOwner, joining), 409, 'EMAIL_NOT_VERIFIED')
+    // The person confirms their email (D316).
+    const database = e2eDatabase(seed.dbFile)
+    await database.execute({ sql: 'update user set email_verified = 1 where email = ?', args: [email] })
+    database.close()
+    const join = await post(bean, beanOwner, joining)
     expect(join.status).toBe(201)
     expect(await join.json()).toMatchObject({ staff: { id }, temporaryPassword: null })
     const login = await signInHttp({ email, password })

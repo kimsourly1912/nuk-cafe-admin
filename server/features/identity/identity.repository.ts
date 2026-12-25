@@ -1,10 +1,11 @@
-import { and, asc, eq, exists, inArray, isNull, or } from 'drizzle-orm'
+import { and, asc, eq, exists, inArray, isNull, not, or } from 'drizzle-orm'
 import type { AnyColumn, SQL } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
 import { requireCount } from '#server/utils/batch'
 import { firstRow, inTenant } from '#server/utils/query'
 import { branches, branchStaff, member, organization, user } from '#server/db/tables'
 import { activeBranch } from '#server/features/branches'
+import { confirmationUnknown } from '#server/features/platform'
 import { activeCafe } from '#server/features/tenants'
 
 // --- Row types ---
@@ -25,6 +26,9 @@ export interface WorkspaceRoleRow {
 export const accountCanSignIn = and(isNull(user.anonymizedAt), or(eq(user.banned, false), isNull(user.banned)))!
 /** A registered account excludes anonymous carts, including legacy null flags. */
 export const registeredAccount = or(eq(user.isAnonymous, false), isNull(user.isAnonymous))!
+
+/** Across cafes: the person proved the account's email themselves, not only marked so when someone else made it (D316). */
+export const emailProven = (db: Db) => and(eq(user.emailVerified, true), not(confirmationUnknown(db, user.id)))!
 
 /** An owner's membership whose account can sign in; reused by reads and the last-owner guard. */
 export const ownerCanSignIn = (db: Db, accountCondition?: SQL): SQL => and(

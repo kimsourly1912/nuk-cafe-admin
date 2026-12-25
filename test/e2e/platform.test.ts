@@ -549,11 +549,11 @@ describe('creating a cafe (D185)', () => {
     expect(sent).toMatchObject([{ owner: { kind: 'new' } }, { slug: 'zoe-corner', branchName: 'Corner Street', owner: { kind: 'existing', userId: ZOE_ID } }])
   })
 
-  it('an existing account with an unconfirmed email: said on the field, whichever way it was named, and nothing is lost (D315)', async () => {
+  it('an existing account with an unconfirmed email: said on the field, whichever way it was named, and nothing is lost (D316)', async () => {
     const { page } = await openNew({
       'POST /platform/tenants': ({ body }) => {
         const field = (body as { owner: { kind: string } }).owner.kind === 'new' ? 'owner.email' : 'owner.userId'
-        throw new MockFailure(409, 'EMAIL_NOT_VERIFIED', 'This person already has an account, but hasn\'t confirmed its email. They must confirm their email first.', { [field]: ['They must confirm their email first'] })
+        throw new MockFailure(409, 'EMAIL_NOT_VERIFIED', 'This person already has an account, but hasn\'t confirmed its email. They must confirm their email first: “Forgot password?” on the customer sign-in page does it.', { [field]: ['They must confirm their email first'] })
       },
     })
     await cafeCard(page).getByLabel('Name', { exact: true }).fill('Zoe Corner')

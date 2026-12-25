@@ -1,4 +1,4 @@
-import { and, count, eq } from 'drizzle-orm'
+import { and, count, eq, sql } from 'drizzle-orm'
 import * as v from 'valibot'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AddOwnerInput } from '#shared/contracts/tenants'
@@ -6,11 +6,12 @@ import { addOwnerSchema, tenantListQuerySchema, updateTenantNotesSchema } from '
 import type { Db } from '#server/utils/batch'
 import { auditEvents, branchStaff, member, organization, session, user } from '#server/db/tables'
 import { customerProfiles } from '#server/features/customers/customers.schema'
-import { addBranchStaff, createAdmin, createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { addBranchStaff, createAdmin, createTestDb, createUser, ensureTenant, insertBranch, setEmailConfirmed, TEST_TENANT } from '#server/tests/support/db'
 import { createTestAuth, signIn } from '#server/tests/support/auth'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
 import { banAccount, disableStaff, getStaffMember, resetStaffPassword, updateStaffAccess } from '#server/features/identity'
+import { confirmByReset } from '#server/features/identity/accounts.confirm'
 import { addOwner, createTenant, getOwnerAccount, getTenant, listTenants, removeOwner, searchOwnerAccounts, transferOwner, updateTenantNotes } from '#server/features/tenants'
 import { tenantNotes } from '#server/features/tenants/tenants.schema'
 
@@ -103,7 +104,7 @@ describe('adding an owner', () => {
     expect(bea!.mustChangePassword).toBe(true)
     expect(tenant.owners.map(o => o.id)).toEqual([bea!.id])
     await signIn(createTestAuth(db), 'bea@example.com', temporaryPassword!)
-    expect((await auditsOf('tenant.owner.add'))[0]!.metadata).toMatchObject({ ownerId: bea!.id, newAccount: true })
+    expect((await auditsOf('tenant.owner.add'))[0]!.metadata).toMatchObject({ ownerId: bea!.id, newAccount: true, startsUnconfirmed: true })
   })
 
   it('a new person whose email has an account is refused on the email; nothing is saved', async () => {
@@ -314,12 +315,9 @@ describe('transferring ownership', () => {
   })
 })
 
-describe('an existing account becomes an owner only with a confirmed email (D315)', () => {
-  /** The confirmed state changed but not the version (a change by hand): only the in-batch guard can catch it. */
-  async function setConfirmed(userId: string, emailVerified: boolean) {
-    const [row] = await db.select({ at: user.updatedAt }).from(user).where(eq(user.id, userId))
-    await db.update(user).set({ emailVerified, updatedAt: row!.at }).where(eq(user.id, userId))
-  }
+describe('an existing account becomes an owner only with a confirmed email (D316)', () => {
+  /** Keeps the version: only the in-batch guard can catch it. */
+  const setConfirmed = (userId: string, confirmed: boolean) => setEmailConfirmed(db, userId, confirmed)
 
   it.each(['add', 'transfer'] as const)('%s: refused, writing nothing, until it is confirmed; then allowed, in this cafe only', async (path) => {
     const old = await createAdmin(db, 'old@example.com')
@@ -356,9 +354,34 @@ describe('an existing account becomes an owner only with a confirmed email (D315
     await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput({ kind: 'new', name: 'Next', email: 'next@example.com' })), 409, 'EMAIL_NOT_VERIFIED', ['owner.email'])
   })
 
-  it('a new account made here is confirmed already', async () => {
-    await addOwner(db, actor, TEST_TENANT, await addInput({ kind: 'new', name: 'Bea', email: 'bea@example.com' }))
-    expect(await db.select({ emailVerified: user.emailVerified }).from(user).where(eq(user.email, 'bea@example.com'))).toEqual([{ emailVerified: true }])
+  it.each(['add', 'transfer'] as const)('%s: a new account starts unconfirmed: it owns this cafe, and another one only once the person confirmed it', async (path) => {
+    const old = await createAdmin(db, 'old@example.com')
+    const input = await addInput({ kind: 'new', name: 'Bea', email: 'bea@example.com' })
+    const { temporaryPassword } = path === 'add' ? await addOwner(db, actor, TEST_TENANT, input) : await transferOwner(db, actor, TEST_TENANT, old.userId, input)
+    const [bea] = await db.select().from(user).where(eq(user.email, 'bea@example.com'))
+    expect(bea).toMatchObject({ emailVerified: false, mustChangePassword: true })
+    await expect(signIn(createTestAuth(db), 'bea@example.com', temporaryPassword!)).resolves.toBeDefined()
+    expect(await roleIn(bea!.id)).toBe('owner')
+
+    await expectApiError(async () => addOwner(db, actor, OTHER, await addInput(existing(bea!.id), OTHER)), 409, 'EMAIL_NOT_VERIFIED', ['owner.userId'])
+    await setConfirmed(bea!.id, true)
+    await addOwner(db, actor, OTHER, await addInput(existing(bea!.id), OTHER))
+    expect(await roleIn(bea!.id, OTHER)).toBe('owner')
+  })
+
+  it.each(['add', 'transfer'] as const)('%s: an account made before accounts started unconfirmed still needs the person\'s own confirmation', async (path) => {
+    const old = await createAdmin(db, 'old@example.com')
+    const input = await addInput({ kind: 'new', name: 'Bea', email: 'bea@example.com' })
+    if (path === 'add') await addOwner(db, actor, TEST_TENANT, input)
+    else await transferOwner(db, actor, TEST_TENANT, old.userId, input)
+    const [bea] = await db.select({ id: user.id }).from(user).where(eq(user.email, 'bea@example.com'))
+    // As it was saved then: marked confirmed, and an entry that doesn't say it starts unconfirmed.
+    await db.update(auditEvents).set({ metadata: sql`json_remove(${auditEvents.metadata}, '$.startsUnconfirmed')` })
+    await setConfirmed(bea!.id, true)
+    await expectApiError(async () => addOwner(db, actor, OTHER, await addInput(existing(bea!.id), OTHER)), 409, 'EMAIL_NOT_VERIFIED', ['owner.userId'])
+    await confirmByReset(db, bea!.id)
+    await addOwner(db, actor, OTHER, await addInput(existing(bea!.id), OTHER))
+    expect(await roleIn(bea!.id, OTHER)).toBe('owner')
   })
 })
 
@@ -422,7 +445,7 @@ describe('internal notes', () => {
   })
 })
 
-describe('password reset by the cafe, for owners the platform added (D315)', () => {
+describe('password reset by the cafe, for owners the platform added (D316)', () => {
   /** Another owner of the cafe tries to reset the person's password. */
   async function resetAs(ownerId: string, userId: string) {
     const { version, createdHere } = await getStaffMember(db, ownerActor(ownerId), userId)

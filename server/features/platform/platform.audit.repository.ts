@@ -1,5 +1,6 @@
-import { and, count, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
+import { and, count, desc, eq, exists, gte, inArray, lt, notExists, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type { Db, Statement } from '#server/utils/batch'
 import { readInChunks } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
@@ -28,6 +29,9 @@ const newOwnerAccount = (tenantId: string) => and(
   sql`json_extract(${auditEvents.metadata}, '$.newAccount') = 1`,
 )
 const newOwnerId = sql<string>`coalesce(json_extract(${auditEvents.metadata}, '$.ownerId'), json_extract(${auditEvents.metadata}, '$.toId'))`
+
+/** The person's email was proven: the link opened as the signed-in account, or a password reset by email (D316). */
+export const EMAIL_CONFIRMED_ACTION = 'identity.email.confirm'
 
 // --- Reads ---
 
@@ -73,6 +77,23 @@ export function accountCreationCount(db: Db, tenantId: string, userId: string): 
   const staff = db.$count(auditEvents, and(newStaffAccount(tenantId), eq(auditEvents.targetId, userId)))
   const owners = db.$count(auditEvents, and(newOwnerAccount(tenantId), eq(newOwnerId, userId)))
   return sql`${staff} + ${owners}`
+}
+
+/**
+ * Across cafes: an account is the platform's. Accounts made for someone else were once marked confirmed from the start. Their creation entry has
+ * no `startsUnconfirmed`, so whether the person proved the email is known only from a later
+ * confirmation entry (D316). True for such an account without one.
+ */
+export function confirmationUnknown(db: Db, userId: SQL | SQLiteColumn): SQL {
+  const old = sql`json_extract(${auditEvents.metadata}, '$.startsUnconfirmed') is null`
+  const made = (condition: SQL | undefined) => exists(db.select({ one: sql`1` }).from(auditEvents).where(and(condition, old)))
+  return and(
+    or(
+      made(and(eq(auditEvents.targetType, 'user'), eq(auditEvents.targetId, userId), eq(auditEvents.action, 'staff.create'), sql`json_extract(${auditEvents.metadata}, '$.existingAccount') = 0`)),
+      made(and(eq(auditEvents.targetType, 'tenant'), inArray(auditEvents.action, ['tenant.owner.add', 'tenant.owner.transfer']), sql`json_extract(${auditEvents.metadata}, '$.newAccount') = 1`, eq(newOwnerId, userId))),
+    ),
+    notExists(db.select({ one: sql`1` }).from(auditEvents).where(and(eq(auditEvents.targetType, 'user'), eq(auditEvents.targetId, userId), eq(auditEvents.action, EMAIL_CONFIRMED_ACTION)))),
+  )!
 }
 
 // --- Write statements ---

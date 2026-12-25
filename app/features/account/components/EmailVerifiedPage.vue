@@ -5,7 +5,7 @@
  * anymore" for all of them). A new link comes from here when signed in, else after signing in.
  *
  * A link opened in a browser that isn't signed in to its account arrives with `?token=` instead
- * (D315): nothing is confirmed yet. The page asks for a sign-in, comes back here and confirms.
+ * (D316): nothing is confirmed yet. The page asks for a sign-in, comes back here and confirms.
  */
 import { useAccountActions, useAccountSession, useResendCooldown } from '../composables/useCustomerAccount'
 import { useAccountForm } from '../composables/useAccountForm'

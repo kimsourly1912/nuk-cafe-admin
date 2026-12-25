@@ -7,6 +7,7 @@ import { normalizeMemberCode } from '#server/features/customers/customers.rules'
 import { ensureProfile } from '#server/features/customers/customers.service'
 import { outboxMessages } from '#server/features/platform/platform.schema'
 import { deliverOutbox } from '#server/features/platform/platform.service'
+import { confirmByLink } from '#server/features/identity/accounts.confirm'
 import { confirmByResetStatements } from '#server/features/identity/accounts.repository'
 import { accountMailHandlers, cloudflareEmailSender, consoleSender, MAIL_KINDS } from '#server/features/identity/identity.mail'
 import type { EmailBinding, MailMessage } from '#server/features/identity/identity.mail'
@@ -16,6 +17,7 @@ import { createStaff, seedFirstOwner } from '#server/features/identity/staff.ser
 import { createTestAuth, sessionHeaders, signIn, TEST_SITE as SITE } from '#server/tests/support/auth'
 import type { TestAuth } from '#server/tests/support/auth'
 import { createTestDb, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { interleaved } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 
@@ -83,7 +85,7 @@ describe('sign-up', () => {
   })
 })
 
-describe('confirming an email (D315)', () => {
+describe('confirming an email (D316)', () => {
   const EMAIL = 'dara@example.com'
   const NEW_PASSWORD = 'a password chosen from the email'
   const link = async (callbackURL = '/email-verified?redirect=%2Fc%2Fnuk') => {
@@ -129,6 +131,38 @@ describe('confirming an email (D315)', () => {
     expect(confirmed.headers.get('location')).toBe('/email-verified?redirect=%2Fc%2Fnuk')
     expect(await db.$count(session)).toBe(sessions)
     expect((await accountRow()).emailVerified).toBe(true)
+  })
+
+  it('the link signs the account\'s other devices out, and keeps this one', async () => {
+    const { headers } = await signUp(EMAIL)
+    const other = await signIn(auth, EMAIL, PASSWORD)
+    const response = await auth.handler(new Request(await link(), { headers }))
+    expect(response.headers.get('location')).toBe('/email-verified?redirect=%2Fc%2Fnuk')
+    expect(await sessionUser(headers)).toMatchObject({ emailVerified: true })
+    expect(await sessionUser(other)).toBeUndefined()
+  })
+
+  it('the link confirms nothing while the password is temporary, also when it becomes so at the save', async () => {
+    const { userId, headers } = await signUp(EMAIL)
+    const temporary = (mustChangePassword: boolean) => db.update(userTable).set({ mustChangePassword }).where(eq(userTable.id, userId))
+    const { session: own } = (await auth.api.getSession({ headers }))!
+    expect(await confirmByLink(interleaved(db, () => temporary(true)), userId, own.id)).toBe(false)
+    const url = await link()
+    const response = await auth.handler(new Request(url, { headers }))
+    expect(response.headers.get('location')).toContain('/email-verified?token=')
+    expect((await accountRow()).emailVerified).toBe(false)
+    expect(await sessionUser(headers)).toBeDefined()
+
+    await temporary(false)
+    await auth.handler(new Request(url, { headers }))
+    expect((await accountRow()).emailVerified).toBe(true)
+  })
+
+  it('the link confirms nothing once its session has ended', async () => {
+    const { userId, headers } = await signUp(EMAIL)
+    const { session: own } = (await auth.api.getSession({ headers }))!
+    expect(await confirmByLink(interleaved(db, () => db.delete(session)), userId, own.id)).toBe(false)
+    expect((await accountRow()).emailVerified).toBe(false)
   })
 
   it('never sends the browser to an address from the link', async () => {

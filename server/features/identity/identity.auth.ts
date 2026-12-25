@@ -116,15 +116,24 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
     databaseHooks: {
       user: {
         update: {
-          // A confirmation link confirms the email only in a browser signed in to that account (D315):
+          // A confirmation link confirms the email only in a browser signed in to that account (D316):
           // opening the link proves the inbox, the session proves the password. Here, at the write,
           // Better Auth has already accepted the token and found an unconfirmed account.
           before: async (data, ctx) => {
-            if (ctx?.path !== '/verify-email' || !data.emailVerified) return
+            if (!ctx || !data.emailVerified) return
+            // Better Auth confirms an unconfirmed email when its linked Google account signs in. Here only
+            // the link and a reset by email do (D316).
+            if (ctx.path?.startsWith('/callback/') || ctx.path === '/sign-in/social') return { data: { emailVerified: false } }
+            if (ctx.path !== '/verify-email') return
             const token = String(ctx.query?.token ?? '')
             const link = await verifyJWT<{ email?: string }>(token, ctx.context.secret)
             const session = await getSessionFromCtx(ctx)
-            if (link?.email && session?.user.email.toLowerCase() === link.email.toLowerCase()) return
+            if (link?.email && session?.user.email.toLowerCase() === link.email.toLowerCase()) {
+              // Loaded here: the module reads this file to build the schema the repository imports.
+              const { confirmByLink } = await import('./accounts.confirm')
+              // Our batch confirms it together with its guards; Better Auth's own write then changes nothing.
+              if (await confirmByLink(db, session.user.id, session.session.id)) return { data: { emailVerified: undefined, updatedAt: new Date() } }
+            }
             if (ctx.query?.callbackURL) throw ctx.redirect(confirmEmailPage(token, String(ctx.query.callbackURL)))
             throw new APIError('FORBIDDEN', { code: 'SIGN_IN_REQUIRED', message: 'Sign in to this account to confirm its email.' })
           },
@@ -134,7 +143,7 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
         create: {
           before: async (session, ctx) => {
             if (!ctx) return
-            // A confirmation link never signs anyone in (D315): `autoSignInAfterVerification` is off, and
+            // A confirmation link never signs anyone in (D316): `autoSignInAfterVerification` is off, and
             // this holds if Better Auth reaches a session some other way.
             if (ctx.path === '/verify-email') throw new APIError('FORBIDDEN', { code: 'SIGN_IN_REQUIRED', message: 'Sign in to continue.' })
             if (!ctx.path?.startsWith('/callback/') && ctx.path !== '/sign-in/social') return
@@ -175,7 +184,7 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
     },
     emailVerification: {
       sendOnSignUp: true,
-      // The link needs the account's own session already (D315).
+      // The link needs the account's own session already (D316).
       autoSignInAfterVerification: false,
       expiresIn: DAY,
       sendVerificationEmail: async ({ user, url }) => queueMail(db, MAIL_KINDS.verifyEmail, user.email, url),
@@ -269,11 +278,11 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
           : ctx.path === '/reset-password' ? resetFor.get(ctx.context) : undefined
         if (userId) await ctx.context.internalAdapter.updateUser(userId, { mustChangePassword: false })
         // The reset link reached the inbox, so it confirms the email too, and whatever was set up on
-        // the account before that ends (D315). Nothing changes for an account confirmed already.
+        // the account before that ends (D316). Nothing changes for an account confirmed already.
         if (userId && ctx.path === '/reset-password') {
           // Loaded here: the module reads this file to build the schema the repository imports.
-          const { confirmByResetStatements } = await import('./accounts.repository')
-          await db.batch(confirmByResetStatements(db, userId, new Date()))
+          const { confirmByReset } = await import('./accounts.confirm')
+          await confirmByReset(db, userId)
         }
         // Setting up two-step sign-in (D188) ends the account's other sessions: a device signed in
         // before it, with the password alone, must not count as two-step. Only setup swaps the

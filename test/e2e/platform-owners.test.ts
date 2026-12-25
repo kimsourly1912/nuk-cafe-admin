@@ -176,10 +176,10 @@ describe('a cafe\'s owners', () => {
     await form.getByTestId('chosen-owner').getByText('zoe@example.com').waitFor()
   })
 
-  it('a new person whose account has an unconfirmed email: they confirm it first (D315)', async () => {
+  it('a new person whose account has an unconfirmed email: they confirm it first (D316)', async () => {
     const { page } = await open('/platform/cafes/cafe-1', {
       'POST /platform/tenants/{id}/owners': () => {
-        throw new MockFailure(409, 'EMAIL_NOT_VERIFIED', 'This person already has an account, but hasn\'t confirmed its email. They must confirm their email first.', { 'owner.email': ['They must confirm their email first'] })
+        throw new MockFailure(409, 'EMAIL_NOT_VERIFIED', 'This person already has an account, but hasn\'t confirmed its email. They must confirm their email first: “Forgot password?” on the customer sign-in page does it.', { 'owner.email': ['They must confirm their email first'] })
       },
     })
     await page.getByRole('button', { name: 'Add owner' }).click()

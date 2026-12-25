@@ -1,11 +1,12 @@
-import { and, asc, count, desc, eq, gt, inArray, max, not, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, exists, gt, inArray, max, ne, not, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { AccountListQuery } from '#shared/contracts/accounts'
 import type { Db, Statement } from '#server/utils/batch'
 import { readInChunks, requireCount } from '#server/utils/batch'
 import { byName, firstRow, readPage, searchIn } from '#server/utils/query'
+import { auditStatement, EMAIL_CONFIRMED_ACTION } from '#server/features/platform'
 import { member, organization, session, twoFactor, user } from '#server/db/tables'
-import { accountCanSignIn, ownerCanSignIn, registeredAccount } from './identity.repository'
+import { accountCanSignIn, emailProven, ownerCanSignIn, registeredAccount } from './identity.repository'
 
 // --- Row types ---
 
@@ -213,22 +214,40 @@ export function deleteTwoFactorStatement(db: Db, userId: string): Statement {
 }
 
 /**
- * After a password reset by email, for an account whose email wasn't confirmed yet (D315): the email
- * is confirmed, and two-step sign-in and any session from before end. Each statement applies only
- * while the account is unconfirmed, so the last one, which confirms it, comes last. A super admin
- * keeps two-step sign-in: theirs is reset by hand only (D188).
+ * Across cafes: after a password reset by email, for an account whose email wasn't proven yet (D316): the email is
+ * confirmed, and any session from before ends. Two-step sign-in ends too, except for an account
+ * already marked confirmed and a super admin's, which is reset by hand only (D188). Each statement
+ * applies only while the email is unproven, so the ones that confirm it come last.
  */
 export function confirmByResetStatements(db: Db, userId: string, now: Date): [Statement, ...Statement[]] {
-  const unconfirmed = and(eq(user.id, userId), eq(user.emailVerified, false))
-  const notPlatform = and(unconfirmed, sql`instr(coalesce(${user.role}, ''), 'superadmin') = 0`)
+  const unproven = and(eq(user.id, userId), not(emailProven(db)))
+  const losesTwoFactor = and(unproven, eq(user.emailVerified, false), sql`instr(coalesce(${user.role}, ''), 'superadmin') = 0`)
   const accountIn = (condition: SQL | undefined) => db.select({ id: user.id }).from(user).where(condition)
   return [
-    db.delete(twoFactor).where(inArray(twoFactor.userId, accountIn(notPlatform))),
-    db.delete(session).where(inArray(session.userId, accountIn(unconfirmed))),
-    db.update(user).set({ twoFactorEnabled: false }).where(notPlatform),
-    db.update(user).set({ emailVerified: true, updatedAt: now }).where(unconfirmed),
+    db.delete(twoFactor).where(inArray(twoFactor.userId, accountIn(losesTwoFactor))),
+    db.delete(session).where(inArray(session.userId, accountIn(unproven))),
+    db.update(user).set({ twoFactorEnabled: false }).where(losesTwoFactor),
+    db.update(user).set({ emailVerified: true, updatedAt: now }).where(unproven),
+    emailConfirmedAudit(db, userId),
   ]
 }
+
+/**
+ * Across cafes: the confirmation link, opened as the signed-in account (D316): confirms the email and signs its
+ * other devices out, only while that session lives and the password is the person's own.
+ */
+export function confirmByLinkStatements(db: Db, userId: string, sessionId: string, now: Date): [Statement, ...Statement[]] {
+  const own = and(eq(user.id, userId), sql`coalesce(${user.mustChangePassword}, 0) = 0`, exists(db.select({ id: session.id }).from(session).where(and(eq(session.id, sessionId), eq(session.userId, user.id)))))
+  return [
+    requireCount(db, db.$count(user, own), 1),
+    db.delete(session).where(and(eq(session.userId, userId), ne(session.id, sessionId))),
+    db.update(user).set({ emailVerified: true, updatedAt: now }).where(eq(user.id, userId)),
+    emailConfirmedAudit(db, userId),
+  ]
+}
+
+const emailConfirmedAudit = (db: Db, userId: string) =>
+  auditStatement(db, { userId, tenantId: null }, { action: EMAIL_CONFIRMED_ACTION, targetType: 'user', targetId: userId })
 
 export function updateTemporaryPasswordStatement(db: Db, userId: string, expected: Date, next: Date): Statement {
   return db.update(user)

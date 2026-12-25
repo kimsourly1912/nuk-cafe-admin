@@ -180,7 +180,7 @@ describe('the console\'s requests', () => {
     expect(api.calls).toContain('POST /platform/cafe-requests/req-1/approve')
   })
 
-  it('says why it can\'t approve while the applicant\'s email is unconfirmed (D315)', async () => {
+  it('says why it can\'t approve while the applicant\'s email is unconfirmed (D316)', async () => {
     const message = 'This person already has an account, but hasn\'t confirmed its email. They must confirm their email first.'
     const { page } = await openConsole('/platform/requests/req-1', {
       'POST /platform/cafe-requests/{id}/approve': () => {

@@ -229,7 +229,7 @@ describe('approving', () => {
     await expectApiError(() => approveCafeRequest(db, admin, mine.id, { version: 1 }), 422, 'VALIDATION_FAILED')
   })
 
-  it('the applicant\'s email no longer confirmed before or during approval: refused, nothing written; confirmed again, approved (D315)', async () => {
+  it('the applicant\'s email no longer confirmed before or during approval: refused, nothing written; confirmed again, approved (D316)', async () => {
     const bea = await account('bea@example.com')
     const mine = await createCafeRequest(db, bea, input())
     const [{ updatedAt }] = await db.select({ updatedAt: user.updatedAt }).from(user).where(eq(user.id, bea.id)) as [{ updatedAt: Date }]

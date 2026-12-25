@@ -325,7 +325,7 @@ describe('verifying the email', () => {
     expect(await banner.count()).toBe(0)
   })
 
-  // Both need an account of their own: signed up here, through the real sign-up (D315).
+  // Both need an account of their own: signed up here, through the real sign-up (D316).
   async function signUpElsewhere(name: string) {
     const customer = { name, email: `${name.toLowerCase()}-${Date.now()}@example.com`, password: 'long-enough-password-9' }
     const response = await fetch(url('/api/auth/sign-up/email'), {
@@ -337,7 +337,7 @@ describe('verifying the email', () => {
     return customer
   }
 
-  it('opened in another browser, the link asks for a sign-in first, then confirms (D315)', async () => {
+  it('opened in another browser, the link asks for a sign-in first, then confirms (D316)', async () => {
     const customer = await signUpElsewhere('Kunthea')
     const { page } = await open('/sign-in')
     await page.goto(await mailLink(customer.email, 'identity.verify-email'), { waitUntil: 'hydration' })
@@ -354,7 +354,7 @@ describe('verifying the email', () => {
     expect(address.searchParams.get('redirect')).toBe('/c/nuk')
   })
 
-  it('signed in to another account, the link says so and offers to switch (D315)', async () => {
+  it('signed in to another account, the link says so and offers to switch (D316)', async () => {
     allowBrowserProblems(/GET \/api\/auth\/verify-email.* → 403/)
     const customer = await signUpElsewhere('Rithy')
     const { page } = await open('/sign-in?redirect=/c/nuk')
