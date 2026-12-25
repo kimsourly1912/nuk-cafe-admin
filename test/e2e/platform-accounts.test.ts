@@ -5,8 +5,9 @@ import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import type { PlatformAccountDetail, PlatformAccountSummary } from '../../shared/contracts/accounts'
 import type { PlatformSession } from '../../shared/contracts/tenants'
+import { allowBrowserProblems } from './support/browser-problems'
 import type { MockHandler } from './support/mock-api'
-import { failures, lastSegment, MockFailure, mockApi, paginatedHandler, setupE2e, toast } from './support/mock-api'
+import { failures, lastSegment, loseAnswers, MockFailure, mockApi, paginatedHandler, setupE2e, toast } from './support/mock-api'
 
 await setupE2e()
 
@@ -240,6 +241,35 @@ describe('an account\'s page', () => {
     await form.getByRole('button', { name: 'Done' }).click()
     await form.waitFor({ state: 'detached' })
     await page.getByText('Has a temporary password').waitFor()
+  })
+
+  it.each(['lost', 'conflicting'])('a temporary password with a %s answer: says it may have changed, and another try from the dialog is accepted', async (answer) => {
+    allowBrowserProblems(/POST \/api\/platform\/accounts\/acc-2\/temporary-password /)
+    let account = STAFF
+    const sent: unknown[] = []
+    const { page } = await open('/platform/accounts/acc-2', {
+      'GET /platform/accounts/{id}': () => account,
+      'POST /platform/accounts/{id}/temporary-password': ({ body }) => {
+        sent.push(body)
+        if ((body as { version: number }).version !== account.version) throw failures.conflict('VERSION_CONFLICT', 'This account was changed by someone else.')
+        return { account, temporaryPassword: 'Hq7x-3mPa-kR9t-Wz2c' }
+      },
+    })
+    const lost = await loseAnswers(page, '/api/platform/accounts/acc-2/temporary-password', answer === 'lost' ? 1 : 0)
+    await page.getByRole('button', { name: 'Set temporary password' }).click()
+    // Changed on the server by the lost try, or by someone else meanwhile.
+    account = { ...STAFF, mustChangePassword: true, activeSessions: 0, version: 11 }
+    const form = dialog(page)
+    await form.getByLabel('Reason').fill('Checked by phone')
+    const submit = form.getByRole('button', { name: 'Set temporary password' })
+    await submit.click()
+    await page.locator('li', { has: toast(page, 'Could not set a temporary password for Sokha Lead') }).getByText('The password may have been changed. Resetting it again gives a new one.').waitFor()
+    // The page behind is read again too, and nothing is sent by itself.
+    await page.getByText('Has a temporary password').waitFor()
+    expect([...lost.map(request => request.body), ...sent]).toEqual([{ version: 10, reason: 'Checked by phone' }])
+    await submit.click()
+    await form.getByTestId('temporary-password').getByText('Hq7x-3mPa-kR9t-Wz2c').waitFor()
+    expect(sent.at(-1)).toEqual({ version: 11, reason: 'Checked by phone' })
   })
 
   it('turns off a lost two-step sign-in (QA1, D247): a reason, then the super admin\'s own password, then it\'s Off', async () => {

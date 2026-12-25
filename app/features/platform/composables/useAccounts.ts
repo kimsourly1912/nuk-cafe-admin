@@ -19,8 +19,14 @@ export function useAccount(id: MaybeRefOrGetter<string>) {
   return useApiQuery(`platform:account:${toValue(id)}`, request => apiClient.platform.accounts.get({ userId: toValue(id) }, request))
 }
 
+/** One account, read only when asked: its current version, for a dialog opened with an older one. */
+export function useAccountReview(id: string) {
+  return useApiQuery(`account-review:${id}`, request => apiClient.platform.accounts.get({ userId: id }, request), { immediate: false })
+}
+
 /** The console's changes to accounts; state is shared app-wide by mutation id. */
 export function useAccountMutations() {
+  const nuxtApp = useNuxtApp()
   const ban = useMutation(
     ({ account, body }: { account: PlatformAccountDetail, body: BanAccountInput }) =>
       apiClient.platform.accounts.ban({ userId: account.id, ...body }),
@@ -70,9 +76,13 @@ export function useAccountMutations() {
 
   const temporaryPassword = useMutation(
     ({ account, body }: { account: PlatformAccountDetail, body: AccountPasswordInput }) =>
-      apiClient.platform.accounts.temporaryPassword({ userId: account.id, ...body }),
+      sendPasswordReset(() => apiClient.platform.accounts.temporaryPassword({ userId: account.id, ...body })),
     {
       id: 'platform:account-temporary-password',
+      // It may have been saved: what's on screen is read again, so another try is accepted.
+      onError: (error) => {
+        if (isResetUncertain(error)) void nuxtApp.runWithContext(() => invalidate('platform'))
+      },
       key: ({ account }) => account.id,
       lock: ({ account }) => lockOf(account.id),
       // The dialog shows the password: a toast would only repeat it.

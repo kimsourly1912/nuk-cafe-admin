@@ -14,6 +14,11 @@ export function useStaffList(query: MaybeRefOrGetter<Partial<StaffListQuery>>) {
   })
 }
 
+/** One person, read only when asked: their current version, for a dialog opened with an older one. */
+export function useStaffReview(id: string) {
+  return useApiQuery(`staff-review:${id}`, request => apiClient.admin.staff.get({ userId: id }, request), { immediate: false })
+}
+
 /**
  * Staff mutations. State is shared app-wide by mutation id, so a row knows it's being saved even
  * after the form that started it was closed.
@@ -108,11 +113,13 @@ export function useStaffMutations() {
   /**
    * A new temporary password for someone who forgot theirs (step 10.1, D115). The page shows it
    * once, like a new account's; they're signed out everywhere and choose their own at sign-in.
+   * After a lost or conflicting answer the list is read again, so another reset is accepted.
    */
   const resetPassword = useMutation(
-    (member: StaffMember) => apiClient.admin.staff.resetPassword({ userId: member.id, version: member.version }),
+    (member: StaffMember) => sendPasswordReset(() => apiClient.admin.staff.resetPassword({ userId: member.id, version: member.version })),
     {
       id: 'staff:reset-password',
+      onError: refreshAfterFailure,
       key: member => member.id,
       lock: member => lockOf(member.id),
       confirm: member => ({

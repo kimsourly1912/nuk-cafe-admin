@@ -4,7 +4,7 @@
  * in that answer and isn't kept anywhere, so this leads to Reset password for a new one.
  */
 import type { StaffMember } from '#shared/contracts/staff'
-import { useStaffMutations } from '../composables/useStaff'
+import { useStaffMutations, useStaffReview } from '../composables/useStaff'
 import { describeAccess } from '../schemas/staff-form'
 import TemporaryPasswordModal from './TemporaryPasswordModal.vue'
 
@@ -20,9 +20,17 @@ const { resetPassword } = useStaffMutations()
 const passwordModal = useOverlay().create(TemporaryPasswordModal)
 /** Shown here too: the toast is out of reach while the modal is open. */
 const resetError = computed(() => resetPassword.errorOf(props.staff.id))
+/** The person as last read: an uncertain reset may have moved their version. */
+const member = shallowRef(props.staff)
+const latest = useStaffReview(props.staff.id)
 async function reset() {
-  const result = await resetPassword.execute(props.staff)
-  if (!result.ok) return
+  const result = await resetPassword.execute(member.value)
+  if (!result.ok) {
+    if (result.status !== 'error' || !isResetUncertain(result.error)) return
+    await latest.refresh()
+    if (!latest.error.value && latest.data.value) member.value = latest.data.value
+    return
+  }
   emit('close')
   void passwordModal.open({ name: result.data.staff.name, email: result.data.staff.email, password: result.data.temporaryPassword, reset: true })
 }
@@ -68,7 +76,7 @@ async function reset() {
           v-if="passwordLost"
           label="Reset password"
           icon="i-lucide-key-round"
-          :loading="resetPassword.isPending(staff.id)"
+          :loading="resetPassword.isPending(staff.id) || latest.pending.value"
           @click="reset()"
         />
       </div>
