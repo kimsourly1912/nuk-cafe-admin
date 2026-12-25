@@ -138,6 +138,23 @@ describe('each cafe by its own name (D143)', () => {
     expect(brown).not.toContain('NUK Cafe')
   })
 
+  it('its profile follows a former address, so the account pages opened from there name it', async () => {
+    const client = e2eDatabase(seed.dbFile)
+    try {
+      await client.execute({ sql: 'insert or ignore into tenant_slugs (slug, tenant_id) values (?, ?)', args: ['brown-bean-old', seed.secondCafe.id] })
+    }
+    finally {
+      client.close()
+    }
+    const moved = await fetch(url('/api/cafes/brown-bean-old'), { redirect: 'manual' })
+    expect([moved.status, moved.headers.get('location')]).toEqual([307, `/api/cafes/${cafe.slug}`])
+    expect(await (await fetch(url('/api/cafes/brown-bean-old'))).json()).toMatchObject({ slug: cafe.slug, name: 'Brown Bean' })
+
+    const page = await createPage()
+    await page.goto(url('/sign-in?redirect=/c/brown-bean-old'), { waitUntil: 'hydration' })
+    await page.getByText('Brown Bean').filter({ visible: true }).first().waitFor()
+  })
+
   it('an address that names no cafe says so', async () => {
     const page = await createPage()
     for (const path of ['/c/nowhere', '/c/nowhere/admin', '/c/nowhere/counter']) {
