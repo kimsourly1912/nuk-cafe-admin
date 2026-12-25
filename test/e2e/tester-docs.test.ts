@@ -15,6 +15,7 @@ describe('tester docs', () => {
     expect(response?.headers()['content-security-policy']).toContain(`'wasm-unsafe-eval'`)
 
     await page.getByRole('heading', { level: 1, name: 'Overview' }).waitFor()
+    await page.getByText('These pages are frozen since 2026-12-25 and may not match the app.').waitFor()
     await page.getByText('Draft: rules not reviewed yet').waitFor()
     await page.getByText(/Checked against the code on \d{4}-\d{2}-\d{2} at commit/).waitFor()
     expect(await page.title()).toBe('Overview · Angder docs')

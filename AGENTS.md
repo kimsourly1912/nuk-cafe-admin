@@ -34,14 +34,13 @@ Classify the change **before editing** and read applicable sections below. Combi
 | New feature/new screens | [Feature standard](docs/feature-standard.md), domain plan, applicable routes above. No mockup round by default ([when to offer one](docs/feature-standard.md#designing-a-ui-step-the-owners-workflow), D245) |
 | Resume work | [Current-state navigation](docs/current-state.md), then the [plans index](docs/plans/README.md) row, the relevant progress entry, [open questions](docs/open-questions.md) and plan |
 | Investigate/change old pattern | Search [decision index](docs/decision-index.md), read matching decision and follow-ups before changing it |
-| Explaining a flow in `/docs` (a screen, journey, behaviour or How it's built page) | [Flow docs standard](docs/guides/flow-docs.md) first, then the [tester docs plan](docs/plans/tester-docs.md); [Table QR](tester-docs/content/3.screens/2.customer-site/2.table-qr.md) is the reference example |
 | Documentation only | [Documentation index](docs/README.md) and affected sections; check imports, preservation and scope (`test/unit/docs.test.ts`) |
 
 ## Verification and completion
 
 Use pnpm. Before a PR run its level's checks ([docs only, small, feature, shared](docs/guides/development.md#commands)), then stop; GitHub runs full e2e. Permissions, tenancy, payments, idempotency, versions, migrations and sessions are never small. Check each new guard (permissions, locks, money, idempotency, versions) by removing it and seeing the test fail. Evidence labels: [verification](docs/guides/verification.md). Report blocked checks and actual evidence; browser mocks do not prove real-server behavior.
 
-Add one [progress](docs/progress.md) entry per PR: at most 3 lines, newest first, linking the PR, which holds the evidence. Update the docs the change affects, including tester pages, as [docs maintenance](docs/README.md#maintenance-and-agent-loading) lists.
+Add one [progress](docs/progress.md) entry per PR: at most 3 lines, newest first, linking the PR, which holds the evidence. Update the docs the change affects, as [docs maintenance](docs/README.md#maintenance-and-agent-loading) lists. `tester-docs/` (the app's `/docs` pages) is frozen (D320): don't edit it, don't add pages, and don't use it as the truth about the app.
 
 **Security findings:** this repo is public. Tell the owner about an unfixed finding in private; never put it in docs, commits or a PR. It may be written down once its fix is merged.
 
