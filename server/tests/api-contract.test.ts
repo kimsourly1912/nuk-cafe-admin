@@ -196,6 +196,7 @@ describe('procedure files', () => {
     ...Object.fromEntries(['get', 'loadMenu', 'loadBranch', 'reset'].map(name => [`admin.sampleData.${name}`, 'menu: [\'write\', \'publish\'], branch: [\'update\'], settings: [\'manage\']'])),
     'admin.media.photo': 'media: [\'upload\']',
     'admin.assistant.status': 'assistant: [\'use\']',
+    'admin.items.onMenu': 'menu: [\'read\']',
     'admin.items.publish': 'menu: [\'publish\']',
     'admin.items.unpublish': 'menu: [\'publish\']',
   }

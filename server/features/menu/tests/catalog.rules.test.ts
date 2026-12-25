@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Catalog, CatalogCategory, CatalogItem } from '#server/features/menu/catalog.rules'
-import { groupOnItem, menuAt } from '#server/features/menu/catalog.rules'
+import { groupOnItem, isEverOnMenu, menuAt } from '#server/features/menu/catalog.rules'
 
 const MON = 1
 const at = (hhmm: string) => ({ weekday: MON, minute: Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3)) })
@@ -27,6 +27,23 @@ const rules: Catalog['rules'] = {
 }
 
 const shown = (categories: ReturnType<typeof menuAt>) => categories.map(c => [c.id, c.categories.map(s => [s.id, s.items.map(i => i.id)]), c.items.map(i => i.id)])
+
+describe('whether anything is ever on the menu', () => {
+  const evenings = { status: 'active' as const, windows: [{ weekday: MON, startMinute: 1020, endMinute: 1260 }] }
+  const one = (itemRules: string[], categoryRules: string[] = []): Catalog => ({ categories: [category('food', null, categoryRules)], items: [item('eggs', 'food', { ruleIds: itemRules })], rules: { ...rules, evenings } })
+
+  it.each([
+    ['no rules', one([]), true],
+    ['one time of one day', one(['breakfast']), true],
+    ['two levels whose times overlap', one(['breakfast'], ['mornings']), true],
+    ['two levels whose times never meet', one(['breakfast'], ['evenings']), false],
+    ['only an archived rule', one(['retired']), false],
+    ['no items', { ...one([]), items: [] }, false],
+    ['a category that isn\'t shown', { ...one([]), categories: [] }, false],
+  ])('%s', (_, catalog, expected) => {
+    expect(isEverOnMenu(catalog)).toBe(expected)
+  })
+})
 
 describe('the menu at a moment', () => {
   it('shows items without rules at any time, in the catalog\'s order', () => {

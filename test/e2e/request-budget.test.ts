@@ -125,10 +125,11 @@ describe('request budget: admin', () => {
     console.info('[request-budget] tour', JSON.stringify({ firstLoad, ...reads }, null, 2))
 
     // The dashboard's setup checks (D155) read each feature's endpoint themselves, outside any query,
-    // each address once per run (the two menu steps share the counts). Today is one read whatever
+    // each address once per run. Today is one read whatever
     // the number of branches, and so is the opening-hours step.
     const dashboard = {
       '/admin/branches/counts': 1,
+      '/admin/menu/items/on-menu': 1,
       '/admin/menu/items/counts': 1,
       '/admin/exchange-rates': 1,
       '/admin/khqr': 1,

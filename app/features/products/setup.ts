@@ -1,18 +1,20 @@
 import type { AdminSetupStep } from '~/types/admin-setup'
 import type { ApiFetchOptions } from '~/utils/api-fetch'
 
-/** The two menu steps read the same counts: one request. */
 const itemCounts = (request?: ApiFetchOptions) => apiClient.admin.items.counts(undefined, request)
 
-/** The home page's setup step (D155): something on the customer menu. */
+/**
+ * The home page's setup step (D155): something on the customer menu. The server decides, by the
+ * menu's own rule: a published item in an archived category isn't on it.
+ */
 export const menuItemsSetup: AdminSetupStep = {
   id: 'menu-published',
   label: 'Publish your first menu item',
-  description: 'Only published items are on the customer menu.',
+  description: 'Customers see a published item when its category is active too.',
   page: '/admin/products',
   async check(read) {
-    const counts = await read('items:counts', itemCounts)
-    return counts.active.items > 0
+    const { any } = await read('items:on-menu', request => apiClient.admin.items.onMenu(undefined, request))
+    return any
   },
 }
 
