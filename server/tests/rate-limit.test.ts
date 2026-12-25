@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RateLimiter } from '#server/utils/rate-limit'
-import { checkRateLimit, RATE_LIMIT_RULES, rateLimited, rateLimitPath, rateLimitRule } from '#server/utils/rate-limit'
+import { accountRateLimitRule, checkAccountRateLimit, checkRateLimit, enforceAccountRateLimit, RATE_LIMIT_RULES, rateLimited, rateLimitPath, rateLimitRule } from '#server/utils/rate-limit'
 
 /** Allows `limit` calls per key, like Cloudflare's binding within one period. */
 function fakeLimiter(limit: number) {
@@ -52,7 +52,7 @@ describe('public API rate limits (D121)', () => {
   it('the quote rule comes before the general prefix, so it wins over it', () => {
     const prefixes = RATE_LIMIT_RULES.map(rule => rule.prefix)
     expect(prefixes.indexOf('/api/public/checkout/quote')).toBeLessThan(prefixes.indexOf('/api/public/'))
-    expect(prefixes.every(prefix => prefix.startsWith('/api/public/') || ['/api/tables/', '/api/cafes/', '/api/client-errors', '/api/password-ranges/', '/api/account/providers', '/api/shop/orders', '/api/me/delete-account', '/api/me/confirm', '/api/me/cafe-requests', '/api/me/cafe-requests/slug-availability'].includes(prefix))).toBe(true)
+    expect(prefixes.every(prefix => prefix.startsWith('/api/public/') || ['/c/', '/media/', '/api/auth/sign-in/anonymous', '/api/tables/', '/api/cafes/', '/api/client-errors', '/api/password-ranges/', '/api/account/providers', '/api/shop/orders', '/api/me/delete-account', '/api/me/confirm', '/api/me/cafe-requests', '/api/me/cafe-requests/slug-availability'].includes(prefix))).toBe(true)
   })
 
   it('deleting an account has its own small limit (D237); only its POST counts', async () => {
@@ -154,5 +154,59 @@ describe('public API rate limits (D121)', () => {
     const error = rateLimited()
     expect(error.statusCode).toBe(429)
     expect(error.data).toEqual({ code: 'RATE_LIMITED', message: 'Too many requests from your connection. Wait a minute and try again.' })
+  })
+
+  it('pages, photos and new guests each have their own limit (D320)', async () => {
+    expect(rateLimitRule('/c/nuk?item=1', 'GET')?.binding).toBe('RATE_LIMIT_PAGES')
+    expect(rateLimitRule('/c/nuk/_payload.json', 'GET')?.binding).toBe('RATE_LIMIT_PAGES')
+    expect(rateLimitRule('/media/t/1/menu/2.webp', 'GET')?.binding).toBe('RATE_LIMIT_MEDIA')
+    expect(rateLimitRule('/api/auth/sign-in/anonymous', 'POST')?.binding).toBe('RATE_LIMIT_GUESTS')
+    expect(rateLimitRule('/api/auth/sign-in/email', 'POST')).toBeUndefined()
+    expect(rateLimitRule('/api/health', 'GET')).toBeUndefined()
+    expect(rateLimitRule('/api/webhooks/telegram', 'POST')).toBeUndefined()
+  })
+
+  it('one IPv6 connection is one visitor, and a malformed address is nobody', async () => {
+    const orders = fakeLimiter(1)
+    const place = (address: string) => checkRateLimit({ path: '/api/c/nuk/shop/orders', method: 'POST', address, limiters: { RATE_LIMIT_ORDERS: orders.limiter } })
+    expect((await place('2001:db8::1')).limited).toBeNull()
+    expect((await place('2001:db8::2')).limited).toBe('RATE_LIMIT_ORDERS')
+    expect((await place('2001:db8:0:1::1')).limited).toBeNull()
+    expect(await place('unknown')).toEqual({ checked: false, limited: null })
+  })
+})
+
+describe('limits per account (D320)', () => {
+  it.each([
+    ['/api/c/nuk/shop/orders?page=2', 'RATE_LIMIT_MY_ORDERS'],
+    ['/api/c/nuk/counter/b1/orders', 'RATE_LIMIT_COUNTER'],
+    ['/api/c/nuk/counter/b1/orders/finished', 'RATE_LIMIT_COUNTER'],
+    ['/api/c/nuk/counter/b1/sold-out', 'RATE_LIMIT_COUNTER'],
+    ['/api/c/nuk/admin/reports/today', 'RATE_LIMIT_REPORTS'],
+    ['/api/c/nuk/admin/reports/orders.csv?from=2026-01-01', 'RATE_LIMIT_REPORTS'],
+    ['/api/c/nuk/counter/b1/reports/summary', 'RATE_LIMIT_REPORTS'],
+    ['/api/platform/activity', 'RATE_LIMIT_CONSOLE'],
+    ['/api/platform/health', 'RATE_LIMIT_CONSOLE'],
+  ])('%s counts in %s', (path, binding) => {
+    expect(accountRateLimitRule(path, 'GET')?.binding).toBe(binding)
+    expect(accountRateLimitRule(path, 'POST')).toBeUndefined()
+  })
+
+  it.each(['/api/c/nuk/shop/orders/0191', '/api/c/nuk/counter/b1/orders/0191', '/api/c/nuk/counter/me', '/api/health'])('%s is not counted', path => expect(accountRateLimitRule(path, 'GET')).toBeUndefined())
+
+  it('two staff on one address have a count each', async () => {
+    const counter = fakeLimiter(1)
+    const read = (userId: string) => checkAccountRateLimit({ path: '/api/c/nuk/counter/b1/orders', method: 'GET', userId, limiters: { RATE_LIMIT_COUNTER: counter.limiter } })
+    expect((await read('sophea')).limited).toBeNull()
+    expect((await read('dara')).limited).toBeNull()
+    expect((await read('sophea')).limited).toBe('RATE_LIMIT_COUNTER')
+  })
+
+  it('a request is counted once, however many access checks it passes', async () => {
+    const counter = fakeLimiter(9)
+    const event = { path: '/api/c/nuk/counter/b1/orders', method: 'GET', context: { cloudflare: { env: { RATE_LIMIT_COUNTER: counter.limiter } } } }
+    await enforceAccountRateLimit(event as never, 'sophea')
+    await enforceAccountRateLimit(event as never, 'sophea')
+    expect(counter.keys).toEqual(['sophea'])
   })
 })

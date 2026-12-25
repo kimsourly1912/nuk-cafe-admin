@@ -63,7 +63,7 @@ onBeforeUnmount(() => {
 <template>
   <AppModal
     title="Browser check"
-    description="Complete this check to continue."
+    :description="action === 'guest' ? 'Complete this check to place your order.' : 'Complete this check to continue.'"
     :close="false"
     :dismissible="false"
     :ui="{ content: 'sm:max-w-sm' }"
@@ -74,7 +74,9 @@ onBeforeUnmount(() => {
         <UAlert
           v-if="failed"
           title="Couldn't complete the browser check"
-          description="Check your connection and try again."
+          :description="action === 'guest'
+            ? 'Your items and name are kept. Check your connection and try again, or order at the counter.'
+            : 'Check your connection and try again.'"
           color="error"
           variant="subtle"
           role="alert"

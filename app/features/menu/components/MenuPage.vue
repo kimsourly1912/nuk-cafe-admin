@@ -21,7 +21,7 @@
  * and the browser's first render agree. The menu is the server's default branch (D315) until the browser's
  * stored table or branch choice (read after mounting) asks for another.
  */
-import { createReusableTemplate, useElementSize } from '@vueuse/core'
+import { createReusableTemplate, useElementSize, useMounted } from '@vueuse/core'
 import { AccountButton, useCustomerAccount, VerifyEmailBanner } from '~/features/account'
 import { ActiveOrdersBar } from '~/features/orders'
 import type { PublicMenuItem } from '#shared/contracts/public-menu'
@@ -207,8 +207,11 @@ const toast = useToast()
 const linkedItemId = () => (typeof route.query.item === 'string' ? route.query.item : undefined)
 // Opened from Explore's café (D275, step E4): Back to café returns to that branch's counter. The
 // address names the branch, so a reload keeps the way back; Explore's flag decides it's offered.
+// Read once mounted: the server renders one page for every link to this menu (D320).
 const exploreEnabled = useRuntimeConfig().public.explore
+const mounted = useMounted()
 const fromExplore = computed(() => {
+  if (!mounted.value) return undefined
   const value = route.query[FROM_EXPLORE_QUERY]
   return exploreEnabled && typeof value === 'string' && value ? value : undefined
 })

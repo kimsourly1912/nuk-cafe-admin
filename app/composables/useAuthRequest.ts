@@ -31,14 +31,14 @@ export function useAuthRequest() {
     if (surfaceOf(router.currentRoute.value.path) === 'account') headers[CUSTOMER_SIGN_IN_HEADER] = '1'
     if (config.enabled && action) {
       if (!import.meta.client || !config.siteKey) {
-        throw new ApiError('Browser verification is unavailable. Try again shortly.', { kind: 'business', status: 0 })
+        throw new ApiError('Browser verification is unavailable. Try again shortly.', { kind: 'business', status: 0, code: 'HUMAN_CHECK_UNAVAILABLE' })
       }
       const before = router.currentRoute.value.fullPath
       const { default: HumanCheckModal } = await loadHumanCheck()
       identity.assertCurrent(startedIn)
       const token = await overlay.create(HumanCheckModal, { destroyOnClose: true }).open({ action }).result
       if (!token || router.currentRoute.value.fullPath !== before) {
-        throw new ApiError('Browser check cancelled. Try again when you are ready.', { kind: 'business', status: 0 })
+        throw new ApiError('Browser check cancelled. Try again when you are ready.', { kind: 'business', status: 0, code: 'HUMAN_CHECK_CANCELLED' })
       }
       headers[HUMAN_CHECK_HEADER] = token
     }

@@ -7,6 +7,7 @@ import type { PlatformActor } from '#server/features/tenants'
 import { supportActor } from '#server/features/support'
 import type { SupportRequest } from '#server/features/support'
 import { useDb } from './db'
+import { enforceAccountRateLimit } from './rate-limit'
 
 /**
  * Access checks for routes (docs/server/security.md → Checking, D134). Every route under
@@ -20,7 +21,9 @@ const requestIdOf = (event: H3Event) => event.context.requestId as string | unde
 
 async function sessionUser(event: H3Event): Promise<SessionUser | null> {
   const session = await getUserSession(event)
-  return (session?.user as SessionUser | undefined) ?? null
+  const user = (session?.user as SessionUser | undefined) ?? null
+  if (user) await enforceAccountRateLimit(event, user.id)
+  return user
 }
 
 export interface RequestTenant { id: string, slug: string, name: string }
@@ -79,6 +82,7 @@ export async function workspaceSession(event: H3Event): Promise<{ user: SessionU
   const user = (session?.user as SessionUser | undefined) ?? null
   const stamp = session?.session as SessionStamp | undefined
   await requireWorkspaceSession(useDb(), user, stamp)
+  if (user) await enforceAccountRateLimit(event, user.id)
   return { user, sessionId: stamp?.id, stamp }
 }
 

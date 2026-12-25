@@ -59,9 +59,9 @@ describe('canonical human verification', () => {
     }
   })
 
-  it('maps only the four selected auth actions, never checkout, 2FA, OAuth or callbacks', () => {
-    expect(['/sign-in/email', '/sign-up/email', '/request-password-reset', '/send-verification-email'].map(humanCheckAction)).toEqual(['sign_in', 'sign_up', 'password_reset', 'verify_email'])
-    for (const path of ['/sign-in/anonymous', '/two-factor/verify-totp', '/callback/google', '/reset-password', '/sign-out', '/api/health', '/api/webhooks/telegram', 'toString']) expect(humanCheckAction(path)).toBeUndefined()
+  it('maps only the selected auth actions and a new guest (D320), never 2FA, OAuth or callbacks', () => {
+    expect(['/sign-in/email', '/sign-up/email', '/request-password-reset', '/send-verification-email', '/sign-in/anonymous'].map(humanCheckAction)).toEqual(['sign_in', 'sign_up', 'password_reset', 'verify_email', 'guest'])
+    for (const path of ['/two-factor/verify-totp', '/callback/google', '/reset-password', '/sign-out', '/api/health', '/api/webhooks/telegram', 'toString']) expect(humanCheckAction(path)).toBeUndefined()
   })
 })
 
@@ -83,7 +83,7 @@ describe('the existing Better Auth handler with protection enabled', () => {
   }
   const signup = (email: string) => ({ name: 'Dara', email, password: 'a valid test password' })
 
-  it.each(['/sign-in/email', '/sign-up/email', '/request-password-reset', '/send-verification-email'])('refuses %s without a token before account/session/email side effects', async (path) => {
+  it.each(['/sign-in/email', '/sign-up/email', '/request-password-reset', '/send-verification-email', '/sign-in/anonymous'])('refuses %s without a token before account/session/email side effects', async (path) => {
     const { db, submit } = await setup()
     const response = await submit(path, signup('dara@example.com'))
     expect(response.status).toBe(403)
@@ -92,7 +92,7 @@ describe('the existing Better Auth handler with protection enabled', () => {
     expect(await db.select().from(outboxMessages)).toHaveLength(0)
   })
 
-  it('permits a fresh signup once, rejects the replay, and leaves existing guest checkout available', async () => {
+  it('permits a fresh signup once, rejects the replay', async () => {
     const spent = new Set<string>()
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (_url, init) => {
       const token = (init?.body as URLSearchParams).get('response')!
@@ -105,6 +105,14 @@ describe('the existing Better Auth handler with protection enabled', () => {
     expect((await submit('/sign-up/email', signup('second@example.com'), 'one-time-token')).status).toBe(403)
     expect(await db.select().from(user).where(eq(user.email, 'second@example.com'))).toHaveLength(0)
     expect(await db.select().from(outboxMessages)).toHaveLength(1)
-    expect((await submit('/sign-in/anonymous', {})).status).toBe(200)
+  })
+
+  it('makes a guest only with a token for that action (D320)', async () => {
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (_url, init) => Response.json({ ...valid, action: (init?.body as URLSearchParams).get('response') })))
+    const { db, submit } = await setup()
+    expect((await submit('/sign-in/anonymous', {}, 'sign_in')).status).toBe(403)
+    expect(await db.select().from(user)).toHaveLength(0)
+    expect((await submit('/sign-in/anonymous', {}, 'guest')).status).toBe(200)
+    expect(await db.select().from(user)).toHaveLength(1)
   })
 })
