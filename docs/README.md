@@ -22,6 +22,7 @@ Use the returned line numbers and stop at the next heading at the same level. Fo
 | App boundaries | [App architecture](guides/app-architecture.md) | [Feature public APIs](reference/features.md), reference index, domain plan |
 | Server | [Server index](server/README.md), [architecture](server/architecture.md), [security](server/security.md) route checklist | Affected [data-model](server/data-model.md) domain; operations for side effects/jobs |
 | Auth/tenant isolation | Security identity/roles/sessions/request protection; [auth](reference/auth.md), [shell](guides/app-shell.md) | [App behavior](reference/app-behavior.md) session contract; [multi-tenant](plans/multi-tenant.md) for boundary changes |
+| Security layers, daily budgets, abuse, running cost | [Security architecture](security-architecture.md) (proposal) | [Security](server/security.md) rules in force; [Cloudflare improvements](plans/cloudflare-improvements.md) owner checklist |
 | Database/payment | Data-model domain, architecture versions/batches/idempotency, security permissions | [Operations](server/operations.md) migrations/configuration, [KHQR](plans/khqr.md), domain plan |
 | Deploy/operations | Operations environments/configuration/deploys/backups/monitoring | [Release check](plans/release-check.md), progress environment notes and open questions |
 | New feature | [Feature standard](feature-standard.md), applicable standards and domain plan | [Blueprint](plans/system-blueprint.md) journeys; the feature standard's UI design rule (no mockup round by default, D245) |
