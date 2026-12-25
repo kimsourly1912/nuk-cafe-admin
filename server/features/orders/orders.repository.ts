@@ -207,7 +207,7 @@ export function orderOwnerAnonymized(db: Db, tenantId: string, orderId: string):
  * The branch's orders still in play, oldest first: waiting for payment and not past their time
  * (an expired one is the expiry task's, 6.6), preparing, ready.
  */
-const activeOrdersWhere = (tenantId: string, branchId: string, now: Date) => inTenant(
+export const activeOrdersWhere = (tenantId: string, branchId: string, now: Date) => inTenant(
   orders,
   tenantId,
   eq(orders.branchId, branchId),
@@ -215,6 +215,12 @@ const activeOrdersWhere = (tenantId: string, branchId: string, now: Date) => inT
   sql`${orders.status} in ('awaiting_payment', 'preparing', 'ready')`,
   or(ne(orders.status, 'awaiting_payment'), gt(orders.paymentDueAt, now)),
 )
+
+/**
+ * Completed or cancelled: the condition of `orders_finished_day_idx` and `orders_finished_customer_idx`,
+ * written out as above so SQLite uses them with or without statistics (D322).
+ */
+const finished = sql`${orders.status} in ('completed', 'cancelled')`
 
 export interface CounterQueueRows {
   rows: OrderRow[]
@@ -232,7 +238,7 @@ export async function counterQueueRows(db: Db, tenantId: string, branchId: strin
       .orderBy(asc(orderLines.orderId), asc(orderLines.position)),
     selectPayments(db).where(inTenant(counterPayments, tenantId, inArray(counterPayments.orderId, activeIds))),
     db.select({ n: count() }).from(orders)
-      .where(inTenant(orders, tenantId, eq(orders.branchId, branchId), eq(orders.businessDate, businessDate), inArray(orders.status, ['completed', 'cancelled']))),
+      .where(inTenant(orders, tenantId, eq(orders.branchId, branchId), eq(orders.businessDate, businessDate), finished)),
   ])
   return { rows, lines, payments, finishedToday: counted?.n ?? 0 }
 }
@@ -245,21 +251,21 @@ export const FINISHED_LIMIT = 500
 
 /**
  * A business day's orders that left the queue (step 10.2), the most recently finished first; the
- * id breaks ties. Uses `orders_branch_date_idx`.
+ * id breaks ties. Uses `orders_finished_day_idx`.
  */
 export function findFinishedOrders(db: Db, tenantId: string, branchId: string, businessDate: string): Promise<OrderRow[]> {
   return selectOrders(db)
-    .where(inTenant(orders, tenantId, eq(orders.branchId, branchId), eq(orders.businessDate, businessDate), inArray(orders.status, ['completed', 'cancelled'])))
+    .where(inTenant(orders, tenantId, eq(orders.branchId, branchId), eq(orders.businessDate, businessDate), finished))
     .orderBy(desc(finishedAt), desc(orders.id))
     .limit(FINISHED_LIMIT)
 }
 
-/** Finished rows and their immutable lines/payment state, in one bounded snapshot. */
+/** Finished rows and their immutable lines/payment state, in one bounded snapshot. Uses `orders_finished_day_idx`. */
 export async function finishedOrderRows(db: Db, tenantId: string, branchId: string, businessDate: string, before?: { time: number, id: string }) {
   const where = inTenant(orders, tenantId,
     eq(orders.branchId, branchId),
     eq(orders.businessDate, businessDate),
-    inArray(orders.status, ['completed', 'cancelled']),
+    finished,
     before ? sql`(${finishedAt}, ${orders.id}) < (${before.time}, ${before.id})` : undefined,
   )
   const ids = db.select({ id: orders.id }).from(orders).where(where).orderBy(desc(finishedAt), desc(orders.id)).limit(FINISHED_LIMIT)
@@ -274,9 +280,13 @@ export async function finishedOrderRows(db: Db, tenantId: string, branchId: stri
 // --- The customer's orders (6.5, D106) ---
 
 const IN_PROGRESS: OrderStatus[] = ['awaiting_payment', 'preparing', 'ready']
-const FINISHED: OrderStatus[] = ['completed', 'cancelled']
 /** Newest first; the id breaks ties so pages never overlap. */
 const newestFirst = [desc(orders.placedAt), desc(orders.id)]
+/**
+ * The same order for the few orders in progress, sorted after they're found: `+` keeps SQLite from
+ * walking the whole cafe by time to save that sort, which it does without statistics (D322).
+ */
+const fewNewestFirst = [desc(sql`+${orders.placedAt}`), desc(orders.id)]
 
 /**
  * The customer's orders still in play, newest first (a few at most: two can be unpaid).
@@ -285,24 +295,24 @@ const newestFirst = [desc(orders.placedAt), desc(orders.id)]
 export function findCustomerOrdersInProgress(db: Db, tenantId: string, customerId: string, limit: number): Promise<OrderRow[]> {
   return selectOrders(db)
     .where(inTenant(orders, tenantId, eq(orders.customerId, customerId), inArray(orders.status, IN_PROGRESS)))
-    .orderBy(...newestFirst)
+    .orderBy(...fewNewestFirst)
     .limit(limit)
 }
 
-/** A page of the customer's completed and cancelled orders, newest first, and how many there are. */
+/** A page of the customer's completed and cancelled orders, newest first, and how many there are. Uses `orders_finished_customer_idx`. */
 export function findCustomerOrdersPast(db: Db, tenantId: string, customerId: string, page: PageQuery): Promise<{ rows: OrderRow[], total: number }> {
-  const where = inTenant(orders, tenantId, eq(orders.customerId, customerId), inArray(orders.status, FINISHED))
+  const where = inTenant(orders, tenantId, eq(orders.customerId, customerId), finished)
   return readPage(db, selectOrders(db).where(where).orderBy(...newestFirst).$dynamic(), db.select({ total: count() }).from(orders).where(where), page)
 }
 
-/** Current and past orders, page total and displayed item counts from the same transaction. */
+/** Current and past orders, page total and displayed item counts from the same transaction. Past ones use `orders_finished_customer_idx`. */
 export async function customerOrderRows(db: Db, tenantId: string, customerId: string, limit: number, page: PageQuery) {
   const active = inTenant(orders, tenantId, eq(orders.customerId, customerId), inArray(orders.status, IN_PROGRESS))
-  const past = inTenant(orders, tenantId, eq(orders.customerId, customerId), inArray(orders.status, FINISHED))
-  const activeIds = db.select({ id: orders.id }).from(orders).where(active).orderBy(...newestFirst).limit(limit)
+  const past = inTenant(orders, tenantId, eq(orders.customerId, customerId), finished)
+  const activeIds = db.select({ id: orders.id }).from(orders).where(active).orderBy(...fewNewestFirst).limit(limit)
   const pastIds = db.select({ id: orders.id }).from(orders).where(past).orderBy(...newestFirst).limit(page.pageSize).offset((page.page - 1) * page.pageSize)
   const [inProgress, rows, [total], counts] = await db.batch([
-    selectOrders(db).where(active).orderBy(...newestFirst).limit(limit),
+    selectOrders(db).where(active).orderBy(...fewNewestFirst).limit(limit),
     selectOrders(db).where(past).orderBy(...newestFirst).limit(page.pageSize).offset((page.page - 1) * page.pageSize),
     db.select({ n: count() }).from(orders).where(past),
     db.select({ orderId: orderLines.orderId, count: sql<number>`sum(${orderLines.quantity})`.mapWith(Number) }).from(orderLines)

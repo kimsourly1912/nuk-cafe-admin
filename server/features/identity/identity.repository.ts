@@ -1,4 +1,4 @@
-import { and, asc, eq, exists, gt, inArray, isNull, lte, not, or } from 'drizzle-orm'
+import { and, asc, eq, exists, gt, inArray, isNull, lte, not, or, sql } from 'drizzle-orm'
 import type { AnyColumn, SQL } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
 import { requireCount } from '#server/utils/batch'
@@ -25,8 +25,11 @@ export interface WorkspaceRoleRow {
 
 /** Better Auth's legacy null flags mean false. An erased account stays only for history. */
 export const accountCanSignIn = and(isNull(user.anonymizedAt), or(eq(user.banned, false), isNull(user.banned)))!
-/** A registered account excludes anonymous carts, including legacy null flags. */
-export const registeredAccount = or(eq(user.isAnonymous, false), isNull(user.isAnonymous))!
+/**
+ * A registered account excludes anonymous carts, including legacy null flags. Written out as in
+ * `user_registered_idx` (migration 0073), so SQLite can use that index (D322).
+ */
+export const registeredAccount = sql`(${user.isAnonymous} = 0 or ${user.isAnonymous} is null)`
 
 /** Across cafes: the person proved the account's email themselves, not only marked so when someone else made it (D316). */
 export const emailProven = (db: Db) => and(eq(user.emailVerified, true), not(confirmationUnknown(db, user.id)))!

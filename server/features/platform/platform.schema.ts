@@ -1,7 +1,9 @@
 import { sql } from 'drizzle-orm'
 import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { schema as authSchema } from '#auth/schema'
 import { newId } from '#server/utils/ids'
+import { PLATFORM_ACTIONS } from '#shared/contracts/platform-activity'
 
 /**
  * Platform tables (docs/server/data-model.md → Platform, D50): the audit trail, idempotency keys
@@ -12,6 +14,12 @@ import { newId } from '#server/utils/ids'
 const nowMs = sql`(cast(unixepoch('subsecond') * 1000 as integer))`
 const instant = () => integer({ mode: 'timestamp_ms' })
 const id = () => text().primaryKey().$defaultFn(() => newId())
+
+/** The audit entries that made an account for a cafe (D316). */
+const ACCOUNT_MAKING_ACTIONS = ['staff.create', 'tenant.owner.add', 'tenant.owner.transfer'] as const
+
+/** SQLite uses a partial index only when the query repeats its condition with the values written out, not bound. */
+const oneOf = (column: AnySQLiteColumn, values: readonly string[]) => sql`${column} in (${sql.raw(values.map(value => `'${value}'`).join(', '))})`
 
 /**
  * Append-only record of privileged changes, written in the same batch as the change. The actor
@@ -36,7 +44,16 @@ export const auditEvents = sqliteTable('audit_events', {
   index('audit_events_at_idx').on(t.at),
   index('audit_events_actor_idx').on(t.actorId, t.at),
   index('audit_events_tenant_idx').on(t.tenantId, t.at),
+  // The console's Activity: only the platform team's entries, whatever the cafes write (D322). A new
+  // action in `PLATFORM_ACTIONS` changes this condition, so it needs a migration that remakes the index.
+  index('audit_events_platform_idx').on(t.at, t.id).where(oneOf(t.action, PLATFORM_ACTIONS)),
+  // Which accounts were made for a cafe, on its staff list (D322).
+  index('audit_events_account_made_idx').on(t.tenantId, t.targetType, t.targetId).where(oneOf(t.action, ACCOUNT_MAKING_ACTIONS)),
 ])
+
+/** The conditions of the two partial indexes above, for the queries they serve. */
+export const isPlatformEntry = oneOf(auditEvents.action, PLATFORM_ACTIONS)
+export const isAccountMaking = oneOf(auditEvents.action, ACCOUNT_MAKING_ACTIONS)
 
 /**
  * One row per (tenant, actor, operation, key): the stored result a retry gets back. Written in the
@@ -87,6 +104,8 @@ export const outboxMessages = sqliteTable('outbox_messages', {
   index('outbox_messages_order_idx').on(t.tenantId, t.kind, sql`json_extract(${t.payload}, '$.orderId')`),
   index('outbox_messages_expiry_idx').on(t.kind, t.createdAt),
   index('outbox_messages_sent_idx').on(t.status, t.sentAt),
+  // System health: what hasn't been sent, however many were (D322).
+  index('outbox_messages_unsent_idx').on(t.kind, t.tenantId).where(sql`${t.status} in ('pending', 'failed')`),
   check('outbox_messages_status_check', sql`${t.status} in ('pending', 'sent', 'failed')`),
 ])
 
