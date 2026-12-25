@@ -870,6 +870,7 @@ describe('a cafe\'s page', () => {
     })
     await page.getByRole('button', { name: 'Pause cafe' }).click()
     const form = dialog(page)
+    await form.getByText(/They can still finish the orders it already has at the counter, and owners can still refund/).waitFor()
     // A reason is required.
     await form.getByRole('button', { name: 'Pause cafe' }).click()
     await form.getByText('Reason is required').waitFor()

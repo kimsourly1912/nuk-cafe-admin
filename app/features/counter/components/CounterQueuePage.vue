@@ -55,6 +55,9 @@ const { current: pause, pausedUntil, resume } = useBranchPause(branchId, { fromQ
 const canResume = computed(() => can(branchId.value, 'branch:pause'))
 const pauseDetail = computed(() => [pause.value?.pausedByName && `By ${pause.value.pausedByName}`, pause.value?.reason].filter(Boolean).join(' · ') || undefined)
 
+// The platform paused the whole cafe (D320): the header says so; no order can arrive.
+const { paused: cafePaused } = useCafePause()
+
 const { isCompact } = useLayoutContext()
 const actions = useCounterActions(branchId, () => queue.value?.orders ?? [])
 
@@ -175,7 +178,7 @@ useSeoMeta({ robots: 'noindex' })
         />
       </div>
       <div
-        v-if="pausedUntil && opening?.openNow !== false"
+        v-if="!cafePaused && pausedUntil && opening?.openNow !== false"
         class="px-4 pt-3"
       >
         <!-- A status, announced politely: another tablet's pause appears here without a click. -->
@@ -191,7 +194,7 @@ useSeoMeta({ robots: 'noindex' })
         />
       </div>
       <div
-        v-if="sound.blocked.value && !muted"
+        v-if="!cafePaused && sound.blocked.value && !muted"
         class="px-4 pt-3"
       >
         <UAlert
@@ -213,7 +216,7 @@ useSeoMeta({ robots: 'noindex' })
           variant="subtle"
           icon="i-lucide-wifi-off"
           :title="longStale ? 'The queue isn\'t updating: check the connection' : 'The queue may be out of date'"
-          :description="`${updatedAt ? `${lastUpdatedText(updatedAt, localNow)}. ` : ''}New orders show up once it can refresh again; it keeps trying every 10 seconds.`"
+          :description="`${updatedAt ? `${lastUpdatedText(updatedAt, localNow)}. ` : ''}${cafePaused ? 'It' : 'New orders show up once it can refresh again; it'} keeps trying every 10 seconds.`"
         />
       </div>
 
@@ -286,7 +289,7 @@ useSeoMeta({ robots: 'noindex' })
               {{ empty ? 'No orders yet' : search.trim() ? 'No matching orders' : 'None right now' }}
             </p>
             <p
-              v-if="empty && tab === 'to_pay'"
+              v-if="empty && tab === 'to_pay' && !cafePaused"
               class="text-sm text-muted"
             >
               New orders appear here automatically.
@@ -360,7 +363,10 @@ useSeoMeta({ robots: 'noindex' })
               <p class="font-semibold text-highlighted">
                 No orders yet
               </p>
-              <p class="text-sm text-muted">
+              <p
+                v-if="!cafePaused"
+                class="text-sm text-muted"
+              >
                 New orders appear here automatically.
               </p>
             </div>

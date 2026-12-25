@@ -280,9 +280,9 @@ async function loadForChange(db: Db, id: string, version: number): Promise<Tenan
 }
 
 /**
- * Pauses a cafe: its customers see "Ordering is paused", its staff can't use the admin or the
- * counter (every cafe route answers 403 `TENANT_SUSPENDED`), nothing is deleted, and unpaid orders
- * still expire (D134).
+ * Pauses a cafe: it takes no new orders, and every cafe route answers 403 `TENANT_SUSPENDED` except
+ * the few that finish the orders it has (D320, `shared/contracts/paused-cafe.ts`). Nothing is
+ * deleted, and unpaid orders still expire (D134).
  */
 export async function suspendTenant(db: Db, actor: PlatformActor, id: string, input: SuspendTenantInput): Promise<TenantDetail> {
   const row = await loadForChange(db, id, input.version)

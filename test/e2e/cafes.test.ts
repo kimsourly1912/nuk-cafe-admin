@@ -168,13 +168,14 @@ describe('each cafe by its own name (D143)', () => {
     const page = await createPage()
     expect((await page.goto(url('/c/quiet-corner')))?.status()).toBe(403)
     await page.getByRole('heading', { name: 'Ordering is paused' }).waitFor()
-    await page.getByText('Quiet Corner isn\'t taking orders at the moment.').waitFor()
+    await page.getByText('Quiet Corner isn\'t taking new orders at the moment.').waitFor()
     await expect.poll(() => page.title()).toBe('Ordering is paused · Quiet Corner')
-    for (const path of ['/c/quiet-corner/admin', '/c/quiet-corner/counter']) {
-      await page.goto(url(path))
-      await page.getByRole('heading', { name: 'This cafe is paused' }).waitFor()
-      await page.getByText(/Quiet Corner is paused by the platform team/).waitFor()
-    }
+    await page.goto(url('/c/quiet-corner/admin'))
+    await page.getByRole('heading', { name: 'This cafe is paused' }).waitFor()
+    await page.getByText(/Quiet Corner is paused by the platform team/).waitFor()
+    // Its counter opens, to finish the orders it has (D320; `cafe-paused.test.ts`).
+    await page.getByRole('link', { name: 'Open the counter' }).click()
+    await page.waitForURL(address => address.pathname === '/c/quiet-corner/counter/sign-in')
   })
 })
 
@@ -196,10 +197,10 @@ describe('each cafe\'s installable apps (D202)', () => {
     for (const icon of nuk.body.icons as { src: string }[]) expect((await fetch(url(icon.src))).status).toBe(200)
   })
 
-  it('an unknown cafe has none, a paused one can\'t be installed, a former address redirects', async () => {
+  it('an unknown cafe has none, a paused one keeps its own, a former address redirects', async () => {
     expect((await manifest('/c/nowhere/counter.webmanifest')).status).toBe(404)
     expect((await manifest('/c/nuk/orders.webmanifest')).status).toBe(404)
-    expect((await manifest('/c/quiet-corner/admin.webmanifest')).status).toBe(403)
+    expect((await manifest('/c/quiet-corner/admin.webmanifest')).status).toBe(200)
     const client = e2eDatabase(seed.dbFile)
     try {
       await client.execute({ sql: 'insert or ignore into tenant_slugs (slug, tenant_id) values (?, ?)', args: ['brown-bean-old', seed.secondCafe.id] })

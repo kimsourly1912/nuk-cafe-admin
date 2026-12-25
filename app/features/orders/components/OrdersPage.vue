@@ -11,9 +11,12 @@ import { accountLink, ACCOUNT_PATHS, useClearDevice, useCustomerAccount } from '
 import { useCustomerOrders } from '../composables/useOrders'
 import { formatPickupNumber, itemsText, orderTypeText, placedText, statusBadge } from '../utils/order'
 import OrdersHeader from './OrdersHeader.vue'
+import OrdersPausedNote from './OrdersPausedNote.vue'
 import bagPicture from '~/assets/illustrations/cafe-shopping-bag.svg?no-inline'
 
 const tenantPath = useTenantPath()
+// No way to the menu while the platform has paused the cafe (D320).
+const { paused: cafePaused } = useCafePause()
 
 const route = useRoute()
 const { guest } = useCustomerAccount()
@@ -51,6 +54,7 @@ useSeoMeta({ robots: 'noindex' })
       >
         Your orders
       </h1>
+      <OrdersPausedNote :in-progress="Boolean(list?.inProgress.length)" />
       <UAlert
         v-if="guest"
         color="neutral"
@@ -92,7 +96,7 @@ useSeoMeta({ robots: 'noindex' })
         description="See your order history and track your current orders."
         :actions="[
           { label: 'Sign in', icon: 'i-lucide-log-in', size: 'md', block: true, to: accountLink(ACCOUNT_PATHS.signIn, route.fullPath) },
-          { label: 'Back to menu', color: 'neutral', variant: 'link', size: 'md', to: tenantPath('/') },
+          ...(cafePaused ? [] : [{ label: 'Back to menu', color: 'neutral' as const, variant: 'link' as const, size: 'md' as const, to: tenantPath('/') }]),
         ]"
         class="mt-6 py-10 sm:mt-10 sm:py-12"
         :ui="{ avatar: 'size-16 text-3xl', title: 'text-xl font-semibold', body: 'w-full', actions: 'w-full flex-col items-center' }"
@@ -118,10 +122,14 @@ useSeoMeta({ robots: 'noindex' })
           <h2 class="text-3xl font-semibold text-highlighted">
             No orders yet
           </h2>
-          <p class="max-w-sm text-muted">
+          <p
+            v-if="!cafePaused"
+            class="max-w-sm text-muted"
+          >
             Explore the menu and place your first order. You can track it here once it's placed.
           </p>
           <UButton
+            v-if="!cafePaused"
             :to="tenantPath('/')"
             icon="i-lucide-arrow-left"
             label="Browse the menu"

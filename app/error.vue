@@ -30,6 +30,15 @@ const home = !slug
     ? { label: 'Back to dashboard', path: tenantUrl(slug, '/admin') }
     : inCounter ? { label: 'Back to the counter', path: tenantUrl(slug, '/counter') } : { label: 'Back to the menu', path: tenantUrl(slug, '/') }
 
+// A paused cafe's existing orders go on (D320). A full page load: this page replaced the app.
+const pausedLinks = !slug
+  ? []
+  : inAdmin
+    ? pausedCafeLinks(path => tenantUrl(slug, path)).map(({ label, to }) => ({ label, to }))
+    : inCounter
+      ? [{ label: 'Open the counter', to: tenantUrl(slug, '/counter') }]
+      : [{ label: 'See your orders', to: tenantUrl(slug, '/orders') }]
+
 const context = computed(() => ({
   workspace: inAdmin || inCounter,
   cafeName: cafe.name.value,
@@ -58,6 +67,7 @@ useHead({ title: () => (siteName.value ? `${title.value} · ${siteName.value}` :
         :cafe-name="context.cafeName"
         :logo-url="cafe.logoUrl.value || null"
         :home="home"
+        :paused-links="pausedLinks"
       />
     </div>
   </UApp>

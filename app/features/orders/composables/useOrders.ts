@@ -1,35 +1,30 @@
 import type { ApiFetchOptions } from '~/utils/api-fetch'
 import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
 import type { CustomerOrders, Order } from '#shared/contracts/orders'
-import { TENANT_SUSPENDED } from '#shared/contracts/cafe'
 import { isInProgress } from '../utils/order'
 
 /** How often an order in progress is read again while its page is visible (D114, like the counter, D102). */
 export const ORDER_REFRESH_MS = 10_000
 
-/** How often an order's page asks again while the platform has paused the cafe (D319): slowly, until Resume. */
-export const PAUSED_REFRESH_MS = 30_000
-
 /** Past orders shown at first, and added by each "Load more". */
 export const PAST_PAGE_SIZE = 20
 
 /**
- * Polls `refresh` every 10 seconds (or `every` ms) while the tab is visible and `active` holds; the data-freshness
+ * Polls `refresh` every 10 seconds while the tab is visible and `active` holds; the data-freshness
  * plugin already refetches when the customer comes back to the tab (D22). Live pushes may replace
  * this later (docs/plans/live-updates.md).
  */
-function usePolling(active: () => boolean, pending: () => boolean, refresh: () => unknown, every = ORDER_REFRESH_MS) {
+function usePolling(active: () => boolean, pending: () => boolean, refresh: () => unknown) {
   const visibility = useDocumentVisibility()
   useIntervalFn(() => {
     if (visibility.value === 'visible' && active() && !pending()) void refresh()
-  }, every)
+  }, ORDER_REFRESH_MS)
 }
 
 /**
  * One order (`GET /api/shop/orders/{id}`), refreshed while it's still in progress, and when it
- * last arrived ("Updated just now"). Browser-only: only its customer may read it. `cafePaused`: the
- * platform paused the cafe, which refuses every read; asked again slowly, until an order arrives or
- * the server refuses for another reason. A dropped connection meanwhile changes nothing.
+ * last arrived ("Updated just now"). Browser-only: only its customer may read it. It goes on while the
+ * platform has paused the cafe (D320).
  */
 export function useOrderTracking(id: MaybeRefOrGetter<string>) {
   const query = useApiQuery(
@@ -42,13 +37,7 @@ export function useOrderTracking(id: MaybeRefOrGetter<string>) {
     if (order) updatedAt.value = Date.now()
   })
   usePolling(() => Boolean(query.data.value && isInProgress(query.data.value.status)), () => query.pending.value, query.refresh)
-  const cafePaused = ref(false)
-  watch([() => query.data.value, () => query.error.value], ([order, error]) => {
-    if (order) cafePaused.value = false
-    else if (error && !error.retryable) cafePaused.value = error.code === TENANT_SUSPENDED
-  }, { immediate: true })
-  usePolling(() => cafePaused.value, () => query.pending.value, query.refresh, PAUSED_REFRESH_MS)
-  return { ...query, updatedAt, cafePaused }
+  return { ...query, updatedAt }
 }
 
 /**

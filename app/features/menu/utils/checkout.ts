@@ -1,4 +1,5 @@
 import type { CheckoutQuote, OrderLineInput, QuoteLine } from '#shared/contracts/orders'
+import { TENANT_SUSPENDED } from '#shared/contracts/cafe'
 import { ApiError } from '~/utils/api-error'
 import type { CartLine } from './cart'
 import { lineKey } from './cart'
@@ -81,7 +82,8 @@ export interface CheckoutFailure {
   message: string
   /**
    * The refusal says the order couldn't be ordered then, so an orderable quote proves it solved.
-   * Never on the others: a quote doesn't say what happened to an order already sent, nor that the
+   * A paused cafe's too: its key stays, so trying again never makes a second order. Never on the
+   * others: a quote doesn't say what happened to an order already sent, nor that the
    * customer has seen the new prices.
    */
   untilOrderable?: true
@@ -100,6 +102,9 @@ export function placeFailure(error: unknown): CheckoutFailure {
       return { kind: 'requote', message: apiError.message, untilOrderable: true }
     case 'TABLE_UNAVAILABLE':
       return { kind: 'table', message: apiError.message }
+    // Refused before the server looked for an earlier try with this key, so the key stays (D320).
+    case TENANT_SUSPENDED:
+      return { kind: 'retry', message: 'This cafe is paused right now, so it takes no new orders. If you sent this order before, check Your orders.', untilOrderable: true }
     case 'TOO_MANY_UNPAID_ORDERS':
       return { kind: 'stop', message: apiError.message }
   }

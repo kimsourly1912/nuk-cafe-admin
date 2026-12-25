@@ -105,7 +105,7 @@ describe('the counter finishes what was there', () => {
     await pause()
     expect((await listCounterQueue(db, cashier, monday('12:04'))).orders.map(o => o.id).sort()).toEqual([unpaid, dropped].sort())
     expect(await pay(unpaid)).toMatchObject({ status: 'preparing' })
-    await cancelOrderAtCounter(db, cashier, dropped, { version: 1, reason: 'customer_changed_mind', note: null }, key(), monday('12:06'))
+    await cancelOrderAtCounter(db, cashier, dropped, { version: 1, reason: 'customer_changed_mind', note: null, returnMethod: null }, key(), monday('12:06'))
     await markOrderReady(db, cashier, unpaid, { version: 2 }, key(), monday('12:10'))
     await completeOrder(db, cashier, unpaid, { version: 3 }, key(), monday('12:15'))
     const finished = await listFinishedToday(db, cashier, monday('12:20'))
@@ -151,7 +151,7 @@ describe('the counter finishes what was there', () => {
 describe('KHQR', () => {
   it('a QR made during the pause is paid once, and a pause in the middle of a check loses nothing', async () => {
     const { orderId } = await place()
-    const charge = await createKhqrCharge(db, cashier, orderId, { currency: 'USD', version: 1 }, monday('12:01'))
+    const charge = await createKhqrCharge(db, cashier, orderId, { currency: 'USD' }, monday('12:01'))
     const check = await checkKhqrCharge(db, cashier, orderId, charge.id, bakong(async () => {
       await pause()
       return paidAnswer()
@@ -162,12 +162,12 @@ describe('KHQR', () => {
     await resume()
     const second = (await place()).orderId
     await pause()
-    expect(await createKhqrCharge(db, cashier, second, { currency: 'USD', version: 1 }, monday('12:02'))).toMatchObject({ currency: 'USD' })
+    expect(await createKhqrCharge(db, cashier, second, { currency: 'USD' }, monday('12:02'))).toMatchObject({ currency: 'USD' })
   })
 
   it('money that arrived after the counter stopped asking is still recorded', async () => {
     const { orderId } = await place()
-    await createKhqrCharge(db, cashier, orderId, { currency: 'USD', version: 1 }, monday('12:01'))
+    await createKhqrCharge(db, cashier, orderId, { currency: 'USD' }, monday('12:01'))
     await pause()
     const client = bakong(paidAnswer)
     for (const at of ['12:05', '12:10', '12:15']) await recoverKhqrPayments(db, async () => client, monday(at))

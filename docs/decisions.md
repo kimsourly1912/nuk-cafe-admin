@@ -3822,3 +3822,16 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **A former address.** The API answers it with a 307 to the current address, before reading or writing anything, so an open page's request is sent once more with the same method, body and `Idempotency-Key`, and every check runs there. The page then opens at the new address by itself, or shows "This cafe has moved" with a button while something typed or unpaid could be lost.
 - **Alternatives:** a column that marks a chat as disconnected by the system: a migration for what its audit entry already records. Sending late posts after Resume: an offer of last week as news. Refusing a former address with an error the app handles: every screen would have to retry its own write, and an older open page couldn't. Moving at once: a typed name or a payment sheet would be lost.
 - **Consequences:** the `notifications.destination.disconnect` audit entries with a reason feed the Telegram page: keep them. A client other than a browser must follow a 307. An installed app keeps the address it was installed from: it opens at the new one, with the browser's address bar, until it is installed again. Follow-up to D113, D142, D157, D189 and D193.
+
+### D320: A paused cafe takes no new orders, but finishes the ones it has (2026-12-25)
+
+- **Context:** a pause (D142) closed everything. A customer who had paid couldn't collect, a cashier couldn't take or return money, and an owner couldn't refund. The owner decided: no new orders, but staff finish what was already there.
+- **Decision:**
+  - **One list, refused by default.** `shared/contracts/paused-cafe.ts` names the procedures and pages that work in a pause. `requireTenant` refuses every other route with `TENANT_SUSPENDED`, so a new route is refused until someone lists it. A test calls every cafe route.
+  - **What is on it.** The counter's session, queue, finished orders, one order, payment, KHQR, ready, complete and cancel; the order history and refund of the admin; a customer's own orders, cancelling an unpaid one and the ready alert. Roles, branches, versions and idempotency keys are checked as always.
+  - **Only orders from before the pause.** The order's own batch still refuses a paused cafe (`checkoutCafeGuard`), so a pause at the same moment lets none through and no date has to be compared. Expiry and KHQR recovery run as before.
+  - **"Your order is ready" goes out in a pause** (changes D319, which made it wait). Promotion posts still don't, and closing summaries still wait.
+  - **No new customers:** an account without a profile here is refused, unless it brings guest orders along.
+  - **Screens** learn it from the answers (`X-Cafe-Paused`, or the refusal) and ask the public profile every 30 seconds until Resume (`useCafePause`).
+- **Alternatives:** a check in each service: a forgotten one opens a route. A `paused_at` date compared with each order: a migration for what the batch already guarantees.
+- **Consequences:** a route that finishes an existing order must be added to the list and to its test. Support visits stay closed in a pause.

@@ -27,7 +27,8 @@ export default defineNuxtPlugin({
     // moved (its first page included). Moving to another cafe is a full page load (D141). The
     // platform's pages have none: a cafe's API called there throws (`apiPath`, D221).
     const tenant = () => splitTenantUrl(window.location.pathname)?.slug ?? null
-    const { noteResponse } = useCafeMoved()
+    const moved = useCafeMoved()
+    const cafePause = useCafePause()
 
     // "Confirm it's you" before a dangerous change (D246). One dialog at a time: two requests asking
     // together share it. A session change closes it (session-boundary), which counts as cancelled.
@@ -54,7 +55,13 @@ export default defineNuxtPlugin({
       // Same engine as Nuxt's $fetch; created from ofetch directly for its types.
       // Fails as ApiError kind 'timeout' instead of hanging forever.
       // `/api`: the standard's routes (`/admin/me`, `/admin/menu/…`).
-      baseFetch: ofetch.create({ baseURL: '/api', onResponse: ({ response }) => noteResponse(response) }),
+      baseFetch: ofetch.create({
+        baseURL: '/api',
+        onResponse: ({ response }) => {
+          moved.noteResponse(response)
+          cafePause.noteResponse(response)
+        },
+      }),
       onSessionLost: (error) => {
         signInEnded.report(error)
         if (identity.isSignedIn.value || auth.user.value || counter.user.value || platform.user.value) identity.change('logout', undefined, false)

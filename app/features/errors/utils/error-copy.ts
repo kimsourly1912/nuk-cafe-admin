@@ -37,8 +37,8 @@ export function errorCopy(kind: ErrorKind, { workspace, cafeName, message }: Err
         illustration: pausedPicture,
         title: workspace ? 'This cafe is paused' : 'Ordering is paused',
         description: workspace
-          ? `${who} is paused by the platform team, so its admin and counter are closed. Ask them to resume it.`
-          : `${who} isn't taking orders at the moment. Please try again later.`,
+          ? `${who} is paused by the platform team, so it takes no new orders and nothing can be changed. Orders it already has can still be finished at the counter.`
+          : `${who} isn't taking new orders at the moment. Please try again later.`,
       }
     }
     case 'page-not-found':

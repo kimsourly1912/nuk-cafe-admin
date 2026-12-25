@@ -9,7 +9,8 @@
  * Two columns from `lg` (the status, then the details), one on phones. Read again every 10 seconds
  * while it's in progress and the tab is visible (D114). Browser-only (`routeRules`): only its
  * customer may read it (`GET /api/shop/orders/{id}`: anyone else's is "not found", like an unknown id).
- * While the platform has paused the cafe the page says so and shows the order again after Resume (D319).
+ * While the platform has paused the cafe a note says so and the order goes on; only what leads to a new
+ * order is left out (D320).
  */
 import { useIntervalFn } from '@vueuse/core'
 import type { Order } from '#shared/contracts/orders'
@@ -21,10 +22,11 @@ import { cancellationText, countdown, formatPickupNumber, isInProgress, nextStep
 import CancelOrderSheet from './CancelOrderSheet.vue'
 import OrderReadyTelegram from './OrderReadyTelegram.vue'
 import OrdersHeader from './OrdersHeader.vue'
+import OrdersPausedNote from './OrdersPausedNote.vue'
 import OrderTracker from './OrderTracker.vue'
 
 const tenantPath = useTenantPath()
-const { name: cafeName } = useCafe()
+const { paused: cafePaused } = useCafePause()
 
 const route = useRoute()
 const id = computed(() => String(route.params.id ?? ''))
@@ -120,25 +122,13 @@ async function again(from: Order) {
     <OrdersHeader />
 
     <main class="mx-auto max-w-5xl px-4 py-6 max-sm:px-0 max-sm:py-0">
-      <UCard
-        v-if="query.cafePaused.value"
-        class="mx-auto max-w-lg max-sm:rounded-none max-sm:ring-0"
-      >
-        <div
-          class="space-y-3 text-center"
-          role="status"
-        >
-          <p class="font-medium text-highlighted">
-            {{ cafeName || 'This cafe' }} is paused right now
-          </p>
-          <p class="text-sm text-muted">
-            Your order is kept. This page checks by itself and shows it again once the cafe is back.
-          </p>
-        </div>
-      </UCard>
+      <OrdersPausedNote
+        :in-progress="Boolean(order && isInProgress(order.status))"
+        class="mb-4 max-sm:mb-0 max-sm:rounded-none"
+      />
 
       <div
-        v-else-if="query.loading.value"
+        v-if="query.loading.value"
         class="mx-auto max-w-lg space-y-3 p-4"
         role="status"
         aria-busy="true"
@@ -183,6 +173,7 @@ async function again(from: Order) {
               @click="query.refresh()"
             />
             <UButton
+              v-if="!cafePaused"
               label="Back to the menu"
               :to="tenantPath('/')"
             />
@@ -257,7 +248,7 @@ async function again(from: Order) {
               variant="subtle"
               icon="i-lucide-clock"
               :title="timeLeft.over ? 'Time\'s up: this order will be cancelled' : `Pay at the counter by ${formatTime(order.paymentDueAt)}`"
-              :description="timeLeft.over ? 'Place a new order if you still want it.' : `${timeLeft.minutes} min left. Unpaid orders are cancelled after 30 minutes.`"
+              :description="timeLeft.over ? (cafePaused ? 'Unpaid orders are cancelled after 30 minutes.' : 'Place a new order if you still want it.') : `${timeLeft.minutes} min left. Unpaid orders are cancelled after 30 minutes.`"
             />
             <p
               v-if="paid"
@@ -381,7 +372,7 @@ async function again(from: Order) {
             <template #footer>
               <div class="flex flex-col gap-2">
                 <UButton
-                  v-if="order.status === 'completed'"
+                  v-if="order.status === 'completed' && !cafePaused"
                   label="Order again"
                   icon="i-lucide-rotate-ccw"
                   block
@@ -389,6 +380,7 @@ async function again(from: Order) {
                   @click="again(order)"
                 />
                 <UButton
+                  v-if="!cafePaused"
                   label="Back to the menu"
                   :to="tenantPath('/')"
                   block

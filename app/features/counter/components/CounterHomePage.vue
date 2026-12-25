@@ -9,6 +9,7 @@ import { useCounterSession } from '../composables/useCounterSession'
 const tenantPath = useTenantPath()
 
 const { user, fetchSession, sessionError, signingOut, signOut } = useCounterSession()
+const { paused: cafePaused } = useCafePause()
 const branches = computed(() => user.value?.branches ?? [])
 
 // The picker reads session state, so refreshing mounted API queries alone misses it.
@@ -55,6 +56,16 @@ watchEffect(() => {
       </div>
     </template>
 
+    <UAlert
+      v-if="cafePaused"
+      role="status"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-circle-pause"
+      title="This cafe is paused: no new orders"
+      description="Choose a branch to finish the orders it already has."
+      class="mb-4"
+    />
     <ApiErrorAlert
       v-if="sessionError"
       :error="sessionError"

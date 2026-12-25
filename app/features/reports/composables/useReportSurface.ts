@@ -74,11 +74,15 @@ export function provideCounterReportSurface(branchId: string) {
 /** The surface the page runs on: the admin's unless the counter provided one. */
 export function useReportSurface(): ReportSurface {
   const tenantPath = useTenantPath()
+  // While the platform has paused the cafe, only the refund and its reads work (D320).
+  const { paused } = useCafePause()
   return inject(SURFACE, () => ({
     api: ADMIN_REPORTS,
     key: 'reports',
     page: (report: ReportPage) => tenantPath(`/admin/reports/${report}`),
-    exports: true,
+    get exports() {
+      return !paused.value
+    },
     refunds: true,
   }), true)
 }
