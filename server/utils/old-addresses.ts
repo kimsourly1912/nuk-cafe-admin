@@ -7,3 +7,12 @@
 export function movedCafeTarget(path: string, slug: string): string {
   return path.replace(/^\/c\/[^/?#]+/, `/c/${slug}`)
 }
+
+/**
+ * The same for the cafe's API: `/api/c/old/shop/orders` → `/api/c/new/shop/orders`. Answered with a
+ * 307, so the browser sends the same method, body and headers (the idempotency key too) once more,
+ * and every check runs at the current address (D319).
+ */
+export function movedApiTarget(path: string, slug: string): string {
+  return `/api${movedCafeTarget(path.replace(/^\/api(?=\/)/, ''), slug)}`
+}

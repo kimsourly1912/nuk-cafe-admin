@@ -84,6 +84,10 @@ const nameError = ref<string>()
 const nameInput = useTemplateRef('nameInput')
 watch(guestName, () => (nameError.value = undefined))
 
+// The cafe's address changed (D319): stay while a name is typed or an order is on its way or unanswered.
+useCafeMoved().hold(() => placing.value || placed.value || recovery.value !== 'none'
+  || (!account.value && Boolean(guestName.value.trim()) && guestName.value !== guest.value?.name))
+
 async function submit() {
   if (!account.value && !guestName.value.trim()) {
     nameError.value = 'Enter your name'

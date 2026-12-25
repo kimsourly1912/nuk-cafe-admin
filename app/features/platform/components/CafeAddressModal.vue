@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Change a cafe's web address (D142). The old address keeps working: it redirects to the new one
- * (printed menus, bookmarks, links already sent), and no other cafe can take it. Printed table QR
+ * (printed menus, bookmarks, links already sent), pages already open move there (D319), and no other
+ * cafe can take it. An installed app keeps the address it was installed with. Printed table QR
  * codes don't change. The server refuses an address any other cafe has or had, on the field.
  */
 import type { FormSubmitEvent } from '@nuxt/ui'
@@ -72,7 +73,10 @@ async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof schema>>)
           </UInput>
         </UFormField>
         <p class="text-sm text-muted">
-          /c/{{ cafe.slug }} keeps working and sends people to the new address. Printed table QR codes don't change.
+          /c/{{ cafe.slug }} keeps working and sends people to the new address. Pages already open move there by themselves, or say so first while something is being typed. Printed table QR codes don't change.
+        </p>
+        <p class="text-sm text-muted">
+          An installed counter or admin app still opens, but shows the browser's address bar. Install it again from the new address to remove the bar.
         </p>
       </UForm>
     </template>
