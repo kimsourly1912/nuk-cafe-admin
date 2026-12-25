@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
-import { authorizeBranch, authorizeCustomer, authorizePlatform, authorizeSignedIn, authorizeTenant, requireRecentConfirmation, requireWorkspaceSession, tenantBySlug } from '#server/features/identity'
-import type { Actor, BranchActor, BranchPermission, PlatformPermission, SessionStamp, SessionUser, TenantPermission } from '#server/features/identity'
+import { authorizeBranch, authorizeCustomer, authorizePlatform, authorizeSignedIn, authorizeTenant, guestCookie, readGuestProof, requireRecentConfirmation, requireWorkspaceSession, tenantBySlug } from '#server/features/identity'
+import type { Actor, BranchActor, BranchPermission, GuestProof, PlatformPermission, SessionStamp, SessionUser, TenantPermission } from '#server/features/identity'
 import type { PlatformActor } from '#server/features/tenants'
 import { supportActor } from '#server/features/support'
 import type { SupportRequest } from '#server/features/support'
@@ -128,4 +128,16 @@ export async function requirePlatformPermission(event: H3Event, permissions: Pla
 export async function requireConfirmation(event: H3Event): Promise<void> {
   const { user, sessionId } = await workspaceSession(event)
   await requireRecentConfirmation(useDb(), user, sessionId)
+}
+
+/** The guest session this browser held before signing in on the customer site (D317), if it's still live. */
+export async function guestProofOf(event: H3Event): Promise<GuestProof | null> {
+  const auth = serverAuth(event)
+  return readGuestProof(auth, getCookie(event, (await guestCookie(auth)).name))
+}
+
+/** The question about that guest's orders is answered: the browser keeps nothing of it. */
+export async function forgetGuestProof(event: H3Event): Promise<void> {
+  const { name, attributes } = await guestCookie(serverAuth(event))
+  if (getCookie(event, name) !== undefined) deleteCookie(event, name, { path: attributes.path, secure: attributes.secure, httpOnly: attributes.httpOnly })
 }

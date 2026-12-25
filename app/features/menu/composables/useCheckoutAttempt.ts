@@ -1,4 +1,5 @@
 import type { PlaceOrderInput } from '#shared/contracts/orders'
+import type { SessionSurface } from '~/composables/useSessionIdentity'
 
 const STORAGE_KEY = 'nuk-cafe:checkout-attempt'
 // The server keeps placement keys for 24 hours from commit. Start the clock before sending.
@@ -11,6 +12,14 @@ interface CheckoutAttempt {
   expectedTotalMinor: number
   expectedUnitPricesMinor?: number[]
   expiresAt: number
+  /** Sent without an account: it stays through that person's own sign-in on the customer site. */
+  guest?: boolean
+}
+
+interface StartOptions {
+  body: PlaceOrderInput
+  fingerprint: string
+  guest: boolean
 }
 
 /** Pending placement in this tab, including across reloads. The body and identity stay in memory. */
@@ -50,7 +59,19 @@ export function useCheckoutAttempt() {
     if (previous && previous.expiresAt > Date.now() && previous.fingerprint === fingerprint) return previous
   }
 
-  function start(body: PlaceOrderInput, fingerprint: string) {
+  /**
+   * The identity changed. A guest who signs in or up may already have an order at the counter, so
+   * checkout keeps the attempt once and asks before a new order (its fingerprint no longer matches).
+   * Every other change ends it: signing out, a workspace's sign-in, another account.
+   */
+  function sessionChanged(change: { signedIn: boolean, source?: SessionSurface }) {
+    const previous = read()
+    if (previous?.guest && change.signedIn && change.source === 'account') write({ ...previous, guest: false })
+    else write(null)
+  }
+
+  function start(options: StartOptions) {
+    const { body, fingerprint, guest } = options
     const key = crypto.randomUUID()
     write({
       key,
@@ -59,6 +80,7 @@ export function useCheckoutAttempt() {
       expectedTotalMinor: body.expectedTotalMinor,
       expectedUnitPricesMinor: body.expectedUnitPricesMinor,
       expiresAt: Date.now() + ATTEMPT_MS,
+      guest,
     })
     return key
   }
@@ -68,7 +90,10 @@ export function useCheckoutAttempt() {
     return Boolean(previous && previous.branchId === branchId && previous.expiresAt > Date.now())
   }
 
-  return { match, start, hasPending, clear }
+  /** An order whose answer never came, at any branch: this device's question about guest orders asks for it too (D317). */
+  const uncertain = computed(() => (read()?.expiresAt ?? 0) > Date.now())
+
+  return { match, start, hasPending, uncertain, sessionChanged, clear }
 }
 
 export async function checkoutFingerprint(body: Omit<PlaceOrderInput, 'expectedTotalMinor' | 'expectedUnitPricesMinor'>, slug: string, userId: string): Promise<string> {

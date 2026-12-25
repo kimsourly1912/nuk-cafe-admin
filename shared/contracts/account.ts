@@ -19,7 +19,7 @@ export type CustomerAccount = v.InferOutput<typeof customerAccountSchema>
 
 /**
  * A guest (D156): signed in by Place order, with no email, password or member code. Their orders are
- * theirs on this device; signing in or creating an account moves them to it.
+ * theirs on this device; signing in or creating an account asks whether to add them to it (D317).
  */
 export type GuestCustomer = v.InferOutput<typeof guestCustomerSchema>
 
@@ -34,6 +34,12 @@ export const deleteAccountSchema = v.strictObject({
   password: v.pipe(v.string(), v.minLength(1, 'Enter your password'), v.maxLength(PASSWORD_MAX, `At most ${PASSWORD_MAX} characters`)),
 })
 export type DeleteAccountInput = v.InferOutput<typeof deleteAccountSchema>
+
+/** `POST /api/me/guest-orders` (D317): whether this browser's guest orders join the signed-in account. */
+export const answerGuestOrdersSchema = v.strictObject({ add: v.boolean() })
+export type AnswerGuestOrdersInput = v.InferOutput<typeof answerGuestOrdersSchema>
+export const guestOrdersAnsweredSchema = v.object({ added: v.number() })
+export type GuestOrdersAnswered = v.InferOutput<typeof guestOrdersAnsweredSchema>
 
 /**
  * `POST /api/me/confirm` (D246): the signed-in account's password, so this session may make a
@@ -93,6 +99,10 @@ export const accountContract = {
   keepSignedIn: oc
     .route({ method: 'POST', path: '/me/keep-signed-in', tags: ['Account'], summary: 'Keep an owner signed in for 30 days (D286)' })
     .output(sessionKeptSchema),
+  answerGuestOrders: oc
+    .route({ method: 'POST', path: '/me/guest-orders', tags: ['Account'], summary: 'Add this browser\'s guest orders to the signed-in account, or not', description: 'The guest is the one whose session this browser held; no id is sent. Either answer ends that guest\'s session (D317).' })
+    .input(answerGuestOrdersSchema)
+    .output(guestOrdersAnsweredSchema),
   deleteAccount: oc
     .route({ method: 'POST', path: '/me/delete-account', tags: ['Account'], summary: 'Delete the signed-in account', description: '204: the session is gone (D237).', successStatus: 204 })
     .input(deleteAccountSchema)
@@ -115,11 +125,18 @@ export const customerAccountSchema = v.object({
   createdAt: v.string(),
   /** Links for the account menu, decided on the server; each workspace still checks access itself. */
   workspaces: v.array(v.picklist(WORKSPACES)),
+  /** False: signs in with Google only, so it sets a password before deleting itself (D317). */
+  hasPassword: v.boolean(),
+  /**
+   * Orders this browser placed as a guest before signing in here, waiting for the person to say
+   * whether they join the account (D317). `0`: a guest was here with no saved order. `null`: nothing to ask.
+   */
+  guestOrders: v.nullable(v.number()),
 })
 
 /**
  * A guest (D156): signed in by Place order, with no email, password or member code. Their orders are
- * theirs on this device; signing in or creating an account moves them to it.
+ * theirs on this device; signing in or creating an account asks whether to add them to it (D317).
  */
 export const guestCustomerSchema = v.object({
   guest: v.literal(true),

@@ -3,10 +3,11 @@
  * `/orders`, "Your orders" (step 6.5b, D114, the owner's frame): orders in progress as cards, then
  * past ones as rows (number, when, status, total), 20 more with Load more. Opened from the account
  * menu and the menu's order bar. Browser-only, like the order page; signed out, it asks to sign in.
- * A guest (D156) is told their orders are kept on this device, with Create account to keep them.
+ * A guest (D156) is told their orders are kept on this device, with Create account to keep them and
+ * "Not you?" to clear the device (D317).
  */
 import type { CustomerOrders, OrderSummary } from '#shared/contracts/orders'
-import { accountLink, ACCOUNT_PATHS, useCustomerAccount } from '~/features/account'
+import { accountLink, ACCOUNT_PATHS, useClearDevice, useCustomerAccount } from '~/features/account'
 import { useCustomerOrders } from '../composables/useOrders'
 import { formatPickupNumber, itemsText, orderTypeText, placedText, statusBadge } from '../utils/order'
 import OrdersHeader from './OrdersHeader.vue'
@@ -16,6 +17,7 @@ const tenantPath = useTenantPath()
 
 const route = useRoute()
 const { guest } = useCustomerAccount()
+const clearDevice = useClearDevice()
 const pages = ref(1)
 const query = useCustomerOrders({ pages, poll: true })
 // Keep the previous window while a larger one loads or needs a retry.
@@ -55,8 +57,11 @@ useSeoMeta({ robots: 'noindex' })
         variant="subtle"
         icon="i-lucide-smartphone"
         title="Your orders are kept on this device"
-        description="Create an account to see them anywhere: your orders move to it."
-        :actions="[{ label: 'Create account', color: 'neutral', variant: 'outline', to: accountLink(ACCOUNT_PATHS.signUp, route.fullPath) }]"
+        description="Create an account to see them anywhere: we ask before adding them to it."
+        :actions="[
+          { label: 'Create account', color: 'neutral', variant: 'outline', to: accountLink(ACCOUNT_PATHS.signUp, route.fullPath) },
+          { label: 'Not you?', color: 'neutral', variant: 'link', onClick: clearDevice },
+        ]"
       />
 
       <ApiErrorAlert

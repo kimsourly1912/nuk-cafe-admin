@@ -1,4 +1,4 @@
-import { and, count, desc, eq, exists, gte, inArray, lt, notExists, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, lt, notExists, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type { Db, Statement } from '#server/utils/batch'
@@ -32,6 +32,9 @@ const newOwnerId = sql<string>`coalesce(json_extract(${auditEvents.metadata}, '$
 
 /** The person's email was proven: the link opened as the signed-in account, or a password reset by email (D316). */
 export const EMAIL_CONFIRMED_ACTION = 'identity.email.confirm'
+
+/** A guest's orders joined an account (D156): the actor is the account, the target the guest. */
+export const GUEST_LINK_ACTION = 'identity.guest.link'
 
 // --- Reads ---
 
@@ -94,6 +97,23 @@ export function confirmationUnknown(db: Db, userId: SQL | SQLiteColumn): SQL {
     ),
     notExists(db.select({ one: sql`1` }).from(auditEvents).where(and(eq(auditEvents.targetType, 'user'), eq(auditEvents.targetId, userId), eq(auditEvents.action, EMAIL_CONFIRMED_ACTION)))),
   )!
+}
+
+/**
+ * Across cafes: the account a guest's orders joined, or null. The link and the move are one batch, so
+ * a statement reading this at commit sends a later order the same way. Uses `audit_events_target_idx`.
+ */
+export function accountLinkedTo(db: Db, guestId: string): SQL<string | null> {
+  const link = db.select({ accountId: auditEvents.actorId }).from(auditEvents)
+    .where(and(eq(auditEvents.targetType, 'user'), eq(auditEvents.targetId, guestId), eq(auditEvents.action, GUEST_LINK_ACTION)))
+    .orderBy(asc(auditEvents.at), asc(auditEvents.id)).limit(1)
+  return sql<string | null>`(${link})`
+}
+
+/** Across cafes: the guests whose orders joined this account, as a subquery. Uses `audit_events_actor_idx`. */
+export function guestsLinkedTo(db: Db, accountId: string) {
+  return db.select({ id: auditEvents.targetId }).from(auditEvents)
+    .where(and(eq(auditEvents.actorId, accountId), eq(auditEvents.action, GUEST_LINK_ACTION), isNotNull(auditEvents.targetId)))
 }
 
 // --- Write statements ---

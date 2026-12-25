@@ -12,24 +12,25 @@ A customer deletes their own account. The cafes keep its orders and payments (ke
   | Not signed in, or already deleted | 401 `UNAUTHENTICATED` |
   | A guest | 403 `FORBIDDEN` |
   | Wrong password | 400 `WRONG_PASSWORD` (on `password`) |
-  | A member of any cafe, or staff at any branch | 409 `ACCOUNT_HAS_ACCESS`: the owner removes the access first, so a cafe never loses its last owner |
+  | A member of any cafe, or staff at any branch | 409 `ACCOUNT_HAS_ACCESS`, naming the cafes: the owner removes the access first, so a cafe never loses its last owner |
   | A super admin | 409 `ACCOUNT_HAS_ACCESS`: another super admin removes the role first |
-  | An order waiting for payment, being made or ready, in any cafe | 409 `ORDER_IN_PROGRESS` |
+  | An order waiting for payment, being made or ready, in any cafe that isn't suspended (D317) | 409 `ORDER_IN_PROGRESS`, naming the cafes |
   | Access, the platform role, the email or an order changed between the checks and the write; a second request at once | 409 `VERSION_CONFLICT`, nothing written |
   | More than 3 tries a minute from one address | 429 `RATE_LIMITED` |
 
-- **What it writes** (one batch): `user`: name "Deleted account", email `deleted-<id>@anonymous.invalid` (unique, frees the real one for a new sign-up), not verified, no picture, `anonymized_at`; deletes `session`, `account`, `two_factor` and Better Auth's reset rows (`verification.value` = the id); every cafe's `customer_profiles`: phone and marketing choice removed, `anonymized_at` (member code kept); the order guard; the "account deleted" email through the outbox, **only to a verified address**; audit `identity.account.delete` (the id only, never the old name or email).
+- **What it writes** (one batch): `user`: name "Deleted account", email `deleted-<id>@anonymous.invalid` (unique, frees the real one for a new sign-up), not verified, no picture, `anonymized_at`; deletes `session`, `account`, `two_factor` and Better Auth's reset rows (`verification.value` = the id); every cafe's `customer_profiles`: phone and marketing choice removed, `anonymized_at` (member code kept); the guests and order messages linked to the account; the order guard; the "account deleted" email through the outbox, **only to a verified address**; audit `identity.account.delete` (the id only, never the old name or email).
+- **No password yet** (Google only, D317): the dialog explains that "Forgot password?" sets one, with the link, instead of asking for it.
 - **What stays:** orders, payments, events and audit, pointing at the emptied account; they show "Deleted account". A line note the customer wrote stays part of its order.
 - **Telegram alerts:** saved order and payment alerts replace the generated first name in the same erasure batch. Customer-written notes, amounts, links and delivery records stay. A send already handed to Telegram can complete with its original content. Migration `0071` scrubs snapshots for accounts erased before the migration. [Verification](../progress.md#telegram-alert-names-on-account-erasure-d237-follow-up-2026-12-04).
 - **Not erased at once:** D1 Time Travel keeps a restorable copy for 30 days, and the nightly backups (once they work, D225) for their retention. The outbox clears a message's address once sent, and a failed or stuck "account deleted" message's after a day (`maintainOutbox`).
 
 ## API
 
-`POST /api/me/delete-account` `{ password }` → 204. A platform route: an account is the platform's, not a cafe's. The route hands identity two checks that belong to the orders feature (whether an order is in progress, and its guard statement for the batch), because orders already imports identity.
+`POST /api/me/delete-account` `{ password }` → 204. A platform route: an account is the platform's, not a cafe's. The route hands identity what belongs to the orders feature (the cafes with an order in progress, the guard statement for the batch, and who placed the account's orders), because orders already imports identity.
 
 ## Screen
 
-The customer site's account menu → **Delete account** (red, ghost, below Sign out) → `DeleteAccountModal`: what goes, what stays, the password, **Delete account** and **Keep my account**. A refusal stays in the dialog (a wrong password on its field). Deleted: a toast "Your account was deleted", the cafe's menu, signed out.
+The customer site's account menu → **Delete account** (red, ghost, below Sign out) → `DeleteAccountModal`: what goes, what stays, the password, **Delete account** and **Keep my account**. A refusal stays in the dialog (a wrong password on its field). Deleted: a toast "Your account was deleted", the cafe's menu, signed out, every cart in the browser emptied (D317). A lost answer: "Checking if your account was deleted…", then the deletion is confirmed, or "We don't know if your account was deleted" with another try.
 
 ## Platform staff (owner, 2026-10-30)
 

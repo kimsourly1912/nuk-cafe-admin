@@ -3,7 +3,7 @@
  * The account in the customer site's header (step 5.2, D97; revised in D124).
  * - Signed out: from `lg`, "Sign in", coming back to this page afterwards; below `lg` an icon
  *   opening Sign in, Create account and Appearance (the header has no light/dark button there).
- *   A guest (D156, signed in by Place order) is signed out here, with **Your orders** added.
+ *   A guest (D156, signed in by Place order) is signed out here, with **Your orders** and **Not you?** (clears this device, D317) added.
  * - Signed in: the initials, opening the account menu (AccountMenuContent). Its Delete account
  *   opens DeleteAccountModal from here: the menu's content unmounts as it closes (D237).
  *
@@ -13,6 +13,7 @@
  * until it's known, a placeholder the size of the button (D97).
  */
 import { useCustomerAccount } from '../composables/useCustomerAccount'
+import { useClearDevice } from '../composables/useGuestOrders'
 import { ACCOUNT_PATHS, accountLink, initialsOf } from '../utils/account'
 import AccountMenuContent from './AccountMenuContent.vue'
 import AppearanceChoice from './AppearanceChoice.vue'
@@ -30,14 +31,15 @@ const signedOutLinks = computed(() => [
   { label: 'Sign in', icon: 'i-lucide-log-in', to: signInLink.value },
   { label: 'Create account', icon: 'i-lucide-user-plus', to: accountLink(ACCOUNT_PATHS.signUp, route.fullPath) },
 ])
+const clearDevice = useClearDevice()
 const initials = computed(() => (account.value ? initialsOf(account.value.name, account.value.email) : ''))
 
 const overlay = useOverlay()
 const withDeleteAccount = useDialogFile(() => import('./DeleteAccountModal.vue'), 'Could not open Delete account')
-function deleteAccount(email: string) {
+function deleteAccount(props: { email: string, hasPassword: boolean }) {
   return withDeleteAccount(async (modal) => {
     // Deleted: signed out everywhere, so back to this cafe's menu, signed out.
-    if (await overlay.create(modal, { destroyOnClose: true }).open({ email }).result) await navigateTo(tenantPath('/'))
+    if (await overlay.create(modal, { destroyOnClose: true }).open(props).result) await navigateTo(tenantPath('/'))
   })
 }
 </script>
@@ -99,6 +101,16 @@ function deleteAccount(email: string) {
             class="justify-start"
             @click="signedOutOpen = false"
           />
+          <UButton
+            v-if="guest"
+            label="Not you? Clear this device"
+            icon="i-lucide-user-x"
+            color="neutral"
+            variant="ghost"
+            block
+            class="justify-start"
+            @click="signedOutOpen = false; clearDevice()"
+          />
           <USeparator class="my-1" />
           <AppearanceChoice />
         </div>
@@ -127,7 +139,7 @@ function deleteAccount(email: string) {
       <AccountMenuContent
         :account="account"
         @close="open = false"
-        @delete="deleteAccount(account.email)"
+        @delete="deleteAccount({ email: account.email, hasPassword: account.hasPassword })"
       />
     </template>
   </UPopover>

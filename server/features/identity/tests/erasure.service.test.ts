@@ -3,18 +3,21 @@ import { eq, sql } from 'drizzle-orm'
 import type { Api } from 'grammy'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeleteAccountInput } from '#shared/contracts/account'
-import { account, branchStaff, member, session, twoFactor, user, verification, workspaceVisits } from '#server/db/tables'
+import { account, branchStaff, member, organization, session, twoFactor, user, verification, workspaceVisits } from '#server/db/tables'
 import { customerProfiles } from '#server/features/customers/customers.schema'
 import { ensureProfile } from '#server/features/customers/customers.service'
 import { deleteAccount } from '#server/features/identity/erasure.service'
 import type { DeleteAccountOptions } from '#server/features/identity/erasure.service'
 import { MAIL_KINDS } from '#server/features/identity/identity.mail'
 import type { SessionUser } from '#server/features/identity/identity.types'
-import { deliverDue, eraseOrderAlertNamesStatements, queueOrderAlert, setNotificationRule } from '#server/features/notifications'
+import { deliverDue, endOrderReadyAlertsStatement, eraseOrderAlertNamesStatements, queueOrderAlert, setNotificationRule } from '#server/features/notifications'
 import * as deliveryRepo from '#server/features/notifications/notifications.deliveries.repository'
-import { notificationDeliveries, telegramDestinations } from '#server/features/notifications/notifications.schema'
-import { orders } from '#server/features/orders/orders.schema'
-import { hasOrderInProgress, requireNoOrderInProgress } from '#server/features/orders/orders.service'
+import { notificationDeliveries, orderReadyAlerts, telegramDestinations } from '#server/features/notifications/notifications.schema'
+import { addGuestOrders } from '#server/features/orders/guest-orders.service'
+import { placersOf } from '#server/features/orders/orders.repository'
+import { orderEvents, orders } from '#server/features/orders/orders.schema'
+import { cafesWithOrderInProgress, requireNoOrderInProgress } from '#server/features/orders/orders.service'
+import { GUEST_LINK_ACTION } from '#server/features/platform'
 import { auditEvents, outboxMessages } from '#server/features/platform/platform.schema'
 import { cafeRequests } from '#server/features/tenants/tenants.schema'
 import { eraseApplicantStatements } from '#server/features/tenants/cafe-requests.service'
@@ -66,10 +69,11 @@ async function order(customerId: string, status: 'completed' | 'preparing' | 'aw
 function options(person: Customer, over: Partial<DeleteAccountOptions> = {}): DeleteAccountOptions {
   return {
     verifyPassword: password => auth.api.verifyPassword({ headers: person.headers, body: { password } }).then(() => true, () => false),
-    hasOrderInProgress: () => hasOrderInProgress(db, person.id),
+    cafesWithOrderInProgress: () => cafesWithOrderInProgress(db, person.id),
     noOrderInProgress: requireNoOrderInProgress(db, person.id),
     cafeRequestErasure: eraseApplicantStatements(db, person.id, NOW),
-    orderAlertErasure: eraseOrderAlertNamesStatements(db, person.id),
+    orderAlertErasure: [...eraseOrderAlertNamesStatements(db, person.id), endOrderReadyAlertsStatement(db, person.id)],
+    orderPlacers: placersOf(db, person.id),
     requestId: 'req-1',
     now: NOW,
     ...over,
@@ -219,6 +223,86 @@ describe('deleting an account', () => {
     expect((await db.select().from(customerProfiles).where(eq(customerProfiles.userId, other.id)))[0]).toMatchObject({ phone: '012 345 678', marketingOptIn: true })
   })
 
+  it('covers the guests and the order messages linked to the account, in both cafes, and nobody else\'s', async () => {
+    const sophal = await customer('sophal@example.com')
+    const other = await customer('other@example.com')
+    const guest = async (name: string) => {
+      const { response } = await auth.api.signInAnonymous({ returnHeaders: true })
+      await db.update(user).set({ name }).where(eq(user.id, response!.user.id))
+      return response!.user.id
+    }
+    /** An order `placer` placed, `owner`'s since, with its message to a chat. */
+    const placedBy = async (placer: string, owner: string, tenantId: string) => {
+      const orderId = await order(owner, 'cancelled', tenantId)
+      await db.insert(orderEvents).values({ tenantId, orderId, toVersion: 1, actorId: placer, fromStatus: null, toStatus: 'awaiting_payment', at: NOW })
+      await db.insert(orderReadyAlerts).values({ tenantId, orderId, chatId: `chat-${orderId}`, codeHash: `code-${orderId}`, subscriptionId: 's', claimToken: 'c', claimUntil: NOW, retryAt: NOW, linkExpiresAt: NOW })
+      return orderId
+    }
+    const [here, there, linked, stranger] = [await guest('Phal'), await guest('Phal'), await guest('Phal'), await guest('Dara')]
+    const [first, second, own] = [await placedBy(here, sophal.id, TEST_TENANT), await placedBy(there, sophal.id, OTHER), await placedBy(sophal.id, sophal.id, OTHER)]
+    const theirs = await placedBy(stranger, other.id, OTHER)
+    // A guest whose orders were added, known by the history entry alone.
+    await db.insert(auditEvents).values({ id: newId(), tenantId: null, actorId: sophal.id, action: GUEST_LINK_ACTION, targetType: 'user', targetId: linked })
+
+    await remove(sophal)
+
+    for (const id of [here, there, linked]) {
+      expect(await userRow(id)).toMatchObject({ name: 'Guest', anonymizedAt: NOW })
+      expect(await countOf(session, id)).toBe(0)
+    }
+    expect(await userRow(stranger)).toMatchObject({ name: 'Dara', anonymizedAt: null })
+    expect(await countOf(session, stranger)).toBe(1)
+    const alerts = new Map((await db.select().from(orderReadyAlerts)).map(row => [row.orderId, row]))
+    for (const id of [first, second, own]) expect(alerts.get(id)).toMatchObject({ chatId: null, codeHash: null, subscriptionId: null, claimToken: null, retryAt: null })
+    expect(alerts.get(theirs)).toMatchObject({ chatId: `chat-${theirs}`, codeHash: `code-${theirs}` })
+  })
+
+  it('a sign-in under way when the account is deleted ends without a session', async () => {
+    const sophal = await customer('sophal@example.com')
+    const { internalAdapter } = await auth.$context
+    const create = internalAdapter.createSession
+    // The password was right; the deletion commits before the session is written.
+    const overlap = vi.spyOn(internalAdapter, 'createSession').mockImplementationOnce(async (...args) => {
+      await remove(sophal)
+      return create(...args)
+    })
+    const attempt = await auth.api.signInEmail({ body: { email: 'sophal@example.com', password: PASSWORD }, asResponse: true })
+    expect(overlap).toHaveBeenCalledOnce()
+    overlap.mockRestore()
+
+    expect(attempt.status).toBe(401)
+    expect(await auth.api.getSession({ headers: sessionHeaders(attempt.headers) })).toBeNull()
+    expect(await countOf(session, sophal.id)).toBe(0)
+  })
+
+  it('a sign-in method added while the account is deleted doesn\'t stay', async () => {
+    const sophal = await customer('sophal@example.com')
+    const { internalAdapter } = await auth.$context
+    const create = internalAdapter.createAccount
+    await auth.api.requestPasswordReset({ body: { email: 'sophal@example.com' } })
+    const [reset] = await db.select().from(verification).where(eq(verification.value, sophal.id))
+    // The account has no password yet, so the reset adds one; the deletion commits just before.
+    await db.delete(account).where(eq(account.userId, sophal.id))
+    const overlap = vi.spyOn(internalAdapter, 'createAccount').mockImplementationOnce(async (...args) => {
+      await remove(sophal, undefined, { verifyPassword: async () => true })
+      return create(...args)
+    })
+    await expect(auth.api.resetPassword({ body: { newPassword: 'another-long-password-3', token: reset!.identifier.replace('reset-password:', '') } })).rejects.toThrow()
+    expect(overlap).toHaveBeenCalledOnce()
+    overlap.mockRestore()
+    expect(await countOf(account, sophal.id)).toBe(0)
+  })
+
+  it('a guest\'s orders added while the account is deleted stay where they were', async () => {
+    const sophal = await customer('sophal@example.com')
+    const { headers, response } = await auth.api.signInAnonymous({ returnHeaders: true })
+    const guestId = response!.user.id
+    const orderId = await order(guestId, 'completed')
+    const { session: held } = (await auth.api.getSession({ headers: sessionHeaders(headers) }))!
+    await expectApiError(() => addGuestOrders(interleaved(db, () => remove(sophal)), { accountId: sophal.id, guest: { guestId, sessionId: held.id } }), 409, 'GUEST_ORDERS_GONE')
+    expect((await db.select().from(orders).where(eq(orders.id, orderId)))[0]!.customerId).toBe(guestId)
+  })
+
   it('withdraws a pending cafe request and clears the personal fields of every request; another person\'s stay (D288)', async () => {
     const sophal = await customer('sophal@example.com')
     const other = await customer('other@example.com')
@@ -272,12 +356,12 @@ describe('deleting an account', () => {
   it('refuses an account that works at a cafe (a member, or staff at a branch) or runs the platform', async () => {
     const owner = await customer('owner@example.com')
     await db.insert(member).values({ id: newId(), organizationId: OTHER, userId: owner.id, role: 'owner', createdAt: NOW })
-    await expectApiError(() => remove(owner), 409, 'ACCOUNT_HAS_ACCESS')
+    await expectApiError(() => remove(owner), 409, 'ACCOUNT_HAS_ACCESS', undefined, `You still work at Cafe ${OTHER}. Ask its owner to remove your access first, then delete your account.`)
     await untouched(owner, 'owner@example.com')
 
     const barista = await customer('barista@example.com')
     await db.insert(branchStaff).values({ tenantId: TEST_TENANT, branchId: 'ours', userId: barista.id, role: 'staff', createdAt: NOW })
-    await expectApiError(() => remove(barista), 409, 'ACCOUNT_HAS_ACCESS')
+    await expectApiError(() => remove(barista), 409, 'ACCOUNT_HAS_ACCESS', undefined, `You still work at Cafe ${TEST_TENANT}. Ask its owner to remove your access first, then delete your account.`)
     await untouched(barista, 'barista@example.com')
 
     const ops = await customer('ops@example.com')
@@ -291,20 +375,45 @@ describe('deleting an account', () => {
     await order(sophal.id, 'completed')
     await order(sophal.id, 'cancelled')
     const making = await order(sophal.id, 'preparing', OTHER)
-    await expectApiError(() => remove(sophal), 409, 'ORDER_IN_PROGRESS')
+    await expectApiError(() => remove(sophal), 409, 'ORDER_IN_PROGRESS', undefined, `You have an order in progress at Cafe ${OTHER}. Delete your account once it's picked up or cancelled.`)
     await untouched(sophal, 'sophal@example.com')
     await db.update(orders).set({ status: 'completed' }).where(eq(orders.id, making))
     await remove(sophal)
     expect((await userRow(sophal.id)).name).toBe('Deleted account')
   })
 
+  it('an order at a suspended cafe doesn\'t hold it up; another cafe\'s still does (D317)', async () => {
+    const sophal = await customer('sophal@example.com')
+    await order(sophal.id, 'ready', OTHER)
+    const here = await order(sophal.id, 'preparing')
+    await db.update(organization).set({ status: 'suspended' }).where(eq(organization.id, OTHER))
+    await expectApiError(() => remove(sophal), 409, 'ORDER_IN_PROGRESS', undefined, `You have an order in progress at Cafe ${TEST_TENANT}. Delete your account once it's picked up or cancelled.`)
+    await untouched(sophal, 'sophal@example.com')
+
+    await db.update(orders).set({ status: 'completed' }).where(eq(orders.id, here))
+    await remove(sophal)
+    expect((await userRow(sophal.id)).name).toBe('Deleted account')
+  })
+
+  it('writes nothing when the suspended cafe is resumed while it is being deleted (D317)', async () => {
+    const sophal = await customer('sophal@example.com')
+    await order(sophal.id, 'ready', OTHER)
+    await db.update(organization).set({ status: 'suspended' }).where(eq(organization.id, OTHER))
+    const resumedMeanwhile = async () => {
+      await db.update(organization).set({ status: 'active' }).where(eq(organization.id, OTHER))
+      return []
+    }
+    await expectApiError(() => remove(sophal, undefined, { cafesWithOrderInProgress: resumedMeanwhile }), 409, 'VERSION_CONFLICT')
+    await untouched(sophal, 'sophal@example.com')
+  })
+
   it('writes nothing when access is given while it is being deleted (the write checks again)', async () => {
     const sophal = await customer('sophal@example.com')
     const grantedMeanwhile = async () => {
       await db.insert(member).values({ id: newId(), organizationId: TEST_TENANT, userId: sophal.id, role: 'owner', createdAt: NOW })
-      return false
+      return []
     }
-    await expectApiError(() => remove(sophal, undefined, { hasOrderInProgress: grantedMeanwhile }), 409, 'VERSION_CONFLICT')
+    await expectApiError(() => remove(sophal, undefined, { cafesWithOrderInProgress: grantedMeanwhile }), 409, 'VERSION_CONFLICT')
     await untouched(sophal, 'sophal@example.com')
   })
 
@@ -312,9 +421,9 @@ describe('deleting an account', () => {
     const sophal = await customer('sophal@example.com')
     const orderedMeanwhile = async () => {
       await order(sophal.id, 'awaiting_payment')
-      return false
+      return []
     }
-    await expectApiError(() => remove(sophal, undefined, { hasOrderInProgress: orderedMeanwhile }), 409, 'VERSION_CONFLICT')
+    await expectApiError(() => remove(sophal, undefined, { cafesWithOrderInProgress: orderedMeanwhile }), 409, 'VERSION_CONFLICT')
     await untouched(sophal, 'sophal@example.com')
   })
 
@@ -322,17 +431,17 @@ describe('deleting an account', () => {
     const sophal = await customer('sophal@example.com')
     const emailChanged = async () => {
       await db.update(user).set({ email: 'new@example.com' }).where(eq(user.id, sophal.id))
-      return false
+      return []
     }
-    await expectApiError(() => remove(sophal, undefined, { hasOrderInProgress: emailChanged }), 409, 'VERSION_CONFLICT')
+    await expectApiError(() => remove(sophal, undefined, { cafesWithOrderInProgress: emailChanged }), 409, 'VERSION_CONFLICT')
     await untouched(sophal, 'new@example.com')
 
     const ops = await customer('ops@example.com')
     const promoted = async () => {
       await db.update(user).set({ role: 'superadmin' }).where(eq(user.id, ops.id))
-      return false
+      return []
     }
-    await expectApiError(() => remove(ops, undefined, { hasOrderInProgress: promoted }), 409, 'VERSION_CONFLICT')
+    await expectApiError(() => remove(ops, undefined, { cafesWithOrderInProgress: promoted }), 409, 'VERSION_CONFLICT')
     await untouched(ops, 'ops@example.com')
   })
 
@@ -341,9 +450,9 @@ describe('deleting an account', () => {
     const second = async () => {
       // The first request is between its checks and its write when the second one finishes.
       await remove(sophal)
-      return false
+      return []
     }
-    await expectApiError(() => remove(sophal, undefined, { hasOrderInProgress: second }), 409, 'VERSION_CONFLICT')
+    await expectApiError(() => remove(sophal, undefined, { cafesWithOrderInProgress: second }), 409, 'VERSION_CONFLICT')
     expect(await mails()).toHaveLength(1)
     expect((await db.select().from(auditEvents).where(eq(auditEvents.action, 'identity.account.delete')))).toHaveLength(1)
   })

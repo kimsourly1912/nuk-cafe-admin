@@ -1,9 +1,10 @@
-import { and, asc, eq, getTableColumns, gt, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm'
+import { and, asc, eq, exists, getTableColumns, gt, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
 import { deleteOldest } from '#server/utils/batch'
 import { firstRow, hasAny, inTenant } from '#server/utils/query'
 import type { WorkClaim } from '#server/utils/claims'
 import { availableLease, claimAttempt, ownsWork } from '#server/utils/claims'
+import { ordersForAlertErasure } from '#server/features/orders'
 import { orderReadyAlerts } from './notifications.schema'
 
 // --- Row types ---
@@ -89,6 +90,17 @@ export function subscribeOrderReadyAlertStatement(db: Db, tenantId: string, orde
       eq(orderReadyAlerts.codeHash, codeHash),
       gt(orderReadyAlerts.linkExpiresAt, now),
     ))
+}
+
+/**
+ * Across cafes: every order message of this customer ends, for its deletion's batch (D237): the
+ * chat, an unused link and a send in flight. When one was sent stays.
+ */
+export function endOrderReadyAlertsStatement(db: Db, customerId: string): Statement {
+  const theirs = ordersForAlertErasure(db, customerId)
+  return db.update(orderReadyAlerts)
+    .set({ chatId: null, codeHash: null, subscriptionId: null, claimToken: null, claimUntil: null, retryAt: null })
+    .where(exists(db.select({ id: theirs.id }).from(theirs).where(and(eq(theirs.tenantId, orderReadyAlerts.tenantId), eq(theirs.id, orderReadyAlerts.orderId)))))
 }
 
 // --- Background-task writes ---

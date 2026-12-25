@@ -1,5 +1,6 @@
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from 'better-auth/api'
 import { admin, anonymous, haveIBeenPwned, organization } from 'better-auth/plugins'
+import type { AuthContext } from 'better-auth'
 import type { ServerAuthConfig } from '@nuxtjs/better-auth/config'
 import { verifyJWT } from 'better-auth/crypto'
 import type { Db } from '#server/utils/batch'
@@ -7,6 +8,7 @@ import { newId } from '#server/utils/ids'
 import { outboxStatement } from '#server/features/platform'
 import { authEndpointAllowlist } from './auth-endpoints'
 import { googleTwoFactor, isGoogleCallback } from './google-two-factor'
+import { keepGuestProof } from './guest-proof'
 import { MAIL_KINDS } from './identity.mail'
 import { platformAc, platformRoles, tenantAc, tenantRoles } from './identity.permissions'
 import { HUMAN_CHECK_HEADER, humanCheckAction } from '#shared/utils/human-check'
@@ -78,6 +80,14 @@ interface ProtectedAccountFlags {
   role?: string
   banned?: boolean | null
   banExpires?: Date | string | null
+}
+
+/** The answer for an account that isn't there: a deleted one is no different (D237). */
+const deletedAccount = () => new APIError('UNAUTHORIZED', { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' })
+
+async function isDeleted(ctx: { context: AuthContext }, userId: string): Promise<boolean> {
+  const user = await ctx.context.internalAdapter.findUserById(userId) as { anonymizedAt?: Date | null } | null
+  return Boolean(user?.anonymizedAt)
 }
 
 /** A ban first (it outlasts the others), then a temporary password, then a super admin's missing two-step sign-in. */
@@ -157,6 +167,13 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
               throw new APIError('FORBIDDEN', { code: 'GOOGLE_PASSWORD_REQUIRED', message: GOOGLE_REFUSALS.GOOGLE_PASSWORD_REQUIRED })
             }
           },
+          // Read once the session is written, so a deletion at the same moment is either seen here or
+          // finds the session itself.
+          after: async (session, ctx) => {
+            if (!ctx || !await isDeleted(ctx, session.userId)) return
+            await ctx.context.internalAdapter.deleteSession(session.token)
+            throw deletedAccount()
+          },
         },
       },
       account: {
@@ -165,6 +182,12 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
           before: async account => account.providerId === 'google'
             ? { data: { ...account, accessToken: null, refreshToken: null, idToken: null } }
             : undefined,
+          // A password or Google sign-in added to an account at the moment it was deleted.
+          after: async (account, ctx) => {
+            if (!ctx || !await isDeleted(ctx, account.userId)) return
+            await ctx.context.internalAdapter.deleteAccount(account.id)
+            throw deletedAccount()
+          },
         },
         update: {
           // A returning Google sign-in refreshes the account's token fields.
@@ -273,6 +296,7 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
       // temporary.
       after: createAuthMiddleware(async (ctx) => {
         if (isAPIError(ctx.context.returned)) return
+        await keepGuestProof(ctx)
         const userId = ctx.path === '/change-password'
           ? ctx.context.session?.user.id
           : ctx.path === '/reset-password' ? resetFor.get(ctx.context) : undefined
@@ -361,11 +385,8 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
         generateName: () => 'Guest',
         // Never deleted: their orders point at them (orders.customer_id is `restrict`).
         disableDeleteAnonymousUser: true,
-        // The guest signs in or signs up on this device: their orders move to that account.
-        onLinkAccount: async ({ anonymousUser, newUser }) => {
-          const { moveGuestOrders } = await import('#server/features/orders')
-          await moveGuestOrders(db, anonymousUser.user.id, newUser.user.id)
-        },
+        // No `onLinkAccount`: a sign-in never moves a guest's orders by itself (D317). The customer
+        // site asks first, with the proof `keepGuestProof` sets aside.
       }),
     ] as const,
   } satisfies ServerAuthConfig

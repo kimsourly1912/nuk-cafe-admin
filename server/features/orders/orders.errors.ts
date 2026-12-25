@@ -35,6 +35,8 @@ export const OrderErrorCodes = {
   KHQR_CHARGE_INVALID: 'KHQR_CHARGE_INVALID',
   /** Staff taking the payment of their own order by hand (docs/server/security.md → Identity). */
   OWN_ORDER_PAYMENT: 'OWN_ORDER_PAYMENT',
+  /** Adding a guest's orders to an account (D317): answered already, or the guest's session ended. */
+  GUEST_ORDERS_GONE: 'GUEST_ORDERS_GONE',
 } as const
 
 export const orderingClosed = (message: string) => apiError(409, OrderErrorCodes.ORDERING_CLOSED, message)
@@ -50,6 +52,9 @@ export const tooManyUnpaidOrders = () =>
 
 export const tableUnavailable = () =>
   apiError(409, OrderErrorCodes.TABLE_UNAVAILABLE, 'This table\'s QR code doesn\'t work anymore. Switch to pickup to order.')
+
+export const guestOrdersGone = () =>
+  apiError(409, OrderErrorCodes.GUEST_ORDERS_GONE, 'The orders from this device can\'t be added any more. Check Your orders.')
 
 /** Unknown, or someone else's: the same answer, so ids reveal nothing. */
 export const orderNotFound = () => notFound('This order')

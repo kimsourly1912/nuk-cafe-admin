@@ -173,7 +173,8 @@ export function useAccountActions() {
       if (target) {
         throw new TemporaryPasswordError(target)
       }
-      if (!await signOut()) {
+      // Not the person's choice: what they have in the cart stays.
+      if (!await confirmSignOut(() => authFetch('/sign-out'))) {
         identity.assertCurrent(startedIn)
         throw new ApiError('Your session may still be active. Retry sign-out before leaving this device.', {
           kind: 'business', status: 0, code: 'SIGN_OUT_UNCONFIRMED',
@@ -193,7 +194,7 @@ export function useAccountActions() {
 
   /**
    * Signs this browser in as a guest (D156), for Place order without an account. The orders it
-   * places are the guest's; signing in or up later moves them to the account.
+   * places are the guest's; signing in or up later asks whether they join the account (D317).
    */
   async function signInAsGuest() {
     await authFetch('/sign-in/anonymous')
@@ -201,8 +202,11 @@ export function useAccountActions() {
   }
 
   const confirmSignOut = useConfirmedSignOut()
-  function signOut() {
-    return confirmSignOut(() => authFetch('/sign-out'))
+  /** The person's own choice: their carts leave this browser too (D317). */
+  async function signOut() {
+    if (!await confirmSignOut(() => authFetch('/sign-out'))) return false
+    await identity.forgetVisitor()
+    return true
   }
 
   async function resendVerification(email: string, from?: unknown) {
@@ -239,27 +243,66 @@ export function useAccountActions() {
   return { signIn, finishSignIn, signUp, signInAsGuest, signOut, resendVerification, confirmEmail, requestPasswordReset, resetPassword }
 }
 
+/** The deletion's answer never came, and the account may or may not be gone. */
+export const DELETION_UNCONFIRMED = 'DELETION_UNCONFIRMED'
+
 /**
  * The account deletes itself, in every cafe (D237): `POST /api/me/delete-account` with its password.
  * The server ends every session, so on success the site forgets the account like a sign-out does.
  * A refusal (wrong password, still working at a cafe, an order in progress) is the dialog's to show.
+ *
+ * A lost answer is never called a failure: the deletion may have been saved. The session tells
+ * (deleting ends it): gone, the deletion is confirmed; still there or unreadable, the dialog offers
+ * to try again. `checking` is on while it is asked.
  */
 export function useDeleteAccount(onDeleted: () => void) {
   const identity = useSessionIdentity()
-  return useMutation(
+  const checking = ref(false)
+  let unconfirmed = false
+
+  /** `undefined`: the server couldn't be asked. */
+  async function hasSession(): Promise<boolean | undefined> {
+    const startedIn = identity.generation.value
+    checking.value = true
+    const session = await fetchSession({ cache: 'no-store', timeout: 10_000 }).catch(() => undefined)
+    checking.value = false
+    identity.assertCurrent(startedIn)
+    return session === undefined ? undefined : session !== null
+  }
+
+  async function send(input: DeleteAccountInput) {
+    // Trying again: the first request may have finished since.
+    if (unconfirmed && await hasSession() === false) return
+    unconfirmed = false
+    try {
+      await apiClient.account.deleteAccount(input)
+    }
+    catch (cause) {
+      if (!ApiError.from(cause).retryable) throw cause
+      unconfirmed = true
+      const signedIn = await hasSession()
+      if (signedIn === false) return
+      throw new ApiError(signedIn
+        ? 'The connection was lost before the answer came. Your account is still here. Try again.'
+        : 'The connection was lost before the answer came, and we can\'t check yet. Your account may already be deleted. Try again when you\'re back online.', { kind: 'business', status: 0, code: DELETION_UNCONFIRMED, cause })
+    }
+  }
+
+  const remove = useMutation(
     async (input: DeleteAccountInput) => {
-      const result = await apiClient.account.deleteAccount(input)
+      await send(input)
       // Resolve this modal's successful result before the boundary closes remaining overlays.
       onDeleted()
       await identity.change('logout')
-      return result
+      await identity.forgetVisitor()
     },
     {
       id: 'account:delete',
       successMessage: 'Your account was deleted',
-      errorMessage: 'Couldn\'t delete your account',
+      errorMessage: () => (unconfirmed ? 'Deletion not confirmed' : 'Couldn\'t delete your account'),
     },
   )
+  return { remove, checking }
 }
 
 /** Seconds between two emails of the same kind (the server allows about 3 per 10 minutes). */

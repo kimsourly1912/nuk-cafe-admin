@@ -22,6 +22,23 @@ export function interleaved(db: Db, meanwhile: () => Promise<unknown>, skip = 0)
   })
 }
 
+/** Like `interleaved`, before the first batch holding a statement `matches` accepts, however many reads come first. */
+export function interleavedBatch(db: Db, matches: (sql: string) => boolean, meanwhile: () => Promise<unknown>): Db {
+  let pending = true
+  return new Proxy(db, {
+    get(target, key, receiver) {
+      if (key !== 'batch') return Reflect.get(target, key, receiver)
+      return async (statements: Parameters<Db['batch']>[0]) => {
+        if (pending && statements.some(statement => matches((statement as unknown as { toSQL: () => { sql: string } }).toSQL().sql))) {
+          pending = false
+          await meanwhile()
+        }
+        return target.batch(statements)
+      }
+    },
+  })
+}
+
 /**
  * Commit a real write after the first matching read. Independent reads wait until that write;
  * a batch keeps its entire result from before it. This makes mixed-state responses reproducible.

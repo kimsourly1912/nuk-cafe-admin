@@ -1,8 +1,8 @@
-import { and, eq, exists, not, or, sql } from 'drizzle-orm'
+import { and, asc, eq, exists, not, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
 import { firstRow } from '#server/utils/query'
-import { account, branchStaff, member, session, twoFactor, user, verification } from '#server/db/tables'
+import { account, branchStaff, member, organization, session, twoFactor, user, verification } from '#server/db/tables'
 
 /** What a deleted account is called on the orders it leaves (D237). */
 export const DELETED_ACCOUNT_NAME = 'Deleted account'
@@ -46,6 +46,15 @@ export async function erasureFacts(db: Db, userId: string): Promise<ErasureFacts
     superadmin: Boolean(row.superadmin),
     cafeAccess: Boolean(row.cafeAccess),
   }
+}
+
+/** Across cafes: the names of the cafes the account still works at, suspended ones included. */
+export async function cafesWithAccess(db: Db, userId: string): Promise<string[]> {
+  const rows = await db.select({ name: organization.name }).from(organization).where(or(
+    exists(db.select({ id: member.id }).from(member).where(and(eq(member.organizationId, organization.id), eq(member.userId, userId)))),
+    exists(db.select({ userId: branchStaff.userId }).from(branchStaff).where(and(eq(branchStaff.tenantId, organization.id), eq(branchStaff.userId, userId)))),
+  )).orderBy(asc(organization.name), asc(organization.id))
+  return rows.map(row => row.name)
 }
 
 /**

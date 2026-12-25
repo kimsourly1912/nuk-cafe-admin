@@ -1,9 +1,10 @@
-import { and, asc, eq, exists, inArray, isNull, not, or } from 'drizzle-orm'
+import { and, asc, eq, exists, gt, inArray, isNull, not, or } from 'drizzle-orm'
 import type { AnyColumn, SQL } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
 import { requireCount } from '#server/utils/batch'
 import { firstRow, inTenant } from '#server/utils/query'
-import { branches, branchStaff, member, organization, user } from '#server/db/tables'
+import type { GuestProof } from './guest-proof'
+import { branches, branchStaff, member, organization, session, user } from '#server/db/tables'
 import { activeBranch } from '#server/features/branches'
 import { confirmationUnknown } from '#server/features/platform'
 import { activeCafe } from '#server/features/tenants'
@@ -60,12 +61,26 @@ export function checkoutBuyer(db: Db, userId: string) {
   }).from(user).where(eq(user.id, userId)))
 }
 
-/** A new order must still have a usable buyer when its batch commits. */
-export function checkoutBuyerGuard(db: Db, userId: string): Statement {
+/** A new order must still have a usable buyer when its batch commits. `userId` may be a scalar subquery. */
+export function checkoutBuyerGuard(db: Db, userId: string | SQL): Statement {
   return requireCount(db, db.$count(user, and(
     eq(user.id, userId), accountCanSignIn,
     or(eq(user.mustChangePassword, false), isNull(user.mustChangePassword)),
   )), 1)
+}
+
+/** An order may join this account: registered, not only a guest, and usable when the batch commits. */
+export function orderOwnerGuard(db: Db, userId: string): Statement {
+  return requireCount(db, db.$count(user, and(
+    eq(user.id, userId), registeredAccount, accountCanSignIn,
+    or(eq(user.mustChangePassword, false), isNull(user.mustChangePassword)),
+  )), 1)
+}
+
+/** The guest's session is still live when the batch commits (D317). */
+export function guestSessionGuard(db: Db, guest: GuestProof, now: Date): Statement {
+  const usable = exists(db.select({ id: user.id }).from(user).where(and(eq(user.id, session.userId), eq(user.isAnonymous, true), accountCanSignIn)))
+  return requireCount(db, db.$count(session, and(eq(session.id, guest.sessionId), eq(session.userId, guest.guestId), gt(session.expiresAt, now), usable)), 1)
 }
 
 /** The user's role in the cafe. Uses member_organizationId_idx. */
@@ -105,6 +120,14 @@ export async function workspaceRoles(db: Db, userId: string): Promise<{ membersh
 }
 
 // --- Write statements ---
+
+/** Signs a guest out for good: without a password there is no way back in. Never an account. */
+export function endGuestSessionsStatement(db: Db, guestId: string): Statement {
+  return db.delete(session).where(and(
+    eq(session.userId, guestId),
+    exists(db.select({ id: user.id }).from(user).where(and(eq(user.id, guestId), eq(user.isAnonymous, true)))),
+  ))
+}
 
 /** A guest's counter name (D156): never renames a registered account. */
 export function updateGuestNameStatement(db: Db, userId: string, name: string, now: Date): Statement {

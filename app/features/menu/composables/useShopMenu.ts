@@ -171,6 +171,15 @@ const useStoredCarts = createSharedComposable(() => useLocalStorage<Record<strin
   },
 }))
 
+/**
+ * Empties the orders kept in this browser with their notes, for every branch of every cafe. For a
+ * hook, after the page is mounted (`initOnMounted`). Resolves once the storage is written.
+ */
+export async function clearCarts() {
+  useStoredCarts().value = {}
+  await nextTick()
+}
+
 /** The order for one branch: add, change a quantity (0 removes), empty. */
 export function useCart(branchId: Ref<string | undefined>) {
   const carts = useStoredCarts()

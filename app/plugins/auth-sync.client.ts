@@ -18,10 +18,14 @@ export default defineNuxtPlugin((nuxtApp) => {
   nuxtApp.hook('app:auth-changed', event => post({ event }))
   let revision = 0
   watch(message, async (received) => {
-    if (received?.event !== 'login' && received?.event !== 'logout' && received?.event !== 'refresh') return
+    if (received?.event !== 'login' && received?.event !== 'logout' && received?.event !== 'refresh' && received?.event !== 'guest-left') return
     const route = router.currentRoute.value
     const slug = splitTenantUrl(route.path)?.slug
     const surface = isAdminPath(route.path) ? 'admin' : isCounterPath(route.path) ? 'counter' : isPlatformPath(route.path) ? 'platform' : 'account'
+    if (received.event === 'guest-left') {
+      if (!identity.isSignedIn.value) await identity.guestLeft(false)
+      return
+    }
     if (received.event === 'refresh') {
       if (rechecking.value) return // Its in-progress identity check already reads the newest flags.
       const startedIn = identity.generation.value

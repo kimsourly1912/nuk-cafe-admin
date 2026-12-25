@@ -13,11 +13,17 @@
  * 5. API query data (`<feature>:` keys) is cleared. If someone is signed in, loaded queries
  *    refetch for the new identity; signed out, nothing refetches (the app goes to /login).
  *
+ * 6. A checkout attempt whose answer never came is forgotten, except when a guest signs in or up on
+ *    the customer site: checkout then still warns before a second order.
+ * 7. Every cafe's cart in this browser, with its notes, goes when the person chose to leave: signed
+ *    out anywhere, deleted their account, or a guest's "Not you?" (D317). A session that only ended
+ *    keeps it, and a guest who signs in keeps their own.
+ *
  * Cases and tests: docs/reference/app-behavior.md → "Session loss", test/e2e/session.test.ts.
  */
 import { useAuth } from '~/features/auth'
 import { useCounterSession } from '~/features/counter'
-import { useCheckoutAttempt } from '~/features/menu'
+import { clearCarts, useCheckoutAttempt } from '~/features/menu'
 import { usePlatformSession } from '~/features/platform'
 import { useReportAttempts } from '~/features/reports'
 
@@ -30,8 +36,10 @@ export default defineNuxtPlugin((nuxtApp) => {
   const checkoutAttempt = useCheckoutAttempt()
   const reportAttempts = useReportAttempts()
 
+  // The storage event empties the cart in the site's other open tabs.
+  nuxtApp.hook('app:visitor-left', () => clearCarts())
   nuxtApp.hook('app:session-changed', ({ signedIn, source }) => nuxtApp.runWithContext(() => {
-    checkoutAttempt.clear()
+    checkoutAttempt.sessionChanged({ signedIn, source })
     reportAttempts.clear()
     if (source !== 'admin') auth.resetSession(!signedIn)
     if (source !== 'counter') counter.resetSession(!signedIn)

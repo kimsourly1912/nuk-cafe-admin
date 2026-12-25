@@ -4,15 +4,18 @@ import type { PayOrderInput, RefundOrderInput } from '#shared/contracts/orders'
 import { refundOrderSchema } from '#shared/contracts/orders'
 import { reportPeriodQuerySchema } from '#shared/contracts/reports'
 import { updateBranchSettings } from '#server/features/branches'
-import type { Actor, BranchActor } from '#server/features/identity'
+import { deleteAccount } from '#server/features/identity'
+import type { Actor, BranchActor, SessionUser } from '#server/features/identity'
 import { createCategory, createItem, publishItem } from '#server/features/menu'
 import { auditEvents, idempotencyKeys } from '#server/features/platform/platform.schema'
 import { hashRequest } from '#server/features/platform/platform.rules'
 import { cancelOrderAtCounter, completeOrder, getCounterOrderHistory, listCounterQueue, markOrderReady, payOrder } from '#server/features/orders/counter.service'
 import { counterPayments, orderEvents, orders } from '#server/features/orders/orders.schema'
-import { placeOrder } from '#server/features/orders/orders.service'
+import { placersOf } from '#server/features/orders/orders.repository'
+import { cafesWithOrderInProgress, placeOrder, requireNoOrderInProgress } from '#server/features/orders/orders.service'
 import { refundOrder } from '#server/features/orders/refund.service'
 import { reportSummary } from '#server/features/orders/reports.service'
+import { resumeTenant, suspendTenant } from '#server/features/tenants'
 import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
@@ -242,5 +245,32 @@ describe('retries and races', () => {
     expect([row.status, row.version]).toEqual(['completed', 4])
     expect(await paymentRow(id)).toMatchObject({ returnMethod: 'cash', returnedAt: at(TUE, '08:59') })
     expect(await refundAudits()).toHaveLength(0)
+  })
+})
+
+// Rule D (D317): the cafe was suspended, so its order didn't hold up the customer's deletion.
+describe('an order whose customer deleted their account while the cafe was suspended', () => {
+  it('is finished, cancelled or refunded as usual once the cafe is back, under "Deleted account"', async () => {
+    const [ready, preparing, completed] = [await order('ready'), await order('preparing'), await order('completed')]
+    const platform = { userId: owner.userId }
+    await suspendTenant(db, platform, TEST_TENANT, { version: 1, reason: 'Unpaid invoice' })
+    const me = { id: sokha.userId, name: 'Sokha Chan', email: 'sokha@example.com' } as SessionUser
+    await deleteAccount(db, me, { password: 'checked by Better Auth' }, {
+      verifyPassword: async () => true,
+      cafesWithOrderInProgress: () => cafesWithOrderInProgress(db, sokha.userId),
+      noOrderInProgress: requireNoOrderInProgress(db, sokha.userId),
+      cafeRequestErasure: [],
+      orderAlertErasure: [],
+      orderPlacers: placersOf(db, sokha.userId),
+    })
+    expect(await paymentRow(ready)).toMatchObject({ amountMinor: 875, returnedAt: null })
+    await resumeTenant(db, platform, TEST_TENANT, { version: 2 })
+
+    const queue = (await listCounterQueue(db, cashier, at(MON, '12:30'))).orders
+    expect(queue.map(o => [o.id, o.customer.name]).sort()).toEqual([[ready, 'Deleted account'], [preparing, 'Deleted account']].sort())
+    expect(await completeOrder(db, cashier, ready, { version: 3 }, key(), at(MON, '12:31'))).toMatchObject({ status: 'completed' })
+    expect(await cancelOrderAtCounter(db, cashier, preparing, { version: 2, reason: 'customer_changed_mind', returnMethod: 'cash', note: null }, key(), at(MON, '12:32'))).toMatchObject({ status: 'cancelled' })
+    expect(await refundOrder(db, owner, completed, refund(), key(), at(TUE, '09:00'))).toMatchObject({ payment: { state: 'refunded' } })
+    expect(JSON.stringify(await getCounterOrderHistory(db, cashier, ready))).not.toContain('Sokha')
   })
 })

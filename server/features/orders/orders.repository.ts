@@ -4,10 +4,12 @@ import { alias } from 'drizzle-orm/sqlite-core'
 import type { OrderSource } from '#shared/contracts/marketing'
 import type { CancelReason, KhqrCurrency, OrderStatus, OrderType, PaymentMethod, QuotedModifier, ReturnMethod } from '#shared/contracts/orders'
 import { IN_PROGRESS_STATUSES } from '#shared/contracts/orders'
-import { branches, user } from '#server/db/tables'
+import { branches, organization, user } from '#server/db/tables'
 import type { Db, Statement } from '#server/utils/batch'
 import { insertAll, readInChunks, requireAtMost, requireCount } from '#server/utils/batch'
 import type { PageQuery } from '#server/utils/query'
+import { accountLinkedTo } from '#server/features/platform'
+import { activeCafe } from '#server/features/tenants'
 import { byId, captureSnapshotGuard, firstRow, inTenant, readPage } from '#server/utils/query'
 import { bakongTokens, counterPayments, exchangeRates, khqrCharges, khqrSettings, orderEvents, orderLines, orders } from './orders.schema'
 
@@ -47,8 +49,8 @@ export interface NewOrder {
   id: string
   tenantId: string
   branchId: string
-  customerId: string
-  guestName?: string | null
+  customerId: string | SQL<string>
+  guestName?: string | SQL<string | null> | null
   businessDate: string
   orderType: OrderType
   tableId: string | null
@@ -92,12 +94,25 @@ export function insertOrderStatement(db: Db, order: NewOrder): Statement {
   return db.insert(orders).values({ ...order, pickupNumber: next, status: 'awaiting_payment' })
 }
 
+/**
+ * Across cafes: who a guest's new order belongs to, resolved by the statement that uses it: the
+ * account their orders joined, if they did (D156), which has its own name; else the guest, under
+ * the name given.
+ */
+export function guestBuyer(db: Db, guestId: string, guestName: string) {
+  const account = accountLinkedTo(db, guestId)
+  return {
+    customerId: sql<string>`coalesce(${account}, ${guestId})`,
+    guestName: sql<string | null>`case when ${account} is null then ${guestName} end`,
+  }
+}
+
 /** The lines, in pieces small enough for D1's parameter limit (30 lines at most anyway). */
 export function insertLinesStatements(db: Db, tenantId: string, orderId: string, lines: NewOrderLine[]): Statement[] {
   return insertAll(db, orderLines, lines.map(line => ({ ...line, tenantId, orderId })))
 }
 
-const dueUnpaid = (tenantId: string, customerId: string, now: Date) =>
+const dueUnpaid = (tenantId: string, customerId: string | SQL, now: Date) =>
   inTenant(orders, tenantId, eq(orders.customerId, customerId), eq(orders.status, 'awaiting_payment'), gt(orders.paymentDueAt, now))
 
 /**
@@ -105,7 +120,7 @@ const dueUnpaid = (tenantId: string, customerId: string, now: Date) =>
  * this batch inserts (put it after the insert). Concurrent placements can't both slip under it.
  * Uses `orders_tenant_customer_status_due_idx`, including the strict payment deadline range (D265).
  */
-export function requireUnpaidAtMost(db: Db, tenantId: string, customerId: string, now: Date, max: number): Statement {
+export function requireUnpaidAtMost(db: Db, tenantId: string, customerId: string | SQL, now: Date, max: number): Statement {
   return requireAtMost(db, db.$count(orders, dueUnpaid(tenantId, customerId, now)), max)
 }
 
@@ -172,6 +187,13 @@ export function findOrder(db: Db, tenantId: string, id: string): Promise<OrderRo
 export function ordersForAlertErasure(db: Db, customerId: string) {
   return db.select({ id: orders.id, tenantId: orders.tenantId, orderType: orders.orderType, tableLabel: orders.tableLabel })
     .from(orders).where(eq(orders.customerId, customerId)).as('alert_orders')
+}
+
+/** Across cafes: who placed the orders that are this customer's now, as a subquery for its deletion's batch. */
+export function placersOf(db: Db, customerId: string) {
+  return db.select({ id: orderEvents.actorId }).from(orderEvents)
+    .innerJoin(orders, and(eq(orders.tenantId, orderEvents.tenantId), eq(orders.id, orderEvents.orderId)))
+    .where(and(eq(orders.customerId, customerId), isNull(orderEvents.fromStatus), isNotNull(orderEvents.actorId)))
 }
 
 /** Recheck the order's current owner when an alert is written, in case erasure won the race. */
@@ -548,9 +570,28 @@ export async function tenantsWithOrdersSince(db: Db, tenantIds: string[], since:
   return rows.map(row => row.tenantId)
 }
 
-/** Across cafes: the customer's orders still waiting for payment, being made or ready (D237). */
+/**
+ * Across cafes: the customer's orders still waiting for payment, being made or ready (D237), at
+ * cafes that are open to staff. In a suspended cafe nobody can finish one, so it holds nothing up (D317).
+ */
+const inProgressOf = (db: Db, customerId: string) => and(
+  eq(orders.customerId, customerId),
+  inArray(orders.status, [...IN_PROGRESS_STATUSES]),
+  exists(db.select({ id: organization.id }).from(organization).where(and(eq(organization.id, orders.tenantId), activeCafe))),
+)
+
+/** Across cafes: how many those are, for the deletion's check and its guard. */
 export function inProgressOrdersOf(db: Db, customerId: string) {
-  return db.$count(orders, and(eq(orders.customerId, customerId), inArray(orders.status, [...IN_PROGRESS_STATUSES])))
+  return db.$count(orders, inProgressOf(db, customerId))
+}
+
+/** Across cafes: the names of the cafes those orders are at. */
+export async function cafesWithOrderInProgress(db: Db, customerId: string): Promise<string[]> {
+  const rows = await db.selectDistinct({ id: organization.id, name: organization.name }).from(orders)
+    .innerJoin(organization, eq(organization.id, orders.tenantId))
+    .where(inProgressOf(db, customerId))
+    .orderBy(asc(organization.name), asc(organization.id))
+  return rows.map(row => row.name)
 }
 
 /**
@@ -563,13 +604,18 @@ export async function customersWithOrdersSince(db: Db, customerIds: readonly str
   return rows.map(row => row.customerId)
 }
 
-/** Across cafes: a guest's orders move to their account and use its name (D156). */
+/** Across cafes: every order of this customer. */
+export function countOrdersOf(db: Db, customerId: string): Promise<number> {
+  return db.$count(orders, eq(orders.customerId, customerId))
+}
+
+/** Across cafes: a guest's orders move to an account and use its name (D156). Returns the orders moved. */
 export function moveOrdersStatement(db: Db, fromCustomerId: string, toCustomerId: string): Statement {
-  return db.update(orders).set({ customerId: toCustomerId, guestName: null }).where(eq(orders.customerId, fromCustomerId))
+  return db.update(orders).set({ customerId: toCustomerId, guestName: null }).where(eq(orders.customerId, fromCustomerId)).returning({ id: orders.id })
 }
 
 /** Due unpaid orders, for the refusal after an atomic checkout guard rolls back. */
-export async function countUnpaid(db: Db, tenantId: string, customerId: string, now: Date): Promise<number> {
+export async function countUnpaid(db: Db, tenantId: string, customerId: string | SQL, now: Date): Promise<number> {
   return db.$count(orders, dueUnpaid(tenantId, customerId, now))
 }
 

@@ -70,12 +70,13 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
       const { menu, quote, table } = await validateCheckout(db, actor.tenantId, input, at)
 
       const orderId = newId()
+      // Adding a guest's orders to an account at the same moment: this one follows them, whichever commits first.
+      const buyer = guestName ? repo.guestBuyer(db, actor.userId, guestName) : { customerId: actor.userId, guestName: null }
       const order: repo.NewOrder = {
         id: orderId,
         tenantId: actor.tenantId,
         branchId: menu.branch.id,
-        customerId: actor.userId,
-        guestName,
+        ...buyer,
         businessDate: businessDateAt(at, menu.branch.timezone),
         orderType: table ? 'dine_in' : 'pickup',
         tableId: table?.id ?? null,
@@ -108,13 +109,13 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
       }))
       return {
         statements: [
-          checkoutCafeGuard(db, actor.tenantId), checkoutBuyerGuard(db, actor.userId), menuGuard, branchGuard,
+          checkoutCafeGuard(db, actor.tenantId), checkoutBuyerGuard(db, actor.userId), ...(guestName ? [checkoutBuyerGuard(db, buyer.customerId)] : []), menuGuard, branchGuard,
           // Prefill the guest's next checkout. The order keeps its own name.
           ...(guestName ? [guestNameStatement(db, actor.userId, guestName, at)] : []),
           repo.insertOrderStatement(db, order),
           ...repo.insertLinesStatements(db, actor.tenantId, orderId, lines),
           repo.eventStatement(db, { tenantId: actor.tenantId, orderId, toVersion: 1, actorId: actor.userId, fromStatus: null, toStatus: 'awaiting_payment', at }),
-          repo.requireUnpaidAtMost(db, actor.tenantId, actor.userId, at, MAX_UNPAID_ORDERS),
+          repo.requireUnpaidAtMost(db, actor.tenantId, buyer.customerId, at, MAX_UNPAID_ORDERS),
           // A neutral event for whoever listens (the Telegram alerts, D113): orders don't know them.
           outboxStatement(db, actor.tenantId, ORDER_EVENTS.placed, { orderId }),
           clock.guard,
@@ -130,7 +131,8 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
     const at = now ?? new Date()
     await requireCheckoutEligibility(db, actor)
     await validateCheckout(db, actor.tenantId, input, at)
-    if (await repo.countUnpaid(db, actor.tenantId, actor.userId, at) >= MAX_UNPAID_ORDERS) throw tooManyUnpaidOrders()
+    const customerId = actor.guest ? repo.guestBuyer(db, actor.userId, '').customerId : actor.userId
+    if (await repo.countUnpaid(db, actor.tenantId, customerId, at) >= MAX_UNPAID_ORDERS) throw tooManyUnpaidOrders()
     throw orderNotOrderable()
   })
   return { orderId: response.orderId, replayed }
@@ -254,9 +256,12 @@ export async function tenantsOrderingRecently(db: Db, tenantIds: string[], days:
   return new Set(await repo.tenantsWithOrdersSince(db, tenantIds, new Date(now.getTime() - days * 24 * 60 * 60 * 1000)))
 }
 
-/** Whether the customer has an order in progress in any cafe (deleting an account waits for it, D237). */
-export async function hasOrderInProgress(db: Db, customerId: string): Promise<boolean> {
-  return await repo.inProgressOrdersOf(db, customerId) > 0
+/**
+ * The cafes, by name, where the customer has an order in progress: deleting an account waits for
+ * them (D237). Suspended cafes are left out, here and in the guard (D317).
+ */
+export function cafesWithOrderInProgress(db: Db, customerId: string): Promise<string[]> {
+  return repo.cafesWithOrderInProgress(db, customerId)
 }
 
 /** A guard statement for that batch: aborts it if an order in progress appeared meanwhile. */
@@ -267,13 +272,4 @@ export function requireNoOrderInProgress(db: Db, customerId: string): Statement 
 /** Of these customers, the ones who placed an order since `since`, in any cafe (the idle-guest cleanup, D236). */
 export async function customersOrderingSince(db: Db, customerIds: readonly string[], since: Date): Promise<Set<string>> {
   return new Set(await repo.customersWithOrdersSince(db, customerIds, since))
-}
-
-/**
- * A guest signed in or signed up on the device they ordered from (D156, the anonymous plugin's
- * link): their orders, in every cafe, now belong to that account. The guest stays, with nothing.
- */
-export async function moveGuestOrders(db: Db, guestId: string, accountId: string): Promise<void> {
-  if (guestId === accountId) return
-  await db.batch([repo.moveOrdersStatement(db, guestId, accountId)])
 }

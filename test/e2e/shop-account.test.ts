@@ -261,6 +261,7 @@ describe('deleting the account (D237)', () => {
     const { page, problems } = await open('/sign-in?redirect=/c/nuk', 390)
     await signIn(page, leaver)
     await page.waitForURL(url('/c/nuk'))
+    await page.evaluate(() => localStorage.setItem('nuk-cafe:cart', JSON.stringify({ 'branch-of-another-cafe': [{ itemId: 'i', variationId: 'v', modifierIds: [], quantity: 1, name: 'Latte', note: 'For Kanha' }] })))
     await button(page, 'KL, account: Kanha Leav').click()
     await page.getByRole('dialog').getByRole('button', { name: 'Delete account' }).click()
     const dialog = page.getByRole('dialog', { name: 'Delete your account?' })
@@ -274,15 +275,24 @@ describe('deleting the account (D237)', () => {
     // The unpaid order is still in progress: refused, in the dialog.
     await dialog.getByLabel('Your password').fill(leaver.password)
     await dialog.getByRole('button', { name: 'Delete account' }).click()
-    await dialog.getByText('You have an order in progress. Delete your account once it\'s picked up or cancelled.').waitFor()
+    await dialog.getByText(/^You have an order in progress at .+\. Delete your account once it's picked up or cancelled\.$/).waitFor()
 
     expect((await send(`/api/c/nuk/shop/orders/${order.id}/cancel`, cookie, { version: order.version })).status).toBe(200)
+    // Linked records the route's batch covers too: who placed the order, and its message.
+    const guestId = crypto.randomUUID()
+    await sql('insert into user (id, name, email, email_verified, is_anonymous, created_at, updated_at) values (?, ?, ?, 0, 1, ?, ?) returning id', [guestId, 'Kanha', `${guestId}@guest.invalid`, Date.now(), Date.now()])
+    await sql('update order_events set actor_id = ? where order_id = ? and from_status is null returning id', [guestId, order.id])
+    await sql('insert into order_ready_alerts (tenant_id, order_id, chat_id, link_expires_at, created_at) select tenant_id, id, ?, ?, ? from orders where id = ? returning order_id', ['777', Date.now(), Date.now(), order.id])
     await dialog.getByRole('button', { name: 'Delete account' }).click()
     await toast(page, 'Your account was deleted').waitFor()
+    expect(await sql('select name from user where id = ?', [guestId])).toEqual([{ name: 'Guest' }])
+    expect(await sql('select chat_id from order_ready_alerts where order_id = ?', [order.id])).toEqual([{ chat_id: null }])
     // Signed out: on a phone the header's account icon (D124), no initials.
     await button(page, 'Account').waitFor()
     expect(await button(page, 'KL, account: Kanha Leav').count()).toBe(0)
     expect(new URL(page.url()).pathname).toBe('/c/nuk')
+    // The carts and their notes left this browser with the account (D317).
+    expect(await page.evaluate(() => localStorage.getItem('nuk-cafe:cart'))).toBe('{}')
 
     // Signed out everywhere: the other session too, and the password no longer works.
     expect((await fetch(url('/api/c/nuk/shop/me'), { headers: { cookie } })).status).toBe(401)
@@ -295,6 +305,109 @@ describe('deleting the account (D237)', () => {
     const refusals = problems.filter(p => /status of (400|409) .*\/api\/me\/delete-account/.test(p))
     expect(refusals).toHaveLength(2)
     expect(problems.filter(p => !refusals.includes(p))).toEqual([])
+  })
+
+  /** A new account of its own, signed in on the menu, with the dialog open. */
+  async function openDialog(prepare?: (userId: string) => Promise<unknown>) {
+    const email = `delete-${crypto.randomUUID()}@example.com`
+    const password = 'a-password-to-delete-81'
+    const signUp = await fetch(url('/api/auth/sign-up/email'), { method: 'POST', headers: { 'content-type': 'application/json', origin, ...clientHeaders() }, body: JSON.stringify({ email, password, name: 'Leaving Soon' }) })
+    expect(signUp.status).toBe(200)
+    const { user } = await signUp.json() as { user: { id: string } }
+    const { page, problems } = await open('/sign-in?redirect=/c/nuk')
+    await signIn(page, { email, password })
+    await page.waitForURL(url('/c/nuk'))
+    if (prepare) {
+      await prepare(user.id)
+      await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    }
+    await button(page, 'LS, account: Leaving Soon').click()
+    await button(page, 'Delete account').click()
+    const dialog = page.getByRole('dialog', { name: 'Delete your account?' })
+    await dialog.waitFor()
+    return { page, problems, dialog, email, userId: user.id }
+  }
+
+  it('a lost answer: checks, and confirms a deletion that was saved', async () => {
+    const { page, dialog, userId } = await openDialog()
+    allowBrowserProblems(/POST \/api\/me\/delete-account → 503/)
+    await page.route('**/api/me/delete-account', async (route) => {
+      expect((await route.fetch()).status()).toBe(204)
+      await route.fulfill({ status: 503, json: { statusCode: 503, message: 'Service unavailable' } })
+    })
+    let answer!: () => void
+    const held = new Promise<void>(resolve => (answer = resolve))
+    await page.route('**/api/auth/get-session', async (route) => {
+      await held
+      await route.continue()
+    })
+    await dialog.getByLabel('Your password').fill('a-password-to-delete-81')
+    await dialog.getByRole('button', { name: 'Delete account' }).click()
+    await dialog.getByText('Checking if your account was deleted…').waitFor()
+    expect(await dialog.getByText('Not deleted').count()).toBe(0)
+    answer()
+    await toast(page, 'Your account was deleted').waitFor()
+    await page.getByRole('link', { name: 'Sign in' }).waitFor()
+    expect(await sql('select name from user where id = ?', [userId])).toEqual([{ name: 'Deleted account' }])
+  })
+
+  it('a deletion that never arrived, and one that can\'t be checked: says it isn\'t known, and trying again finishes it', async () => {
+    const { page, dialog, userId } = await openDialog()
+    allowBrowserProblems(/POST \/api\/me\/delete-account/, /GET \/api\/auth\/get-session/)
+    let lost: 'before' | 'after' = 'before'
+    let sent = 0
+    await page.route('**/api/me/delete-account', async (route) => {
+      sent++
+      if (lost === 'after') await route.fetch()
+      await route.abort()
+    })
+    await dialog.getByLabel('Your password').fill('a-password-to-delete-81')
+    const remove = dialog.getByRole('button', { name: 'Delete account' })
+    await remove.click()
+    const unknown = dialog.getByRole('alert').filter({ hasText: 'We don\'t know if your account was deleted' })
+    await unknown.getByText('Your account is still here.').waitFor()
+    expect(await sql('select name from user where id = ?', [userId])).toEqual([{ name: 'Leaving Soon' }])
+
+    // Now it's saved, but neither its answer nor the check gets through.
+    lost = 'after'
+    let online = false
+    await page.route('**/api/auth/get-session', route => online || sent < 2 ? route.continue() : route.abort())
+    await remove.click()
+    await unknown.getByText('Your account may already be deleted.').waitFor()
+    expect(await sql('select name from user where id = ?', [userId])).toEqual([{ name: 'Deleted account' }])
+
+    // Back online: trying again finds it done, without sending it twice.
+    online = true
+    await remove.click()
+    await toast(page, 'Your account was deleted').waitFor()
+    expect(sent).toBe(2)
+  })
+
+  it('an account that signs in with Google only is told to set a password first, never asked for one (D317)', async () => {
+    const { page, dialog, email, userId } = await openDialog(id => sql('update account set provider_id = ?, password = null where user_id = ?', ['google', id]))
+    await dialog.getByText('Set a password first').waitFor()
+    expect(await dialog.getByLabel('Your password').count()).toBe(0)
+    expect(await dialog.getByRole('button', { name: 'Delete account' }).count()).toBe(0)
+
+    // The way there works to the end: a password, then the deletion.
+    await dialog.getByRole('link', { name: 'Forgot password' }).click()
+    await page.waitForURL(u => u.pathname === '/forgot-password')
+    await page.getByLabel('Email').fill(email)
+    await button(page, 'Send reset link').click()
+    await heading(page, 'Check your email').waitFor()
+    await page.goto(await mailLink(email, 'identity.reset-password'), { waitUntil: 'hydration' })
+    const password = 'my-first-password-here-72'
+    await page.getByLabel('New password').fill(password)
+    await page.getByLabel('New password').press('Enter')
+    await page.waitForURL(u => u.pathname === '/sign-in')
+    await signIn(page, { email, password })
+    await page.waitForURL(url('/c/nuk'))
+    await button(page, 'LS, account: Leaving Soon').click()
+    await button(page, 'Delete account').click()
+    await dialog.getByLabel('Your password').fill(password)
+    await dialog.getByRole('button', { name: 'Delete account' }).click()
+    await toast(page, 'Your account was deleted').waitFor()
+    expect(await sql('select name from user where id = ?', [userId])).toEqual([{ name: 'Deleted account' }])
   })
 })
 
