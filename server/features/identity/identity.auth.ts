@@ -1,5 +1,6 @@
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from 'better-auth/api'
 import { admin, anonymous, haveIBeenPwned, organization } from 'better-auth/plugins'
+import type { AuthContext } from 'better-auth'
 import type { ServerAuthConfig } from '@nuxtjs/better-auth/config'
 import { verifyJWT } from 'better-auth/crypto'
 import type { Db } from '#server/utils/batch'
@@ -81,6 +82,14 @@ interface ProtectedAccountFlags {
   banExpires?: Date | string | null
 }
 
+/** The answer for an account that isn't there: a deleted one is no different (D237). */
+const deletedAccount = () => new APIError('UNAUTHORIZED', { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' })
+
+async function isDeleted(ctx: { context: AuthContext }, userId: string): Promise<boolean> {
+  const user = await ctx.context.internalAdapter.findUserById(userId) as { anonymizedAt?: Date | null } | null
+  return Boolean(user?.anonymizedAt)
+}
+
 /** A ban first (it outlasts the others), then a temporary password, then a super admin's missing two-step sign-in. */
 function googleRefusal(flags: ProtectedAccountFlags): GoogleRefusal | undefined {
   if (flags.banned && (!flags.banExpires || new Date(flags.banExpires).getTime() > Date.now())) return 'GOOGLE_ACCOUNT_DISABLED'
@@ -158,6 +167,13 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
               throw new APIError('FORBIDDEN', { code: 'GOOGLE_PASSWORD_REQUIRED', message: GOOGLE_REFUSALS.GOOGLE_PASSWORD_REQUIRED })
             }
           },
+          // Read once the session is written, so a deletion at the same moment is either seen here or
+          // finds the session itself.
+          after: async (session, ctx) => {
+            if (!ctx || !await isDeleted(ctx, session.userId)) return
+            await ctx.context.internalAdapter.deleteSession(session.token)
+            throw deletedAccount()
+          },
         },
       },
       account: {
@@ -166,6 +182,12 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
           before: async account => account.providerId === 'google'
             ? { data: { ...account, accessToken: null, refreshToken: null, idToken: null } }
             : undefined,
+          // A password or Google sign-in added to an account at the moment it was deleted.
+          after: async (account, ctx) => {
+            if (!ctx || !await isDeleted(ctx, account.userId)) return
+            await ctx.context.internalAdapter.deleteAccount(account.id)
+            throw deletedAccount()
+          },
         },
         update: {
           // A returning Google sign-in refreshes the account's token fields.

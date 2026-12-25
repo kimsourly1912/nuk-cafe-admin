@@ -13,6 +13,7 @@ import type { SessionUser } from '#server/features/identity/identity.types'
 import { deliverDue, endOrderReadyAlertsStatement, eraseOrderAlertNamesStatements, queueOrderAlert, setNotificationRule } from '#server/features/notifications'
 import * as deliveryRepo from '#server/features/notifications/notifications.deliveries.repository'
 import { notificationDeliveries, orderReadyAlerts, telegramDestinations } from '#server/features/notifications/notifications.schema'
+import { addGuestOrders } from '#server/features/orders/guest-orders.service'
 import { placersOf } from '#server/features/orders/orders.repository'
 import { orderEvents, orders } from '#server/features/orders/orders.schema'
 import { cafesWithOrderInProgress, requireNoOrderInProgress } from '#server/features/orders/orders.service'
@@ -254,6 +255,52 @@ describe('deleting an account', () => {
     const alerts = new Map((await db.select().from(orderReadyAlerts)).map(row => [row.orderId, row]))
     for (const id of [first, second, own]) expect(alerts.get(id)).toMatchObject({ chatId: null, codeHash: null, subscriptionId: null, claimToken: null, retryAt: null })
     expect(alerts.get(theirs)).toMatchObject({ chatId: `chat-${theirs}`, codeHash: `code-${theirs}` })
+  })
+
+  it('a sign-in under way when the account is deleted ends without a session', async () => {
+    const sophal = await customer('sophal@example.com')
+    const { internalAdapter } = await auth.$context
+    const create = internalAdapter.createSession
+    // The password was right; the deletion commits before the session is written.
+    const overlap = vi.spyOn(internalAdapter, 'createSession').mockImplementationOnce(async (...args) => {
+      await remove(sophal)
+      return create(...args)
+    })
+    const attempt = await auth.api.signInEmail({ body: { email: 'sophal@example.com', password: PASSWORD }, asResponse: true })
+    expect(overlap).toHaveBeenCalledOnce()
+    overlap.mockRestore()
+
+    expect(attempt.status).toBe(401)
+    expect(await auth.api.getSession({ headers: sessionHeaders(attempt.headers) })).toBeNull()
+    expect(await countOf(session, sophal.id)).toBe(0)
+  })
+
+  it('a sign-in method added while the account is deleted doesn\'t stay', async () => {
+    const sophal = await customer('sophal@example.com')
+    const { internalAdapter } = await auth.$context
+    const create = internalAdapter.createAccount
+    await auth.api.requestPasswordReset({ body: { email: 'sophal@example.com' } })
+    const [reset] = await db.select().from(verification).where(eq(verification.value, sophal.id))
+    // The account has no password yet, so the reset adds one; the deletion commits just before.
+    await db.delete(account).where(eq(account.userId, sophal.id))
+    const overlap = vi.spyOn(internalAdapter, 'createAccount').mockImplementationOnce(async (...args) => {
+      await remove(sophal, undefined, { verifyPassword: async () => true })
+      return create(...args)
+    })
+    await expect(auth.api.resetPassword({ body: { newPassword: 'another-long-password-3', token: reset!.identifier.replace('reset-password:', '') } })).rejects.toThrow()
+    expect(overlap).toHaveBeenCalledOnce()
+    overlap.mockRestore()
+    expect(await countOf(account, sophal.id)).toBe(0)
+  })
+
+  it('a guest\'s orders added while the account is deleted stay where they were', async () => {
+    const sophal = await customer('sophal@example.com')
+    const { headers, response } = await auth.api.signInAnonymous({ returnHeaders: true })
+    const guestId = response!.user.id
+    const orderId = await order(guestId, 'completed')
+    const { session: held } = (await auth.api.getSession({ headers: sessionHeaders(headers) }))!
+    await expectApiError(() => addGuestOrders(interleaved(db, () => remove(sophal)), { accountId: sophal.id, guest: { guestId, sessionId: held.id } }), 409, 'GUEST_ORDERS_GONE')
+    expect((await db.select().from(orders).where(eq(orders.id, orderId)))[0]!.customerId).toBe(guestId)
   })
 
   it('withdraws a pending cafe request and clears the personal fields of every request; another person\'s stay (D288)', async () => {
