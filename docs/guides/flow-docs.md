@@ -1,5 +1,7 @@
 # Explaining a flow (D302, D303, D304)
 
+> **Record only.** The `/docs` pages are frozen ([D320](../decisions.md#d320-the-tester-docs-are-frozen-2026-12-25)), so no task uses this standard now. It explains how the pages were written; files and functions it names may have changed since.
+
 How an agent writes a page in `/docs` that explains a flow **exactly as the code runs it**, in plain English, so the owner can explain it to a team, demo it, and find bugs from it. The reference example is [Table QR](../../tester-docs/content/3.screens/2.customer-site/2.table-qr.md): when in doubt, copy its shape.
 
 This standard is for **flow pages**: a screen page's flow, a journey, a behaviour, a How it's built page. It adds to the [tester docs plan](../plans/tester-docs.md) (front matter, labels, sources) and the [app docs plan](../plans/app-docs.md) (which pages exist). Where they differ on how to write a flow, this page wins.
@@ -228,9 +230,9 @@ The **Data before and after** part answers "why does the code touch this?" for e
 - A finding never changes how a step is described: steps describe what the code does today, even when that looks wrong.
 - A finding that needs an owner decision also goes in [open questions](../open-questions.md); a bug becomes its own fix, not part of the docs change.
 
-## Part 10: keeping it true
+## Part 10: what a page was checked against
 
-- **Sources:** the front matter lists every file the page states a fact from (docs pages such as `docs/server/security.md` included), and every decision it quotes (`D121`). Open questions (`Q42`) are quoted in the text only: the test accepts files and decisions. The content test then flags the page whenever one of them changes, committed or not (D311). A page that quotes a broad file (like `nuxt.config.ts`) gets flagged more often; quote such a file only for facts that matter to the flow. Name the code that decides a fact, not a guide that describes it (D311).
+- **Sources:** the front matter lists every file the page states a fact from (docs pages such as `docs/server/security.md` included), and every decision it quotes (`D121`). Open questions (`Q42`) are quoted in the text only: the test accepts files and decisions. Nothing checks them against the code since the freeze (D320). Name the code that decides a fact, not a guide that describes it (D311).
 - **verifiedOn** and **verifiedCommit** are set when the page was last checked against the code, not when it was last edited.
 - **Not traced** marks stay visible until traced.
 
@@ -262,7 +264,7 @@ The **Data before and after** part answers "why does the code touch this?" for e
 These happened while writing the order map (2026-12-10):
 
 - **"The token names the cafe, the branch and the table."** False: the token is a signature that holds no names; the cafe is found by a database lookup of the token's hash. A summary written before tracing.
-- **"The server prices it again."** A name for an idea, with no meaning: which request, which checks in what order, what if the total differs. [Review order](../../tester-docs/content/3.screens/2.customer-site/3.review-order.md) still reads this way; it is next to be rewritten to this standard.
+- **"The server prices it again."** A name for an idea, with no meaning: which request, which checks in what order, what if the total differs. [Review order](../../tester-docs/content/3.screens/2.customer-site/3.review-order.md) still reads this way.
 - **Terms used inline:** "HMAC-SHA256, first 16 bytes, base64url" in the middle of a sentence. Correct, but unreadable without explanation.
 - **One-way diagrams** (2026-12-10): "Save the table" with no reply from D1 and no answer to the Admin, no permission or validation checks, no failures. Fixed by the diagram rules.
 - **Data without reasons:** "it reads three tables" with no word on why each one, or what each column is for. Fixed by the data rules.

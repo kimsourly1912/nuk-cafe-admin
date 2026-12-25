@@ -44,6 +44,10 @@ export default defineNuxtConfig({
         // The code blocks: the header's file type and the format button (DocsPre).
         'vscode-icons:file-type-typescript', 'vscode-icons:file-type-vue', 'vscode-icons:file-type-js',
         'vscode-icons:file-type-json', 'vscode-icons:file-type-sql', 'lucide:file-code', 'lucide:wrap-text', 'lucide:text',
+        // Icons the app names today. Listed here too, so the frozen pages keep them if the app stops (D320).
+        'lucide:boxes', 'lucide:coffee', 'lucide:copy', 'lucide:folder', 'lucide:house', 'lucide:layers', 'lucide:layout-grid',
+        'lucide:lightbulb', 'lucide:list-checks', 'lucide:map', 'lucide:presentation', 'lucide:settings', 'lucide:shield',
+        'lucide:shopping-bag', 'lucide:store', 'lucide:triangle-alert', 'lucide:x',
       ],
     },
   },

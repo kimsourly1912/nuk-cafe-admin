@@ -1,5 +1,7 @@
 # Tester docs plan (D295)
 
+> **Frozen ([D320](../decisions.md#d320-the-tester-docs-are-frozen-2026-12-25)).** The pages stay as they are. This plan is a record of how they were made.
+
 > **Extended by D300 (2026-12-09):** the docs now describe the whole app for the owner, demos and interviews too, one page per screen, with Behaviours, How it's built, a demo script and a testing page. The structure and template are in [app-docs.md](app-docs.md); this page keeps the layer, the guards and the history.
 
 _2026-12-04. Owner decisions: the docs are for the internal test team, detailed enough to test edge cases; in the app at `/docs` (not a separate site), on staging and local only, never production; English only; staging may stay public until the owner sets up Cloudflare Access (D244's checklist); the pilot journey is order to payment._
@@ -51,8 +53,6 @@ Writing rules:
 
 Every page: front matter (`title`, `description`, `status`, `verifiedOn`, `verifiedCommit`, `sources`). Rules are ``| rule | `AREA-R1` |`` and tests ``| setup | do | expected | `AREA-T1` |``: the **label** is the last cell, as code so it never wraps (the content test reads it there). Prefixes are plain words: CAFE, ROLE, ORDER, ITEM, LIBRARY, BRANCH, TABLE, STAFF, PROMO, PAYMENT, TELEGRAM, REPORT, CUSTOMER, EXPLORE, STUDIO, ASSISTANT, SECURITY, PLATFORM, REQUEST, SHARED. A message quoted in a test is copied from the code.
 
-When one of a page's `sources` changes (not a decision, plan, current-state or progress), in a commit or not committed yet (D311), the content test fails until the page is read against it and edited again: fix what moved and update `verifiedOn` and `verifiedCommit` (D295 follow-up). List the screens and server files a page describes as sources, so a change to them is noticed: an area page must name at least one screen (a feature folder such as `app/features/staff/`, or the screen files when the folder is shared with other pages).
-
 Diagrams: a `mermaid` code block is drawn by `tester-docs/app/components/DocsPre.vue` (Mermaid 12, `securityLevel: 'strict'`, loaded on demand, redrawn on colour mode change), handed to `ContentRenderer` as `pre` on the docs page only. A diagram that fails to parse shows a warning above its text.
 
 ## Steps
@@ -60,9 +60,7 @@ Diagrams: a `mermaid` code block is drawn by `tester-docs/app/components/DocsPre
 1. **Decision, layer, guards, pilot (this PR):** D295, the layer and its tests, the e2e test; Start here, Cafes and branches, Roles and permissions, Order to payment. **Then the team reviews the format on staging.**
 2. **Remaining areas** (under **Areas**), done: Menu items (with sold out), Menu libraries (categories, options, add-ons, availability), Branches and tables (hours, pausing online orders, tables and QR codes), Staff, Promotions, Payments and KHQR, Telegram and channels, Reports, Customer site and Explore, Shop designer (Studio), Assistant, Account security, Platform console and cafe requests. One PR, at the owner's request.
 3. **Behaviour every feature shares**, done (since D300 split into the **Behaviours** pages, `tester-docs/content/4.behaviours/`): changed by someone else (409), retries and idempotency, two-cafe isolation, permission refusals (403 and 404), session transitions, network loss, phone layout, light and dark.
-4. **Keeping it current**, done: AGENTS.md's completion rule names the tester page beside the assistant's help page.
-
-After the owner reviews the business rules on staging, a page's `status` becomes `reviewed`. New screens get their tester page with the code (step 4's rule).
+4. **Keeping it current**, ended by the freeze (D320).
 
 ## Open questions
 

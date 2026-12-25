@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### The tester docs are frozen (2026-12-25)
+
+- [#444](https://github.com/kimsourly1912/nuk-cafe-admin/pull/444) ends the duty to update `tester-docs/` (D320): its tests read only that folder, CI's check job fetches one commit, and every `/docs` page says it may not match the app.
+
 ### First load test: 5,000 users a day (2026-12-25)
 
 - [#442](https://github.com/kimsourly1912/nuk-cafe-admin/pull/442) adds `scripts/load.mjs` (local only, not in CI) and the [results](reviews/load-test-2026-12-25.md): yes, after fixes. Orders stayed right at 10 times a rush; without planner statistics some screens read a cafe's whole history, and D1's 10 GB is reached in about 13 months. No product code changed; fixes wait for the owner.
