@@ -6,6 +6,10 @@
 
 - [#447](https://github.com/kimsourly1912/nuk-cafe-admin/pull/447) makes the counter, Your orders, reports, staff list and console read only the rows they show, with or without planner statistics (migration 0073, same report answers), deletes sent outbox messages after 30 days, warns at 6 and 8 GB, and plans [moving old orders out](plans/archive.md) (D322).
 
+### Request limits for a busy cafe and a browser check for a new guest (2026-12-25)
+
+- [#445](https://github.com/kimsourly1912/nuk-cafe-admin/pull/445) keeps the sign-in limits on in every environment, counts pages, photos and new guests per address and the costly signed-in reads per account, asks a new guest for the browser check at Place order, and serves one cached menu page for every link (D321). Proven in workerd; Cloudflare's edge and a real Turnstile token are not.
+
 ### Finishing the orders of a paused cafe (2026-12-25)
 
 - [#446](https://github.com/kimsourly1912/nuk-cafe-admin/pull/446) lets staff finish, customers follow and owners refund the orders a paused cafe already has, from one list of routes that refuses the rest (owner's decision, D323), makes an account deletion wait for such an order, shows an ended ban as ended, makes the account pages follow a former address, and fixes the cause of the flaky checkout browser test.

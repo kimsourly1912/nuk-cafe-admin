@@ -3,8 +3,8 @@
 > Living list (D296): limits of the current app that are known and accepted for now. Remove an item when it no longer holds.
 
 
-- Our own API's rate limits are Workers bindings, counted per client address (D121). A busy cafe's shared Wi-Fi is one address, so the limits are generous. Numbers and the rules at Cloudflare's edge: [security → Request protection](server/security.md#request-protection).
-- A cafe's menu page (`/c/<slug>`) is cached for 60 s per Worker instance (D122): sold-out marks, the open state and menu edits can show up to a minute late there; checkout always reads the current menu.
+- Our own API's rate limits are Workers bindings, counted per client address (D121), or per account for signed-in reads (D321). A busy cafe's shared Wi-Fi is one address, so the limits are generous. Numbers and the rules at Cloudflare's edge: [security → Request protection](server/security.md#request-protection).
+- A cafe's menu page (`/c/<slug>`) is cached for 60 s per Worker instance (D122): sold-out marks, the open state and menu edits can show up to a minute late there; checkout always reads the current menu. Every link to the page gets the same render, whatever its query (D321): the page reads `?item`, `?promo`, `?src` and `?explore` in the browser.
 - The database holds at most 10 GB, about 2 million orders; after that D1 takes no more. System health and the ops chat warn at 6 and 8 GB (D322). Moving old orders out is [planned](plans/archive.md), not built.
 - A promotion's results read every line it ever sold: slow after a year of a busy promotion ([load test](reviews/load-test-2026-12-25.md), problem 6).
 - Uploads: abandoned or replaced images stay as `temporary` assets for up to 24 hours, then `media:purge-temporary` (hourly) deletes them and their R2 objects.

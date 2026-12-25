@@ -85,6 +85,14 @@ describe('a refused order', () => {
     for (const error of others) expect(placeFailure(error).untilOrderable).toBeUndefined()
   })
 
+  it('a browser check that wasn\'t passed says nothing was placed and what is kept (D321)', () => {
+    for (const code of ['HUMAN_CHECK_FAILED', 'HUMAN_CHECK_UNAVAILABLE', 'HUMAN_CHECK_CANCELLED']) {
+      const failure = placeFailure(refused(403, code))
+      expect(failure.kind).toBe('check')
+      expect(failure.message).toMatch(/^Your order wasn't placed: the browser check .*Your items and name are still here\./)
+    }
+  })
+
   it('a table, the unpaid limit, the gates, and a lost answer', () => {
     expect(placeFailure(refused(409, 'TABLE_UNAVAILABLE')).kind).toBe('table')
     expect(placeFailure(refused(409, 'TOO_MANY_UNPAID_ORDERS')).kind).toBe('stop')
