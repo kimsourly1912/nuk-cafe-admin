@@ -80,8 +80,9 @@ useHead(computed(() => {
       />
       <NuxtPage v-else />
     </NuxtLayout>
-    <!-- Bottom center, stacked: the update notice in the workspaces (D149), the offline notice everywhere. -->
+    <!-- Bottom center, stacked: the cafe's new address (D319) and the update notice in the workspaces (D149), the offline notice everywhere. -->
     <div class="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4">
+      <CafeMovedBanner />
       <NewVersionBanner v-if="isWorkspace" />
       <OfflineBanner />
     </div>

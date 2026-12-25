@@ -49,6 +49,18 @@ describe('form drafts', () => {
     expect([...storage.entries.keys()]).toEqual([])
   })
 
+  it('takes a cafe\'s drafts to its new address, and no other cafe\'s (D319)', () => {
+    const storage = memoryStorage()
+    const store = createFormDraftStore(storage, () => 1000)
+    const other = formDraftKey({ tenant: 'nuk-2', owner: 'user-1', form: 'menu-item', record: 'item-1' })
+    store.write(key, { name: 'Latte' }, 3)
+    store.write(other, { name: 'Mocha' })
+    store.moveTenant('nuk', 'nuk-coffee')
+    expect(store.read(formDraftKey({ tenant: 'nuk-coffee', owner: 'user-1', form: 'menu-item', record: 'item-1' }))).toEqual({ value: { name: 'Latte' }, version: 3, savedAt: 1000 })
+    expect(store.read(key)).toBeNull()
+    expect(store.read(other)?.value).toEqual({ name: 'Mocha' })
+  })
+
   it('removes every draft, and nothing else, on sign-out', () => {
     const storage = memoryStorage({ 'nuk:counter-muted': '1' })
     const store = createFormDraftStore(storage)

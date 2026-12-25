@@ -1,4 +1,4 @@
-import { and, asc, eq, exists, getTableColumns, gt, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm'
+import { and, asc, eq, exists, getTableColumns, gt, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
 import { deleteOldest } from '#server/utils/batch'
 import { firstRow, hasAny, inTenant } from '#server/utils/query'
@@ -146,9 +146,14 @@ export async function markOrderReadyRetry(db: Db, claim: OrderReadyClaim, next: 
 }
 
 /** Nothing to send yet (the order is still being prepared): releases the claim without counting the try; the ready event comes. */
-export async function markOrderReadyParked(db: Db, claim: OrderReadyClaim): Promise<boolean> {
+export function markOrderReadyParked(db: Db, claim: OrderReadyClaim): Promise<boolean> {
+  return markOrderReadyWaiting(db, claim, null)
+}
+
+/** Can't be sent now, through no failure: releases the claim without counting the try; the scheduled run looks again at `next`. */
+export async function markOrderReadyWaiting(db: Db, claim: OrderReadyClaim, next: Date | null): Promise<boolean> {
   const done = await db.update(orderReadyAlerts)
-    .set({ claimToken: null, claimUntil: null, retryAt: null, attempts: sql`max(${orderReadyAlerts.attempts} - 1, 0)` })
+    .set({ claimToken: null, claimUntil: null, retryAt: next, attempts: sql`max(${orderReadyAlerts.attempts} - 1, 0)` })
     .where(ownsOrderReady(claim)).returning({ orderId: orderReadyAlerts.orderId })
   return done.length === 1
 }
@@ -161,7 +166,8 @@ export async function markOrderReadyAbandoned(db: Db, claim: OrderReadyClaim): P
   return done.length === 1
 }
 
-/** Across cafes: bounded cleanup of old alerts, using order_ready_alerts_created_idx. */
+/** Across cafes: bounded cleanup of old alerts with nothing left to send, using order_ready_alerts_created_idx. */
 export function deleteOrderReadyAlertsBefore(db: Db, cutoff: Date, limit: number): Promise<number> {
-  return deleteOldest(db, orderReadyAlerts, orderReadyAlerts.orderId, lt(orderReadyAlerts.createdAt, cutoff), [asc(orderReadyAlerts.createdAt), asc(orderReadyAlerts.orderId)], limit)
+  const settled = or(isNull(orderReadyAlerts.chatId), isNull(orderReadyAlerts.retryAt))
+  return deleteOldest(db, orderReadyAlerts, orderReadyAlerts.orderId, and(lt(orderReadyAlerts.createdAt, cutoff), settled)!, [asc(orderReadyAlerts.createdAt), asc(orderReadyAlerts.orderId)], limit)
 }

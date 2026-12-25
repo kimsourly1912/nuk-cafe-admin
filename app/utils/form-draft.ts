@@ -101,12 +101,29 @@ export function createFormDraftStore(storage: DraftStorage | undefined, now: () 
     keys().forEach(remove)
   }
 
+  /** The cafe's address changed (D319): its drafts are offered at the new one. */
+  function moveTenant(from: string, to: string) {
+    const prefix = `${FORM_DRAFT_PREFIX}${encodeURIComponent(from)}:`
+    for (const key of keys()) {
+      if (!key.startsWith(prefix)) continue
+      try {
+        const raw = storage?.getItem(key)
+        if (raw) storage?.setItem(`${FORM_DRAFT_PREFIX}${encodeURIComponent(to)}:${key.slice(prefix.length)}`, raw)
+      }
+      catch {
+        // Full or blocked: the draft stays where it is.
+        continue
+      }
+      remove(key)
+    }
+  }
+
   /** Drops drafts past their age (and unreadable ones). */
   function purgeExpired() {
     keys().forEach(key => read(key))
   }
 
-  return { read, write, remove, removeAll, purgeExpired }
+  return { read, write, remove, removeAll, moveTenant, purgeExpired }
 }
 
 function parse<T>(raw: string): StoredFormDraft<T> | null {

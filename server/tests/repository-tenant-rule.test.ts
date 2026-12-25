@@ -14,6 +14,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url)).replaceAll('\\', 
 /** Conditions correlated to the outer query's row: each caller's query names the cafe. */
 const CONDITIONS: Record<string, string> = {
   'identity/identity.repository.ts ownerCanSignIn': 'about the outer query\'s member row',
+  'notifications/notifications.repository.ts chatStatus': 'about the outer query\'s telegram_destinations row',
   'menu/items.repository.ts sellable': 'about the outer query\'s menu_item_variations row, joined by its own tenant_id',
 }
 

@@ -96,8 +96,9 @@ export function useCheckoutAttempt() {
   return { match, start, hasPending, uncertain, sessionChanged, clear }
 }
 
-export async function checkoutFingerprint(body: Omit<PlaceOrderInput, 'expectedTotalMinor' | 'expectedUnitPricesMinor'>, slug: string, userId: string): Promise<string> {
-  const bytes = new TextEncoder().encode(JSON.stringify([slug, userId, body]))
+/** The branch names the cafe: its web address isn't part of it, since that can change (D319). */
+export async function checkoutFingerprint(body: Omit<PlaceOrderInput, 'expectedTotalMinor' | 'expectedUnitPricesMinor'>, userId: string): Promise<string> {
+  const bytes = new TextEncoder().encode(JSON.stringify([userId, body]))
   const digest = await crypto.subtle.digest('SHA-256', bytes)
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
 }

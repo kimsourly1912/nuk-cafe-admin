@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '#server/utils/batch'
-import { auditEvents, session, user } from '#server/db/tables'
+import { auditEvents, member, organization, session, user } from '#server/db/tables'
 import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
 import { createAdmin, createTestDb, ensureTenant, TEST_TENANT } from '#server/tests/support/db'
@@ -64,6 +64,12 @@ describe('the owner allows platform support', () => {
     expect(await db.select().from(supportGrants)).toHaveLength(1)
   })
 
+  it('isn\'t allowed by someone whose ownership ends while it is on its way', async () => {
+    const racing = interleaved(db, () => db.delete(member).where(eq(member.userId, owner.userId)))
+    await expectApiError(() => allowSupport(racing, ownerActor(), NOW), 403, 'FORBIDDEN')
+    expect(await db.select().from(supportGrants)).toEqual([])
+  })
+
   it('ends at once with its visits; another cafe\'s grant or an ended one is 404', async () => {
     const { active } = await allowSupport(db, ownerActor(), NOW)
     await openSupportVisit(db, visitor, TEST_TENANT, right, minutes(1))
@@ -99,9 +105,41 @@ describe('the owner shuts out one visit', () => {
     expect(after.active!.visits.find(visit => visit.by.id === OTHER_SUPER)).toMatchObject({ active: true, closedAt: null })
     expect(await supportActor(db, request(), { menu: ['read'] }, minutes(4))).toBeUndefined()
     expect(await supportActor(db, secondRequest(), { menu: ['read'] }, minutes(4))).toMatchObject({ role: 'support' })
-    expect(await audits('support.visit.end')).toEqual([{ tenantId: TEST_TENANT, actorId: owner.userId, metadata: {} }])
+    expect(await audits('support.visit.end')).toEqual([{ tenantId: TEST_TENANT, actorId: owner.userId, metadata: { userId: SUPER, grantId: before.active!.id, reason: 'ended-by-owner' } }])
     // The platform team can open it again with a fresh code while the grant stands.
     await openSupportVisit(db, visitor, TEST_TENANT, right, minutes(5))
+  })
+
+  it('closes every visit that person has open in this cafe, not in another one', async () => {
+    const otherOwner = await createAdmin(db, 'other@example.com', OTHER)
+    await allowSupport(db, ownerActor(), NOW)
+    await allowSupport(db, { userId: otherOwner.userId, tenantId: OTHER, role: 'owner' }, NOW)
+    const phone = { ...visitor, sessionId: 'session-phone' }
+    const { visitId } = await openSupportVisit(db, visitor, TEST_TENANT, right, minutes(1))
+    const { visitId: onPhone } = await openSupportVisit(db, phone, TEST_TENANT, right, minutes(2))
+    await openSupportVisit(db, second, TEST_TENANT, right, minutes(2))
+    await openSupportVisit(db, phone, OTHER, right, minutes(2))
+
+    await endSupportVisit(db, ownerActor(), visitId, minutes(3))
+    const reads = (overrides: Record<string, unknown>) => supportActor(db, request(overrides), { menu: ['read'] }, minutes(4))
+    expect(await reads({})).toBeUndefined()
+    expect(await reads({ sessionId: 'session-phone' })).toBeUndefined()
+    expect(await reads({ sessionId: 'session-phone', tenantId: OTHER })).toMatchObject({ role: 'support' })
+    expect(await supportActor(db, secondRequest(), { menu: ['read'] }, minutes(4))).toMatchObject({ role: 'support' })
+    const ended = await db.select({ targetId: auditEvents.targetId }).from(auditEvents).where(eq(auditEvents.action, 'support.visit.end'))
+    expect(ended.map(row => row.targetId).toSorted()).toEqual([visitId, onPhone].toSorted())
+  })
+
+  it('opening again closes this session\'s older visit there, so ending the new one leaves none', async () => {
+    await allowSupport(db, ownerActor(), NOW)
+    const { visitId: older } = await openSupportVisit(db, visitor, TEST_TENANT, right, minutes(1))
+    const { visitId: newer } = await openSupportVisit(db, visitor, TEST_TENANT, right, minutes(2))
+    const { active } = await getCafeSupport(db, TEST_TENANT, minutes(3))
+    expect(active!.visits.map(visit => [visit.id, visit.active, visit.closedAt])).toEqual([[newer, true, null], [older, false, minutes(2).toISOString()]])
+    expect(await audits('support.visit.end')).toEqual([{ tenantId: TEST_TENANT, actorId: SUPER, metadata: { userId: SUPER, grantId: active!.id, reason: 'opened-again' } }])
+    // A code that is refused closes nothing.
+    await expectApiError(() => openSupportVisit(db, visitor, TEST_TENANT, wrong, minutes(3)), 422, 'INVALID_CODE', ['code'])
+    expect(await supportActor(db, request(), { menu: ['read'] }, minutes(3))).toMatchObject({ role: 'support' })
   })
 
   it('a closed visit, an expired one or one of another cafe is 404', async () => {
@@ -127,6 +165,34 @@ describe('a super admin opens the cafe', () => {
     expect((await audits('tenant.support.open'))[0]).toMatchObject({ tenantId: TEST_TENANT, actorId: SUPER })
   })
 
+  it('never at a paused cafe, even one paused while the code is checked', async () => {
+    const setCafe = (status: 'active' | 'suspended') => db.update(organization).set({ status }).where(eq(organization.id, TEST_TENANT))
+    await allowSupport(db, ownerActor(), NOW)
+    await setCafe('suspended')
+    let checked = 0
+    await expectApiError(() => openSupportVisit(db, visitor, TEST_TENANT, async () => ++checked > 0, minutes(1)), 403, 'TENANT_SUSPENDED')
+    expect(checked).toBe(0)
+    await setCafe('active')
+    const pausedMeanwhile = async () => {
+      await setCafe('suspended')
+      return true
+    }
+    await expectApiError(() => openSupportVisit(db, visitor, TEST_TENANT, pausedMeanwhile, minutes(1)), 403, 'TENANT_SUSPENDED')
+    expect(await db.select().from(supportVisits)).toEqual([])
+    expect(await db.select().from(supportCodeReservations)).toEqual([])
+    await setCafe('active')
+    await openSupportVisit(db, visitor, TEST_TENANT, right, minutes(2))
+  })
+
+  it('leaving twice, or without a visit, records one leaving', async () => {
+    await closeSupportVisits(db, visitor, TEST_TENANT, NOW)
+    await allowSupport(db, ownerActor(), NOW)
+    await openSupportVisit(db, visitor, TEST_TENANT, right, minutes(1))
+    await closeSupportVisits(db, visitor, TEST_TENANT, minutes(2))
+    await closeSupportVisits(db, visitor, TEST_TENANT, minutes(3))
+    expect(await audits('tenant.support.close')).toEqual([{ tenantId: TEST_TENANT, actorId: SUPER, metadata: {} }])
+  })
+
   it('a visit never outlasts the grant', async () => {
     await allowSupport(db, ownerActor(), NOW)
     const opened = await openSupportVisit(db, visitor, TEST_TENANT, right, minutes(24 * 60 - 10))
@@ -150,6 +216,7 @@ describe('a super admin opens the cafe', () => {
   it('holds the last slots across cafes and sessions until the code checks finish', async () => {
     const now = new Date()
     await allowSupport(db, ownerActor(), now)
+    await db.insert(member).values({ id: 'owner-other', organizationId: OTHER, userId: owner.userId, role: 'owner', createdAt: now })
     await allowSupport(db, { ...ownerActor(), tenantId: OTHER }, now)
     // A failed check from before the upgrade still uses one slot.
     await db.insert(auditEvents).values({ actorId: SUPER, tenantId: TEST_TENANT, action: 'tenant.support.code-failed', targetType: 'support_grant', at: now })

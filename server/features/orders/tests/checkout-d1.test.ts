@@ -166,7 +166,7 @@ describe('checkout on local workerd/D1 with every migration', { tags: ['slow'] }
     const { orderId } = await placeOrder(db, c.customer, c.input, crypto.randomUUID(), noon)
     await db.update(orders).set({ status: 'completed' }).where(eq(orders.id, orderId))
     const destinationId = newId()
-    await db.insert(telegramDestinations).values({ id: destinationId, tenantId: c.owner.tenantId, chatId: '123', kind: 'private', title: 'Test chat' })
+    await db.insert(telegramDestinations).values({ id: destinationId, tenantId: c.owner.tenantId, chatId: '-123', kind: 'group', title: 'Test chat' })
     await setNotificationRule(db, c.owner, { kind: 'new_order', destinationId, enabled: true, attachCsv: false })
     const [id] = await queueOrderAlert(db, c.owner.tenantId, 'new_order', orderId, undefined, noon)
     const stored = async () => (await db.select().from(notificationDeliveries).where(eq(notificationDeliveries.id, id!)))[0]!

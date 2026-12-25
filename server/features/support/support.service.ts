@@ -5,7 +5,7 @@ import type { Db } from '#server/utils/batch'
 import { isStaleWrite, requireOneChange, tryGuardedBatch } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
-import { accountIdentities, isSuperadmin, tenantById } from '#server/features/identity'
+import { accountIdentities, activeTenantById, forbidden, isSuperadmin, requireActiveCafeOwner, tenantById, tenantSuspended } from '#server/features/identity'
 import type { Actor, SessionUser, TenantPermission } from '#server/features/identity'
 import { actorAuditCountSince, auditStatement } from '#server/features/platform'
 import { grantNotFound, invalidCode, supportAlreadyAllowed, supportNotAllowed, supportNotPermitted, supportReadOnly, tooManyCodes, visitNotFound } from './support.errors'
@@ -64,14 +64,16 @@ export async function allowSupport(db: Db, actor: Actor, now = new Date()): Prom
   try {
     await db.batch([
       repo.requireNoActiveGrant(db, tenantId, now),
+      // Their ownership can end while this is on its way: the grant would outlive it (D319).
+      requireActiveCafeOwner(db, tenantId, actor.userId),
       repo.insertGrantStatement(db, { id, tenantId, grantedBy: actor.userId, grantedAt: now, expiresAt }),
       auditStatement(db, { userId: actor.userId, tenantId, requestId: actor.requestId }, { action: 'support.grant', targetType: 'support_grant', targetId: id, metadata: { expiresAt: toIso(expiresAt) } }),
     ])
   }
   catch (error) {
-    // Another owner allowed it meanwhile.
-    if (isStaleWrite(error)) throw supportAlreadyAllowed()
-    throw error
+    if (!isStaleWrite(error)) throw error
+    // Another owner allowed it meanwhile, or this one isn't an owner any more.
+    throw await repo.findActiveGrant(db, tenantId, now) ? supportAlreadyAllowed() : forbidden()
   }
   return getCafeSupport(db, tenantId, now)
 }
@@ -96,16 +98,16 @@ export async function endSupport(db: Db, actor: Actor, grantId: string, now = ne
 }
 
 /**
- * Shuts out one visit now: its next request is refused. The grant stays, so the platform team can
+ * Shuts out the person behind one visit now: every visit of theirs that is open in this cafe closes,
+ * whichever session it is in, and their next request is refused. The grant stays, so the platform team can
  * open the cafe again with a fresh code; end the grant to stop that too.
  */
 export async function endSupportVisit(db: Db, actor: Actor, visitId: string, now = new Date()): Promise<CafeSupport> {
   const { tenantId } = actor
   try {
     await db.batch([
-      repo.endVisitStatement(db, tenantId, visitId, now),
-      requireOneChange(db),
-      auditStatement(db, { userId: actor.userId, tenantId, requestId: actor.requestId }, { action: 'support.visit.end', targetType: 'support_visit', targetId: visitId, metadata: {} }),
+      repo.requireVisitOpen(db, tenantId, visitId, now),
+      ...repo.endPersonVisitsStatements(db, actor, tenantId, visitId, now),
     ])
   }
   catch (error) {
@@ -139,6 +141,8 @@ export interface SupportVisitor {
 export async function openSupportVisit(db: Db, visitor: SupportVisitor, tenantId: string, verifyCode: () => Promise<boolean>, now = new Date()): Promise<SupportOpened & { visitId: string }> {
   const tenant = await tenantById(db, tenantId)
   if (!tenant) throw grantNotFound()
+  // Nobody can use a paused cafe's admin: a visit would only be refused there.
+  if (!await activeTenantById(db, tenantId)) throw tenantSuspended()
   const grant = await repo.findActiveGrant(db, tenantId, now)
   if (!grant) throw supportNotAllowed()
 
@@ -166,20 +170,24 @@ export async function openSupportVisit(db: Db, visitor: SupportVisitor, tenantId
   const expiresAt = new Date(Math.min(now.getTime() + SUPPORT_VISIT_MINUTES * 60_000, grant.expiresAt.getTime()))
   if (!await tryGuardedBatch(db, [
     repo.requireGrantActive(db, tenantId, grant.id, now),
+    repo.requireActiveCafe(db, tenantId),
+    // One open visit per session: leaving or ending it must leave nothing behind.
+    ...repo.replaceSessionVisitsStatements(db, visitor, tenantId, visitor.sessionId, now),
     repo.insertVisitStatement(db, { id, tenantId, grantId: grant.id, userId: visitor.userId, sessionId: visitor.sessionId, openedAt: now, expiresAt }),
     auditStatement(db, by, { action: OPEN_ACTION, targetType: 'support_grant', targetId: grant.id, metadata: { visitId: id, expiresAt: toIso(expiresAt) } }),
     release,
   ])) {
-    // The owner ended it between the check and the save.
+    // The owner ended it, or the cafe was paused, between the check and the save.
     await db.batch([release])
-    throw supportNotAllowed()
+    throw await activeTenantById(db, tenantId) ? supportNotAllowed() : tenantSuspended()
   }
   return { path: `/c/${tenant.slug}/admin`, expiresAt: toIso(expiresAt), visitId: id }
 }
 
-/** Leaves the cafe: closes this session's open visits there. */
+/** Leaves the cafe: closes this session's open visits there. Leaving again (a second tab, a repeated request) changes nothing and records nothing. */
 export async function closeSupportVisits(db: Db, visitor: SupportVisitor, tenantId: string, now = new Date()): Promise<void> {
-  await db.batch([
+  await tryGuardedBatch(db, [
+    repo.requireSessionVisitOpen(db, tenantId, visitor.sessionId, now),
     repo.closeSessionVisitsStatement(db, tenantId, visitor.sessionId, now),
     auditStatement(db, { userId: visitor.userId, tenantId, requestId: visitor.requestId }, { action: 'tenant.support.close', targetType: 'tenant', targetId: tenantId, metadata: {} }),
   ])

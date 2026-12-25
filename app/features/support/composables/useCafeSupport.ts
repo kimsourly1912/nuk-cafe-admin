@@ -46,7 +46,7 @@ export function useCafeSupportMutations() {
       key: visit => visit.id,
       confirm: () => ({
         title: 'End this visit now?',
-        description: 'This person is shut out at once. Platform support stays allowed: they can open the cafe again with a fresh code. End platform support to stop that too.',
+        description: 'This person is shut out at once, on every device they have this cafe open on. Platform support stays allowed: they can open the cafe again with a fresh code. End platform support to stop that too.',
         confirmLabel: 'End visit',
       }),
       successMessage: () => 'The visit has ended',

@@ -92,7 +92,6 @@ export function useCheckout(guestName: Ref<string>) {
       }
     : null))
   const nuxtApp = useNuxtApp()
-  const slug = useTenantSlug()
   const identity = useSessionIdentity()
   const assertMounted = useAuthCompletion()
   const attempt = useCheckoutAttempt()
@@ -143,7 +142,7 @@ export function useCheckout(guestName: Ref<string>) {
     const body = placeBody.value
     const user = userId.value
     if (!body || !user || !attempt.hasPending(body.branchId)) return null
-    return { input: placementInput(body), slug: slug.value, user }
+    return { input: placementInput(body), user }
   })
   const checkedRetry = shallowRef<{ context: NonNullable<typeof retryContext.value>, fingerprint: string }>()
   const approvedReplacement = shallowRef<typeof checkedRetry.value>()
@@ -153,7 +152,7 @@ export function useCheckout(guestName: Ref<string>) {
     onCleanup(() => {
       current = false
     })
-    const fingerprint = await checkoutFingerprint(context.input, context.slug, context.user)
+    const fingerprint = await checkoutFingerprint(context.input, context.user)
     if (current) checkedRetry.value = { context, fingerprint }
   }, { immediate: true })
   const placementRecovery = computed(() => {
@@ -212,7 +211,7 @@ export function useCheckout(guestName: Ref<string>) {
       const pricingKey = quoteKey.value
       const input = placementInput(body)
       let user = userId.value
-      let fingerprint = user ? await checkoutFingerprint(input, slug.value, user) : undefined
+      let fingerprint = user ? await checkoutFingerprint(input, user) : undefined
       assertCurrent()
       const previous = fingerprint ? attempt.match(fingerprint) : undefined
       let total = previous?.expectedTotalMinor
@@ -241,7 +240,7 @@ export function useCheckout(guestName: Ref<string>) {
         assertCurrent()
         if (!user) {
           user = userId.value
-          if (user) fingerprint = await checkoutFingerprint(input, slug.value, user)
+          if (user) fingerprint = await checkoutFingerprint(input, user)
         }
       }
 

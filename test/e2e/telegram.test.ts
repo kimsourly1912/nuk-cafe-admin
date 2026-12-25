@@ -121,15 +121,25 @@ async function openTelegram(overview: TelegramOverview, handlers: Record<string,
 
 describe('Telegram page', () => {
   it('says when Telegram isn\'t set up, with the buttons off', async () => {
-    const { page } = await openTelegram({ enabled: false, botUsername: null, destinations: [], rules: [] })
+    const { page } = await openTelegram({ enabled: false, botUsername: null, destinations: [], lostChats: [], rules: [] })
     await page.getByText('Telegram isn\'t set up for this app yet.').waitFor()
     expect(await page.getByRole('button', { name: 'Connect Telegram' }).isDisabled()).toBe(true)
     expect(await page.getByRole('button', { name: 'Connect a group' }).isDisabled()).toBe(true)
     expect(await page.getByRole('link', { name: 'Telegram' }).getAttribute('href')).toBe('/c/nuk/admin/telegram')
   })
 
+  it('says which private chat stopped with its owner, and why (D319)', async () => {
+    const lost = (id: string, title: string, reason: 'not-owner' | 'cannot-sign-in') => ({ id, title, connectedBy: `Owner of ${title}`, reason, disconnectedAt: '2026-09-30T03:00:00.000Z' })
+    const { page } = await openTelegram({ enabled: true, botUsername: 'NukCafeBot', destinations: [GROUP], lostChats: [lost('dest-8', 'Dara', 'not-owner'), lost('dest-9', 'Bopha', 'cannot-sign-in')], rules: [] })
+    await page.getByText('Owner of Dara, who connected it, is no longer an owner of this cafe').waitFor()
+    await page.getByText('Owner of Bopha, who connected it, can\'t sign in right now').waitFor()
+    // The group stays; neither private chat is offered as one that still gets messages.
+    expect(await page.getByRole('button', { name: /^Actions for / }).allTextContents()).toHaveLength(1)
+    await page.getByRole('button', { name: `Actions for ${GROUP.title}` }).waitFor()
+  })
+
   it('connects a private chat: the link opens Telegram, the page notices when it\'s done', async () => {
-    let overview: TelegramOverview = { enabled: true, botUsername: 'NukCafeBot', destinations: [], rules: [] }
+    let overview: TelegramOverview = { enabled: true, botUsername: 'NukCafeBot', destinations: [], lostChats: [], rules: [] }
     let polls = 0
     const created: unknown[] = []
     const { page } = await openTelegram(overview, {
@@ -164,7 +174,7 @@ describe('Telegram page', () => {
     // The bot joins the group only once the test has read the instructions: answering "confirm" on
     // the first poll let a loaded runner skip the waiting step before the test looked (10.10).
     let joined = false
-    const { page } = await openTelegram({ enabled: true, botUsername: 'NukCafeBot', destinations: [], rules: [] }, {
+    const { page } = await openTelegram({ enabled: true, botUsername: 'NukCafeBot', destinations: [], lostChats: [], rules: [] }, {
       'POST /admin/telegram/links': () => ({ ...linkOf('group', { id: `link-${++links}` }), url: 'https://t.me/NukCafeBot?startgroup=abc' }),
       'GET /admin/telegram/links/{id}': ({ url: u }) => {
         const id = u.pathname.split('/').at(-1)!
@@ -198,7 +208,7 @@ describe('Telegram page', () => {
 
   it('Send test, a blocked chat\'s Reconnect, and Disconnect asked first with the version', async () => {
     const disconnected: unknown[] = []
-    const { page } = await openTelegram({ enabled: true, botUsername: 'NukCafeBot', destinations: [GROUP, PRIVATE_BLOCKED], rules: [] }, {
+    const { page } = await openTelegram({ enabled: true, botUsername: 'NukCafeBot', destinations: [GROUP, PRIVATE_BLOCKED], lostChats: [], rules: [] }, {
       'POST /admin/telegram/destinations/{id}/test': () => ({ ...GROUP, lastSentAt: '2026-09-30T05:00:00.000Z' }),
       'POST /admin/telegram/destinations/{id}/disconnect': ({ body }) => {
         disconnected.push(body)
@@ -442,8 +452,8 @@ describe('Notifications and delivery history (8.1d)', () => {
     const owner = destinationOf('dest-3', 'Kim', { kind: 'private' })
     let rules: NotificationRule[] = [{ kind: 'new_order', destinationId: GROUP.id, attachCsv: false }]
     const saved: SetNotificationRuleInput[] = []
-    const { page } = await openTelegram({ enabled: true, botUsername: 'nuk_cafe_bot', destinations: [GROUP, owner], rules }, {
-      'GET /admin/telegram': () => ({ enabled: true, botUsername: 'nuk_cafe_bot', destinations: [GROUP, owner], rules }),
+    const { page } = await openTelegram({ enabled: true, botUsername: 'nuk_cafe_bot', destinations: [GROUP, owner], lostChats: [], rules }, {
+      'GET /admin/telegram': () => ({ enabled: true, botUsername: 'nuk_cafe_bot', destinations: [GROUP, owner], lostChats: [], rules }),
       'PUT /admin/telegram/rules': ({ body }) => {
         const input = body as SetNotificationRuleInput
         saved.push(input)
@@ -473,7 +483,7 @@ describe('Notifications and delivery history (8.1d)', () => {
       deliveryOf('del-2', 'New order #043', { status: 'pending', attempts: 2, nextAttemptAt: '2026-09-30T02:05:00.000Z', lastError: 'Telegram didn\'t accept it. Trying again.' }),
       deliveryOf('del-3', 'Closing summary · Tue 29 Sep 2026', { kind: 'closing_summary', status: 'failed', attempts: 8, lastError: 'Telegram didn\'t accept it after 8 tries.' }),
     ]
-    const { page } = await openTelegram({ enabled: true, botUsername: 'nuk_cafe_bot', destinations: [GROUP], rules: [] }, {
+    const { page } = await openTelegram({ enabled: true, botUsername: 'nuk_cafe_bot', destinations: [GROUP], lostChats: [], rules: [] }, {
       'GET /admin/telegram/deliveries': () => ({ deliveries }),
       'POST /admin/telegram/deliveries/{id}/retry': ({ url: u }) => {
         const id = u.pathname.split('/').at(-2)!
@@ -503,7 +513,7 @@ describe('Notifications and delivery history (8.1d)', () => {
     await page.clock.install()
     let loads = 0
     await mockApi(page, {
-      'GET /admin/telegram': () => ({ enabled: true, botUsername: 'nuk_cafe_bot', destinations: [GROUP], rules: [] }),
+      'GET /admin/telegram': () => ({ enabled: true, botUsername: 'nuk_cafe_bot', destinations: [GROUP], lostChats: [], rules: [] }),
       'GET /admin/telegram/deliveries': () => {
         loads++
         return { deliveries: [] }

@@ -43,3 +43,6 @@ export function postUrl(channel: { externalId: string, username: string | null }
 
 /** Telegram's HTML: only `&`, `<` and `>` need escaping in text. */
 export const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/** Why a post that came due during a pause of the cafe never went out: its owner reads it on the promotion. */
+export const PAUSED_POST_REASON = 'The cafe was paused when this post was due, so it didn\'t go out.'

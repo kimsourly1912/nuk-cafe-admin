@@ -13,6 +13,7 @@ import * as repo from '#server/features/notifications/notifications.deliveries.r
 import { notificationDeliveries, telegramDestinations } from '#server/features/notifications/notifications.schema'
 import { telegramOverview } from '#server/features/notifications/notifications.service'
 import type { TelegramSettings } from '#server/features/notifications/notifications.settings'
+import { auditEvents } from '#server/db/tables'
 import { createAdmin, createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
@@ -359,6 +360,48 @@ describe('closing summary', () => {
     expect(await queueClosingSummaries(db, TEST_TENANT, CAFE_URL, at(TUE, '22:00'))).toEqual([])
     // 12 hours after it was due: skipped rather than sent the next morning.
     expect(await queueClosingSummaries(db, TEST_TENANT, CAFE_URL, at(TUE, '09:30'))).toEqual([])
+  })
+
+  describe('across a pause of the cafe (D319)', () => {
+    const paused = (from: Date, to: Date, tenantId = TEST_TENANT) => db.insert(auditEvents).values([
+      { tenantId, action: 'tenant.suspend', targetType: 'tenant', targetId: tenantId, at: from },
+      { tenantId, action: 'tenant.resume', targetType: 'tenant', targetId: tenantId, at: to },
+    ])
+    const dates = async (now: Date) => {
+      const ids = await queueClosingSummaries(db, TEST_TENANT, CAFE_URL, now)
+      return (await deliveries()).filter(d => ids.includes(d.id) && !d.dedupeKey.endsWith(':csv')).map(d => d.dedupeKey.split(':').at(-1))
+    }
+
+    it('a summary whose 12 hours passed meanwhile goes once after Resume', async () => {
+      await paused(at(MON, '15:00'), at('2026-10-01', '10:00'))
+      expect(await dates(at('2026-10-01', '10:00'))).toEqual([MON])
+      expect(await dates(at('2026-10-01', '10:01'))).toEqual([])
+      // One already sent before a pause isn't sent again after it.
+      await paused(at('2026-10-01', '10:02'), at('2026-10-02', '10:00'))
+      expect(await dates(at('2026-10-02', '10:00'))).toEqual([])
+    })
+
+    it('only the hours the cafe was open for count towards the 12', async () => {
+      // Due at 21:30: 11 hours pass before the pause, one is left after it.
+      await paused(at(TUE, '08:30'), at('2026-10-05', '03:00'))
+      expect(await dates(at('2026-10-05', '04:00'))).toEqual([])
+      expect(await dates(at('2026-10-05', '03:59'))).toEqual([MON])
+    })
+
+    it('a day paused from start to close has no summary, and another cafe\'s pause changes nothing', async () => {
+      await updateBranchSettings(db, admin, branchId, { version: 2, hours: [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, startMinute: 420, endMinute: 1260 })) })
+      await ensureTenant(db, 'other-cafe')
+      await paused(at(MON, '15:00'), at('2026-10-01', '10:00'), 'other-cafe')
+      expect(await dates(at('2026-10-01', '10:00'))).toEqual([])
+      await paused(at(MON, '15:00'), at('2026-10-01', '22:00'))
+      // Tuesday to Wednesday were paused all day; Thursday too, until after it closed.
+      expect(await dates(at('2026-10-01', '22:00'))).toEqual([MON])
+    })
+
+    it('one older than the kept history is not sent: nothing would remember it', async () => {
+      await paused(at(MON, '15:00'), at('2026-12-28', '10:00'))
+      expect(await dates(at('2026-12-28', '10:00'))).toEqual([])
+    })
   })
 
   it('a chat added later still gets that day\'s summary; the others don\'t get it twice', async () => {

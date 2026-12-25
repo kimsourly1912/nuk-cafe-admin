@@ -9,6 +9,7 @@
  * Two columns from `lg` (the status, then the details), one on phones. Read again every 10 seconds
  * while it's in progress and the tab is visible (D114). Browser-only (`routeRules`): only its
  * customer may read it (`GET /api/shop/orders/{id}`: anyone else's is "not found", like an unknown id).
+ * While the platform has paused the cafe the page says so and shows the order again after Resume (D319).
  */
 import { useIntervalFn } from '@vueuse/core'
 import type { Order } from '#shared/contracts/orders'
@@ -23,6 +24,7 @@ import OrdersHeader from './OrdersHeader.vue'
 import OrderTracker from './OrderTracker.vue'
 
 const tenantPath = useTenantPath()
+const { name: cafeName } = useCafe()
 
 const route = useRoute()
 const id = computed(() => String(route.params.id ?? ''))
@@ -118,8 +120,25 @@ async function again(from: Order) {
     <OrdersHeader />
 
     <main class="mx-auto max-w-5xl px-4 py-6 max-sm:px-0 max-sm:py-0">
+      <UCard
+        v-if="query.cafePaused.value"
+        class="mx-auto max-w-lg max-sm:rounded-none max-sm:ring-0"
+      >
+        <div
+          class="space-y-3 text-center"
+          role="status"
+        >
+          <p class="font-medium text-highlighted">
+            {{ cafeName || 'This cafe' }} is paused right now
+          </p>
+          <p class="text-sm text-muted">
+            Your order is kept. This page checks by itself and shows it again once the cafe is back.
+          </p>
+        </div>
+      </UCard>
+
       <div
-        v-if="query.loading.value"
+        v-else-if="query.loading.value"
         class="mx-auto max-w-lg space-y-3 p-4"
         role="status"
         aria-busy="true"

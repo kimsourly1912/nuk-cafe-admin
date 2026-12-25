@@ -20,9 +20,9 @@ import { diningTables } from '#server/features/branches/branches.schema'
 import { jsonBytes, largestLayout } from '#server/tests/support/layouts'
 import { migrationFiles, addBranchStaff, createUser, ensureTenant, insertBranch, insertSoldLine } from '#server/tests/support/db'
 import type { StaffListQuery } from '#shared/contracts/staff'
-import { branches, user } from '#server/db/tables'
+import { auditEvents, branches, user } from '#server/db/tables'
 import { recordJobRun } from '#server/features/platform'
-import { allowSupport, endSupport, openSupportVisit, supportActor } from '#server/features/support'
+import { allowSupport, endSupport, getCafeSupport, openSupportVisit, supportActor } from '#server/features/support'
 import { interleaved } from '#server/tests/support/interleave'
 import { expectApiError } from '#server/tests/support/failure'
 import { newId } from '#server/utils/ids'
@@ -320,7 +320,10 @@ describe('searching on real D1', { timeout: 60_000, tags: ['slow'] }, () => {
   })
 
   it('guards support grants and code attempts in D1 and only opens read-only visits (P5, D193)', async () => {
-    const owner = { userId: 'owner-d1', tenantId: ours, role: 'owner' as const }
+    const admin = { userId: 'superadmin-1', requestId: 'req-1' }
+    const { id: ownerId } = await createUser(db, 'owner-d1@example.com')
+    await addOwner(db, admin, ours, { version: (await getTenant(db, ours)).version, reason: 'Second owner', owner: { kind: 'existing', userId: ownerId } }, crypto.randomUUID())
+    const owner = { userId: ownerId, tenantId: ours, role: 'owner' as const }
     const visitor = { userId: 'super-d1', sessionId: 'session-d1' }
     const ops = { id: visitor.userId, email: 'ops-d1@example.com', name: 'Ops', role: 'superadmin', twoFactorEnabled: true }
     await db.insert(user).values(ops)
@@ -335,6 +338,16 @@ describe('searching on real D1', { timeout: 60_000, tags: ['slow'] }, () => {
     expect(checks.map(check => check.status === 'rejected' ? check.reason.statusCode : null).sort()).toEqual([422, 422, 422, 422, 422, 429])
     await endSupport(db, owner, active!.id)
     expect(await supportActor(db, request, { menu: ['read'] })).toBeUndefined()
+
+    // What ends with the ownership (D319): the set-based statements and their audit rows, on real D1.
+    const { active: second } = await allowSupport(db, owner, new Date(Date.now() + 1000))
+    const chatId = newId()
+    await db.insert(telegramDestinations).values({ id: chatId, tenantId: ours, chatId: 'owner-d1', kind: 'private', title: 'Owner', connectedBy: ownerId })
+    await removeOwner(db, admin, ours, ownerId, { version: (await getTenant(db, ours)).version, reason: 'Left' })
+    expect((await getCafeSupport(db, ours)).history.find(grant => grant.id === second!.id)).toMatchObject({ active: false, endedBy: { id: admin.userId } })
+    expect(await db.select({ status: telegramDestinations.status }).from(telegramDestinations).where(eq(telegramDestinations.id, chatId))).toEqual([{ status: 'disconnected' }])
+    const ended = await db.select({ action: auditEvents.action, tenantId: auditEvents.tenantId }).from(auditEvents).where(inArray(auditEvents.targetId, [second!.id, chatId]))
+    expect(ended.map(row => `${row.action} ${row.tenantId === ours}`).toSorted()).toEqual(['notifications.telegram.disconnect true', 'support.end true', 'support.grant true'])
   })
 
   it('runs the repository building blocks: a page and its total in one batch, versioned writes and $count guards (D194)', async () => {

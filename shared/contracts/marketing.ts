@@ -106,7 +106,8 @@ export const marketingPostSchema = v.object({
   channel: v.object({ id: v.string(), title: v.string(), kind: v.picklist(CHANNEL_KINDS) }),
   /**
    * `pending`: waiting for its time (`scheduledAt`), or being sent / retried (`attempts` > 0).
-   * `cancelled`: by an admin before it went out, or because the promotion ended first.
+   * `cancelled`: by an admin before it went out, because the promotion ended first, or because the cafe was
+   * paused when it was due.
    */
   status: v.picklist(POST_STATUSES),
   caption: v.string(),

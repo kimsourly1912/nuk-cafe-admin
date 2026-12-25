@@ -1,11 +1,11 @@
 import type { Api } from 'grammy'
 import type { Message, Update } from 'grammy/types'
-import type { CreateTelegramLinkInput, NewTelegramLink, TelegramDestination, TelegramLink, TelegramOverview } from '#shared/contracts/notifications'
-import { TELEGRAM_LINK_MINUTES } from '#shared/contracts/notifications'
+import type { CreateTelegramLinkInput, LostTelegramChat, NewTelegramLink, TelegramDestination, TelegramLink, TelegramOverview } from '#shared/contracts/notifications'
+import { CHAT_LOST_REASONS, LOST_CHAT_DAYS, TELEGRAM_LINK_MINUTES } from '#shared/contracts/notifications'
 import { requireActiveCafeOwner } from '#server/features/identity'
 import type { Actor } from '#server/features/identity'
-import { auditStatement } from '#server/features/platform'
-import type { Db } from '#server/utils/batch'
+import { auditEntriesOf, auditStatement } from '#server/features/platform'
+import type { Db, Statement } from '#server/utils/batch'
 import { requireOneChange, runBatch, tryGuardedBatch } from '#server/utils/batch'
 import { versionConflict } from '#server/utils/errors'
 import { newId } from '#server/utils/ids'
@@ -57,10 +57,32 @@ function linkOf(row: linkRepo.LinkRow, now: Date): TelegramLink {
 }
 
 /** The tenant's Telegram page: whether it's on, the bot's name, and the chats. */
-export async function telegramOverview(db: Db, tenantId: string, settings: TelegramSettings | null): Promise<TelegramOverview> {
-  if (!settings) return { enabled: false, botUsername: null, destinations: [], rules: [] }
-  const { destinations, rules } = await repo.overviewRows(db, tenantId)
-  return { enabled: true, botUsername: settings.botUsername, destinations: destinations.map(destinationOf), rules: notificationRulesOf(rules) }
+export async function telegramOverview(db: Db, tenantId: string, settings: TelegramSettings | null, now = new Date()): Promise<TelegramOverview> {
+  if (!settings) return { enabled: false, botUsername: null, destinations: [], lostChats: [], rules: [] }
+  const [{ destinations, rules }, lostChats] = await Promise.all([repo.overviewRows(db, tenantId), lostChatsOf(db, tenantId, now)])
+  return { enabled: true, botUsername: settings.botUsername, destinations: destinations.map(destinationOf), lostChats, rules: notificationRulesOf(rules) }
+}
+
+/** Private chats that stopped with their person's ownership (D319). The reason is in the audit entry of that disconnect; one an owner pressed has none. */
+async function lostChatsOf(db: Db, tenantId: string, now: Date): Promise<LostTelegramChat[]> {
+  const chats = await repo.disconnectedPrivateChats(db, tenantId, new Date(now.getTime() - LOST_CHAT_DAYS * DAY))
+  if (!chats.length) return []
+  const entries = await auditEntriesOf(db, tenantId, repo.CHAT_DISCONNECT_ACTION, 'telegram_destination', chats.map(chat => chat.id))
+  return chats.flatMap((chat) => {
+    const entry = entries.find(({ targetId, at }) => targetId === chat.id && at.getTime() === chat.disconnectedAt.getTime())
+    const reason = CHAT_LOST_REASONS.find(known => known === entry?.metadata?.reason)
+    return reason ? [{ id: chat.id, title: chat.title, connectedBy: chat.connectedByName, reason, disconnectedAt: toIso(chat.disconnectedAt) }] : []
+  })
+}
+
+/**
+ * Every minute, across cafes: disconnects any private chat whose person may not get it but whose row
+ * still says connected (an ownership lost before D319, or changed outside the app). Nothing is sent
+ * there meanwhile; this keeps an unban or a new ownership from bringing the chat back by itself.
+ */
+export async function disconnectUnentitledChats(db: Db, now = new Date()): Promise<void> {
+  if (!await repo.hasUnentitledChats(db)) return
+  await db.batch(repo.disconnectUnentitledChatsStatements(db, { userId: null }, {}, now) as [Statement, ...Statement[]])
 }
 
 /** Only connected chats can be chosen to send to (the Send dialog shows blocked ones disabled). */
@@ -282,7 +304,7 @@ export async function disconnectDestination(db: Db, api: Api, actor: Actor, id: 
   await runBatch(db, [
     repo.disconnectStatement(db, actor.tenantId, id, version, now),
     requireOneChange(db),
-    auditStatement(db, actor, { action: 'notifications.telegram.disconnect', targetType: 'telegram_destination', targetId: id, metadata: { kind: row.kind } }),
+    auditStatement(db, actor, { action: repo.CHAT_DISCONNECT_ACTION, targetType: 'telegram_destination', targetId: id, metadata: { kind: row.kind } }),
   ], () => versionConflict('This Telegram chat'))
   if (row.kind === 'group' && row.status === 'connected' && !await repo.hasConnectedChatAcrossCafes(db, row.chatId)) await leaveQuietly(api, row.chatId)
 }
