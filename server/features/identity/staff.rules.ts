@@ -42,3 +42,7 @@ export function givesMoreAccess(current: Access, next: Access): boolean {
 export function isSuperadmin(role: string | null | undefined): boolean {
   return (role ?? '').split(',').map(r => r.trim()).includes('superadmin')
 }
+
+/** Whether a ban still holds. A timed ban past its end stays on the row until the person signs in again, which clears it. */
+export const isBannedNow = (account: { banned: boolean | null, banExpires: Date | null }, now: Date) =>
+  Boolean(account.banned) && !(account.banExpires && account.banExpires <= now)

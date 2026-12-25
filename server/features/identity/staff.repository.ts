@@ -9,6 +9,7 @@ import { activeBranch } from '#server/features/branches'
 import { accountCreationCount } from '#server/features/platform'
 import { account, branches, branchStaff, member, session, user } from '#server/db/tables'
 import { accountCanSignIn, emailProven, ownerCanSignIn, registeredAccount } from './identity.repository'
+import { isBannedNow } from './staff.rules'
 
 // --- Row types ---
 
@@ -168,18 +169,19 @@ export async function memberCounts(db: Db, tenantIds: string[]): Promise<{ tenan
 }
 
 /** A tenant's owners, by name (the platform console's cafe details, D142, D189). */
-export async function ownersOf(db: Db, tenantId: string): Promise<OwnerRow[]> {
+export async function ownersOf(db: Db, tenantId: string, now = new Date()): Promise<OwnerRow[]> {
   const rows = await db.select({
     id: user.id,
     name: user.name,
     email: user.email,
-    banned: sql<number>`coalesce(${user.banned}, 0)`,
+    banned: user.banned,
+    banExpires: user.banExpires,
     staffAccess: exists(db.select({ userId: branchStaff.userId }).from(branchStaff).where(inTenant(branchStaff, tenantId, eq(branchStaff.userId, user.id)))),
   }).from(member)
     .innerJoin(user, eq(user.id, member.userId))
     .where(and(eq(member.organizationId, tenantId), eq(member.role, 'owner')))
     .orderBy(asc(user.name), asc(user.email), asc(user.id))
-  return rows.map(row => ({ ...row, banned: Boolean(row.banned), staffAccess: Boolean(row.staffAccess) }))
+  return rows.map(({ banExpires, ...row }) => ({ ...row, banned: isBannedNow({ banned: row.banned, banExpires }, now), staffAccess: Boolean(row.staffAccess) }))
 }
 
 /** Whether the account works at one of the tenant's branches. */

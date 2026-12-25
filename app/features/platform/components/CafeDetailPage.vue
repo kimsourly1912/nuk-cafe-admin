@@ -411,6 +411,9 @@ const created = computed(() => cafe.value && formatDate(cafe.value.createdAt))
           >
             <p class="text-sm">
               The owner allows platform support until {{ formatShortDateTime(cafe.support.expiresAt) }}: read-only, for up to an hour per visit.
+              <template v-if="paused">
+                Resume the cafe to open it: nobody can use its admin while it's paused.
+              </template>
             </p>
             <UButton
               label="Open read-only"

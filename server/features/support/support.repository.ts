@@ -5,7 +5,8 @@ import { requireAtMost, requireCount } from '#server/utils/batch'
 import { byId, firstRow, inTenant } from '#server/utils/query'
 import { ownerCanSignIn } from '#server/features/identity'
 import { auditRowsStatement } from '#server/features/platform'
-import { member } from '#server/db/tables'
+import { activeCafe } from '#server/features/tenants'
+import { member, organization } from '#server/db/tables'
 import { supportCodeReservations, supportGrants, supportVisits } from './support.schema'
 
 // --- Row types ---
@@ -94,6 +95,16 @@ export function requireNoActiveGrant(db: Db, tenantId: string, now: Date): State
 /** Aborts unless the cafe's grant is still in force. */
 export function requireGrantActive(db: Db, tenantId: string, grantId: string, now: Date): Statement {
   return requireCount(db, db.$count(supportGrants, and(byId(supportGrants, tenantId, grantId), grantActive(now))), 1)
+}
+
+/** Aborts if the cafe was paused meanwhile. */
+export function requireActiveCafe(db: Db, tenantId: string): Statement {
+  return requireCount(db, db.$count(organization, and(eq(organization.id, tenantId), activeCafe)), 1)
+}
+
+/** Aborts unless this session has a visit open in the cafe. */
+export function requireSessionVisitOpen(db: Db, tenantId: string, sessionId: string, now: Date): Statement {
+  return requireCount(db, sql`${db.$count(supportVisits, inTenant(supportVisits, tenantId, eq(supportVisits.sessionId, sessionId), visitOpen(now)))} > 0`, 1)
 }
 
 /** Pending checks and audit-recorded failures share the same rolling budget. */
