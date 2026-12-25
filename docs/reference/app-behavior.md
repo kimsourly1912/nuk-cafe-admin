@@ -246,6 +246,7 @@ Any identity change (login, logout, expiry, a different staff member via another
 | Voluntary logout | Signed out here first, then straight to login with no `?redirect=`: the home page isn't opened and nothing is read after the sign-out (the same for the counter and the console). The page being left stays as it was until login replaces it; the identity is cleared after that (`page:finish`, at most 2 s), so its empty states never flash (e2e `session.test.ts`) | `useWorkspaceSession().leaveSignedOut` sets `signingOut`, which the session-lost watcher in `plugins/api.ts` and the sign-in pages' "already signed in" redirect skip |
 | Session lost on a workspace page (expired, logged out in another tab) | Until the redirect to sign-in lands, the shell shows the skeleton instead of the page without its session and data | `app.vue` (`sessionEnded`) |
 | Use another account (`<WorkspaceRefused>`) | A sign-out like any other: this tab forgets the account and the other tabs are told | `identity.change('logout')` |
+| Carts and notes of the customer site | Emptied for every cafe, in every open tab, after a voluntary sign-out (a workspace's too) or an account deletion. Kept when a session only ends, and when a guest signs in (D317) | `useSessionIdentity().forgetVisitor()` → hook `app:visitor-left` |
 | Open overlays (form modals, confirmations) | Closed | `useOverlay().closeAll()` |
 | Toasts ("Reopen" drafts, "Retry failed") | Cleared | `useToast().clear()` |
 | Mutation errors, results, "removed" marks | Reset; in-flight calls and record locks stay until they settle | `resetMutationOutcomes()` |
@@ -327,7 +328,9 @@ Tests: e2e `shop-account.test.ts`; unit `app/features/account/tests/account.test
 | Place order with no account and no guest yet | The browser becomes a guest (`/api/auth/sign-in/anonymous`), then the order is placed with the name. Later orders on this browser are the same guest's |
 | An account, verified or not | Places under its own name: no name field (D156: verification no longer gates ordering) |
 | The session ended while placing (401) | "Your session ended. Place your order again."; the account is read again, so placing again starts a new guest |
-| A guest signs in or creates an account on this browser | Their orders move to the account (D156) |
+| A guest signs in or creates an account on this browser | "Add 1 order from this device to your account?" above the page: **Add to my account** or **No** (D317). Nothing moves without a yes. Their cart stays |
+| A guest signs in or up while the answer to their order was lost | Checkout still knows about it: the order can't be placed again until the customer checks Your orders or presses **Continue with a new order** (D317) |
+| "Not you?" beside a guest's name (also in the account menu on a phone and on Your orders) | Asks, then ends the guest session and removes the name, every cart and its notes, in every open tab (D317) |
 | A price changed since the page showed it | The server refuses (409 `PRICES_CHANGED`); the page asks again and shows "Prices have changed" with the old unit price struck through and the new total on the button: pressing it again accepts them. Nothing is placed at a price the customer didn't see. The struck-through total is the old prices for the lines and quantities on the page now, and leaves when no line on it changed price |
 | Refused because something sold out, or the branch closed or paused; then a new quote can be ordered | The refusal goes. No other refusal does: a quote can't say whether an earlier order was saved, nor fix a table |
 | The quote is more than 10 minutes old at "Place order" | Asked again first; if prices moved, shown as above instead of placing |

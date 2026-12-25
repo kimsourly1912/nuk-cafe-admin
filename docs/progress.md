@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Customer accounts: guest orders, sign-out and deletion (2026-12-25)
+
+- [#438](https://github.com/kimsourly1912/nuk-cafe-admin/pull/438) asks before a guest's orders join an account, warns about an uncertain order after signing in, empties the browser's carts at sign-out and deletion, explains deletion for Google-only accounts and after a lost answer, lets an account go while its order is at a suspended cafe (owner's decisions, D317), and asks for the email again after a temporary password from the console (D316).
+
 ### Staff access rules for existing accounts (2026-12-24)
 
 - [#437](https://github.com/kimsourly1912/nuk-cafe-admin/pull/437) lets a cafe reset the password only of an account it created, gives an existing account staff or owner access only with a confirmed email, starts accounts made by a cafe unconfirmed, and confirms an email only as its signed-in account or by a password reset (owner's decisions, D316).
