@@ -3,6 +3,7 @@ import { GrammyError, InputFile } from 'grammy'
 import type { Message, Update } from 'grammy/types'
 import type { ChannelLink, CreatePostsInput, MarketingChannel, MarketingPost, NewChannelLink, PostVersionInput } from '#shared/contracts/marketing'
 import { afterLastDayText, CHANNEL_LINK_MINUTES, POST_MAX_ATTEMPTS, POST_SCHEDULE_MAX_DAYS, postMenuUrl } from '#shared/contracts/marketing'
+import { activeTenantById } from '#server/features/identity'
 import type { Actor } from '#server/features/identity'
 import { cafeToday } from '#server/features/branches'
 import { getPromotion } from '#server/features/menu'
@@ -20,7 +21,7 @@ import * as postRepo from './marketing.posts.repository'
 import * as linkRepo from './marketing.links.repository'
 import { channelChanged, channelLinkNotFound, channelLinkUnusable, channelNotFound, channelRemoved, postChanged, postNotFailed, postNotFound, postNotPending, postTimeInvalid, promotionNotRunning } from './marketing.errors'
 import * as repo from './marketing.repository'
-import { addBotUrl, connectCode, escapeHtml, hashChannelCode, isChannel, newChannelCode, postUrl } from './marketing.rules'
+import { addBotUrl, connectCode, escapeHtml, hashChannelCode, isChannel, newChannelCode, PAUSED_POST_REASON, postUrl } from './marketing.rules'
 
 /**
  * Marketing (step M2a, D164): the cafe's Telegram channel, connected by posting a one-time code in
@@ -370,9 +371,9 @@ async function send(api: Api, chatId: string, message: postRepo.PostRow['message
 
 /**
  * Sends the posts that are due (`ids`: only those, e.g. right after Post now). Each is claimed
- * first, so overlapping runs never send one twice at once. Before sending, the promotion must still
- * be running and the channel connected. Never throws for Telegram's answers: they become the post's
- * state. At least once: a lost answer after Telegram accepted a post can repeat it.
+ * first, so overlapping runs never send one twice at once. Before sending, the cafe must not be
+ * paused, the promotion must still be running and the channel connected. Never throws for Telegram's
+ * answers: they become the post's state. At least once: a lost answer after Telegram accepted a post can repeat it.
  */
 export async function deliverDuePosts(db: Db, api: Api, readObject: ReadObject, now: Date | undefined = undefined, options: { limit?: number, ids?: string[], budgetMs?: number } = {}): Promise<PostDeliveryReport> {
   const report = { sent: 0, retried: 0, failed: 0, cancelled: 0 }
@@ -385,6 +386,11 @@ export async function deliverDuePosts(db: Db, api: Api, readObject: ReadObject, 
     if (!row) continue
     const token = row.claimToken
     const attempt = row.attempts
+    // A paused cafe's customers can't order: nothing invites them (D319).
+    if (!await activeTenantById(db, row.tenantId)) {
+      if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: 'cancelled', reason: PAUSED_POST_REASON })) report.cancelled++
+      continue
+    }
     const promotion = await getPromotion(db, row.tenantId, row.promotionId, current).catch(() => undefined)
     if (!promotion || (promotion.phase !== 'live' && promotion.phase !== 'scheduled')) {
       if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: 'cancelled', reason: 'The promotion ended before this post went out.' })) report.cancelled++

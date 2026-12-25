@@ -25,6 +25,7 @@ import { cancelChannelLink, cancelPost, confirmChannelLink, createChannelLink, c
 import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
 import { createAdmin, createTestDb, createUser, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { getTenant, resumeTenant, suspendTenant } from '#server/features/tenants'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
@@ -378,6 +379,49 @@ describe('posts', () => {
     expect(await deliverDuePosts(db, telegram.api, readObject, later(60))).toEqual({ sent: 0, retried: 0, failed: 0, cancelled: 1 })
     expect((await listPosts(db, TEST_TENANT, promotionId))[0]).toMatchObject({ status: 'cancelled', reason: 'The promotion ended before this post went out.' })
     expect(telegram.of('sendMessage')).toHaveLength(0)
+  })
+})
+
+describe('a paused cafe (D319)', () => {
+  const platform = { userId: 'superadmin-1' }
+  const versionOf = async () => (await getTenant(db, TEST_TENANT)).version
+  const pause = async () => suspendTenant(db, platform, TEST_TENANT, { version: await versionOf(), reason: 'Unpaid' })
+  const resume = async (at: Date) => resumeTenant(db, platform, TEST_TENANT, { version: await versionOf() }, at)
+  const nothing = { sent: 0, retried: 0, failed: 0, cancelled: 0 }
+  const paused = { status: 'cancelled', reason: 'The cafe was paused when this post was due, so it didn\'t go out.' }
+  async function schedule(minutes: number, actor = admin, channelId?: string, promotion = promotionId) {
+    const [post] = await createPosts(db, actor, promotion, postInput([channelId ?? (await connect(actor)).id], { at: later(minutes).toISOString() }), crypto.randomUUID(), CAFE_URL, NOW)
+    return post!.id
+  }
+  const byId = async (id: string) => (await db.select().from(marketingPosts).where(eq(marketingPosts.id, id)))[0]!
+
+  it('posts nothing that comes due: it is cancelled with the reason; one due after Resume goes out', async () => {
+    const ch = await connect(admin)
+    const during = await schedule(60, admin, ch.id)
+    const after = await schedule(120, admin, ch.id)
+    await pause()
+    expect(await deliverDuePosts(db, telegram.api, readObject, later(60))).toEqual({ ...nothing, cancelled: 1 })
+    expect(telegram.of('sendMessage')).toHaveLength(0)
+    await resume(later(90))
+    expect((await listPosts(db, TEST_TENANT, promotionId)).find(post => post.id === during)).toMatchObject(paused)
+    expect(await deliverDuePosts(db, telegram.api, readObject, later(120))).toEqual({ ...nothing, sent: 1 })
+    expect(await byId(after)).toMatchObject({ status: 'sent' })
+  })
+
+  it('cancels on Resume what came due but no run looked at, in that cafe only', async () => {
+    const ch = await connect(admin)
+    const during = await schedule(60, admin, ch.id)
+    const after = await schedule(120, admin, ch.id)
+    const theirMenu = await setUpMenu(theirs)
+    const theirPromotion = await createPromotion(db, theirs, promotionInput({ categoryIds: [theirMenu.categoryId] }), crypto.randomUUID(), NOW)
+    const their = await schedule(60, theirs, (await connect(theirs, { ...channel, id: -1009, username: 'theirs' })).id, theirPromotion.id)
+    await pause()
+    await resume(later(61))
+    expect(await byId(during)).toMatchObject(paused)
+    expect(await byId(after)).toMatchObject({ status: 'pending' })
+    expect(await byId(their)).toMatchObject({ status: 'pending' })
+    expect(await deliverDuePosts(db, telegram.api, readObject, later(61))).toEqual({ ...nothing, sent: 1 })
+    expect(telegram.of('sendMessage')[0]!.payload).toMatchObject({ chat_id: '-1009' })
   })
 })
 

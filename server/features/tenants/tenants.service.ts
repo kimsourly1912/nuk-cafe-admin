@@ -11,6 +11,7 @@ import { toIso } from '#server/utils/time'
 import { activeBranchCounts, firstBranchStatement } from '#server/features/branches'
 import { accountForEmail, accountWorkspaces, activeOwnerCounts, emailConfirmed, otherOwnerCanSignIn, ownerCandidates, ownershipFacts, planExistingOwner, planNewOwner, planOwnerRemoval, planStaffCreate, requireAnOwner, requireEligibleAccount, staffCounts, tenantOwners } from '#server/features/identity'
 import type { Actor, OwnerAccount, OwnerAddPlan, SessionUser } from '#server/features/identity'
+import { cancelDuePostsStatement } from '#server/features/marketing'
 import { assetUrls, attachStatements, mediaNotAvailable, releaseStatement } from '#server/features/media'
 import { orderActivity } from '#server/features/orders'
 import { tenantSupport } from '#server/features/support'
@@ -294,12 +295,14 @@ export async function suspendTenant(db: Db, actor: PlatformActor, id: string, in
   return getTenant(db, id)
 }
 
-export async function resumeTenant(db: Db, actor: PlatformActor, id: string, input: ResumeTenantInput): Promise<TenantDetail> {
+/** Reopens a paused cafe. Its scheduled promotion posts that came due meanwhile are cancelled, never sent late (D319). */
+export async function resumeTenant(db: Db, actor: PlatformActor, id: string, input: ResumeTenantInput, now = new Date()): Promise<TenantDetail> {
   const row = await loadForChange(db, id, input.version)
   if (statusOf(row) !== 'suspended') throw notSuspended()
   await runTenantChange(db, [
     repo.updateTenantStatement(db, id, input.version, { status: 'active', suspendedReason: null }),
     requireOneChange(db),
+    cancelDuePostsStatement(db, id, now),
     audit(db, actor, id, 'tenant.resume'),
   ])
   return getTenant(db, id)
