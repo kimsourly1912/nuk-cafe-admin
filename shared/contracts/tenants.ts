@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { nameSchema, nullableString, optionalEnumParam, optionalParam, optionalTextSchema, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath } from './common'
+import { idempotent, nameSchema, nullableString, optionalEnumParam, optionalParam, optionalTextSchema, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath } from './common'
 import { phoneSchema } from './phone'
 import { tenantSupportSchema } from './support'
 
@@ -275,6 +275,11 @@ export const createdTenantSchema = v.object({
    * account (they sign in with their own password).
    */
   temporaryPassword: nullableString,
+  /**
+   * A retry with the same `Idempotency-Key` found the cafe already made with a new owner: the answer
+   * with the password never arrived, and it can't be read again. The account's page gives a new one.
+   */
+  passwordLost: v.boolean(),
   /** The first owner with every cafe they own now, the new one included (D146). */
   owner: platformOwnerSchema,
 })
@@ -310,8 +315,7 @@ export const platformTenantsContract = {
     .route({ method: 'GET', path: '/platform/tenants/{tenantId}', tags: TENANTS, summary: 'One cafe' })
     .input(v.object(tenantPath))
     .output(tenantDetailSchema),
-  create: oc
-    .route({ method: 'POST', path: '/platform/tenants', tags: TENANTS, summary: 'Create a cafe with its first branch and owner', description: 'The first owner\'s temporary password is shown once.', successStatus: 201 })
+  create: idempotent({ method: 'POST', path: '/platform/tenants', tags: TENANTS, summary: 'Create a cafe with its first branch and owner', description: 'The first owner\'s temporary password is shown once: a retry never repeats it (`passwordLost`).', successStatus: 201 })
     .input(createTenantSchema)
     .output(createdTenantSchema),
   suspend: oc

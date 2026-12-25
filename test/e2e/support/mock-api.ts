@@ -234,6 +234,22 @@ export const SIGNED_OUT: Record<string, MockHandler> = {
 }
 
 /**
+ * The first `times` sends of a write reach the server, but their answer never arrives. The list
+ * returned holds what was sent, so the test can check the retries are the same request. Allow it
+ * with `allowBrowserProblems`.
+ */
+export async function loseAnswers(page: Page, path: string, times: number, method = 'POST') {
+  const lost: { body: unknown, key: string | undefined }[] = []
+  await page.route(address => address.pathname === path, async (route) => {
+    const request = route.request()
+    if (request.method() !== method || lost.length >= times) return route.fallback()
+    lost.push({ body: request.postDataJSON(), key: request.headers()['idempotency-key'] })
+    await route.abort('connectionfailed')
+  })
+  return lost
+}
+
+/**
  * A response held back until the test lets it go: for "while saving…" / out-of-order scenarios.
  * Each call to `handler` waits; `release` answers the oldest waiting call.
  *

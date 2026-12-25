@@ -1,4 +1,4 @@
-import { admin, api, confirmed, platform } from '#server/orpc/base'
+import { admin, api, confirmed, idempotencyKey, platform } from '#server/orpc/base'
 import type { SessionUser } from '#server/features/identity'
 import { addOwner, approveCafeRequest, changeTenantSlug, checkRequestSlug, checkSlug, countCafeRequests, countTenants, createCafeRequest, createTenant, getCafeProfile, getCafeRequest, getCafeSettings, getOwnerAccount, getPlatformHealth, getPlatformOverview, getTenant, listAccountCafes, listCafeRequests, listMyCafeRequests, listPlatformActivity, listTenants, rejectCafeRequest, removeOwner, resumeTenant, searchOwnerAccounts, suspendTenant, transferOwner, updateCafeRequest, updateCafeSettings, updateTenantNotes, withdrawCafeRequest } from '#server/features/tenants'
 
@@ -66,7 +66,8 @@ export const platformTenantsProcedures = api.platform.tenants.router({
   /** 201 with the first owner's temporary password, shown once (null for an existing account). */
   create: api.platform.tenants.create
     .use(platform({ tenant: ['create'] }))
-    .handler(({ context, input }) => createTenant(useDb(), context.actor, input)),
+    .use(idempotencyKey())
+    .handler(({ context, input }) => createTenant(useDb(), context.actor, input, context.idempotencyKey)),
 
   suspend: api.platform.tenants.suspend
     .use(platform({ tenant: ['suspend'] }))

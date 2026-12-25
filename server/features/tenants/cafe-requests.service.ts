@@ -269,7 +269,7 @@ export async function approveCafeRequest(db: Db, actor: PlatformActor, id: strin
     branchName: row.branchName,
     timezone: row.timezone,
     owner: { kind: 'existing', userId: row.userId },
-  }, now)
+  }, { now })
   const statements: Statement[] = [
     // The cafe first: the request then names it (a foreign key).
     ...plan.statements,

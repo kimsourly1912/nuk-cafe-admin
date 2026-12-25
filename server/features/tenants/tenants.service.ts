@@ -14,8 +14,8 @@ import type { Actor, OwnerAccount, OwnerAddPlan, SessionUser } from '#server/fea
 import { assetUrls, attachStatements, mediaNotAvailable, releaseStatement } from '#server/features/media'
 import { orderActivity } from '#server/features/orders'
 import { tenantSupport } from '#server/features/support'
-import { auditStatement } from '#server/features/platform'
-import type { AuditActor } from '#server/features/platform'
+import { auditStatement, creationMark, findCreation, requireFirstCreation } from '#server/features/platform'
+import type { AuditActor, CreationKey, CreationMark } from '#server/features/platform'
 import { accountExists, accountNotEligible, alreadyOwner, alreadySuspended, emailUnavailable, lastOwner, notesChanged, notSuspended, ownerAccountChanged, ownerEmailNotConfirmed, ownerNotFound, ownershipChanged, ownOwnership, sameSlug, slugTaken, tenantChanged, tenantNotFound } from './tenants.errors'
 import * as repo from './tenants.repository'
 import type { TenantRow } from './tenants.repository'
@@ -162,8 +162,10 @@ export interface TenantCreatePlan {
  * Plans a new cafe with its first branch and its first owner: every statement of New cafe, not yet
  * run. `createTenant` runs it alone; approving a cafe request (D288) runs it with the request's own
  * guard in the same batch, so the cafe and the decision commit together or not at all.
+ * `creation`: the mark of New cafe's `Idempotency-Key`, kept in the audit entry.
  */
-export async function planTenantCreate(db: Db, actor: PlatformActor, input: CreateTenantInput, now = new Date()): Promise<TenantCreatePlan> {
+export async function planTenantCreate(db: Db, actor: PlatformActor, input: CreateTenantInput, options: { creation?: CreationMark, now?: Date } = {}): Promise<TenantCreatePlan> {
+  const { creation, now = new Date() } = options
   if (await repo.findSlugOwner(db, input.slug)) throw slugTaken()
   const ownerInput = await resolveOwner(db, input.owner)
 
@@ -186,7 +188,7 @@ export async function planTenantCreate(db: Db, actor: PlatformActor, input: Crea
     // An account that was disabled, or became a guest, since it was read aborts everything.
     ...(ownerInput.userId ? [requireEligibleAccount(db, ownerInput.userId)] : []),
     ...owner.statements,
-    audit(db, actor, tenantId, 'tenant.create', { slug: input.slug, branchId: branch.id, ownerId: owner.userId, ownerKind: input.owner.kind, existingAccount: owner.temporaryPassword === null }),
+    audit(db, actor, tenantId, 'tenant.create', { slug: input.slug, branchId: branch.id, ownerId: owner.userId, ownerKind: input.owner.kind, existingAccount: owner.temporaryPassword === null, ...(creation && { creation }) }),
   ]
   async function explainFailure(error: unknown): Promise<never> {
     // Another save took the address meanwhile, or the owner's account was created or changed.
@@ -204,28 +206,58 @@ export async function planTenantCreate(db: Db, actor: PlatformActor, input: Crea
   return { tenantId, ownerId: owner.userId, statements, temporaryPassword: owner.temporaryPassword, ownerName: ownerInput.name, ownerEmail: ownerInput.email, explainFailure }
 }
 
+/** A cafe just made (its plan), or made by an earlier try whose answer never arrived. */
+interface MadeTenant {
+  tenantId: string
+  ownerId: string
+  ownerName: string
+  ownerEmail: string
+}
+
 /** The answer to a new cafe: the cafe and every cafe its owner has now, the new one included. */
-export async function createdTenantOf(db: Db, plan: TenantCreatePlan): Promise<CreatedTenant> {
-  const [tenant, ownerCafes] = await Promise.all([getTenant(db, plan.tenantId), ownerCandidates(db, { userId: plan.ownerId }).then(accounts => withCafes(db, accounts))])
+async function createdTenantOf(db: Db, made: MadeTenant, password: Pick<CreatedTenant, 'temporaryPassword' | 'passwordLost'>): Promise<CreatedTenant> {
+  const [tenant, ownerCafes] = await Promise.all([getTenant(db, made.tenantId), ownerCandidates(db, { userId: made.ownerId }).then(accounts => withCafes(db, accounts))])
   // The answer names the cafe it was given even when the account is no longer eligible.
-  const fallback = { id: plan.ownerId, name: plan.ownerName, email: plan.ownerEmail, cafes: [{ id: tenant.id, name: tenant.name, slug: tenant.slug }] }
-  return { tenant, temporaryPassword: plan.temporaryPassword, owner: ownerCafes[0] ?? fallback }
+  const fallback = { id: made.ownerId, name: made.ownerName, email: made.ownerEmail, cafes: [{ id: tenant.id, name: tenant.name, slug: tenant.slug }] }
+  return { tenant, ...password, owner: ownerCafes[0] ?? fallback }
 }
 
 /**
  * A new cafe with its first branch and its first owner, in one batch: all of it or nothing. A new
  * owner gets a temporary password shown once; an existing account keeps its own. The answer names
  * every cafe the owner has now, the new one included.
+ *
+ * Once per `Idempotency-Key` of this super admin: a retry after a lost answer finds the cafe the
+ * first one made (the same request only), says `passwordLost` for a new owner, and makes nothing.
  */
-export async function createTenant(db: Db, actor: PlatformActor, input: CreateTenantInput, now = new Date()): Promise<CreatedTenant> {
-  const plan = await planTenantCreate(db, actor, input, now)
+export async function createTenant(db: Db, actor: PlatformActor, input: CreateTenantInput, key: string, now = new Date()): Promise<CreatedTenant> {
+  const creation = { actorId: actor.userId, action: 'tenant.create', mark: await creationMark(key, input) }
+  const earlier = await madeEarlier(db, creation, input)
+  if (earlier) return earlier
+
+  let plan: TenantCreatePlan | undefined
   try {
-    await db.batch(plan.statements as [Statement, ...Statement[]])
+    plan = await planTenantCreate(db, actor, input, { creation: creation.mark, now })
+    const statements: Statement[] = [...plan.statements, requireFirstCreation(db, creation)]
+    await db.batch(statements as [Statement, ...Statement[]])
   }
   catch (error) {
-    await plan.explainFailure(error)
+    // The same request may have committed while this one ran: its own address then reads as taken.
+    const concurrent = await madeEarlier(db, creation, input)
+    if (concurrent) return concurrent
+    if (!plan) throw error
+    return plan.explainFailure(error)
   }
-  return createdTenantOf(db, plan)
+  return createdTenantOf(db, plan, { temporaryPassword: plan.temporaryPassword, passwordLost: false })
+}
+
+async function madeEarlier(db: Db, creation: CreationKey, input: CreateTenantInput): Promise<CreatedTenant | undefined> {
+  const found = await findCreation(db, creation)
+  if (!found) return undefined
+  const ownerId = String(found.metadata.ownerId)
+  const owner = input.owner.kind === 'new' ? input.owner : (await tenantOwners(db, found.id)).find(({ id }) => id === ownerId)
+  const made = { tenantId: found.id, ownerId, ownerName: owner?.name ?? '', ownerEmail: owner?.email ?? '' }
+  return createdTenantOf(db, made, { temporaryPassword: null, passwordLost: found.metadata.existingAccount === false })
 }
 
 /** Runs a change guarded by the cafe's version; a stale write is someone else's change. */

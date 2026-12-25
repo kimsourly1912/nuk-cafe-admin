@@ -1,5 +1,6 @@
 import type { CreateStaffInput, StaffListQuery, StaffMember, UpdateStaffAccessInput } from '#shared/contracts/staff'
 import { sameStaffAccess } from '#shared/utils/staff-access'
+import type { CreateOnceRequest } from '~/utils/create-once'
 
 export type { StaffListQuery }
 
@@ -26,15 +27,17 @@ export function useStaffMutations() {
   }
 
   const create = useMutation(
-    (body: CreateStaffInput) => apiClient.admin.staff.create(body),
+    (request: CreateOnceRequest<CreateStaffInput>) =>
+      createOnceAndCheck(request, (body, idempotencyKey) => apiClient.admin.staff.create(body, { idempotencyKey })),
     {
       id: 'staff:create',
+      onError: refreshAfterFailure,
       // Same email in flight = the same submission (double submit).
-      key: body => body.email,
-      successMessage: (created, body) => created.temporaryPassword
-        ? `Account for ${body.name} created`
-        : `${created.staff.name} already had an account and now has staff access`,
-      errorMessage: body => `Could not add ${body.email}`,
+      key: ({ body }) => body.email,
+      successMessage: ({ record: { staff, temporaryPassword, passwordLost } }) => temporaryPassword || passwordLost
+        ? `Account for ${staff.name} created`
+        : `${staff.name} already had an account and now has staff access`,
+      errorMessage: ({ body }) => `Could not add ${body.email}`,
       invalidate: ['staff'],
     },
   )

@@ -77,3 +77,16 @@ export interface OutboxTarget {
   ids?: string[]
   order?: { tenantId: string, orderId: string }
 }
+
+/** What an audit entry keeps of the request that made its record (`creationMark`): hashes only. */
+export interface CreationMark {
+  key: string
+  request: string
+}
+
+/** Whose creation, of what, with which key. */
+export interface CreationKey {
+  actorId: string
+  action: string
+  mark: CreationMark
+}

@@ -197,7 +197,7 @@ describe('staff at their limits', () => {
     const branchIds = Array.from({ length: MAX_MEMBERSHIPS }, () => newId())
     for (const [i, id] of branchIds.entries()) await insertBranch(db, { id, name: `Branch ${i}`, timezone: 'Asia/Phnom_Penh', status: 'active' })
     const memberships = branchIds.map(branchId => ({ branchId, role: 'staff' as const }))
-    const created = await createStaff(db, owner, { name: 'Sophea', email: 'sophea@example.com', admin: false, memberships })
+    const created = await createStaff(db, owner, { name: 'Sophea', email: 'sophea@example.com', admin: false, memberships }, crypto.randomUUID())
     expect(created.staff.memberships).toHaveLength(MAX_MEMBERSHIPS)
     const changed = await updateStaffAccess(db, owner, created.staff.id, { version: created.staff.version, admin: false, memberships: memberships.map(m => ({ ...m, role: 'manager' as const })) })
     expect(changed.memberships.every(m => m.role === 'manager')).toBe(true)

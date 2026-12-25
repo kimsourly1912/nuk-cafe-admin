@@ -36,9 +36,9 @@ beforeEach(async () => {
 
 /** Sophea works at both cafes, as staff. */
 async function staffAtBoth() {
-  const { staff } = await createStaff(db, ours, { name: 'Sophea', email: 'sophea@example.com', admin: false, memberships: [{ branchId: ourBranch, role: 'staff' }] })
+  const { staff } = await createStaff(db, ours, { name: 'Sophea', email: 'sophea@example.com', admin: false, memberships: [{ branchId: ourBranch, role: 'staff' }] }, crypto.randomUUID())
   await setEmailConfirmed(db, staff.id)
-  await createStaff(db, theirs, { name: 'Sophea', email: 'sophea@example.com', admin: false, memberships: [{ branchId: theirBranch, role: 'staff' }] })
+  await createStaff(db, theirs, { name: 'Sophea', email: 'sophea@example.com', admin: false, memberships: [{ branchId: theirBranch, role: 'staff' }] }, crypto.randomUUID())
   return staff
 }
 const lastActiveIn = async (actor: Actor, userId: string) => (await listStaff(db, actor, PAGE)).items.find(s => s.id === userId)?.lastActiveAt

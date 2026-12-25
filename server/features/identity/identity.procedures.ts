@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { admin, api, confirmed, platform } from '#server/orpc/base'
+import { admin, api, confirmed, idempotencyKey, platform } from '#server/orpc/base'
 import type { SessionStamp, SessionUser } from '#server/features/identity'
 import { accountProviders, adminSession, banAccount, confirmIdentity, counterSession, createStaff, deleteAccount, disableStaff, endGuestSessionsStatement, forbidden, getPlatformAccount, getStaffMember, listStaff, resetStaffPassword, updateStaffAccess, keepSignedIn, listAccountSessions, listPlatformAccounts, passwordRange, platformSession, recordWorkspaceVisit, setTemporaryPassword, signedIn, signOutAccount, turnOffTwoFactor, unbanAccount } from '#server/features/identity'
 import { addGuestOrders, guestOrdersGone, placersOf, cafesWithOrderInProgress, requireNoOrderInProgress } from '#server/features/orders'
@@ -203,9 +203,10 @@ export const adminStaffProcedures = api.admin.staff.router({
   /** Admin access asks first (D246); a branch role alone doesn't. */
   create: api.admin.staff.create
     .use(admin({ staff: ['create'] }))
+    .use(idempotencyKey())
     .handler(async ({ context, input: { slug: _slug, ...input } }) => {
       if (input.admin) await requireConfirmation(context.event)
-      return createStaff(useDb(), context.actor, input)
+      return createStaff(useDb(), context.actor, input, context.idempotencyKey)
     }),
 
   /** Asks only when it makes someone an admin who isn't one: the service knows who is (D246). */

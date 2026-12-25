@@ -11,7 +11,8 @@
  * on their fields.
  *
  * Saving continues if the page is left: the result (`CafeCreatedModal`, the only place the password
- * can be read) opens over whatever page is showing, and a failure offers "Reopen".
+ * can be read) opens over whatever page is showing, and a failure offers "Reopen". When the answer
+ * was lost, the server is asked what it saved: never a second cafe, and the result says so.
  */
 import type { FormSubmitEvent, RadioGroupItem } from '@nuxt/ui'
 import type { CreateTenantInput } from '#shared/contracts/tenants'
@@ -31,7 +32,11 @@ const props = defineProps<{
 
 const { isCompact } = useLayoutContext()
 const searchInput = useSelectSearch({ placeholder: 'Search time zones…' })
-const draft = takeReopenedCafeForm()
+const reopened = takeReopenedCafeForm()
+const draft = reopened?.form
+const attempt = reopened?.attempt ?? newCreateAttempt<CreateTenantInput>()
+/** Nobody knows yet whether the last try was saved. */
+const uncertain = ref(attempt.unanswered.length > 0)
 // The account to fetch: a failed save's own choice, else the page's.
 const presetId = draft?.owner.kind === 'existing' ? draft.owner.userId : props.ownerId
 const initial = emptyCafeForm({ ownerId: props.ownerId })
@@ -104,23 +109,26 @@ onUnmounted(() => {
 const createdModal = useOverlay().create(CafeCreatedModal)
 function reopenActions(failed: CafeForm) {
   if (!closed) return []
-  return [{ label: 'Reopen', onClick: () => void reopenCafeForm(failed) }]
+  return [{ label: 'Reopen', onClick: () => void reopenCafeForm({ form: failed, attempt }) }]
 }
 
 // The schema's output: trimmed, lowercased, and only the chosen owner's fields.
 async function onSubmit({ data }: FormSubmitEvent<CreateTenantInput>) {
   // A second submit (Ctrl/⌘+Enter while saving) is not another save.
   if (saving.value) return
-  if (address.value === 'taken') {
+  // Its own unanswered try may be what took the address: the server knows which cafe it was.
+  if (address.value === 'taken' && !attempt.unanswered.length) {
     form.value?.setErrors([{ name: 'slug', message: 'Already used by a cafe, now or before' }])
     return
   }
   const failed = structuredClone(toRaw(state))
   saving.value = true
-  const result = await create.execute(data, { errorActions: () => reopenActions(failed) })
+  const result = await create.execute({ body: data, ...attempt }, { errorActions: () => reopenActions(failed) })
   saving.value = false
   if (!result.ok) {
-    if (result.status === 'error') {
+    if (result.status === 'error' && !isSilentError(result.error)) {
+      uncertain.value = result.error.retryable
+      if (uncertain.value) attempt.unanswered.push(data)
       if (result.error.code === 'ACCOUNT_EXISTS' && data.owner.kind === 'new') emailHasAccount.value = data.owner.email
       form.value?.setErrors(Object.entries(result.error.fieldErrors ?? {})
         .flatMap(([name, messages]) => (messages[0] ? [{ name, message: messages[0] }] : [])))
@@ -128,7 +136,7 @@ async function onSubmit({ data }: FormSubmitEvent<CreateTenantInput>) {
     return
   }
   // Shown even if the page was left while saving: it's the only time the password can be read.
-  void createdModal.open({ created: result.data })
+  void createdModal.open({ created: result.data.record, earlier: Boolean(result.data.earlier) })
   if (closed) return
   unsaved.markClean()
   leaveSaved()
@@ -203,6 +211,15 @@ const unset = 'Not set yet'
           @submit="onSubmit"
           @error="focusFirstInvalid"
         >
+          <UAlert
+            v-if="uncertain && !saving"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-triangle-alert"
+            title="No answer from the server"
+            description="The cafe may have been created. Press Create cafe again to find out: it won't be created twice."
+            class="mb-6"
+          />
           <div class="grid gap-6 @3xl:grid-cols-3">
             <div class="space-y-6 @3xl:col-span-2">
               <UCard

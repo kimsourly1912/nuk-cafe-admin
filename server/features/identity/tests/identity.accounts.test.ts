@@ -242,7 +242,7 @@ describe('customer profile', () => {
     const seeded = await seedFirstOwner(db, await ensureTenant(db), { name: 'Owner', email: 'owner@example.com' })
     const branchId = newId()
     await insertBranch(db, { id: branchId, name: 'Riverside', timezone: 'Asia/Phnom_Penh' })
-    const created = await createStaff(db, { userId: seeded!.staff.id, tenantId: TEST_TENANT, role: 'owner' }, { name: 'Sophea', email: 'sophea@example.com', admin: false, memberships: [{ branchId, role: 'staff' }] })
+    const created = await createStaff(db, { userId: seeded!.staff.id, tenantId: TEST_TENANT, role: 'owner' }, { name: 'Sophea', email: 'sophea@example.com', admin: false, memberships: [{ branchId, role: 'staff' }] }, crypto.randomUUID())
     for (const userId of [seeded!.staff.id, created.staff.id]) {
       expect(await db.select().from(customerProfiles).where(eq(customerProfiles.userId, userId))).toHaveLength(1)
     }
@@ -265,7 +265,7 @@ describe('customer profile', () => {
     const other = await ensureTenant(db, 'tenant-2')
     const branchId = newId()
     await insertBranch(db, { id: branchId, name: 'Their branch', timezone: 'Asia/Phnom_Penh', tenantId: other })
-    await createStaff(db, { userId: 'their-owner', tenantId: other, role: 'owner' }, { name: 'Sophea', email: 'sophea@example.com', admin: false, memberships: [{ branchId, role: 'staff' }] })
+    await createStaff(db, { userId: 'their-owner', tenantId: other, role: 'owner' }, { name: 'Sophea', email: 'sophea@example.com', admin: false, memberships: [{ branchId, role: 'staff' }] }, crypto.randomUUID())
     expect((await db.select().from(customerProfiles).where(eq(customerProfiles.userId, userId))).map(p => p.tenantId)).toEqual([other])
   })
 

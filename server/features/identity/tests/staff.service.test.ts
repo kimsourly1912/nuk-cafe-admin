@@ -6,7 +6,7 @@ import type { CreatedStaff, CreateStaffInput, StaffListQuery, UpdateStaffAccessI
 import { seedDemoBranch } from '#server/features/branches'
 import { account, auditEvents, branchStaff, member, user } from '#server/db/tables'
 import { auditStatement } from '#server/features/platform'
-import { outboxMessages } from '#server/features/platform/platform.schema'
+import { idempotencyKeys, outboxMessages } from '#server/features/platform/platform.schema'
 import { newId } from '#server/utils/ids'
 import type { Db } from '#server/utils/batch'
 import { createTestAuth, signIn } from '#server/tests/support/auth'
@@ -15,8 +15,8 @@ import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
 import { addBranchStaff, createTestDb, createUser, ensureTenant, insertBranch, setEmailConfirmed, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError, failure } from '#server/tests/support/failure'
-import { interleaved } from '#server/tests/support/interleave'
-import { createStaff, disableStaff, getStaffMember, listStaff, resetStaffPassword, seedFirstOwner, updateStaffAccess } from '#server/features/identity/staff.service'
+import { interleaved, interleavedRead } from '#server/tests/support/interleave'
+import { createStaff as createStaffOnce, disableStaff, getStaffMember, listStaff, resetStaffPassword, seedFirstOwner, updateStaffAccess } from '#server/features/identity/staff.service'
 import { seedTenant } from '#server/features/tenants'
 import type { Actor } from '#server/features/identity/identity.types'
 
@@ -34,6 +34,9 @@ async function addBranch(name: string, status = 'active') {
 
 const staffInput = (overrides: Partial<CreateStaffInput> = {}): CreateStaffInput =>
   ({ name: 'Sophea', email: 'sophea@example.com', admin: false, memberships: [{ branchId, role: 'staff' }], ...overrides })
+
+/** Each call its own `Idempotency-Key`, unless the test sends one again. */
+const createStaff = (on: Db, by: Actor, input: CreateStaffInput, key: string = crypto.randomUUID()) => createStaffOnce(on, by, input, key)
 
 /** A customer who signed up by themselves and confirmed their email. */
 async function signUpCustomer(email: string, password = 'the customer password') {
@@ -138,6 +141,47 @@ describe('create', () => {
   it('creates an admin with no branch', async () => {
     const created = await createStaff(db, actor, staffInput({ admin: true, memberships: [] }))
     expect(created.staff).toMatchObject({ admin: true, memberships: [] })
+  })
+})
+
+describe('adding someone again after a lost answer', () => {
+  const key = '0192f0c8-0000-7000-8000-000000000001'
+
+  it('finds the person the first try added, says the password is lost, and keeps no password', async () => {
+    const first = await createStaff(db, actor, staffInput(), key)
+    const again = await createStaff(db, actor, staffInput(), key)
+
+    expect(again).toEqual({ staff: first.staff, temporaryPassword: null, passwordLost: true })
+    expect(first.passwordLost).toBe(false)
+    expect(JSON.stringify([await db.select().from(idempotencyKeys), await db.select().from(auditEvents)])).not.toContain(first.temporaryPassword)
+    // The existing way out: a new password for the account this cafe made.
+    expect((await resetStaffPassword(db, actor, again.staff.id, { version: again.staff.version })).temporaryPassword).toBeTruthy()
+  })
+
+  it('someone who had an account lost no password', async () => {
+    await signUpCustomer('sophea@example.com')
+    await createStaff(db, actor, staffInput(), key)
+    expect(await createStaff(db, actor, staffInput(), key)).toMatchObject({ temporaryPassword: null, passwordLost: false })
+  })
+
+  it('only for the same request, by the same owner, in the same cafe', async () => {
+    await createStaff(db, actor, staffInput(), key)
+    await expectApiError(() => createStaff(db, actor, staffInput({ name: 'Dara' }), key), 422, 'IDEMPOTENCY_MISMATCH')
+    await expectApiError(() => createStaff(db, actor, staffInput()), 409, 'STAFF_ALREADY_EXISTS')
+
+    const secondOwner = await createStaff(db, actor, staffInput({ email: 'second@example.com', admin: true, memberships: [] }))
+    await expectApiError(() => createStaff(db, { ...actor, userId: secondOwner.staff.id }, staffInput(), key), 409, 'STAFF_ALREADY_EXISTS')
+    // Another cafe never sees whose account it is, not even with the key.
+    const elsewhere = await ensureTenant(db, newId(), 'elsewhere')
+    await expectApiError(() => createStaff(db, { ...actor, tenantId: elsewhere }, staffInput({ admin: true, memberships: [] }), key), 409, 'EMAIL_NOT_VERIFIED')
+  })
+
+  it.each([
+    ['checked', () => interleavedRead(db, sql => sql.includes('idempotency_keys'), () => createStaff(db, actor, staffInput(), key))],
+    ['saved', () => interleaved(db, () => createStaff(db, actor, staffInput(), key))],
+  ])('the first try commits while the second is %s: the second finds the person', async (_, race) => {
+    const racing = race()
+    expect(await createStaff(racing, actor, staffInput(), key)).toMatchObject({ staff: { email: 'sophea@example.com' }, passwordLost: true })
   })
 })
 

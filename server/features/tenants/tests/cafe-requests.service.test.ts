@@ -200,7 +200,7 @@ describe('approving', () => {
   it('an address taken after the request: SLUG_TAKEN and the request stays pending, to correct and approve', async () => {
     const bea = await account('bea@example.com')
     const mine = await createCafeRequest(db, bea, input())
-    await createTenant(db, admin, { name: 'Other Bean', slug: 'brown-bean', branchName: 'Main', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Ola', email: 'ola@example.com' } })
+    await createTenant(db, admin, { name: 'Other Bean', slug: 'brown-bean', branchName: 'Main', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Ola', email: 'ola@example.com' } }, crypto.randomUUID())
     expect((await getCafeRequest(db, mine.id)).slugAvailable).toBe(false)
     await expectApiError(() => approveCafeRequest(db, admin, mine.id, { version: 1 }), 409, 'SLUG_TAKEN', ['slug'])
     expect(await requestRow(mine.id)).toMatchObject({ status: 'pending', version: 1 })
@@ -213,7 +213,7 @@ describe('approving', () => {
   it('the address taken in the moment between the check and the write: SLUG_TAKEN, still pending', async () => {
     const bea = await account('bea@example.com')
     const mine = await createCafeRequest(db, bea, input())
-    const racing = interleaved(db, () => createTenant(db, admin, { name: 'Other', slug: 'brown-bean', branchName: 'Main', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Ola', email: 'ola@example.com' } }))
+    const racing = interleaved(db, () => createTenant(db, admin, { name: 'Other', slug: 'brown-bean', branchName: 'Main', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Ola', email: 'ola@example.com' } }, crypto.randomUUID()))
     await expectApiError(() => approveCafeRequest(racing, admin, mine.id, { version: 1 }), 409, 'SLUG_TAKEN', ['slug'])
     expect(await requestRow(mine.id)).toMatchObject({ status: 'pending', tenantId: null })
   })

@@ -326,11 +326,11 @@ export async function seedShop(dbFile: string, qrSecret: string, bakong: { encry
     await db.update(user).set({ emailVerified: true }).where(eq(user.email, customer.email))
   }
   // An existing account keeps its password when it's given branch access (D49).
-  await createStaff(db, actor, { name: CUSTOMERS.cashier.name, email: CUSTOMERS.cashier.email, admin: false, memberships: [{ branchId: openBranchId, role: 'staff' }] })
-  await createStaff(db, actor, { name: CUSTOMERS.popupManager.name, email: CUSTOMERS.popupManager.email, admin: false, memberships: [{ branchId: popupBranchId, role: 'manager' }] })
-  await createStaff(db, actor, { name: CUSTOMERS.manager.name, email: CUSTOMERS.manager.email, admin: false, memberships: [{ branchId: openBranchId, role: 'manager' }] })
-  await createStaff(db, actor, { name: CUSTOMERS.twoStepCashier.name, email: CUSTOMERS.twoStepCashier.email, admin: false, memberships: [{ branchId: openBranchId, role: 'staff' }] })
-  await createStaff(db, actor, { name: CUSTOMERS.temporaryStaff.name, email: CUSTOMERS.temporaryStaff.email, admin: false, memberships: [{ branchId: openBranchId, role: 'staff' }] })
+  await createStaff(db, actor, { name: CUSTOMERS.cashier.name, email: CUSTOMERS.cashier.email, admin: false, memberships: [{ branchId: openBranchId, role: 'staff' }] }, crypto.randomUUID())
+  await createStaff(db, actor, { name: CUSTOMERS.popupManager.name, email: CUSTOMERS.popupManager.email, admin: false, memberships: [{ branchId: popupBranchId, role: 'manager' }] }, crypto.randomUUID())
+  await createStaff(db, actor, { name: CUSTOMERS.manager.name, email: CUSTOMERS.manager.email, admin: false, memberships: [{ branchId: openBranchId, role: 'manager' }] }, crypto.randomUUID())
+  await createStaff(db, actor, { name: CUSTOMERS.twoStepCashier.name, email: CUSTOMERS.twoStepCashier.email, admin: false, memberships: [{ branchId: openBranchId, role: 'staff' }] }, crypto.randomUUID())
+  await createStaff(db, actor, { name: CUSTOMERS.temporaryStaff.name, email: CUSTOMERS.temporaryStaff.email, admin: false, memberships: [{ branchId: openBranchId, role: 'staff' }] }, crypto.randomUUID())
   await db.update(user).set({ mustChangePassword: true }).where(eq(user.email, CUSTOMERS.temporaryStaff.email))
   // Brown Bean's owner too (the platform console adds an existing account so, D142).
   const [bea] = await db.select({ id: user.id }).from(user).where(eq(user.email, CUSTOMERS.beanOwner.email))

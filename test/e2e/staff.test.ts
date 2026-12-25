@@ -6,7 +6,7 @@ import { describe, expect, inject, it } from 'vitest'
 import type { CreatedStaff, StaffMember, StaffPasswordReset } from '../../shared/contracts/staff'
 import { expectHttpError } from './support/api-errors'
 import { allowBrowserProblems, OFFLINE_MANIFEST_FETCH } from './support/browser-problems'
-import { ADMIN, AIRPORT, failures, MockFailure, mockApi, paginatedHandler, RIVERSIDE, setupE2e, staffOf, stretchedTarget, toast } from './support/mock-api'
+import { ADMIN, AIRPORT, failures, loseAnswers, MockFailure, mockApi, paginatedHandler, RIVERSIDE, setupE2e, staffOf, stretchedTarget, toast } from './support/mock-api'
 import { asNewVisitor } from './support/client-address'
 import { e2eDatabase } from './support/database'
 import { authPost, signInHttp } from './support/http-auth'
@@ -91,7 +91,7 @@ describe('adding staff', () => {
     const { page, api } = await open(undefined, {
       'POST /admin/staff': ({ body }) => {
         sent = body
-        return { staff: staffOf('staff-9', 'Dara', { email: 'dara@example.com', mustChangePassword: true }), temporaryPassword: 'Hq7x-3mPa-kR9t-Wz2c' }
+        return { staff: staffOf('staff-9', 'Dara', { email: 'dara@example.com', mustChangePassword: true }), temporaryPassword: 'Hq7x-3mPa-kR9t-Wz2c', passwordLost: false }
       },
     })
     await page.getByRole('button', { name: 'Add staff member' }).first().click()
@@ -133,6 +133,71 @@ describe('adding staff', () => {
     expect(writes(api.calls)).toEqual(['POST /admin/staff'])
   })
 
+  async function fillDara(page: Page) {
+    await page.getByRole('button', { name: 'Add staff member' }).first().click()
+    const form = page.getByRole('dialog', { name: 'Add staff member' })
+    await form.getByLabel('Name', { exact: true }).fill('Dara')
+    await form.getByLabel(/^Email/).fill('dara@example.com')
+    await form.getByRole('checkbox', { name: AIRPORT.name }).check()
+    return form
+  }
+
+  it('a lost answer: checks what was saved, shows the person in the list and leads to a new password', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/staff /)
+    const dara = staffOf('staff-9', 'Dara', { email: 'dara@example.com', mustChangePassword: true })
+    let lost: Awaited<ReturnType<typeof loseAnswers>> = []
+    let again: unknown
+    const { page } = await open(undefined, {
+      'GET /admin/staff': paginatedHandler(() => (lost.length ? [SELF, SOPHEA, VANNA, dara] : [SELF, SOPHEA, VANNA])),
+      'POST /admin/staff': ({ body, headers }) => {
+        again = { body, key: headers['idempotency-key'] }
+        return { staff: dara, temporaryPassword: null, passwordLost: true } satisfies CreatedStaff
+      },
+      'POST /admin/staff/{id}/reset-password': () => ({ staff: { ...dara, version: dara.version + 1 }, temporaryPassword: 'Rt4k-9pQx-M2wz-7hNc' }) satisfies StaffPasswordReset,
+    })
+    lost = await loseAnswers(page, '/api/c/nuk/admin/staff', 1)
+    const form = await fillDara(page)
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+
+    const added = page.getByRole('dialog', { name: 'Dara was added' })
+    await added.getByText('The temporary password can\'t be shown').waitFor()
+    expect(again).toEqual(lost[0])
+    await form.waitFor({ state: 'detached' })
+    // Not by role: the page behind an open modal is hidden from it.
+    await page.locator('tr', { hasText: 'dara@example.com' }).waitFor()
+    await added.getByRole('button', { name: 'Reset password' }).click()
+    await page.getByRole('dialog', { name: 'Reset Dara\'s password?' }).or(page.getByRole('alertdialog')).getByRole('button', { name: 'Reset password' }).click()
+    await page.getByTestId('temporary-password').filter({ hasText: 'Rt4k-9pQx-M2wz-7hNc' }).waitFor()
+    await added.waitFor({ state: 'detached' })
+  })
+
+  it('no answer at all: says so, reads the list again, and finds an earlier try saved with other values', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/staff /)
+    const dara = staffOf('staff-9', 'Dara', { email: 'dara@example.com', mustChangePassword: true })
+    let lost: Awaited<ReturnType<typeof loseAnswers>> = []
+    const { page, api } = await open(undefined, {
+      'POST /admin/staff': ({ body, headers }) => {
+        // As the server: the key belongs to the request it was first saved with.
+        if (headers['idempotency-key'] !== lost[0]!.key || JSON.stringify(body) !== JSON.stringify(lost[0]!.body)) throw new MockFailure(422, 'IDEMPOTENCY_MISMATCH', 'This request reuses the key of a different request. Start the action again.')
+        return { staff: dara, temporaryPassword: null, passwordLost: true } satisfies CreatedStaff
+      },
+    })
+    lost = await loseAnswers(page, '/api/c/nuk/admin/staff', 2)
+    const reads = () => api.calls.filter(call => call === 'GET /admin/staff').length
+    const before = reads()
+    const form = await fillDara(page)
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    await form.getByText('No answer from the server').waitFor()
+    await expect.poll(reads).toBeGreaterThan(before)
+    expect(lost).toEqual([lost[0], lost[0]])
+
+    await form.getByLabel('Name', { exact: true }).fill('Dara Sok')
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    const added = page.getByRole('dialog', { name: 'Your first try was saved' })
+    await added.getByText('dara@example.com').waitFor()
+    await added.getByText('nobody else was added', { exact: false }).waitFor()
+  })
+
   it('needs a branch before sending anything', async () => {
     const { page, api } = await open()
     await page.getByRole('button', { name: 'Add staff member' }).first().click()
@@ -149,7 +214,7 @@ describe('adding staff', () => {
     const { page } = await open(undefined, {
       'POST /admin/staff': ({ body }) => {
         sent = body
-        return { staff: staffOf('staff-9', 'Dara'), temporaryPassword: null }
+        return { staff: staffOf('staff-9', 'Dara'), temporaryPassword: null, passwordLost: false }
       },
     })
     await page.getByRole('button', { name: 'Add staff member' }).first().click()
@@ -176,7 +241,7 @@ describe('adding staff', () => {
 
   it('says when an existing account got the access (no temporary password)', async () => {
     const { page } = await open(undefined, {
-      'POST /admin/staff': () => ({ staff: staffOf('staff-9', 'Dara', { admin: true, memberships: [] }), temporaryPassword: null }),
+      'POST /admin/staff': () => ({ staff: staffOf('staff-9', 'Dara', { admin: true, memberships: [] }), temporaryPassword: null, passwordLost: false }),
     })
     await page.getByRole('button', { name: 'Add staff member' }).first().click()
     const form = page.getByRole('dialog', { name: 'Add staff member' })
@@ -520,7 +585,7 @@ describe('Staff on the seeded server', () => {
     await database.execute({ sql: 'update user set email_verified = 1 where email = ?', args: [email] })
     database.close()
     const staff = '/api/c/nuk/admin/staff'
-    const headers = { 'content-type': 'application/json', 'origin': new URL(url('/')).origin, 'cookie': owner }
+    const headers = { 'content-type': 'application/json', 'origin': new URL(url('/')).origin, 'cookie': owner, 'idempotency-key': crypto.randomUUID() }
     const memberships = [seed.openBranchId, seed.closedBranchId].map(branchId => ({ branchId, role: 'staff' }))
     const created = await fetch(url(staff), {
       method: 'POST', headers, body: JSON.stringify({ name, email, admin: false, memberships }),
@@ -565,7 +630,7 @@ describe('Staff on the seeded server', () => {
     const [owner, beanOwner] = await Promise.all([signInHttp(seed.owner), signInHttp(seed.customers.beanOwner)])
     const origin = new URL(url('/')).origin
     const post = (path: string, cookie: string, body: unknown) => fetch(url(path), {
-      method: 'POST', headers: { 'content-type': 'application/json', origin, cookie }, body: JSON.stringify(body),
+      method: 'POST', headers: { 'content-type': 'application/json', origin, cookie, 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(body),
     })
     const read = (path: string, cookie: string) => fetch(url(path), { headers: { cookie } })
     const staff = '/api/c/nuk/admin/staff'

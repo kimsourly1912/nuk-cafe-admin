@@ -74,16 +74,16 @@ beforeAll(async () => {
   db = drizzle(d1 as never, { casing: 'snake_case' }) as unknown as Db
   ours = (await seedTenant(db, { name: 'Our cafe', slug: 'ours' })).id
   const admin = { userId: 'superadmin-1', requestId: 'req-1' }
-  const other = await createTenant(db, admin, { name: 'Other cafe', slug: 'other', branchName: 'Main', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Their owner', email: 'their@example.com' } })
+  const other = await createTenant(db, admin, { name: 'Other cafe', slug: 'other', branchName: 'Main', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Their owner', email: 'their@example.com' } }, crypto.randomUUID())
   theirs = other.tenant.id
 
   for (const name of [KHMER_17, ASCII_49, SYMBOLS, 'm'.repeat(80)]) {
-    await createTenant(db, admin, { name, slug: `c-${Math.abs([...name].reduce((h, c) => (h * 31 + c.codePointAt(0)!) | 0, 7))}`, branchName: 'Main', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Owner', email: `o${Math.abs([...name].reduce((h, c) => (h * 31 + c.codePointAt(0)!) | 0, 3))}@example.com` } })
+    await createTenant(db, admin, { name, slug: `c-${Math.abs([...name].reduce((h, c) => (h * 31 + c.codePointAt(0)!) | 0, 7))}`, branchName: 'Main', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Owner', email: `o${Math.abs([...name].reduce((h, c) => (h * 31 + c.codePointAt(0)!) | 0, 3))}@example.com` } }, crypto.randomUUID())
   }
 
   const owner = await seedFirstOwner(db, ours, { name: 'Our owner', email: 'owner@example.com' })
   const actor: Actor = { userId: owner!.staff.id, tenantId: ours, role: 'owner' }
-  for (const [i, name] of [KHMER_17, ASCII_49, SYMBOLS].entries()) await createStaff(db, actor, { name, email: `staff${i}@example.com`, admin: false, memberships: [] })
+  for (const [i, name] of [KHMER_17, ASCII_49, SYMBOLS].entries()) await createStaff(db, actor, { name, email: `staff${i}@example.com`, admin: false, memberships: [] }, crypto.randomUUID())
 
   for (const tenantId of [ours, theirs]) {
     const itemActor: Actor = { ...actor, tenantId }
@@ -203,7 +203,7 @@ describe('searching on real D1', { timeout: 60_000, tags: ['slow'] }, () => {
     await db.insert(branches).values([{ id: riverside, tenantId: ours, name: 'Riverside', timezone: 'Asia/Phnom_Penh', status: 'active', createdAt: new Date() }, { id: airport, tenantId: ours, name: 'Airport', timezone: 'Asia/Phnom_Penh', status: 'archived', createdAt: new Date() }])
     const ownerId = (await listStaff(db, { userId: 'x', tenantId: ours, role: 'owner' }, { page: 1, pageSize: 20, search: 'owner@example.com' })).items[0]!.id
     const actor: Actor = { userId: ownerId, tenantId: ours, role: 'owner' }
-    await createStaff(db, actor, { name: 'Dara Lead', email: 'dara@example.com', admin: false, memberships: [{ branchId: riverside, role: 'manager' }] })
+    await createStaff(db, actor, { name: 'Dara Lead', email: 'dara@example.com', admin: false, memberships: [{ branchId: riverside, role: 'manager' }] }, crypto.randomUUID())
     // Archived since: the person keeps their row at the second branch.
     const dara = (await listStaff(db, actor, { page: 1, pageSize: 20, search: 'dara@' })).items[0]!
     await db.run(sql`insert into branch_staff (tenant_id, branch_id, user_id, role) values (${ours}, ${airport}, ${dara.id}, 'staff')`)
