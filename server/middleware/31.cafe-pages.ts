@@ -7,7 +7,7 @@ import { pageOpensWhilePaused } from '#shared/contracts/paused-cafe'
 /**
  * A cafe's pages (`/c/<slug>/…`, D141) answer only for a cafe that exists and isn't paused: an
  * unknown address is the "Cafe not found" page, a paused cafe the "Ordering is paused" page (D143),
- * except on the pages that finish or follow its existing orders (D320).
+ * except on the pages that finish or follow its existing orders (D323).
  * Checked on the page request itself, so a server-rendered menu never renders an empty shell for an
  * address that names no cafe. An address a cafe had before redirects to its current one (D142).
  * The API checks its own (`requireTenant`).

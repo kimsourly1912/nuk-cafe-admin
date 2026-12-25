@@ -24,13 +24,13 @@ async function sessionUser(event: H3Event): Promise<SessionUser | null> {
   return (session?.user as SessionUser | undefined) ?? null
 }
 
-/** `paused`: the platform paused the cafe, and this route is one that still works (D320). */
+/** `paused`: the platform paused the cafe, and this route is one that still works (D323). */
 export interface RequestTenant { id: string, slug: string, name: string, paused?: true }
 
 /**
  * The tenant this request acts in (D134, D140): the one its path names (`/api/c/<slug>/…`),
  * resolved once per request; unknown 404, suspended 403 `TENANT_SUSPENDED` unless the route is one
- * that finishes existing orders (`shared/contracts/paused-cafe.ts`, D320). The path only names
+ * that finishes existing orders (`shared/contracts/paused-cafe.ts`, D323). The path only names
  * it: whether the caller may act there is the helpers' check below. Public routes call it
  * directly; the helpers below call it for the others. A route outside `/api/c/<slug>/` has no
  * tenant: 404.

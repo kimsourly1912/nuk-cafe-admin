@@ -9,7 +9,7 @@ import { setupE2e } from './support/mock-api'
 
 await setupE2e()
 
-// The platform pauses a cafe that has orders (D142, D320), on the built server and its seeded
+// The platform pauses a cafe that has orders (D142, D323), on the built server and its seeded
 // database, no mocks: no new orders, and the ones it has are finished. Resting Cafe is only this
 // file's; its owner also works at the counter.
 

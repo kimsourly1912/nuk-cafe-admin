@@ -22,7 +22,7 @@ const handler = new OpenAPIHandler<ApiContext>(apiRouter, {
       // Our access helpers read the cafe and ids from the route's parameters (`requireTenant`,
       // `readIdParam`): give them the ones in this procedure's path, never a body field.
       event.context.params = pathParams(procedure['~orpc'].route.path ?? '/', apiPathOf(event))
-      // `requireTenant` lets a paused cafe through only for the procedures on that list (D320).
+      // `requireTenant` lets a paused cafe through only for the procedures on that list (D323).
       event.context.worksWhilePaused = worksWhilePaused(procedure['~orpc'].route)
       try {
         return await next()

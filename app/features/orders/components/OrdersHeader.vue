@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The header of the customer's order pages: the cafe (back to the menu; to Your orders while it is paused, D320), color mode and the account. */
+/** The header of the customer's order pages: the cafe (back to the menu; to Your orders while it is paused, D323), color mode and the account. */
 import { AccountButton } from '~/features/account'
 
 const tenantPath = useTenantPath()

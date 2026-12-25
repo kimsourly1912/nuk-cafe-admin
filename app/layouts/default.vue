@@ -9,7 +9,7 @@ import { SupportBanner } from '~/features/support'
 const { user, logout, can } = useAuth()
 /** A support visit, or support allowed: the strip above the admin (P5, D193). */
 const supportStrip = computed(() => Boolean(user.value?.support || user.value?.supportAllowedUntil))
-/** The platform paused the cafe (D320): the strip says so, with the ways to what still works. */
+/** The platform paused the cafe (D323): the strip says so, with the ways to what still works. */
 const cafePause = useCafePause()
 const cafePaused = computed(() => cafePause.paused.value && !user.value?.support)
 const strip = computed(() => supportStrip.value || cafePaused.value)

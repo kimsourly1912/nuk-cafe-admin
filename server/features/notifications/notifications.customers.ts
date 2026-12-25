@@ -134,7 +134,7 @@ const CLAIM_MS = 2 * MINUTE
  * goes through here: one atomic claim on the order's row, then the send, then a completion fenced
  * by the subscription and the claim's token. Overlapping senders find the claim taken and send
  * nothing; a sender that lost its claim (its lease ended, the chat was replaced) completes nothing.
- * A paused cafe's order can still be collected, so its message goes out too (D320).
+ * A paused cafe's order can still be collected, so its message goes out too (D323).
  * `onBusy`: what a sender does when another holds the claim: the event throws (to be retried), the
  * others leave it (the holder or the schedule follows up).
  */

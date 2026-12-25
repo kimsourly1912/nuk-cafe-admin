@@ -24,7 +24,7 @@ function usePolling(active: () => boolean, pending: () => boolean, refresh: () =
 /**
  * One order (`GET /api/shop/orders/{id}`), refreshed while it's still in progress, and when it
  * last arrived ("Updated just now"). Browser-only: only its customer may read it. It goes on while the
- * platform has paused the cafe (D320).
+ * platform has paused the cafe (D323).
  */
 export function useOrderTracking(id: MaybeRefOrGetter<string>) {
   const query = useApiQuery(

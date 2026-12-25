@@ -8,7 +8,7 @@ export const HEADER_REFRESH_MS = 30_000
 function openingAlone(branchId: MaybeRefOrGetter<string>): ComputedRef<BranchOpening | null> {
   const { data, pending, refresh } = useApiQuery('counter:branch-status', request => apiClient.public.branches.list(undefined, request), { server: false })
   const visibility = useDocumentVisibility()
-  // Refused while the platform has paused the whole cafe (D320).
+  // Refused while the platform has paused the whole cafe (D323).
   const { paused } = useCafePause()
   useIntervalFn(() => {
     if (visibility.value === 'visible' && !paused.value && !pending.value) void refresh()

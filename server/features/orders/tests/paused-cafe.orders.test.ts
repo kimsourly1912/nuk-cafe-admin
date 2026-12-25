@@ -20,7 +20,7 @@ import { interleaved } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 
-// A cafe the platform paused (D320) takes no new order, and its staff take the ones it has to their
+// A cafe the platform paused (D323) takes no new order, and its staff take the ones it has to their
 // end. The pause is committed by the real service, in the middle of each command where the race
 // matters; which routes get this far is server/tests/paused-cafe.test.ts.
 

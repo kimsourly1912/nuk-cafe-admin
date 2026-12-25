@@ -30,7 +30,7 @@ export function workspaceUrl(slug: string, workspace: Workspace) {
   return tenantUrl(slug, workspace === 'admin' ? '/admin' : '/counter')
 }
 
-/** Whether a workspace opens in this cafe: while the platform has it paused, only its counter, to finish orders (D320). */
+/** Whether a workspace opens in this cafe: while the platform has it paused, only its counter, to finish orders (D323). */
 const opensIn = (cafe: AccountCafe, workspace: Workspace) => cafe.workspaces.includes(workspace) && (cafe.status === 'active' || workspace === 'counter')
 
 /** The cafes, other than the one of `currentSlug`, whose `workspace` opens. */

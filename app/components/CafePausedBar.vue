@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The bar on a staff page of a cafe the platform has paused (D320, `useCafePause`): what the pause
+ * The bar on a staff page of a cafe the platform has paused (D323, `useCafePause`): what the pause
  * means here (the default slot) and, at the end, links to what still works (`actions`).
  */
 </script>

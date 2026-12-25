@@ -55,7 +55,7 @@ const { current: pause, pausedUntil, resume } = useBranchPause(branchId, { fromQ
 const canResume = computed(() => can(branchId.value, 'branch:pause'))
 const pauseDetail = computed(() => [pause.value?.pausedByName && `By ${pause.value.pausedByName}`, pause.value?.reason].filter(Boolean).join(' · ') || undefined)
 
-// The platform paused the whole cafe (D320): the header says so; no order can arrive.
+// The platform paused the whole cafe (D323): the header says so; no order can arrive.
 const { paused: cafePaused } = useCafePause()
 
 const { isCompact } = useLayoutContext()

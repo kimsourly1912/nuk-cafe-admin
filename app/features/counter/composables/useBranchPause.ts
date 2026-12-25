@@ -25,7 +25,7 @@ function pauseInQueue(branchId: MaybeRefOrGetter<string>): PauseSource {
 function pauseAlone(branchId: MaybeRefOrGetter<string>): PauseSource {
   const { data, pending, refresh } = useApiQuery(() => `counter:pause:${toValue(branchId)}`, request => apiClient.counter.pause.get({ branchId: toValue(branchId) }, request), { server: false })
   const visibility = useDocumentVisibility()
-  // Refused while the platform has paused the whole cafe (D320).
+  // Refused while the platform has paused the whole cafe (D323).
   const { paused } = useCafePause()
   useIntervalFn(() => {
     if (visibility.value === 'visible' && !paused.value && !pending.value) void refresh()

@@ -10,7 +10,7 @@ const answer = (status: number, options: { path?: string, header?: boolean, code
   _data: options.code ? { data: { code: options.code } } : undefined,
 })
 
-describe('useCafePause (D320)', () => {
+describe('useCafePause (D323)', () => {
   beforeEach(() => {
     const states = new Map<string, unknown>()
     vi.stubGlobal('useState', (key: string, init: () => unknown) => {

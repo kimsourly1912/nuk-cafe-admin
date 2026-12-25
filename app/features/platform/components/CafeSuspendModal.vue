@@ -2,7 +2,7 @@
 /**
  * Pause a cafe (D142): why, for the platform team (customers only see that ordering is paused). The
  * cafe takes no new orders and nothing in it can be changed until it's resumed, but its staff finish
- * the orders it already has (D320); nothing is deleted.
+ * the orders it already has (D323); nothing is deleted.
  */
 import type { FormSubmitEvent } from '@nuxt/ui'
 import * as v from 'valibot'

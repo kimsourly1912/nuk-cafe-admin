@@ -11,7 +11,7 @@ interface CafeAnswer {
 }
 
 /**
- * Whether the platform has paused the cafe on screen (D320), as its API last said: an answer from a
+ * Whether the platform has paused the cafe on screen (D323), as its API last said: an answer from a
  * route that still works carries `X-Cafe-Paused`, every other route refuses with `TENANT_SUSPENDED`.
  * `plugins/cafe-pause.client.ts` notices Resume. Not the branch's own pause of online orders
  * (`useBranchPause`, D199). Only for what to show: the server decides what works.

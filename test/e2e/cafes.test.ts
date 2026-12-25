@@ -173,7 +173,7 @@ describe('each cafe by its own name (D143)', () => {
     await page.goto(url('/c/quiet-corner/admin'))
     await page.getByRole('heading', { name: 'This cafe is paused' }).waitFor()
     await page.getByText(/Quiet Corner is paused by the platform team/).waitFor()
-    // Its counter opens, to finish the orders it has (D320; `cafe-paused.test.ts`).
+    // Its counter opens, to finish the orders it has (D323; `cafe-paused.test.ts`).
     await page.getByRole('link', { name: 'Open the counter' }).click()
     await page.waitForURL(address => address.pathname === '/c/quiet-corner/counter/sign-in')
   })

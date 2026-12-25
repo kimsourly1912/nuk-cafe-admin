@@ -432,8 +432,8 @@ describe('the ready message\'s delivery: one claim, durable recovery', () => {
     expect(await row()).toMatchObject({ chatId: null, retryAt: null })
   })
 
-  // The order can be collected during a pause (D320), so its customer hears of it then, not after Resume.
-  describe('while the cafe is paused (D320)', () => {
+  // The order can be collected during a pause (D323), so its customer hears of it then, not after Resume.
+  describe('while the cafe is paused (D323)', () => {
     const setCafe = (cafeStatus: 'active' | 'suspended') => db.update(organization).set({ status: cafeStatus }).where(eq(organization.id, TEST_TENANT))
 
     it('the message goes out once when the counter marks it ready, and not again after Resume', async () => {

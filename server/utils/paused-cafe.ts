@@ -9,7 +9,7 @@ const openRoutes = new Set(PAUSED_CAFE_PROCEDURES.map((name) => {
   return keyOf((procedure as AnyContractProcedure)['~orpc'].route)
 }))
 
-/** Whether this procedure of the API contract answers for a paused cafe (D320). */
+/** Whether this procedure of the API contract answers for a paused cafe (D323). */
 export function worksWhilePaused(route: { method?: string, path?: string }): boolean {
   return openRoutes.has(keyOf(route))
 }

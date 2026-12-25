@@ -5,7 +5,7 @@ import { classifyError } from '~/features/errors'
 const CHECK_MS = 30_000
 
 /**
- * Pages of a paused cafe recover by themselves after Resume (D320, `useCafePause`): while the pause
+ * Pages of a paused cafe recover by themselves after Resume (D323, `useCafePause`): while the pause
  * lasts and the tab is visible, the cafe's public profile is asked every 30 seconds and on return to
  * the tab. Once it is back, the paused page loads again and every other page refreshes its data.
  */

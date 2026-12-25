@@ -28,7 +28,7 @@ const tenantRoleOf = (role: string | undefined): TenantRole | undefined =>
  * The tenant a request's path names (`/api/c/<slug>/…`, D140). The only way a request gets a
  * tenant: nothing falls back to a default or the oldest cafe (D221). Unknown: 404 (nothing says whether
  * a cafe ever had that address); suspended: 403 `TENANT_SUSPENDED`, or with `allowPaused` the cafe
- * marked `paused` (only for what finishes its existing orders, D320).
+ * marked `paused` (only for what finishes its existing orders, D323).
  */
 export async function tenantBySlug(db: Db, slug: string, options: { allowPaused?: boolean } = {}): Promise<{ id: string, slug: string, name: string, paused?: true }> {
   const tenant = await findTenantBySlug(db, slug)

@@ -17,7 +17,7 @@ import type { Db } from '#server/utils/batch'
 import { addBranchStaff, createAdmin, createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { newId } from '#server/utils/ids'
 
-// While the platform has paused a cafe (D320), a route works only when `shared/contracts/paused-cafe.ts`
+// While the platform has paused a cafe (D323), a route works only when `shared/contracts/paused-cafe.ts`
 // lists it. Every route of the contract is really asked here, through the API's own handler, access
 // checks and a paused cafe in the database: a new route is refused until someone lists it, and this
 // file's own copy of the list makes that a decision someone reviews.

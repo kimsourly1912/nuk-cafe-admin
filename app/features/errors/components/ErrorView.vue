@@ -14,7 +14,7 @@ const props = defineProps<{
   cafeName: string
   logoUrl: string | null
   home: { label: string, path: string }
-  /** On the paused page: what still works there (D320). */
+  /** On the paused page: what still works there (D323). */
   pausedLinks: { label: string, to: string }[]
 }>()
 

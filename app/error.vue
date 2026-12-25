@@ -30,7 +30,7 @@ const home = !slug
     ? { label: 'Back to dashboard', path: tenantUrl(slug, '/admin') }
     : inCounter ? { label: 'Back to the counter', path: tenantUrl(slug, '/counter') } : { label: 'Back to the menu', path: tenantUrl(slug, '/') }
 
-// A paused cafe's existing orders go on (D320). A full page load: this page replaced the app.
+// A paused cafe's existing orders go on (D323). A full page load: this page replaced the app.
 const pausedLinks = !slug
   ? []
   : inAdmin

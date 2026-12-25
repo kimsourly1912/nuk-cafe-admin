@@ -1,5 +1,5 @@
 /**
- * What still works while the platform has paused a cafe (D320): no new orders, but its staff finish
+ * What still works while the platform has paused a cafe (D323): no new orders, but its staff finish
  * the ones it already has. **Deny by default**: every API route and page of a cafe that isn't named
  * here is refused with 403 `TENANT_SUSPENDED` (`requireTenant`, `server/middleware/31.cafe-pages.ts`),
  * and `server/tests/paused-cafe.test.ts` goes through all of them. Being listed only lets a request

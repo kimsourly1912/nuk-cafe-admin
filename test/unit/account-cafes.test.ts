@@ -5,7 +5,7 @@ import { changePasswordTargetOf, otherAccess, otherCafes, workspaceUrl } from '~
 const cafe = (slug: string, overrides: Partial<AccountCafe> = {}): AccountCafe => ({ slug, name: slug, logoUrl: null, status: 'active', workspaces: ['admin', 'counter'], ...overrides })
 
 describe('switching cafes', () => {
-  it('offers the other cafes where the workspace opens: of a paused one, only its counter (D320)', () => {
+  it('offers the other cafes where the workspace opens: of a paused one, only its counter (D323)', () => {
     const cafes = [cafe('nuk'), cafe('brown-bean', { workspaces: ['counter'] }), cafe('quiet-corner', { status: 'suspended' }), cafe('tea-house')]
     expect(otherCafes(cafes, 'nuk', 'admin').map(c => c.slug)).toEqual(['tea-house'])
     expect(otherCafes(cafes, 'nuk', 'counter').map(c => c.slug)).toEqual(['brown-bean', 'quiet-corner', 'tea-house'])
@@ -30,7 +30,7 @@ describe('a refused sign-in (D239)', () => {
     expect(otherAccess([], 'nuk', 'admin', true)).toEqual({ here: null, elsewhere: false, platform: true })
     // A customer: nothing, so the sign-in signs out again.
     expect(otherAccess([], 'nuk', 'admin')).toBeNull()
-    // Paused cafes: their counter still opens, their admin doesn't (D320).
+    // Paused cafes: their counter still opens, their admin doesn't (D323).
     expect(otherAccess([cafe('nuk', { workspaces: ['counter'], status: 'suspended' })], 'nuk', 'admin')).toEqual({ here: 'counter', elsewhere: false, platform: false })
     expect(otherAccess([cafe('nuk', { status: 'suspended' })], 'nuk', 'counter')).toBeNull()
     expect(otherAccess([cafe('quiet-corner', { status: 'suspended' })], 'nuk', 'admin')).toEqual({ here: null, elsewhere: true, platform: false })

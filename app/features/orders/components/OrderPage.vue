@@ -10,7 +10,7 @@
  * while it's in progress and the tab is visible (D114). Browser-only (`routeRules`): only its
  * customer may read it (`GET /api/shop/orders/{id}`: anyone else's is "not found", like an unknown id).
  * While the platform has paused the cafe a note says so and the order goes on; only what leads to a new
- * order is left out (D320).
+ * order is left out (D323).
  */
 import { useIntervalFn } from '@vueuse/core'
 import type { Order } from '#shared/contracts/orders'

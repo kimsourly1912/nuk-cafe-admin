@@ -5,7 +5,7 @@
  * managers and owners (Dining tables and Reports, D198; Pause or Resume online orders, D199;
  * each by the session's permissions at the branch, D240, and the server checks again), the color mode and the user menu (the chime on or off, another branch, another cafe (D144), change password,
  * install app (D203), Switch person (account security Q4), sign out). While the platform has paused
- * the cafe (D320), a bar under it says so and only what finishes existing orders stays.
+ * the cafe (D323), a bar under it says so and only what finishes existing orders stays.
  */
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { useAccountCafes } from '~/features/cafe'

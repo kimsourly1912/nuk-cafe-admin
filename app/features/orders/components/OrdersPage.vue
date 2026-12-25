@@ -15,7 +15,7 @@ import OrdersPausedNote from './OrdersPausedNote.vue'
 import bagPicture from '~/assets/illustrations/cafe-shopping-bag.svg?no-inline'
 
 const tenantPath = useTenantPath()
-// No way to the menu while the platform has paused the cafe (D320).
+// No way to the menu while the platform has paused the cafe (D323).
 const { paused: cafePaused } = useCafePause()
 
 const route = useRoute()

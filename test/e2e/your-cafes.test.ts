@@ -74,7 +74,7 @@ describe('Your cafes', () => {
     return page
   }
 
-  it('lists each cafe with its role and the workspaces the account may open; of a paused one, only its counter (D320)', async () => {
+  it('lists each cafe with its role and the workspaces the account may open; of a paused one, only its counter (D323)', async () => {
     const page = await open([BROWN, NUK, KIOSK, QUIET], 'user')
     await page.getByRole('heading', { name: 'Your cafes' }).waitFor()
     expect(await page.getByRole('link', { name: 'Admin, Brown Bean' }).getAttribute('href')).toBe('/c/brown-bean/admin')

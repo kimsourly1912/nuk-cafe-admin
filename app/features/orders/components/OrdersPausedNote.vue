@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The customer's order pages while the platform has paused the cafe (D320): no new orders, theirs go on. */
+/** The customer's order pages while the platform has paused the cafe (D323): no new orders, theirs go on. */
 defineProps<{
   /** An order here isn't finished yet. */
   inProgress: boolean

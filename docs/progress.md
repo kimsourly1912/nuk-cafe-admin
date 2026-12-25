@@ -4,7 +4,7 @@
 
 ### Finishing the orders of a paused cafe (2026-12-25)
 
-- [#446](https://github.com/kimsourly1912/nuk-cafe-admin/pull/446) lets staff finish, customers follow and owners refund the orders a paused cafe already has, from one list of routes that refuses the rest (owner's decision, D320), shows an ended ban as ended, makes the account pages follow a former address, and fixes the cause of the flaky checkout browser test.
+- [#446](https://github.com/kimsourly1912/nuk-cafe-admin/pull/446) lets staff finish, customers follow and owners refund the orders a paused cafe already has, from one list of routes that refuses the rest (owner's decision, D323), shows an ended ban as ended, makes the account pages follow a former address, and fixes the cause of the flaky checkout browser test.
 
 ### First load test: 5,000 users a day (2026-12-25)
 
