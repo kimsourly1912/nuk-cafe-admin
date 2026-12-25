@@ -14,7 +14,7 @@ await setupE2e()
 // happened, the next try is accepted, and nothing is ever sent again by itself. Mocked API.
 
 const ACCOUNT: PlatformAccountDetail = {
-  id: 'acc-1', name: 'Sokha Lead', email: 'sokha@example.com', emailVerified: true, isSuperadmin: false, ownerOf: 0, staffOf: 1, ban: null,
+  id: 'acc-1', name: 'Sokha Lead', email: 'sokha@example.com', emailVerified: true, isSuperadmin: false, ownerOf: 0, staffOf: 1, ban: null, endedBan: null,
   createdAt: '2026-10-01T03:00:00.000Z', cafes: [], mustChangePassword: false, twoFactorEnabled: true, activeSessions: 2, lastActiveAt: null, version: 10,
 }
 const owner = (id: string, name: string) => ({ id, name, email: `${id}@example.com`, banned: false, staffAccess: false })

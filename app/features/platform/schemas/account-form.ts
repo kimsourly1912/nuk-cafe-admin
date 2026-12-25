@@ -14,6 +14,9 @@ export function banLine(ban: AccountBan): string {
   return ban.until ? `Banned until ${formatDateTime(ban.until)}` : 'Banned until unbanned'
 }
 
+/** A timed ban that is over: the account can sign in, and be banned again. */
+export const endedBanLine = (ban: AccountBan) => ban.until ? `Ban ended ${formatDateTime(ban.until)}` : 'Ban ended'
+
 /** How long a ban lasts: the ban dialog's choices. */
 export const BAN_DURATIONS = [
   { label: 'Until I unban them', value: 'forever' },

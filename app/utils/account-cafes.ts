@@ -30,9 +30,12 @@ export function workspaceUrl(slug: string, workspace: Workspace) {
   return tenantUrl(slug, workspace === 'admin' ? '/admin' : '/counter')
 }
 
-/** The cafes, other than the one of `currentSlug`, whose `workspace` opens (active ones only). */
+/** Whether a workspace opens in this cafe: while the platform has it paused, only its counter, to finish orders (D323). */
+const opensIn = (cafe: AccountCafe, workspace: Workspace) => cafe.workspaces.includes(workspace) && (cafe.status === 'active' || workspace === 'counter')
+
+/** The cafes, other than the one of `currentSlug`, whose `workspace` opens. */
 export function otherCafes(cafes: readonly AccountCafe[] | null | undefined, currentSlug: string, workspace: Workspace) {
-  return (cafes ?? []).filter(cafe => cafe.slug !== currentSlug && cafe.status === 'active' && cafe.workspaces.includes(workspace))
+  return (cafes ?? []).filter(cafe => cafe.slug !== currentSlug && opensIn(cafe, workspace))
 }
 
 /** The platform console's home (D142); its own sign-in and session decide access there. */
@@ -48,7 +51,7 @@ export type WorkspaceDoor = Workspace | 'console'
 export interface OtherAccess {
   /** This cafe's other workspace, when it opens: a manager refused by the admin app works at the counter. */
   here: Workspace | null
-  /** Whether it works at another active cafe (Your cafes lists it), whatever the workspace. */
+  /** Whether it works at another cafe that opens (Your cafes lists it), whatever the workspace. */
   elsewhere: boolean
   /** A platform team account (super admin): it never opens a cafe's data, only the console (D135, D193). */
   platform: boolean
@@ -59,9 +62,9 @@ export const NO_OTHER_ACCESS: OtherAccess = { here: null, elsewhere: false, plat
 
 /** What `cafes` (and the console) open other than `workspace` at `currentSlug`; `null` when nothing does (a customer). */
 export function otherAccess(cafes: readonly AccountCafe[], currentSlug: string, workspace: WorkspaceDoor, platform = false): OtherAccess | null {
-  const active = cafes.filter(cafe => cafe.status === 'active')
-  const here = active.find(cafe => cafe.slug === currentSlug)?.workspaces.find(w => w !== workspace) ?? null
-  const elsewhere = active.some(cafe => cafe.slug !== currentSlug && cafe.workspaces.length > 0)
+  const current = cafes.find(cafe => cafe.slug === currentSlug)
+  const here = current?.workspaces.find(w => w !== workspace && opensIn(current, w)) ?? null
+  const elsewhere = cafes.some(cafe => cafe.slug !== currentSlug && cafe.workspaces.some(w => opensIn(cafe, w)))
   return here || elsewhere || platform ? { here, elsewhere, platform } : null
 }
 

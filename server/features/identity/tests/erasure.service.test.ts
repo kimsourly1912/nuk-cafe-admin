@@ -382,29 +382,18 @@ describe('deleting an account', () => {
     expect((await userRow(sophal.id)).name).toBe('Deleted account')
   })
 
-  it('an order at a suspended cafe doesn\'t hold it up; another cafe\'s still does (D317)', async () => {
+  it('waits for an order at a paused cafe too, by name: its staff can finish it (D323)', async () => {
     const sophal = await customer('sophal@example.com')
-    await order(sophal.id, 'ready', OTHER)
-    const here = await order(sophal.id, 'preparing')
+    const there = await order(sophal.id, 'ready', OTHER)
     await db.update(organization).set({ status: 'suspended' }).where(eq(organization.id, OTHER))
-    await expectApiError(() => remove(sophal), 409, 'ORDER_IN_PROGRESS', undefined, `You have an order in progress at Cafe ${TEST_TENANT}. Delete your account once it's picked up or cancelled.`)
+    await expectApiError(() => remove(sophal), 409, 'ORDER_IN_PROGRESS', undefined, `You have an order in progress at Cafe ${OTHER}. Delete your account once it's picked up or cancelled.`)
+    // The write's own check refuses it as well.
+    await expectApiError(() => remove(sophal, undefined, { cafesWithOrderInProgress: async () => [] }), 409, 'VERSION_CONFLICT')
     await untouched(sophal, 'sophal@example.com')
 
-    await db.update(orders).set({ status: 'completed' }).where(eq(orders.id, here))
+    await db.update(orders).set({ status: 'completed' }).where(eq(orders.id, there))
     await remove(sophal)
     expect((await userRow(sophal.id)).name).toBe('Deleted account')
-  })
-
-  it('writes nothing when the suspended cafe is resumed while it is being deleted (D317)', async () => {
-    const sophal = await customer('sophal@example.com')
-    await order(sophal.id, 'ready', OTHER)
-    await db.update(organization).set({ status: 'suspended' }).where(eq(organization.id, OTHER))
-    const resumedMeanwhile = async () => {
-      await db.update(organization).set({ status: 'active' }).where(eq(organization.id, OTHER))
-      return []
-    }
-    await expectApiError(() => remove(sophal, undefined, { cafesWithOrderInProgress: resumedMeanwhile }), 409, 'VERSION_CONFLICT')
-    await untouched(sophal, 'sophal@example.com')
   })
 
   it('writes nothing when access is given while it is being deleted (the write checks again)', async () => {

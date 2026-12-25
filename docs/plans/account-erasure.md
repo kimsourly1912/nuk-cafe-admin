@@ -14,7 +14,7 @@ A customer deletes their own account. The cafes keep its orders and payments (ke
   | Wrong password | 400 `WRONG_PASSWORD` (on `password`) |
   | A member of any cafe, or staff at any branch | 409 `ACCOUNT_HAS_ACCESS`, naming the cafes: the owner removes the access first, so a cafe never loses its last owner |
   | A super admin | 409 `ACCOUNT_HAS_ACCESS`: another super admin removes the role first |
-  | An order waiting for payment, being made or ready, in any cafe that isn't suspended (D317) | 409 `ORDER_IN_PROGRESS`, naming the cafes |
+  | An order waiting for payment, being made or ready, in any cafe, a paused one too (D323) | 409 `ORDER_IN_PROGRESS`, naming the cafes |
   | Access, the platform role, the email or an order changed between the checks and the write; a second request at once | 409 `VERSION_CONFLICT`, nothing written |
   | More than 3 tries a minute from one address | 429 `RATE_LIMITED` |
 

@@ -16,8 +16,9 @@ export interface DeleteAccountOptions {
   /** Better Auth's check of the password against the signed-in session (`verifyPassword`). */
   verifyPassword: (password: string) => Promise<boolean>
   /**
-   * The orders feature's: the cafes, by name, where the account has an order in progress (never a
-   * suspended one: nobody can finish an order there, D317), and the guard statement that repeats it in the batch. Passed in by the route: orders already imports identity.
+   * The orders feature's: the cafes, by name, where the account has an order in progress (a
+   * paused one too: its staff finish it, D323), and the guard statement that repeats it in the batch.
+   * Passed in by the route: orders already imports identity.
    */
   cafesWithOrderInProgress: () => Promise<string[]>
   noOrderInProgress: Statement
@@ -39,7 +40,7 @@ export interface DeleteAccountOptions {
  * orders and payments reference it, and the cafes keep them. Refused, writing nothing: a guest (the
  * 90-day cleanup empties those, D236), a wrong password, a platform account, an account that still
  * works at a cafe (its owner removes the access first, so a cafe never loses its last owner), an
- * order in progress at a cafe that isn't suspended. Those two name the cafes. One batch: who the account was replaced, every way back in deleted, each cafe's
+ * order in progress at any cafe, a paused one too (D323). Those two name the cafes. One batch: who the account was replaced, every way back in deleted, each cafe's
  * profile anonymised, the "account deleted" email (to a verified address only, so a bot's fake
  * addresses cost no mail), the audit entry (the id only). The write repeats every check.
  */

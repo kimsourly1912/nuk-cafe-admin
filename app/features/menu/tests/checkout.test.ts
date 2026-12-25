@@ -91,6 +91,8 @@ describe('a refused order', () => {
     expect(placeFailure(ApiError.fromResponse(401, {})).kind).toBe('signIn')
     expect(placeFailure(new TypeError('Failed to fetch'))).toEqual({ kind: 'retry', message: 'We couldn\'t confirm your order. Try again: you won\'t get a second order.' })
     expect(placeFailure(ApiError.fromResponse(500, {})).kind).toBe('retry')
+    // The platform paused the cafe meanwhile (D323): the same key again after Resume.
+    expect(placeFailure(refused(403, 'TENANT_SUSPENDED'))).toMatchObject({ kind: 'retry', message: expect.stringContaining('paused right now'), untilOrderable: true })
   })
 })
 

@@ -9,13 +9,13 @@ import type { Actor, BranchActor, SessionUser } from '#server/features/identity'
 import { createCategory, createItem, publishItem } from '#server/features/menu'
 import { auditEvents, idempotencyKeys } from '#server/features/platform/platform.schema'
 import { hashRequest } from '#server/features/platform/platform.rules'
-import { cancelOrderAtCounter, completeOrder, getCounterOrderHistory, listCounterQueue, markOrderReady, payOrder } from '#server/features/orders/counter.service'
+import { cancelOrderAtCounter, completeOrder, getCounterOrderHistory, listCounterQueue, listFinishedToday, markOrderReady, payOrder } from '#server/features/orders/counter.service'
 import { counterPayments, orderEvents, orders } from '#server/features/orders/orders.schema'
 import { placersOf } from '#server/features/orders/orders.repository'
 import { cafesWithOrderInProgress, placeOrder, requireNoOrderInProgress } from '#server/features/orders/orders.service'
 import { refundOrder } from '#server/features/orders/refund.service'
 import { reportSummary } from '#server/features/orders/reports.service'
-import { resumeTenant, suspendTenant } from '#server/features/tenants'
+import { suspendTenant } from '#server/features/tenants'
 import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
@@ -248,14 +248,13 @@ describe('retries and races', () => {
   })
 })
 
-// Rule D (D317): the cafe was suspended, so its order didn't hold up the customer's deletion.
-describe('an order whose customer deleted their account while the cafe was suspended', () => {
-  it('is finished, cancelled or refunded as usual once the cafe is back, under "Deleted account"', async () => {
+// D323: a paused cafe's orders hold up the deletion, and its staff finish them during the pause.
+describe('a customer who deletes their account while the cafe is paused', () => {
+  it('waits until the counter finished their orders; a completed one is still refunded, under "Deleted account"', async () => {
     const [ready, preparing, completed] = [await order('ready'), await order('preparing'), await order('completed')]
-    const platform = { userId: owner.userId }
-    await suspendTenant(db, platform, TEST_TENANT, { version: 1, reason: 'Unpaid invoice' })
+    await suspendTenant(db, { userId: owner.userId }, TEST_TENANT, { version: 1, reason: 'Unpaid invoice' })
     const me = { id: sokha.userId, name: 'Sokha Chan', email: 'sokha@example.com' } as SessionUser
-    await deleteAccount(db, me, { password: 'checked by Better Auth' }, {
+    const remove = () => deleteAccount(db, me, { password: 'checked by Better Auth' }, {
       verifyPassword: async () => true,
       cafesWithOrderInProgress: () => cafesWithOrderInProgress(db, sokha.userId),
       noOrderInProgress: requireNoOrderInProgress(db, sokha.userId),
@@ -263,14 +262,15 @@ describe('an order whose customer deleted their account while the cafe was suspe
       orderAlertErasure: [],
       orderPlacers: placersOf(db, sokha.userId),
     })
-    expect(await paymentRow(ready)).toMatchObject({ amountMinor: 875, returnedAt: null })
-    await resumeTenant(db, platform, TEST_TENANT, { version: 2 })
-
-    const queue = (await listCounterQueue(db, cashier, at(MON, '12:30'))).orders
-    expect(queue.map(o => [o.id, o.customer.name]).sort()).toEqual([[ready, 'Deleted account'], [preparing, 'Deleted account']].sort())
+    await expectApiError(remove, 409, 'ORDER_IN_PROGRESS')
     expect(await completeOrder(db, cashier, ready, { version: 3 }, key(), at(MON, '12:31'))).toMatchObject({ status: 'completed' })
+    await expectApiError(remove, 409, 'ORDER_IN_PROGRESS')
     expect(await cancelOrderAtCounter(db, cashier, preparing, { version: 2, reason: 'customer_changed_mind', returnMethod: 'cash', note: null }, key(), at(MON, '12:32'))).toMatchObject({ status: 'cancelled' })
+    await remove()
+
     expect(await refundOrder(db, owner, completed, refund(), key(), at(TUE, '09:00'))).toMatchObject({ payment: { state: 'refunded' } })
+    const finished = (await listFinishedToday(db, cashier, at(MON, '12:33'))).orders
+    expect(finished.map(o => o.customer.name)).toEqual(['Deleted account', 'Deleted account', 'Deleted account'])
     expect(JSON.stringify(await getCounterOrderHistory(db, cashier, ready))).not.toContain('Sokha')
   })
 })

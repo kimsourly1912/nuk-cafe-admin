@@ -997,10 +997,12 @@ it('a new branch before this one by name moves neither an open order nor its rel
 
   // Open now, so it is the default: the checkout reads the branches again and stays.
   await sql('insert into branch_hours (tenant_id, branch_id, weekday, start_minute, end_minute) select ?, ?, weekday, start_minute, end_minute from branch_hours where branch_id = ?', [tenantId, airport, branchId])
+  // The read starts at 30 seconds. The clock stops there until its answer is in: the request's own
+  // 30-second limit runs on the same clock, so jumping past 60 cancelled an answer still arriving.
   const branchesRead = page.waitForResponse(/public\/branches$/)
-  await page.clock.runFor('01:01')
+  await page.clock.runFor('00:31')
   expect((await (await branchesRead).json() as { name: string, isDefault: boolean }[]).find(b => b.isDefault)?.name).toBe('Airport')
-  await page.clock.runFor(1000)
+  await page.clock.runFor('00:31')
   expect(await status(page).textContent()).toContain('Bean Street')
   expect(await heading(page, 'Your order is empty').count()).toBe(0)
 

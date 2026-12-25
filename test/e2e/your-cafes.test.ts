@@ -74,7 +74,7 @@ describe('Your cafes', () => {
     return page
   }
 
-  it('lists each cafe with its role and the workspaces the account may open; a paused one without them', async () => {
+  it('lists each cafe with its role and the workspaces the account may open; of a paused one, only its counter (D323)', async () => {
     const page = await open([BROWN, NUK, KIOSK, QUIET], 'user')
     await page.getByRole('heading', { name: 'Your cafes' }).waitFor()
     expect(await page.getByRole('link', { name: 'Admin, Brown Bean' }).getAttribute('href')).toBe('/c/brown-bean/admin')
@@ -84,7 +84,8 @@ describe('Your cafes', () => {
     expect(await page.getByText('Owner', { exact: true }).count()).toBe(3)
     expect(await page.getByText('Staff', { exact: true }).count()).toBe(1)
     await page.getByText('Paused by the platform team').waitFor()
-    expect(await page.getByRole('link', { name: /Quiet Corner/ }).count()).toBe(0)
+    expect(await page.getByRole('link', { name: 'Counter, Quiet Corner' }).getAttribute('href')).toBe('/c/quiet-corner/counter')
+    expect(await page.getByRole('link', { name: 'Admin, Quiet Corner' }).count()).toBe(0)
     await page.getByText('Signed in as pat@example.com').waitFor()
     // The light/dark button is in the card's header; the layout's corner one is hidden.
     expect(await page.getByRole('button', { name: /mode/i }).filter({ visible: true }).count()).toBe(1)

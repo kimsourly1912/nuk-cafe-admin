@@ -27,6 +27,11 @@ export function anonymizeProfilesStatement(db: Db, userId: string, now: Date): S
   return repo.anonymizeProfilesStatement(db, userId, now)
 }
 
+/** Whether the account is already a customer of the tenant. Creates nothing. */
+export async function hasProfile(db: Db, tenantId: string, userId: string): Promise<boolean> {
+  return await repo.findProfile(db, tenantId, userId) !== undefined
+}
+
 /**
  * Makes sure the account has a profile in the tenant, and returns it (one per account and cafe,
  * D137). Better Auth's sign-up hook runs after the account is stored and D1 has no transactions, so
