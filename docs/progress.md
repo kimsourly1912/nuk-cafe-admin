@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Security architecture proposal (2026-12-25)
+
+- [#443](https://github.com/kimsourly1912/nuk-cafe-admin/pull/443) proposes the [security architecture](security-architecture.md) for the public launch: eleven layers, daily budgets per account and cafe with their costs, the order of work and the owner's choices. Documentation only; nothing is built.
+
 ### Speed and storage after the load test (2026-12-25)
 
 - [#447](https://github.com/kimsourly1912/nuk-cafe-admin/pull/447) makes the counter, Your orders, reports, staff list and console read only the rows they show, with or without planner statistics (migration 0073, same report answers), deletes sent outbox messages after 30 days, warns at 6 and 8 GB, and plans [moving old orders out](plans/archive.md) (D322).
