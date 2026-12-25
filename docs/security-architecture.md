@@ -158,8 +158,8 @@ Each layer lists what works today with its source, the target, the tradeoff, and
 
 ### 1. Infrastructure and Cloudflare
 
-- **Works today:** Cloudflare's network-level protection; HTTPS and DNSSEC; security headers; body-size limits applied before the app reads a request; separate resources for staging and production; staging behind Access ([operations](server/operations.md), [Cloudflare plan](plans/cloudflare-improvements.md)).
-- **Target:** the owner checklist (D244) done and dated; one edge rate rule on `/api/` paths, as a flood stop well above a busy cafe's Wi-Fi; explicit CPU and subrequest limits for the Worker, which Cloudflare suggests against surprise bills ([limits](https://developers.cloudflare.com/workers/wrangler/configuration/#limits)); a written list of what a public page's cached copy may vary on.
+- **Works today:** Cloudflare's network-level protection; HTTPS and DNSSEC; security headers; body-size limits applied before the app reads a request; separate resources for staging and production ([operations](server/operations.md), [Cloudflare plan](plans/cloudflare-improvements.md)).
+- **Target:** the owner checklist (D244), with staging behind Access, done and dated; one edge rate rule on `/api/` paths, as a flood stop well above a busy cafe's Wi-Fi; explicit CPU and subrequest limits for the Worker, which Cloudflare suggests against surprise bills ([limits](https://developers.cloudflare.com/workers/wrangler/configuration/#limits)); a written list of what a public page's cached copy may vary on.
 - **Tradeoff:** the Free edge rule sees only the address and blocks for 10 s. It cuts floods and nothing more. Bot Fight Mode stays off (D214).
 - **Check:** read the settings back and write the date beside each box. Try CPU limits on staging with the slowest real work (sign-in, photo upload, a long report) before production.
 
