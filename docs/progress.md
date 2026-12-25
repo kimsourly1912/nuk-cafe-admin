@@ -4,7 +4,7 @@
 
 ### First load test: 5,000 users a day (2026-12-25)
 
-- [#NNN](https://github.com/kimsourly1912/nuk-cafe-admin/pull/NNN) adds `scripts/load.mjs` (local only, not in CI) and the [results](reviews/load-test-2026-12-25.md): yes, after fixes. Orders stayed right at 10 times a rush; without planner statistics some screens read a cafe's whole history, and D1's 10 GB is reached in about 13 months. No product code changed; fixes wait for the owner.
+- [#442](https://github.com/kimsourly1912/nuk-cafe-admin/pull/442) adds `scripts/load.mjs` (local only, not in CI) and the [results](reviews/load-test-2026-12-25.md): yes, after fixes. Orders stayed right at 10 times a rush; without planner statistics some screens read a cafe's whole history, and D1's 10 GB is reached in about 13 months. No product code changed; fixes wait for the owner.
 
 ### Passwords and owners after a lost reply (2026-12-25)
 
