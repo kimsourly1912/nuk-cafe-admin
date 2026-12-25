@@ -312,7 +312,7 @@ describe('placing an order', () => {
     }
   })
 
-  it('gives changed guest input a new key and removes recovery state when the buyer signs in', async () => {
+  it('gives changed guest input a new key, keeps the warning when the buyer signs in, and forgets it at sign-out', async () => {
     const { page } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
@@ -359,8 +359,58 @@ describe('placing an order', () => {
     await page.waitForURL(at('/sign-in'))
     await signIn(page, seed.customers.applicant)
     await page.waitForURL(at('/c/nuk/checkout'))
-    await place.waitFor()
-    expect(await stored()).toBeNull()
+    // The guest's order may already be at the counter: the account is asked before a second one.
+    await alert.getByRole('link', { name: 'Your orders' }).waitFor()
+    expect(await place.isDisabled()).toBe(true)
+    expect(await stored()).toContain(keys[1])
+
+    // The next person in this browser sees nothing of it.
+    await button(page, /^TN, account/).click()
+    await button(page, 'Sign out').click()
+    await expect.poll(stored).toBeNull()
+    await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
+    await page.getByRole('link', { name: 'Sign in' }).first().waitFor()
+    expect(await alert.count()).toBe(0)
+  })
+
+  it('a guest whose order was saved without an answer signs up: no second order without a warning', async () => {
+    const { page } = await open('/c/nuk')
+    await addToOrder(page, 'Banana Bread')
+    await reviewOrder(page)
+    await page.getByLabel('Your name').fill('Uncertain guest')
+    allowBrowserProblems(/POST \/api\/c\/nuk\/shop\/orders → 503/)
+    const keys: string[] = []
+    await page.route('**/api/c/nuk/shop/orders', async (route) => {
+      keys.push(route.request().headers()['idempotency-key']!)
+      if (keys.length > 1) return route.continue()
+      expect((await route.fetch()).status()).toBe(201)
+      await route.fulfill({ status: 503, json: { statusCode: 503, message: 'Service unavailable' } })
+    })
+    const place = button(page, 'Place order · $2.25')
+    await place.click()
+    await page.getByText(/couldn't confirm your order/i).waitFor()
+
+    await page.getByRole('link', { name: 'Have an account? Sign in' }).click()
+    await page.waitForURL(at('/sign-in'))
+    await page.getByRole('link', { name: 'Create an account' }).click()
+    await page.waitForURL(at('/sign-up'))
+    await page.getByLabel('Name').fill('Uncertain Buyer')
+    await page.getByLabel('Email').fill(`uncertain-${crypto.randomUUID()}@example.com`)
+    await page.getByLabel('Password', { exact: true }).fill('long-enough-password-90')
+    await button(page, 'Create account').click()
+    await page.waitForURL(at('/verify-email'))
+    // Also after a full page load.
+    await reviewOrder(page)
+
+    const alert = page.getByRole('alert').filter({ hasText: 'Check Your orders for your earlier order.' })
+    await alert.waitFor()
+    expect(await place.isDisabled()).toBe(true)
+    expect(keys).toHaveLength(1)
+    await alert.getByRole('button', { name: 'Continue with a new order' }).click()
+    await expect.poll(() => place.isEnabled()).toBe(true)
+    await place.click()
+    await page.waitForURL(onOrderPage)
+    expect(new Set(keys).size).toBe(2)
   })
 
   it('reveals a note added in another tab while checkout is already open', async () => {

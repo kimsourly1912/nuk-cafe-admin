@@ -25,7 +25,8 @@ const QUOTE_SETTLE_MS = 400
  *   until the order is placed, so the page can show the old prices struck through.
  * - **Placing** keeps a pending key and the accepted prices across reloads. A retry of the same
  *   input in the same cafe and session sends the original request. Changed details need the
- *   customer's confirmation before they can replace that attempt.
+ *   customer's confirmation before they can replace that attempt. So does a guest who signs in or
+ *   up before the answer is known: the order may already be at the counter.
  * - **Without an account** (D156): placing signs this browser in as a guest first and sends the
  *   name the customer gave; an account sends none (it has its name).
  *
@@ -260,7 +261,7 @@ export function useCheckout(guestName: Ref<string>) {
         // Older pending requests never sent the line prices. Replay their original body.
         ...(expectedUnitPricesMinor ? { expectedUnitPricesMinor } : {}),
       }
-      sentKey = previous?.key ?? attempt.start(pendingBody, fingerprint)
+      sentKey = previous?.key ?? attempt.start({ body: pendingBody, fingerprint, guest: !account.value })
       const order = await apiClient.shop.orders.place(pendingBody, { idempotencyKey: sentKey })
       assertBuyer()
       attempt.clear(sentKey)

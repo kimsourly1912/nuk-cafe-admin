@@ -13,6 +13,9 @@
  * 5. API query data (`<feature>:` keys) is cleared. If someone is signed in, loaded queries
  *    refetch for the new identity; signed out, nothing refetches (the app goes to /login).
  *
+ * 6. A checkout attempt whose answer never came is forgotten, except when a guest signs in or up on
+ *    the customer site: checkout then still warns before a second order.
+ *
  * Cases and tests: docs/reference/app-behavior.md → "Session loss", test/e2e/session.test.ts.
  */
 import { useAuth } from '~/features/auth'
@@ -31,7 +34,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   const reportAttempts = useReportAttempts()
 
   nuxtApp.hook('app:session-changed', ({ signedIn, source }) => nuxtApp.runWithContext(() => {
-    checkoutAttempt.clear()
+    checkoutAttempt.sessionChanged({ signedIn, source })
     reportAttempts.clear()
     if (source !== 'admin') auth.resetSession(!signedIn)
     if (source !== 'counter') counter.resetSession(!signedIn)
