@@ -2,20 +2,21 @@
 /**
  * Forgot password (step 5.2, D97): the email, then "Check your email". The answer is the same
  * whether or not the email has an account (the server never says), and "Send again" waits 60 s.
+ * Also for the admin's and the counter's sign-in, which it goes back to.
  */
 import type { FormSubmitEvent } from '@nuxt/ui'
 import type { ForgotPasswordForm } from '../schemas/account-form'
 import { forgotPasswordSchema } from '../schemas/account-form'
 import { useAccountActions, useResendCooldown } from '../composables/useCustomerAccount'
 import { useAccountForm } from '../composables/useAccountForm'
-import { ACCOUNT_ASIDES, ACCOUNT_PATHS, accountLink } from '../utils/account'
+import { ACCOUNT_ASIDES, passwordSignInLink } from '../utils/account'
 import AccountFrame from './AccountFrame.vue'
 import FormErrorAlert from './FormErrorAlert.vue'
 import verifyPicture from '~/assets/illustrations/nuk-cafe-verify-email.svg?no-inline'
 
 const state = reactive({ email: '' })
 const route = useRoute()
-const signInLink = computed(() => accountLink(ACCOUNT_PATHS.signIn, route.query.redirect))
+const signInLink = computed(() => passwordSignInLink(route.query.redirect))
 /** The address the link went to; set once sent. */
 const sentTo = ref<string>()
 const { saving, formError, submit, resetSubmission } = useAccountForm({ formId: 'forgot-form', fields: ['email'] }, state)

@@ -3,7 +3,8 @@
  * Choose a new password (step 5.2, D97), where the reset link lands: Better Auth checked the link
  * and sent `?token=`, or `?error=INVALID_TOKEN` (expired or used; the page doesn't tell them apart,
  * the server doesn't either). One password field with a show button and the rules' checklist (D210), no "confirm". Saving signs the
- * account out everywhere and goes to sign-in, which says the password changed.
+ * account out everywhere and goes to the sign-in it was asked from (the customer's, or a workspace's),
+ * which says the password changed.
  *
  * The token leaves the address bar once read, so it isn't kept in the history or sent on as a
  * referrer.
@@ -13,7 +14,7 @@ import type { ResetPasswordForm } from '../schemas/account-form'
 import { resetPasswordSchema } from '../schemas/account-form'
 import { useAccountActions } from '../composables/useCustomerAccount'
 import { useAccountForm } from '../composables/useAccountForm'
-import { ACCOUNT_ASIDES, ACCOUNT_PATHS, accountLink, isDeadLink } from '../utils/account'
+import { ACCOUNT_ASIDES, ACCOUNT_PATHS, afterResetLink, isDeadLink, passwordPageLink, passwordSignInLink } from '../utils/account'
 import AccountFrame from './AccountFrame.vue'
 import AccountAside from './AccountAside.vue'
 import FormErrorAlert from './FormErrorAlert.vue'
@@ -25,7 +26,7 @@ const ready = ref(false)
 const dead = ref(false)
 const uncertain = ref(false)
 const recovery = 'Your password may have changed. Try signing in with the new password first. If it doesn’t work, request a new reset link.'
-const signInLink = computed(() => accountLink(ACCOUNT_PATHS.signIn, route.query.redirect))
+const signInLink = computed(() => passwordSignInLink(route.query.redirect))
 function readToken() {
   if (typeof route.query.token === 'string') {
     uncertain.value = false
@@ -50,6 +51,7 @@ const state = reactive({ password: '' })
 const { saving, formError, submit } = useAccountForm({ formId: 'reset-form', fields: ['password'] }, state)
 const { resetPassword } = useAccountActions()
 const assertActive = useAuthCompletion()
+const signInNotice = useSignInEnded()
 watch(useSessionIdentity().generation, () => {
   token.value = undefined
   uncertain.value = false
@@ -86,7 +88,10 @@ async function onSubmit(event: FormSubmitEvent<ResetPasswordForm>) {
       return
     }
     token.value = undefined
-    await navigateTo({ path: ACCOUNT_PATHS.signIn, query: { reset: '1', ...(typeof route.query.redirect === 'string' ? { redirect: route.query.redirect } : {}) } })
+    const next = afterResetLink(route.query.redirect)
+    // A workspace's sign-in; the customer's reads `?reset=1`.
+    if (typeof next === 'string') signInNotice.passwordChanged()
+    await navigateTo(next)
   })
   if (deadNow) dead.value = true
 }
@@ -112,7 +117,7 @@ async function onSubmit(event: FormSubmitEvent<ResetPasswordForm>) {
   >
     <template #footer>
       <UButton
-        :to="accountLink(ACCOUNT_PATHS.forgotPassword, route.query.redirect)"
+        :to="passwordPageLink(ACCOUNT_PATHS.forgotPassword, route.query.redirect)"
         label="Send a new link"
         block
       />

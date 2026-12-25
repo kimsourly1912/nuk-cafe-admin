@@ -4,7 +4,7 @@ import type { CustomerAccount, DeleteAccountInput, GuestCustomer, ShopMe } from 
 import type { ChangePasswordTarget } from '~/utils/account-cafes'
 import type { ApiFetchOptions, ApiQueryRequest } from '~/utils/api-fetch'
 import type { ForgotPasswordForm, SignInForm, SignUpForm } from '../schemas/account-form'
-import { ACCOUNT_PATHS, accountLink, TemporaryPasswordError } from '../utils/account'
+import { ACCOUNT_PATHS, accountLink, passwordPageLink, TemporaryPasswordError } from '../utils/account'
 
 /**
  * The customer's account on the customer site (step 5.2, D97): who is signed in, from
@@ -229,7 +229,7 @@ export function useAccountActions() {
 
   /** Answers the same whether or not the email has an account. */
   async function requestPasswordReset(form: ForgotPasswordForm, from?: unknown) {
-    const link = accountLink(ACCOUNT_PATHS.resetPassword, from)
+    const link = passwordPageLink(ACCOUNT_PATHS.resetPassword, from)
     const redirectTo = typeof link === 'string' ? link : `${link.path}?${new URLSearchParams(link.query)}`
     await authFetch('/request-password-reset', { email: form.email, redirectTo })
   }

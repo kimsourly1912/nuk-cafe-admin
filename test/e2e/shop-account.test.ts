@@ -529,6 +529,40 @@ describe('resetting the password', () => {
     expect(problems).toEqual([])
   })
 
+  it.each([
+    ['admin', '/c/nuk/admin/login?redirect=/c/nuk/admin/orders'],
+    ['counter', '/c/nuk/counter/sign-in'],
+  ])('from the %s sign-in: back to it, and after the emailed link to it again', async (_, signInPage) => {
+    const customer = seed.customers.reset
+    const { page, problems } = await open(signInPage)
+    const here = () => {
+      const { pathname, search } = new URL(page.url())
+      return decodeURIComponent(pathname + search)
+    }
+    await page.getByRole('link', { name: 'Forgot password?' }).click()
+    await heading(page, 'Forgot your password?').waitFor()
+    await page.getByRole('link', { name: 'Back to sign in' }).click()
+    await page.getByRole('link', { name: 'Forgot password?' }).waitFor()
+    expect(here()).toBe(signInPage)
+
+    await page.getByRole('link', { name: 'Forgot password?' }).click()
+    // The sign-in page has an Email field too.
+    await heading(page, 'Forgot your password?').waitFor()
+    const sentAt = Date.now() - 1000
+    await page.getByLabel('Email').fill(customer.email)
+    await button(page, 'Send reset link').click()
+    await heading(page, 'Check your email').waitFor()
+    await page.goto(await mailLink(customer.email, 'identity.reset-password', sentAt), { waitUntil: 'hydration' })
+    await heading(page, 'Choose a new password').waitFor()
+    await page.route('**/api/auth/reset-password', route => route.fulfill({ json: { status: true } }))
+    await page.getByLabel('New password').fill('a-brand-new-password-9')
+    await page.getByLabel('New password').press('Enter')
+    await page.getByText('Password changed. Sign in with your new password.').waitFor()
+    expect(here()).toBe(signInPage)
+    // A workspace's sign-in page asks who is signed in: 401 for nobody, which the browser logs.
+    expect(problems.filter(problem => !/ 401 .*\/(?:admin|counter)\/me$/.test(problem))).toEqual([])
+  })
+
   it('a link that doesn\'t work, on opening it or on saving, offers a new one', async () => {
     const { page } = await open('/reset-password?error=INVALID_TOKEN')
     await heading(page, 'This link doesn\'t work anymore').waitFor()

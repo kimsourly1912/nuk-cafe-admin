@@ -305,6 +305,14 @@ const aside = { title: 'Ready for service', text: 'Sign in to take and serve you
           </template>
         </UInput>
       </UFormField>
+      <div class="-mt-2 flex justify-end">
+        <ULink
+          :to="{ path: '/forgot-password', query: { redirect: route.fullPath } }"
+          class="text-sm text-primary"
+        >
+          Forgot password?
+        </ULink>
+      </div>
     </UForm>
 
     <template #footer>

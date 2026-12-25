@@ -2,7 +2,7 @@ import * as v from 'valibot'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '~/utils/api-error'
 import { signInSchema, signUpSchema } from '../schemas/account-form'
-import { accountBackLabel, accountFormError, accountHome, accountLink, accountRedirectTarget, initialsOf, isDeadLink, TemporaryPasswordError } from '../utils/account'
+import { accountBackLabel, accountFormError, accountHome, accountLink, accountRedirectTarget, afterResetLink, initialsOf, isDeadLink, passwordPageLink, passwordSignInLink, TemporaryPasswordError } from '../utils/account'
 
 describe('accountRedirectTarget (D141)', () => {
   const HOME = '/c/nuk'
@@ -35,6 +35,23 @@ describe('accountLink', () => {
     expect(accountLink('/sign-in', '/c/brown-bean')).toEqual({ path: '/sign-in', query: { redirect: '/c/brown-bean' } })
     expect(accountLink('/sign-in', '/')).toBe('/sign-in')
     expect(accountLink('/sign-up', '//evil.example')).toBe('/sign-up')
+  })
+})
+
+describe('the password pages\' way back', () => {
+  it.each(['/c/nuk/admin/login', '/c/nuk/counter/sign-in', '/c/nuk/admin/login?redirect=/c/nuk/admin/orders'])('%s: the workspace\'s own sign-in', (from) => {
+    expect(passwordPageLink('/reset-password', from)).toEqual({ path: '/reset-password', query: { redirect: from } })
+    expect(passwordSignInLink(from)).toBe(from)
+    expect(afterResetLink(from)).toBe(from)
+    // The customer's sign-in never goes on to a workspace.
+    expect(accountRedirectTarget(from, '/c/nuk')).toBe('/c/nuk')
+  })
+
+  it.each(['//evil.example/c/nuk/admin/login', 'https://evil.example/c/nuk/admin/login', '/\\evil.example', '/c/nuk/admin', '/c/nuk/admin/login/../orders', '/platform/sign-in', ['/c/nuk/admin/login'], undefined])('%s: no other address, the customer\'s sign-in', (from) => {
+    const target = passwordSignInLink(from)
+    expect(typeof target === 'string' ? target : target.path).toBe('/sign-in')
+    expect(passwordPageLink('/reset-password', '/c/nuk/checkout')).toEqual({ path: '/reset-password', query: { redirect: '/c/nuk/checkout' } })
+    expect(afterResetLink(from)).toMatchObject({ path: '/sign-in', query: { reset: '1' } })
   })
 })
 
