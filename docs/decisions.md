@@ -3794,7 +3794,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **"Not you?"** lets a guest clear the device: their session, name, carts and notes, in every open tab.
   - **Rule B:** the delete dialog tells an account without a password to set one with "Forgot password?", with the link. There is no second check with Google.
   - **Rule C:** signing out, from any part of the app, and deleting the account empty every cafe's cart in that browser, in its other tabs too. A session that only ends keeps the cart, and a guest who signs in keeps theirs.
-  - **Rule D:** an order at a suspended cafe doesn't hold up a deletion; the same condition is in the batch. Every other refusal names the cafe. The cafe keeps the order and its payment under "Deleted account", and finishes, cancels or refunds it as usual once it is back.
+  - **Rule D (replaced by D323: such an order now holds up the deletion, because staff can finish it):** an order at a suspended cafe doesn't hold up a deletion; the same condition is in the batch. Every other refusal names the cafe. The cafe keeps the order and its payment under "Deleted account", and finishes, cancels or refunds it as usual once it is back.
 - **Also:** checkout remembers an order whose answer was lost when its guest signs in, and warns before a second one. A deletion whose answer was lost says the result is unknown, reads the session, then confirms it or offers another try.
 - **Alternatives:** keeping the guest's id in the browser and sending it with the answer: anyone could send another id. Moving the orders and offering Undo: someone else's orders would show first. A new column that links a guest to an account: the audit entry (`identity.guest.link`) already records it, without a migration.
 - **Consequences:** `audit_events` rows for `identity.guest.link` now decide where a guest's late order goes: never delete them. After No, an order can only be found at the counter by its number. Adding orders can take an account above two unpaid orders, as before. Orders now also join after a two-step code, which was a limit of D262.
@@ -3845,6 +3845,8 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **Only orders from before the pause.** The order's own batch still refuses a paused cafe (`checkoutCafeGuard`), so a pause at the same moment lets none through and no date has to be compared. Expiry and KHQR recovery run as before.
   - **"Your order is ready" goes out in a pause** (changes D319, which made it wait). Promotion posts still don't, and closing summaries still wait.
   - **No new customers:** an account without a profile here is refused, unless it brings guest orders along.
+  - **Deleting an account waits for an order at a paused cafe** (changes D317 Rule D), like any other cafe's, and the refusal names the cafe: staff can finish that order now.
+  - **KHQR payments under review stay closed until Resume** (`admin.khqr.reviews`): payment recovery still runs, so no money is lost meanwhile.
   - **Screens** learn it from the answers (`X-Cafe-Paused`, or the refusal) and ask the public profile every 30 seconds until Resume (`useCafePause`).
 - **Alternatives:** a check in each service: a forgotten one opens a route. A `paused_at` date compared with each order: a migration for what the batch already guarantees.
 - **Consequences:** a route that finishes an existing order must be added to the list and to its test. Support visits stay closed in a pause.

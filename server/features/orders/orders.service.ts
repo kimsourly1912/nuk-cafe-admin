@@ -258,7 +258,7 @@ export async function tenantsOrderingRecently(db: Db, tenantIds: string[], days:
 
 /**
  * The cafes, by name, where the customer has an order in progress: deleting an account waits for
- * them (D237). Suspended cafes are left out, here and in the guard (D317).
+ * them (D237), at a paused cafe too (D323).
  */
 export function cafesWithOrderInProgress(db: Db, customerId: string): Promise<string[]> {
   return repo.cafesWithOrderInProgress(db, customerId)
