@@ -85,7 +85,7 @@ beforeEach(async () => {
   }
   cashier = { userId: (await createUser(db, 'sophea@example.com', 'Sophea Meas')).id, tenantId: TEST_TENANT, role: 'customer', branchId, branchRole: 'staff' }
   const rateSetter: Actor = { userId: (await createUser(db, 'kim@example.com', 'Kim')).id, tenantId: TEST_TENANT, role: 'owner' }
-  await setExchangeRate(db, rateSetter, { khrPerUsd: RATE }, at(MON, '06:00'))
+  await setExchangeRate(db, rateSetter, { version: 0, khrPerUsd: RATE }, at(MON, '06:00'))
 })
 
 /**

@@ -5,6 +5,7 @@ import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import type { BranchSettings, DiningTable } from '../../shared/contracts/branches'
 import type { MockHandler } from './support/mock-api'
+import { allowBrowserProblems } from './support/browser-problems'
 import { AIRPORT, failures, gotoViaSidebar, MockFailure, mockApi, RIVERSIDE, setupE2e, toast, toastAction } from './support/mock-api'
 
 await setupE2e()
@@ -17,6 +18,7 @@ const SETTINGS: BranchSettings = {
   id: RIVERSIDE.id,
   name: 'Riverside',
   timezone: 'Asia/Phnom_Penh',
+  timezoneLocked: false,
   address: '#123 St. 63',
   phone: null,
   latitude: null,
@@ -101,6 +103,28 @@ describe('branch page', () => {
   })
 })
 
+/** Adds like the real server: one record per key, whose first reply never arrives. */
+function addsOnce<T>(make: (body: Record<string, unknown>) => T) {
+  const made: string[] = []
+  const keys: string[] = []
+  const stored = new Map<string, { request: string, record: T }>()
+  const add: MockHandler = ({ body, headers }) => {
+    const key = headers['idempotency-key']!
+    keys.push(key)
+    const request = JSON.stringify(body)
+    const earlier = stored.get(key)
+    if (earlier) {
+      if (earlier.request !== request) throw new MockFailure(422, 'IDEMPOTENCY_MISMATCH', 'This request reuses the key of a different request. Start the action again.')
+      return earlier.record
+    }
+    const input = body as Record<string, unknown>
+    stored.set(key, { request, record: make(input) })
+    made.push((input.label ?? input.name) as string)
+    throw new MockFailure(503, 'UNAVAILABLE', 'Service unavailable')
+  }
+  return { add, made, keys }
+}
+
 describe('adding a branch (D197)', () => {
   const NEW: BranchSettings = { ...SETTINGS, id: 'branch-9', name: 'Airport', address: null, hours: [], openNow: false, version: 1 }
 
@@ -144,6 +168,34 @@ describe('adding a branch (D197)', () => {
     await dialog.getByRole('button', { name: 'Add branch' }).click()
     await dialog.getByText('There is already a branch named "Riverside".').waitFor()
     expect(await dialog.getByLabel('Name', { exact: true }).inputValue()).toBe('Riverside')
+  })
+
+  it('a lost reply: a second press finds the branch the first made, also under another name; nothing is added twice', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/branches → (503|422)/)
+    const branches = [RIVERSIDE]
+    const server = addsOnce((body) => {
+      branches.push({ id: NEW.id, name: body.name as string })
+      return { ...NEW, name: body.name as string }
+    })
+    const { page } = await open(backend({
+      'GET /admin/branches/options': () => branches,
+      'GET /admin/branches/{id}': ({ url }) => (url.pathname.endsWith(NEW.id) ? NEW : SETTINGS),
+      'POST /admin/branches': server.add,
+    }).handlers)
+    await page.getByRole('button', { name: 'Add branch' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Add branch' })
+    await dialog.getByLabel('Name', { exact: true }).fill('Airport')
+    await dialog.getByRole('button', { name: 'Add branch' }).click()
+    await dialog.getByText('Press Add branch again to find out: it won\'t be added twice.', { exact: false }).waitFor()
+    // Behind the dialog, the page already knows the cafe has two.
+    await page.getByLabel('All branches').waitFor({ state: 'attached' })
+    await dialog.getByLabel('Name', { exact: true }).fill('Airport North')
+    await dialog.getByRole('button', { name: 'Add branch' }).click()
+    await dialog.getByText('Your first try was saved as “Airport”').waitFor()
+    await dialog.getByRole('button', { name: 'Open branch' }).click()
+    await expect.poll(() => new URL(page.url()).pathname).toBe(`/c/nuk/admin/branches/${NEW.id}`)
+    expect(server.made).toEqual(['Airport'])
+    expect(new Set(server.keys).size).toBe(1)
   })
 
   it('with several, adds from the list, which explains branches; at the limit the button is off', async () => {
@@ -279,6 +331,42 @@ describe('branch settings', () => {
     await expect.poll(() => saveButton(page).isDisabled()).toBe(true)
   })
 
+  it('a branch with orders shows its time zone locked and why; its other settings save (D315)', async () => {
+    const { handlers, bodies } = backend()
+    const { page } = await open({ ...handlers, 'GET /admin/branches/{id}': () => ({ ...SETTINGS, timezoneLocked: true }) })
+    expect(await page.locator('[aria-label="Time zone"]').first().isDisabled()).toBe(true)
+    await page.getByText('Locked since the first order: orders and reports are dated by this clock.').waitFor()
+    await page.getByLabel('Branch name').fill('NUK Cafe Riverside')
+    await saveButton(page).click()
+    await toast(page, 'Branch settings saved').waitFor()
+    expect(bodies).toMatchObject([{ version: 3, name: 'NUK Cafe Riverside', timezone: 'Asia/Phnom_Penh' }])
+  })
+
+  it('the first order arrives before the save (D315): the zone goes back and locks, the other edits stay to save', async () => {
+    const { handlers, bodies } = backend()
+    const patch = handlers['PATCH /admin/branches/{id}']!
+    const { page } = await open({
+      ...handlers,
+      'PATCH /admin/branches/{id}': (request) => {
+        if ((request.body as { timezone: string }).timezone === 'Asia/Phnom_Penh') return patch(request)
+        throw new MockFailure(409, 'TIMEZONE_LOCKED', 'This branch has orders, so its time zone can\'t change any more.', { timezone: ['Locked: this branch has orders'] })
+      },
+    })
+    const zone = page.locator('[aria-label="Time zone"]').first()
+    await page.getByLabel('Branch name').fill('NUK Cafe Riverside')
+    await zone.click()
+    await page.getByPlaceholder('Search time zones…').fill('tokyo')
+    await page.getByRole('option', { name: /Tokyo/ }).click()
+    await saveButton(page).click()
+    await page.getByText('This branch has orders, so its time zone can\'t change any more.').first().waitFor()
+    await expect.poll(() => zone.isDisabled()).toBe(true)
+    expect(await zone.textContent()).toContain('Phnom Penh')
+    expect(await page.getByLabel('Branch name').inputValue()).toBe('NUK Cafe Riverside')
+    await saveButton(page).click()
+    await toast(page, 'Branch settings saved').waitFor()
+    expect(bodies).toMatchObject([{ version: 3, name: 'NUK Cafe Riverside', timezone: 'Asia/Phnom_Penh' }])
+  })
+
   it('a window past midnight says so, and the server\'s overlap error shows on its window', async () => {
     const { handlers } = backend({
       'PATCH /admin/branches/{id}': () => {
@@ -409,6 +497,24 @@ describe('dining tables', () => {
     expect(png.suggestedFilename()).toBe('table-01-qr.png')
   })
 
+  it('downloads tables with Khmer names under names of their own', async () => {
+    const tables = [tableOf('table-1', 'តុ ១'), tableOf('table-2', 'តុ ២')]
+    const { page } = await open(backend({ 'GET /admin/branches/{id}/tables': () => tables }).handlers, undefined, `/c/nuk/admin/branches/${RIVERSIDE.id}?tab=tables`)
+    const names: string[] = []
+    for (const label of ['តុ ១', 'តុ ២']) {
+      await card(page, label).getByRole('button', { name: `View QR for ${label}` }).click()
+      const dialog = page.getByRole('dialog', { name: `QR code: ${label}` })
+      for (const type of ['SVG', 'PNG']) {
+        const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: `Download ${type}` }).click()])
+        names.push(download.suggestedFilename())
+      }
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached' })
+    }
+    // Chromium on Linux needs a UTF-8 locale for this (`LANG=C.UTF-8`, as on CI): without one it says "download".
+    expect(names).toEqual(['តុ-១-qr.svg', 'តុ-១-qr.png', 'តុ-២-qr.svg', 'តុ-២-qr.png'])
+  })
+
   it('adds a table with an area and its seats, and refuses a name another table has on its field', async () => {
     let tries = 0
     const bodies: unknown[] = []
@@ -434,6 +540,55 @@ describe('dining tables', () => {
     expect(bodies).toEqual([{ label: 'Table 01', area: 'Main floor', seats: 4 }, { label: 'Table 02', area: 'Main floor', seats: 4 }])
   })
 
+  it('a lost reply when adding a table: it is listed, and a second press finds it instead of a used name', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/branches\/.*\/tables → 503/)
+    const rows = [T1]
+    const server = addsOnce((body) => {
+      const row = tableOf('table-9', body.label as string)
+      rows.push(row)
+      return row
+    })
+    const { page } = await openTables({ 'GET /admin/branches/{id}/tables': () => [...rows], 'POST /admin/branches/{id}/tables': server.add })
+    await page.getByRole('button', { name: 'New table' }).click()
+    const form = page.getByRole('dialog', { name: 'New table' })
+    await form.getByLabel('Name').fill('Table 02')
+    await form.getByRole('button', { name: 'Add table' }).click()
+    await form.getByText('No answer from the server').waitFor()
+    await page.locator('article', { hasText: 'Table 02' }).waitFor()
+    await form.getByRole('button', { name: 'Add table' }).click()
+    await toast(page, 'Table "Table 02" added').waitFor()
+    await form.waitFor({ state: 'detached' })
+    expect(server.made).toEqual(['Table 02'])
+    expect(new Set(server.keys).size).toBe(1)
+  })
+
+  it('a lost reply, then another name: the form goes on with the table already made', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/branches\/.*\/tables → (503|422)/)
+    const patches: unknown[] = []
+    const server = addsOnce(body => tableOf('table-9', body.label as string, { area: null }))
+    const { page } = await openTables({
+      'POST /admin/branches/{id}/tables': server.add,
+      'PATCH /admin/branches/{id}/tables/{id}': ({ body }) => {
+        patches.push(body)
+        return tableOf('table-9', 'Terrace 1', { area: null, version: 2 })
+      },
+    })
+    await page.getByRole('button', { name: 'New table' }).click()
+    const form = page.getByRole('dialog', { name: 'New table' })
+    await form.getByLabel('Name').fill('Table 02')
+    await form.getByRole('button', { name: 'Add table' }).click()
+    await form.getByText('No answer from the server').waitFor()
+    await form.getByLabel('Name').fill('Terrace 1')
+    await form.getByRole('button', { name: 'Add table' }).click()
+    const edit = page.getByRole('dialog', { name: 'Edit table' })
+    await edit.getByText('Your first try was saved as “Table 02”').waitFor()
+    expect(await edit.getByLabel('Name').inputValue()).toBe('Terrace 1')
+    await edit.getByRole('button', { name: 'Save', exact: true }).click()
+    await toast(page, 'Table "Terrace 1" saved').waitFor()
+    expect(patches).toEqual([{ version: 1, label: 'Terrace 1', area: null, seats: 2 }])
+    expect(server.made).toEqual(['Table 02'])
+  })
+
   it('a new QR code asks first, then shows the new one to print', async () => {
     const rotated = tableOf('table-1', 'Table 01', { qrUrl: 'http://localhost/table/newtokennewtokennewtok', version: 2 })
     const bodies: unknown[] = []
@@ -449,6 +604,130 @@ describe('dining tables', () => {
     const dialog = page.getByRole('dialog', { name: 'QR code: Table 01' })
     await expect.poll(() => dialog.getByLabel('QR link').inputValue()).toBe(rotated.qrUrl)
     expect(bodies).toEqual([{ version: 1 }])
+  })
+
+  /** Table 01 on the server, which gives it a new code at each accepted request. */
+  function rotatingServer() {
+    let table = T1
+    const versions: number[] = []
+    const rotate = ({ body }: { body: unknown }) => {
+      const { version } = body as { version: number }
+      versions.push(version)
+      if (version !== table.version) throw failures.conflict('VERSION_CONFLICT', 'This table was changed by someone else. Reload it and try again.')
+      table = tableOf('table-1', 'Table 01', { version: version + 1, qrUrl: `http://localhost/table/${`code${version + 1}`.padEnd(22, 'n')}` })
+      return table
+    }
+    return { rotate, versions, current: () => table, tables: () => [table, T2] }
+  }
+  const askNewQr = async (page: Page) => {
+    await card(page, 'Table 01').getByRole('button', { name: 'New QR code for Table 01' }).click()
+    await page.getByRole('button', { name: 'New QR code', exact: true }).click()
+  }
+
+  it('a new QR code whose reply was lost: the old one is never offered again, and the next try works', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/branches\/.*\/rotate-qr → 503/)
+    const server = rotatingServer()
+    let lost = true
+    let answer!: () => void
+    const { page, api } = await openTables({
+      'GET /admin/branches/{id}/tables': server.tables,
+      'POST /admin/branches/{id}/tables/{id}/rotate-qr': (request) => {
+        const table = server.rotate(request)
+        if (!lost) return table
+        lost = false
+        // The list isn't read yet when the failure shows.
+        api.set({ 'GET /admin/branches/{id}/tables': () => new Promise(resolve => (answer = () => resolve(server.tables()))) })
+        throw new MockFailure(503, 'UNAVAILABLE', 'Service unavailable')
+      },
+    })
+    await askNewQr(page)
+    await toast(page, 'Could not change the QR code of "Table 01"').waitFor()
+    await expect.poll(() => typeof answer).toBe('function')
+    // Not by keyboard either.
+    await card(page, 'Table 01').getByLabel('Working…').waitFor()
+    await card(page, 'Table 01').getByRole('button', { name: 'View QR for Table 01' }).focus()
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(300)
+    expect(await page.getByRole('dialog').count()).toBe(0)
+
+    answer()
+    api.set({ 'GET /admin/branches/{id}/tables': server.tables })
+    await card(page, 'Table 01').getByLabel('Working…').waitFor({ state: 'detached' })
+    await card(page, 'Table 01').getByRole('button', { name: 'View QR for Table 01' }).click()
+    const dialog = page.getByRole('dialog', { name: 'QR code: Table 01' })
+    expect(await dialog.getByLabel('QR link').inputValue()).toBe(server.current().qrUrl)
+    await page.keyboard.press('Escape')
+    await askNewQr(page)
+    await expect.poll(() => dialog.getByLabel('QR link').inputValue()).toBe(server.current().qrUrl)
+    expect(server.versions).toEqual([1, 2])
+  })
+
+  it('a conflict on New QR code reads the tables again, so the next try works', async () => {
+    const server = rotatingServer()
+    const { page } = await openTables({
+      'GET /admin/branches/{id}/tables': server.tables,
+      'POST /admin/branches/{id}/tables/{id}/rotate-qr': server.rotate,
+    })
+    // Someone else gives it a new code while this page is open.
+    server.rotate({ body: { version: 1 } })
+    await askNewQr(page)
+    await toast(page, 'Could not change the QR code of "Table 01"').waitFor()
+    await card(page, 'Table 01').getByLabel('Working…').waitFor({ state: 'detached' })
+    await askNewQr(page)
+    await expect.poll(() => page.getByRole('dialog', { name: 'QR code: Table 01' }).getByLabel('QR link').inputValue()).toBe(server.current().qrUrl)
+    expect(server.versions).toEqual([1, 1, 2])
+  })
+
+  it('an open QR code follows one someone else replaced, and closes when its table is archived', async () => {
+    const server = rotatingServer()
+    let archived = false
+    const { page } = await openTables({
+      'GET /admin/branches/{id}/tables': () => archived ? [{ ...server.current(), status: 'archived', qrUrl: null, version: 9 }] : server.tables(),
+    })
+    const reconnect = async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event('offline')))
+      await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    }
+    await card(page, 'Table 01').getByRole('button', { name: 'View QR for Table 01' }).click()
+    const dialog = page.getByRole('dialog', { name: 'QR code: Table 01' })
+    expect(await dialog.getByLabel('QR link').inputValue()).toBe(T1.qrUrl)
+    server.rotate({ body: { version: 1 } })
+    await reconnect()
+    await expect.poll(() => dialog.getByLabel('QR link').inputValue()).toBe(server.current().qrUrl)
+    archived = true
+    await reconnect()
+    await dialog.waitFor({ state: 'detached' })
+  })
+
+  it('someone else changed the table: Reload keeps what was typed, takes the rest, and the save names their version', async () => {
+    let latest = T1
+    const bodies: unknown[] = []
+    const { page } = await openTables({
+      'GET /admin/branches/{id}/tables': () => [latest, T2],
+      'PATCH /admin/branches/{id}/tables/{id}': ({ body }) => {
+        const input = body as { version: number }
+        bodies.push(body)
+        if (input.version !== latest.version) throw failures.conflict('VERSION_CONFLICT', 'This table was changed by someone else. Reload it and try again.')
+        latest = { ...latest, ...input, version: input.version + 1 }
+        return latest
+      },
+    })
+    await card(page, 'Table 01').getByRole('button', { name: 'Actions for Table 01' }).click()
+    await page.getByRole('menuitem', { name: 'Edit' }).click()
+    const form = page.getByRole('dialog', { name: 'Edit table' })
+    await form.getByLabel('Name').fill('Window 1')
+    latest = tableOf('table-1', 'Table 01', { area: 'Terrace', seats: 6, version: 4 })
+    await form.getByRole('button', { name: 'Save' }).click()
+    await form.getByText('This table has changed').waitFor()
+    expect(await form.getByRole('button', { name: 'Save' }).isDisabled()).toBe(true)
+    await form.getByRole('button', { name: 'Reload' }).click()
+    await form.getByText('You have the latest version').waitFor()
+    expect(await form.getByLabel('Name').inputValue()).toBe('Window 1')
+    expect(await form.getByLabel('Area').inputValue()).toBe('Terrace')
+    expect(await form.getByLabel('Seats').inputValue()).toBe('6')
+    await form.getByRole('button', { name: 'Save' }).click()
+    await toast(page, 'Table "Window 1" saved').waitFor()
+    expect(bodies.at(-1)).toEqual({ label: 'Window 1', area: 'Terrace', seats: 6, version: 4 })
   })
 
   it('archives from the menu at once with Undo (D152) and restores from the card, each from the version read', async () => {

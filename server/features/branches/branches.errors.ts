@@ -9,6 +9,7 @@ export const BranchErrorCodes = {
   BRANCH_NO_CLOSING_TIME: 'BRANCH_NO_CLOSING_TIME',
   BRANCH_NAME_TAKEN: 'BRANCH_NAME_TAKEN',
   UNKNOWN_TIMEZONE: 'UNKNOWN_TIMEZONE',
+  TIMEZONE_LOCKED: 'TIMEZONE_LOCKED',
   TABLE_LABEL_TAKEN: 'TABLE_LABEL_TAKEN',
   TABLE_LIMIT: 'TABLE_LIMIT',
   QR_NOT_CONFIGURED: 'QR_NOT_CONFIGURED',
@@ -51,6 +52,12 @@ export const branchHoursProblem = (problem: { field: string, message: string }) 
 export const unknownTimezone = (timezone: string) =>
   apiError(422, BranchErrorCodes.UNKNOWN_TIMEZONE, `"${timezone}" isn't a time zone.`, {
     fieldErrors: { timezone: ['Choose a time zone from the list'] },
+  })
+
+/** The branch has orders, dated by its clock (D315). */
+export const timezoneLocked = () =>
+  apiError(409, BranchErrorCodes.TIMEZONE_LOCKED, 'This branch has orders, so its time zone can\'t change any more.', {
+    fieldErrors: { timezone: ['Locked: this branch has orders'] },
   })
 
 export const tableNotFound = () => notFound('This table')

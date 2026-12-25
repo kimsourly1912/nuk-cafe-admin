@@ -290,7 +290,7 @@ D1 has no interactive transactions. A write that touches several rows is **one `
 
 ### Idempotency
 
-Actions where a retry must never apply twice (placing an order, recording a payment, redeeming a voucher, exchanging points, awarding points) take an **`Idempotency-Key` header** (a UUID the client generates per user action):
+Actions where a retry must never apply twice (placing an order, recording a payment, redeeming a voucher, exchanging points, awarding points), and creating a menu item, promotion, table or branch, take an **`Idempotency-Key` header** (a UUID the client generates per user action):
 - First call: the key, a hash of the request and the result are stored in the same batch as the action.
 - Same key, same request: the stored result is returned (HTTP 200, same body).
 - Same key, different request: **422 `IDEMPOTENCY_MISMATCH`**.

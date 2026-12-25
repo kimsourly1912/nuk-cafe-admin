@@ -28,7 +28,7 @@ const { data, loading, refreshing, error, refresh } = useBranchTables(props.bran
 // A tab inside the branch page has no panel header for `RefreshBar`: the search box's icon spins
 // and the cards dim instead.
 const showRefreshing = useRefreshIndicator(refreshing)
-const { archive, restore, rotate, remove, isBusy, isRemoved } = useTableMutations(props.surface)
+const { archive, restore, rotate, remove, isBusy, isRemoved, isOutdated } = useTableMutations(props.surface)
 /** Delete permanently is the owners' (D200): the counter's managers archive only. */
 const canDelete = computed(() => props.surface === 'admin')
 
@@ -59,13 +59,36 @@ function openNew() {
 function openEdit(table: DiningTable) {
   formModal.open({ branchId: props.branchId, table, surface: props.surface })
 }
-async function viewQr(table: DiningTable) {
-  if (table.qrUrl) qrModal.open({ table: { ...table, qrUrl: table.qrUrl } })
+/** The table whose QR code is open, and since which version. */
+const viewing = ref<Pick<DiningTable, 'id' | 'version'>>()
+async function showQr(table: DiningTable) {
+  if (!table.qrUrl) return
+  const shown = { id: table.id, version: table.version }
+  viewing.value = shown
+  await qrModal.open({ table: { ...table, qrUrl: table.qrUrl } }).result
+  if (viewing.value?.id === shown.id) viewing.value = undefined
+}
+// Someone else replaced or stopped the open code: show the one that works, or none.
+watch(data, (latest) => {
+  const open = viewing.value
+  if (!open || !latest) return
+  const table = latest.find(t => t.id === open.id)
+  if (!table?.qrUrl) {
+    qrModal.close()
+    return
+  }
+  // A read that started before the new code was made is older than what's shown.
+  if (table.version <= open.version) return
+  viewing.value = { id: table.id, version: table.version }
+  qrModal.patch({ table: { ...table, qrUrl: table.qrUrl } })
+})
+function viewQr(table: DiningTable) {
+  if (!isOutdated(table)) void showQr(table)
 }
 async function rotateQr(table: DiningTable) {
   const result = await rotate.execute({ table })
   // Show the new QR at once: it's the one to print now.
-  if (result.ok && result.data.qrUrl) qrModal.open({ table: { ...result.data, qrUrl: result.data.qrUrl } })
+  if (result.ok) void showQr(result.data)
 }
 
 function actions(table: DiningTable): DropdownMenuItem[] {
@@ -158,7 +181,7 @@ defineExpose({ openNew, activeCount: computed(() => tables.value.filter(t => t.s
           :key="table.id"
           :table="table"
           :actions="actions(table)"
-          :busy="isBusy(table.id)"
+          :busy="isBusy(table.id) || isOutdated(table)"
           @view="viewQr(table)"
           @rotate="rotateQr(table)"
           @restore="restore.execute({ table })"

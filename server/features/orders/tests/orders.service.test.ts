@@ -397,6 +397,10 @@ describe('checkout state at commit', () => {
     await rejectAfter(() => updateBranchSettings(db, admin, branchId, { version: 2, hours: [] }), 'ORDERING_CLOSED')
   })
 
+  it('refuses an order dated by a time zone changed after validation (D315)', async () => {
+    await rejectAfter(() => updateBranchSettings(db, admin, branchId, { version: 2, timezone: 'Asia/Tokyo' }), 'ORDER_NOT_ORDERABLE')
+  })
+
   it('refuses a table archived after validation, preserving dine-in intent', async () => {
     const table = await createTable(db, admin, branchId, { label: 'Race', area: null, seats: 2 }, qr)
     await rejectAfter(() => archiveTable(db, admin, branchId, table.id, { version: table.version }, qr), 'TABLE_UNAVAILABLE', { tableToken: table.qrUrl!.split('/').pop()! })

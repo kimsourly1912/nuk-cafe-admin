@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { cafeSlugParam, counterPath, deleteAtVersion, MAX_WEEKLY_WINDOWS, nameSchema, optionalTextSchema, pathIdParam, textSchema, versionSchema, weeklyWindowOutputSchema, weeklyWindowSchema, withPath, withPathPipe } from './common'
+import { cafeSlugParam, counterPath, deleteAtVersion, idempotent, MAX_WEEKLY_WINDOWS, nameSchema, optionalTextSchema, pathIdParam, textSchema, versionSchema, weeklyWindowOutputSchema, weeklyWindowSchema, withPath, withPathPipe } from './common'
 import { PAUSE_REASON_MAX } from './order-values'
 import { phoneSchema } from './phone'
 import { publicExploreLayoutOutput } from './shop-layout'
@@ -179,6 +179,8 @@ export const publicBranchListEntrySchema = v.object({
   latitude: v.nullable(v.number()),
   longitude: v.nullable(v.number()),
   hasExplore: v.boolean(),
+  /** The one shown to a customer who picked none, as the menu without a branch answers (D315). */
+  isDefault: v.boolean(),
 })
 export type PublicBranchListEntry = v.InferOutput<typeof publicBranchListEntrySchema>
 
@@ -257,8 +259,7 @@ export const counterTablesContract = {
     .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/tables', tags: TABLES, summary: 'The branch\'s tables' })
     .input(withPath(counterPath, tableListQuerySchema))
     .output(v.array(diningTableSchema)),
-  create: oc
-    .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/tables', tags: TABLES, summary: 'Add a table with its QR' })
+  create: idempotent({ method: 'POST', path: '/c/{slug}/counter/{branchId}/tables', tags: TABLES, summary: 'Add a table with its QR' })
     .input(withPath(counterPath, createTableSchema))
     .output(diningTableSchema),
   update: oc
@@ -305,6 +306,8 @@ export const branchSettingsSchema = v.object({
   name: v.string(),
   /** IANA zone of the branch's wall clock ("Asia/Phnom_Penh"): its hours and the menu's rules use it. */
   timezone: v.string(),
+  /** The branch has an order, so its time zone can't change any more (D315). */
+  timezoneLocked: v.boolean(),
   address: v.nullable(v.string()),
   /** E.164 (`+85512345678`, D127); a branch saved before D127 may hold free text until its next save. */
   phone: v.nullable(v.string()),
@@ -340,8 +343,7 @@ export const adminBranchesContract = {
     .route({ method: 'GET', path: '/c/{slug}/admin/branches/counts', tags: BRANCHES, summary: 'Active branches, and how many have opening hours' })
     .input(v.object({ slug: cafeSlugParam }))
     .output(branchCountsSchema),
-  create: oc
-    .route({ method: 'POST', path: '/c/{slug}/admin/branches', tags: BRANCHES, summary: 'Add a branch (owners)', description: `At most ${MAX_BRANCHES} active branches (D197).`, successStatus: 201 })
+  create: idempotent({ method: 'POST', path: '/c/{slug}/admin/branches', tags: BRANCHES, summary: 'Add a branch (owners)', description: `At most ${MAX_BRANCHES} active branches (D197).`, successStatus: 201 })
     .input(withPath({ slug: cafeSlugParam }, createBranchSchema))
     .output(branchSettingsSchema),
   get: oc
@@ -366,8 +368,7 @@ export const adminTablesContract = {
     .route({ method: 'GET', path: '/c/{slug}/admin/branches/{branchId}/tables', tags: ADMIN_TABLES, summary: 'The branch\'s tables' })
     .input(withPath(adminBranchPath, tableListQuerySchema))
     .output(v.array(diningTableSchema)),
-  create: oc
-    .route({ method: 'POST', path: '/c/{slug}/admin/branches/{branchId}/tables', tags: ADMIN_TABLES, summary: 'Add a table with its QR' })
+  create: idempotent({ method: 'POST', path: '/c/{slug}/admin/branches/{branchId}/tables', tags: ADMIN_TABLES, summary: 'Add a table with its QR' })
     .input(withPath(adminBranchPath, createTableSchema))
     .output(diningTableSchema),
   update: oc

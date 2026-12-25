@@ -126,7 +126,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D92](decisions.md#d92-the-branch-pages-step-51b-2026-09-29) | The Branch pages (step 5.1b), 2026-09-29 | |
 | [D93](decisions.md#d93-the-customer-menu-and-the-admin-workspace-under-admin-step-53a-2026-09-29) | The customer menu, and the admin workspace under `/admin` (step 5.3a), 2026-09-29 | |
 | [D94](decisions.md#d94-the-sample-data-page-test-data-from-the-admin-2026-09-29) | The Sample data page (test data from the admin), 2026-09-29 | |
-| [D95](decisions.md#d95-server-rendering-for-the-customer-site-q38-2026-09-29) | Server rendering for the customer site (Q38), 2026-09-29 | |
+| [D95](decisions.md#d95-server-rendering-for-the-customer-site-q38-2026-09-29) | Server rendering for the customer site (Q38), 2026-09-29 | D315 (the default branch) |
 | [D96](decisions.md#d96-light-and-dark-mode-light-by-default-2026-09-29) | Light and dark mode, light by default, 2026-09-29 | |
 | [D97](decisions.md#d97-the-customers-account-pages-step-52-2026-09-29) | The customer's account pages (step 5.2), 2026-09-29 | |
 | [D98](decisions.md#d98-pricing-and-the-checkout-quote-step-61-2026-09-29) | Pricing and the checkout quote (step 6.1), 2026-09-29 | |
@@ -363,4 +363,5 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D312](decisions.md#d312-production-starts-again-on-an-empty-database-in-singapore-2026-12-22) | Production on a new, empty D1 database in Singapore, no data copied (no orders or menu items); replaces the production half of D308, 2026-12-22 | |
 | [D313](decisions.md#d313-page-code-is-measured-on-real-screens-and-what-a-screen-doesnt-need-waits-2026-12-22) | Speed changes are measured with `scripts/speed.mjs`; Better Auth's browser half left out, menu cards hydrated near the screen, rare dialogs, the reports' chart and the item editor loaded later, 2026-12-22 | |
 | [D314](decisions.md#d314-a-phone-gets-the-first-screens-photos-first-2026-12-22) | On a phone, menu photos below the first four items are asked for when near the screen; dialog files fetched ahead wait for the photos on screen; photos no longer fade in (replaces D158's fade), 2026-12-22 | |
+| [D315](decisions.md#d315-the-customers-default-branch-has-opening-hours-and-a-branchs-time-zone-locks-with-its-first-order-2026-12-24) | The customers' default branch is the first by name with opening hours, decided on the server (changes D95), and an order keeps its branch; a branch's time zone locks with its first order, 2026-12-24 | |
 | [D316](decisions.md#d316-staff-access-and-existing-accounts-the-cafe-that-made-it-and-a-confirmed-email-2026-12-24) | A cafe resets the password only of an account it created; an existing account gets staff or owner access only with a confirmed email; an account a cafe makes starts unconfirmed; the confirmation link needs the signed-in account, a reset by email confirms too, 2026-12-24 | |

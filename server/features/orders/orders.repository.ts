@@ -38,6 +38,11 @@ export function tableOnAnOrder(db: Db, table: { tenantId: AnyColumn, id: AnyColu
   return exists(db.select({ one: sql`1` }).from(orders).where(and(eq(orders.tenantId, table.tenantId), eq(orders.tableId, table.id))))
 }
 
+/** Whether an order (any status) was placed at this branch of the cafe (D315). Uses `orders_branch_date_idx`. */
+export function branchOnAnOrder(db: Db, tenantId: string, branchId: string): SQL {
+  return exists(db.select({ one: sql`1` }).from(orders).where(inTenant(orders, tenantId, eq(orders.branchId, branchId))))
+}
+
 export interface NewOrder {
   id: string
   tenantId: string
@@ -446,6 +451,21 @@ function currentRateQuery(db: Db, tenantId: string, now: Date) {
 export async function currentRate(db: Db, tenantId: string, now: Date): Promise<RateRow | undefined> {
   const [row] = await currentRateQuery(db, tenantId, now)
   return row
+}
+
+/**
+ * The rate in force and its version: how many rates the tenant has set up to `now`. The table is
+ * append-only, so the number names one rate; 0 is a cafe without one. One read, so they match.
+ */
+export function currentRateAtVersion(db: Db, tenantId: string, now: Date): Promise<(RateRow & { version: number }) | undefined> {
+  const rate = currentRateQuery(db, tenantId, now).as('current_rate')
+  const version = db.$count(exchangeRates, inTenant(exchangeRates, tenantId, eq(exchangeRates.currency, 'KHR'), lte(exchangeRates.effectiveFrom, now)))
+  return firstRow(db.select({ perUsd: rate.perUsd, effectiveFrom: rate.effectiveFrom, setByName: rate.setByName, version }).from(rate))
+}
+
+/** A new rate's guard: aborts the batch when the tenant has set another one since `version`. */
+export function requireRateVersion(db: Db, tenantId: string, version: number): Statement {
+  return requireCount(db, db.$count(exchangeRates, inTenant(exchangeRates, tenantId, eq(exchangeRates.currency, 'KHR'))), version)
 }
 
 export interface CounterContextRow {

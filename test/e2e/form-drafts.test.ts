@@ -201,6 +201,7 @@ describe('branch settings keep their unsaved input', () => {
     id: RIVERSIDE.id,
     name: 'Riverside',
     timezone: 'Asia/Phnom_Penh',
+    timezoneLocked: false,
     address: '#123 St. 63',
     phone: null,
     latitude: null,

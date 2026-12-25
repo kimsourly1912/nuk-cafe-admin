@@ -97,6 +97,9 @@ export const noExchangeRate = () =>
 export const exchangeRateChanged = (khrPerUsd: number) =>
   apiError(409, OrderErrorCodes.EXCHANGE_RATE_CHANGED, `The riel rate changed to ៛${khrPerUsd.toLocaleString('en-US')} per dollar. Check the new amount and confirm again.`)
 
+/** A new rate based on one that is no longer current. */
+export const exchangeRateStale = () => versionConflict('The riel rate')
+
 export const khqrNotSetUp = (currency?: string) =>
   apiError(409, OrderErrorCodes.KHQR_NOT_SET_UP, currency
     ? `KHQR in ${currency === 'KHR' ? 'riel' : 'dollars'} isn't set up. An admin sets it on the Payments page.`

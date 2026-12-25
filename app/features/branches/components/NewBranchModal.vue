@@ -3,10 +3,11 @@
  * Add a branch (D197): its name and time zone; address, phone, hours and tables are set on its page,
  * which opens after the save. Open via `useOverlay().create(NewBranchModal)`; emits `close(branch)`
  * with the branch as saved. A refused save (a name in use, the cafe's limit) shows inside the modal
- * with the input kept. Full screen on phones.
+ * with the input kept. When the server doesn't answer, a second press finds the branch the first one
+ * made, never a second one (`createOnce`). Full screen on phones.
  */
 import type { FormSubmitEvent } from '@nuxt/ui'
-import type { BranchSettings } from '#shared/contracts/branches'
+import type { BranchSettings, CreateBranchInput } from '#shared/contracts/branches'
 import { useBranchMutations } from '../composables/useBranches'
 import { newBranchFormSchema, toCreateBranchBody } from '../schemas/branch-form'
 import type { NewBranchForm } from '../schemas/branch-form'
@@ -32,18 +33,41 @@ useSubmitShortcut(() => form.value?.submit())
 const { create } = useBranchMutations()
 /** The last refused save, shown here: toasts are out of reach while the modal is open. */
 const lastError = ref<string>()
+/** The new branch's `Idempotency-Key`, and what was sent with it and never answered. */
+const createKey = crypto.randomUUID()
+const unanswered: CreateBranchInput[] = []
+/** The last try got no answer: it may have been saved. */
+const uncertain = ref(false)
+/** An earlier unanswered try was saved after all, with other values than the form's. */
+const madeEarlier = shallowRef<BranchSettings>()
 
 async function onSubmit({ data }: FormSubmitEvent<NewBranchForm>) {
+  if (madeEarlier.value) return open(madeEarlier.value)
   lastError.value = undefined
+  uncertain.value = false
   saving.value = true
-  const result = await create.execute(toCreateBranchBody(data))
+  const body = toCreateBranchBody(data)
+  const result = await create.execute({ body, key: createKey, unanswered })
   saving.value = false
   if (!result.ok) {
-    if (result.status === 'error') lastError.value = result.error.message
+    if (result.status !== 'error') return
+    if (result.error.retryable) {
+      unanswered.push(body)
+      uncertain.value = true
+    }
+    else {
+      lastError.value = result.error.message
+    }
     return
   }
+  if (result.data.earlier) madeEarlier.value = result.data.record
+  else open(result.data.record)
+}
+
+/** Its page is where a branch is changed. */
+function open(branch: BranchSettings) {
   unsaved.markClean()
-  emit('close', result.data)
+  emit('close', branch)
 }
 </script>
 
@@ -62,11 +86,27 @@ async function onSubmit({ data }: FormSubmitEvent<NewBranchForm>) {
         :schema="newBranchFormSchema"
         :state="state"
         :validate-on="['input', 'change']"
-        :disabled="saving"
+        :disabled="saving || Boolean(madeEarlier)"
         class="space-y-4"
         @submit="onSubmit"
         @error="focusFirstInvalid"
       >
+        <UAlert
+          v-if="madeEarlier"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          :title="`Your first try was saved as “${madeEarlier.name}”`"
+          description="No second branch was added. Open it to change its name or time zone."
+        />
+        <UAlert
+          v-if="uncertain"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          title="No answer from the server"
+          description="It may have been saved. Press Add branch again to find out: it won't be added twice."
+        />
         <UAlert
           v-if="lastError"
           color="error"
@@ -115,13 +155,13 @@ async function onSubmit({ data }: FormSubmitEvent<NewBranchForm>) {
           @click="unsaved.requestClose()"
         />
         <UTooltip
-          text="Add branch"
+          :text="madeEarlier ? 'Open branch' : 'Add branch'"
           :kbds="['meta', 'enter']"
         >
           <UButton
             type="submit"
             form="new-branch-form"
-            label="Add branch"
+            :label="madeEarlier ? 'Open branch' : 'Add branch'"
             :loading="saving"
           />
         </UTooltip>

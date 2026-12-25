@@ -6,6 +6,10 @@
 
 - [#437](https://github.com/kimsourly1912/nuk-cafe-admin/pull/437) lets a cafe reset the password only of an account it created, gives an existing account staff or owner access only with a confirmed email, starts accounts made by a cafe unconfirmed, and confirms an email only as its signed-in account or by a password reset (owner's decisions, D316).
 
+### Cafe and branch setup: default branch, time zone, riel rate and lost replies (2026-12-24)
+
+- [#436](https://github.com/kimsourly1912/nuk-cafe-admin/pull/436) keeps an order at its branch and makes the first branch with hours the default, never shows a refused QR, keeps the other admin's cafe profile changes, saves the riel rate as typed and refuses one based on an older rate, locks a branch's time zone with its first order, adds a table or branch once, and names Khmer QR files apart (owner's decisions, D315).
+
 ### Menu setup: concurrent edits, lost replies and archived records (2026-12-24)
 
 - [#435](https://github.com/kimsourly1912/nuk-cafe-admin/pull/435) says what archiving an add-on group does, makes an item once after a lost reply, keeps reorder moves, offers Reload for changed option values, availability rules and add-ons, merges the category Reload, restores an item into another category, and lists items in menu order. Periods that include today compare up to the same time (owner's decision, D110).

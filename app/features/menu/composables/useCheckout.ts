@@ -14,7 +14,9 @@ const QUOTE_SETTLE_MS = 400
  * Review order (step 6.2b, D100): the order kept in this browser, priced by the server
  * (`POST /api/public/checkout/quote`, D98) and placed (`POST /api/shop/orders`, D99).
  *
- * - **The branch** is the menu's: the one the customer picked or a table's, else the first.
+ * - **The branch** is the menu's: the one the customer picked or a table's, else the server's default.
+ *   Once the order shows, the page stays at its branch (D315): a new default never empties it, and an
+ *   archived branch is refused instead of swapped for another.
  * - **The quote** is asked again when a line or quantity changes (not a note: it never changes a
  *   price), once the changes stop for a moment (`QUOTE_SETTLE_MS`), so tapping + five times asks
  *   once; and when it's more than 10 minutes old at "Place order". Until then `quoteSettling` is on
@@ -32,8 +34,12 @@ const QUOTE_SETTLE_MS = 400
  */
 export function useCheckout(guestName: Ref<string>) {
   const shop = useShopBranch()
-  const branchId = computed(() => shop.requestedBranchId.value ?? shop.branches.value[0]?.id)
+  const heldBranchId = shallowRef<string>()
+  const branchId = computed(() => shop.pickedBranchId.value ?? heldBranchId.value ?? shop.requestedBranchId.value ?? shop.defaultBranchId.value)
   const cart = useCart(branchId)
+  watch(() => (cart.lines.value.length ? branchId.value : undefined), (id) => {
+    if (id) heldBranchId.value = id
+  }, { immediate: true, flush: 'sync' })
   const { table, clearTable } = useTableContext()
   /** The table only counts at its own branch. */
   const tableHere = computed(() => (table.value && table.value.branchId === branchId.value ? table.value : null))

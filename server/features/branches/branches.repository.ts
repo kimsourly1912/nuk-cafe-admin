@@ -1,12 +1,12 @@
-import { and, asc, count, eq, exists, inArray, isNotNull, not, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, exists, inArray, isNotNull, not, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { DiningTableStatus, TableDeleteBlocker } from '#shared/contracts/branches'
 import type { WeeklyWindow } from '#shared/contracts/common'
 import type { Db, Statement } from '#server/utils/batch'
-import { readInChunks, replaceAll, requireAtMost, updateAtVersion } from '#server/utils/batch'
+import { readInChunks, replaceAll, requireAtMost, requireCount, updateAtVersion } from '#server/utils/batch'
 import { atVersion, byId, firstRow, hasAny, inTenant, snapshotRows, withStatus } from '#server/utils/query'
 import { organization, user } from '#server/db/tables'
-import { tableOnAnOrder } from '#server/features/orders'
+import { branchOnAnOrder, tableOnAnOrder } from '#server/features/orders'
 import { branches, branchHours, branchLayouts, diningTables } from './branches.schema'
 
 // --- Row types ---
@@ -115,6 +115,17 @@ export async function findBranch(db: Db, tenantId: string, id: string): Promise<
   return firstRow(db.select(branchColumns).from(branches).where(byId(branches, tenantId, id)))
 }
 
+/** Whether the branch has an order: its time zone is locked (D315). */
+export async function branchHasOrders(db: Db, tenantId: string, id: string): Promise<boolean> {
+  const row = await firstRow(db.select({ id: branches.id }).from(branches).where(and(byId(branches, tenantId, id), branchOnAnOrder(db, tenantId, id))))
+  return row !== undefined
+}
+
+/** The guard of a time zone change: aborts the batch once the branch has an order (D315). */
+export function requireNoBranchOrders(db: Db, tenantId: string, id: string): Statement {
+  return requireCount(db, sql`select ${branchOnAnOrder(db, tenantId, id)}`, 0)
+}
+
 /** The branch's pause with who set it (`user.name`, readable by every feature). */
 export async function findPause(db: Db, tenantId: string, id: string): Promise<PauseRow | undefined> {
   return firstRow(db.select({ pausedUntil: branches.pausedUntil, reason: branches.pauseReason, pausedByName: user.name })
@@ -129,11 +140,29 @@ export async function listActiveBranches(db: Db, tenantId: string): Promise<Bran
     .orderBy(asc(branches.name), asc(branches.id))
 }
 
+/** Whether the outer query's branch has a window of opening hours. Uses branch_hours' primary key. */
+const branchHasHours = (db: Db, tenantId: string) => exists(db.select({ one: sql`1` }).from(branchHours)
+  .where(inTenant(branchHours, tenantId, eq(branchHours.branchId, branches.id))))
+
+/**
+ * The one rule for the customers' default branch (D315): the first active branch by name that has
+ * opening hours, else the first by name. The menu reads it, and the public branch list marks it.
+ */
+function defaultBranchQuery(db: Db, tenantId: string) {
+  return db.select({ id: branches.id }).from(branches)
+    .where(inTenant(branches, tenantId, activeBranch))
+    .orderBy(desc(branchHasHours(db, tenantId)), asc(branches.name), asc(branches.id))
+    .limit(1)
+}
+
+export async function findDefaultBranchId(db: Db, tenantId: string): Promise<string | undefined> {
+  const [row] = await defaultBranchQuery(db, tenantId)
+  return row?.id
+}
+
 /** Active branches, and how many of them have a window of opening hours. Uses branches_tenant_id_unique and branch_hours' primary key. */
 export async function activeBranchHoursCounts(db: Db, tenantId: string): Promise<{ active: number, withHours: number }> {
-  const hasHours = exists(db.select({ one: sql`1` }).from(branchHours)
-    .where(inTenant(branchHours, tenantId, eq(branchHours.branchId, branches.id))))
-  const [row] = await db.select({ active: count(), withHours: sql<number>`coalesce(sum(${hasHours}), 0)`.mapWith(Number) })
+  const [row] = await db.select({ active: count(), withHours: sql<number>`coalesce(sum(${branchHasHours(db, tenantId)}), 0)`.mapWith(Number) })
     .from(branches).where(inTenant(branches, tenantId, activeBranch))
   return { active: row?.active ?? 0, withHours: row?.withHours ?? 0 }
 }
@@ -143,13 +172,17 @@ export const exploreIsOn = sql`json_extract(${branchLayouts.scene}, '$.explore')
 
 /** Active customer branches and their opening hours from the same snapshot. */
 export async function publicBranchRows(db: Db, tenantId: string): Promise<{
-  options: (BranchRow & { hasExplore: boolean })[]
+  options: (BranchRow & { hasExplore: boolean, isDefault: boolean })[]
   hours: (WeeklyWindow & { branchId: string })[]
 }> {
   const optedIn = exists(db.select({ id: branchLayouts.branchId }).from(branchLayouts)
     .where(inTenant(branchLayouts, tenantId, eq(branchLayouts.branchId, branches.id), exploreIsOn)))
   const [options, hours] = await db.batch([
-    db.select({ ...branchColumns, hasExplore: sql<boolean>`(${branchHasPin} and ${optedIn})`.mapWith(Boolean) }).from(branches)
+    db.select({
+      ...branchColumns,
+      hasExplore: sql<boolean>`(${branchHasPin} and ${optedIn})`.mapWith(Boolean),
+      isDefault: sql<boolean>`${branches.id} = (${defaultBranchQuery(db, tenantId)})`.mapWith(Boolean),
+    }).from(branches)
       .where(inTenant(branches, tenantId, activeBranch)).orderBy(asc(branches.name), asc(branches.id)),
     db.select({ branchId: branchHours.branchId, weekday: branchHours.weekday, startMinute: branchHours.startMinute, endMinute: branchHours.endMinute })
       .from(branchHours).innerJoin(branches, and(eq(branches.tenantId, branchHours.tenantId), eq(branches.id, branchHours.branchId), activeBranch))

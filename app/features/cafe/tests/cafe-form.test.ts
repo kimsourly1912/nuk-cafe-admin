@@ -2,7 +2,7 @@ import * as v from 'valibot'
 import { describe, expect, it } from 'vitest'
 import type { CafeSettings } from '#shared/contracts/cafe'
 import { CAFE_NAME_MAX } from '#shared/contracts/cafe'
-import { cafeFormSchema, toCafeForm, toUpdateCafeBody } from '../schemas/cafe-form'
+import { cafeFormSchema, mergeCafeForm, toCafeForm, toUpdateCafeBody } from '../schemas/cafe-form'
 
 const settings = (overrides: Partial<CafeSettings> = {}): CafeSettings => ({
   slug: 'nuk',
@@ -32,5 +32,17 @@ describe('cafe form', () => {
     expect(errorsOf({ name: '   ' })).toEqual(['name: Cafe name is required'])
     expect(errorsOf({ name: 'x'.repeat(CAFE_NAME_MAX + 1) })).toEqual([`name: At most ${CAFE_NAME_MAX} characters`])
     expect(errorsOf({ name: 'x'.repeat(CAFE_NAME_MAX) })).toEqual([])
+  })
+})
+
+describe('someone else saved the profile first', () => {
+  const base = { name: 'NUK Cafe', logoId: 'asset-1', logoUrl: '/media/asset-1.webp' }
+  const theirs = { name: 'NUK Coffee', logoId: 'asset-2', logoUrl: '/media/asset-2.webp' }
+
+  it('keeps only what this person changed, the logo as one', () => {
+    expect(mergeCafeForm(base, { ...base, name: 'Mine' }, theirs)).toEqual({ merged: { ...theirs, name: 'Mine' }, overlap: ['Cafe name'] })
+    // This person removed the logo; the other renamed the cafe.
+    expect(mergeCafeForm(base, { name: base.name, logoId: undefined, logoUrl: undefined }, { ...base, name: 'NUK Coffee' }))
+      .toEqual({ merged: { name: 'NUK Coffee', logoId: undefined, logoUrl: undefined }, overlap: [] })
   })
 })

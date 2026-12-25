@@ -61,6 +61,12 @@ const todaysHours = computed(() => {
 // date formatter). The draft can only be a listed zone or the saved one.
 const zones = computed(() => timezoneOptions(saved.value.timezone))
 
+// The first order locks the time zone (D315): a draft kept from before, or an edit an order overtook,
+// goes back to the branch's zone, so the other changes can be saved.
+watch(() => saved.value.timezoneLocked && state.timezone !== saved.value.timezone, (locked) => {
+  if (locked) state.timezone = saved.value.timezone
+}, { immediate: true })
+
 // --- Save ---
 const conflict = ref(false)
 const reloading = ref(false)
@@ -90,6 +96,11 @@ async function onSubmit() {
   if (result.error.code === 'VERSION_CONFLICT') {
     overlappingFields.value = []
     conflict.value = true
+    return
+  }
+  if (result.error.code === 'TIMEZONE_LOCKED') {
+    saved.value = { ...saved.value, timezoneLocked: true }
+    lastError.value = result.error.message
     return
   }
   const fieldErrors = Object.entries(result.error.fieldErrors ?? {})
@@ -323,7 +334,9 @@ defineExpose({ save, isDirty: canSave, saving })
             label="Time zone"
             name="timezone"
             required
-            help="Opening hours and menu availability follow this clock."
+            :help="saved.timezoneLocked
+              ? 'Locked since the first order: orders and reports are dated by this clock.'
+              : 'Opening hours and menu availability follow this clock. It locks with the first order.'"
           >
             <USelectMenu
               v-model="state.timezone"
@@ -331,6 +344,7 @@ defineExpose({ save, isDirty: canSave, saving })
               value-key="value"
               :search-input="searchInput"
               :by="sameTimezone"
+              :disabled="saved.timezoneLocked"
               virtualize
               aria-label="Time zone"
               class="w-full"

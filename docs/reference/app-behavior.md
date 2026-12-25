@@ -280,8 +280,9 @@ The customer site renders on the server; `/admin/**`, `/counter/**`, `/table/**`
 |---|---|
 | A visitor opens `/` | The server fetches the menu in-process and sends it in the page (readable without JavaScript, with a title and description); the browser takes over without fetching again |
 | Different layouts by width (rows vs cards, sheet vs popover, search field vs button, the order panel) | CSS only, so the server's page and the browser's first render agree; `useLayoutContext` isn't used on these pages |
-| The stored order, table or branch choice | Read after mounting: the first render shows the default branch, no table and an empty order, then the stored values apply (no hydration mismatch) |
-| A stored branch or table names another branch | The menu is fetched again for it after mounting (the server rendered the first branch by name) |
+| The stored order, table or branch choice | Read after mounting: the first render shows the default branch, no table and an empty order, then the stored values apply (no hydration mismatch). The default is the server's: the first active branch by name with opening hours, else the first by name (D315) |
+| A stored branch or table names another branch | The menu is fetched again for it after mounting (the server rendered the default one) |
+| Items in the order, no branch picked, and the default moved (a branch added or renamed) | The order keeps its branch, on the menu and at checkout, also after a reload (D315). Without items, the new default shows |
 | `apiFetch` while rendering | A per-request fetch, no session handling (public routes only); the browser's shared client isn't touched |
 
 Tests: e2e `shop-menu.test.ts` on a seeded database (hydration clean at 1440 and 390, checked to fail with a deliberate mismatch; the HTML carries the menu; JavaScript off).
