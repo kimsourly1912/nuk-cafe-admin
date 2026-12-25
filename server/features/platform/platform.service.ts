@@ -79,8 +79,9 @@ export async function withIdempotency<T>(
 }
 
 /*
- * Making a record that belongs to no cafe yet (a cafe, a cafe request) once per `Idempotency-Key`.
- * `idempotency_keys` needs a cafe, so the creation's own audit entry carries the key instead: put
+ * The platform's own actions once per `Idempotency-Key`: making a cafe or a cafe request, giving a
+ * cafe an owner. `idempotency_keys` needs a cafe and stores the whole answer (a new owner's password
+ * would be in it), so the action's own audit entry carries the key instead: put
  * `creation: await creationMark(…)` in its metadata, `requireFirstCreation` after it in the same
  * batch, and ask `findCreation` before the write and after a refused one.
  */

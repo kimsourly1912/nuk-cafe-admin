@@ -43,7 +43,7 @@ describe('activity', () => {
   it('lists the platform team\'s actions newest first, with the people and cafes named, never a cafe\'s own rows', async () => {
     const owner = await createAdmin(db, 'owner@example.com')
     const customer = await createUser(db, 'dara@example.com', 'Dara')
-    await addOwner(db, actor, TEST_TENANT, { version: 1, reason: 'Owner asked', owner: { kind: 'existing', userId: customer.id } })
+    await addOwner(db, actor, TEST_TENANT, { version: 1, reason: 'Owner asked', owner: { kind: 'existing', userId: customer.id } }, crypto.randomUUID())
     await banAccount(db, { userId: SECOND }, customer.id, { version: (await db.select({ at: user.updatedAt }).from(user).where(eq(user.id, customer.id)))[0]!.at.getTime(), reason: 'Chargebacks' })
     // The cafe's own owner acts in its admin: a `tenant.*` row and a staff row, neither the platform's.
     const ownerActor = { userId: owner.userId, tenantId: TEST_TENANT, role: 'owner' as const }

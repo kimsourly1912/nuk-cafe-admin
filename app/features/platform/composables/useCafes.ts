@@ -91,15 +91,17 @@ export function takeReopenedCafeForm(): ReopenedCafeForm | null {
  */
 export function useCafeMutations() {
   const nuxtApp = useNuxtApp()
+  /** Unanswered twice: the change may be there, so what's on screen is read again. */
+  function refreshUnanswered(error: ApiError) {
+    if (error.retryable) void nuxtApp.runWithContext(() => invalidate('platform'))
+  }
+
   const create = useMutation(
     (request: CreateOnceRequest<CreateTenantInput>) =>
       createOnceAndCheck(request, (body, idempotencyKey) => apiClient.platform.tenants.create(body, { idempotencyKey })),
     {
       id: 'platform:create-cafe',
-      // Unanswered twice: the cafe may be there, so what's on screen is read again.
-      onError: (error) => {
-        if (error.retryable) void nuxtApp.runWithContext(() => invalidate('platform'))
-      },
+      onError: refreshUnanswered,
       // The address identifies the submission: a double submit is skipped.
       key: ({ body }) => body.slug,
       successMessage: ({ record }) => `${record.tenant.name} created`,
@@ -151,13 +153,15 @@ export function useCafeMutations() {
     },
   )
 
-  // --- Owners (step P2, D189): the dialogs show a new account's password, so no toast repeats it ---
+  // --- Owners (step P2, D189): the dialogs show a new account's password, so no toast repeats it.
+  // Adding and transferring find their own earlier try after a lost answer (D318) ---
 
   const addOwner = useMutation(
-    ({ cafe, body }: { cafe: TenantDetail, body: AddOwnerInput }) =>
-      apiClient.platform.tenants.owners.add({ tenantId: cafe.id, ...body }),
+    ({ cafe, request }: { cafe: TenantDetail, request: CreateOnceRequest<AddOwnerInput> }) =>
+      createOnceAndCheck(request, (body, idempotencyKey) => apiClient.platform.tenants.owners.add({ tenantId: cafe.id, ...body }, { idempotencyKey })),
     {
       id: 'platform:add-cafe-owner',
+      onError: refreshUnanswered,
       key: ({ cafe }) => cafe.id,
       lock: ({ cafe }) => lockOf(cafe.id),
       successMessage: (_, { cafe }) => `Owner added to ${cafe.name}`,
@@ -180,10 +184,11 @@ export function useCafeMutations() {
   )
 
   const transferOwner = useMutation(
-    ({ cafe, owner, body }: { cafe: TenantDetail, owner: TenantOwner, body: TransferOwnerInput }) =>
-      apiClient.platform.tenants.owners.transfer({ tenantId: cafe.id, userId: owner.id, ...body }),
+    ({ cafe, owner, request }: { cafe: TenantDetail, owner: TenantOwner, request: CreateOnceRequest<TransferOwnerInput> }) =>
+      createOnceAndCheck(request, (body, idempotencyKey) => apiClient.platform.tenants.owners.transfer({ tenantId: cafe.id, userId: owner.id, ...body }, { idempotencyKey })),
     {
       id: 'platform:transfer-cafe-owner',
+      onError: refreshUnanswered,
       key: ({ cafe }) => cafe.id,
       lock: ({ cafe }) => lockOf(cafe.id),
       successMessage: (_, { cafe, owner }) => `${owner.name}'s ownership of ${cafe.name} transferred`,

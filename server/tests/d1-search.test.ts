@@ -278,7 +278,7 @@ describe('searching on real D1', { timeout: 60_000, tags: ['slow'] }, () => {
     const admin = { userId: 'superadmin-1' }
     const cafe = await getTenant(db, theirs)
     const first = cafe.owners[0]!
-    const added = await addOwner(db, admin, theirs, { version: cafe.version, reason: 'Asked', owner: { kind: 'new', name: 'Second owner', email: 'second@example.com' } })
+    const added = await addOwner(db, admin, theirs, { version: cafe.version, reason: 'Asked', owner: { kind: 'new', name: 'Second owner', email: 'second@example.com' } }, crypto.randomUUID())
     const second = added.tenant.owners.find(owner => owner.email === 'second@example.com')!
     // The second owner banned while the first is removed: the last-owner guard stops the batch on D1.
     const racing = interleaved(db, () => db.update(user).set({ banned: true }).where(eq(user.id, second.id)))

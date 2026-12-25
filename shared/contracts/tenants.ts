@@ -248,6 +248,20 @@ export const ownerChangeSchema = v.object({
 })
 export type OwnerChange = v.InferOutput<typeof ownerChangeSchema>
 
+/** The cafe after an owner was added, or an ownership transferred to them. */
+export const addedOwnerSchema = v.object({
+  ...ownerChangeSchema.entries,
+  /**
+   * A retry with the same `Idempotency-Key` found the change already made with a new account: the
+   * answer with the password never arrived, and it can't be read again. The account's page gives a
+   * new one.
+   */
+  passwordLost: v.boolean(),
+  /** The new owner's account. */
+  ownerId: v.string(),
+})
+export type AddedOwner = v.InferOutput<typeof addedOwnerSchema>
+
 /** A cafe as the console names it in a list (an owner's cafes). */
 export const cafeRefSchema = v.object({
   id: v.string(),
@@ -335,18 +349,16 @@ export const platformTenantsContract = {
     .input(withPath(tenantPath, updateTenantNotesSchema))
     .output(tenantDetailSchema),
   owners: {
-    add: oc
-      .route({ method: 'POST', path: '/platform/tenants/{tenantId}/owners', tags: TENANTS, summary: 'Add an owner', description: 'Needs a fresh password confirmation (D246).' })
+    add: idempotent({ method: 'POST', path: '/platform/tenants/{tenantId}/owners', tags: TENANTS, summary: 'Add an owner', description: 'Needs a fresh password confirmation (D246). A retry never repeats a new account\'s password (`passwordLost`).' })
       .input(withPath(tenantPath, addOwnerSchema))
-      .output(ownerChangeSchema),
+      .output(addedOwnerSchema),
     remove: oc
       .route({ method: 'POST', path: '/platform/tenants/{tenantId}/owners/{userId}/remove', tags: TENANTS, summary: 'Remove an owner', description: 'Needs a fresh password confirmation (D246).' })
       .input(withPath({ ...tenantPath, userId: pathIdParam }, removeOwnerSchema))
       .output(ownerChangeSchema),
-    transfer: oc
-      .route({ method: 'POST', path: '/platform/tenants/{tenantId}/owners/{userId}/transfer', tags: TENANTS, summary: 'Give an owner\'s place to someone else', description: 'Needs a fresh password confirmation (D246).' })
+    transfer: idempotent({ method: 'POST', path: '/platform/tenants/{tenantId}/owners/{userId}/transfer', tags: TENANTS, summary: 'Give an owner\'s place to someone else', description: 'Needs a fresh password confirmation (D246). A retry never repeats a new account\'s password (`passwordLost`).' })
       .input(withPath({ ...tenantPath, userId: pathIdParam }, transferOwnerSchema))
-      .output(ownerChangeSchema),
+      .output(addedOwnerSchema),
   },
   slugAvailability: oc
     .route({ method: 'GET', path: '/platform/slug-availability', tags: TENANTS, summary: 'Whether a new cafe\'s address is free (advisory)' })

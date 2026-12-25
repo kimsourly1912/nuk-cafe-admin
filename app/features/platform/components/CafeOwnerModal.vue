@@ -3,13 +3,16 @@
  * Add owner, or Transfer ownership from `from` (step P2, D189): an existing account found with the
  * owner search (D185) or a new account with a temporary password, and a reason for the platform
  * team. A transfer adds the new owner and removes `from` in one save. A new account's password is
- * shown once, then the dialog closes only with Done.
+ * shown once, then the dialog closes only with Done. When the answer was lost, the server is asked
+ * what it saved (never a second owner or transfer), and a lost password leads to the owner's
+ * account, which gives a new one.
  */
 import { useClipboard } from '@vueuse/core'
 import type { FormSubmitEvent, RadioGroupItem } from '@nuxt/ui'
 import type * as v from 'valibot'
-import type { TenantDetail, TenantOwner } from '#shared/contracts/tenants'
+import type { AddOwnerInput, TenantDetail, TenantOwner } from '#shared/contracts/tenants'
 import { OWNERSHIP_REASON_MAX } from '#shared/contracts/tenants'
+import { accountPath } from '../composables/useAccounts'
 import { useCafeMutations } from '../composables/useCafes'
 import { useOwnerChoice } from '../composables/useOwnerChoice'
 import { ownedCafesLine } from '../schemas/cafe-form'
@@ -42,19 +45,45 @@ const description = computed(() => props.from
   ? `The new owner is added and ${props.from.name} removed in one step. ${removalLine(props.from)} They're signed out everywhere.`
   : 'They manage the cafe\'s menu, staff and payments in its admin. The other owners stay.')
 const submitLabel = computed(() => props.from ? 'Transfer ownership' : 'Add owner')
-/** The new account the password is for, as saved. */
-const newOwner = ref({ name: '', email: '' })
+const attempt = newCreateAttempt<AddOwnerInput>()
+/** Nobody knows yet whether the last try was saved. */
+const uncertain = ref(false)
+
+/** What was saved, once the form is done: a password to show, or one that was lost. */
+interface SavedOwner {
+  id: string
+  /** A new account, as saved; `undefined` for an existing one. */
+  person?: { name: string, email: string }
+  passwordLost: boolean
+  /** Saved from an earlier try with other values than the form's last ones. */
+  earlier: boolean
+}
+const saved = ref<SavedOwner>()
+const heading = computed(() => {
+  if (!saved.value) return title.value
+  if (password.value) return 'Temporary password'
+  if (saved.value.earlier) return 'Your first try was saved'
+  return props.from ? 'Ownership transferred' : 'Owner added'
+})
+
+async function openAccount() {
+  emit('close', true)
+  await navigateTo(accountPath(saved.value!.id))
+}
 
 async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof ownerFormSchema>>) {
   if (saving.value) return
   saving.value = true
   const body = { version: props.cafe.version, ...data }
+  const request = { body, ...attempt }
   const result = props.from
-    ? await transferOwner.execute({ cafe: props.cafe, owner: props.from, body })
-    : await addOwner.execute({ cafe: props.cafe, body })
+    ? await transferOwner.execute({ cafe: props.cafe, owner: props.from, request })
+    : await addOwner.execute({ cafe: props.cafe, request })
   saving.value = false
   if (!result.ok) {
-    if (result.status === 'error') {
+    if (result.status === 'error' && !isSilentError(result.error)) {
+      uncertain.value = result.error.retryable
+      if (uncertain.value) attempt.unanswered.push(body)
       if (result.error.code === 'ACCOUNT_EXISTS' && data.owner.kind === 'new') emailHasAccount.value = data.owner.email
       form.value?.setErrors(Object.entries(result.error.fieldErrors ?? {})
         .flatMap(([name, messages]) => (messages[0] ? [{ name, message: messages[0] }] : [])))
@@ -62,21 +91,28 @@ async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof ownerForm
     return
   }
   unsaved.markClean()
-  if (result.data.temporaryPassword) {
-    if (data.owner.kind === 'new') newOwner.value = { name: data.owner.name, email: data.owner.email }
-    password.value = result.data.temporaryPassword
+  const { record, earlier } = result.data
+  const { owner } = earlier ?? data
+  if (!record.temporaryPassword && !record.passwordLost && !earlier) {
+    emit('close', true)
     return
   }
-  emit('close', true)
+  password.value = record.temporaryPassword
+  saved.value = {
+    id: record.ownerId,
+    person: owner.kind === 'new' ? { name: owner.name, email: owner.email } : undefined,
+    passwordLost: record.passwordLost,
+    earlier: Boolean(earlier),
+  }
 }
 </script>
 
 <template>
   <AppModal
-    :title="password ? 'Temporary password' : title"
-    :description="password ? undefined : description"
-    :dismissible="!password && !saving"
-    :close="!password"
+    :title="heading"
+    :description="saved ? undefined : description"
+    :dismissible="!saved && !saving"
+    :close="!saved"
     @update:open="unsaved.onOpenChange"
   >
     <template #body>
@@ -84,8 +120,8 @@ async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof ownerForm
         v-if="password"
         class="space-y-4 text-sm"
       >
-        <p>
-          Give this password to <span class="font-medium">{{ newOwner.name }}</span> ({{ newOwner.email }}).
+        <p v-if="saved?.person">
+          Give this password to <span class="font-medium">{{ saved.person.name }}</span> ({{ saved.person.email }}).
           They choose their own at their first sign-in.
         </p>
         <div class="flex items-center gap-2">
@@ -110,6 +146,27 @@ async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof ownerForm
           description="Hand it over in person or through a private channel, once you're sure it's them."
         />
       </div>
+      <div
+        v-else-if="saved"
+        class="space-y-4 text-sm"
+      >
+        <p>
+          <template v-if="saved.person">
+            <span class="font-medium">{{ saved.person.name }}</span> ({{ saved.person.email }}) now owns {{ cafe.name }}.
+          </template>
+          <template v-if="saved.earlier">
+            Your later changes weren't saved, and nobody else was added.
+          </template>
+        </p>
+        <UAlert
+          v-if="saved.passwordLost"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          title="The temporary password can't be shown"
+          description="The connection dropped before it arrived. Open the owner's account and set a new temporary password."
+        />
+      </div>
       <UForm
         v-else
         id="owner-form"
@@ -122,6 +179,16 @@ async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof ownerForm
         @submit="onSubmit"
         @error="focusFirstInvalid"
       >
+        <UAlert
+          v-if="uncertain && !saving"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          title="No answer from the server"
+          :description="from
+            ? 'The ownership may have been transferred. Press Transfer ownership again to find out: it won\'t be transferred twice.'
+            : 'The owner may have been added. Press Add owner again to find out: nobody will be added twice.'"
+        />
         <URadioGroup
           v-model="state.owner.kind"
           :items="OWNER_CHOICES"
@@ -214,11 +281,19 @@ async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof ownerForm
     </template>
     <template #footer>
       <div class="flex w-full justify-end gap-2">
-        <UButton
-          v-if="password"
-          label="Done"
-          @click="emit('close', true)"
-        />
+        <template v-if="saved">
+          <UButton
+            v-if="saved.passwordLost"
+            label="Open owner's account"
+            color="neutral"
+            variant="outline"
+            @click="openAccount()"
+          />
+          <UButton
+            label="Done"
+            @click="emit('close', true)"
+          />
+        </template>
         <template v-else>
           <UButton
             label="Cancel"
