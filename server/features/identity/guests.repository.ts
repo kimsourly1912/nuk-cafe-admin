@@ -1,5 +1,5 @@
 import { and, asc, eq, exists, gt, gte, inArray, isNull, lt, not, or } from 'drizzle-orm'
-import type { SQL } from 'drizzle-orm'
+import type { SQL, SQLWrapper } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
 import { account, session, user } from '#server/db/tables'
 
@@ -21,6 +21,9 @@ function idleGuest(db: Db, cutoff: Date): SQL {
   )!
 }
 
+/** A subquery of user ids, from the feature that knows them. */
+export type UserIdsQuery = SQLWrapper
+
 export interface GuestCursor {
   updatedAt: Date
   id: string
@@ -36,6 +39,21 @@ export function idleGuests(db: Db, cutoff: Date, after: GuestCursor | null, limi
     .where(and(idleGuest(db, cutoff), next))
     .orderBy(asc(user.updatedAt), asc(user.id))
     .limit(limit)
+}
+
+/**
+ * Empties the guests an account used before it, as part of its deletion (D237): the name (and with
+ * `anonymized_at` the saved checkout names), sessions and sign-ins. `guests` are subqueries of user
+ * ids, read when the batch commits. Never a registered account.
+ */
+export function emptyLinkedGuestsStatements(db: Db, guests: UserIdsQuery[], now: Date): Statement[] {
+  const linked = and(eq(user.isAnonymous, true), or(...guests.map(ids => inArray(user.id, ids))))
+  const ids = db.select({ id: user.id }).from(user).where(linked)
+  return [
+    db.update(user).set({ name: EMPTIED_GUEST_NAME, anonymizedAt: now, updatedAt: now }).where(and(linked, isNull(user.anonymizedAt))),
+    db.delete(session).where(inArray(session.userId, ids)),
+    db.delete(account).where(inArray(account.userId, ids)),
+  ]
 }
 
 /**

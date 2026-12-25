@@ -10,11 +10,13 @@ import { deleteAccount } from '#server/features/identity/erasure.service'
 import type { DeleteAccountOptions } from '#server/features/identity/erasure.service'
 import { MAIL_KINDS } from '#server/features/identity/identity.mail'
 import type { SessionUser } from '#server/features/identity/identity.types'
-import { deliverDue, eraseOrderAlertNamesStatements, queueOrderAlert, setNotificationRule } from '#server/features/notifications'
+import { deliverDue, endOrderReadyAlertsStatement, eraseOrderAlertNamesStatements, queueOrderAlert, setNotificationRule } from '#server/features/notifications'
 import * as deliveryRepo from '#server/features/notifications/notifications.deliveries.repository'
-import { notificationDeliveries, telegramDestinations } from '#server/features/notifications/notifications.schema'
-import { orders } from '#server/features/orders/orders.schema'
+import { notificationDeliveries, orderReadyAlerts, telegramDestinations } from '#server/features/notifications/notifications.schema'
+import { placersOf } from '#server/features/orders/orders.repository'
+import { orderEvents, orders } from '#server/features/orders/orders.schema'
 import { cafesWithOrderInProgress, requireNoOrderInProgress } from '#server/features/orders/orders.service'
+import { GUEST_LINK_ACTION } from '#server/features/platform'
 import { auditEvents, outboxMessages } from '#server/features/platform/platform.schema'
 import { cafeRequests } from '#server/features/tenants/tenants.schema'
 import { eraseApplicantStatements } from '#server/features/tenants/cafe-requests.service'
@@ -69,7 +71,8 @@ function options(person: Customer, over: Partial<DeleteAccountOptions> = {}): De
     cafesWithOrderInProgress: () => cafesWithOrderInProgress(db, person.id),
     noOrderInProgress: requireNoOrderInProgress(db, person.id),
     cafeRequestErasure: eraseApplicantStatements(db, person.id, NOW),
-    orderAlertErasure: eraseOrderAlertNamesStatements(db, person.id),
+    orderAlertErasure: [...eraseOrderAlertNamesStatements(db, person.id), endOrderReadyAlertsStatement(db, person.id)],
+    orderPlacers: placersOf(db, person.id),
     requestId: 'req-1',
     now: NOW,
     ...over,
@@ -217,6 +220,40 @@ describe('deleting an account', () => {
     // The other customer keeps everything.
     expect(await userRow(other.id)).toMatchObject({ name: 'Sophal', email: 'other@example.com', anonymizedAt: null })
     expect((await db.select().from(customerProfiles).where(eq(customerProfiles.userId, other.id)))[0]).toMatchObject({ phone: '012 345 678', marketingOptIn: true })
+  })
+
+  it('covers the guests and the order messages linked to the account, in both cafes, and nobody else\'s', async () => {
+    const sophal = await customer('sophal@example.com')
+    const other = await customer('other@example.com')
+    const guest = async (name: string) => {
+      const { response } = await auth.api.signInAnonymous({ returnHeaders: true })
+      await db.update(user).set({ name }).where(eq(user.id, response!.user.id))
+      return response!.user.id
+    }
+    /** An order `placer` placed, `owner`'s since, with its message to a chat. */
+    const placedBy = async (placer: string, owner: string, tenantId: string) => {
+      const orderId = await order(owner, 'cancelled', tenantId)
+      await db.insert(orderEvents).values({ tenantId, orderId, toVersion: 1, actorId: placer, fromStatus: null, toStatus: 'awaiting_payment', at: NOW })
+      await db.insert(orderReadyAlerts).values({ tenantId, orderId, chatId: `chat-${orderId}`, codeHash: `code-${orderId}`, subscriptionId: 's', claimToken: 'c', claimUntil: NOW, retryAt: NOW, linkExpiresAt: NOW })
+      return orderId
+    }
+    const [here, there, linked, stranger] = [await guest('Phal'), await guest('Phal'), await guest('Phal'), await guest('Dara')]
+    const [first, second, own] = [await placedBy(here, sophal.id, TEST_TENANT), await placedBy(there, sophal.id, OTHER), await placedBy(sophal.id, sophal.id, OTHER)]
+    const theirs = await placedBy(stranger, other.id, OTHER)
+    // A guest whose orders were added, known by the history entry alone.
+    await db.insert(auditEvents).values({ id: newId(), tenantId: null, actorId: sophal.id, action: GUEST_LINK_ACTION, targetType: 'user', targetId: linked })
+
+    await remove(sophal)
+
+    for (const id of [here, there, linked]) {
+      expect(await userRow(id)).toMatchObject({ name: 'Guest', anonymizedAt: NOW })
+      expect(await countOf(session, id)).toBe(0)
+    }
+    expect(await userRow(stranger)).toMatchObject({ name: 'Dara', anonymizedAt: null })
+    expect(await countOf(session, stranger)).toBe(1)
+    const alerts = new Map((await db.select().from(orderReadyAlerts)).map(row => [row.orderId, row]))
+    for (const id of [first, second, own]) expect(alerts.get(id)).toMatchObject({ chatId: null, codeHash: null, subscriptionId: null, claimToken: null, retryAt: null })
+    expect(alerts.get(theirs)).toMatchObject({ chatId: `chat-${theirs}`, codeHash: `code-${theirs}` })
   })
 
   it('withdraws a pending cafe request and clears the personal fields of every request; another person\'s stay (D288)', async () => {

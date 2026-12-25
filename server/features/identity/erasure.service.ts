@@ -2,12 +2,14 @@ import type { DeleteAccountInput } from '#shared/contracts/account'
 import type { Db, Statement } from '#server/utils/batch'
 import { requireOneChange, runBatch } from '#server/utils/batch'
 import { anonymizeProfilesStatement } from '#server/features/customers'
-import { auditStatement, outboxStatement } from '#server/features/platform'
+import { auditStatement, guestsLinkedTo, outboxStatement } from '#server/features/platform'
 import { accountChanged, accountHasCafeAccess, guestCannotDelete, orderInProgress, platformAccountCannotDelete, unauthenticated, wrongPassword } from './identity.errors'
 import { MAIL_KINDS } from './identity.mail'
 import { signedIn } from './identity.service'
 import type { SessionUser } from './identity.types'
 import * as repo from './erasure.repository'
+import { emptyLinkedGuestsStatements } from './guests.repository'
+import type { UserIdsQuery } from './guests.repository'
 import * as visitsRepo from './visits.repository'
 
 export interface DeleteAccountOptions {
@@ -24,8 +26,10 @@ export interface DeleteAccountOptions {
    * personal fields cleared. Passed in by the route: tenants already imports identity.
    */
   cafeRequestErasure: Statement[]
-  /** Notifications' statements to erase generated customer names in saved order alerts. */
+  /** Notifications' statements for the account's saved order alerts and messages. */
   orderAlertErasure: Statement[]
+  /** The orders feature's subquery: who placed the account's orders, the person's earlier guests among them. */
+  orderPlacers: UserIdsQuery
   requestId?: string
   now?: Date
 }
@@ -40,7 +44,7 @@ export interface DeleteAccountOptions {
  * addresses cost no mail), the audit entry (the id only). The write repeats every check.
  */
 export async function deleteAccount(db: Db, sessionUser: SessionUser | null | undefined, input: DeleteAccountInput, options: DeleteAccountOptions): Promise<void> {
-  const { verifyPassword, cafesWithOrderInProgress, noOrderInProgress, cafeRequestErasure, orderAlertErasure, requestId, now = new Date() } = options
+  const { verifyPassword, cafesWithOrderInProgress, noOrderInProgress, cafeRequestErasure, orderAlertErasure, orderPlacers, requestId, now = new Date() } = options
   const me = signedIn(sessionUser)
   if (me.isAnonymous) throw guestCannotDelete()
   if (!(await verifyPassword(input.password))) throw wrongPassword()
@@ -57,6 +61,7 @@ export async function deleteAccount(db: Db, sessionUser: SessionUser | null | un
     requireOneChange(db),
     noOrderInProgress,
     ...repo.deleteSignInStatements(db, me.id),
+    ...emptyLinkedGuestsStatements(db, [orderPlacers, guestsLinkedTo(db, me.id)], now),
     // When they last worked at any cafe (D248): nothing of theirs stays with the cafes but orders.
     visitsRepo.deleteVisitsStatement(db, me.id),
     anonymizeProfilesStatement(db, me.id, now),

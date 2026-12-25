@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, exists, gte, inArray, lt, notExists, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, lt, notExists, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type { Db, Statement } from '#server/utils/batch'
@@ -108,6 +108,12 @@ export function accountLinkedTo(db: Db, guestId: string): SQL<string | null> {
     .where(and(eq(auditEvents.targetType, 'user'), eq(auditEvents.targetId, guestId), eq(auditEvents.action, GUEST_LINK_ACTION)))
     .orderBy(asc(auditEvents.at), asc(auditEvents.id)).limit(1)
   return sql<string | null>`(${link})`
+}
+
+/** Across cafes: the guests whose orders joined this account, as a subquery. Uses `audit_events_actor_idx`. */
+export function guestsLinkedTo(db: Db, accountId: string) {
+  return db.select({ id: auditEvents.targetId }).from(auditEvents)
+    .where(and(eq(auditEvents.actorId, accountId), eq(auditEvents.action, GUEST_LINK_ACTION), isNotNull(auditEvents.targetId)))
 }
 
 // --- Write statements ---

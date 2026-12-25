@@ -278,8 +278,15 @@ describe('deleting the account (D237)', () => {
     await dialog.getByText(/^You have an order in progress at .+\. Delete your account once it's picked up or cancelled\.$/).waitFor()
 
     expect((await send(`/api/c/nuk/shop/orders/${order.id}/cancel`, cookie, { version: order.version })).status).toBe(200)
+    // Linked records the route's batch covers too: who placed the order, and its message.
+    const guestId = crypto.randomUUID()
+    await sql('insert into user (id, name, email, email_verified, is_anonymous, created_at, updated_at) values (?, ?, ?, 0, 1, ?, ?) returning id', [guestId, 'Kanha', `${guestId}@guest.invalid`, Date.now(), Date.now()])
+    await sql('update order_events set actor_id = ? where order_id = ? and from_status is null returning id', [guestId, order.id])
+    await sql('insert into order_ready_alerts (tenant_id, order_id, chat_id, link_expires_at, created_at) select tenant_id, id, ?, ?, ? from orders where id = ? returning order_id', ['777', Date.now(), Date.now(), order.id])
     await dialog.getByRole('button', { name: 'Delete account' }).click()
     await toast(page, 'Your account was deleted').waitFor()
+    expect(await sql('select name from user where id = ?', [guestId])).toEqual([{ name: 'Guest' }])
+    expect(await sql('select chat_id from order_ready_alerts where order_id = ?', [order.id])).toEqual([{ chat_id: null }])
     // Signed out: on a phone the header's account icon (D124), no initials.
     await button(page, 'Account').waitFor()
     expect(await button(page, 'KL, account: Kanha Leav').count()).toBe(0)

@@ -11,6 +11,7 @@ import { auditEvents, idempotencyKeys } from '#server/features/platform/platform
 import { hashRequest } from '#server/features/platform/platform.rules'
 import { cancelOrderAtCounter, completeOrder, getCounterOrderHistory, listCounterQueue, markOrderReady, payOrder } from '#server/features/orders/counter.service'
 import { counterPayments, orderEvents, orders } from '#server/features/orders/orders.schema'
+import { placersOf } from '#server/features/orders/orders.repository'
 import { cafesWithOrderInProgress, placeOrder, requireNoOrderInProgress } from '#server/features/orders/orders.service'
 import { refundOrder } from '#server/features/orders/refund.service'
 import { reportSummary } from '#server/features/orders/reports.service'
@@ -260,6 +261,7 @@ describe('an order whose customer deleted their account while the cafe was suspe
       noOrderInProgress: requireNoOrderInProgress(db, sokha.userId),
       cafeRequestErasure: [],
       orderAlertErasure: [],
+      orderPlacers: placersOf(db, sokha.userId),
     })
     expect(await paymentRow(ready)).toMatchObject({ amountMinor: 875, returnedAt: null })
     await resumeTenant(db, platform, TEST_TENANT, { version: 2 })

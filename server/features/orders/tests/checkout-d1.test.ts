@@ -11,7 +11,7 @@ import { user } from '#server/db/tables'
 import type { Actor, BranchActor } from '#server/features/identity'
 import { deleteAccount } from '#server/features/identity'
 import { createCategory, createItem, publishItem, setSoldOut, updateItem } from '#server/features/menu'
-import { eraseOrderAlertNamesStatements, queueOrderAlert, setNotificationRule } from '#server/features/notifications'
+import { endOrderReadyAlertsStatement, eraseOrderAlertNamesStatements, queueOrderAlert, setNotificationRule } from '#server/features/notifications'
 import { notificationDeliveries, telegramDestinations } from '#server/features/notifications/notifications.schema'
 import { captureCheckoutBranchGuard, createTable, pauseBranch, updateBranchSettings } from '#server/features/branches'
 import { cancelOrderAtCounter, getCounterOrder, payOrder, setExchangeRate } from '#server/features/orders/counter.service'
@@ -19,6 +19,7 @@ import { createKhqrCharge, saveKhqrSettings } from '#server/features/orders/khqr
 import { reportSummary, orderHistoryDetail } from '#server/features/orders/reports.service'
 import { interleaved } from '#server/tests/support/interleave'
 import { cafesWithOrderInProgress, getOrder, placeOrder, requireNoOrderInProgress } from '#server/features/orders/orders.service'
+import { placersOf } from '#server/features/orders/orders.repository'
 import { counterPayments, orderEvents, orderLines, orders } from '#server/features/orders/orders.schema'
 import { auditEvents, idempotencyKeys, outboxMessages } from '#server/features/platform/platform.schema'
 import { suspendTenant } from '#server/features/tenants'
@@ -146,7 +147,8 @@ describe('checkout on local workerd/D1 with every migration', { tags: ['slow'] }
           cafesWithOrderInProgress: () => cafesWithOrderInProgress(db, c.customer.userId),
           noOrderInProgress: requireNoOrderInProgress(db, c.customer.userId),
           cafeRequestErasure: [],
-          orderAlertErasure: eraseOrderAlertNamesStatements(db, c.customer.userId),
+          orderAlertErasure: [...eraseOrderAlertNamesStatements(db, c.customer.userId), endOrderReadyAlertsStatement(db, c.customer.userId)],
+          orderPlacers: placersOf(db, c.customer.userId),
           now: noon,
         })
       }
@@ -175,7 +177,8 @@ describe('checkout on local workerd/D1 with every migration', { tags: ['slow'] }
       cafesWithOrderInProgress: () => cafesWithOrderInProgress(db, c.customer.userId),
       noOrderInProgress: requireNoOrderInProgress(db, c.customer.userId),
       cafeRequestErasure: [],
-      orderAlertErasure: eraseOrderAlertNamesStatements(db, c.customer.userId),
+      orderAlertErasure: [...eraseOrderAlertNamesStatements(db, c.customer.userId), endOrderReadyAlertsStatement(db, c.customer.userId)],
+      orderPlacers: placersOf(db, c.customer.userId),
       now: noon,
     })
 

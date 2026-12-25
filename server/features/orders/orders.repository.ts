@@ -189,6 +189,13 @@ export function ordersForAlertErasure(db: Db, customerId: string) {
     .from(orders).where(eq(orders.customerId, customerId)).as('alert_orders')
 }
 
+/** Across cafes: who placed the orders that are this customer's now, as a subquery for its deletion's batch. */
+export function placersOf(db: Db, customerId: string) {
+  return db.select({ id: orderEvents.actorId }).from(orderEvents)
+    .innerJoin(orders, and(eq(orders.tenantId, orderEvents.tenantId), eq(orders.id, orderEvents.orderId)))
+    .where(and(eq(orders.customerId, customerId), isNull(orderEvents.fromStatus), isNotNull(orderEvents.actorId)))
+}
+
 /** Recheck the order's current owner when an alert is written, in case erasure won the race. */
 export function orderOwnerAnonymized(db: Db, tenantId: string, orderId: string): SQL {
   return exists(db.select({ id: orders.id }).from(orders)

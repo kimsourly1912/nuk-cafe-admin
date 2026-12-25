@@ -1,4 +1,4 @@
-export { accountCreationCount, accountLinkedTo, accountsCreatedFor, actorAuditCountSince, auditStatement, confirmationUnknown, deliverOutbox, EMAIL_CONFIRMED_ACTION, jobRunRows, listAuditEvents, outboxHealth, recordJobRun, expireIdempotencyKeys, GUEST_LINK_ACTION, isJobCurrent, jobProgress, maintainOutbox, oldestDueOutbox, outboxStatement, readJobCursor, recentOutboxMessages, saveJobCursor, withIdempotency } from './platform.service'
+export { accountCreationCount, accountLinkedTo, accountsCreatedFor, actorAuditCountSince, auditStatement, confirmationUnknown, deliverOutbox, EMAIL_CONFIRMED_ACTION, jobRunRows, listAuditEvents, outboxHealth, recordJobRun, expireIdempotencyKeys, GUEST_LINK_ACTION, guestsLinkedTo, isJobCurrent, jobProgress, maintainOutbox, oldestDueOutbox, outboxStatement, readJobCursor, recentOutboxMessages, saveJobCursor, withIdempotency } from './platform.service'
 export { idempotencyKeyRequired } from './platform.errors'
 export { hashRequest, OUTBOX_MAX_ATTEMPTS, retryDelayMs } from './platform.rules'
 export type { JobRunRow } from './platform.jobs.repository'
