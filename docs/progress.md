@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Managing an open cafe: ownership, support, pauses and a new address (2026-12-25)
+
+- [#441](https://github.com/kimsourly1912/nuk-cafe-admin/pull/441) ends private chats and support with the ownership behind them, shuts a support visitor out fully, cancels posts due in a pause and keeps its messages until Resume, moves open pages to a cafe's new address without a second order (D319), and reads the console's record again after a lost or conflicting reply.
+
 ### Passwords and owners after a lost reply (2026-12-25)
 
 - [#440](https://github.com/kimsourly1912/nuk-cafe-admin/pull/440) refuses a temporary password as the new one on the reset link without using up the link, finds an owner already added or transferred when the reply was lost (D318 extended), and reads the account again after a password reset with a lost or conflicting reply.
