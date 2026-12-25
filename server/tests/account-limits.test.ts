@@ -4,7 +4,7 @@ import type { Db } from '#server/utils/batch'
 import { createAdmin, createTestDb, ensureTenant, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 
-// Every kind of access check counts the signed-in reads (D320), before it reads the page's data.
+// Every kind of access check counts the signed-in reads (D321), before it reads the page's data.
 
 let db: Db
 vi.mock('#server/utils/db', () => ({ useDb: () => db }))

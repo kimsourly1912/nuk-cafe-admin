@@ -1,5 +1,5 @@
 /**
- * The address a request's limits count (D320): `cf-connecting-ip`, which Cloudflare sets on every
+ * The address a request's limits count (D321): `cf-connecting-ip`, which Cloudflare sets on every
  * request from outside, whatever the client sent. One IPv6 connection owns a whole /64, so its
  * addresses count as one, as Better Auth's own limits do.
  *

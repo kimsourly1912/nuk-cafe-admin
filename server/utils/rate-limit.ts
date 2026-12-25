@@ -19,7 +19,7 @@ import { log } from '#server/utils/log'
 // and Cloudflare gives every such Worker request one shared address (`2a06:98c0:3600::103`), so a
 // limit keyed on it would let anyone's Worker make the watchdog report production down.
 export const RATE_LIMIT_RULES = [
-  // A cafe's pages (D320): the menu is rendered here, and every page looks its cafe up.
+  // A cafe's pages (D321): the menu is rendered here, and every page looks its cafe up.
   { prefix: '/c/', binding: 'RATE_LIMIT_PAGES' },
   { prefix: '/media/', binding: 'RATE_LIMIT_MEDIA' },
   // Place order without an account makes a guest (D156): never tighter than placing the order.
@@ -62,7 +62,7 @@ export function rateLimitPath(path: string): string {
 }
 
 /**
- * Limits on the costly signed-in reads (D320), counted per account: a cafe's staff share one address.
+ * Limits on the costly signed-in reads (D321), counted per account: a cafe's staff share one address.
  * Our access checks (`server/utils/access.ts`) apply them once they know who is asking. Well above
  * normal use: one counter screen asks about 10 times a minute, and one account may run many.
  */

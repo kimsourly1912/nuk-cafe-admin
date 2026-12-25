@@ -33,7 +33,7 @@ const LIMITS = [
   ['/two-factor/verify-backup-code', 3],
 ] as const
 
-describe('sign-in limits (D103, D320)', () => {
+describe('sign-in limits (D103, D321)', () => {
   it.each(LIMITS)('%s is refused after %i tries from one address, and works from another', async (path, max) => {
     expect(await refusedAfter(path, '203.0.113.7')).toBe(max)
     expect(await post(path, '198.51.100.2')).not.toBe(429)

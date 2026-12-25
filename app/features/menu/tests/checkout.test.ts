@@ -85,7 +85,7 @@ describe('a refused order', () => {
     for (const error of others) expect(placeFailure(error).untilOrderable).toBeUndefined()
   })
 
-  it('a browser check that wasn\'t passed says nothing was placed and what is kept (D320)', () => {
+  it('a browser check that wasn\'t passed says nothing was placed and what is kept (D321)', () => {
     for (const code of ['HUMAN_CHECK_FAILED', 'HUMAN_CHECK_UNAVAILABLE', 'HUMAN_CHECK_CANCELLED']) {
       const failure = placeFailure(refused(403, code))
       expect(failure.kind).toBe('check')

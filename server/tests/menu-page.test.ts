@@ -3,7 +3,7 @@ import type { H3Event } from 'h3'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { menuPageAddress } from '#server/utils/menu-page'
 
-describe('one render for every link to a cafe\'s menu (D320)', () => {
+describe('one render for every link to a cafe\'s menu (D321)', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it.each(['/c/nuk', '/c/nuk?item=1', '/c/nuk?item=2&utm_source=x', '/c/nuk/', '/c/nuk?'])('%s is the menu page', path => expect(menuPageAddress(path)).toBe('/c/nuk'))

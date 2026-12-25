@@ -1,4 +1,4 @@
-/** Only these actions require a browser token (D217): the password and account-email ones, and making a new guest (D320). */
+/** Only these actions require a browser token (D217): the password and account-email ones, and making a new guest (D321). */
 const actions = {
   '/sign-in/email': 'sign_in',
   '/sign-up/email': 'sign_up',

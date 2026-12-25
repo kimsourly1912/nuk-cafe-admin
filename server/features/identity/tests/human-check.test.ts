@@ -59,7 +59,7 @@ describe('canonical human verification', () => {
     }
   })
 
-  it('maps only the selected auth actions and a new guest (D320), never 2FA, OAuth or callbacks', () => {
+  it('maps only the selected auth actions and a new guest (D321), never 2FA, OAuth or callbacks', () => {
     expect(['/sign-in/email', '/sign-up/email', '/request-password-reset', '/send-verification-email', '/sign-in/anonymous'].map(humanCheckAction)).toEqual(['sign_in', 'sign_up', 'password_reset', 'verify_email', 'guest'])
     for (const path of ['/two-factor/verify-totp', '/callback/google', '/reset-password', '/sign-out', '/api/health', '/api/webhooks/telegram', 'toString']) expect(humanCheckAction(path)).toBeUndefined()
   })
@@ -107,7 +107,7 @@ describe('the existing Better Auth handler with protection enabled', () => {
     expect(await db.select().from(outboxMessages)).toHaveLength(1)
   })
 
-  it('makes a guest only with a token for that action (D320)', async () => {
+  it('makes a guest only with a token for that action (D321)', async () => {
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (_url, init) => Response.json({ ...valid, action: (init?.body as URLSearchParams).get('response') })))
     const { db, submit } = await setup()
     expect((await submit('/sign-in/anonymous', {}, 'sign_in')).status).toBe(403)

@@ -3823,7 +3823,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternatives:** a column that marks a chat as disconnected by the system: a migration for what its audit entry already records. Sending late posts after Resume: an offer of last week as news. Refusing a former address with an error the app handles: every screen would have to retry its own write, and an older open page couldn't. Moving at once: a typed name or a payment sheet would be lost.
 - **Consequences:** the `notifications.destination.disconnect` audit entries with a reason feed the Telegram page: keep them. A client other than a browser must follow a 307. An installed app keeps the address it was installed from: it opens at the new one, with the browser's address bar, until it is installed again. Follow-up to D113, D142, D157, D189 and D193.
 
-### D320: Request limits sized for a busy cafe, a browser check for a new guest, one render per menu (2026-12-25)
+### D321: Request limits sized for a busy cafe, a browser check for a new guest, one render per menu (2026-12-25)
 
 - **Context:** [D103](#d103-rate-limits-per-real-client-address-and-sqlite-waits-for-a-lock-found-in-ci-on-step-63b-2026-09-29), D121, D156 and D217 limit requests per client address and check browsers on account actions. A cafe's customers and staff share one address, so a limit has to tell them from a script without refusing a rush.
 - **Decision:**

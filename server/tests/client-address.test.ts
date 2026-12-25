@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { clientAddress } from '#server/utils/client-address'
 
-describe('the address limits count (D320)', () => {
+describe('the address limits count (D321)', () => {
   it('an IPv4 visitor is that address, also when written as IPv6', () => {
     expect(clientAddress('203.0.113.7')).toBe('203.0.113.7')
     expect(clientAddress('::ffff:203.0.113.7')).toBe('203.0.113.7')

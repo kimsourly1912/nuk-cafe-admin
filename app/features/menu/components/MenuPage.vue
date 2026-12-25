@@ -207,7 +207,7 @@ const toast = useToast()
 const linkedItemId = () => (typeof route.query.item === 'string' ? route.query.item : undefined)
 // Opened from Explore's café (D275, step E4): Back to café returns to that branch's counter. The
 // address names the branch, so a reload keeps the way back; Explore's flag decides it's offered.
-// Read once mounted: the server renders one page for every link to this menu (D320).
+// Read once mounted: the server renders one page for every link to this menu (D321).
 const exploreEnabled = useRuntimeConfig().public.explore
 const mounted = useMounted()
 const fromExplore = computed(() => {

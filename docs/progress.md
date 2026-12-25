@@ -4,7 +4,11 @@
 
 ### Request limits for a busy cafe and a browser check for a new guest (2026-12-25)
 
-- [#445](https://github.com/kimsourly1912/nuk-cafe-admin/pull/445) keeps the sign-in limits on in every environment, counts pages, photos and new guests per address and the costly signed-in reads per account, asks a new guest for the browser check at Place order, and serves one cached menu page for every link (D320). Proven in workerd; Cloudflare's edge and a real Turnstile token are not.
+- [#445](https://github.com/kimsourly1912/nuk-cafe-admin/pull/445) keeps the sign-in limits on in every environment, counts pages, photos and new guests per address and the costly signed-in reads per account, asks a new guest for the browser check at Place order, and serves one cached menu page for every link (D321). Proven in workerd; Cloudflare's edge and a real Turnstile token are not.
+
+### First load test: 5,000 users a day (2026-12-25)
+
+- [#442](https://github.com/kimsourly1912/nuk-cafe-admin/pull/442) adds `scripts/load.mjs` (local only, not in CI) and the [results](reviews/load-test-2026-12-25.md): yes, after fixes. Orders stayed right at 10 times a rush; without planner statistics some screens read a cafe's whole history, and D1's 10 GB is reached in about 13 months. No product code changed; fixes wait for the owner.
 
 ### Managing an open cafe: ownership, support, pauses and a new address (2026-12-25)
 

@@ -156,7 +156,7 @@ describe('public API rate limits (D121)', () => {
     expect(error.data).toEqual({ code: 'RATE_LIMITED', message: 'Too many requests from your connection. Wait a minute and try again.' })
   })
 
-  it('pages, photos and new guests each have their own limit (D320)', async () => {
+  it('pages, photos and new guests each have their own limit (D321)', async () => {
     expect(rateLimitRule('/c/nuk?item=1', 'GET')?.binding).toBe('RATE_LIMIT_PAGES')
     expect(rateLimitRule('/c/nuk/_payload.json', 'GET')?.binding).toBe('RATE_LIMIT_PAGES')
     expect(rateLimitRule('/media/t/1/menu/2.webp', 'GET')?.binding).toBe('RATE_LIMIT_MEDIA')
@@ -176,7 +176,7 @@ describe('public API rate limits (D121)', () => {
   })
 })
 
-describe('limits per account (D320)', () => {
+describe('limits per account (D321)', () => {
   it.each([
     ['/api/c/nuk/shop/orders?page=2', 'RATE_LIMIT_MY_ORDERS'],
     ['/api/c/nuk/counter/b1/orders', 'RATE_LIMIT_COUNTER'],

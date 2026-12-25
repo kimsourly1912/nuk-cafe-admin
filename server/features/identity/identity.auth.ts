@@ -356,7 +356,7 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
       }),
     },
     rateLimit: {
-      // On in every environment (D320).
+      // On in every environment (D321).
       enabled: true,
       // A Worker instance's memory is not shared with other instances.
       storage: 'database',

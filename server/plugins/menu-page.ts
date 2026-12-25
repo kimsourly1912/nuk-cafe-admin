@@ -2,7 +2,7 @@ import type { H3Event } from 'h3'
 import { menuPageAddress } from '#server/utils/menu-page'
 
 /**
- * One cached render per cafe's menu, whatever query its link carries (D320). Nitro's route cache has
+ * One cached render per cafe's menu, whatever query its link carries (D321). Nitro's route cache has
  * no option for this: it keys on `originalUrl`, and the page renders `event.path`. The middlewares
  * in between still see the whole address, so a moved cafe's redirect keeps the query.
  */

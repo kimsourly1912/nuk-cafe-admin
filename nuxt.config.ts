@@ -145,7 +145,7 @@ function mailConfig(mail: { from: string, fromName: string }) {
 }
 
 /**
- * Per-address and per-account limits (D121, D320, server/utils/rate-limit.ts): Cloudflare's Workers
+ * Per-address and per-account limits (D121, D321, server/utils/rate-limit.ts): Cloudflare's Workers
  * rate-limit bindings, no custom domain needed. Generous, since the cafe's Wi-Fi is one address for
  * many customers: a person ordering makes a few quotes a minute, a script thousands. The namespace
  * ids only need to be unique in the Cloudflare account; a production Worker uses its own.
@@ -159,12 +159,12 @@ const RATE_LIMITS = [
   { name: 'RATE_LIMIT_ACCOUNT', namespace_id: '1004', simple: { limit: 3, period: 60 as const } },
   // Browser diagnostics (D149): one per second on average without using the public API budget.
   { name: 'RATE_LIMIT_CLIENT_ERRORS', namespace_id: '1005', simple: { limit: 60, period: 60 as const } },
-  // New guests (D320): above RATE_LIMIT_ORDERS, so a shared Wi-Fi is never refused here first.
+  // New guests (D321): above RATE_LIMIT_ORDERS, so a shared Wi-Fi is never refused here first.
   { name: 'RATE_LIMIT_GUESTS', namespace_id: '1006', simple: { limit: 30, period: 60 as const } },
   // A cafe's pages and photos: a full cafe opening the menu at once, about 40 photos each.
   { name: 'RATE_LIMIT_PAGES', namespace_id: '1007', simple: { limit: 300, period: 60 as const } },
   { name: 'RATE_LIMIT_MEDIA', namespace_id: '1008', simple: { limit: 6000, period: 60 as const } },
-  // Signed-in reads, counted per account (D320). One counter screen asks about 10 times a minute.
+  // Signed-in reads, counted per account (D321). One counter screen asks about 10 times a minute.
   { name: 'RATE_LIMIT_MY_ORDERS', namespace_id: '1009', simple: { limit: 60, period: 60 as const } },
   { name: 'RATE_LIMIT_COUNTER', namespace_id: '1010', simple: { limit: 600, period: 60 as const } },
   { name: 'RATE_LIMIT_REPORTS', namespace_id: '1011', simple: { limit: 120, period: 60 as const } },

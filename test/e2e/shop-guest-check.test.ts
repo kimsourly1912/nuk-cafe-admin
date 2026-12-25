@@ -7,7 +7,7 @@ import { setupE2e } from './support/mock-api'
 
 await setupE2e()
 
-// Place order's browser check for a new guest (D320), against the real server: a real guest and a
+// Place order's browser check for a new guest (D321), against the real server: a real guest and a
 // real order. As in human-check.test.ts, the public setting is turned on in the page and only the
 // widget's script is stubbed; the server's side is tested in human-check.test.ts (server).
 
@@ -137,7 +137,7 @@ describe('the browser check when Place order makes a new guest', () => {
   })
 })
 
-describe('one render for every link to the menu (D320)', () => {
+describe('one render for every link to the menu (D321)', () => {
   it('the page the server sends is the same whatever the query, and names none of it', async () => {
     const html = async (query: string) => (await (await fetch(url(`/c/nuk${query}`))).text())
     const other = await html('?item=ITEMVALUE&promo=PROMOVALUE&src=telegram&explore=EXPLOREVALUE&zz=OTHERVALUE')
