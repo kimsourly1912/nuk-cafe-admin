@@ -193,7 +193,7 @@ export function useAccountActions() {
 
   /**
    * Signs this browser in as a guest (D156), for Place order without an account. The orders it
-   * places are the guest's; signing in or up later moves them to the account.
+   * places are the guest's; signing in or up later asks whether they join the account (D317).
    */
   async function signInAsGuest() {
     await authFetch('/sign-in/anonymous')

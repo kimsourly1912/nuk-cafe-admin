@@ -20,7 +20,7 @@
  */
 import { useMounted } from '@vueuse/core'
 import { GUEST_NAME_MAX } from '#shared/contracts/order-values'
-import { ACCOUNT_PATHS, AccountButton, accountLink, useCustomerAccount } from '~/features/account'
+import { ACCOUNT_PATHS, AccountButton, accountLink, useClearDevice, useCustomerAccount } from '~/features/account'
 import { tableName } from '~/features/orders'
 import { useCheckout } from '../composables/useCheckout'
 import type { CartLine } from '../utils/cart'
@@ -77,6 +77,9 @@ const shopError = computed(() => (checkout.shop.branches.value.length ? undefine
 watch(guest, (next) => {
   if (next && next.name !== 'Guest' && !guestName.value) guestName.value = next.name
 }, { immediate: true })
+const clearDevice = useClearDevice()
+// "Not you?" here or in another tab (D317): the next person types their own.
+watch(useSessionIdentity().generation, () => (guestName.value = ''))
 const nameError = ref<string>()
 const nameInput = useTemplateRef('nameInput')
 watch(guestName, () => (nameError.value = undefined))
@@ -249,7 +252,9 @@ useSeoMeta({ robots: 'noindex' })
             variant="subtle"
             icon="i-lucide-circle-alert"
             title="Check Your orders for your earlier order."
-            description="The earlier order may already be at the counter. If you still want to send this edited order, continue with a new order."
+            :description="account?.guestOrders != null
+              ? 'You sent it before signing in, and it may already be at the counter. Add it to your account above to see it in Your orders, or continue with a new order.'
+              : 'The earlier order may already be at the counter. If you still want to send this edited order, continue with a new order.'"
             :actions="[
               { label: 'Your orders', color: 'neutral', variant: 'outline', to: tenantPath('/orders') },
               { label: 'Continue with a new order', color: 'neutral', variant: 'outline', onClick: checkout.approveNewPlacement },
@@ -356,6 +361,18 @@ useSeoMeta({ robots: 'noindex' })
                 >
                   Have an account? Sign in
                 </ULink>
+                <template v-if="guest">
+                  ·
+                  <ULink
+                    as="button"
+                    type="button"
+                    class="font-medium text-primary"
+                    :disabled="placing"
+                    @click="clearDevice"
+                  >
+                    Not you?
+                  </ULink>
+                </template>
               </p>
             </UCard>
 

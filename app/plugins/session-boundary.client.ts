@@ -20,7 +20,7 @@
  */
 import { useAuth } from '~/features/auth'
 import { useCounterSession } from '~/features/counter'
-import { useCheckoutAttempt } from '~/features/menu'
+import { clearCarts, useCheckoutAttempt } from '~/features/menu'
 import { usePlatformSession } from '~/features/platform'
 import { useReportAttempts } from '~/features/reports'
 
@@ -33,6 +33,8 @@ export default defineNuxtPlugin((nuxtApp) => {
   const checkoutAttempt = useCheckoutAttempt()
   const reportAttempts = useReportAttempts()
 
+  // The storage event empties the cart in the site's other open tabs.
+  nuxtApp.hook('app:visitor-left', () => clearCarts())
   nuxtApp.hook('app:session-changed', ({ signedIn, source }) => nuxtApp.runWithContext(() => {
     checkoutAttempt.sessionChanged({ signedIn, source })
     reportAttempts.clear()

@@ -7,6 +7,7 @@ import { newId } from '#server/utils/ids'
 import { outboxStatement } from '#server/features/platform'
 import { authEndpointAllowlist } from './auth-endpoints'
 import { googleTwoFactor, isGoogleCallback } from './google-two-factor'
+import { keepGuestProof } from './guest-proof'
 import { MAIL_KINDS } from './identity.mail'
 import { platformAc, platformRoles, tenantAc, tenantRoles } from './identity.permissions'
 import { HUMAN_CHECK_HEADER, humanCheckAction } from '#shared/utils/human-check'
@@ -273,6 +274,7 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
       // temporary.
       after: createAuthMiddleware(async (ctx) => {
         if (isAPIError(ctx.context.returned)) return
+        await keepGuestProof(ctx)
         const userId = ctx.path === '/change-password'
           ? ctx.context.session?.user.id
           : ctx.path === '/reset-password' ? resetFor.get(ctx.context) : undefined
@@ -361,11 +363,8 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
         generateName: () => 'Guest',
         // Never deleted: their orders point at them (orders.customer_id is `restrict`).
         disableDeleteAnonymousUser: true,
-        // The guest signs in or signs up on this device: their orders move to that account.
-        onLinkAccount: async ({ anonymousUser, newUser }) => {
-          const { moveGuestOrders } = await import('#server/features/orders')
-          await moveGuestOrders(db, anonymousUser.user.id, newUser.user.id)
-        },
+        // No `onLinkAccount`: a sign-in never moves a guest's orders by itself (D317). The customer
+        // site asks first, with the proof `keepGuestProof` sets aside.
       }),
     ] as const,
   } satisfies ServerAuthConfig

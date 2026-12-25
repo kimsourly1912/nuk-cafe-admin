@@ -404,6 +404,8 @@ describe('placing an order', () => {
 
     const alert = page.getByRole('alert').filter({ hasText: 'Check Your orders for your earlier order.' })
     await alert.waitFor()
+    await alert.getByText('Add it to your account above to see it in Your orders').waitFor()
+    await page.getByText('Add 1 order from this device to your account?').waitFor()
     expect(await place.isDisabled()).toBe(true)
     expect(keys).toHaveLength(1)
     await alert.getByRole('button', { name: 'Continue with a new order' }).click()
@@ -575,23 +577,88 @@ describe('placing an order', () => {
     await page.getByText('Waiting for payment').waitFor()
   })
 
-  it('a guest who signs in afterwards finds their order in the account (D156)', async () => {
-    const { page } = await open('/c/nuk')
+  /** Orders Banana Bread as a guest; resolves to the order's path. */
+  async function orderAsGuest(page: NuxtPage, name: string) {
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    await page.getByLabel('Your name').fill('Dalin')
+    await page.getByLabel('Your name').fill(name)
     await button(page, 'Place order · $2.25').click()
     await page.waitForURL(onOrderPage)
-    const orderPath = new URL(page.url()).pathname
+    return new URL(page.url()).pathname
+  }
+  const question = (page: Page) => page.getByRole('region', { name: 'Orders from this device' })
+
+  it('a guest who signs in is asked first, and finds their order in the account after a yes (D156, D317)', async () => {
+    const { page, problems } = await open('/c/nuk')
+    const orderPath = await orderAsGuest(page, 'Dalin')
 
     await page.goto(url('/sign-in?redirect=/c/nuk'), { waitUntil: 'hydration' })
     await signIn(page, seed.customers.guestLinker)
     await page.waitForURL(at('/c/nuk'), { timeout: 8000 })
+    await question(page).getByText('Add 1 order from this device to your account?').waitFor()
+    // Not answered: nothing has moved, also after a reload on another page.
+    await page.goto(url('/c/nuk/orders'), { waitUntil: 'hydration' })
+    await question(page).waitFor()
+    expect(await page.locator(`a[href="${orderPath}"]`).count()).toBe(0)
+
+    await question(page).getByRole('button', { name: 'Add to my account' }).click()
+    await page.locator(`a[href="${orderPath}"]`).first().waitFor({ timeout: 8000 })
+    await expect.poll(() => question(page).count()).toBe(0)
     await page.goto(url(orderPath), { waitUntil: 'hydration' })
     await page.getByText('Waiting for payment').waitFor({ timeout: 8000 })
+    expect(await question(page).count()).toBe(0)
+    expect(problems).toEqual([])
+  })
+
+  it('No leaves the guest\'s order out of the account, and the question doesn\'t come back (D317)', async () => {
+    const { page } = await open('/c/nuk')
+    const orderPath = await orderAsGuest(page, 'Someone else')
+    await page.goto(url('/sign-in?redirect=/c/nuk/orders'), { waitUntil: 'hydration' })
+    await signIn(page, seed.customers.guestLinker)
+    await page.waitForURL(at('/c/nuk/orders'))
+    await question(page).getByRole('button', { name: 'No', exact: true }).click()
+    await expect.poll(() => question(page).count()).toBe(0)
     await page.goto(url('/c/nuk/orders'), { waitUntil: 'hydration' })
-    await page.locator(`a[href="${orderPath}"]`).first().waitFor({ timeout: 8000 })
-    expect(await page.getByText('Your orders are kept on this device').count()).toBe(0)
+    await heading(page, 'Your orders').waitFor()
+    await page.getByRole('button', { name: /account:/ }).waitFor()
+    expect(await question(page).count()).toBe(0)
+    expect(await page.locator(`a[href="${orderPath}"]`).count()).toBe(0)
+  })
+
+  it('a counter sign-in on the guest\'s device never asks (D317)', async () => {
+    const { page } = await open('/c/nuk')
+    await orderAsGuest(page, 'Guest at the counter')
+    await page.goto(url('/c/nuk/counter/sign-in'), { waitUntil: 'hydration' })
+    await signIn(page, seed.customers.cashier)
+    await page.waitForURL(at('/c/nuk/counter'))
+    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    await page.getByRole('button', { name: /account:/ }).waitFor()
+    expect(await question(page).count()).toBe(0)
+  })
+
+  it('"Not you?" clears the guest from this device, in its other tabs too (D317)', async () => {
+    const { page } = await open('/c/nuk')
+    const orderPath = await orderAsGuest(page, 'Bopha')
+    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    await addToOrder(page, 'Banana Bread')
+    await reviewOrder(page)
+    await expect.poll(() => page.getByLabel('Your name').inputValue()).toBe('Bopha')
+    const [other] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void window.open('/c/nuk/checkout'))])
+    await expect.poll(() => other.getByLabel('Your name').inputValue()).toBe('Bopha')
+
+    await button(page, 'Not you?').click()
+    await button(page, 'Clear device').click()
+    await page.waitForURL(at('/c/nuk'))
+    await other.getByText('Your order is empty').waitFor()
+    expect(await page.evaluate(() => localStorage.getItem('nuk-cafe:cart'))).toBe('{}')
+
+    // The next person starts with nothing: no name, no order of the earlier guest.
+    await addToOrder(page, 'Banana Bread')
+    await reviewOrder(page)
+    expect(await page.getByLabel('Your name').inputValue()).toBe('')
+    expect(await button(page, 'Not you?').count()).toBe(0)
+    await page.goto(url(orderPath), { waitUntil: 'hydration' })
+    await page.getByText('Sign in to see this order').waitFor()
   })
 
   it('asks the guest to review changed item prices even when the total stays the same', async () => {

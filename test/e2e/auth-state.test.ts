@@ -514,7 +514,7 @@ describe('auth state consistency', () => {
     await mockApi(page, {
       'GET /cafes/brown-bean': () => ({ slug: 'brown-bean', name: 'Brown Bean', logoUrl: null, status: 'active' }),
       'GET /auth/get-session': () => signedIn ? SESSION : null,
-      'GET /shop/me': () => ({ ...USER, guest: false, memberCode: 'ABCD-EFGH', phone: null, marketingOptIn: false, workspaces: [], createdAt: '2026-11-02T00:00:00.000Z' }),
+      'GET /shop/me': () => ({ ...USER, guest: false, memberCode: 'ABCD-EFGH', phone: null, marketingOptIn: false, workspaces: [], guestOrders: null, createdAt: '2026-11-02T00:00:00.000Z' }),
       'GET /shop/orders': pending.handler,
       'POST /public/checkout/quote': pending.handler,
     })

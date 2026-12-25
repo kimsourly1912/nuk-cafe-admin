@@ -1,8 +1,8 @@
 import type { H3Event } from 'h3'
 import { admin, api, confirmed, platform } from '#server/orpc/base'
 import type { SessionStamp, SessionUser } from '#server/features/identity'
-import { accountProviders, adminSession, banAccount, confirmIdentity, counterSession, createStaff, deleteAccount, disableStaff, getPlatformAccount, getStaffMember, listStaff, resetStaffPassword, updateStaffAccess, keepSignedIn, listAccountSessions, listPlatformAccounts, passwordRange, platformSession, recordWorkspaceVisit, setTemporaryPassword, signOutAccount, turnOffTwoFactor, unbanAccount } from '#server/features/identity'
-import { hasOrderInProgress, requireNoOrderInProgress } from '#server/features/orders'
+import { accountProviders, adminSession, banAccount, confirmIdentity, counterSession, createStaff, deleteAccount, disableStaff, endGuestSessionsStatement, forbidden, getPlatformAccount, getStaffMember, listStaff, resetStaffPassword, updateStaffAccess, keepSignedIn, listAccountSessions, listPlatformAccounts, passwordRange, platformSession, recordWorkspaceVisit, setTemporaryPassword, signedIn, signOutAccount, turnOffTwoFactor, unbanAccount } from '#server/features/identity'
+import { addGuestOrders, guestOrdersGone, hasOrderInProgress, requireNoOrderInProgress } from '#server/features/orders'
 import { supportSession, tenantSupport } from '#server/features/support'
 import { eraseOrderAlertNamesStatements } from '#server/features/notifications'
 import { eraseApplicantStatements } from '#server/features/tenants'
@@ -49,6 +49,28 @@ export const accountProcedures = api.account.router({
     return keepSignedIn(useDb(), user, stamp, { requestId: context.event.context.requestId as string | undefined })
   }),
 
+  /**
+   * The guest is the one whose session this browser held (D317), never the input's. "No" moves
+   * nothing. Either way that guest's session ends here, so the question isn't asked again.
+   */
+  answerGuestOrders: api.account.answerGuestOrders.handler(async ({ context, input }) => {
+    const event = context.event
+    const account = signedIn((await getUserSession(event))?.user as SessionUser | undefined)
+    if (account.isAnonymous) throw forbidden()
+    const guest = await guestProofOf(event)
+    if (!guest) {
+      await forgetGuestProof(event)
+      if (input.add) throw guestOrdersGone()
+      return { added: 0 }
+    }
+    const db = useDb()
+    let added = 0
+    if (input.add) added = await addGuestOrders(db, { accountId: account.id, guest, requestId: event.context.requestId as string | undefined })
+    else await db.batch([endGuestSessionsStatement(db, guest.guestId)])
+    await forgetGuestProof(event)
+    return { added }
+  }),
+
   /** In every cafe (D237); its orders stay with the cafes, without its name. 204: signed out. */
   deleteAccount: api.account.deleteAccount.handler(async ({ context, input }) => {
     const session = await getUserSession(context.event)
@@ -62,6 +84,10 @@ export const accountProcedures = api.account.router({
       orderAlertErasure: eraseOrderAlertNamesStatements(db, user?.id ?? ''),
       requestId: context.event.context.requestId as string | undefined,
     })
+    // An unanswered question about this browser's guest orders ends with the account (D317).
+    const guest = await guestProofOf(context.event)
+    if (guest) await db.batch([endGuestSessionsStatement(db, guest.guestId)])
+    await forgetGuestProof(context.event)
     return undefined
   }),
 })

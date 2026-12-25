@@ -12,7 +12,7 @@ import { captureCheckoutBranchGuard } from '#server/features/branches'
 import { checkoutBuyerGuard, guestNameStatement, requireCheckoutEligibility } from '#server/features/identity'
 import type { Actor } from '#server/features/identity'
 import { captureCheckoutMenuGuard } from '#server/features/menu'
-import { auditStatement, GUEST_LINK_ACTION, outboxStatement, withIdempotency } from '#server/features/platform'
+import { outboxStatement, withIdempotency } from '#server/features/platform'
 import { runOrderCommand } from './commands'
 import { cannotCancelNow, orderNotFound, orderNotOrderable, tooManyUnpaidOrders } from './orders.errors'
 import * as repo from './orders.repository'
@@ -70,7 +70,7 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
       const { menu, quote, table } = await validateCheckout(db, actor.tenantId, input, at)
 
       const orderId = newId()
-      // Signing in at the same moment moves a guest's orders: this one follows them, whichever commits first.
+      // Adding a guest's orders to an account at the same moment: this one follows them, whichever commits first.
       const buyer = guestName ? repo.guestBuyer(db, actor.userId, guestName) : { customerId: actor.userId, guestName: null }
       const order: repo.NewOrder = {
         id: orderId,
@@ -269,17 +269,4 @@ export function requireNoOrderInProgress(db: Db, customerId: string): Statement 
 /** Of these customers, the ones who placed an order since `since`, in any cafe (the idle-guest cleanup, D236). */
 export async function customersOrderingSince(db: Db, customerIds: readonly string[], since: Date): Promise<Set<string>> {
   return new Set(await repo.customersWithOrdersSince(db, customerIds, since))
-}
-
-/**
- * A guest signed in or signed up on the device they ordered from (D156, the anonymous plugin's
- * link): their orders, in every cafe, now belong to that account. The guest stays, with nothing. The
- * history entry in the same batch is what an order still being placed reads (`guestBuyer`).
- */
-export async function moveGuestOrders(db: Db, guestId: string, accountId: string): Promise<void> {
-  if (guestId === accountId) return
-  await db.batch([
-    auditStatement(db, { userId: accountId, tenantId: null }, { action: GUEST_LINK_ACTION, targetType: 'user', targetId: guestId }),
-    repo.moveOrdersStatement(db, guestId, accountId),
-  ])
 }

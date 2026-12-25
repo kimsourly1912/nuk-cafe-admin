@@ -2,6 +2,8 @@
 // Never export pages or forms from here. Route files import those directly.
 // "Opens tomorrow at 7:00 AM", also for the counter's closed banner (D102).
 export { openingText } from './utils/opening'
+// Leaving this browser empties its carts (D317, the session boundary).
+export { clearCarts } from './composables/useShopMenu'
 export { useCheckoutAttempt } from './composables/useCheckoutAttempt'
 // Order again from an earlier order (the orders feature's page, step 6.5b, D114).
 export { useOrderAgain } from './composables/useOrderAgain'

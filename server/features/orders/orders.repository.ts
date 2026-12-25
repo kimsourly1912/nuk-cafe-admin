@@ -577,9 +577,14 @@ export async function customersWithOrdersSince(db: Db, customerIds: readonly str
   return rows.map(row => row.customerId)
 }
 
-/** Across cafes: a guest's orders move to their account and use its name (D156). */
+/** Across cafes: every order of this customer. */
+export function countOrdersOf(db: Db, customerId: string): Promise<number> {
+  return db.$count(orders, eq(orders.customerId, customerId))
+}
+
+/** Across cafes: a guest's orders move to an account and use its name (D156). Returns the orders moved. */
 export function moveOrdersStatement(db: Db, fromCustomerId: string, toCustomerId: string): Statement {
-  return db.update(orders).set({ customerId: toCustomerId, guestName: null }).where(eq(orders.customerId, fromCustomerId))
+  return db.update(orders).set({ customerId: toCustomerId, guestName: null }).where(eq(orders.customerId, fromCustomerId)).returning({ id: orders.id })
 }
 
 /** Due unpaid orders, for the refusal after an atomic checkout guard rolls back. */

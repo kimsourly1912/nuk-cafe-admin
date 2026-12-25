@@ -12,6 +12,9 @@ import { createTestDb, ensureTenant, insertBranch, TEST_TENANT } from '#server/t
 import { sessionHeaders, TEST_SITE as SITE } from '#server/tests/support/auth'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
+import { CUSTOMER_SIGN_IN_HEADER } from '#shared/utils/customer-sign-in'
+import { guestCookie, readGuestProof } from '#server/features/identity/guest-proof'
+import { addGuestOrders } from '#server/features/orders/guest-orders.service'
 
 let db: Db
 const google = { enabled: true, clientId: 'test-client', clientSecret: 'test-secret' }
@@ -52,8 +55,9 @@ async function mockGoogle() {
   return provider
 }
 
-async function start(headers = new Headers()) {
+async function start(headers = new Headers(), customerSite = false) {
   headers.set('origin', SITE)
+  if (customerSite) headers.set(CUSTOMER_SIGN_IN_HEADER, '1')
   const result = await auth.api.signInSocial({
     body: { provider: 'google', callbackURL: SITE + '/sign-in?google=1', errorCallbackURL: SITE + '/sign-in' },
     headers,
@@ -335,12 +339,13 @@ describe('Google accounts', () => {
     expect(await db.select().from(authSchema.user)).toHaveLength(0)
   })
 
-  it('moves only this browser guest\'s orders in both cafes on the OAuth callback', async () => {
+  it('moves nothing on the OAuth callback; a yes then moves only this browser guest\'s orders, in both cafes', async () => {
     await ensureTenant(db)
     await ensureTenant(db, 'other-cafe')
     await insertBranch(db, { id: 'ours', name: 'Riverside', timezone: 'Asia/Phnom_Penh' })
     await insertBranch(db, { id: 'theirs', name: 'Other cafe', timezone: 'Asia/Phnom_Penh', tenantId: 'other-cafe' })
     await mockGoogle()
+    const { name: guestCookieName } = await guestCookie(auth)
     const guest = await auth.api.signInAnonymous({ returnHeaders: true })
     const stranger = await auth.api.signInAnonymous({ returnHeaders: true })
     for (const [i, customerId, tenantId, branchId] of [
@@ -355,13 +360,19 @@ describe('Google accounts', () => {
         placedAt: now, paymentDueAt: now, status: 'completed',
       })
     }
-    const flow = await start(sessionHeaders(guest.headers))
+    const flow = await start(sessionHeaders(guest.headers), true)
+    const kept = flow.headers.get('cookie')!.split('; ').find(cookie => cookie.startsWith(guestCookieName))
     // Preserve this browser's guest cookie alongside the new state cookie.
     flow.headers.set('cookie', [sessionHeaders(guest.headers).get('cookie'), flow.headers.get('cookie')].filter(Boolean).join('; '))
     const response = await callback(flow)
     const signedIn = await auth.api.getSession({ headers: sessionHeaders(response.headers) })
     expect(signedIn?.user.isAnonymous).toBe(false)
-    const rows = await db.select().from(orders).orderBy(orders.pickupNumber)
+    const read = () => db.select().from(orders).orderBy(orders.pickupNumber)
+    expect((await read()).map(r => r.customerId)).toEqual([guest.response.user.id, guest.response.user.id, stranger.response.user.id])
+
+    const proof = await readGuestProof(auth, decodeURIComponent(kept!.slice(guestCookieName.length + 1)))
+    expect(await addGuestOrders(db, { accountId: signedIn!.user.id, guest: proof! })).toBe(2)
+    const rows = await read()
     expect(rows.map(r => r.customerId)).toEqual([signedIn!.user.id, signedIn!.user.id, stranger.response.user.id])
     expect(rows.map(r => r.tenantId)).toEqual([TEST_TENANT, 'other-cafe', TEST_TENANT])
   })

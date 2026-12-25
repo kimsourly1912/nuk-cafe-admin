@@ -311,6 +311,7 @@ describe('update procedures', () => {
   const WITHOUT_VERSION: Record<string, string> = {
     'account.confirm': 'marks the caller\'s own session after its password; a repeat marks it again',
     'account.keepSignedIn': 'sets one flag on the caller\'s own session; a repeat sets it again',
+    'account.answerGuestOrders': 'the batch checks the guest\'s session is still live and ends it: a repeat moves nothing',
     'account.deleteAccount': 'asks for the password; the batch checks the account again and empties it once',
     'platform.accounts.signOut': 'deletes the account\'s sessions and changes nothing else; a repeat finds none',
     'platform.support.close': 'closes this session\'s open visits; a repeat finds none',

@@ -1,15 +1,16 @@
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { PlaceOrderInput } from '#shared/contracts/orders'
-import { user } from '#server/db/tables'
+import { session as sessionTable, user } from '#server/db/tables'
 import { updateBranchSettings } from '#server/features/branches'
 import { customerProfiles } from '#server/features/customers/customers.schema'
 import { authorizeCustomer, authorizeSignedIn, guestNameStatement } from '#server/features/identity'
 import type { Actor, SessionUser } from '#server/features/identity'
 import { createCategory, createItem, publishItem } from '#server/features/menu'
 import { getCounterOrder, getCounterOrderHistory, listCounterQueue } from '#server/features/orders/counter.service'
+import { addGuestOrders, countGuestOrders } from '#server/features/orders/guest-orders.service'
 import { orders } from '#server/features/orders/orders.schema'
-import { cancelMyOrder, getOrder, listMyOrders, moveGuestOrders, placeOrder } from '#server/features/orders/orders.service'
+import { cancelMyOrder, getOrder, listMyOrders, placeOrder } from '#server/features/orders/orders.service'
 import { orderHistoryDetail, reportSummary } from '#server/features/orders/reports.service'
 import { createTestAuth, sessionHeaders } from '#server/tests/support/auth'
 import type { TestAuth } from '#server/tests/support/auth'
@@ -21,7 +22,7 @@ import { newId } from '#server/utils/ids'
 
 // Guest ordering (D156): Place order without an account signs the browser in as a guest (Better
 // Auth's anonymous plugin). The order rules are the same; a guest names themselves for the counter;
-// signing in or up later on that device moves their orders to the account.
+// their orders join an account only when the person signed in on that device says so (D317).
 
 let db: Db
 let auth: TestAuth
@@ -67,11 +68,14 @@ async function signInAsGuest() {
   const { headers } = await auth.api.signInAnonymous({ returnHeaders: true })
   const session = sessionHeaders(headers)
   const sessionUser = (await auth.api.getSession({ headers: session }))!.user as SessionUser
-  return { headers: session, sessionUser, actor: await authorizeCustomer(db, sessionUser, TEST_TENANT) }
+  const { session: stored } = (await auth.api.getSession({ headers: session }))!
+  return { headers: session, proof: { guestId: sessionUser.id, sessionId: stored.id }, sessionUser, actor: await authorizeCustomer(db, sessionUser, TEST_TENANT) }
 }
 
 /** Runs `meanwhile` right before the batch that inserts the order, after all of its checks. */
 const beforeOrderInsert = (target: Db, meanwhile: () => Promise<unknown>) => interleavedBatch(target, statement => statement.startsWith('insert into "orders"'), meanwhile)
+
+type Guest = Awaited<ReturnType<typeof signInAsGuest>>
 
 const nameOf = async (userId: string) => (await db.select({ name: user.name }).from(user).where(eq(user.id, userId)))[0]!.name
 
@@ -136,19 +140,43 @@ describe('a guest (D156)', () => {
     await expectApiError(() => place(guest.actor, { guestName: 'Srey' }), 409, 'TOO_MANY_UNPAID_ORDERS')
   })
 
-  it('signing up on the same device moves their orders to the new account', async () => {
+  it('signing up on the same device moves nothing; saying yes moves their orders to the new account', async () => {
     const guest = await signInAsGuest()
     const { orderId } = await place(guest.actor, { guestName: 'Srey' })
 
     const { response } = await auth.api.signUpEmail({ body: { email: 'srey@example.com', password: 'the customer password', name: 'Srey Neang' }, headers: guest.headers, returnHeaders: true })
     const account = await authorizeSignedIn(db, response.user as SessionUser, TEST_TENANT)
+    await expectApiError(() => getOrder(db, account, orderId), 404, 'NOT_FOUND')
+    expect(await countGuestOrders(db, guest.proof.guestId)).toBe(1)
 
+    expect(await addGuestOrders(db, { accountId: account.userId, guest: guest.proof })).toBe(1)
     expect((await getOrder(db, account, orderId)).id).toBe(orderId)
     expect((await getCounterOrder(db, { ...admin, branchId }, orderId)).customer.name).toBe('Srey Neang')
     expect(await db.select({ guestName: orders.guestName }).from(orders).where(eq(orders.id, orderId))).toEqual([{ guestName: null }])
     expect((await listMyOrders(db, guest.actor, { page: 1, pageSize: 20 })).inProgress).toEqual([])
     // The guest stays (its orders were the reason it can't be deleted), with nothing.
     expect(await nameOf(guest.actor.userId)).toBe('Srey')
+    // Its session ended with the answer: a second yes, from any account, finds nothing to add.
+    expect(await auth.api.getSession({ headers: guest.headers })).toBeNull()
+    await expectApiError(() => addGuestOrders(db, { accountId: account.userId, guest: guest.proof }), 409, 'GUEST_ORDERS_GONE')
+  })
+
+  it.each([
+    ['an expired guest session', async (guest: Guest) => db.update(sessionTable).set({ expiresAt: new Date(0) }).where(eq(sessionTable.userId, guest.proof.guestId))],
+    ['another guest\'s session', async (guest: Guest) => {
+      guest.proof.sessionId = (await signInAsGuest()).proof.sessionId
+    }],
+    ['a registered account\'s session', async (guest: Guest) => db.update(user).set({ isAnonymous: false }).where(eq(user.id, guest.proof.guestId))],
+    ['a banned account', async (_: Guest, accountId: string) => db.update(user).set({ banned: true }).where(eq(user.id, accountId))],
+    ['an account on a temporary password', async (_: Guest, accountId: string) => db.update(user).set({ mustChangePassword: true }).where(eq(user.id, accountId))],
+    ['another guest', async (_: Guest, accountId: string) => db.update(user).set({ isAnonymous: true }).where(eq(user.id, accountId))],
+  ] as const)('adds nothing with %s', async (_, change) => {
+    const guest = await signInAsGuest()
+    await place(guest.actor, { guestName: 'Srey' })
+    const account = await createUser(db)
+    await change(guest, account.id)
+    await expectApiError(() => addGuestOrders(db, { accountId: account.id, guest: guest.proof }), 409, 'GUEST_ORDERS_GONE')
+    expect(await db.select({ customerId: orders.customerId, guestName: orders.guestName }).from(orders)).toEqual([{ customerId: guest.actor.userId, guestName: 'Srey' }])
   })
 
   it('keeps cancellations by the guest and the linked account in customer history', async () => {
@@ -158,7 +186,7 @@ describe('a guest (D156)', () => {
     const cancel = (actor: Actor, id: string) => cancelMyOrder(db, actor, id, { version: 1 }, crypto.randomUUID(), NOON)
     await cancel(guest.actor, first.orderId)
     const account: Actor = { userId: (await createUser(db)).id, tenantId: TEST_TENANT, role: 'customer' }
-    await moveGuestOrders(db, guest.actor.userId, account.userId)
+    await addGuestOrders(db, { accountId: account.userId, guest: guest.proof })
     await cancel(account, second.orderId)
     for (const { orderId } of [first, second]) {
       await expectApiError(() => getOrder(db, guest.actor, orderId), 404, 'NOT_FOUND')
@@ -175,7 +203,7 @@ describe('a guest (D156)', () => {
   it.each(['before', 'after'] as const)('an order saved %s the guest joins an account ends with the account', async (saved) => {
     const guest = await signInAsGuest()
     const account: Actor = { userId: (await createUser(db, 'dara@example.com', 'Dara')).id, tenantId: TEST_TENANT, role: 'customer' }
-    const join = () => moveGuestOrders(db, guest.actor.userId, account.userId)
+    const join = () => addGuestOrders(db, { accountId: account.userId, guest: guest.proof })
     // `after`: the guest passed every check, then joins just before the order's own batch.
     const { orderId } = await placeOrder(saved === 'after' ? beforeOrderInsert(db, join) : db, guest.actor, input({ guestName: 'Srey' }), crypto.randomUUID(), NOON)
     if (saved === 'before') await join()
@@ -191,22 +219,31 @@ describe('a guest (D156)', () => {
     const account: Actor = { userId: (await createUser(db)).id, tenantId: TEST_TENANT, role: 'customer' }
     await place(account)
     await place(account)
-    const late = beforeOrderInsert(db, () => moveGuestOrders(db, guest.actor.userId, account.userId))
+    const late = beforeOrderInsert(db, () => addGuestOrders(db, { accountId: account.userId, guest: guest.proof }))
     await expectApiError(() => placeOrder(late, guest.actor, input({ guestName: 'Srey' }), crypto.randomUUID(), NOON), 409, 'TOO_MANY_UNPAID_ORDERS')
     expect(await db.select().from(orders)).toHaveLength(2)
   })
 
   it('moves orders in every cafe, and nobody else\'s', async () => {
-    const guest = await createUser(db)
-    const someone = await createUser(db)
+    const guest = await signInAsGuest()
+    const someone = await signInAsGuest()
     const account = await createUser(db)
-    const guestActor: Actor = { userId: guest.id, tenantId: TEST_TENANT, role: 'customer' }
-    const someoneActor: Actor = { userId: someone.id, tenantId: TEST_TENANT, role: 'customer' }
-    await place(guestActor)
-    await place(someoneActor)
+    await place(guest.actor, { guestName: 'Srey' })
+    await place(someone.actor, { guestName: 'Dara' })
+    const OTHER = 'tenant-2'
+    await ensureTenant(db, OTHER, 'brown-bean')
+    const otherBranch = newId()
+    await insertBranch(db, { id: otherBranch, tenantId: OTHER, name: 'Market', timezone: 'Asia/Phnom_Penh', status: 'active' })
+    for (const [pickupNumber, customerId] of [[1, guest.actor.userId], [2, someone.actor.userId]] as const) {
+      await db.insert(orders).values({ id: newId(), tenantId: OTHER, branchId: otherBranch, customerId, guestName: 'Other cafe', pickupNumber, businessDate: '2026-09-28', status: 'completed', orderType: 'pickup', subtotalMinor: 100, totalMinor: 100, placedAt: NOON, paymentDueAt: NOON })
+    }
 
-    await moveGuestOrders(db, guest.id, account.id)
-    const owners = (await db.select({ customerId: orders.customerId }).from(orders)).map(row => row.customerId).sort()
-    expect(owners).toEqual([account.id, someone.id].sort())
+    expect(await countGuestOrders(db, guest.proof.guestId)).toBe(2)
+    expect(await addGuestOrders(db, { accountId: account.id, guest: guest.proof })).toBe(2)
+    const owners = await db.select({ tenantId: orders.tenantId, customerId: orders.customerId }).from(orders).orderBy(orders.tenantId, orders.placedAt, orders.pickupNumber)
+    expect(owners.filter(row => row.customerId === account.id).map(row => row.tenantId).sort()).toEqual([TEST_TENANT, OTHER].sort())
+    expect(owners.filter(row => row.customerId === someone.actor.userId)).toHaveLength(2)
+    // The other guest still holds their session.
+    expect(await auth.api.getSession({ headers: someone.headers })).not.toBeNull()
   })
 })

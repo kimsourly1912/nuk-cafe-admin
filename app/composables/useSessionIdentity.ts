@@ -1,6 +1,7 @@
 export type SessionSurface = 'admin' | 'counter' | 'platform' | 'account'
 export type AuthChange = 'login' | 'logout'
-export type AuthEvent = AuthChange | 'refresh'
+/** `guest-left`: a guest cleared this device (D317). */
+export type AuthEvent = AuthChange | 'refresh' | 'guest-left'
 
 /** One browser identity, with separate authorization sessions for each workspace. */
 export function useSessionIdentity() {
@@ -31,6 +32,16 @@ export function useSessionIdentity() {
     if (broadcast && generation.value === nextGeneration) await nuxtApp.callHook('app:auth-changed', event)
   }
 
+  /**
+   * "Not you?" (D317): the guest's session ended. Guests are no account, so `change` sees nothing
+   * to leave; this forgets what the guest left here, and what every open tab knows of them.
+   */
+  async function guestLeft(broadcast = true) {
+    if (broadcast) await nuxtApp.callHook('app:visitor-left')
+    await advance(false, 'account')
+    if (broadcast) await nuxtApp.callHook('app:auth-changed', 'guest-left')
+  }
+
   function assertCurrent(startedIn: number) {
     if (generation.value !== startedIn) throw new ApiError('This request is no longer current.', { kind: 'aborted', status: 0 })
   }
@@ -45,5 +56,5 @@ export function useSessionIdentity() {
     return state.value.known && state.value.userId === userId
   }
 
-  return { matchesUser, generation, isSignedIn: computed(() => state.value.known && state.value.userId !== null), observe, change, updated, assertCurrent }
+  return { matchesUser, generation, isSignedIn: computed(() => state.value.known && state.value.userId !== null), observe, change, guestLeft, updated, assertCurrent }
 }

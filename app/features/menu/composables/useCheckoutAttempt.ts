@@ -90,7 +90,10 @@ export function useCheckoutAttempt() {
     return Boolean(previous && previous.branchId === branchId && previous.expiresAt > Date.now())
   }
 
-  return { match, start, hasPending, sessionChanged, clear }
+  /** An order whose answer never came, at any branch: this device's question about guest orders asks for it too (D317). */
+  const uncertain = computed(() => (read()?.expiresAt ?? 0) > Date.now())
+
+  return { match, start, hasPending, uncertain, sessionChanged, clear }
 }
 
 export async function checkoutFingerprint(body: Omit<PlaceOrderInput, 'expectedTotalMinor' | 'expectedUnitPricesMinor'>, slug: string, userId: string): Promise<string> {
