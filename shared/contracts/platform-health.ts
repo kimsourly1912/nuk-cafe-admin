@@ -72,8 +72,26 @@ export const bakongTokenHealthSchema = v.object({
 })
 export type BakongTokenHealth = v.InferOutput<typeof bakongTokenHealthSchema>
 
+/** D1 stops taking writes at this size, and it can't be raised (D322). */
+export const DATABASE_LIMIT_BYTES = 10e9
+export const DATABASE_LEVELS = ['ok', 'over-6-gb', 'over-8-gb'] as const
+export type DatabaseLevel = typeof DATABASE_LEVELS[number]
+
+/** From 6 GB it's time to move old rows out; from 8 GB it's urgent (docs/plans/archive.md). */
+export function databaseLevel(bytes: number): DatabaseLevel {
+  if (bytes >= 8e9) return 'over-8-gb'
+  return bytes >= 6e9 ? 'over-6-gb' : 'ok'
+}
+
+export const databaseHealthSchema = v.object({
+  bytes: v.number(),
+  level: v.picklist(DATABASE_LEVELS),
+})
+
 export const platformHealthSchema = v.object({
   checkedAt: v.string(),
+  /** `null` where the database doesn't tell its size (local SQLite). */
+  database: v.nullable(databaseHealthSchema),
   outbox: outboxHealthSchema,
   jobs: v.array(jobHealthSchema),
   /** Cafes with failing Telegram deliveries in the last `TELEGRAM_HEALTH_DAYS` days, most failed first. */

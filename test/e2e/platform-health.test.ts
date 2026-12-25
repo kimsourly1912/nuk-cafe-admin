@@ -25,6 +25,7 @@ const job = (name: string, schedule: string, overrides: Partial<PlatformHealth['
 
 const UNHEALTHY: PlatformHealth = {
   checkedAt: AT,
+  database: { bytes: 6_240_000_000, level: 'over-6-gb' },
   outbox: {
     waiting: 1,
     failing: 1,
@@ -48,6 +49,7 @@ const UNHEALTHY: PlatformHealth = {
 }
 const HEALTHY: PlatformHealth = {
   checkedAt: AT,
+  database: { bytes: 54_000_000, level: 'ok' },
   outbox: { waiting: 0, failing: 0, dead: 0, groups: [] },
   jobs: [job('platform:deliver-outbox', '* * * * *')],
   telegram: [],
@@ -72,7 +74,7 @@ describe('system health', () => {
     const { page } = await open()
     await page.getByRole('navigation').first().getByRole('link', { name: 'System health' }).waitFor()
     const problems = page.getByTestId('health-problems')
-    await problems.getByText(/1 scheduled job is failing\. 2 outbox messages were given up on\. 1 cafe has failing Telegram messages\. 1 Bakong token has expired\./).waitFor()
+    await problems.getByText(/The database holds 6\.2 GB of 10 GB: old orders must move out\. 1 scheduled job is failing\. 2 outbox messages were given up on\. 1 cafe has failing Telegram messages\. 1 Bakong token has expired\./).waitFor()
   })
 
   it('lists every scheduled job with its state, the outbox per kind and cafe, Telegram and Bakong, each cafe linked', async () => {
@@ -93,6 +95,25 @@ describe('system health', () => {
     await bakong.getByRole('listitem').filter({ hasText: 'NUK Cafe' }).getByText('Expires soon').waitFor()
 
     expect(await page.getByRole('list', { name: 'Failing Telegram messages by cafe' }).getByRole('link', { name: 'NUK Cafe' }).getAttribute('href')).toBe('/platform/cafes/cafe-1')
+  })
+
+  it('shows the database\'s size: over 6 GB, over 8 GB, small, and not known', async () => {
+    let database: PlatformHealth['database'] = UNHEALTHY.database
+    const { page } = await open({ 'GET /platform/health': () => ({ ...HEALTHY, database }) })
+    await page.getByText('6.2 GB used').waitFor()
+    await page.getByText('Over 6 GB', { exact: true }).waitFor()
+    const next = async (value: PlatformHealth['database']) => {
+      database = value
+      await page.getByRole('button', { name: 'Refresh' }).click()
+    }
+    await next({ bytes: 8_000_000_000, level: 'over-8-gb' })
+    await page.getByText('Over 8 GB', { exact: true }).waitFor()
+    await page.getByTestId('health-problems').getByText('The database holds 8 GB of 10 GB: old orders must move out.').waitFor()
+    await next(HEALTHY.database)
+    await page.getByText('0.05 GB used').waitFor()
+    await page.getByText('Nothing is failing').waitFor()
+    await next(null)
+    await page.getByText('This database doesn\'t tell its size.').waitFor()
   })
 
   it('a healthy platform says nothing is failing; Refresh reads it again', async () => {

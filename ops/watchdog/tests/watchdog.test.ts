@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { cambodiaTime, FAILURES_BEFORE_ALERT, healthProblem, INITIAL_STATE, runCheck } from '../src/watchdog'
+import { cambodiaTime, checkHealth, FAILURES_BEFORE_ALERT, INITIAL_STATE, runCheck } from '../src/watchdog'
 import type { WatchState } from '../src/watchdog'
 
 // The watchdog's decisions (D224) with stand-ins for production's health page and Telegram.
@@ -10,7 +10,7 @@ const WEDNESDAY = Date.parse('2026-10-28T14:00:00Z')
 const minutes = (n: number) => WEDNESDAY + n * 60_000
 const RUNNING = { ...INITIAL_STATE, version: 'v1' }
 
-type Health = 'ok' | 'error' | 'down-json' | 'timeout' | 'unreachable'
+type Health = 'ok' | 'over-6-gb' | 'over-8-gb' | 'error' | 'down-json' | 'timeout' | 'unreachable'
 
 /** Production answering `health`, Telegram answering `telegram`; records what was sent. */
 function world(health: Health, telegram: 'ok' | 'refuses' | 'unreachable' = 'ok') {
@@ -29,6 +29,7 @@ function world(health: Health, telegram: 'ok' | 'refuses' | 'unreachable' = 'ok'
     if (health === 'timeout') throw Object.assign(new Error('timed out'), { name: 'TimeoutError' })
     if (health === 'unreachable') throw new TypeError('fetch failed')
     if (health === 'error') return new Response('<html>Error 1101</html>', { status: 500 })
+    if (health === 'over-6-gb' || health === 'over-8-gb') return Response.json({ status: 'ok', database: health })
     return Response.json({ status: health === 'ok' ? 'ok' : 'unavailable' })
   }) as unknown as typeof fetch
   return { fetchFn, sent, urls }
@@ -39,6 +40,50 @@ async function check(state: WatchState, now: number, health: Health, telegram?: 
   const { state: next, report } = await runCheck({ state, env, now, version: 'v1', fetch: w.fetchFn })
   return { state: next, report, sent: w.sent, urls: w.urls }
 }
+
+describe('a large database (D322)', () => {
+  it('is told once at 6 GB and once at 8 GB, not every minute, and is never an outage', async () => {
+    const six = await check(RUNNING, minutes(0), 'over-6-gb')
+    expect(six.sent).toEqual(['DATABASE: angder.app\'s database is over 6 GB. At 10 GB it takes no more orders. What to do: docs/plans/archive.md.'])
+    expect(six.state).toMatchObject({ status: 'up', failures: 0, databaseTold: 'over-6-gb' })
+    expect((await check(six.state, minutes(1), 'over-6-gb')).sent).toEqual([])
+    const eight = await check(six.state, minutes(2), 'over-8-gb')
+    expect(eight.sent).toEqual([expect.stringContaining('is over 8 GB')])
+    expect((await check(eight.state, minutes(3), 'over-8-gb')).sent).toEqual([])
+    expect((await check(eight.state, minutes(4), 'over-6-gb')).sent, 'back under 8 GB').toEqual([])
+  })
+
+  it('says 8 GB at once when it was never told 6', async () => {
+    expect((await check(RUNNING, minutes(0), 'over-8-gb')).sent).toEqual([expect.stringContaining('is over 8 GB')])
+  })
+
+  it('a size around 6 GB is not told again and again; an outage forgets nothing', async () => {
+    let state = (await check(RUNNING, minutes(0), 'over-6-gb')).state
+    for (const [i, health] of (['ok', 'over-6-gb', 'error', 'over-6-gb'] as const).entries()) {
+      const next = await check(state, minutes(1 + i), health)
+      expect(next.sent).toEqual([])
+      state = next.state
+    }
+  })
+
+  it('the weekly message repeats it, and after it a new crossing is told again', async () => {
+    const monday = Date.parse('2026-11-02T03:00:00Z')
+    const told = { ...RUNNING, databaseTold: 'over-6-gb' as const }
+    const large = await check(told, monday, 'over-6-gb')
+    expect(large.sent).toEqual([expect.stringMatching(/^Weekly check .* Its database is over 6 GB of 10 GB\.$/)])
+    const small = await check(told, monday, 'ok')
+    expect(small.sent).toEqual([expect.not.stringContaining('database')])
+    expect((await check(small.state, monday + 60_000, 'over-6-gb')).sent).toEqual([expect.stringMatching(/^DATABASE/)])
+  })
+
+  it('is sent again when Telegram did not take it, also from a state kept before this existed', async () => {
+    const { databaseTold: _, ...older } = RUNNING
+    const lost = await check(older as WatchState, minutes(0), 'over-6-gb', 'refuses')
+    expect(lost.state.databaseTold).toBe('ok')
+    const again = await check(lost.state, minutes(1), 'over-6-gb')
+    expect(again.sent).toHaveLength(1)
+  })
+})
 
 describe('down and recovered (D224)', () => {
   it('one failed check is a blip: no message, and the next good check forgets it', async () => {
@@ -71,20 +116,20 @@ describe('down and recovered (D224)', () => {
   })
 
   it('names the problem: unhealthy JSON, a timeout, no answer at all', async () => {
-    expect(await healthProblem(world('down-json').fetchFn, env.HEALTH_URL)).toBe('it reported a problem')
-    expect(await healthProblem(world('timeout').fetchFn, env.HEALTH_URL)).toBe('it did not answer within 10 seconds')
-    expect(await healthProblem(world('unreachable').fetchFn, env.HEALTH_URL)).toBe('it could not be reached')
-    expect(await healthProblem(world('ok').fetchFn, env.HEALTH_URL)).toBeNull()
+    expect(await checkHealth(world('down-json').fetchFn, env.HEALTH_URL)).toEqual({ problem: 'it reported a problem', database: null })
+    expect(await checkHealth(world('timeout').fetchFn, env.HEALTH_URL)).toEqual({ problem: 'it did not answer within 10 seconds', database: null })
+    expect(await checkHealth(world('unreachable').fetchFn, env.HEALTH_URL)).toEqual({ problem: 'it could not be reached', database: null })
+    expect(await checkHealth(world('ok').fetchFn, env.HEALTH_URL)).toEqual({ problem: null, database: 'ok' })
   })
 
   it('a long answer is not a health answer, and the check never follows a redirect', async () => {
     const long = vi.fn(async () => new Response('x'.repeat(5000))) as unknown as typeof fetch
-    expect(await healthProblem(long, env.HEALTH_URL)).toBe('its answer was not a health answer')
+    expect(await checkHealth(long, env.HEALTH_URL)).toEqual({ problem: 'its answer was not a health answer', database: null })
     const moved = vi.fn(async (_url: unknown, init?: RequestInit) => {
       expect(init?.redirect).toBe('manual')
       return new Response(null, { status: 301, headers: { location: 'https://elsewhere.example' } })
     }) as unknown as typeof fetch
-    expect(await healthProblem(moved, env.HEALTH_URL)).toBe('it answered HTTP 301')
+    expect(await checkHealth(moved, env.HEALTH_URL)).toEqual({ problem: 'it answered HTTP 301', database: null })
   })
 
   it('a message Telegram doesn\'t take is sent again on the next check, not lost', async () => {

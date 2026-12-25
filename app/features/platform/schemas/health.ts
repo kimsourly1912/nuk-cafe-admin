@@ -1,5 +1,5 @@
 import { formatDateTime } from '~/utils/date-format'
-import type { BakongTokenState, JobState } from '#shared/contracts/platform-health'
+import type { BakongTokenState, DatabaseLevel, JobState } from '#shared/contracts/platform-health'
 
 /** System health in words (step P4, D192). */
 
@@ -29,6 +29,17 @@ export const JOB_STATES: Record<JobState, { label: string, color: 'success' | 'e
   ok: { label: 'OK', color: 'success' },
   failing: { label: 'Failing', color: 'error' },
   never: { label: 'No run recorded', color: 'neutral' },
+}
+
+export const DATABASE_STATES: Record<DatabaseLevel, { label: string, color: 'success' | 'warning' | 'error' }> = {
+  'ok': { label: 'OK', color: 'success' },
+  'over-6-gb': { label: 'Over 6 GB', color: 'warning' },
+  'over-8-gb': { label: 'Over 8 GB', color: 'error' },
+}
+/** "0.05 GB", "6.2 GB", "10 GB": rounded down, so it never shows a size it hasn't reached. */
+export function gigabytes(bytes: number): string {
+  const digits = bytes < 1e8 ? 100 : 10
+  return `${Math.floor(bytes / 1e9 * digits) / digits} GB`
 }
 
 export const BAKONG_STATES: Record<BakongTokenState, { label: string, color: 'success' | 'warning' | 'error' | 'neutral' }> = {
