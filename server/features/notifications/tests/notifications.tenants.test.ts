@@ -52,7 +52,7 @@ const groupMessage = (text: string): Update => ({ update_id: updateId++, message
 
 async function destination(tenantId: string, title: string, chatId: string) {
   const id = newId()
-  await db.insert(telegramDestinations).values({ id, tenantId, chatId, kind: 'private', title })
+  await db.insert(telegramDestinations).values({ id, tenantId, chatId, kind: 'private', title, connectedBy: (tenantId === OTHER ? theirs : ours).userId })
   return id
 }
 

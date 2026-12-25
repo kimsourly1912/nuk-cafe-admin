@@ -6,6 +6,10 @@
 
 - [#442](https://github.com/kimsourly1912/nuk-cafe-admin/pull/442) adds `scripts/load.mjs` (local only, not in CI) and the [results](reviews/load-test-2026-12-25.md): yes, after fixes. Orders stayed right at 10 times a rush; without planner statistics some screens read a cafe's whole history, and D1's 10 GB is reached in about 13 months. No product code changed; fixes wait for the owner.
 
+### Managing an open cafe: ownership, support, pauses and a new address (2026-12-25)
+
+- [#441](https://github.com/kimsourly1912/nuk-cafe-admin/pull/441) ends private chats and support with the ownership behind them, shuts a support visitor out fully, cancels posts due in a pause and keeps its messages until Resume, moves open pages to a cafe's new address without a second order (D319), and reads the console's record again after a lost or conflicting reply.
+
 ### Passwords and owners after a lost reply (2026-12-25)
 
 - [#440](https://github.com/kimsourly1912/nuk-cafe-admin/pull/440) refuses a temporary password as the new one on the reset link without using up the link, finds an owner already added or transferred when the reply was lost (D318 extended), and reads the account again after a password reset with a lost or conflicting reply.

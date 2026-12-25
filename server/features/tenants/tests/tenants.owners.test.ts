@@ -10,7 +10,7 @@ import { addBranchStaff, createAdmin, createTestDb, createUser, ensureTenant, in
 import { createTestAuth, signIn } from '#server/tests/support/auth'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
-import { banAccount, disableStaff, getStaffMember, resetStaffPassword, updateStaffAccess } from '#server/features/identity'
+import { banAccount, disableStaff, getPlatformAccount, getStaffMember, resetStaffPassword, updateStaffAccess } from '#server/features/identity'
 import { confirmByReset } from '#server/features/identity/accounts.confirm'
 import { addOwner, createTenant, getOwnerAccount, getTenant, listTenants, removeOwner, searchOwnerAccounts, transferOwner, updateTenantNotes } from '#server/features/tenants'
 import { tenantNotes } from '#server/features/tenants/tenants.schema'
@@ -192,6 +192,25 @@ describe('removing an owner', () => {
     await db.insert(member).values({ id: crypto.randomUUID(), organizationId: OTHER, userId: both.userId, role: 'owner', createdAt: new Date() })
     await removeOwner(db, actor, TEST_TENANT, both.userId, await removeInput())
     expect([await roleIn(both.userId), await roleIn(both.userId, OTHER)]).toEqual([undefined, 'owner'])
+  })
+
+  it('an owner whose timed ban has ended counts as able to sign in, one still banned doesn\'t', async () => {
+    const leaving = await createAdmin(db, 'leaving@example.com')
+    const other = await createAdmin(db, 'other@example.com')
+    const bannedUntil = (at: Date) => db.update(user).set({ banned: true, banExpires: at }).where(eq(user.id, other.userId))
+    const now = Date.now()
+    await bannedUntil(new Date(now + 60_000))
+    expect(await getTenant(db, TEST_TENANT)).toMatchObject({ activeOwners: 1 })
+    expect((await getPlatformAccount(db, leaving.userId)).cafes[0]!.onlyActiveOwner).toBe(true)
+    await expectApiError(async () => removeOwner(db, actor, TEST_TENANT, leaving.userId, await removeInput()), 409, 'LAST_OWNER')
+
+    await bannedUntil(new Date(now - 60_000))
+    const cafe = await getTenant(db, TEST_TENANT)
+    expect(cafe.activeOwners).toBe(2)
+    expect(cafe.owners.find(owner => owner.id === other.userId)).toMatchObject({ banned: false })
+    expect((await getPlatformAccount(db, leaving.userId)).cafes[0]!.onlyActiveOwner).toBe(false)
+    await removeOwner(db, actor, TEST_TENANT, leaving.userId, await removeInput())
+    expect((await getPlatformAccount(db, other.userId)).cafes[0]!.onlyActiveOwner).toBe(true)
   })
 
   it('a banned owner can be removed while another owner can sign in', async () => {

@@ -1,8 +1,12 @@
-import { and, desc, eq, getTableColumns, gt, gte, isNull, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, gt, gte, inArray, isNull, lt, notExists, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
 import { requireAtMost, requireCount } from '#server/utils/batch'
 import { byId, firstRow, inTenant } from '#server/utils/query'
+import { ownerCanSignIn } from '#server/features/identity'
+import { auditRowsStatement } from '#server/features/platform'
+import { activeCafe } from '#server/features/tenants'
+import { member, organization } from '#server/db/tables'
 import { supportCodeReservations, supportGrants, supportVisits } from './support.schema'
 
 // --- Row types ---
@@ -28,11 +32,15 @@ export interface VisitRow {
   closedAt: Date | null
 }
 
+interface AuditBy { userId: string, requestId?: string }
+
 // --- Columns and conditions ---
 
 const grantColumns = getTableColumns(supportGrants)
 
 const visitColumns = getTableColumns(supportVisits)
+
+const visitOpen = (now: Date) => and(isNull(supportVisits.closedAt), gt(supportVisits.expiresAt, now))
 
 const grantActive = (now: Date) => and(isNull(supportGrants.endedAt), gt(supportGrants.expiresAt, now))
 
@@ -89,6 +97,16 @@ export function requireGrantActive(db: Db, tenantId: string, grantId: string, no
   return requireCount(db, db.$count(supportGrants, and(byId(supportGrants, tenantId, grantId), grantActive(now))), 1)
 }
 
+/** Aborts if the cafe was paused meanwhile. */
+export function requireActiveCafe(db: Db, tenantId: string): Statement {
+  return requireCount(db, db.$count(organization, and(eq(organization.id, tenantId), activeCafe)), 1)
+}
+
+/** Aborts unless this session has a visit open in the cafe. */
+export function requireSessionVisitOpen(db: Db, tenantId: string, sessionId: string, now: Date): Statement {
+  return requireCount(db, sql`${db.$count(supportVisits, inTenant(supportVisits, tenantId, eq(supportVisits.sessionId, sessionId), visitOpen(now)))} > 0`, 1)
+}
+
 /** Pending checks and audit-recorded failures share the same rolling budget. */
 export function requireCodeSlot(db: Db, userId: string, since: Date, failures: SQL, limit: number): Statement {
   const pending = db.$count(supportCodeReservations, and(eq(supportCodeReservations.userId, userId), gte(supportCodeReservations.reservedAt, since)))
@@ -131,14 +149,69 @@ export function closeGrantVisitsStatement(db: Db, tenantId: string, grantId: str
     ))
 }
 
-/** Closes one open, unexpired visit. Follow it with `requireOneChange`. */
-export function endVisitStatement(db: Db, tenantId: string, visitId: string, now: Date): Statement {
-  return db.update(supportVisits).set({ closedAt: now })
-    .where(and(
-      byId(supportVisits, tenantId, visitId),
-      isNull(supportVisits.closedAt),
-      gt(supportVisits.expiresAt, now),
-    ))
+/**
+ * Across cafes: ends the grants in force that this person gave (in one cafe with `tenantId`, or
+ * everywhere) where they are no longer an owner who can sign in, and closes the open visits under
+ * them (D319). For the batch that takes the ownership away or bans the account: put it **after** the
+ * statements that do, so a grant is judged by what the batch leaves.
+ */
+export function endFormerOwnerGrantsStatements(db: Db, by: AuditBy, lost: { userId: string, tenantId?: string }, now: Date): Statement[] {
+  const grants = and(
+    eq(supportGrants.grantedBy, lost.userId),
+    lost.tenantId ? eq(supportGrants.tenantId, lost.tenantId) : undefined,
+    grantActive(now),
+    notExists(db.select({ id: member.id }).from(member).where(and(
+      eq(member.organizationId, supportGrants.tenantId),
+      eq(member.userId, supportGrants.grantedBy),
+      ownerCanSignIn(db),
+    ))),
+  )!
+  return [
+    auditRowsStatement(db, by, { action: 'support.end', targetType: 'support_grant' }, {
+      table: supportGrants,
+      tenantId: supportGrants.tenantId,
+      targetId: supportGrants.id,
+      where: grants,
+      metadata: sql`json_object('userId', ${supportGrants.grantedBy}, 'reason', 'owner-lost')`,
+      at: now,
+    }),
+    db.update(supportVisits).set({ closedAt: now })
+      .where(and(inArray(supportVisits.grantId, db.select({ id: supportGrants.id }).from(supportGrants).where(grants)), visitOpen(now))),
+    db.update(supportGrants).set({ endedAt: now, endedBy: by.userId }).where(grants),
+  ]
+}
+
+/** Aborts unless this visit of the cafe is still open. */
+export function requireVisitOpen(db: Db, tenantId: string, visitId: string, now: Date): Statement {
+  return requireCount(db, db.$count(supportVisits, and(byId(supportVisits, tenantId, visitId), visitOpen(now))), 1)
+}
+
+/**
+ * Closes the open visits in the cafe of whoever opened `visitId`, in every session of theirs, each
+ * with its own audit entry. Put it after `requireVisitOpen`.
+ */
+export function endPersonVisitsStatements(db: Db, by: AuditBy, tenantId: string, visitId: string, now: Date): Statement[] {
+  const person = db.select({ userId: supportVisits.userId }).from(supportVisits).where(byId(supportVisits, tenantId, visitId))
+  return endVisitsStatements(db, by, inTenant(supportVisits, tenantId, eq(supportVisits.userId, person), visitOpen(now)), 'ended-by-owner', now)
+}
+
+/** Closes this session's open visits in the cafe because it is opening a new one, each with its own audit entry. */
+export function replaceSessionVisitsStatements(db: Db, by: AuditBy, tenantId: string, sessionId: string, now: Date): Statement[] {
+  return endVisitsStatements(db, by, inTenant(supportVisits, tenantId, eq(supportVisits.sessionId, sessionId), visitOpen(now)), 'opened-again', now)
+}
+
+function endVisitsStatements(db: Db, by: AuditBy, visits: SQL, reason: 'ended-by-owner' | 'opened-again', now: Date): Statement[] {
+  return [
+    auditRowsStatement(db, by, { action: 'support.visit.end', targetType: 'support_visit' }, {
+      table: supportVisits,
+      tenantId: supportVisits.tenantId,
+      targetId: supportVisits.id,
+      where: visits,
+      metadata: sql`json_object('userId', ${supportVisits.userId}, 'grantId', ${supportVisits.grantId}, 'reason', ${reason})`,
+      at: now,
+    }),
+    db.update(supportVisits).set({ closedAt: now }).where(visits),
+  ]
 }
 
 export function insertVisitStatement(db: Db, row: { id: string, tenantId: string, grantId: string, userId: string, sessionId: string, openedAt: Date, expiresAt: Date }): Statement {

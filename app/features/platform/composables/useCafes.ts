@@ -4,6 +4,7 @@ import { OWNER_SEARCH_MIN } from '#shared/contracts/tenants'
 import type { OpenSupportInput } from '#shared/contracts/support'
 import type { CreateAttempt, CreateOnceRequest } from '~/utils/create-once'
 import type { CafeForm } from '../schemas/cafe-form'
+import { isScreenStale, sendAndReadBack } from '../utils/read-back'
 
 /** Pausing, resuming, moving one cafe and changing its owners must never overlap: all take this record lock. */
 const lockOf = (id: string) => `cafe:${id}`
@@ -96,6 +97,15 @@ export function useCafeMutations() {
     if (error.retryable) void nuxtApp.runWithContext(() => invalidate('platform'))
   }
 
+  /** The answer was lost or refused as out of date: what's on screen is read again. */
+  function refreshStale(error: ApiError) {
+    if (isScreenStale(error)) void nuxtApp.runWithContext(() => invalidate('platform'))
+  }
+  /** One change: after a lost or conflicting answer the cafe says what happened (`sendAndReadBack`). */
+  function change<TResult>(cafe: TenantDetail, options: { send: () => Promise<TResult>, isDone: (latest: TenantDetail) => boolean, toResult: (latest: TenantDetail) => TResult, states: { done: string, notDone: string } }) {
+    return sendAndReadBack({ ...options, read: () => apiClient.platform.tenants.get({ tenantId: cafe.id }) })
+  }
+
   const create = useMutation(
     (request: CreateOnceRequest<CreateTenantInput>) =>
       createOnceAndCheck(request, (body, idempotencyKey) => apiClient.platform.tenants.create(body, { idempotencyKey })),
@@ -112,9 +122,15 @@ export function useCafeMutations() {
 
   const suspend = useMutation(
     ({ cafe, body }: { cafe: TenantDetail, body: SuspendTenantInput }) =>
-      apiClient.platform.tenants.suspend({ tenantId: cafe.id, ...body }),
+      change(cafe, {
+        send: () => apiClient.platform.tenants.suspend({ tenantId: cafe.id, ...body }),
+        isDone: latest => latest.status === 'suspended',
+        toResult: latest => latest,
+        states: { done: `${cafe.name} is paused`, notDone: `${cafe.name} isn't paused` },
+      }),
     {
       id: 'platform:suspend-cafe',
+      onError: refreshStale,
       key: ({ cafe }) => cafe.id,
       lock: ({ cafe }) => lockOf(cafe.id),
       successMessage: (_, { cafe }) => `${cafe.name} is paused`,
@@ -124,9 +140,15 @@ export function useCafeMutations() {
   )
 
   const resume = useMutation(
-    (cafe: TenantDetail) => apiClient.platform.tenants.resume({ tenantId: cafe.id, version: cafe.version }),
+    (cafe: TenantDetail) => change(cafe, {
+      send: () => apiClient.platform.tenants.resume({ tenantId: cafe.id, version: cafe.version }),
+      isDone: latest => latest.status === 'active',
+      toResult: latest => latest,
+      states: { done: `${cafe.name} is open`, notDone: `${cafe.name} is still paused` },
+    }),
     {
       id: 'platform:resume-cafe',
+      onError: refreshStale,
       key: cafe => cafe.id,
       lock: cafe => lockOf(cafe.id),
       confirm: cafe => ({
@@ -142,9 +164,15 @@ export function useCafeMutations() {
 
   const changeSlug = useMutation(
     ({ cafe, body }: { cafe: TenantDetail, body: ChangeTenantSlugInput }) =>
-      apiClient.platform.tenants.changeSlug({ tenantId: cafe.id, ...body }),
+      change(cafe, {
+        send: () => apiClient.platform.tenants.changeSlug({ tenantId: cafe.id, ...body }),
+        isDone: latest => latest.slug === body.slug,
+        toResult: latest => latest,
+        states: { done: `${cafe.name} is at /c/${body.slug}`, notDone: `${cafe.name} isn't at /c/${body.slug}` },
+      }),
     {
       id: 'platform:change-cafe-address',
+      onError: refreshStale,
       key: ({ cafe }) => cafe.id,
       lock: ({ cafe }) => lockOf(cafe.id),
       successMessage: (updated, { cafe }) => `${cafe.name} moved to /c/${updated.slug}`,
@@ -172,9 +200,15 @@ export function useCafeMutations() {
 
   const removeOwner = useMutation(
     ({ cafe, owner, body }: { cafe: TenantDetail, owner: TenantOwner, body: RemoveOwnerInput }) =>
-      apiClient.platform.tenants.owners.remove({ tenantId: cafe.id, userId: owner.id, ...body }),
+      change(cafe, {
+        send: () => apiClient.platform.tenants.owners.remove({ tenantId: cafe.id, userId: owner.id, ...body }),
+        isDone: latest => !latest.owners.some(({ id }) => id === owner.id),
+        toResult: tenant => ({ tenant, temporaryPassword: null }),
+        states: { done: `${owner.name} no longer owns ${cafe.name}`, notDone: `${owner.name} still owns ${cafe.name}` },
+      }),
     {
       id: 'platform:remove-cafe-owner',
+      onError: refreshStale,
       key: ({ cafe }) => cafe.id,
       lock: ({ cafe }) => lockOf(cafe.id),
       successMessage: (_, { cafe, owner }) => `${owner.name} no longer owns ${cafe.name}`,

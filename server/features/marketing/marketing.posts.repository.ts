@@ -6,6 +6,7 @@ import { byId, firstRow, inTenant } from '#server/utils/query'
 import type { WorkClaim } from '#server/utils/claims'
 import { claimAttempt, ownsWork, pendingWork } from '#server/utils/claims'
 import { user } from '#server/db/tables'
+import { PAUSED_POST_REASON } from './marketing.rules'
 import type { PostMessage } from './marketing.schema'
 import { marketingChannels, marketingPosts } from './marketing.schema'
 
@@ -96,6 +97,15 @@ export function insertPostStatement(db: Db, post: NewPost): Statement {
 /** Moves a post on at `version` and only from `from`; follow it with `requireOneChange`. */
 export function changePostStatement(db: Db, tenantId: string, id: string, version: number, from: PostStatus[], changes: PostChange, extra?: ReturnType<typeof sql>): Statement {
   return updateAtVersion(db, marketingPosts, { tenantId, id, version }, changes, and(inArray(marketingPosts.status, from), extra))
+}
+
+/**
+ * Cancels the cafe's posts that came due while it was paused, for the batch that resumes it (D319).
+ * One due later goes out as usual; one a run holds is settled by that run.
+ */
+export function cancelDuePostsStatement(db: Db, tenantId: string, now: Date): Statement {
+  return db.update(marketingPosts).set({ status: 'cancelled', reason: PAUSED_POST_REASON, version: sql`${marketingPosts.version} + 1` })
+    .where(inTenant(marketingPosts, tenantId, pendingWork(marketingPosts, now)))
 }
 
 // --- Background-task writes ---

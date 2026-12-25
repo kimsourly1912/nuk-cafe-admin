@@ -1,3 +1,4 @@
+import { isScreenStale, sendAndReadBack } from '../utils/read-back'
 import type { AccountListQuery, AccountPasswordInput, BanAccountInput, PlatformAccountDetail, TurnOffTwoFactorInput } from '#shared/contracts/accounts'
 
 /** The console's Accounts (step P1, D187). */
@@ -27,11 +28,25 @@ export function useAccountReview(id: string) {
 /** The console's changes to accounts; state is shared app-wide by mutation id. */
 export function useAccountMutations() {
   const nuxtApp = useNuxtApp()
+  /** The answer was lost or refused as out of date: what's on screen is read again. */
+  function refreshStale(error: ApiError) {
+    if (isScreenStale(error)) void nuxtApp.runWithContext(() => invalidate('platform'))
+  }
+  /** One change: after a lost or conflicting answer the account says what happened (`sendAndReadBack`). */
+  function change(account: PlatformAccountDetail, options: { send: () => Promise<PlatformAccountDetail>, isDone: (latest: PlatformAccountDetail) => boolean, states: { done: string, notDone: string } }) {
+    return sendAndReadBack({ ...options, read: () => apiClient.platform.accounts.get({ userId: account.id }), toResult: latest => latest })
+  }
+
   const ban = useMutation(
     ({ account, body }: { account: PlatformAccountDetail, body: BanAccountInput }) =>
-      apiClient.platform.accounts.ban({ userId: account.id, ...body }),
+      change(account, {
+        send: () => apiClient.platform.accounts.ban({ userId: account.id, ...body }),
+        isDone: latest => latest.ban !== null,
+        states: { done: `${account.name} is banned`, notDone: `${account.name} isn't banned` },
+      }),
     {
       id: 'platform:ban-account',
+      onError: refreshStale,
       key: ({ account }) => account.id,
       lock: ({ account }) => lockOf(account.id),
       successMessage: (_, { account }) => `${account.name} is banned`,
@@ -41,9 +56,14 @@ export function useAccountMutations() {
   )
 
   const unban = useMutation(
-    (account: PlatformAccountDetail) => apiClient.platform.accounts.unban({ userId: account.id, version: account.version }),
+    (account: PlatformAccountDetail) => change(account, {
+      send: () => apiClient.platform.accounts.unban({ userId: account.id, version: account.version }),
+      isDone: latest => latest.ban === null,
+      states: { done: `${account.name} isn't banned`, notDone: `${account.name} is still banned` },
+    }),
     {
       id: 'platform:unban-account',
+      onError: refreshStale,
       key: account => account.id,
       lock: account => lockOf(account.id),
       confirm: account => ({
@@ -58,9 +78,14 @@ export function useAccountMutations() {
   )
 
   const signOut = useMutation(
-    (account: PlatformAccountDetail) => apiClient.platform.accounts.signOut({ userId: account.id }),
+    (account: PlatformAccountDetail) => change(account, {
+      send: () => apiClient.platform.accounts.signOut({ userId: account.id }),
+      isDone: latest => latest.activeSessions === 0,
+      states: { done: `${account.name} is signed out everywhere`, notDone: `${account.name} is still signed in somewhere` },
+    }),
     {
       id: 'platform:sign-out-account',
+      onError: refreshStale,
       key: account => account.id,
       lock: account => lockOf(account.id),
       confirm: account => ({
@@ -96,9 +121,14 @@ export function useAccountMutations() {
   // their own password first (D246): `apiFetch` shows "Confirm it's you" and sends it again.
   const turnOffTwoFactor = useMutation(
     ({ account, body }: { account: PlatformAccountDetail, body: TurnOffTwoFactorInput }) =>
-      apiClient.platform.accounts.turnOffTwoFactor({ userId: account.id, ...body }),
+      change(account, {
+        send: () => apiClient.platform.accounts.turnOffTwoFactor({ userId: account.id, ...body }),
+        isDone: latest => !latest.twoFactorEnabled,
+        states: { done: `Two-step sign-in is off for ${account.name}`, notDone: `two-step sign-in is still on for ${account.name}` },
+      }),
     {
       id: 'platform:account-two-factor-off',
+      onError: refreshStale,
       key: ({ account }) => account.id,
       lock: ({ account }) => lockOf(account.id),
       successMessage: (_, { account }) => `Two-step sign-in is off for ${account.name}`,

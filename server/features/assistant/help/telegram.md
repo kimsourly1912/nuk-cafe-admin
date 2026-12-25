@@ -25,6 +25,7 @@ Each chat shows **Connected** or **Blocked**, and when something was last sent.
 - **Send test** sends a short message, to check the chat works.
 - **Disconnect** (in **⋯**) stops sending there; the bot leaves a group. It asks first. You can connect the chat again later.
 - **Blocked** means the bot was removed from the group, or blocked in the private chat. Nothing is delivered there until you press **Reconnect** and connect it again.
+- A private chat belongs to the owner who connected it. When that person is no longer an owner of this cafe, or can't sign in, the chat is disconnected by itself. The page says so for 30 days, with the reason. Groups stay connected. The person connects their chat again if they become an owner again.
 
 ## Notifications
 
@@ -54,7 +55,7 @@ The latest 50 messages sent to Telegram, with the time, what, to which chat and 
 - **"Telegram isn't set up for this app yet."**: the bot's token and settings aren't on the server yet. Whoever runs the server adds them (see the Telegram setup guide); until then the buttons are off.
 - **"This link doesn't work anymore."** (in Telegram or the portal): the link expired after 10 minutes, was used already, or was cancelled. Make a new one.
 - **"Telegram asks to wait … seconds."**: Telegram limits how fast a bot sends. Try again after that time.
-- **No closing summary arrived**: check the chat has **Closing summary** on, the branch had opening hours that day (Branch → hours), and the delivery history.
+- **No closing summary arrived**: check the chat has **Closing summary** on, the branch had opening hours that day (Branch → hours), and the delivery history. If the platform had paused the cafe, the summary comes once after it is resumed.
 - **A message arrived twice**: rare; if Telegram's answer is lost after it accepted a message, the retry can repeat it.
 
 For manual reports, **Delivery unconfirmed** means some or all of the report may have reached chat. Check Telegram before sending another copy. A definite failure offers **Retry**, which skips any report text already confirmed.

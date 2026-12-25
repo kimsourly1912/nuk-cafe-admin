@@ -65,6 +65,10 @@ export interface ShopSeed {
   layoutLab: { slug: string, branchId: string, annexBranchId: string }
   /** A cafe for the default branch's test (D315, shop-checkout.test.ts) and nothing else: "Bean Street", open around the clock. The test adds "Airport". */
   twoDoors: { id: string, slug: string, branchId: string, itemName: string }
+  /** A cafe whose web address changes while its pages are open (cafe-moved.test.ts, D142) and nothing else. */
+  movingCafe: SmallCafe
+  /** A cafe that is paused and resumed while its pages are open (cafe-paused.test.ts) and nothing else. */
+  restingCafe: SmallCafe
   /** A menu long enough to scroll, every item with a photo (D314). Its files aren't stored: a test answers `/media/**` itself. */
   photoLab: { slug: string }
   /**
@@ -74,6 +78,9 @@ export interface ShopSeed {
    */
   exploreTrail: { slug: string, name: string, marketId: string, riverId: string, itemName: string }
 }
+
+/** A cafe with one branch open around the clock, one item and an owner of its own. */
+export interface SmallCafe { id: string, slug: string, name: string, branchId: string, itemName: string, owner: SeedCustomer }
 
 export interface SeedCustomer {
   name: string
@@ -148,20 +155,25 @@ function webpHeader(width: number, height: number) {
 }
 
 /** Two Doors (D315): its test adds a branch before this one by name, and archives this one. */
-async function seedTwoDoors(db: Db): Promise<ShopSeed['twoDoors']> {
-  const cafe = { id: 'tenant-7', slug: 'two-doors', name: 'Two Doors' }
+const seedTwoDoors = (db: Db): Promise<ShopSeed['twoDoors']> =>
+  seedSmallCafe(db, { id: 'tenant-7', slug: 'two-doors', name: 'Two Doors' }, 'owner@two-doors.example', 'Doorstep Latte')
+
+async function seedSmallCafe(db: Db, cafe: { id: string, slug: string, name: string }, ownerEmail: string, itemName: string) {
   await ensureTenant(db, cafe.id, cafe.slug)
   await db.update(organization).set({ name: cafe.name }).where(eq(organization.id, cafe.id))
-  const owner = await createAdmin(db, 'owner@two-doors.example', cafe.id)
+  const owner = await createAdmin(db, ownerEmail, cafe.id)
   const actor: Actor = { userId: owner.userId, tenantId: cafe.id, role: 'owner' }
   const branchId = await addBranch(db, 'Bean Street', cafe.id)
   await updateBranchSettings(db, actor, branchId, { version: 1, hours: ALL_DAY })
   const category = await createCategory(db, actor, { name: 'Coffee', description: '', parentId: null, availabilityRuleIds: [] })
-  const itemName = 'Doorstep Latte'
   const draft = await createItem(db, actor, { categoryId: category.id, name: itemName, description: '', imageId: null, optionSetIds: [], variations: [{ valueIds: [], priceMinor: 300, status: 'active' }], modifierGroups: [], availabilityRuleIds: [] })
   await publishItem(db, actor, draft.id, { version: draft.version })
-  return { id: cafe.id, slug: cafe.slug, branchId, itemName }
+  return { ...cafe, branchId, itemName }
 }
+
+/** The owners of the two cafes above, who sign in at their counter and admin. */
+const MOVING_OWNER: SeedCustomer = { name: 'Mara Vann', email: 'mara@moving-cafe.example', password: 'long-enough-password-53' }
+const RESTING_OWNER: SeedCustomer = { name: 'Reth Som', email: 'reth@resting-cafe.example', password: 'long-enough-password-54' }
 
 /** Photo Lab (D314): 30 items, then 10 in a second category, so a jump passes photos far from both ends. */
 async function seedPhotoLab(db: Db): Promise<ShopSeed['photoLab']> {
@@ -316,6 +328,8 @@ export async function seedShop(dbFile: string, qrSecret: string, bakong: { encry
   const photoLab = await seedPhotoLab(db)
   const twoDoors = await seedTwoDoors(db)
   const exploreTrail = await seedExploreTrail(db, qr)
+  const movingCafe = { ...await seedSmallCafe(db, { id: 'tenant-8', slug: 'moving-cafe', name: 'Moving Cafe' }, 'owner@moving-cafe.example', 'Suitcase Latte'), owner: MOVING_OWNER }
+  const restingCafe = { ...await seedSmallCafe(db, { id: 'tenant-9', slug: 'resting-cafe', name: 'Resting Cafe' }, 'owner@resting-cafe.example', 'Siesta Latte'), owner: RESTING_OWNER }
   // NUK Cafe's own Bakong token (T2d, D148), sealed with the e2e server's key: its counter checks
   // KHQRs with the stand-in for Bakong. Brown Bean has none.
   await saveBakongToken(db, actor, { version: 0, token: bakong.token }, { apiUrl: '', encryptionKey: bakong.encryptionKey })
@@ -337,8 +351,13 @@ export async function seedShop(dbFile: string, qrSecret: string, bakong: { encry
   await db.insert(member).values({ id: crypto.randomUUID(), organizationId: secondCafe.id, userId: bea!.id, role: 'owner', createdAt: new Date() })
   const [lina] = await db.select({ id: user.id }).from(user).where(eq(user.email, CUSTOMERS.layoutOwner.email))
   await db.insert(member).values({ id: crypto.randomUUID(), organizationId: 'tenant-4', userId: lina!.id, role: 'owner', createdAt: new Date() })
+  for (const { id, owner: person } of [movingCafe, restingCafe]) {
+    const { user: added } = await auth.api.signUpEmail({ body: person })
+    await db.update(user).set({ emailVerified: true }).where(eq(user.id, added.id))
+    await db.insert(member).values({ id: crypto.randomUUID(), organizationId: id, userId: added.id, role: 'owner', createdAt: new Date() })
+  }
   await client.execute('delete from outbox_messages')
 
   client.close()
-  return { dbFile, customers: CUSTOMERS, owner, secondCafe, layoutLab, photoLab, twoDoors, exploreTrail, spareTableToken: tokenOf(spareTable.qrUrl), openBranchId, closedBranchId, popupBranchId, openTableToken: tokenOf(openTable.qrUrl), closedTableToken: tokenOf(closedTable.qrUrl) }
+  return { dbFile, customers: CUSTOMERS, owner, secondCafe, layoutLab, photoLab, twoDoors, exploreTrail, movingCafe, restingCafe, spareTableToken: tokenOf(spareTable.qrUrl), openBranchId, closedBranchId, popupBranchId, openTableToken: tokenOf(openTable.qrUrl), closedTableToken: tokenOf(closedTable.qrUrl) }
 }

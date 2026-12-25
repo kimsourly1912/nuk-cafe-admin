@@ -1,3 +1,5 @@
+import type { SQL } from 'drizzle-orm'
+import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core'
 import type { Statement } from '#server/utils/batch'
 
 /** Who changed something, as the audit trail records it (usually the access helpers' actor). */
@@ -17,6 +19,17 @@ export interface AuditEntry {
   branchId?: string | null
   /** Field names changed, ids, counts: never secrets or full personal data. */
   metadata?: Record<string, unknown>
+}
+
+/** The rows a set-based change is about to touch, each with its own audit entry. */
+export interface AuditedRows {
+  table: SQLiteTable
+  tenantId: SQLiteColumn
+  targetId: SQLiteColumn
+  where: SQL
+  /** A JSON object, built from the row. */
+  metadata: SQL
+  at: Date
 }
 
 /** Which audit rows to read (the platform console's Activity, D191). */

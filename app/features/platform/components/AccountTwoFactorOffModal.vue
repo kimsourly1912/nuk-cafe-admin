@@ -10,9 +10,12 @@ import * as v from 'valibot'
 import type { PlatformAccountDetail } from '#shared/contracts/accounts'
 import { ACCOUNT_REASON_MAX, turnOffTwoFactorSchema } from '#shared/contracts/accounts'
 import { useAccountMutations } from '../composables/useAccounts'
+import { latestAfter } from '../utils/read-back'
 
 const props = defineProps<{ account: PlatformAccountDetail }>()
 const emit = defineEmits<{ close: [] }>()
+/** The account as last read: a try without a clear answer reads it again, so the next one is accepted. */
+const current = shallowRef(props.account)
 
 const schema = v.pick(turnOffTwoFactorSchema, ['reason'])
 const state = reactive({ reason: '' })
@@ -21,8 +24,9 @@ useFormErrorRecheck(form)
 const { turnOffTwoFactor } = useAccountMutations()
 
 async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof schema>>) {
-  const result = await turnOffTwoFactor.execute({ account: props.account, body: { version: props.account.version, reason: data.reason } })
+  const result = await turnOffTwoFactor.execute({ account: current.value, body: { version: current.value.version, reason: data.reason } })
   if (result.ok) emit('close')
+  else if (result.status === 'error') current.value = latestAfter(result.error, current.value)
 }
 </script>
 

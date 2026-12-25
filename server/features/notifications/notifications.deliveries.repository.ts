@@ -9,6 +9,7 @@ import type { WorkClaim } from '#server/utils/claims'
 import { claimAttempt, ownsWork, pendingWork } from '#server/utils/claims'
 import type { StoredMessage } from './notifications.schema'
 import { notificationDeliveries, telegramDestinations } from './notifications.schema'
+import { chatStatus } from './notifications.repository'
 
 // --- Row types ---
 
@@ -76,7 +77,7 @@ export async function dueDeliveries(db: Db, now: Date, limit: number, ids?: stri
 }
 
 export function findDelivery(db: Db, tenantId: string, id: string): Promise<DeliverySnapshotRow | undefined> {
-  return firstRow(db.select({ delivery: deliveryColumns, title: telegramDestinations.title, destinationStatus: telegramDestinations.status })
+  return firstRow(db.select({ delivery: deliveryColumns, title: telegramDestinations.title, destinationStatus: chatStatus(db) })
     .from(notificationDeliveries)
     .innerJoin(telegramDestinations, and(
       eq(telegramDestinations.tenantId, notificationDeliveries.tenantId),
@@ -87,7 +88,7 @@ export function findDelivery(db: Db, tenantId: string, id: string): Promise<Deli
 
 /** Reload both the chat and the current message just before starting an owned send. */
 export function claimedDeliveryTarget(db: Db, tenantId: string, id: string, token: string) {
-  return firstRow(db.select({ chatId: telegramDestinations.chatId, status: telegramDestinations.status, message: notificationDeliveries.message })
+  return firstRow(db.select({ chatId: telegramDestinations.chatId, status: chatStatus(db), message: notificationDeliveries.message })
     .from(notificationDeliveries)
     .leftJoin(telegramDestinations, and(
       eq(telegramDestinations.tenantId, notificationDeliveries.tenantId),

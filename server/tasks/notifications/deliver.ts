@@ -1,5 +1,5 @@
 import { tenantById } from '#server/features/identity'
-import { deliverDue, deliverOrderReadyDue, queueBakongTokenReminder, queueClosingSummaries } from '#server/features/notifications'
+import { deliverDue, deliverOrderReadyDue, disconnectUnentitledChats, queueBakongTokenReminder, queueClosingSummaries } from '#server/features/notifications'
 import { bakongTokenExpiryOf } from '#server/features/orders'
 
 /**
@@ -15,6 +15,7 @@ export default defineTask({
       const db = useDb()
       // Existing alerts must progress even when a cafe's report generation fails.
       const api = telegramApi(settings)
+      await disconnectUnentitledChats(db)
       const report = await deliverDue(db, api)
       // Customers' ready messages a failed catch-up, a failed retry or a stopped worker left behind.
       const customers = await deliverOrderReadyDue(db, api, async (tenantId) => {

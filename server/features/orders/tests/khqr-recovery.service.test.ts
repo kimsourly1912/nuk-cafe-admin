@@ -22,7 +22,7 @@ import { interleaved } from '#server/tests/support/interleave'
 import { placeOrder } from '#server/features/orders/orders.service'
 import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
-import { createTestDb, createUser, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { createAdmin, createTestDb, createUser, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
@@ -637,7 +637,9 @@ describe('the owners\' Telegram alert for a new case (D298)', () => {
 
   async function alertChat(target = cafe, kind: 'server_error' | 'payment' = 'server_error') {
     const id = newId()
-    await db.insert(telegramDestinations).values({ id, tenantId: target.tenantId, chatId: `chat-${id}`, kind: 'private', title: 'Owner', connectedBy: target.owner.userId })
+    // A private chat gets messages only while its person is an owner of the cafe (D319).
+    const { userId: connectedBy } = await createAdmin(db, `${id}@example.com`, target.tenantId)
+    await db.insert(telegramDestinations).values({ id, tenantId: target.tenantId, chatId: `chat-${id}`, kind: 'private', title: 'Owner', connectedBy })
     await db.insert(notificationRules).values({ tenantId: target.tenantId, kind, destinationId: id })
     return id
   }

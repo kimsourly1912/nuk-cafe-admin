@@ -3,6 +3,8 @@ import type { Db, Statement } from '#server/utils/batch'
 import { requireOneChange } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { profileStatement } from '#server/features/customers'
+import { disconnectUnentitledChatsStatements } from '#server/features/notifications'
+import { endFormerOwnerGrantsStatements } from '#server/features/support'
 import * as accountsRepo from './accounts.repository'
 import { findTenantRole } from './identity.repository'
 import * as repo from './staff.repository'
@@ -83,12 +85,25 @@ export async function planNewOwner(db: Db, tenantId: string, person: { name: str
 }
 
 /**
+ * What ends with an ownership, for the batch that takes it away (removed, transferred, disabled or
+ * demoted in Staff, banned): the person's private Telegram chats in that cafe and the platform support
+ * they allowed there, with its open visits; in every cafe for a ban (`tenantId` left out). Put it **after** the statements that change the membership or ban the
+ * account: it ends only what the person is no longer entitled to by then.
+ */
+export function ownershipEndStatements(db: Db, by: { userId: string, requestId?: string }, lost: { userId: string, tenantId?: string }, now: Date): Statement[] {
+  return [
+    ...disconnectUnentitledChatsStatements(db, by, lost, now),
+    ...endFormerOwnerGrantsStatements(db, by, lost, now),
+  ]
+}
+
+/**
  * Takes an owner's ownership away, at the account's version read: they stay a member when they work
  * at one of the cafe's branches (their branch roles stay), otherwise they have no access here. Every
  * session of theirs ends, as when staff are disabled: a session can't be ended for one cafe only.
  * The caller adds `requireAnOwner` after it.
  */
-export async function planOwnerRemoval(db: Db, tenantId: string, facts: OwnershipFacts, now: Date): Promise<{ staysStaff: boolean, statements: Statement[] }> {
+export async function planOwnerRemoval(db: Db, by: { userId: string, requestId?: string }, tenantId: string, facts: OwnershipFacts, now: Date): Promise<{ staysStaff: boolean, statements: Statement[] }> {
   // Read before the batch: a branch role changed meanwhile moves the account's version, guarded below.
   const staysStaff = await repo.hasBranchRole(db, tenantId, facts.userId)
   return {
@@ -97,6 +112,7 @@ export async function planOwnerRemoval(db: Db, tenantId: string, facts: Ownershi
       repo.touchAccountStatement(db, facts.userId, facts.version, nextVersion(facts.version, now)),
       requireOneChange(db),
       ...repo.setTenantRoleStatements(db, tenantId, facts.userId, staysStaff ? 'member' : null, now),
+      ...ownershipEndStatements(db, by, { userId: facts.userId, tenantId }, now),
       repo.deleteSessionsStatement(db, facts.userId),
     ],
   }

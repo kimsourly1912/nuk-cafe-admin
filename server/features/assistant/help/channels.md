@@ -34,4 +34,4 @@ Every post has an **Order now** button that opens your menu with the offer. Orde
 
 ## Posts
 
-The promotion's **Posts** list each post: **Sent** (**View post** opens it in Telegram), **Scheduled** (**Cancel** before it goes out), **Sending** or **Retrying** (Telegram is tried again for a while), **Failed** with the reason (**Try again**), **Cancelled** (by you, or because the promotion ended before its time).
+The promotion's **Posts** list each post: **Sent** (**View post** opens it in Telegram), **Scheduled** (**Cancel** before it goes out), **Sending** or **Retrying** (Telegram is tried again for a while), **Failed** with the reason (**Try again**), **Cancelled** (by you, or because the promotion ended, or the platform had paused the cafe, before its time; the reason is shown).

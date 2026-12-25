@@ -1,6 +1,8 @@
+import { isError } from 'h3'
 import type { H3Event } from 'h3'
 import { authorizeBranch, authorizeCustomer, authorizePlatform, authorizeSignedIn, authorizeTenant, guestCookie, readGuestProof, requireRecentConfirmation, requireWorkspaceSession, tenantBySlug } from '#server/features/identity'
 import type { Actor, BranchActor, BranchPermission, GuestProof, PlatformPermission, SessionStamp, SessionUser, TenantPermission } from '#server/features/identity'
+import { currentSlugFor } from '#server/features/tenants'
 import type { PlatformActor } from '#server/features/tenants'
 import { supportActor } from '#server/features/support'
 import type { SupportRequest } from '#server/features/support'
@@ -29,13 +31,23 @@ export interface RequestTenant { id: string, slug: string, name: string }
  * it: whether the caller may act there is the helpers' check below. Public routes call it
  * directly; the helpers below call it for the others. A route outside `/api/c/<slug>/` has no
  * tenant: 404.
+ *
+ * An address the cafe had before (D142) is refused like an unknown one, before anything is read or
+ * written; `movedTo` lets the error handler forward the request to the current address (D319).
  */
 export async function requireTenant(event: H3Event): Promise<RequestTenant> {
   const known = event.context.tenant as RequestTenant | undefined
   if (known) return known
-  const tenant = await tenantBySlug(useDb(), getRouterParam(event, 'slug') ?? '')
-  event.context.tenant = tenant
-  return tenant
+  const slug = getRouterParam(event, 'slug') ?? ''
+  try {
+    const tenant = await tenantBySlug(useDb(), slug)
+    event.context.tenant = tenant
+    return tenant
+  }
+  catch (error) {
+    if (isError(error) && error.statusCode === 404) event.context.movedTo = await currentSlugFor(useDb(), slug)
+    throw error
+  }
 }
 
 /** Any signed-in account (e.g. reading one's own profile). */

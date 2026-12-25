@@ -1,11 +1,12 @@
 // Public API of the notifications feature (Telegram, step 8.1c, D112).
-export { cancelLink, confirmLink, createLink, disconnectDestination, getLink, handleUpdate, listDestinations, purgeExpiredLinks, sendTestMessage, telegramOverview } from './notifications.service'
+export { cancelLink, confirmLink, createLink, disconnectDestination, disconnectUnentitledChats, getLink, handleUpdate, listDestinations, purgeExpiredLinks, sendTestMessage, telegramOverview } from './notifications.service'
 export type { OutgoingMessage } from './notifications.service'
 export { escapeHtml, secretMatches, telegramMembershipChangedAt } from './notifications.rules'
 export { telegramOff } from './notifications.errors'
 export { telegramSettingsFrom } from './notifications.settings'
 export type { TelegramSettings } from './notifications.settings'
 export { deliverDue, deliverySnapshot, listDeliveries, oldestDueNotification, purgeDeliveries, queueClosingSummaries, queueBakongTokenReminder, queueKhqrReviewAlert, queueOrderAlert, queueServerErrorAlert, queueSupportOpenedAlert, retryDelivery, setNotificationRule, telegramDeliveryHealth } from './notifications.delivery'
+export { disconnectUnentitledChatsStatements } from './notifications.repository'
 export { endOrderReadyAlertsStatement } from './notifications.customers.repository'
 export { eraseOrderAlertNamesStatements } from './notifications.deliveries.repository'
 export { createOrderReadyLink, deliverOrderReadyDue, orderReadyAlert, purgeOrderReadyAlerts, sendOrderReadyAlert } from './notifications.customers'

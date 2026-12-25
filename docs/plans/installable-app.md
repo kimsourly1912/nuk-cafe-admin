@@ -91,7 +91,7 @@ A generic coffee-cup icon, the same mark `CafeLogo` shows for a cafe without a l
 |---|---|
 | Unknown cafe | 404 (middleware, "Cafe not found") |
 | Paused cafe | 403 `TENANT_SUSPENDED` for the manifest; an installed app still opens and shows the paused page |
-| Cafe address changed (D142) | Old manifest URL 302s to the new one. An installed app keeps its old `id`/`start_url`; its start redirects (302) and works. Reinstall gives the new name and address |
+| Cafe address changed (D142) | Old manifest URL 302s to the new one. An installed app keeps its old `id`/`start_url`; its start redirects (302) and works, outside its old scope (the browser's address bar shows). One left open moves by itself (D319). Reinstall gives the new name and address |
 | Cafe renamed | `no-cache`: the browser picks up the new name on its next manifest check (Chrome updates installed apps on its own schedule; iOS keeps the name given at install) |
 | Any other `/c/<slug>/<x>.webmanifest` | 404 (no route) |
 | Signed out at start | The start page sends to sign-in as in a tab (counter: `/c/<slug>/counter/sign-in`; admin: `/c/<slug>/admin/login`), inside the app |

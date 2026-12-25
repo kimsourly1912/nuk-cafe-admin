@@ -11,10 +11,11 @@ import { toIso } from '#server/utils/time'
 import { activeBranchCounts, firstBranchStatement } from '#server/features/branches'
 import { accountForEmail, accountWorkspaces, activeOwnerCounts, emailConfirmed, otherOwnerCanSignIn, ownerCandidates, ownershipFacts, planExistingOwner, planNewOwner, planOwnerRemoval, planStaffCreate, requireAnOwner, requireEligibleAccount, staffCounts, tenantOwners } from '#server/features/identity'
 import type { Actor, OwnerAccount, OwnerAddPlan, SessionUser } from '#server/features/identity'
+import { cancelDuePostsStatement } from '#server/features/marketing'
 import { assetUrls, attachStatements, mediaNotAvailable, releaseStatement } from '#server/features/media'
 import { orderActivity } from '#server/features/orders'
 import { tenantSupport } from '#server/features/support'
-import { auditStatement, creationMark, findCreation, requireFirstCreation } from '#server/features/platform'
+import { auditEntriesOf, auditStatement, creationMark, findCreation, requireFirstCreation } from '#server/features/platform'
 import type { AuditActor, CreationKey, CreationMark } from '#server/features/platform'
 import { accountExists, accountNotEligible, alreadyOwner, alreadySuspended, emailUnavailable, lastOwner, notesChanged, notSuspended, ownerAccountChanged, ownerEmailNotConfirmed, ownerNotFound, ownershipChanged, ownOwnership, sameSlug, slugTaken, tenantChanged, tenantNotFound } from './tenants.errors'
 import * as repo from './tenants.repository'
@@ -294,15 +295,28 @@ export async function suspendTenant(db: Db, actor: PlatformActor, id: string, in
   return getTenant(db, id)
 }
 
-export async function resumeTenant(db: Db, actor: PlatformActor, id: string, input: ResumeTenantInput): Promise<TenantDetail> {
+/** Reopens a paused cafe. Its scheduled promotion posts that came due meanwhile are cancelled, never sent late (D319). */
+export async function resumeTenant(db: Db, actor: PlatformActor, id: string, input: ResumeTenantInput, now = new Date()): Promise<TenantDetail> {
   const row = await loadForChange(db, id, input.version)
   if (statusOf(row) !== 'suspended') throw notSuspended()
   await runTenantChange(db, [
     repo.updateTenantStatement(db, id, input.version, { status: 'active', suspendedReason: null }),
     requireOneChange(db),
+    cancelDuePostsStatement(db, id, now),
     audit(db, actor, id, 'tenant.resume'),
   ])
   return getTenant(db, id)
+}
+
+/** The cafe's past pauses, oldest first, from its history (Pause and Resume each write an entry). One still going on isn't here. */
+export async function pastPauses(db: Db, tenantId: string): Promise<{ from: Date, to: Date }[]> {
+  const [started, ended] = await Promise.all(['tenant.suspend', 'tenant.resume'].map(action => auditEntriesOf(db, tenantId, action, 'tenant', [tenantId])))
+  const oldestFirst = (a: { at: Date }, b: { at: Date }) => a.at.getTime() - b.at.getTime()
+  const starts = started!.sort(oldestFirst)
+  return ended!.sort(oldestFirst).flatMap(({ at: to }) => {
+    const from = starts.findLast(({ at }) => at.getTime() <= to.getTime())?.at
+    return from ? [{ from, to }] : []
+  })
 }
 
 /**
@@ -448,7 +462,7 @@ export async function removeOwner(db: Db, actor: PlatformActor, tenantId: string
   await loadForChange(db, tenantId, input.version)
   const facts = await loadOwner(db, actor, tenantId, userId)
   if (!await otherOwnerCanSignIn(db, tenantId, userId)) throw lastOwner()
-  const removal = await planOwnerRemoval(db, tenantId, facts, now)
+  const removal = await planOwnerRemoval(db, actor, tenantId, facts, now)
   await runOwnershipBatch(db, tenantId, input.version, [
     ...ownershipVersion(db, tenantId, input.version),
     ...removal.statements,
@@ -473,7 +487,7 @@ async function transferOwnerNow(db: Db, actor: PlatformActor, tenantId: string, 
   await loadForChange(db, tenantId, input.version)
   const from = await loadOwner(db, actor, tenantId, fromUserId)
   const plan = await planAddition(db, actor, tenantId, input.owner, now)
-  const removal = await planOwnerRemoval(db, tenantId, from, now)
+  const removal = await planOwnerRemoval(db, actor, tenantId, from, now)
   await runOwnershipBatch(db, tenantId, input.version, [
     ...ownershipVersion(db, tenantId, input.version),
     ...plan.statements,
