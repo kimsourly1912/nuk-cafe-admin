@@ -4,7 +4,7 @@
 
 ### Staff access rules for existing accounts (2026-12-24)
 
-- [#437](https://github.com/kimsourly1912/nuk-cafe-admin/pull/437) lets a cafe reset the password only of an account it created, gives an existing account staff or owner access only with a confirmed email, and confirms an email only as its signed-in account or by a password reset (owner's decisions, D315).
+- [#437](https://github.com/kimsourly1912/nuk-cafe-admin/pull/437) lets a cafe reset the password only of an account it created, gives an existing account staff or owner access only with a confirmed email, starts accounts made by a cafe unconfirmed, and confirms an email only as its signed-in account or by a password reset (owner's decisions, D316).
 
 ### Menu setup: concurrent edits, lost replies and archived records (2026-12-24)
 
