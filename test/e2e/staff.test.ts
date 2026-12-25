@@ -432,6 +432,98 @@ describe('resetting a password (step 10.1, D115)', () => {
     await shown.waitFor({ state: 'detached' })
   })
 
+  it('a lost answer: says the password may have changed, reads the list again, and another reset is accepted', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/staff\/staff-2\/reset-password /)
+    let sophea: StaffMember = SOPHEA
+    const sent: unknown[] = []
+    const { page } = await open(undefined, {
+      'GET /admin/staff': paginatedHandler(() => [SELF, sophea, VANNA]),
+      'POST /admin/staff/{id}/reset-password': ({ body }) => {
+        sent.push(body)
+        // As the server: only at the version saved last.
+        if ((body as { version: number }).version !== sophea.version) throw failures.conflict('VERSION_CONFLICT', 'This staff member was changed by someone else.')
+        sophea = { ...sophea, version: sophea.version + 1 }
+        return { staff: sophea, temporaryPassword: 'Rt4k-9pQx-M2wz-7hNc' } satisfies StaffPasswordReset
+      },
+    })
+    const reset = async () => {
+      await (await rowAction(page, 'Sophea', 'Reset password')).click()
+      await page.getByRole('alertdialog').or(page.getByRole('dialog')).getByRole('button', { name: 'Reset password' }).click()
+    }
+    const lost = await loseAnswers(page, '/api/c/nuk/admin/staff/staff-2/reset-password', 1)
+    await row(page, 'Sophea').waitFor()
+    // Saved, though the answer is lost.
+    sophea = { ...SOPHEA, mustChangePassword: true, version: SOPHEA.version + 1 }
+    await reset()
+    await page.locator('li', { has: toast(page, 'Could not reset Sophea\'s password') }).getByText('The password may have been changed. Resetting it again gives a new one.').waitFor()
+    await row(page, 'Sophea').getByText('Temporary password').waitFor()
+    expect(lost.map(request => request.body)).toEqual([{ version: SOPHEA.version }])
+    // Never sent again by itself.
+    expect(sent).toEqual([])
+
+    await reset()
+    await page.getByTestId('temporary-password').filter({ hasText: 'Rt4k-9pQx-M2wz-7hNc' }).waitFor()
+    expect(sent).toEqual([{ version: SOPHEA.version + 1 }])
+  })
+
+  it('changed by someone else: says so the same way, and the next reset is accepted', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/staff\/staff-2\/reset-password → 409/)
+    const theirs = { ...SOPHEA, mustChangePassword: true, version: SOPHEA.version + 5 }
+    let current: StaffMember = SOPHEA
+    const sent: unknown[] = []
+    const { page } = await open(undefined, {
+      'GET /admin/staff': paginatedHandler(() => [SELF, current, VANNA]),
+      'POST /admin/staff/{id}/reset-password': ({ body }) => {
+        sent.push(body)
+        current = theirs
+        if (sent.length === 1) throw failures.conflict('VERSION_CONFLICT', 'This staff member was changed by someone else.')
+        return { staff: theirs, temporaryPassword: 'Rt4k-9pQx-M2wz-7hNc' } satisfies StaffPasswordReset
+      },
+    })
+    for (const shown of ['toast', 'password']) {
+      await (await rowAction(page, 'Sophea', 'Reset password')).click()
+      await page.getByRole('alertdialog').or(page.getByRole('dialog')).getByRole('button', { name: 'Reset password' }).click()
+      if (shown === 'password') continue
+      await page.locator('li', { has: toast(page, 'Could not reset Sophea\'s password') }).getByText('The password may have been changed', { exact: false }).waitFor()
+      await row(page, 'Sophea').getByText('Temporary password').waitFor()
+    }
+    await page.getByTestId('temporary-password').waitFor()
+    expect(sent).toEqual([{ version: SOPHEA.version }, { version: theirs.version }])
+  })
+
+  it('from the "was added" dialog too: a lost answer there, then the current version', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/staff\/staff-9\/reset-password /)
+    const dara = staffOf('staff-9', 'Dara', { email: 'dara@example.com', mustChangePassword: true })
+    let sent: unknown
+    const { page } = await open(undefined, {
+      'POST /admin/staff': () => ({ staff: dara, temporaryPassword: null, passwordLost: true }) satisfies CreatedStaff,
+      'GET /admin/staff/{id}': () => ({ ...dara, version: dara.version + 1 }),
+      'POST /admin/staff/{id}/reset-password': ({ body }) => {
+        sent = body
+        return { staff: dara, temporaryPassword: 'Rt4k-9pQx-M2wz-7hNc' } satisfies StaffPasswordReset
+      },
+    })
+    const lost = await loseAnswers(page, '/api/c/nuk/admin/staff/staff-9/reset-password', 1)
+    await page.getByRole('button', { name: 'Add staff member' }).first().click()
+    const form = page.getByRole('dialog', { name: 'Add staff member' })
+    await form.getByLabel('Name', { exact: true }).fill('Dara')
+    await form.getByLabel(/^Email/).fill('dara@example.com')
+    await form.getByRole('checkbox', { name: AIRPORT.name }).check()
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    const added = page.getByRole('dialog', { name: 'Dara was added' })
+    const reset = async () => {
+      await added.getByRole('button', { name: 'Reset password' }).click()
+      await page.getByRole('dialog', { name: 'Reset Dara\'s password?' }).or(page.getByRole('alertdialog')).getByRole('button', { name: 'Reset password' }).click()
+    }
+    await reset()
+    await added.getByText('The password may have been changed. Resetting it again gives a new one.').waitFor()
+    expect(lost.map(request => request.body)).toEqual([{ version: dara.version }])
+    expect(sent).toBeUndefined()
+    await reset()
+    await page.getByTestId('temporary-password').filter({ hasText: 'Rt4k-9pQx-M2wz-7hNc' }).waitFor()
+    expect(sent).toEqual({ version: dara.version + 1 })
+  })
+
   it('cancelling the question sends nothing', async () => {
     const { page, api } = await open()
     await (await rowAction(page, 'Sophea', 'Reset password')).click()

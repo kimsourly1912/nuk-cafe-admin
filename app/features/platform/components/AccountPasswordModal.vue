@@ -3,14 +3,15 @@
  * A temporary password for an account (step P1, D187): for an owner or customer who lost access
  * while email can't be sent (Q4). First why, for the platform team; then the password, shown once
  * (it isn't stored anywhere it can be read again). Their old password stops working and every
- * device they use is signed out; they choose their own password at the next sign-in.
+ * device they use is signed out; they choose their own password at the next sign-in. After a lost or
+ * conflicting answer the account is read again, so setting another password from here is accepted.
  */
 import { useClipboard } from '@vueuse/core'
 import type { FormSubmitEvent } from '@nuxt/ui'
 import * as v from 'valibot'
 import type { PlatformAccountDetail } from '#shared/contracts/accounts'
 import { ACCOUNT_REASON_MAX, accountPasswordSchema } from '#shared/contracts/accounts'
-import { useAccountMutations } from '../composables/useAccounts'
+import { useAccountMutations, useAccountReview } from '../composables/useAccounts'
 
 const props = defineProps<{ account: PlatformAccountDetail }>()
 const emit = defineEmits<{ close: [] }>()
@@ -24,9 +25,18 @@ const saving = ref(false)
 const password = ref<string | null>(null)
 const clipboard = useClipboard({ source: () => password.value ?? '', copiedDuring: 2000 })
 
+/** The version last read: an uncertain try may have moved it. */
+let version = props.account.version
+const latest = useAccountReview(props.account.id)
+
 async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof schema>>) {
+  if (saving.value) return
   saving.value = true
-  const result = await temporaryPassword.execute({ account: props.account, body: { version: props.account.version, reason: data.reason } })
+  const result = await temporaryPassword.execute({ account: props.account, body: { version, reason: data.reason } })
+  if (result.status === 'error' && isResetUncertain(result.error)) {
+    await latest.refresh()
+    if (!latest.error.value && latest.data.value) version = latest.data.value.version
+  }
   saving.value = false
   if (result.ok) password.value = result.data.temporaryPassword
 }

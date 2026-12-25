@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { AddOwnerInput } from '#shared/contracts/tenants'
 import { addOwnerSchema, tenantListQuerySchema, updateTenantNotesSchema } from '#shared/contracts/tenants'
 import type { Db } from '#server/utils/batch'
-import { auditEvents, branchStaff, member, organization, session, user } from '#server/db/tables'
+import { account, auditEvents, branchStaff, member, organization, session, user } from '#server/db/tables'
 import { customerProfiles } from '#server/features/customers/customers.schema'
 import { addBranchStaff, createAdmin, createTestDb, createUser, ensureTenant, insertBranch, setEmailConfirmed, TEST_TENANT } from '#server/tests/support/db'
 import { createTestAuth, signIn } from '#server/tests/support/auth'
@@ -24,6 +24,8 @@ const SUPER = 'superadmin-1'
 const actor = { userId: SUPER, requestId: 'req-1' }
 const OTHER = 'tenant-2'
 const REASON = 'The owner asked by phone'
+/** What the audit entry keeps of the request: hashes only. */
+const MARK = { key: expect.stringMatching(/^[0-9a-f]{64}$/), request: expect.stringMatching(/^[0-9a-f]{64}$/) }
 
 const versionOf = async (tenantId = TEST_TENANT) => (await getTenant(db, tenantId)).version
 const roleIn = async (userId: string, tenantId = TEST_TENANT) =>
@@ -54,7 +56,7 @@ describe('adding an owner', () => {
     const erase = () => db.update(user).set({ anonymizedAt: new Date(), updatedAt: original!.updatedAt }).where(eq(user.id, target.id))
     if (!race) await erase()
     const input = await addInput(existing(target.id))
-    await expectApiError(() => addOwner(race ? interleaved(db, erase) : db, actor, TEST_TENANT, input), 422, 'VALIDATION_FAILED', ['owner.userId'])
+    await expectApiError(() => addOwner(race ? interleaved(db, erase) : db, actor, TEST_TENANT, input, crypto.randomUUID()), 422, 'VALIDATION_FAILED', ['owner.userId'])
     expect(await searchOwnerAccounts(db, { search: 'erased-owner' })).toEqual([])
     await expectApiError(() => getOwnerAccount(db, target.id), 404, 'NOT_FOUND')
     expect(await roleIn(target.id)).toBeUndefined()
@@ -73,7 +75,7 @@ describe('adding an owner', () => {
     const customer = await createUser(db, 'dara@example.com', 'Dara')
     const before = await versionOf()
 
-    const { tenant, temporaryPassword } = await addOwner(db, actor, TEST_TENANT, await addInput(existing(customer.id)))
+    const { tenant, temporaryPassword } = await addOwner(db, actor, TEST_TENANT, await addInput(existing(customer.id)), crypto.randomUUID())
 
     expect(temporaryPassword).toBeNull()
     expect(tenant.version).toBe(before + 1)
@@ -81,7 +83,7 @@ describe('adding an owner', () => {
     expect(tenant.owners.find(o => o.id === customer.id)).toMatchObject({ name: 'Dara', banned: false, staffAccess: false })
     expect(await roleIn(customer.id)).toBe('owner')
     expect(await db.select({ n: count() }).from(customerProfiles).where(and(eq(customerProfiles.tenantId, TEST_TENANT), eq(customerProfiles.userId, customer.id)))).toEqual([{ n: 1 }])
-    expect(await auditsOf('tenant.owner.add')).toEqual([{ tenantId: TEST_TENANT, actorId: SUPER, metadata: { ownerId: customer.id, newAccount: false, reason: REASON } }])
+    expect(await auditsOf('tenant.owner.add')).toEqual([{ tenantId: TEST_TENANT, actorId: SUPER, metadata: { ownerId: customer.id, newAccount: false, reason: REASON, creation: MARK } }])
     // The other cafe is untouched.
     expect(await roleIn(customer.id, OTHER)).toBeUndefined()
   })
@@ -91,14 +93,14 @@ describe('adding an owner', () => {
     const staff = await createUser(db, 'sokha@example.com', 'Sokha')
     await addBranchStaff(db, 'branch-1', staff.id, 'manager')
 
-    const { tenant } = await addOwner(db, actor, TEST_TENANT, await addInput(existing(staff.id)))
+    const { tenant } = await addOwner(db, actor, TEST_TENANT, await addInput(existing(staff.id)), crypto.randomUUID())
     expect(tenant.owners).toEqual([expect.objectContaining({ id: staff.id, staffAccess: true })])
     expect(await db.select({ role: branchStaff.role }).from(branchStaff).where(eq(branchStaff.userId, staff.id))).toEqual([{ role: 'manager' }])
     expect(await db.select({ n: count() }).from(member).where(eq(member.userId, staff.id))).toEqual([{ n: 1 }])
   })
 
   it('gives a new account a temporary password that signs in', async () => {
-    const { tenant, temporaryPassword } = await addOwner(db, actor, TEST_TENANT, await addInput({ kind: 'new', name: 'Bea Brown', email: 'Bea@Example.com' }))
+    const { tenant, temporaryPassword } = await addOwner(db, actor, TEST_TENANT, await addInput({ kind: 'new', name: 'Bea Brown', email: 'Bea@Example.com' }), crypto.randomUUID())
     expect(temporaryPassword).toBeTruthy()
     const [bea] = await db.select().from(user).where(eq(user.email, 'bea@example.com'))
     expect(bea!.mustChangePassword).toBe(true)
@@ -110,7 +112,7 @@ describe('adding an owner', () => {
   it('a new person whose email has an account is refused on the email; nothing is saved', async () => {
     await createUser(db, 'bea@example.com', 'Bea')
     const before = await versionOf()
-    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput({ kind: 'new', name: 'Bea', email: 'bea@example.com' })), 409, 'ACCOUNT_EXISTS', ['owner.email'])
+    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput({ kind: 'new', name: 'Bea', email: 'bea@example.com' }), crypto.randomUUID()), 409, 'ACCOUNT_EXISTS', ['owner.email'])
     expect(await versionOf()).toBe(before)
     expect(await db.select({ n: count() }).from(member)).toEqual([{ n: 0 }])
   })
@@ -120,24 +122,24 @@ describe('adding an owner', () => {
     const banned = await createUser(db, 'gone@example.com')
     await ban(banned.id)
     await db.insert(user).values({ id: 'guest-1', email: 'guest@anon.example', name: 'Guest', isAnonymous: true })
-    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput(existing(owner.userId))), 409, 'ALREADY_OWNER', ['owner.userId'])
-    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput(existing(banned.id))), 422, 'VALIDATION_FAILED', ['owner.userId'])
-    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput(existing('guest-1'))), 422, 'VALIDATION_FAILED', ['owner.userId'])
+    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput(existing(owner.userId)), crypto.randomUUID()), 409, 'ALREADY_OWNER', ['owner.userId'])
+    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput(existing(banned.id)), crypto.randomUUID()), 422, 'VALIDATION_FAILED', ['owner.userId'])
+    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput(existing('guest-1')), crypto.randomUUID()), 422, 'VALIDATION_FAILED', ['owner.userId'])
     // QT4 lets a super admin own a cafe, but never by adding themselves.
-    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput(existing(SUPER))), 409, 'OWN_ACCOUNT')
-    await expectApiError(async () => addOwner(db, actor, 'tenant-404', { ...(await addInput(existing(banned.id))) }), 404, 'NOT_FOUND')
+    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput(existing(SUPER)), crypto.randomUUID()), 409, 'OWN_ACCOUNT')
+    await expectApiError(async () => addOwner(db, actor, 'tenant-404', { ...(await addInput(existing(banned.id))) }, crypto.randomUUID()), 404, 'NOT_FOUND')
     expect(await auditsOf('tenant.owner.add')).toEqual([])
   })
 
   it('another super admin may be made an owner (QT4, 2026-10-19)', async () => {
     await db.insert(user).values({ id: 'superadmin-2', email: 'second@example.com', name: 'Second', role: 'superadmin', emailVerified: true })
-    await addOwner(db, actor, TEST_TENANT, await addInput(existing('superadmin-2')))
+    await addOwner(db, actor, TEST_TENANT, await addInput(existing('superadmin-2')), crypto.randomUUID())
     expect(await roleIn('superadmin-2')).toBe('owner')
   })
 
   it('an owner of another cafe becomes an owner here too, keeping the other', async () => {
     const other = await createAdmin(db, 'other@example.com', OTHER)
-    await addOwner(db, actor, TEST_TENANT, await addInput(existing(other.userId)))
+    await addOwner(db, actor, TEST_TENANT, await addInput(existing(other.userId)), crypto.randomUUID())
     expect([await roleIn(other.userId), await roleIn(other.userId, OTHER)]).toEqual(['owner', 'owner'])
   })
 
@@ -145,7 +147,7 @@ describe('adding an owner', () => {
     const customer = await createUser(db, 'dara@example.com')
     const input = await addInput(existing(customer.id))
     await db.update(organization).set({ version: input.version + 1 }).where(eq(organization.id, TEST_TENANT))
-    await expectApiError(() => addOwner(db, actor, TEST_TENANT, input), 409, 'VERSION_CONFLICT')
+    await expectApiError(() => addOwner(db, actor, TEST_TENANT, input, crypto.randomUUID()), 409, 'VERSION_CONFLICT')
     expect(await roleIn(customer.id)).toBeUndefined()
   })
 
@@ -154,14 +156,14 @@ describe('adding an owner', () => {
     const input = await addInput(existing(customer.id))
     // The ban keeps the account's version, so only the eligibility guard can catch it.
     const racing = interleaved(db, () => banKeepingVersion(customer.id))
-    await expectApiError(() => addOwner(racing, actor, TEST_TENANT, input), 422, 'VALIDATION_FAILED', ['owner.userId'])
+    await expectApiError(() => addOwner(racing, actor, TEST_TENANT, input, crypto.randomUUID()), 422, 'VALIDATION_FAILED', ['owner.userId'])
     expect(await roleIn(customer.id)).toBeUndefined()
   })
 
   it('an account made with the new owner\'s email during the save is refused on the email', async () => {
     const input = await addInput({ kind: 'new', name: 'Bea', email: 'bea@example.com' })
     const racing = interleaved(db, () => createUser(db, 'bea@example.com'))
-    await expectApiError(() => addOwner(racing, actor, TEST_TENANT, input), 409, 'ACCOUNT_EXISTS', ['owner.email'])
+    await expectApiError(() => addOwner(racing, actor, TEST_TENANT, input, crypto.randomUUID()), 409, 'ACCOUNT_EXISTS', ['owner.email'])
     expect(await db.select({ n: count() }).from(member)).toEqual([{ n: 0 }])
   })
 })
@@ -277,17 +279,17 @@ describe('transferring ownership', () => {
     expect((await getTenant(db, TEST_TENANT)).activeOwners).toBe(0)
     const next = await createUser(db, 'next@example.com', 'Next')
 
-    const { tenant, temporaryPassword } = await transferOwner(db, actor, TEST_TENANT, old.userId, await addInput(existing(next.id)))
+    const { tenant, temporaryPassword } = await transferOwner(db, actor, TEST_TENANT, old.userId, await addInput(existing(next.id)), crypto.randomUUID())
     expect(temporaryPassword).toBeNull()
     expect(tenant.owners.map(o => o.id)).toEqual([next.id])
     expect(tenant.activeOwners).toBe(1)
     expect(await roleIn(old.userId)).toBeUndefined()
-    expect(await auditsOf('tenant.owner.transfer')).toEqual([{ tenantId: TEST_TENANT, actorId: SUPER, metadata: { fromId: old.userId, toId: next.id, newAccount: false, staysStaff: false, reason: REASON } }])
+    expect(await auditsOf('tenant.owner.transfer')).toEqual([{ tenantId: TEST_TENANT, actorId: SUPER, metadata: { fromId: old.userId, toId: next.id, newAccount: false, staysStaff: false, reason: REASON, creation: MARK } }])
   })
 
   it('to a new account, with its temporary password', async () => {
     const old = await createAdmin(db, 'old@example.com')
-    const { tenant, temporaryPassword } = await transferOwner(db, actor, TEST_TENANT, old.userId, await addInput({ kind: 'new', name: 'Bea', email: 'bea@example.com' }))
+    const { tenant, temporaryPassword } = await transferOwner(db, actor, TEST_TENANT, old.userId, await addInput({ kind: 'new', name: 'Bea', email: 'bea@example.com' }), crypto.randomUUID())
     expect(temporaryPassword).toBeTruthy()
     expect(tenant.owners.map(o => o.email)).toEqual(['bea@example.com'])
   })
@@ -296,12 +298,12 @@ describe('transferring ownership', () => {
     const old = await createAdmin(db, 'old@example.com')
     const other = await createAdmin(db, 'other@example.com')
     const customer = await createUser(db, 'dara@example.com')
-    await expectApiError(async () => transferOwner(db, actor, TEST_TENANT, old.userId, await addInput(existing(other.userId))), 409, 'ALREADY_OWNER', ['owner.userId'])
-    await expectApiError(async () => transferOwner(db, actor, TEST_TENANT, old.userId, await addInput(existing(old.userId))), 409, 'ALREADY_OWNER', ['owner.userId'])
-    await expectApiError(async () => transferOwner(db, actor, TEST_TENANT, old.userId, await addInput(existing(SUPER))), 409, 'OWN_ACCOUNT')
-    await expectApiError(async () => transferOwner(db, actor, TEST_TENANT, customer.id, await addInput(existing(other.userId))), 404, 'NOT_FOUND')
+    await expectApiError(async () => transferOwner(db, actor, TEST_TENANT, old.userId, await addInput(existing(other.userId)), crypto.randomUUID()), 409, 'ALREADY_OWNER', ['owner.userId'])
+    await expectApiError(async () => transferOwner(db, actor, TEST_TENANT, old.userId, await addInput(existing(old.userId)), crypto.randomUUID()), 409, 'ALREADY_OWNER', ['owner.userId'])
+    await expectApiError(async () => transferOwner(db, actor, TEST_TENANT, old.userId, await addInput(existing(SUPER)), crypto.randomUUID()), 409, 'OWN_ACCOUNT')
+    await expectApiError(async () => transferOwner(db, actor, TEST_TENANT, customer.id, await addInput(existing(other.userId)), crypto.randomUUID()), 404, 'NOT_FOUND')
     const elsewhere = await createAdmin(db, 'elsewhere@example.com', OTHER)
-    await expectApiError(async () => transferOwner(db, actor, TEST_TENANT, elsewhere.userId, await addInput(existing(customer.id))), 404, 'NOT_FOUND')
+    await expectApiError(async () => transferOwner(db, actor, TEST_TENANT, elsewhere.userId, await addInput(existing(customer.id)), crypto.randomUUID()), 404, 'NOT_FOUND')
     expect([await roleIn(old.userId), await roleIn(customer.id), await roleIn(elsewhere.userId, OTHER)]).toEqual(['owner', undefined, 'owner'])
   })
 
@@ -310,8 +312,98 @@ describe('transferring ownership', () => {
     const next = await createUser(db, 'next@example.com')
     const input = await addInput(existing(next.id))
     const racing = interleaved(db, () => banKeepingVersion(next.id))
-    await expectApiError(() => transferOwner(racing, actor, TEST_TENANT, old.userId, input), 422, 'VALIDATION_FAILED', ['owner.userId'])
+    await expectApiError(() => transferOwner(racing, actor, TEST_TENANT, old.userId, input, crypto.randomUUID()), 422, 'VALIDATION_FAILED', ['owner.userId'])
     expect([await roleIn(old.userId), await roleIn(next.id)]).toEqual(['owner', undefined])
+  })
+})
+
+describe.each(['add', 'transfer'] as const)('%s again after a lost answer (D318)', (path) => {
+  const key = '0192f0c8-0000-7000-8000-000000000001'
+  const BEA: AddOwnerInput['owner'] = { kind: 'new', name: 'Bea', email: 'bea@example.com' }
+  const DARA: AddOwnerInput['owner'] = { kind: 'new', name: 'Dara', email: 'dara@example.com' }
+  const action = `tenant.owner.${path}`
+  let from: string
+
+  beforeEach(async () => {
+    from = (await createAdmin(db, 'old@example.com')).userId
+    // A second owner, so a transfer run twice would have someone else to take the place of.
+    await createAdmin(db, 'partner@example.com')
+  })
+
+  const give = (on: Db, input: AddOwnerInput, options: { by?: string, key?: string, tenantId?: string, from?: string } = {}) => {
+    const by = { ...actor, userId: options.by ?? SUPER }
+    const tenantId = options.tenantId ?? TEST_TENANT
+    return path === 'add'
+      ? addOwner(on, by, tenantId, input, options.key ?? key)
+      : transferOwner(on, by, tenantId, options.from ?? from, input, options.key ?? key)
+  }
+  /** Everything the change could touch. */
+  const saved = async () => ({
+    owners: await db.select({ tenantId: member.organizationId, userId: member.userId, role: member.role }).from(member),
+    versions: await db.select({ id: organization.id, version: organization.version }).from(organization),
+    accounts: await db.select().from(user),
+    passwords: await db.select({ password: account.password }).from(account),
+    audits: await db.$count(auditEvents),
+  })
+
+  it('finds the change the first try made, says the password is lost, changes nothing and keeps no password', async () => {
+    const input = await addInput(BEA)
+    const first = await give(db, input)
+    const before = await saved()
+    expect(await give(db, input)).toEqual({ ...first, temporaryPassword: null, passwordLost: true })
+    expect(first).toMatchObject({ passwordLost: false, temporaryPassword: expect.any(String), ownerId: (await db.select().from(user).where(eq(user.email, 'bea@example.com')))[0]!.id })
+    expect(await saved()).toEqual(before)
+    const history = JSON.stringify(await db.select().from(auditEvents))
+    expect(history).not.toContain(first.temporaryPassword)
+    expect(history).not.toContain(key)
+  })
+
+  it('an existing account lost no password, and is an owner once', async () => {
+    const next = await createUser(db, 'next@example.com')
+    const input = await addInput(existing(next.id))
+    await give(db, input)
+    const before = await saved()
+    expect(await give(db, input)).toMatchObject({ temporaryPassword: null, passwordLost: false, ownerId: next.id })
+    expect(await saved()).toEqual(before)
+  })
+
+  it('found after the cafe changed again too', async () => {
+    const input = await addInput(BEA)
+    const first = await give(db, input)
+    await db.update(organization).set({ version: 9 }).where(eq(organization.id, TEST_TENANT))
+    expect(await give(db, input)).toMatchObject({ passwordLost: true, ownerId: first.ownerId, tenant: { version: 9 } })
+  })
+
+  it('never another super admin\'s change, another request, another key or another cafe', async () => {
+    await createAdmin(db, 'theirs@example.com', OTHER)
+    const input = await addInput(BEA)
+    await give(db, input)
+    const before = await saved()
+    await expectApiError(() => give(db, input, { by: 'superadmin-2' }), 409, 'VERSION_CONFLICT')
+    await expectApiError(() => give(db, input, { key: crypto.randomUUID() }), 409, 'VERSION_CONFLICT')
+    await expectApiError(() => give(db, { ...input, owner: DARA }), 422, 'IDEMPOTENCY_MISMATCH')
+    // At the current version too, where nothing but the key stops a second owner.
+    await expectApiError(async () => give(db, await addInput(DARA)), 422, 'IDEMPOTENCY_MISMATCH')
+    await expectApiError(() => give(db, input, { tenantId: OTHER }), 422, 'IDEMPOTENCY_MISMATCH')
+    if (path === 'transfer') await expectApiError(() => give(db, input, { from: 'someone-else' }), 422, 'IDEMPOTENCY_MISMATCH')
+    expect(await saved()).toEqual(before)
+  })
+
+  it('the first try commits while the second is checked: the second finds it', async () => {
+    const input = await addInput(BEA)
+    const racing = interleaved(db, () => give(db, input))
+    expect(await give(racing, input)).toMatchObject({ temporaryPassword: null, passwordLost: true })
+    expect(await auditsOf(action)).toHaveLength(1)
+  })
+
+  it('one key in two cafes at once: one change', async () => {
+    const theirs = await createAdmin(db, 'theirs@example.com', OTHER)
+    const here = await addInput(BEA)
+    const there = await addInput(DARA, OTHER)
+    const racing = interleaved(db, () => give(db, here))
+    await expectApiError(() => give(racing, there, { tenantId: OTHER, from: theirs.userId }), 422, 'IDEMPOTENCY_MISMATCH')
+    expect((await auditsOf(action)).map(row => row.tenantId)).toEqual([TEST_TENANT])
+    expect((await getTenant(db, OTHER)).owners.map(owner => owner.id)).toEqual([theirs.userId])
   })
 })
 
@@ -325,7 +417,7 @@ describe('an existing account becomes an owner only with a confirmed email (D316
     await setConfirmed(next.id, false)
     const give = async (on: Db) => {
       const input = await addInput(existing(next.id))
-      return path === 'add' ? addOwner(on, actor, TEST_TENANT, input) : transferOwner(on, actor, TEST_TENANT, old.userId, input)
+      return path === 'add' ? addOwner(on, actor, TEST_TENANT, input, crypto.randomUUID()) : transferOwner(on, actor, TEST_TENANT, old.userId, input, crypto.randomUUID())
     }
     const before = await versionOf()
     await expectApiError(() => give(db), 409, 'EMAIL_NOT_VERIFIED', ['owner.userId'])
@@ -344,43 +436,43 @@ describe('an existing account becomes an owner only with a confirmed email (D316
   it('an owner of another cafe is refused here too while their email is unconfirmed, and keeps the other cafe', async () => {
     const other = await createAdmin(db, 'other@example.com', OTHER)
     await setConfirmed(other.userId, false)
-    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput(existing(other.userId))), 409, 'EMAIL_NOT_VERIFIED', ['owner.userId'])
+    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput(existing(other.userId)), crypto.randomUUID()), 409, 'EMAIL_NOT_VERIFIED', ['owner.userId'])
     expect([await roleIn(other.userId), await roleIn(other.userId, OTHER)]).toEqual([undefined, 'owner'])
   })
 
   it('typed as a new person, an unconfirmed account\'s email says to confirm it, not to choose the account', async () => {
     const next = await createUser(db, 'next@example.com')
     await setConfirmed(next.id, false)
-    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput({ kind: 'new', name: 'Next', email: 'next@example.com' })), 409, 'EMAIL_NOT_VERIFIED', ['owner.email'])
+    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput({ kind: 'new', name: 'Next', email: 'next@example.com' }), crypto.randomUUID()), 409, 'EMAIL_NOT_VERIFIED', ['owner.email'])
   })
 
   it.each(['add', 'transfer'] as const)('%s: a new account starts unconfirmed: it owns this cafe, and another one only once the person confirmed it', async (path) => {
     const old = await createAdmin(db, 'old@example.com')
     const input = await addInput({ kind: 'new', name: 'Bea', email: 'bea@example.com' })
-    const { temporaryPassword } = path === 'add' ? await addOwner(db, actor, TEST_TENANT, input) : await transferOwner(db, actor, TEST_TENANT, old.userId, input)
+    const { temporaryPassword } = path === 'add' ? await addOwner(db, actor, TEST_TENANT, input, crypto.randomUUID()) : await transferOwner(db, actor, TEST_TENANT, old.userId, input, crypto.randomUUID())
     const [bea] = await db.select().from(user).where(eq(user.email, 'bea@example.com'))
     expect(bea).toMatchObject({ emailVerified: false, mustChangePassword: true })
     await expect(signIn(createTestAuth(db), 'bea@example.com', temporaryPassword!)).resolves.toBeDefined()
     expect(await roleIn(bea!.id)).toBe('owner')
 
-    await expectApiError(async () => addOwner(db, actor, OTHER, await addInput(existing(bea!.id), OTHER)), 409, 'EMAIL_NOT_VERIFIED', ['owner.userId'])
+    await expectApiError(async () => addOwner(db, actor, OTHER, await addInput(existing(bea!.id), OTHER), crypto.randomUUID()), 409, 'EMAIL_NOT_VERIFIED', ['owner.userId'])
     await setConfirmed(bea!.id, true)
-    await addOwner(db, actor, OTHER, await addInput(existing(bea!.id), OTHER))
+    await addOwner(db, actor, OTHER, await addInput(existing(bea!.id), OTHER), crypto.randomUUID())
     expect(await roleIn(bea!.id, OTHER)).toBe('owner')
   })
 
   it.each(['add', 'transfer'] as const)('%s: an account made before accounts started unconfirmed still needs the person\'s own confirmation', async (path) => {
     const old = await createAdmin(db, 'old@example.com')
     const input = await addInput({ kind: 'new', name: 'Bea', email: 'bea@example.com' })
-    if (path === 'add') await addOwner(db, actor, TEST_TENANT, input)
-    else await transferOwner(db, actor, TEST_TENANT, old.userId, input)
+    if (path === 'add') await addOwner(db, actor, TEST_TENANT, input, crypto.randomUUID())
+    else await transferOwner(db, actor, TEST_TENANT, old.userId, input, crypto.randomUUID())
     const [bea] = await db.select({ id: user.id }).from(user).where(eq(user.email, 'bea@example.com'))
     // As it was saved then: marked confirmed, and an entry that doesn't say it starts unconfirmed.
     await db.update(auditEvents).set({ metadata: sql`json_remove(${auditEvents.metadata}, '$.startsUnconfirmed')` })
     await setConfirmed(bea!.id, true)
-    await expectApiError(async () => addOwner(db, actor, OTHER, await addInput(existing(bea!.id), OTHER)), 409, 'EMAIL_NOT_VERIFIED', ['owner.userId'])
+    await expectApiError(async () => addOwner(db, actor, OTHER, await addInput(existing(bea!.id), OTHER), crypto.randomUUID()), 409, 'EMAIL_NOT_VERIFIED', ['owner.userId'])
     await confirmByReset(db, bea!.id)
-    await addOwner(db, actor, OTHER, await addInput(existing(bea!.id), OTHER))
+    await addOwner(db, actor, OTHER, await addInput(existing(bea!.id), OTHER), crypto.randomUUID())
     expect(await roleIn(bea!.id, OTHER)).toBe('owner')
   })
 })
@@ -455,9 +547,9 @@ describe('password reset by the cafe, for owners the platform added (D316)', () 
   it.each(['add', 'transfer'] as const)('allows an account made by %s, refuses one that existed', async (how) => {
     const keeper = await createAdmin(db, 'keeper@example.com')
     const change = async (owner: AddOwnerInput['owner']) => {
-      if (how === 'add') return addOwner(db, actor, TEST_TENANT, await addInput(owner))
+      if (how === 'add') return addOwner(db, actor, TEST_TENANT, await addInput(owner), crypto.randomUUID())
       const leaving = await createAdmin(db, `leaving-${owner.kind}@example.com`)
-      return transferOwner(db, actor, TEST_TENANT, leaving.userId, await addInput(owner))
+      return transferOwner(db, actor, TEST_TENANT, leaving.userId, await addInput(owner), crypto.randomUUID())
     }
     const person = await createUser(db, 'dara@example.com', 'Dara')
     await db.update(user).set({ emailVerified: true }).where(eq(user.id, person.id))

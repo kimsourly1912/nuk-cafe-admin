@@ -6,7 +6,7 @@ import type { Db } from '#server/utils/batch'
 import { user } from '#server/db/tables'
 import type { SessionUser } from '#server/features/identity'
 import { getPlatformAccount, listPlatformAccounts, platformSession } from '#server/features/identity'
-import { approveCafeRequest, checkSlug, countCafeRequests, countTenants, createCafeRequest, createTenant, getCafeProfile, getCafeRequest, getOwnerAccount, getPlatformHealth, getPlatformOverview, getTenant, listAccountCafes, listCafeRequests, listMyCafeRequests, listPlatformActivity, listTenants, rejectCafeRequest, searchOwnerAccounts, suspendTenant, updateTenantNotes } from '#server/features/tenants'
+import { addOwner, transferOwner, approveCafeRequest, checkSlug, countCafeRequests, countTenants, createCafeRequest, createTenant, getCafeProfile, getCafeRequest, getOwnerAccount, getPlatformHealth, getPlatformOverview, getTenant, listAccountCafes, listCafeRequests, listMyCafeRequests, listPlatformActivity, listTenants, rejectCafeRequest, searchOwnerAccounts, suspendTenant, updateTenantNotes } from '#server/features/tenants'
 import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, ensureTenant, TEST_TENANT } from '#server/tests/support/db'
 
@@ -45,6 +45,11 @@ describe('platform outputs match the contract', () => {
     expectOutput(c.slugAvailability, await checkSlug(db, 'brown-bean'))
     expectOutput(c.ownerCandidates.search, await searchOwnerAccounts(db, { search: 'bea' }))
     expectOutput(c.ownerCandidates.get, await getOwnerAccount(db, created.owner.id))
+    const asked = { reason: 'Asked', owner: { kind: 'new' as const, name: 'Dara', email: 'dara@example.com' } }
+    const added = await addOwner(db, admin, created.tenant.id, { version: paused.version, ...asked }, crypto.randomUUID())
+    expectOutput(c.owners.add, added)
+    const transferred = await transferOwner(db, admin, created.tenant.id, added.ownerId, { version: added.tenant.version, reason: 'Asked', owner: { ...asked.owner, email: 'sokha@example.com' } }, crypto.randomUUID())
+    expectOutput(c.owners.transfer, transferred)
   })
 
   it('overview, activity and health', async () => {

@@ -3,10 +3,10 @@ import { createRequire } from 'node:module'
 import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
-import type { OwnerChange, PlatformOwner, PlatformSession, TenantDetail, TenantOwner, TenantSummary } from '../../shared/contracts/tenants'
+import type { AddedOwner, AddOwnerInput, OwnerChange, PlatformOwner, PlatformSession, TenantDetail, TenantOwner, TenantSummary } from '../../shared/contracts/tenants'
 import { allowBrowserProblems } from './support/browser-problems'
 import type { MockHandler } from './support/mock-api'
-import { deferred, failures, MockFailure, mockApi, paginatedHandler, setupE2e, toast } from './support/mock-api'
+import { deferred, failures, loseAnswers, MockFailure, mockApi, paginatedHandler, setupE2e, toast } from './support/mock-api'
 
 await setupE2e()
 
@@ -20,6 +20,7 @@ const SUPERADMIN: PlatformSession = { userId: 'super-1', email: 'ops@example.com
 const BEA_ID = '0a1b2c3d-0000-4000-8000-000000000011'
 const SOKHA_ID = '0a1b2c3d-0000-4000-8000-000000000012'
 const ZOE_ID = '0a1b2c3d-0000-4000-8000-000000000013'
+const NEW_ID = '0a1b2c3d-0000-4000-8000-000000000015'
 
 const ownerOf = (id: string, name: string, overrides: Partial<TenantOwner> = {}): TenantOwner =>
   ({ id, name, email: `${name.split(' ')[0]!.toLowerCase()}@example.com`, banned: false, staffAccess: false, ...overrides })
@@ -113,7 +114,7 @@ describe('a cafe\'s owners', () => {
       'POST /platform/tenants/{id}/owners': ({ body }) => {
         sent = body
         cafe = cafeOf({ version: 5, owners: [BEA, SOKHA, ownerOf(ZOE_ID, 'Zoe Tran')] })
-        return { tenant: cafe, temporaryPassword: null } satisfies OwnerChange
+        return { tenant: cafe, temporaryPassword: null, passwordLost: false, ownerId: ZOE_ID } satisfies AddedOwner
       },
     })
     await page.getByRole('button', { name: 'Add owner' }).click()
@@ -138,7 +139,7 @@ describe('a cafe\'s owners', () => {
     const { page } = await open('/platform/cafes/cafe-1', {
       'POST /platform/tenants/{id}/owners': ({ body }) => {
         sent = body
-        return { tenant: cafeOf({ version: 5 }), temporaryPassword: 'Hq7x-3mPa-kR9t-Wz2c' } satisfies OwnerChange
+        return { tenant: cafeOf({ version: 5 }), temporaryPassword: 'Hq7x-3mPa-kR9t-Wz2c', passwordLost: false, ownerId: NEW_ID } satisfies AddedOwner
       },
     })
     await page.getByRole('button', { name: 'Add owner' }).click()
@@ -154,6 +155,79 @@ describe('a cafe\'s owners', () => {
     // Shown once: Escape doesn't close it, only Done does.
     await page.keyboard.press('Escape')
     await form.getByTestId('temporary-password').waitFor()
+    await form.getByRole('button', { name: 'Done' }).click()
+    await form.waitFor({ state: 'detached' })
+  })
+
+  it('a lost answer: finds the owner already added, says the password is lost and leads to their account', async () => {
+    const path = '/api/platform/tenants/cafe-1/owners'
+    allowBrowserProblems(/POST \/api\/platform\/tenants\/cafe-1\/owners /)
+    let cafe = cafeOf()
+    const again: unknown[] = []
+    const { page } = await open('/platform/cafes/cafe-1', {
+      'GET /platform/tenants/{id}': () => cafe,
+      'POST /platform/tenants/{id}/owners': ({ body, headers }) => {
+        again.push({ body, key: headers['idempotency-key'] })
+        return { tenant: cafe, temporaryPassword: null, passwordLost: true, ownerId: NEW_ID } satisfies AddedOwner
+      },
+      'GET /platform/accounts/{id}': () => {
+        throw failures.notFound('The account was not found.')
+      },
+    })
+    await ownerRow(page, 'Bea Brown').waitFor()
+    // Asked twice by itself, then by the person.
+    const lost = await loseAnswers(page, path, 2)
+    cafe = cafeOf({ version: 5, owners: [BEA, SOKHA, ownerOf(NEW_ID, 'Dara Chan')] })
+    await page.getByRole('button', { name: 'Add owner' }).click()
+    const form = dialog(page)
+    await form.getByRole('radio', { name: /Create new account/ }).check()
+    await form.getByLabel('Owner name').fill('Dara Chan')
+    await form.getByLabel('Email').fill('dara@example.com')
+    await form.getByLabel('Reason').fill('Owner unreachable')
+    await form.getByRole('button', { name: 'Add owner' }).click()
+    await form.getByText('No answer from the server').waitFor()
+    // The page behind already shows what was saved; the form still sends the request it first sent.
+    await page.locator('ul[aria-label="Owners"]').getByText('Dara Chan').waitFor()
+    await form.getByRole('button', { name: 'Add owner' }).click()
+    await form.getByText('The temporary password can\'t be shown').waitFor()
+    await form.getByText('dara@example.com').waitFor()
+    expect(lost[0]).toEqual({ body: { version: 4, reason: 'Owner unreachable', owner: { kind: 'new', name: 'Dara Chan', email: 'dara@example.com' } }, key: expect.stringMatching(/^[0-9a-f-]{36}$/) })
+    expect([...lost, ...again]).toEqual([lost[0], lost[0], lost[0]])
+    expect(await page.getByTestId('temporary-password').count()).toBe(0)
+    await form.getByRole('button', { name: 'Open owner\'s account' }).click()
+    await page.waitForURL(address => address.pathname === `/platform/accounts/${NEW_ID}`)
+  })
+
+  it('a transfer with a lost answer, then changed: says the first try was saved, and transfers nothing again', async () => {
+    const path = `/api/platform/tenants/cafe-1/owners/${BEA_ID}/transfer`
+    allowBrowserProblems(/POST \/api\/platform\/tenants\/cafe-1\/owners\/.*\/transfer /)
+    const again: { email: string, key: string | undefined }[] = []
+    const { page } = await open('/platform/cafes/cafe-1', {
+      'POST /platform/tenants/{id}/owners/{id}/transfer': ({ body, headers }) => {
+        const { owner } = body as AddOwnerInput
+        const email = owner.kind === 'new' ? owner.email : ''
+        again.push({ email, key: headers['idempotency-key'] })
+        // As the server: the key belongs to the request saved first.
+        if (email !== 'dara@example.com') throw new MockFailure(422, 'IDEMPOTENCY_MISMATCH', 'This key was used for another request.')
+        return { tenant: cafeOf({ version: 5 }), temporaryPassword: null, passwordLost: true, ownerId: NEW_ID } satisfies AddedOwner
+      },
+    })
+    await (await ownerAction(page, 'Bea Brown', 'Transfer ownership')).click()
+    const lost = await loseAnswers(page, path, 2)
+    const form = dialog(page)
+    const submit = form.getByRole('button', { name: 'Transfer ownership', exact: true })
+    await form.getByRole('radio', { name: /Create new account/ }).check()
+    await form.getByLabel('Owner name').fill('Dara Chan')
+    await form.getByLabel('Email').fill('dara@example.com')
+    await form.getByLabel('Reason').fill('Handover')
+    await submit.click()
+    await form.getByText('it won\'t be transferred twice').waitFor()
+    await form.getByLabel('Email').fill('someone.else@example.com')
+    await submit.click()
+    await form.getByText('Your first try was saved').waitFor()
+    await form.getByText('dara@example.com').waitFor()
+    await form.getByText('The temporary password can\'t be shown').waitFor()
+    expect(again).toEqual([{ email: 'someone.else@example.com', key: lost[0]!.key }, { email: 'dara@example.com', key: lost[0]!.key }])
     await form.getByRole('button', { name: 'Done' }).click()
     await form.waitFor({ state: 'detached' })
   })
@@ -206,7 +280,7 @@ describe('a cafe\'s owners', () => {
         'POST /platform/tenants/{id}/owners/{id}/transfer': ({ body }) => {
           sent.push(body)
           if (sent.length === 1) throw new MockFailure(409, 'ACCOUNT_EXISTS', 'This email already has an account.')
-          return { tenant: cafeOf(), temporaryPassword: null } satisfies OwnerChange
+          return { tenant: cafeOf(), temporaryPassword: null, passwordLost: false, ownerId: other.id } satisfies AddedOwner
         },
       })
       await (await ownerAction(page, 'Bea Brown', 'Transfer ownership')).click()
@@ -293,7 +367,7 @@ describe('a cafe\'s owners', () => {
       'POST /platform/tenants/{id}/owners/{id}/transfer': ({ body }) => {
         sent = body
         cafe = cafeOf({ ...OWNERLESS, version: 5, owners: [ownerOf(ZOE_ID, 'Zoe Tran')] })
-        return { tenant: cafe, temporaryPassword: null } satisfies OwnerChange
+        return { tenant: cafe, temporaryPassword: null, passwordLost: false, ownerId: ZOE_ID } satisfies AddedOwner
       },
     })
     await page.getByTestId('no-active-owner').getByText('No active owner').waitFor()

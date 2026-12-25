@@ -45,6 +45,21 @@ async function queueMail(db: Db, kind: string, to: string, url: string) {
  */
 const resetFor = new WeakMap<object, string>()
 
+const passwordUnchanged = () => new APIError('BAD_REQUEST', { code: 'PASSWORD_UNCHANGED', message: 'Choose a password different from the current one' })
+
+/**
+ * Whether a reset link would keep an account's temporary password. Only for a link that still works
+ * and an account on a temporary password: false otherwise, so Better Auth gives its own answer.
+ */
+async function keepsTemporaryPassword(ctx: { context: AuthContext }, token: string, newPassword: string): Promise<boolean> {
+  const link = await ctx.context.internalAdapter.findVerificationValue(`reset-password:${token}`)
+  if (!link || link.expiresAt < new Date()) return false
+  const user = await ctx.context.internalAdapter.findUserById(link.value) as ProtectedAccountFlags | null
+  if (!user?.mustChangePassword) return false
+  const hash = (await ctx.context.internalAdapter.findCredentialAccount(link.value))?.password
+  return Boolean(hash) && ctx.context.password.verify({ hash: hash!, password: newPassword })
+}
+
 /**
  * Where a confirmation link opened without the account's session goes: our own page, which asks for
  * the password and then confirms with the same token. Only the cafe page to come back to is taken
@@ -289,9 +304,16 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
         }
         // The form's rule, kept here too: a temporary password can't stay as the account's own.
         if (ctx.path === '/change-password' && ctx.body?.newPassword && ctx.body.newPassword === ctx.body.currentPassword) {
-          throw new APIError('BAD_REQUEST', { code: 'PASSWORD_UNCHANGED', message: 'Choose a password different from the current one' })
+          throw passwordUnchanged()
         }
-        if (ctx.path !== '/reset-password' || typeof ctx.body?.token !== 'string') return
+        if (ctx.path !== '/reset-password') return
+        // The same rule for the emailed link. Refused here, before Better Auth uses up the link or
+        // changes anything. The token is read as Better Auth reads it: the body's, else the query's.
+        const token = ctx.body?.token || ctx.query?.token
+        if (typeof token === 'string' && typeof ctx.body?.newPassword === 'string' && await keepsTemporaryPassword(ctx, token, ctx.body.newPassword)) {
+          throw passwordUnchanged()
+        }
+        if (typeof ctx.body?.token !== 'string') return
         const verification = await ctx.context.internalAdapter.findVerificationValue(`reset-password:${ctx.body.token}`)
         if (verification?.value) resetFor.set(ctx.context, verification.value)
       }),

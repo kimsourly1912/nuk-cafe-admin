@@ -1,7 +1,7 @@
 import type { Page } from '#shared/contracts/common'
 import { toPage } from '#shared/contracts/common'
 import type { AccountCafe, CafeProfile, CafeSettings, UpdateCafeInput } from '#shared/contracts/cafe'
-import type { AddOwnerInput, ChangeTenantSlugInput, CreatedTenant, CreateTenantInput, NewCafeOwner, OwnerChange, OwnerSearchQuery, PlatformOwner, RemoveOwnerInput, ResumeTenantInput, SlugAvailability, SuspendTenantInput, TenantCounts, TenantDetail, TenantListQuery, TenantNotes, TenantStatus, TenantSummary, TransferOwnerInput, UpdateTenantNotesInput } from '#shared/contracts/tenants'
+import type { AddedOwner, AddOwnerInput, ChangeTenantSlugInput, CreatedTenant, CreateTenantInput, NewCafeOwner, OwnerChange, OwnerSearchQuery, PlatformOwner, RemoveOwnerInput, ResumeTenantInput, SlugAvailability, SuspendTenantInput, TenantCounts, TenantDetail, TenantListQuery, TenantNotes, TenantStatus, TenantSummary, TransferOwnerInput, UpdateTenantNotesInput } from '#shared/contracts/tenants'
 import { TENANT_STATUSES } from '#shared/contracts/tenants'
 import type { Db, Statement } from '#server/utils/batch'
 import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
@@ -383,19 +383,52 @@ async function runOwnershipBatch(db: Db, tenantId: string, version: number, stat
 const ownershipVersion = (db: Db, tenantId: string, version: number) => [repo.updateTenantStatement(db, tenantId, version, {}), requireOneChange(db)]
 
 /**
+ * Gives the ownership to someone once per `Idempotency-Key` of this super admin (D318): a retry
+ * after a lost answer finds the change the first one made (the same request only), says
+ * `passwordLost` for a new account, and changes nothing. Asked before `change` checks the cafe's
+ * version, which the first try moved, and after it is refused: the same request may have committed
+ * meanwhile.
+ */
+async function giveOwnershipOnce(db: Db, creation: CreationKey, change: () => Promise<AddedOwner>): Promise<AddedOwner> {
+  const earlier = await ownershipGivenEarlier(db, creation)
+  if (earlier) return earlier
+  try {
+    return await change()
+  }
+  catch (error) {
+    const concurrent = await ownershipGivenEarlier(db, creation)
+    if (concurrent) return concurrent
+    throw error
+  }
+}
+
+async function ownershipGivenEarlier(db: Db, creation: CreationKey): Promise<AddedOwner | undefined> {
+  const found = await findCreation(db, creation)
+  if (!found) return undefined
+  const { ownerId, toId, newAccount } = found.metadata
+  return { tenant: await getTenant(db, found.id), temporaryPassword: null, passwordLost: newAccount === true, ownerId: String(ownerId ?? toId) }
+}
+
+/**
  * Adds an owner: an existing account (it keeps its password, its branch roles and its other cafes)
  * or a new account with a temporary password, returned once. For a cafe whose owners are all banned
- * or unreachable (the plan's "No active owner").
+ * or unreachable (the plan's "No active owner"). Once per `key` (`giveOwnershipOnce`).
  */
-export async function addOwner(db: Db, actor: PlatformActor, tenantId: string, input: AddOwnerInput, now = new Date()): Promise<OwnerChange> {
+export async function addOwner(db: Db, actor: PlatformActor, tenantId: string, input: AddOwnerInput, key: string, now = new Date()): Promise<AddedOwner> {
+  const creation = { actorId: actor.userId, action: 'tenant.owner.add', mark: await creationMark(key, { tenantId, ...input }) }
+  return giveOwnershipOnce(db, creation, () => addOwnerNow(db, actor, tenantId, input, creation, now))
+}
+
+async function addOwnerNow(db: Db, actor: PlatformActor, tenantId: string, input: AddOwnerInput, creation: CreationKey, now: Date): Promise<AddedOwner> {
   await loadForChange(db, tenantId, input.version)
   const plan = await planAddition(db, actor, tenantId, input.owner, now)
   await runOwnershipBatch(db, tenantId, input.version, [
     ...ownershipVersion(db, tenantId, input.version),
     ...plan.statements,
-    audit(db, actor, tenantId, 'tenant.owner.add', { ownerId: plan.userId, newAccount: plan.temporaryPassword !== null, ...(plan.temporaryPassword === null ? {} : { startsUnconfirmed: true }), reason: input.reason }),
+    audit(db, actor, tenantId, creation.action, { ownerId: plan.userId, newAccount: plan.temporaryPassword !== null, ...(plan.temporaryPassword === null ? {} : { startsUnconfirmed: true }), reason: input.reason, creation: creation.mark }),
+    requireFirstCreation(db, creation),
   ], { owner: input.owner })
-  return { tenant: await getTenant(db, tenantId), temporaryPassword: plan.temporaryPassword }
+  return { tenant: await getTenant(db, tenantId), temporaryPassword: plan.temporaryPassword, passwordLost: false, ownerId: plan.userId }
 }
 
 /** An owner of this cafe other than the caller; another cafe's owner is 404 here. */
@@ -428,9 +461,15 @@ export async function removeOwner(db: Db, actor: PlatformActor, tenantId: string
 /**
  * Transfers an owner's ownership: the new owner is added and this one removed in one batch, so the
  * cafe is never without both. Works when the old owner is banned (the usual case: "owner
- * unreachable"). The old owner keeps staff access only if they work at a branch.
+ * unreachable"). The old owner keeps staff access only if they work at a branch. Once per `key`
+ * (`giveOwnershipOnce`).
  */
-export async function transferOwner(db: Db, actor: PlatformActor, tenantId: string, fromUserId: string, input: TransferOwnerInput, now = new Date()): Promise<OwnerChange> {
+export async function transferOwner(db: Db, actor: PlatformActor, tenantId: string, fromUserId: string, input: TransferOwnerInput, key: string, now = new Date()): Promise<AddedOwner> {
+  const creation = { actorId: actor.userId, action: 'tenant.owner.transfer', mark: await creationMark(key, { tenantId, fromUserId, ...input }) }
+  return giveOwnershipOnce(db, creation, () => transferOwnerNow(db, actor, tenantId, fromUserId, input, creation, now))
+}
+
+async function transferOwnerNow(db: Db, actor: PlatformActor, tenantId: string, fromUserId: string, input: TransferOwnerInput, creation: CreationKey, now: Date): Promise<AddedOwner> {
   await loadForChange(db, tenantId, input.version)
   const from = await loadOwner(db, actor, tenantId, fromUserId)
   const plan = await planAddition(db, actor, tenantId, input.owner, now)
@@ -440,9 +479,10 @@ export async function transferOwner(db: Db, actor: PlatformActor, tenantId: stri
     ...plan.statements,
     ...removal.statements,
     requireAnOwner(db, tenantId),
-    audit(db, actor, tenantId, 'tenant.owner.transfer', { fromId: fromUserId, toId: plan.userId, newAccount: plan.temporaryPassword !== null, ...(plan.temporaryPassword === null ? {} : { startsUnconfirmed: true }), staysStaff: removal.staysStaff, reason: input.reason }),
+    audit(db, actor, tenantId, creation.action, { fromId: fromUserId, toId: plan.userId, newAccount: plan.temporaryPassword !== null, ...(plan.temporaryPassword === null ? {} : { startsUnconfirmed: true }), staysStaff: removal.staysStaff, reason: input.reason, creation: creation.mark }),
+    requireFirstCreation(db, creation),
   ], { owner: input.owner, removing: fromUserId })
-  return { tenant: await getTenant(db, tenantId), temporaryPassword: plan.temporaryPassword }
+  return { tenant: await getTenant(db, tenantId), temporaryPassword: plan.temporaryPassword, passwordLost: false, ownerId: plan.userId }
 }
 
 // --- Internal notes (step P2, D189) ---

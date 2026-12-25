@@ -6,6 +6,7 @@ import * as authSchema from '#auth/schema'
 import { session as sessionTable } from '#server/db/tables'
 import { identityAuthOptions } from '#server/features/identity/identity.auth'
 import { seedFirstOwner } from '#server/features/identity/staff.service'
+import { auditEvents } from '#server/features/platform/platform.schema'
 import { seedTenant } from '#server/features/tenants'
 import { createTestAuth, sessionHeaders, signIn, TEST_SITE as SITE } from '#server/tests/support/auth'
 import type { TestAuth as Auth } from '#server/tests/support/auth'
@@ -133,6 +134,65 @@ describe('temporary password', () => {
     const staff = await staffOnTemporaryPassword()
     await expect(auth.api.changePassword({ body: { currentPassword: 'wrong password', newPassword: 'a brand new password' }, headers: staff.headers })).rejects.toThrow()
     expect((await userRow(staff.userId)).mustChangePassword).toBe(true)
+  })
+
+  describe('with the emailed reset link', () => {
+    async function resetToken(email: string) {
+      await auth.api.requestPasswordReset({ body: { email, redirectTo: `${SITE}/reset-password` } })
+      const links = await db.select().from(authSchema.verification)
+      return links.map(row => row.identifier).filter(id => id.startsWith('reset-password:')).at(-1)!.replace('reset-password:', '')
+    }
+    const passwordHash = async (userId: string) => (await db.select().from(authSchema.account).where(eq(authSchema.account.userId, userId)))[0]!.password
+    /** Everything a reset could change. */
+    const saved = async (userId: string) => ({
+      user: await userRow(userId),
+      password: await passwordHash(userId),
+      sessions: await db.select().from(sessionTable).where(eq(sessionTable.userId, userId)),
+      links: await db.select().from(authSchema.verification),
+      confirmed: await db.$count(auditEvents, eq(auditEvents.action, 'identity.email.confirm')),
+    })
+
+    it.each(['body', 'query'])('can\'t be kept (token in the %s): nothing changes, and the link still takes another password', async (place) => {
+      const staff = await staffOnTemporaryPassword()
+      const token = await resetToken('owner@example.com')
+      const before = await saved(staff.userId)
+      expect(before).toMatchObject({ user: { mustChangePassword: true, emailVerified: false }, sessions: [{}], links: [{}] })
+      const same = place === 'body'
+        ? { body: { token, newPassword: staff.password } }
+        : { query: { token }, body: { newPassword: staff.password } }
+      await expect(auth.api.resetPassword(same))
+        .rejects.toMatchObject({ statusCode: 400, body: { code: 'PASSWORD_UNCHANGED', message: 'Choose a password different from the current one' } })
+      expect(await saved(staff.userId)).toEqual(before)
+
+      await auth.api.resetPassword({ body: { token, newPassword: 'a brand new password' } })
+      expect(await saved(staff.userId)).toMatchObject({ user: { mustChangePassword: false, emailVerified: true }, sessions: [], links: [], confirmed: 1 })
+      await signIn(auth, 'owner@example.com', 'a brand new password')
+    })
+
+    it('answers as for any dead link when the link is unknown, used or expired, with the right password too', async () => {
+      const staff = await staffOnTemporaryPassword()
+      const refused = { statusCode: 400, body: { code: 'INVALID_TOKEN', message: 'Invalid token' } }
+      const tryLink = (token: string) => auth.api.resetPassword({ body: { token, newPassword: staff.password } })
+      await expect(tryLink('never-sent')).rejects.toMatchObject(refused)
+
+      const expired = await resetToken('owner@example.com')
+      await db.update(authSchema.verification).set({ expiresAt: new Date(Date.now() - 1000) })
+      await expect(tryLink(expired)).rejects.toMatchObject(refused)
+
+      const used = await resetToken('owner@example.com')
+      await auth.api.resetPassword({ body: { token: used, newPassword: 'a brand new password' } })
+      await db.update(authSchema.user).set({ mustChangePassword: true })
+      await expect(tryLink(used)).rejects.toMatchObject(refused)
+    })
+
+    it('takes the same password for an account not on a temporary one, as before', async () => {
+      const { userId } = await signUp()
+      const { email } = await userRow(userId)
+      const token = await resetToken(email)
+      await auth.api.resetPassword({ body: { token, newPassword: 'a long enough password' } })
+      expect((await userRow(userId)).emailVerified).toBe(true)
+      await signIn(auth, email, 'a long enough password')
+    })
   })
 })
 

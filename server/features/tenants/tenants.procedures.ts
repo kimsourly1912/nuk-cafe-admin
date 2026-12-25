@@ -92,7 +92,8 @@ export const platformTenantsProcedures = api.platform.tenants.router({
     add: api.platform.tenants.owners.add
       .use(platform({ owner: ['add'] }))
       .use(confirmed())
-      .handler(({ context, input: { tenantId: _id, ...input } }) => addOwner(useDb(), context.actor, tenantId(context.event), input)),
+      .use(idempotencyKey())
+      .handler(({ context, input: { tenantId: _id, ...input } }) => addOwner(useDb(), context.actor, tenantId(context.event), input, context.idempotencyKey)),
 
     remove: api.platform.tenants.owners.remove
       .use(platform({ owner: ['remove'] }))
@@ -103,8 +104,9 @@ export const platformTenantsProcedures = api.platform.tenants.router({
     transfer: api.platform.tenants.owners.transfer
       .use(platform({ owner: ['transfer'] }))
       .use(confirmed())
+      .use(idempotencyKey())
       .handler(({ context, input: { tenantId: _t, userId: _u, ...input } }) =>
-        transferOwner(useDb(), context.actor, tenantId(context.event), readIdParam(context.event, 'userId', 'This owner'), input)),
+        transferOwner(useDb(), context.actor, tenantId(context.event), readIdParam(context.event, 'userId', 'This owner'), input, context.idempotencyKey)),
   },
 
   /** Free now and in the address history: advisory, creating decides (D185). */

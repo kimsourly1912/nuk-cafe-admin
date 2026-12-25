@@ -576,6 +576,34 @@ describe('resetting the password', () => {
     await heading(page, 'This link doesn\'t work anymore').waitFor()
   })
 
+  it('a temporary password can\'t be kept: the field says so, and the link still takes another one', async () => {
+    allowBrowserProblems(/POST \/api\/auth\/reset-password → 400/)
+    const staff = seed.customers.temporaryStaff
+    const { page } = await open('/forgot-password')
+    const sentAt = Date.now() - 1000
+    await page.getByLabel('Email').fill(staff.email)
+    await button(page, 'Send reset link').click()
+    await heading(page, 'Check your email').waitFor()
+    await page.goto(await mailLink(staff.email, 'identity.reset-password', sentAt), { waitUntil: 'hydration' })
+    const field = page.getByLabel('New password')
+    await field.fill(staff.password)
+    await field.press('Enter')
+    await page.getByText('Choose a password different from the current one').waitFor()
+    expect(await field.getAttribute('aria-invalid')).toBe('true')
+    await expect.poll(() => field.evaluate(input => input === document.activeElement)).toBe(true)
+
+    // The account stays on its temporary password (other tests use it): only the last answer is mocked.
+    let sent: unknown
+    await page.route('**/api/auth/reset-password', (route) => {
+      sent = route.request().postDataJSON()
+      return route.fulfill({ json: { status: true } })
+    })
+    await field.fill('a-brand-new-password-9')
+    await field.press('Enter')
+    await page.getByText('Password changed. Sign in with your new password.').waitFor()
+    expect(sent).toEqual({ token: expect.stringMatching(/^\w{20,}$/), newPassword: 'a-brand-new-password-9' })
+  })
+
   it('answers the same for an email without an account', async () => {
     const { page } = await open('/forgot-password')
     await page.getByLabel('Email').fill('nobody@example.com')
