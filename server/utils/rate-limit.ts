@@ -1,10 +1,13 @@
 import type { H3Event } from 'h3'
+import { clientAddress } from '#server/utils/client-address'
 import { apiError, ErrorCodes } from '#server/utils/errors'
 import { log } from '#server/utils/log'
 
 /**
- * Rate limits for the public API and placing orders (a cafe's `/api/c/<slug>/public/**`, the global table scan
- * `/api/tables/**`, a cafe's profile `/api/cafes/**`, browser reports `/api/client-errors` and leaked-password ranges `/api/password-ranges/**`, D121, D140, D143, D149, D210), counted per client address with
+ * Rate limits per client address: a cafe's pages (`/c/**`), photos (`/media/**`), making a guest,
+ * the public API and placing orders (a cafe's `/api/c/<slug>/public/**`, the global table scan
+ * `/api/tables/**`, a cafe's profile `/api/cafes/**`, browser reports `/api/client-errors` and
+ * leaked-password ranges `/api/password-ranges/**`, D121, D140, D143, D149, D210), counted with
  * Cloudflare's Workers rate-limit bindings. The first rule whose prefix matches applies. Limits are
  * generous on purpose: customers in the cafe share its Wi-Fi, so one address can be many people.
  * A rule's numbers live in the Worker's configuration (nuxt.config.ts → `ratelimits`).
@@ -16,6 +19,11 @@ import { log } from '#server/utils/log'
 // and Cloudflare gives every such Worker request one shared address (`2a06:98c0:3600::103`), so a
 // limit keyed on it would let anyone's Worker make the watchdog report production down.
 export const RATE_LIMIT_RULES = [
+  // A cafe's pages (D321): the menu is rendered here, and every page looks its cafe up.
+  { prefix: '/c/', binding: 'RATE_LIMIT_PAGES' },
+  { prefix: '/media/', binding: 'RATE_LIMIT_MEDIA' },
+  // Place order without an account makes a guest (D156): never tighter than placing the order.
+  { prefix: '/api/auth/sign-in/anonymous', exact: true, method: 'POST', binding: 'RATE_LIMIT_GUESTS' },
   // Deleting an account (D237): each try checks a password, so few a minute.
   { prefix: '/api/me/delete-account', exact: true, method: 'POST', binding: 'RATE_LIMIT_ACCOUNT' },
   // Confirming it's you before a dangerous change (D246): a password check too.
@@ -53,7 +61,27 @@ export function rateLimitPath(path: string): string {
   return path.split(/[?#]/, 1)[0]!.replace(/\/+$/, '').replace(/^\/api\/c\/[^/]+(?=\/)/, '/api')
 }
 
-export type RateLimitBinding = (typeof RATE_LIMIT_RULES)[number]['binding']
+/**
+ * Limits on the costly signed-in reads (D321), counted per account: a cafe's staff share one address.
+ * Our access checks (`server/utils/access.ts`) apply them once they know who is asking. Well above
+ * normal use: one counter screen asks about 10 times a minute, and one account may run many.
+ */
+export const ACCOUNT_RATE_LIMIT_RULES = [
+  { path: /^\/api\/shop\/orders$/, binding: 'RATE_LIMIT_MY_ORDERS' },
+  { path: /^\/api\/counter\/[^/]+\/(?:orders|orders\/finished|sold-out)$/, binding: 'RATE_LIMIT_COUNTER' },
+  // Overview (`reports/today`), the reports and their CSV files, on the admin and the counter.
+  { path: /^\/api\/(?:admin|counter\/[^/]+)\/reports\//, binding: 'RATE_LIMIT_REPORTS' },
+  { path: /^\/api\/platform\/(?:overview|activity|health)$/, binding: 'RATE_LIMIT_CONSOLE' },
+] as const satisfies readonly { path: RegExp, binding: string }[]
+
+/** The rule for a signed-in read; writes are never counted, so a limit can't stop a payment. */
+export function accountRateLimitRule(path: string, method: string) {
+  if (method !== 'GET' && method !== 'HEAD') return undefined
+  const named = rateLimitPath(path)
+  return ACCOUNT_RATE_LIMIT_RULES.find(rule => rule.path.test(named))
+}
+
+export type RateLimitBinding = (typeof RATE_LIMIT_RULES)[number]['binding'] | (typeof ACCOUNT_RATE_LIMIT_RULES)[number]['binding']
 
 /** Cloudflare's binding (`env.X.limit({ key })`); a stand-in in tests. */
 export interface RateLimiter {
@@ -65,28 +93,57 @@ export interface RateLimitRequest {
   method?: string
   /** `cf-connecting-ip`: set by Cloudflare, a client can't forge it. */
   address: string | undefined
-  limiters: Partial<Record<RateLimitBinding, RateLimiter>>
+  limiters: RateLimiters
 }
+
+type RateLimiters = Partial<Record<RateLimitBinding, RateLimiter>>
+type RateLimitOutcome = { checked: boolean, limited: RateLimitBinding | null }
 
 /** `limited` names the binding that refused; `checked` false when no rule, binding or address applied. */
-export async function checkRateLimit(request: RateLimitRequest): Promise<{ checked: boolean, limited: RateLimitBinding | null }> {
-  const rule = rateLimitRule(request.path, request.method ?? 'GET')
-  const limiter = rule ? request.limiters[rule.binding] : undefined
-  if (!rule || !limiter || !request.address) return { checked: false, limited: null }
-  const { success } = await limiter.limit({ key: request.address })
-  return { checked: true, limited: success ? null : rule.binding }
+export async function checkRateLimit(request: RateLimitRequest): Promise<RateLimitOutcome> {
+  return count(request.limiters, rateLimitRule(request.path, request.method ?? 'GET')?.binding, clientAddress(request.address))
 }
 
-export const rateLimited = () =>
-  apiError(429, ErrorCodes.RATE_LIMITED, 'Too many requests from your connection. Wait a minute and try again.')
+/** The same for a signed-in read, counted by the account. */
+export async function checkAccountRateLimit(request: { path: string, method: string, userId: string, limiters: RateLimiters }): Promise<RateLimitOutcome> {
+  return count(request.limiters, accountRateLimitRule(request.path, request.method)?.binding, request.userId)
+}
+
+/** No key means nobody to count: those requests must never share one count. */
+async function count(limiters: RateLimiters, binding: RateLimitBinding | undefined, key: string | undefined): Promise<RateLimitOutcome> {
+  const limiter = binding ? limiters[binding] : undefined
+  if (!binding || !limiter || !key) return { checked: false, limited: null }
+  const { success } = await limiter.limit({ key })
+  return { checked: true, limited: success ? null : binding }
+}
+
+export const rateLimited = (who: 'connection' | 'account' = 'connection') =>
+  apiError(429, ErrorCodes.RATE_LIMITED, `Too many requests from your ${who}. Wait a minute and try again.`)
+
+const limitersOf = (event: H3Event) => (event.context.cloudflare as { env?: RateLimiters } | undefined)?.env
 
 /** The middleware's work: refuses with 429 when over the limit; a broken limiter lets the request through. */
 export async function enforceRateLimit(event: H3Event) {
-  const env = (event.context.cloudflare as { env?: Partial<Record<RateLimitBinding, RateLimiter>> } | undefined)?.env
-  if (!env) return
-  let outcome: Awaited<ReturnType<typeof checkRateLimit>>
+  const limiters = limitersOf(event)
+  if (!limiters) return
+  const address = getHeader(event, 'cf-connecting-ip')
+  // Cloudflare always sends one, so the log should never have this line.
+  if (!clientAddress(address)) log('warn', 'No client address; request not rate limited', {}, event)
+  await refuseWhenLimited(event, 'connection', () => checkRateLimit({ path: event.path, method: event.method, address, limiters }))
+}
+
+/** Counts a signed-in read once per request, whichever access checks it passes. */
+export async function enforceAccountRateLimit(event: H3Event, userId: string) {
+  const limiters = limitersOf(event)
+  if (!limiters || event.context.accountCounted) return
+  event.context.accountCounted = true
+  await refuseWhenLimited(event, 'account', () => checkAccountRateLimit({ path: event.path, method: event.method, userId, limiters }))
+}
+
+async function refuseWhenLimited(event: H3Event, who: 'connection' | 'account', check: () => Promise<RateLimitOutcome>) {
+  let outcome: RateLimitOutcome
   try {
-    outcome = await checkRateLimit({ path: event.path, method: event.method, address: getHeader(event, 'cf-connecting-ip'), limiters: env })
+    outcome = await check()
   }
   catch (error) {
     log('warn', 'Rate limiter unavailable; request allowed', { error: String(error) }, event)
@@ -95,6 +152,6 @@ export async function enforceRateLimit(event: H3Event) {
   if (outcome.limited) {
     log('info', 'Rate limited', { binding: outcome.limited }, event)
     setResponseHeader(event, 'Retry-After', 60)
-    throw rateLimited()
+    throw rateLimited(who)
   }
 }

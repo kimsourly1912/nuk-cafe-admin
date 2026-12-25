@@ -4,6 +4,7 @@ import type { AuthContext } from 'better-auth'
 import type { ServerAuthConfig } from '@nuxtjs/better-auth/config'
 import { verifyJWT } from 'better-auth/crypto'
 import type { Db } from '#server/utils/batch'
+import { clientAddress } from '#server/utils/client-address'
 import { newId } from '#server/utils/ids'
 import { outboxStatement } from '#server/features/platform'
 import { authEndpointAllowlist } from './auth-endpoints'
@@ -30,6 +31,16 @@ export interface IdentityAuthSettings {
   humanCheck?: HumanCheckSettings
   /** Google is enabled only with both private credentials and the public rollout flag. */
   google?: GoogleAuthSettings
+}
+
+interface AuthLimit { window: number, max: number }
+
+/**
+ * One address's limit; without a number, Better Auth's own for that route. Requests without an
+ * address (local development) are not counted together.
+ */
+function perAddress(limit?: AuthLimit) {
+  return (request: Request, own: AuthLimit) => clientAddress(request.headers.get('cf-connecting-ip')) ? limit ?? own : false
 }
 
 /** Queues an account email (verification, reset); `platform:deliver-outbox` sends it. */
@@ -233,9 +244,7 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
     // UUID v7 like every other table, so Better Auth's ids (users, tenants) pass readIdParam.
     advanced: {
       database: { generateId: () => newId() },
-      // Rate limits count per client address (D103). Cloudflare sets `cf-connecting-ip` itself (a
-      // client can't forge it); Better Auth's default, `x-forwarded-for`, a client can. Without an
-      // address every request shares one bucket: all visitors together get 5 sign-ins a minute.
+      // Rate limits count per client address (D103): `cf-connecting-ip`, which Cloudflare sets itself.
       ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
     },
     trustedOrigins: siteUrl ? [new URL(siteUrl).origin] : [],
@@ -347,23 +356,26 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
       }),
     },
     rateLimit: {
-      // A Worker instance's memory is not shared with other instances. Better Auth enables rate
-      // limiting in production only.
+      // On in every environment (D321).
+      enabled: true,
+      // A Worker instance's memory is not shared with other instances.
       storage: 'database',
       customRules: {
-        '/sign-in/email': { window: MINUTE, max: 5 },
-        '/sign-in/social': { window: MINUTE, max: 5 },
-        '/sign-up/email': { window: 10 * MINUTE, max: 5 },
-        '/request-password-reset': { window: 10 * MINUTE, max: 3 },
-        '/reset-password': { window: 10 * MINUTE, max: 5 },
-        '/send-verification-email': { window: 10 * MINUTE, max: 3 },
-        '/change-password': { window: MINUTE, max: 5 },
-        // A guest is made only when Place order is pressed signed out (D156). Generous: the cafe's
-        // customers share its Wi-Fi, so one address is many people.
-        '/sign-in/anonymous': { window: 10 * MINUTE, max: 30 },
+        '/sign-in/email': perAddress({ window: MINUTE, max: 5 }),
+        '/sign-in/social': perAddress({ window: MINUTE, max: 5 }),
+        '/sign-up/email': perAddress({ window: 10 * MINUTE, max: 5 }),
+        '/request-password-reset': perAddress({ window: 10 * MINUTE, max: 3 }),
+        '/reset-password': perAddress({ window: 10 * MINUTE, max: 5 }),
+        '/send-verification-email': perAddress({ window: 10 * MINUTE, max: 3 }),
+        '/change-password': perAddress({ window: MINUTE, max: 5 }),
+        // Counted by RATE_LIMIT_GUESTS instead (server/utils/rate-limit.ts), sized for a cafe's shared Wi-Fi.
+        '/sign-in/anonymous': false,
         // Asked on every page load (signed in or not), and nothing to guess: the cookie's token is
         // long and random. Counting it would cost a D1 read and write per visit (D1 has one writer).
         '/get-session': false,
+        // Everything else keeps Better Auth's own numbers, two-step codes (3 in 10 seconds) included.
+        // Last, because the first match applies.
+        '/**': perAddress(),
       },
     },
     plugins: [
