@@ -239,27 +239,65 @@ export function useAccountActions() {
   return { signIn, finishSignIn, signUp, signInAsGuest, signOut, resendVerification, confirmEmail, requestPasswordReset, resetPassword }
 }
 
+/** The deletion's answer never came, and the account may or may not be gone. */
+export const DELETION_UNCONFIRMED = 'DELETION_UNCONFIRMED'
+
 /**
  * The account deletes itself, in every cafe (D237): `POST /api/me/delete-account` with its password.
  * The server ends every session, so on success the site forgets the account like a sign-out does.
  * A refusal (wrong password, still working at a cafe, an order in progress) is the dialog's to show.
+ *
+ * A lost answer is never called a failure: the deletion may have been saved. The session tells
+ * (deleting ends it): gone, the deletion is confirmed; still there or unreadable, the dialog offers
+ * to try again. `checking` is on while it is asked.
  */
 export function useDeleteAccount(onDeleted: () => void) {
   const identity = useSessionIdentity()
-  return useMutation(
+  const checking = ref(false)
+  let unconfirmed = false
+
+  /** `undefined`: the server couldn't be asked. */
+  async function hasSession(): Promise<boolean | undefined> {
+    const startedIn = identity.generation.value
+    checking.value = true
+    const session = await fetchSession({ cache: 'no-store', timeout: 10_000 }).catch(() => undefined)
+    checking.value = false
+    identity.assertCurrent(startedIn)
+    return session === undefined ? undefined : session !== null
+  }
+
+  async function send(input: DeleteAccountInput) {
+    // Trying again: the first request may have finished since.
+    if (unconfirmed && await hasSession() === false) return
+    unconfirmed = false
+    try {
+      await apiClient.account.deleteAccount(input)
+    }
+    catch (cause) {
+      if (!ApiError.from(cause).retryable) throw cause
+      unconfirmed = true
+      const signedIn = await hasSession()
+      if (signedIn === false) return
+      throw new ApiError(signedIn
+        ? 'The connection was lost before the answer came. Your account is still here. Try again.'
+        : 'The connection was lost before the answer came, and we can\'t check yet. Your account may already be deleted. Try again when you\'re back online.', { kind: 'business', status: 0, code: DELETION_UNCONFIRMED, cause })
+    }
+  }
+
+  const remove = useMutation(
     async (input: DeleteAccountInput) => {
-      const result = await apiClient.account.deleteAccount(input)
+      await send(input)
       // Resolve this modal's successful result before the boundary closes remaining overlays.
       onDeleted()
       await identity.change('logout')
-      return result
     },
     {
       id: 'account:delete',
       successMessage: 'Your account was deleted',
-      errorMessage: 'Couldn\'t delete your account',
+      errorMessage: () => (unconfirmed ? 'Deletion not confirmed' : 'Couldn\'t delete your account'),
     },
   )
+  return { remove, checking }
 }
 
 /** Seconds between two emails of the same kind (the server allows about 3 per 10 minutes). */

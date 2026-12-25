@@ -5,12 +5,12 @@
  * `useOverlay().create(DeleteAccountModal)`; emits `close(true)` once deleted, `close()` otherwise.
  * An account that signs in with Google only never had a password: it's told to set one first, with
  * the way there (D317).
- * A refusal stays here (toasts are out of reach while it's open), the password kept for a retry.
+ * A refusal or a lost answer stays here (toasts are out of reach while it's open), the password kept for a retry.
  */
 import type { FormSubmitEvent } from '@nuxt/ui'
 import { deleteAccountSchema } from '#shared/contracts/account'
 import type { DeleteAccountInput } from '#shared/contracts/account'
-import { useDeleteAccount } from '../composables/useCustomerAccount'
+import { DELETION_UNCONFIRMED, useDeleteAccount } from '../composables/useCustomerAccount'
 import { ACCOUNT_PATHS, accountLink } from '../utils/account'
 import PasswordInput from './PasswordInput.vue'
 
@@ -28,9 +28,9 @@ const form = useTemplateRef('form')
 useFormErrorRecheck(form)
 useSubmitShortcut(() => form.value?.submit())
 
-const remove = useDeleteAccount(() => emit('close', true))
-/** The last refusal, in the server's words. */
-const lastError = ref<string>()
+const { remove, checking } = useDeleteAccount(() => emit('close', true))
+/** The last refusal, in the server's words, or that the answer never came. */
+const lastError = ref<{ title: string, message: string }>()
 
 async function onSubmit({ data }: FormSubmitEvent<DeleteAccountInput>) {
   lastError.value = undefined
@@ -43,7 +43,7 @@ async function onSubmit({ data }: FormSubmitEvent<DeleteAccountInput>) {
   if (result.status === 'error') {
     const field = result.error.fieldErrors?.password?.[0]
     if (field) form.value?.setErrors([{ name: 'password', message: field }])
-    else lastError.value = result.error.message
+    else lastError.value = { title: result.error.code === DELETION_UNCONFIRMED ? 'We don\'t know if your account was deleted' : 'Not deleted', message: result.error.message }
   }
 }
 </script>
@@ -75,8 +75,17 @@ async function onSubmit({ data }: FormSubmitEvent<DeleteAccountInput>) {
           color="error"
           variant="subtle"
           icon="i-lucide-circle-alert"
-          title="Not deleted"
-          :description="lastError"
+          :title="lastError.title"
+          :description="lastError.message"
+        />
+        <UAlert
+          v-if="checking"
+          role="status"
+          color="neutral"
+          variant="subtle"
+          icon="i-lucide-loader-circle"
+          title="Checking if your account was deleted…"
+          :ui="{ icon: 'animate-spin' }"
         />
         <ul class="list-disc space-y-1 ps-5 text-sm">
           <li>You're signed out on every device, and {{ email }} can't sign in any more.</li>

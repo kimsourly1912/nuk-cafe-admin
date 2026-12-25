@@ -318,6 +318,61 @@ describe('deleting the account (D237)', () => {
     return { page, problems, dialog, email, userId: user.id }
   }
 
+  it('a lost answer: checks, and confirms a deletion that was saved', async () => {
+    const { page, dialog, userId } = await openDialog()
+    allowBrowserProblems(/POST \/api\/me\/delete-account → 503/)
+    await page.route('**/api/me/delete-account', async (route) => {
+      expect((await route.fetch()).status()).toBe(204)
+      await route.fulfill({ status: 503, json: { statusCode: 503, message: 'Service unavailable' } })
+    })
+    let answer!: () => void
+    const held = new Promise<void>(resolve => (answer = resolve))
+    await page.route('**/api/auth/get-session', async (route) => {
+      await held
+      await route.continue()
+    })
+    await dialog.getByLabel('Your password').fill('a-password-to-delete-81')
+    await dialog.getByRole('button', { name: 'Delete account' }).click()
+    await dialog.getByText('Checking if your account was deleted…').waitFor()
+    expect(await dialog.getByText('Not deleted').count()).toBe(0)
+    answer()
+    await toast(page, 'Your account was deleted').waitFor()
+    await page.getByRole('link', { name: 'Sign in' }).waitFor()
+    expect(await sql('select name from user where id = ?', [userId])).toEqual([{ name: 'Deleted account' }])
+  })
+
+  it('a deletion that never arrived, and one that can\'t be checked: says it isn\'t known, and trying again finishes it', async () => {
+    const { page, dialog, userId } = await openDialog()
+    allowBrowserProblems(/POST \/api\/me\/delete-account/, /GET \/api\/auth\/get-session/)
+    let lost: 'before' | 'after' = 'before'
+    let sent = 0
+    await page.route('**/api/me/delete-account', async (route) => {
+      sent++
+      if (lost === 'after') await route.fetch()
+      await route.abort()
+    })
+    await dialog.getByLabel('Your password').fill('a-password-to-delete-81')
+    const remove = dialog.getByRole('button', { name: 'Delete account' })
+    await remove.click()
+    const unknown = dialog.getByRole('alert').filter({ hasText: 'We don\'t know if your account was deleted' })
+    await unknown.getByText('Your account is still here.').waitFor()
+    expect(await sql('select name from user where id = ?', [userId])).toEqual([{ name: 'Leaving Soon' }])
+
+    // Now it's saved, but neither its answer nor the check gets through.
+    lost = 'after'
+    let online = false
+    await page.route('**/api/auth/get-session', route => online || sent < 2 ? route.continue() : route.abort())
+    await remove.click()
+    await unknown.getByText('Your account may already be deleted.').waitFor()
+    expect(await sql('select name from user where id = ?', [userId])).toEqual([{ name: 'Deleted account' }])
+
+    // Back online: trying again finds it done, without sending it twice.
+    online = true
+    await remove.click()
+    await toast(page, 'Your account was deleted').waitFor()
+    expect(sent).toBe(2)
+  })
+
   it('an account that signs in with Google only is told to set a password first, never asked for one (D317)', async () => {
     const { page, dialog, email, userId } = await openDialog(id => sql('update account set provider_id = ?, password = null where user_id = ?', ['google', id]))
     await dialog.getByText('Set a password first').waitFor()
