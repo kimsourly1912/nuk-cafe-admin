@@ -1,4 +1,5 @@
 import * as v from 'valibot'
+import { mergeFormChanges } from '~/utils/form-value'
 import type { CafeSettings, UpdateCafeInput } from '#shared/contracts/cafe'
 import { CAFE_NAME_MAX } from '#shared/contracts/cafe'
 
@@ -30,4 +31,14 @@ export function toCafeForm(settings: CafeSettings): CafeForm {
 /** The save, at the version the draft is based on. */
 export function toUpdateCafeBody(form: CafeForm, version: number): UpdateCafeInput {
   return { version, name: form.name.trim(), logoAssetId: form.logoId ?? null }
+}
+
+/** Someone else saved first: their profile, with only what this person changed on top (D153). The logo moves as one. */
+export function mergeCafeForm(base: CafeForm, mine: CafeForm, theirs: CafeForm) {
+  return mergeFormChanges({
+    base,
+    mine,
+    theirs,
+    parts: [{ label: 'Cafe name', keys: ['name'] }, { label: 'Logo', keys: ['logoId', 'logoUrl'] }],
+  })
 }

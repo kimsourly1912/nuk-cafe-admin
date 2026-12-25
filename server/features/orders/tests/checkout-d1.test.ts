@@ -273,11 +273,11 @@ describe('payment and detail reliability on local workerd/D1', { tags: ['slow'] 
   it('rolls back cash payment if the current rate changes at commit, then safely retries', async () => {
     const c = await cafe()
     const id = (await placeOrder(db, c.customer, c.input, crypto.randomUUID(), noon)).orderId
-    await setExchangeRate(db, c.owner, { khrPerUsd: 4100 }, noon)
+    await setExchangeRate(db, c.owner, { version: 0, khrPerUsd: 4100 }, noon)
     const key = crypto.randomUUID()
     let after: unknown
     const on = interleaved(db, async () => {
-      await setExchangeRate(db, c.owner, { khrPerUsd: 4200 }, new Date(noon.getTime() + 1000))
+      await setExchangeRate(db, c.owner, { version: 1, khrPerUsd: 4200 }, new Date(noon.getTime() + 1000))
       after = await counts()
     })
     await expectApiError(() => payOrder(on, c.staff, id, { version: 1, method: 'cash_khr', khrPerUsd: 4100 }, key, new Date(noon.getTime() + 60_000)), 409, 'EXCHANGE_RATE_CHANGED')
@@ -312,11 +312,11 @@ describe('payment and detail reliability on local workerd/D1', { tags: ['slow'] 
     const settings = { version: 0, enabled: true, accountId: `cafe${a.owner.userId.slice(-8)}@aclb`, merchantName: 'Cafe', merchantCity: 'Phnom Penh', currencies: ['USD' as const] }
     await saveKhqrSettings(db, a.owner, settings, noon)
     await saveKhqrSettings(db, b.owner, settings, noon)
-    await setExchangeRate(db, a.owner, { khrPerUsd: 4100 }, noon)
+    await setExchangeRate(db, a.owner, { version: 0, khrPerUsd: 4100 }, noon)
     const id = (await placeOrder(db, a.customer, a.input, crypto.randomUUID(), noon)).orderId
     const qrOn = interleaved(db, () => saveKhqrSettings(db, b.owner, { ...settings, version: 1, enabled: false }, noon))
     await createKhqrCharge(qrOn, a.staff, id, { currency: 'USD' }, noon)
-    const payOn = interleaved(db, () => setExchangeRate(db, b.owner, { khrPerUsd: 5000 }, noon))
+    const payOn = interleaved(db, () => setExchangeRate(db, b.owner, { version: 0, khrPerUsd: 5000 }, noon))
     await payOrder(payOn, a.staff, id, { version: 1, method: 'cash_khr', khrPerUsd: 4100 }, crypto.randomUUID(), noon)
     const detail = await orderHistoryDetail(db, a.owner.tenantId, id)
     expect(detail).toMatchObject({ branch: { id: a.input.branchId, name: 'Branch', timeZone: 'Asia/Phnom_Penh' }, status: 'preparing', payment: { state: 'paid', amountMinor: 250, khrPerUsd: 4100 } })

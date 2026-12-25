@@ -82,6 +82,45 @@ describe('manager tools on the counter (D198)', () => {
     await page.waitForURL(u => u.pathname === counterHome)
   })
 
+  it('a manager\'s new QR code whose reply was lost shows the working one, and the next try works', async () => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/counter\/.*\/rotate-qr → 503/)
+    const { page } = await atCounter(seed.customers.manager)
+    await openManage(page, 'Dining tables')
+    const label = `R${crypto.randomUUID().slice(0, 4)}`
+    await page.getByRole('button', { name: 'New table' }).click()
+    const dialog = page.getByRole('dialog', { name: 'New table' })
+    await dialog.getByLabel('Name', { exact: true }).fill(label)
+    await dialog.getByRole('button', { name: 'Add table' }).click()
+    const card = page.getByRole('article', { name: label, exact: true })
+    const link = page.getByRole('dialog', { name: `QR code: ${label}` }).getByLabel('QR link')
+    const askNewQr = async () => {
+      await card.getByRole('button', { name: `New QR code for ${label}` }).click()
+      await page.getByRole('button', { name: 'New QR code', exact: true }).click()
+    }
+    const scan = async () => (await fetch(url(`/api/tables/${(await link.inputValue()).split('/').pop()}`), { headers: clientHeaders() })).status
+
+    // The server makes the new code; its answer never arrives.
+    await page.route('**/rotate-qr', async (route) => {
+      expect((await route.fetch()).status()).toBe(200)
+      await route.fulfill({ status: 503, json: { statusCode: 503, message: 'Service unavailable' } })
+    }, { times: 1 })
+    await askNewQr()
+    await toast(page, `Could not change the QR code of "${label}"`).waitFor()
+    await card.getByLabel('Working…').waitFor({ state: 'detached' })
+    await card.getByRole('button', { name: `View QR for ${label}` }).click()
+    expect(await scan()).toBe(200)
+    const second = await link.inputValue()
+    await page.keyboard.press('Escape')
+    await askNewQr()
+    await link.waitFor()
+    expect(await link.inputValue()).not.toBe(second)
+    expect(await scan()).toBe(200)
+    await page.keyboard.press('Escape')
+    await card.getByRole('button', { name: `Actions for ${label}` }).click()
+    await page.getByRole('menuitem', { name: 'Archive' }).click()
+    await toast(page, `Table "${label}" archived`).waitFor()
+  })
+
   it('a manager reads the branch\'s reports to view and print, without CSV or Telegram', async () => {
     const { page, api } = await atCounter(seed.customers.manager)
     // The server's own answer, with two refunds put in: the seed has none.

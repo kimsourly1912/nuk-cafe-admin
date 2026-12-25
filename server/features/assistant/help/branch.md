@@ -11,13 +11,15 @@ Branches are your cafe's locations. They share one menu, one staff list and the 
 3. Press **Add branch**. Its page opens: set its **Weekly hours** (it takes no orders until then) and add its **Dining tables**.
 4. Under **Staff**, give managers and staff the new branch. Admins already work at every branch.
 
-A cafe can have up to 10 branches.
+A cafe can have up to 10 branches. Customers who haven't picked a branch start at the first one, by name, that has opening hours.
 
 ## Settings
 
 At the top: whether the branch is open now, its time zone and today's hours. When a manager has paused online orders from the counter, it says **Paused until** a time, with who paused and why; **Resume** takes online orders again at once. Pausing is done at the counter (**Manage → Pause online orders**).
 
 **Branch information:** **Branch name**, **Address**, **Phone**, **Time zone**.
+
+**Time zone:** it can change only until the branch's first order. After that the field is greyed out ("Locked since the first order"), because orders and reports are dated by it. The other settings still save. Check it before the branch opens; a branch with orders in the wrong time zone needs a new branch.
 
 **Phone:** choose the country by its flag (Cambodia, Hong Kong or Argentina), then type the number as you would locally (`012 345 678` is fine). Pasting a full number such as `+852 9123 4567` picks the country for you. A number that isn't valid for the chosen country can't be saved; the message under the field says which country it checked.
 
@@ -40,9 +42,10 @@ When Explore is enabled, use **Explore map pin** to save the branch latitude and
 Each table has a QR code. A customer who scans it orders for that table (dine-in); without it, orders are for pickup.
 
 - **New table**: a **Name** (for example "T1", unique in the branch), an optional **Area** (for example "Terrace") and its **Seats** (how many people sit there, 1 to 20; 2 unless you change it), then **Add table**. Its QR code is ready at once. Changing a table's name, area or seats keeps its QR code.
-- **View QR**: shows the code and its link. **Download SVG** (best for printing at any size) or **Download PNG**, print it and put it on the table.
-- **Edit**: change the name or area; the QR code stays the same.
+- **View QR**: shows the code and its link. **Download SVG** (best for printing at any size) or **Download PNG**, print it and put it on the table. The files are named after the table.
+- **Edit**: change the name, area or seats; the QR code stays the same. If someone else changed the table meanwhile, press **Reload**: their changes come in and what you typed stays.
 - **New QR**: makes a new code and **stops the old one at once**. Use it if a code was copied or misused, then print the new one and replace it on the table.
+- **"No answer from the server"** while adding a table or a branch: press the button again. It finds the one already made and never adds a second.
 - **Archive**: the table's QR code stops working until you **Restore** it.
 - **⋮ → Delete permanently** (on an archived table, owners only): removes it for good; its QR code never works again. It asks first, and it can't be restored. Only a table **no order was ever placed at** can be deleted; otherwise the action is greyed out ("it has orders") and it stays archived for your order history. Managers archive and restore from the counter, but can't delete.
 - Up to 200 tables per branch, archived ones included.

@@ -7,6 +7,7 @@ const settings = (hours: BranchSettings['hours']): BranchSettings => ({
   id: 'b-1',
   name: 'Main branch',
   timezone: 'Asia/Phnom_Penh',
+  timezoneLocked: false,
   address: null,
   phone: '+85512345678',
   latitude: null,

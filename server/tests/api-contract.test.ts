@@ -303,8 +303,8 @@ describe('update procedures', () => {
   const CREATES = [
     'cafeRequests.create', 'platform.tenants.create', 'platform.support.open', 'shop.orders.place', 'counter.tables.create',
     ...['branches', 'tables', 'looks', 'itemLooks', 'layoutGroups', 'categories', 'items', 'optionSets', 'modifierGroups', 'availabilityRules', 'promotions', 'promotions.posts', 'staff', 'telegram.links', 'marketing.channels.links'].map(name => `admin.${name}.create`),
-    // Each rate, support grant and sent report is a row of its own; the earlier ones stay.
-    'admin.exchangeRates.set', 'admin.support.allow', 'admin.reports.send',
+    // Each support grant and sent report is a row of its own; the earlier ones stay.
+    'admin.support.allow', 'admin.reports.send',
   ]
 
   /** Changes something that exists without a version, each with why that is safe in its service. */
@@ -346,7 +346,7 @@ describe('update procedures', () => {
   }
 
   /** Version 0 is "not saved yet": the first save creates the row, and loses to another first save. */
-  const FROM_ZERO = ['platform.tenants.updateNotes', 'admin.layout.save', 'admin.khqr.save', 'admin.khqr.saveToken']
+  const FROM_ZERO = ['admin.exchangeRates.set', 'platform.tenants.updateNotes', 'admin.layout.save', 'admin.khqr.save', 'admin.khqr.saveToken']
 
   type Schema = v.GenericSchema & { entries?: Record<string, Schema>, options?: Schema[], item?: Schema }
   const inputOf = (name: string) => (procedureOf(name)['~orpc'] as unknown as { inputSchema?: Schema }).inputSchema
@@ -661,7 +661,7 @@ describe('idempotent procedures', () => {
     ).sort()
     expect(all.filter(entry => entry.requiresIdempotencyKey).map(entry => entry.name).sort()).toEqual(requiringKey)
     expect(documented).toEqual(requiringKey)
-    expect(requiringKey).toEqual(['admin.items.create', 'admin.khqr.reviews.recordReturn', 'admin.promotions.create', 'admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'shop.orders.cancel', 'shop.orders.place'])
+    expect(requiringKey).toEqual(['admin.branches.create', 'admin.items.create', 'admin.khqr.reviews.recordReturn', 'admin.promotions.create', 'admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'admin.tables.create', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'counter.tables.create', 'shop.orders.cancel', 'shop.orders.place'])
   })
 
   it.each(requiringKey.map(name => [name]))('%s reads the key after the access check', (name) => {

@@ -811,3 +811,45 @@ describe('on a phone', () => {
     expect(problems).toEqual([])
   })
 })
+
+// D315: the default branch is the server's choice, and an order never leaves its branch by itself.
+it('a new branch before this one by name moves neither an open order nor its reload; an archived branch is refused, not swapped', { timeout: 90_000 }, async () => {
+  const { id: tenantId, slug, branchId, itemName } = seed.twoDoors
+  const airport = 'two-doors-airport'
+  const status = (page: Page) => page.getByText(/Pickup at /)
+
+  const { page } = await open(`/c/${slug}`)
+  await addToOrder(page, itemName)
+  await page.clock.install()
+  await page.goto(url(`/c/${slug}/checkout`), { waitUntil: 'hydration' })
+  await status(page).filter({ hasText: 'Bean Street' }).waitFor()
+
+  // Added without hours: a new visitor's page, as the server sends it, is still the open branch.
+  await sql('insert into branches (id, tenant_id, name, timezone, created_at) values (?, ?, ?, ?, ?)', [airport, tenantId, 'Airport', 'Asia/Phnom_Penh', Date.now()])
+  const html = await (await fetch(url(`/c/${slug}`), { headers: clientHeaders() })).text()
+  expect(html).toContain('Bean Street')
+  expect(html).not.toContain('Closed now')
+
+  // Open now, so it is the default: the checkout reads the branches again and stays.
+  await sql('insert into branch_hours (tenant_id, branch_id, weekday, start_minute, end_minute) select ?, ?, weekday, start_minute, end_minute from branch_hours where branch_id = ?', [tenantId, airport, branchId])
+  const branchesRead = page.waitForResponse(/public\/branches$/)
+  await page.clock.runFor('01:01')
+  expect((await (await branchesRead).json() as { name: string, isDefault: boolean }[]).find(b => b.isDefault)?.name).toBe('Airport')
+  await page.clock.runFor(1000)
+  expect(await status(page).textContent()).toContain('Bean Street')
+  expect(await heading(page, 'Your order is empty').count()).toBe(0)
+
+  // A reload of either page finds the order at its branch; a new visitor gets the default.
+  await page.goto(page.url(), { waitUntil: 'hydration' })
+  await status(page).filter({ hasText: 'Bean Street' }).waitFor()
+  await page.goto(url(`/c/${slug}`), { waitUntil: 'hydration' })
+  await expect.poll(() => visible(card(page, itemName).getByRole('textbox', { name: `Quantity of ${itemName}` })).inputValue()).toBe('1')
+  expect(await (await fetch(url(`/c/${slug}`), { headers: clientHeaders() })).text()).toContain('Airport')
+
+  await page.goto(url(`/c/${slug}/checkout`), { waitUntil: 'hydration' })
+  await status(page).filter({ hasText: 'Bean Street' }).waitFor()
+  await sql('update branches set status = ? where id = ?', ['archived', branchId])
+  await page.clock.runFor('02:02')
+  await page.getByText('Couldn\'t check the prices').waitFor()
+  expect(await heading(page, 'Your order is empty').count()).toBe(0)
+})

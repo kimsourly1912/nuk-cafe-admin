@@ -2,9 +2,10 @@
  * A table's QR code downloads (D91). The drawing itself is shared (`qrImage`, `qrSvg` in
  * `app/utils/qr-code.ts`, auto-imported): the counter's KHQR uses it too (D130).
  */
+import { fileNamePart } from '#shared/utils/file-name'
 
-/** A file name from the table's label: "Table 01" → "table-01-qr". */
-export const qrFileName = (label: string) => `${label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'table'}-qr`
+/** A file name from the table's label: "Table 01" → `table-01-qr`, "តុ ១" → `តុ-១-qr`. */
+export const qrFileName = (label: string) => `${fileNamePart(label, 'table')}-qr`
 
 function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)

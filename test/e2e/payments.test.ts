@@ -75,19 +75,25 @@ async function open(start: ExchangeRates, khqr: KhqrSettings = KHQR_OFF, options
     },
     'POST /admin/exchange-rates': ({ body }) => {
       posted.push(body)
+      if ((body as { version: number }).version !== state.version) throw failures.conflict('VERSION_CONFLICT', 'The riel rate was changed by someone else. Reload it and try again.')
       const next = rate((body as { khrPerUsd: number }).khrPerUsd, '2026-09-29T05:00:00.000Z', 'Admin')
-      state = { current: next, history: [next, ...state.history] }
+      state = { version: state.version + 1, current: next, history: [next, ...state.history] }
       return state
     },
   })
   await page.goto(url('/c/nuk/admin/payments'), { waitUntil: 'hydration' })
   await page.getByRole('heading', { name: 'Riel exchange rate' }).waitFor()
-  return { page, posted, saved, tokenCalls, confirmCalls }
+  /** Another owner sets a rate; this page doesn't know yet. */
+  const setByAnother = (khrPerUsd: number) => {
+    const next = rate(khrPerUsd, '2026-09-29T04:00:00.000Z', 'Dara')
+    state = { version: state.version + 1, current: next, history: [next, ...state.history] }
+  }
+  return { page, posted, saved, tokenCalls, confirmCalls, setByAnother }
 }
 
 describe('Payments', () => {
   it('shows the current rate and its history; a new rate is saved and becomes current', async () => {
-    const { page, posted } = await open({ current: HISTORY[0]!, history: HISTORY })
+    const { page, posted } = await open({ version: 2, current: HISTORY[0]!, history: HISTORY })
     await page.getByText('៛4,100', { exact: true }).first().waitFor()
     await page.getByText(/Set by Kim/).waitFor()
     expect(await page.locator('tbody tr').count()).toBe(2)
@@ -99,8 +105,72 @@ describe('Payments', () => {
     await field.blur()
     await page.getByRole('button', { name: 'Save rate' }).click()
     await toast(page, 'Riel rate set to ៛4,150 per $1').waitFor()
-    expect(posted).toEqual([{ khrPerUsd: 4150 }])
+    expect(posted).toEqual([{ version: 2, khrPerUsd: 4150 }])
     await expect.poll(() => page.locator('tbody tr').count()).toBe(3)
+  })
+
+  it('a typed rate is saved as typed, not rounded to 10; + and - still move it by 10', async () => {
+    const { page, posted } = await open({ version: 2, current: HISTORY[0]!, history: HISTORY })
+    const field = page.getByRole('spinbutton', { name: 'Riel per $1' })
+    await field.fill('4013')
+    await field.blur()
+    expect(await field.inputValue()).toBe('4,013')
+    await field.press('ArrowUp')
+    await expect.poll(() => field.inputValue()).toBe('4,023')
+    await field.press('ArrowDown')
+    await expect.poll(() => field.inputValue()).toBe('4,013')
+    await page.getByRole('button', { name: 'Save rate' }).click()
+    await toast(page, 'Riel rate set to ៛4,013 per $1').waitFor()
+    expect(posted).toEqual([{ version: 2, khrPerUsd: 4013 }])
+  })
+
+  it('another owner\'s newer rate (D315): an untouched field follows it on the next refresh; a typed one stays, with Reload', async () => {
+    const { page, posted, setByAnother } = await open({ version: 2, current: HISTORY[0]!, history: HISTORY })
+    const field = page.getByRole('spinbutton', { name: 'Riel per $1' })
+    // Another tab of this browser says the rates changed.
+    const refresh = () => page.evaluate(() => {
+      const channel = new BroadcastChannel('nuk-cafe-admin:data-changed')
+      channel.postMessage({ features: ['exchange-rates'] })
+      channel.close()
+    })
+    expect(await field.inputValue()).toBe('4,100')
+    setByAnother(4200)
+    await refresh()
+    await expect.poll(() => field.inputValue()).toBe('4,200')
+    expect(await page.getByRole('button', { name: 'Reload' }).count()).toBe(0)
+
+    await field.fill('4150')
+    await field.blur()
+    setByAnother(4300)
+    await refresh()
+    await page.getByText('Someone else changed the riel rate').waitFor()
+    expect(await field.inputValue()).toBe('4,150')
+    expect(await page.getByRole('button', { name: 'Save rate' }).isDisabled()).toBe(true)
+    await page.getByRole('button', { name: 'Reload' }).click()
+    await page.getByText('Someone else changed the riel rate').waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: 'Save rate' }).click()
+    await toast(page, 'Riel rate set to ៛4,150 per $1').waitFor()
+    expect(posted).toEqual([{ version: 4, khrPerUsd: 4150 }])
+  })
+
+  it('a rate based on an older one is refused (D315): says so, and Reload shows the current rate and keeps the typed one', async () => {
+    const { page, posted, setByAnother } = await open({ version: 2, current: HISTORY[0]!, history: HISTORY })
+    const field = page.getByRole('spinbutton', { name: 'Riel per $1' })
+    await field.fill('4150')
+    await field.blur()
+    setByAnother(4200)
+    await page.getByRole('button', { name: 'Save rate' }).click()
+    await page.getByText('Someone else changed the riel rate').waitFor()
+    await page.getByRole('button', { name: 'Reload' }).click()
+    await page.getByText(/Set by Dara · /).waitFor()
+    await page.getByText('Someone else changed the riel rate').waitFor({ state: 'detached' })
+    expect(await field.inputValue()).toBe('4,150')
+    await page.getByRole('button', { name: 'Save rate' }).click()
+    await toast(page, 'Riel rate set to ៛4,150 per $1').waitFor()
+    expect(posted).toEqual([{ version: 2, khrPerUsd: 4150 }, { version: 3, khrPerUsd: 4150 }])
+    // The new rate is the field's start now: nothing more to save, nothing stale.
+    await expect.poll(() => page.getByRole('button', { name: 'Save rate' }).isDisabled()).toBe(true)
+    expect(await page.getByText('Someone else changed the riel rate').count()).toBe(0)
   })
 
   it('first load (D238): the rate field and the KHQR card wait as skeletons shaped like them; the rate card doesn\'t move when they arrive', async () => {
@@ -108,7 +178,7 @@ describe('Payments', () => {
     const hold = new Promise<void>((resolve) => {
       release = resolve
     })
-    const { page } = await open({ current: HISTORY[0]!, history: HISTORY }, WITH_TOKEN, { hold })
+    const { page } = await open({ version: 2, current: HISTORY[0]!, history: HISTORY }, WITH_TOKEN, { hold })
     await page.getByText('Nothing to review.').waitFor()
     await page.getByTestId('khqr-settings-skeleton').waitFor()
     // Not an empty field that fills in later, and no KHQR form yet.
@@ -126,7 +196,7 @@ describe('Payments', () => {
   })
 
   it('without a rate, says the counter can\'t take riel; the first rate is saved', async () => {
-    const { page, posted } = await open({ current: null, history: [] })
+    const { page, posted } = await open({ version: 0, current: null, history: [] })
     await page.getByText('The counter can\'t take cash in riel until a rate is set.').waitFor()
     await page.getByText('No rate has been set yet.').waitFor()
     const field = page.getByRole('spinbutton', { name: 'Riel per $1' })
@@ -134,11 +204,11 @@ describe('Payments', () => {
     await field.blur()
     await page.getByRole('button', { name: 'Save rate' }).click()
     await toast(page, 'Riel rate set to ៛4,100 per $1').waitFor()
-    expect(posted).toEqual([{ khrPerUsd: 4100 }])
+    expect(posted).toEqual([{ version: 0, khrPerUsd: 4100 }])
   })
 
   it('KHQR at the counter (D130): filled in and saved with the version read; the account is lower-cased', async () => {
-    const { page, saved } = await open({ current: HISTORY[0]!, history: HISTORY })
+    const { page, saved } = await open({ version: 2, current: HISTORY[0]!, history: HISTORY })
     const form = page.getByRole('region', { name: 'KHQR at the counter' })
     await form.getByLabel('Bakong account ID').fill('NukCafe@ACLB')
     await form.getByLabel('Name customers see').fill('NUK Cafe')
@@ -149,7 +219,7 @@ describe('Payments', () => {
   })
 
   it('KHQR (D246): saving asks "Confirm it\'s you"; a wrong password stays on its field; then the same save is sent again', async () => {
-    const { page, saved, confirmCalls } = await open({ current: HISTORY[0]!, history: HISTORY }, KHQR_OFF, { confirmOnce: true })
+    const { page, saved, confirmCalls } = await open({ version: 2, current: HISTORY[0]!, history: HISTORY }, KHQR_OFF, { confirmOnce: true })
     const form = page.getByRole('region', { name: 'KHQR at the counter' })
     await form.getByLabel('Bakong account ID').fill('nukcafe@aclb')
     await form.getByLabel('Name customers see').fill('NUK Cafe')
@@ -171,7 +241,7 @@ describe('Payments', () => {
   })
 
   it('KHQR (D246): Cancel in "Confirm it\'s you" sends nothing again, shows no error, and keeps the input', async () => {
-    const { page, saved } = await open({ current: HISTORY[0]!, history: HISTORY }, KHQR_OFF, { confirmOnce: true })
+    const { page, saved } = await open({ version: 2, current: HISTORY[0]!, history: HISTORY }, KHQR_OFF, { confirmOnce: true })
     const form = page.getByRole('region', { name: 'KHQR at the counter' })
     await form.getByLabel('Bakong account ID').fill('nukcafe@aclb')
     await form.getByLabel('Name customers see').fill('NUK Cafe')
@@ -186,7 +256,7 @@ describe('Payments', () => {
 
   it('KHQR: refuses a Khmer name or an ID without @bank before sending; someone else\'s save shows Reload, which keeps the input', async () => {
     const settings: KhqrSettings = { version: 1, enabled: true, accountId: 'nukcafe@aclb', merchantName: 'NUK Cafe', merchantCity: 'Phnom Penh', currencies: ['USD'], updatedAt: '2026-10-01T05:00:00.000Z', updatedBy: { name: 'Kim' }, automaticCheck: false, token: null, tokenStorage: true }
-    const { page, saved } = await open({ current: HISTORY[0]!, history: HISTORY }, settings, { conflictOnce: true })
+    const { page, saved } = await open({ version: 2, current: HISTORY[0]!, history: HISTORY }, settings, { conflictOnce: true })
     const form = page.getByRole('region', { name: 'KHQR at the counter' })
     await expect.poll(() => form.getByLabel('Bakong account ID').inputValue()).toBe('nukcafe@aclb')
     await form.getByLabel('Bakong account ID').fill('nukcafe')
@@ -212,7 +282,7 @@ describe('Payments', () => {
 
   it('KHQR: the automatic check with Bakong (D131) is On with the cafe\'s token (D148); its expiry, who set it, and Test connection', async () => {
     const settings: KhqrSettings = { ...WITH_TOKEN, token: { ...WITH_TOKEN.token!, expiresAt: new Date(Date.now() + 4.5 * 24 * 3_600_000).toISOString() } }
-    const { page } = await open({ current: null, history: [] }, settings, {
+    const { page } = await open({ version: 0, current: null, history: [] }, settings, {
       bakongTest: [{ status: 'unavailable', problem: 'refused', detail: 'Bakong refused this server (403)' }, { status: 'unavailable', problem: 'key', detail: null }, { status: 'connected' }],
     })
     await page.getByText(/The counter records a KHQR payment as soon as Bakong confirms it/).waitFor()
@@ -231,7 +301,7 @@ describe('Payments', () => {
 
   it('KHQR: without a token the check is Off; Add token sends it once, and the page never shows it', async () => {
     const value = 'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE5OTk5OTk5OTl9.c2ln'
-    const { page, tokenCalls } = await open({ current: null, history: [] }, { ...WITH_TOKEN, automaticCheck: false, token: null })
+    const { page, tokenCalls } = await open({ version: 0, current: null, history: [] }, { ...WITH_TOKEN, automaticCheck: false, token: null })
     await page.getByText(/Add your Bakong token to check payments automatically/).waitFor()
     expect(await page.getByRole('button', { name: 'Test connection' }).count()).toBe(0)
     await page.getByRole('button', { name: 'Add token' }).click()
@@ -248,14 +318,14 @@ describe('Payments', () => {
   })
 
   it('KHQR: an expired token is refused on its field and the dialog stays open; Remove asks first', async () => {
-    const refused = await open({ current: null, history: [] }, { ...WITH_TOKEN, automaticCheck: false, token: null }, { refuseToken: true })
+    const refused = await open({ version: 0, current: null, history: [] }, { ...WITH_TOKEN, automaticCheck: false, token: null }, { refuseToken: true })
     await refused.page.getByRole('button', { name: 'Add token' }).click({ timeout: 10_000 })
     const dialog = refused.page.getByRole('dialog', { name: 'Add the Bakong token' })
     await dialog.getByLabel('Token').fill('expired.token.value', { timeout: 10_000 })
     await dialog.getByRole('button', { name: 'Save token' }).click({ timeout: 10_000 })
     await dialog.getByText('Expired on 2026-09-01').waitFor({ timeout: 10_000 })
 
-    const { page, tokenCalls } = await open({ current: null, history: [] }, WITH_TOKEN)
+    const { page, tokenCalls } = await open({ version: 0, current: null, history: [] }, WITH_TOKEN)
     await page.getByRole('button', { name: 'Remove token' }).click({ timeout: 10_000 })
     await page.getByRole('alertdialog').or(page.getByRole('dialog')).getByRole('button', { name: 'Remove token' }).click({ timeout: 10_000 })
     await toast(page, 'Bakong token removed: cashiers confirm KHQR payments by hand').waitFor({ timeout: 10_000 })
@@ -264,13 +334,13 @@ describe('Payments', () => {
   })
 
   it('KHQR: a server that can\'t store tokens says so and offers none', async () => {
-    const { page } = await open({ current: null, history: [] }, { ...WITH_TOKEN, automaticCheck: false, token: null, tokenStorage: false })
+    const { page } = await open({ version: 0, current: null, history: [] }, { ...WITH_TOKEN, automaticCheck: false, token: null, tokenStorage: false })
     await page.getByText('Tokens can\'t be saved on this server yet').waitFor()
     expect(await page.getByRole('button', { name: 'Add token' }).count()).toBe(0)
   })
 
   it('is in the sidebar', async () => {
-    const { page } = await open({ current: HISTORY[0]!, history: HISTORY })
+    const { page } = await open({ version: 2, current: HISTORY[0]!, history: HISTORY })
     expect(await page.getByRole('link', { name: 'Payments' }).getAttribute('href')).toBe('/c/nuk/admin/payments')
   })
 })

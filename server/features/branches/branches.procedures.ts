@@ -1,6 +1,6 @@
 import * as v from 'valibot'
-import { admin, api, branch, publicCafe } from '#server/orpc/base'
-import { archiveTable, branchCounts, createBranch, createGroup, createItemLook, createLook, createTable, deleteGroup, deleteItemLook, deleteLook, deleteTable, getBranchPause, getBranchSettings, getLayout, getLayoutSnapshot, getPublicExploreLayout, listBranchOptions, listGroups, listItemLooks, listLayoutHistory, listLooks, listPublicBranches, listTables, pauseBranch, restoreTable, resumeBranch, rotateTableQr, saveLayout, scanTableToken, updateBranchSettings, updateItemLook, updateLook, updateTable } from '#server/features/branches'
+import { admin, api, branch, idempotencyKey, publicCafe } from '#server/orpc/base'
+import { archiveTable, branchCounts, createBranch, createGroup, createItemLook, createLook, createTableOnce, deleteGroup, deleteItemLook, deleteLook, deleteTable, getBranchPause, getBranchSettings, getLayout, getLayoutSnapshot, getPublicExploreLayout, listBranchOptions, listGroups, listItemLooks, listLayoutHistory, listLooks, listPublicBranches, listTables, pauseBranch, restoreTable, resumeBranch, rotateTableQr, saveLayout, scanTableToken, updateBranchSettings, updateItemLook, updateLook, updateTable } from '#server/features/branches'
 import { requirePermission } from '#server/utils/access'
 import { apiError, ErrorCodes, notFound } from '#server/utils/errors'
 
@@ -40,7 +40,8 @@ export const counterTablesProcedures = api.counter.tables.router({
 
   create: api.counter.tables.create
     .use(branch({ table: ['manage'] }))
-    .handler(({ context, input: { slug: _s, branchId: _b, ...input } }) => createTable(useDb(), context.actor, context.actor.branchId, input, useTableQr(context.event))),
+    .use(idempotencyKey())
+    .handler(({ context, input: { slug: _s, branchId: _b, ...input } }) => createTableOnce(useDb(), context.actor, context.actor.branchId, input, context.idempotencyKey, useTableQr(context.event))),
 
   update: api.counter.tables.update
     .use(branch({ table: ['manage'] }))
@@ -91,7 +92,8 @@ export const adminBranchesProcedures = api.admin.branches.router({
   /** Owners (D197); at most `MAX_BRANCHES`. */
   create: api.admin.branches.create
     .use(admin({ branch: ['create'] }))
-    .handler(({ context, input: { slug: _s, ...input } }) => createBranch(useDb(), context.actor, input)),
+    .use(idempotencyKey())
+    .handler(({ context, input: { slug: _s, ...input } }) => createBranch(useDb(), context.actor, input, context.idempotencyKey)),
 
   get: api.admin.branches.get
     .use(admin({ branch: ['read'] }))
@@ -119,7 +121,8 @@ export const adminTablesProcedures = api.admin.tables.router({
 
   create: api.admin.tables.create
     .use(admin({ branch: ['update'] }))
-    .handler(({ context, input: { slug: _s, branchId: _b, ...input } }) => createTable(useDb(), context.actor, branchIdOf(context.event), input, useTableQr(context.event))),
+    .use(idempotencyKey())
+    .handler(({ context, input: { slug: _s, branchId: _b, ...input } }) => createTableOnce(useDb(), context.actor, branchIdOf(context.event), input, context.idempotencyKey, useTableQr(context.event))),
 
   update: api.admin.tables.update
     .use(admin({ branch: ['update'] }))

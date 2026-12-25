@@ -174,7 +174,7 @@ export const DEFAULT_HANDLERS: Record<string, MockHandler> = {
   'GET /admin/reports/branches': () => [],
   'GET /admin/branches/options': () => [],
   // A test listing branches gets them without hours (the opening-hours step still to do).
-  'GET /admin/branches/{id}': ({ url: request }) => ({ id: request.pathname.split('/').pop(), name: 'Branch', timezone: 'Asia/Phnom_Penh', address: null, phone: null, status: 'active', hours: [], openNow: false, today: 1, version: 1 }),
+  'GET /admin/branches/{id}': ({ url: request }) => ({ id: request.pathname.split('/').pop(), name: 'Branch', timezone: 'Asia/Phnom_Penh', timezoneLocked: false, address: null, phone: null, status: 'active', hours: [], openNow: false, today: 1, version: 1 }),
   // No shop layout yet (D273): Design shop shows the starters.
   'GET /admin/branches/{id}/layout': () => ({ version: 0, updatedAt: null, updatedByName: null, floors: [], placements: [], tables: [] }),
   // No custom table looks (D273, step 3a): the built-in ones only.
@@ -184,7 +184,7 @@ export const DEFAULT_HANDLERS: Record<string, MockHandler> = {
   // No saved groups (plan Phase 5, D284).
   'GET /admin/layout-groups': () => [],
   'GET /admin/menu/items': () => pageOf([]),
-  'GET /admin/exchange-rates': () => ({ current: null, history: [] }),
+  'GET /admin/exchange-rates': () => ({ version: 0, current: null, history: [] }),
   'GET /admin/khqr': () => ({ version: 1, enabled: false, accountId: null, merchantName: null, merchantCity: null, currencies: ['USD'], updatedAt: null, updatedBy: null, automaticCheck: false, token: null, tokenStorage: false }),
   // KHQR payments to review (D266): none.
   'GET /admin/khqr/reviews': () => ({ open: [], returned: [], unchecked: 0, overdue: null, bakongRetryAt: null, rechecking: 0 }),

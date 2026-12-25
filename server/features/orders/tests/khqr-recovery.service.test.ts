@@ -429,7 +429,7 @@ describe('the counter\'s check and payments end the server\'s checks', () => {
 
 async function saveExchangeRateForKhr() {
   const { setExchangeRate } = await import('#server/features/orders/counter.service')
-  await setExchangeRate(db, cafe.owner, { khrPerUsd: 4100 }, monday('11:00'))
+  await setExchangeRate(db, cafe.owner, { version: 0, khrPerUsd: 4100 }, monday('11:00'))
 }
 
 describe('the owner\'s review', () => {

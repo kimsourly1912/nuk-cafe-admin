@@ -10,8 +10,9 @@ import { notFound } from '#server/utils/errors'
 import { toIso } from '#server/utils/time'
 import { isInWindow, isKnownTimeZone, localDate, localTime, MINUTES_PER_WEEK, minutesUntilClosed, nextStart, sortWindows, windowsProblem } from '#server/utils/weekly-windows'
 import type { Actor } from '#server/features/identity'
-import { auditStatement } from '#server/features/platform'
-import { branchArchived, branchChanged, branchClosedNow, branchHoursProblem, branchLimit, branchNameTaken, branchNoClosingTime, branchNotFound, tableArchived, tableChanged, tableHasOrders, tableLabelTaken, tableLimit, tableNotArchived, tableNotFound, unknownTimezone } from './branches.errors'
+import type { IdempotencyScope, IdempotentWork } from '#server/features/platform'
+import { auditStatement, withIdempotency } from '#server/features/platform'
+import { branchArchived, branchChanged, branchClosedNow, branchHoursProblem, branchLimit, branchNameTaken, branchNoClosingTime, branchNotFound, tableArchived, tableChanged, tableHasOrders, tableLabelTaken, tableLimit, tableNotArchived, tableNotFound, timezoneLocked, unknownTimezone } from './branches.errors'
 import type { QrConfig } from './branches.qr'
 import { isTokenShaped, tableQrUrl, tableToken, tokenHash } from './branches.qr'
 import * as layoutRepo from './branches.layout.repository'
@@ -67,6 +68,11 @@ export async function branchCounts(db: Db, tenantId: string): Promise<BranchCoun
 /** Active branches (id and name), for pickers such as the staff form's. */
 export async function listBranchOptions(db: Db, tenantId: string): Promise<{ id: string, name: string }[]> {
   return (await repo.listActiveBranches(db, tenantId)).map(({ id, name }) => ({ id, name }))
+}
+
+/** The branch customers see before they pick one (D315); `undefined` when the cafe has no active branch. */
+export async function getDefaultBranchId(db: Db, tenantId: string): Promise<string | undefined> {
+  return repo.findDefaultBranchId(db, tenantId)
 }
 
 /** A branch and its clock (its time zone): what another feature needs to date its work. */
@@ -157,6 +163,7 @@ export async function listPublicBranches(db: Db, tenantId: string, now = new Dat
     latitude: branch.latitude,
     longitude: branch.longitude,
     hasExplore: exploreEnabled && branch.hasExplore,
+    isDefault: branch.isDefault,
   }))
 }
 
@@ -237,12 +244,13 @@ export async function loadBranch(db: Db, tenantId: string, id: string): Promise<
 /** The branch's settings, and whether it's open at `now` (its hours, in its timezone). */
 export async function getBranchSettings(db: Db, tenantId: string, id: string, now = new Date()): Promise<BranchSettings> {
   const branch = await loadBranch(db, tenantId, id)
-  const [hours, pause] = await Promise.all([repo.hoursOf(db, tenantId, id), getBranchPause(db, tenantId, id, now)])
+  const [hours, pause, timezoneLocked] = await Promise.all([repo.hoursOf(db, tenantId, id), getBranchPause(db, tenantId, id, now), repo.branchHasOrders(db, tenantId, id)])
   const at = localTime(now, branch.timezone)
   return {
     id: branch.id,
     name: branch.name,
     timezone: branch.timezone,
+    timezoneLocked,
     address: branch.address ?? null,
     phone: branch.phone ?? null,
     latitude: branch.latitude,
@@ -257,36 +265,64 @@ export async function getBranchSettings(db: Db, tenantId: string, id: string, no
 }
 
 /**
- * Adds a branch to the actor's cafe, never open until its hours are set. The limit is a guard in the
+ * Makes a branch or a table once per key, and answers its id. A try refused because the same request
+ * committed while this one was checked (its own name then reads as taken, its place as the last one)
+ * finds what that one made.
+ */
+async function createdOnce(db: Db, scope: IdempotencyScope, request: unknown, work: () => Promise<IdempotentWork<{ id: string }>>): Promise<string> {
+  try {
+    return (await withIdempotency(db, scope, request, work)).response.id
+  }
+  catch (error) {
+    return (await withIdempotency(db, scope, request, work, { replayOnly: () => error as Error })).response.id
+  }
+}
+
+/**
+ * Adds a branch to the actor's cafe, never open until its hours are set (header `Idempotency-Key`: a
+ * retry after a lost answer gets the branch already made, as it is now). The limit is a guard in the
  * insert's batch (two owners adding the last branch at once: one gets `branchLimit`); a name used
  * by another active branch, ignoring case, is `branchNameTaken` (the database's unique index).
  */
-export async function createBranch(db: Db, actor: Actor, input: CreateBranchInput): Promise<BranchSettings> {
+export async function createBranch(db: Db, actor: Actor, input: CreateBranchInput, key: string): Promise<BranchSettings> {
   const { tenantId } = actor
   if (!isKnownTimeZone(input.timezone)) throw unknownTimezone(input.timezone)
-  const id = newId()
+  async function work() {
+    const id = newId()
+    return {
+      statements: [
+        repo.insertBranchStatement(db, { id, tenantId, name: input.name, timezone: input.timezone, now: new Date() }),
+        repo.activeBranchesAtMost(db, tenantId, MAX_BRANCHES),
+        audit(db, actor, 'create', 'branch', id, { name: input.name, timezone: input.timezone }),
+      ],
+      response: { id },
+    }
+  }
   try {
-    await db.batch([
-      repo.insertBranchStatement(db, { id, tenantId, name: input.name, timezone: input.timezone, now: new Date() }),
-      repo.activeBranchesAtMost(db, tenantId, MAX_BRANCHES),
-      audit(db, actor, 'create', 'branch', id, { name: input.name, timezone: input.timezone }),
-    ])
+    const id = await createdOnce(db, { tenantId, actorId: actor.userId, operation: 'branches.branch.create', key }, input, work)
+    return await getBranchSettings(db, tenantId, id)
   }
   catch (error) {
     if (isUniqueViolation(error)) throw branchNameTaken(input.name)
     if (isStaleWrite(error)) throw branchLimit()
     throw error
   }
-  return getBranchSettings(db, tenantId, id)
 }
 
-/** Saves the fields sent, from the version read: details and hours together, audited. */
+/**
+ * Saves the fields sent, from the version read: details and hours together, audited. The time zone is
+ * locked once the branch has an order (D315): orders keep the business date they were placed on, and
+ * reports date sales by the branch's zone. An order placed during this save is caught in the batch;
+ * one priced before a zone change is refused by its own checkout guard (the branch's version).
+ */
 export async function updateBranchSettings(db: Db, actor: Actor, id: string, input: UpdateBranchSettingsInput): Promise<BranchSettings> {
   const { tenantId } = actor
   const branch = await loadBranch(db, tenantId, id)
   if (branch.status === 'archived') throw branchArchived()
   if ((branch.version ?? 1) !== input.version) throw branchChanged()
   if (input.timezone !== undefined && !isKnownTimeZone(input.timezone)) throw unknownTimezone(input.timezone)
+  const movesZone = input.timezone !== undefined && input.timezone !== branch.timezone
+  if (movesZone && await repo.branchHasOrders(db, tenantId, id)) throw timezoneLocked()
   let hours
   if (input.hours) {
     const problem = windowsProblem(input.hours, 'hours')
@@ -310,13 +346,14 @@ export async function updateBranchSettings(db: Db, actor: Actor, id: string, inp
     await db.batch([
       repo.touchBranchStatement(db, tenantId, id, input.version, changes),
       requireOneChange(db),
+      ...(movesZone ? [repo.requireNoBranchOrders(db, tenantId, id)] : []),
       ...(hours ? repo.replaceHoursStatements(db, tenantId, id, hours) : []),
       audit(db, actor, 'update', 'branch', id, { ...changed, ...(hours && { hours: { from: before, to: hours } }) }),
     ] as [Statement, ...Statement[]])
   }
   catch (error) {
     if (isUniqueViolation(error)) throw branchNameTaken(input.name ?? branch.name)
-    if (isStaleWrite(error)) throw branchChanged()
+    if (isStaleWrite(error)) throw movesZone && await repo.branchHasOrders(db, tenantId, id) ? timezoneLocked() : branchChanged()
     throw error
   }
   return getBranchSettings(db, tenantId, id)
@@ -387,19 +424,48 @@ export async function listTables(db: Db, tenantId: string, branchId: string, que
 }
 
 /**
- * Adds a table with its first QR. At most `MAX_BRANCH_TABLES` per branch (a soft cap, checked
- * before the write: two simultaneous adds at the limit can both pass).
+ * Checks a new table and plans its write, with its first QR. At most `MAX_BRANCH_TABLES` per branch (a
+ * soft cap, checked before the write: two simultaneous adds at the limit can both pass).
  */
-export async function createTable(db: Db, actor: Actor, branchId: string, input: CreateTableInput, qr: QrConfig): Promise<DiningTable> {
+async function planNewTable(db: Db, actor: Actor, branchId: string, input: CreateTableInput, qr: QrConfig): Promise<{ id: string, statements: Statement[] }> {
   await loadActiveBranch(db, actor.tenantId, branchId)
   if (await repo.countTables(db, actor.tenantId, branchId) >= MAX_BRANCH_TABLES) throw tableLimit()
   const id = newId()
   const hash = await tokenHash(await tableToken(qr.secret, id, 1))
-  await runTableBatch(db, [
-    repo.insertTableStatement(db, { id, tenantId: actor.tenantId, branchId, label: input.label, area: input.area, seats: input.seats, qrTokenHash: hash, now: new Date() }),
-    audit(db, actor, 'table.create', 'dining_table', id, { branchId, label: input.label, area: input.area, seats: input.seats }),
-  ], input.label)
+  return {
+    id,
+    statements: [
+      repo.insertTableStatement(db, { id, tenantId: actor.tenantId, branchId, label: input.label, area: input.area, seats: input.seats, qrTokenHash: hash, now: new Date() }),
+      audit(db, actor, 'table.create', 'dining_table', id, { branchId, label: input.label, area: input.area, seats: input.seats }),
+    ],
+  }
+}
+
+/** Adds a table. Every call makes one: a request goes through `createTableOnce`. */
+export async function createTable(db: Db, actor: Actor, branchId: string, input: CreateTableInput, qr: QrConfig): Promise<DiningTable> {
+  const { id, statements } = await planNewTable(db, actor, branchId, input, qr)
+  await runTableBatch(db, statements, input.label)
   return loadTable(db, actor.tenantId, branchId, id, qr)
+}
+
+/**
+ * A new table from a request (header `Idempotency-Key`): a retry after a lost answer gets the table
+ * already made, as it is now, never a second one. 404 when it was deleted since.
+ */
+export async function createTableOnce(db: Db, actor: Actor, branchId: string, input: CreateTableInput, key: string, qr: QrConfig): Promise<DiningTable> {
+  const scope = { tenantId: actor.tenantId, actorId: actor.userId, operation: 'branches.table.create', key }
+  async function work() {
+    const { id, statements } = await planNewTable(db, actor, branchId, input, qr)
+    return { statements, response: { id } }
+  }
+  try {
+    const id = await createdOnce(db, scope, { branchId, ...input }, work)
+    return await loadTable(db, actor.tenantId, branchId, id, qr)
+  }
+  catch (error) {
+    if (isUniqueViolation(error)) throw tableLabelTaken(input.label)
+    throw error
+  }
 }
 
 /** Renames the table or changes its area or seats; its QR stays the same. */

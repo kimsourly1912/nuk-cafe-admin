@@ -2,7 +2,7 @@ import type { PublicMenu, PublicMenuQuery } from '#shared/contracts/public-menu'
 import type { Db } from '#server/utils/batch'
 import { toIso } from '#server/utils/time'
 import { localDate } from '#server/utils/weekly-windows'
-import { getPublicBranch, listBranchOptions } from '#server/features/branches'
+import { getDefaultBranchId, getPublicBranch } from '#server/features/branches'
 import { notFound } from '#server/utils/errors'
 import { imageSets } from '#server/features/media'
 import type { RuleForCheck } from './availability.rules'
@@ -89,12 +89,12 @@ export async function loadCatalog(db: Db, tenantId: string, itemIds?: readonly s
 
 /**
  * What the tenant's branch sells at `now`: available items (in the branch's time zone), their versions marked
- * sold out or not there, and whether the branch is open. Without `branchId`, the first active branch
- * (D95). Unknown and archived branches are 404, and so is no branch at all. `itemIds` is internal
+ * sold out or not there, and whether the branch is open. Without `branchId`, the customers'
+ * default branch (D315). Unknown and archived branches are 404, and so is no branch at all. `itemIds` is internal
  * checkout/placement selection, never a browser query parameter; dynamic checks remain current.
  */
 export async function getPublicMenu(db: Db, tenantId: string, query: PublicMenuQuery, now = new Date(), itemIds?: readonly string[]): Promise<PublicMenu> {
-  const branchId = query.branchId ?? (await listBranchOptions(db, tenantId))[0]?.id
+  const branchId = query.branchId ?? await getDefaultBranchId(db, tenantId)
   if (!branchId) throw notFound('This branch')
   const branch = await getPublicBranch(db, tenantId, branchId, now)
   const [catalog, soldOut, promotions] = await Promise.all([

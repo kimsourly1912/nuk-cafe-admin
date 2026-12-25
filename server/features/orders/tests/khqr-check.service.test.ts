@@ -133,7 +133,7 @@ describe('checking a QR with Bakong', () => {
   })
 
   it('in riel: the amount in riel the QR was made for', async () => {
-    await setExchangeRate(db, owner, { khrPerUsd: 4100 }, monday('11:00'))
+    await setExchangeRate(db, owner, { version: 0, khrPerUsd: 4100 }, monday('11:00'))
     const orderId = await place()
     const charge = await createKhqrCharge(db, cashier, orderId, { currency: 'KHR' }, monday('12:02'))
     expect(charge.amount).toBe(toRiel(875, 4100))
@@ -276,7 +276,7 @@ describe('checking a QR with Bakong', () => {
   })
 
   it('records one payment when both USD and KHR charges are confirmed concurrently', async () => {
-    await setExchangeRate(db, owner, { khrPerUsd: 4100 }, monday('11:00'))
+    await setExchangeRate(db, owner, { version: 0, khrPerUsd: 4100 }, monday('11:00'))
     const orderId = await place()
     const usd = await createKhqrCharge(db, cashier, orderId, { currency: 'USD' }, monday('12:02'))
     const khr = await createKhqrCharge(db, colleague, orderId, { currency: 'KHR' }, monday('12:03'))
@@ -352,7 +352,7 @@ describe('checking a QR with Bakong', () => {
     expect(await checkKhqrCharge(db, colleague, orderId, usd.id, bakong.client, at(4_000))).toEqual({ status: 'unavailable', problem: 'error' })
     expect(bakong.asked).toHaveLength(2)
 
-    await setExchangeRate(db, owner, { khrPerUsd: 4100 }, monday('11:00'))
+    await setExchangeRate(db, owner, { version: 0, khrPerUsd: 4100 }, monday('11:00'))
     const khr = await createKhqrCharge(db, cashier, orderId, { currency: 'KHR' }, monday('12:02'))
     expect(await checkKhqrCharge(db, cashier, orderId, khr.id, bakong.client, at(4_001))).toEqual({ status: 'unavailable', problem: 'error' })
     expect(bakong.asked).toHaveLength(3)

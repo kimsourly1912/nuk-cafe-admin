@@ -93,14 +93,14 @@ describe('orders tenants', () => {
   })
 
   it('gives each cafe its own riel rate', async () => {
-    await setExchangeRate(db, ours.owner, { khrPerUsd: 4100 }, monday('08:00'))
+    await setExchangeRate(db, ours.owner, { version: 0, khrPerUsd: 4100 }, monday('08:00'))
     expect((await getExchangeRates(db, TEST_TENANT, NOON)).current?.khrPerUsd).toBe(4100)
-    expect(await getExchangeRates(db, OTHER, NOON)).toEqual({ current: null, history: [] })
+    expect(await getExchangeRates(db, OTHER, NOON)).toEqual({ version: 0, current: null, history: [] })
     expect((await listCounterQueue(db, theirs.cashier, NOON)).khrRate).toBeNull()
     const order = await theirs.place()
     await expectApiError(() => payOrder(db, theirs.cashier, order, { version: 1, method: 'cash_khr', khrPerUsd: 4100 }, crypto.randomUUID(), monday('12:05')), 409, 'NO_EXCHANGE_RATE')
 
-    await setExchangeRate(db, theirs.owner, { khrPerUsd: 4000 }, monday('09:00'))
+    await setExchangeRate(db, theirs.owner, { version: 0, khrPerUsd: 4000 }, monday('09:00'))
     expect([(await getExchangeRates(db, TEST_TENANT, NOON)).history.length, (await getExchangeRates(db, OTHER, NOON)).current?.khrPerUsd]).toEqual([1, 4000])
   })
 
@@ -159,8 +159,8 @@ describe('orders tenants', () => {
   })
 
   it('records the cafe on every audit row an action writes (D139)', async () => {
-    await setExchangeRate(db, theirs.owner, { khrPerUsd: 4000 }, monday('09:00'))
-    await setExchangeRate(db, ours.owner, { khrPerUsd: 4100 }, monday('09:00'))
+    await setExchangeRate(db, theirs.owner, { version: 0, khrPerUsd: 4000 }, monday('09:00'))
+    await setExchangeRate(db, ours.owner, { version: 0, khrPerUsd: 4100 }, monday('09:00'))
     const order = await theirs.place()
     await payOrder(db, theirs.cashier, order, { version: 1, method: 'cash_usd' }, crypto.randomUUID(), monday('12:05'))
     const rates = await db.select().from(auditEvents).where(eq(auditEvents.action, 'orders.exchange_rate.set'))
