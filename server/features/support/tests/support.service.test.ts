@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '#server/utils/batch'
-import { auditEvents, session, user } from '#server/db/tables'
+import { auditEvents, member, session, user } from '#server/db/tables'
 import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
 import { createAdmin, createTestDb, ensureTenant, TEST_TENANT } from '#server/tests/support/db'
@@ -62,6 +62,12 @@ describe('the owner allows platform support', () => {
     const racing = interleaved(db, () => allowSupport(db, ownerActor(), NOW))
     await expectApiError(() => allowSupport(racing, ownerActor(), NOW), 409, 'SUPPORT_ALREADY_ALLOWED')
     expect(await db.select().from(supportGrants)).toHaveLength(1)
+  })
+
+  it('isn\'t allowed by someone whose ownership ends while it is on its way', async () => {
+    const racing = interleaved(db, () => db.delete(member).where(eq(member.userId, owner.userId)))
+    await expectApiError(() => allowSupport(racing, ownerActor(), NOW), 403, 'FORBIDDEN')
+    expect(await db.select().from(supportGrants)).toEqual([])
   })
 
   it('ends at once with its visits; another cafe\'s grant or an ended one is 404', async () => {
@@ -182,6 +188,7 @@ describe('a super admin opens the cafe', () => {
   it('holds the last slots across cafes and sessions until the code checks finish', async () => {
     const now = new Date()
     await allowSupport(db, ownerActor(), now)
+    await db.insert(member).values({ id: 'owner-other', organizationId: OTHER, userId: owner.userId, role: 'owner', createdAt: now })
     await allowSupport(db, { ...ownerActor(), tenantId: OTHER }, now)
     // A failed check from before the upgrade still uses one slot.
     await db.insert(auditEvents).values({ actorId: SUPER, tenantId: TEST_TENANT, action: 'tenant.support.code-failed', targetType: 'support_grant', at: now })

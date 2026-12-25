@@ -5,7 +5,7 @@ import type { Db } from '#server/utils/batch'
 import { isStaleWrite, requireOneChange, tryGuardedBatch } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
-import { accountIdentities, isSuperadmin, tenantById } from '#server/features/identity'
+import { accountIdentities, forbidden, isSuperadmin, requireActiveCafeOwner, tenantById } from '#server/features/identity'
 import type { Actor, SessionUser, TenantPermission } from '#server/features/identity'
 import { actorAuditCountSince, auditStatement } from '#server/features/platform'
 import { grantNotFound, invalidCode, supportAlreadyAllowed, supportNotAllowed, supportNotPermitted, supportReadOnly, tooManyCodes, visitNotFound } from './support.errors'
@@ -64,14 +64,16 @@ export async function allowSupport(db: Db, actor: Actor, now = new Date()): Prom
   try {
     await db.batch([
       repo.requireNoActiveGrant(db, tenantId, now),
+      // Their ownership can end while this is on its way: the grant would outlive it (D319).
+      requireActiveCafeOwner(db, tenantId, actor.userId),
       repo.insertGrantStatement(db, { id, tenantId, grantedBy: actor.userId, grantedAt: now, expiresAt }),
       auditStatement(db, { userId: actor.userId, tenantId, requestId: actor.requestId }, { action: 'support.grant', targetType: 'support_grant', targetId: id, metadata: { expiresAt: toIso(expiresAt) } }),
     ])
   }
   catch (error) {
-    // Another owner allowed it meanwhile.
-    if (isStaleWrite(error)) throw supportAlreadyAllowed()
-    throw error
+    if (!isStaleWrite(error)) throw error
+    // Another owner allowed it meanwhile, or this one isn't an owner any more.
+    throw await repo.findActiveGrant(db, tenantId, now) ? supportAlreadyAllowed() : forbidden()
   }
   return getCafeSupport(db, tenantId, now)
 }

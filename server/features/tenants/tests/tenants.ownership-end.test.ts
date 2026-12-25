@@ -4,10 +4,11 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { apiContract } from '#shared/contracts/api'
 import { auditEvents, member, user } from '#server/db/tables'
 import { banAccount, disableStaff, getPlatformAccount, unbanAccount, updateStaffAccess } from '#server/features/identity'
-import type { Actor } from '#server/features/identity'
+import type { Actor, SessionUser } from '#server/features/identity'
 import { deliverDue, disconnectDestination, disconnectUnentitledChats, listDestinations, queueServerErrorAlert, sendTestMessage, setNotificationRule, telegramOverview } from '#server/features/notifications'
 import { notificationDeliveries, telegramDestinations } from '#server/features/notifications/notifications.schema'
 import { addOwner, getTenant, removeOwner, transferOwner } from '#server/features/tenants'
+import { allowSupport, getCafeSupport, openSupportVisit, supportActor, tenantSupport } from '#server/features/support'
 import { expectOutput } from '#server/tests/support/contract'
 import { addBranchStaff, createAdmin, createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
@@ -136,5 +137,50 @@ describe('private Telegram chats', () => {
     await disconnectUnentitledChats(db)
     expect(await statuses()).toEqual({ 'stays': 'connected', 'leaves': 'disconnected', 'group': 'connected', 'leaves-other': 'connected' })
     expect(await auditsOf('notifications.telegram.disconnect')).toEqual([{ tenantId: TEST_TENANT, actorId: null, targetId: 'leaves', metadata: { kind: 'private', reason: 'not-owner' } }])
+  })
+})
+
+describe('platform support the owner allowed', () => {
+  const visitor = { userId: SUPER.userId, sessionId: 'support-session' }
+  const ops = { id: SUPER.userId, email: 'super@example.com', name: 'Super', role: 'superadmin', twoFactorEnabled: true } as SessionUser
+  const reads = (tenantId: string) => supportActor(db, { user: ops, sessionId: visitor.sessionId, tenantId, method: 'GET', path: '/api/c/x/admin/me' }, { menu: ['read'] })
+  /** Support allowed in both cafes, with an open visit in each. */
+  async function allowInBoth(ours: Actor) {
+    await allowSupport(db, ours)
+    await allowSupport(db, { ...leaves, tenantId: OTHER })
+    await openSupportVisit(db, visitor, TEST_TENANT, async () => true)
+    await openSupportVisit(db, visitor, OTHER, async () => true)
+  }
+
+  it.each(Object.keys(ways))('ends in that cafe only, with its open visit, when they are %s', async (way) => {
+    await allowInBoth(leaves)
+    await ways[way]!()
+
+    expect(await tenantSupport(db, TEST_TENANT)).toBeNull()
+    expect(await reads(TEST_TENANT)).toBeUndefined()
+    expect(await tenantSupport(db, OTHER)).not.toBeNull()
+    expect(await reads(OTHER)).toMatchObject({ role: 'support' })
+    const actorId = way.endsWith('console') ? SUPER.userId : stays.userId
+    const { history: [grant] } = await getCafeSupport(db, TEST_TENANT)
+    expect(grant).toMatchObject({ active: false, endedBy: { id: actorId }, visits: [{ active: false, closedAt: expect.any(String) }] })
+    expect(await auditsOf('support.end')).toEqual([{ tenantId: TEST_TENANT, actorId, targetId: grant!.id, metadata: { userId: leaves.userId, reason: 'owner-lost' } }])
+  })
+
+  it('ends in every cafe for a ban, and an unban brings none back', async () => {
+    await allowInBoth(leaves)
+    await banAccount(db, SUPER, leaves.userId, { version: await accountVersion(), reason: REASON, until: null })
+    for (const tenantId of [TEST_TENANT, OTHER]) expect(await reads(tenantId)).toBeUndefined()
+    await unbanAccount(db, SUPER, leaves.userId, { version: await accountVersion() })
+    for (const tenantId of [TEST_TENANT, OTHER]) {
+      expect(await tenantSupport(db, tenantId)).toBeNull()
+      expect(await reads(tenantId)).toBeUndefined()
+    }
+  })
+
+  it('stays when another owner allowed it', async () => {
+    await allowInBoth(stays)
+    await ways['removed in the console']!()
+    expect(await reads(TEST_TENANT)).toMatchObject({ role: 'support' })
+    expect(await auditsOf('support.end')).toEqual([])
   })
 })

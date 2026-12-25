@@ -90,7 +90,7 @@ const mails = () => db.select({ kind: outboxMessages.kind, payload: outboxMessag
 
 const addDestination = async (tenantId: string) => {
   const id = newId()
-  await db.insert(telegramDestinations).values({ id, tenantId, kind: 'private', chatId: '12345', title: 'Staff chat' })
+  await db.insert(telegramDestinations).values({ id, tenantId, kind: 'group', chatId: '-12345', title: 'Staff chat' })
   return id
 }
 

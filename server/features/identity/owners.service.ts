@@ -4,6 +4,7 @@ import { requireOneChange } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { profileStatement } from '#server/features/customers'
 import { disconnectUnentitledChatsStatements } from '#server/features/notifications'
+import { endFormerOwnerGrantsStatements } from '#server/features/support'
 import * as accountsRepo from './accounts.repository'
 import { findTenantRole } from './identity.repository'
 import * as repo from './staff.repository'
@@ -85,12 +86,15 @@ export async function planNewOwner(db: Db, tenantId: string, person: { name: str
 
 /**
  * What ends with an ownership, for the batch that takes it away (removed, transferred, disabled or
- * demoted in Staff, banned): the person's private Telegram chats in that cafe, or in every cafe for a
- * ban (`tenantId` left out). Put it **after** the statements that change the membership or ban the
+ * demoted in Staff, banned): the person's private Telegram chats in that cafe and the platform support
+ * they allowed there, with its open visits; in every cafe for a ban (`tenantId` left out). Put it **after** the statements that change the membership or ban the
  * account: it ends only what the person is no longer entitled to by then.
  */
 export function ownershipEndStatements(db: Db, by: { userId: string, requestId?: string }, lost: { userId: string, tenantId?: string }, now: Date): Statement[] {
-  return disconnectUnentitledChatsStatements(db, by, lost, now)
+  return [
+    ...disconnectUnentitledChatsStatements(db, by, lost, now),
+    ...endFormerOwnerGrantsStatements(db, by, lost, now),
+  ]
 }
 
 /**

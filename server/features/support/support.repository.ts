@@ -1,9 +1,11 @@
-import { and, desc, eq, getTableColumns, gt, gte, isNull, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, gt, gte, inArray, isNull, lt, notExists, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
 import { requireAtMost, requireCount } from '#server/utils/batch'
 import { byId, firstRow, inTenant } from '#server/utils/query'
+import { ownerCanSignIn } from '#server/features/identity'
 import { auditRowsStatement } from '#server/features/platform'
+import { member } from '#server/db/tables'
 import { supportCodeReservations, supportGrants, supportVisits } from './support.schema'
 
 // --- Row types ---
@@ -134,6 +136,38 @@ export function closeGrantVisitsStatement(db: Db, tenantId: string, grantId: str
       isNull(supportVisits.closedAt),
       gt(supportVisits.expiresAt, now),
     ))
+}
+
+/**
+ * Across cafes: ends the grants in force that this person gave (in one cafe with `tenantId`, or
+ * everywhere) where they are no longer an owner who can sign in, and closes the open visits under
+ * them (D319). For the batch that takes the ownership away or bans the account: put it **after** the
+ * statements that do, so a grant is judged by what the batch leaves.
+ */
+export function endFormerOwnerGrantsStatements(db: Db, by: AuditBy, lost: { userId: string, tenantId?: string }, now: Date): Statement[] {
+  const grants = and(
+    eq(supportGrants.grantedBy, lost.userId),
+    lost.tenantId ? eq(supportGrants.tenantId, lost.tenantId) : undefined,
+    grantActive(now),
+    notExists(db.select({ id: member.id }).from(member).where(and(
+      eq(member.organizationId, supportGrants.tenantId),
+      eq(member.userId, supportGrants.grantedBy),
+      ownerCanSignIn(db),
+    ))),
+  )!
+  return [
+    auditRowsStatement(db, by, { action: 'support.end', targetType: 'support_grant' }, {
+      table: supportGrants,
+      tenantId: supportGrants.tenantId,
+      targetId: supportGrants.id,
+      where: grants,
+      metadata: sql`json_object('userId', ${supportGrants.grantedBy}, 'reason', 'owner-lost')`,
+      at: now,
+    }),
+    db.update(supportVisits).set({ closedAt: now })
+      .where(and(inArray(supportVisits.grantId, db.select({ id: supportGrants.id }).from(supportGrants).where(grants)), visitOpen(now))),
+    db.update(supportGrants).set({ endedAt: now, endedBy: by.userId }).where(grants),
+  ]
 }
 
 /** Aborts unless this visit of the cafe is still open. */
