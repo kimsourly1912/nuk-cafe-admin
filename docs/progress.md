@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### First load test: 5,000 users a day (2026-12-25)
+
+- [#NNN](https://github.com/kimsourly1912/nuk-cafe-admin/pull/NNN) adds `scripts/load.mjs` (local only, not in CI) and the [results](reviews/load-test-2026-12-25.md): yes, after fixes. Orders stayed right at 10 times a rush; without planner statistics some screens read a cafe's whole history, and D1's 10 GB is reached in about 13 months. No product code changed; fixes wait for the owner.
+
 ### Passwords and owners after a lost reply (2026-12-25)
 
 - [#440](https://github.com/kimsourly1912/nuk-cafe-admin/pull/440) refuses a temporary password as the new one on the reset link without using up the link, finds an owner already added or transferred when the reply was lost (D318 extended), and reads the account again after a password reset with a lost or conflicting reply.
