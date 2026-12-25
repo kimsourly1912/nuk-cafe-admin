@@ -1,4 +1,4 @@
-import type { QrImage } from '../../../app/utils/qr-code'
+import type { QrImage } from './qr-image'
 
 /**
  * Drawing pieces for flow pages' pictures (D304): a phone, a QR, a server, a database, arrows and

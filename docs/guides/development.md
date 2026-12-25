@@ -41,7 +41,7 @@ pnpm vitest run app/features/categories   # one feature's tests
 pnpm vitest run -t "refreshes once"
 ```
 
-**Which test command (D175):** while working, watch the file you're changing (`pnpm vitest --project server <path>`) or run `pnpm test:changed` after an edit. It follows imports, dynamic ones too, from every changed file: committed since `origin/main` (fetch first if it's old), staged, unstaged and untracked. A change to `package.json`, `vitest.config.ts` or a migration runs everything (`forceRerunTriggers`). **It misses files that tests read from disk instead of importing**: docs and tester pages (`pnpm test:docs` covers them), workflows (`test/unit/ci-workflows.test.ts`), and source that a test scans as text, such as page permissions (`test/unit/page-permissions.test.ts`) and the API's routes (`server/tests/routes.test.ts`, `server/tests/api-contract.test.ts`). It runs no e2e test. `pnpm test:fast` skips the `slow` tests (large data, whole sample menus, migration replays, password hashing); on an idle machine it saves only a few seconds, more while other checks run. Which one a PR needs: Checks below.
+**Which test command (D175):** while working, watch the file you're changing (`pnpm vitest --project server <path>`) or run `pnpm test:changed` after an edit. It follows imports, dynamic ones too, from every changed file: committed since `origin/main` (fetch first if it's old), staged, unstaged and untracked. A change to `package.json`, `vitest.config.ts` or a migration runs everything (`forceRerunTriggers`). **It misses files that tests read from disk instead of importing**: docs (`pnpm test:docs` covers them), workflows (`test/unit/ci-workflows.test.ts`), and source that a test scans as text, such as page permissions (`test/unit/page-permissions.test.ts`) and the API's routes (`server/tests/routes.test.ts`, `server/tests/api-contract.test.ts`). It runs no e2e test. `pnpm test:fast` skips the `slow` tests (large data, whole sample menus, migration replays, password hashing); on an idle machine it saves only a few seconds, more while other checks run. Which one a PR needs: Checks below.
 
 **Local e2e runs 4 files at a time (D172):** each file opens its own Chrome, and more workers starved them (Chrome launches past the 60 s hook timeout, cross-tab tests timing out). `E2E_WORKERS=<n>` overrides it; CI keeps Vitest's default.
 
@@ -54,8 +54,8 @@ The browser suite uses the CI runner's Google Chrome by default. In a workspace 
 
   | Level | What it covers | Run locally |
   |---|---|---|
-  | Docs only | Files under `docs/`, Markdown in the repository root, tester pages | `pnpm test:docs`. ESLint checks no Markdown, so there is nothing to lint |
-  | Small | A script, copy, a style, one component or one function. No contract, schema, permission, money or session change | `pnpm lint`, `pnpm typecheck`, `pnpm test:changed`, and the e2e file of the screen if a screen changed. `pnpm test:docs` too when a doc or a tester page's source changed (about 10 s: run it when unsure) |
+  | Docs only | Files under `docs/`, Markdown in the repository root | `pnpm test:docs`. ESLint checks no Markdown, so there is nothing to lint |
+  | Small | A script, copy, a style, one component or one function. No contract, schema, permission, money or session change | `pnpm lint`, `pnpm typecheck`, `pnpm test:changed`, and the e2e file of the screen if a screen changed. `pnpm test:docs` too when a doc changed (about 10 s: run it when unsure) |
   | Feature or server | A feature's behavior, a contract, a service, a repository, a schema | `pnpm lint`, `pnpm typecheck`, `pnpm test:unit`, and the feature's e2e files |
   | Shared or app-wide | A root composable or component, `app.config.ts`, a plugin, the build | As feature or server, plus the few e2e files most likely to break |
 
@@ -85,7 +85,7 @@ Commit messages: say what changed in the subject (`Add cross-tab logout`, `Fix o
 3. Server tests in the feature's `tests/` against SQLite built from the migrations: rules, each error code, permission cases, and a stale-version / race / replay case for every guarded or idempotent write (check that it fails with the guard removed). **A two-cafe isolation test** for every new table or query: create rows in two cafes and check that reads, updates and deletes from one never see or change the other's (model: `server/features/menu/tests/menu.tenants.test.ts`).
 4. The feature folder in `app/features/<feature>/` (copy Categories for composables/forms, Menu items for paginated lists), calling `apiClient` through `useApiQuery` / `useMutation`.
 5. Browser tests in `test/e2e/<feature>.test.ts` with `mockApi` and the typed fixtures in `test/e2e/support/mock-api.ts`.
-6. Update the server standard where it changed, the feature's reference page ([features.md](../reference/features.md) for its public API), the [plans index](../plans/README.md) row, decisions.md and the [progress entry](../README.md#maintenance-and-agent-loading). An admin screen also updates the assistant's help page (`server/features/assistant/help/`) and its screen page in `tester-docs/content/3.screens/` (D295, D300): what the screen does, its rules and cases, quoted messages, the verified date and commit.
+6. Update the server standard where it changed, the feature's reference page ([features.md](../reference/features.md) for its public API), the [plans index](../plans/README.md) row, decisions.md and the [progress entry](../README.md#maintenance-and-agent-loading). An admin screen also updates the assistant's help page (`server/features/assistant/help/`).
 
 ## Tests
 

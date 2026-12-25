@@ -1,5 +1,7 @@
 # App docs plan: the whole app, screen by screen
 
+> **Frozen ([D320](../decisions.md#d320-the-tester-docs-are-frozen-2026-12-25)).** The pages stay as they are, and the steps still open below won't be done.
+
 _2026-12-09. Built (D300), extending [tester-docs.md](tester-docs.md) (D295). One page per screen (owner's choice); the steps below were done in one batch, except the e2e screenshots._
 
 ## Goal (owner, 2026-12-09)
