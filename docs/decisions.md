@@ -1327,6 +1327,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
   - server `staff.service.test.ts` +5: the new password works and the old one doesn't, sessions end, must change; a person who had changed theirs and another admin; the audit entry without the password; own account, stale version, a customer, a disabled staff member and an unknown account refused; **two admins resetting at once: one wins and only its password works** (checked to fail with `requireOneChange` removed: both "succeed" and one handed-over password is dead). `identity.permissions.test.ts`: only admins hold `reset-password`.
   - e2e `staff.test.ts` +3 (mocked API): confirm, the version sent, the password shown once with the reset wording; Cancel sends nothing; one's own row has it disabled with the reason.
   - lint, typecheck, unit + server 783.
+- **Follow-up (2026-12-24, D316):** the reset is only for an account this cafe created.
 
 ### D116: Consistent Nuxt server import aliases, 2026-10-01
 
@@ -3771,3 +3772,15 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **Rule B:** the time zone is locked once the branch has an order of any status. The save's batch checks it again (409 `TIMEZONE_LOCKED`), so an order placed at the same moment can't slip through; an order priced before a zone change is refused by its own checkout guard (D257). Other settings still save, also with the unchanged zone sent along. Stored orders and report logic stay as they are.
 - **Alternatives:** a default chosen by the owner in Branch settings: a new column and a new control for what the hours already say. Dating old sales by the zone they were made in: a zone on every order, and a change to every report.
 - **Consequences:** a branch opened with a wrong time zone must be corrected before its first order. After that, it takes a new branch. A new branch doesn't reach customers without a choice until it has hours, and can then become the default if its name comes first.
+
+### D316: Staff access and existing accounts: the cafe that made it, and a confirmed email (2026-12-24)
+
+- **Context:** a cafe can add a new person, whose account it creates, or someone who already has an account (D49). The second kind belongs to the person, so the cafe's tools and the way access is given must treat it as theirs.
+- **Decision** (owner):
+  - **A cafe resets the password only of an account that this cafe created.** Anyone else uses "Forgot password?". This narrows D115. The record is this cafe's own audit row (`staff.create` with `existingAccount: false`, or an owner the platform added to it as a new account), checked again in the batch. No record means no. The platform's own account tools are unchanged.
+  - **An existing account gets staff or owner access only when its email is confirmed**, on every path that gives access, checked again in the batch. Changing access asks it only when the change gives more.
+  - **An account made by a cafe or the platform starts unconfirmed** until the person confirms the email. The cafe it was made for manages it meanwhile: adds it again, changes its access. Another cafe, or owning another one, waits for the confirmation. A password reset by the cafe makes it unconfirmed again.
+  - **An email is confirmed by its signed-in account or by a password reset.** The confirmation link works in a browser signed in to that account once its password is the person's own; it starts no session and signs the account's other devices out. A reset by email on an unconfirmed account confirms it and ends the sessions and two-step sign-in it had; an account marked confirmed keeps its two-step sign-in, and so does a super admin.
+  - **Accounts made before this** were marked confirmed when they were made. They need one reset by email before another cafe can add them.
+- **Alternatives:** a new column for the cafe that created an account needs a migration and can't be filled in better than from the audit. The same goes for a column that says who confirmed an email: a missing `startsUnconfirmed` in the creation entry marks the earlier accounts. Asking for a confirmed email before anyone may order was already refused (D156).
+- **Consequences:** `audit_events` rows for `staff.create`, `tenant.owner.add`, `tenant.owner.transfer` and `identity.email.confirm` now decide something: never delete them or rename their metadata without moving this rule. Accounts with no such row can't be reset by the cafe. Someone who opens the confirmation link on another device signs in once first. Access given before this decision stays as it is.

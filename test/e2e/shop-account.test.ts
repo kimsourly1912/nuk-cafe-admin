@@ -325,6 +325,50 @@ describe('verifying the email', () => {
     expect(await banner.count()).toBe(0)
   })
 
+  // Both need an account of their own: signed up here, through the real sign-up (D316).
+  async function signUpElsewhere(name: string) {
+    const customer = { name, email: `${name.toLowerCase()}-${Date.now()}@example.com`, password: 'long-enough-password-9' }
+    const response = await fetch(url('/api/auth/sign-up/email'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'origin': new URL(url('/')).origin, ...clientHeaders() },
+      body: JSON.stringify({ ...customer, callbackURL: '/email-verified?redirect=%2Fc%2Fnuk' }),
+    })
+    expect(response.status).toBe(200)
+    return customer
+  }
+
+  it('opened in another browser, the link asks for a sign-in first, then confirms (D316)', async () => {
+    const customer = await signUpElsewhere('Kunthea')
+    const { page } = await open('/sign-in')
+    await page.goto(await mailLink(customer.email, 'identity.verify-email'), { waitUntil: 'hydration' })
+    await heading(page, 'Sign in to confirm your email').waitFor()
+    expect(await heading(page, 'Email verified').count()).toBe(0)
+    await page.getByRole('link', { name: 'Reset the password' }).waitFor()
+    await page.getByRole('link', { name: 'Sign in', exact: true }).click()
+    await signIn(page, customer)
+    await heading(page, 'Email verified').waitFor()
+    await page.getByText(`You're signed in as ${customer.name}.`).waitFor()
+    const address = new URL(page.url())
+    expect(address.pathname).toBe('/email-verified')
+    expect(address.searchParams.get('token')).toBeNull()
+    expect(address.searchParams.get('redirect')).toBe('/c/nuk')
+  })
+
+  it('signed in to another account, the link says so and offers to switch (D316)', async () => {
+    allowBrowserProblems(/GET \/api\/auth\/verify-email.* → 403/)
+    const customer = await signUpElsewhere('Rithy')
+    const { page } = await open('/sign-in?redirect=/c/nuk')
+    await signIn(page, seed.customers.verified)
+    await page.waitForURL(url('/c/nuk'))
+    await page.goto(await mailLink(customer.email, 'identity.verify-email'), { waitUntil: 'hydration' })
+    await heading(page, 'This link is for another account').waitFor()
+    await button(page, 'Sign out and use the other account').click()
+    await page.waitForURL(u => u.pathname === '/sign-in')
+    await signIn(page, customer)
+    await heading(page, 'Email verified').waitFor()
+    await page.getByText(`You're signed in as ${customer.name}.`).waitFor()
+  })
+
   it('a link that doesn\'t work says so; signed out, a new one comes after signing in', async () => {
     const { page, problems } = await open('/email-verified?error=TOKEN_EXPIRED')
     await heading(page, 'This link doesn\'t work anymore').waitFor()

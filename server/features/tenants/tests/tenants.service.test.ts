@@ -7,7 +7,7 @@ import type { Db } from '#server/utils/batch'
 import { account, auditEvents, branches, branchStaff, member, organization, session, user } from '#server/db/tables'
 import { customerProfiles } from '#server/features/customers/customers.schema'
 import { orders } from '#server/features/orders/orders.schema'
-import { addBranchStaff, createAdmin, createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { addBranchStaff, createAdmin, createTestDb, createUser, ensureTenant, insertBranch, setEmailConfirmed, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
 import { changeTenantSlug, checkSlug, countTenants, createTenant, currentSlugFor, getCafeProfile, getCafeSettings, getOwnerAccount, getTenant, listAccountCafes, listTenants, resumeTenant, searchOwnerAccounts, seedTenant, suspendTenant, updateCafeSettings } from '#server/features/tenants'
@@ -164,6 +164,9 @@ describe('a new cafe for an existing account (D146, D185)', () => {
     await db.update(user).set({ name: 'Zoe' }).where(eq(user.id, zoe.userId))
     await nameTenant(TEST_TENANT, 'NUK Cafe')
     const { owner: bea } = await createTenant(db, admin, input())
+    // Made with the first cafe: a second one needs their confirmed email (D316).
+    await expectApiError(() => createTenant(db, admin, input({ name: 'Apple Tea', slug: 'apple-tea', owner: existing(bea.id) })), 409, 'EMAIL_NOT_VERIFIED', ['owner.userId'])
+    await setEmailConfirmed(db, bea.id)
     await createTenant(db, admin, input({ name: 'Apple Tea', slug: 'apple-tea', owner: existing(bea.id) }))
     const customer = await createUser(db, 'carl@example.com', 'Carl')
     const staff = await createUser(db, 'sam@example.com', 'Sam')
@@ -302,6 +305,23 @@ describe('a new cafe for an existing account (D146, D185)', () => {
     const racing = interleaved(db, () => makeGuest(customer.id))
     await expectApiError(() => createTenant(racing, admin, input({ owner: existing(customer.id) })), 422, 'VALIDATION_FAILED', ['owner.userId'])
     expect(await tenantCount()).toBe(1)
+  })
+
+  it('needs the chosen account\'s email to be confirmed, before and at the save; then it is allowed (D316)', async () => {
+    const customer = await createUser(db, 'carl@example.com', 'Carl')
+    const [{ updatedAt }] = await db.select({ updatedAt: user.updatedAt }).from(user).where(eq(user.id, customer.id)) as [{ updatedAt: Date }]
+    const setConfirmed = (emailVerified: boolean) => db.update(user).set({ emailVerified, updatedAt }).where(eq(user.id, customer.id))
+    await setConfirmed(false)
+    await expectApiError(() => createTenant(db, admin, input({ owner: existing(customer.id) })), 409, 'EMAIL_NOT_VERIFIED', ['owner.userId'])
+    await expectApiError(() => createTenant(db, admin, input({ ownerEmail: 'carl@example.com' })), 409, 'EMAIL_NOT_VERIFIED', ['owner.email'])
+    await setConfirmed(true)
+    const racing = interleaved(db, () => setConfirmed(false))
+    await expectApiError(() => createTenant(racing, admin, input({ owner: existing(customer.id) })), 409, 'EMAIL_NOT_VERIFIED', ['owner.userId'])
+    expect(await tenantCount()).toBe(1)
+    expect(await db.select({ n: count() }).from(member)).toEqual([{ n: 0 }])
+
+    await setConfirmed(true)
+    await expect(createTenant(db, admin, input({ owner: existing(customer.id) }))).resolves.toMatchObject({ owner: { email: 'carl@example.com' } })
   })
 })
 

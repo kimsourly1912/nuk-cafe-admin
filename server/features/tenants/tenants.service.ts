@@ -9,14 +9,14 @@ import { notFound } from '#server/utils/errors'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import { activeBranchCounts, firstBranchStatement } from '#server/features/branches'
-import { accountForEmail, accountWorkspaces, activeOwnerCounts, otherOwnerCanSignIn, ownerCandidates, ownershipFacts, planExistingOwner, planNewOwner, planOwnerRemoval, planStaffCreate, requireAnOwner, requireEligibleAccount, staffCounts, tenantOwners } from '#server/features/identity'
+import { accountForEmail, accountWorkspaces, activeOwnerCounts, emailConfirmed, otherOwnerCanSignIn, ownerCandidates, ownershipFacts, planExistingOwner, planNewOwner, planOwnerRemoval, planStaffCreate, requireAnOwner, requireEligibleAccount, staffCounts, tenantOwners } from '#server/features/identity'
 import type { Actor, OwnerAccount, OwnerAddPlan, SessionUser } from '#server/features/identity'
 import { assetUrls, attachStatements, mediaNotAvailable, releaseStatement } from '#server/features/media'
 import { orderActivity } from '#server/features/orders'
 import { tenantSupport } from '#server/features/support'
 import { auditStatement } from '#server/features/platform'
 import type { AuditActor } from '#server/features/platform'
-import { accountExists, accountNotEligible, alreadyOwner, alreadySuspended, emailUnavailable, lastOwner, notesChanged, notSuspended, ownerAccountChanged, ownerNotFound, ownershipChanged, ownOwnership, sameSlug, slugTaken, tenantChanged, tenantNotFound } from './tenants.errors'
+import { accountExists, accountNotEligible, alreadyOwner, alreadySuspended, emailUnavailable, lastOwner, notesChanged, notSuspended, ownerAccountChanged, ownerEmailNotConfirmed, ownerNotFound, ownershipChanged, ownOwnership, sameSlug, slugTaken, tenantChanged, tenantNotFound } from './tenants.errors'
 import * as repo from './tenants.repository'
 import type { TenantRow } from './tenants.repository'
 
@@ -121,6 +121,12 @@ export async function checkSlug(db: Db, slug: string): Promise<SlugAvailability>
   return { slug, available: !await repo.findSlugOwner(db, slug) }
 }
 
+/** Why "Create new account" can't use an email that has an account. */
+async function emailTaken(db: Db, known: { id: string, eligible: boolean }) {
+  if (!known.eligible) return emailUnavailable()
+  return await emailConfirmed(db, known.id) ? accountExists() : ownerEmailNotConfirmed('owner.email')
+}
+
 /**
  * The first owner's account: an existing account by id (registered and not disabled; its name and
  * email are the account's own), or a new person by name and email. A new person's email must have
@@ -131,10 +137,11 @@ async function resolveOwner(db: Db, owner: CreateTenantInput['owner']): Promise<
   if (owner.kind === 'existing') {
     const [account] = await ownerCandidates(db, { userId: owner.userId })
     if (!account) throw accountNotEligible()
+    if (!await emailConfirmed(db, account.id)) throw ownerEmailNotConfirmed('owner.userId')
     return { name: account.name, email: account.email, userId: account.id }
   }
   const known = await accountForEmail(db, owner.email)
-  if (known) throw known.eligible ? accountExists() : emailUnavailable()
+  if (known) throw await emailTaken(db, known)
   return { name: owner.name, email: owner.email }
 }
 
@@ -189,6 +196,7 @@ export async function planTenantCreate(db: Db, actor: PlatformActor, input: Crea
     if (isStaleWrite(error)) {
       // The chosen account's version moved, or it can't own a cafe any more.
       if (ownerInput.userId && !(await ownerCandidates(db, { userId: ownerInput.userId })).length) throw accountNotEligible()
+      if (ownerInput.userId && !await emailConfirmed(db, ownerInput.userId)) throw ownerEmailNotConfirmed('owner.userId')
       throw ownerAccountChanged()
     }
     throw error
@@ -307,13 +315,14 @@ export async function changeTenantSlug(db: Db, actor: PlatformActor, id: string,
 async function planAddition(db: Db, actor: PlatformActor, tenantId: string, owner: NewCafeOwner, now: Date): Promise<OwnerAddPlan> {
   if (owner.kind === 'new') {
     const known = await accountForEmail(db, owner.email)
-    if (known) throw known.eligible ? accountExists() : emailUnavailable()
+    if (known) throw await emailTaken(db, known)
     return planNewOwner(db, tenantId, owner, now)
   }
   if (owner.userId === actor.userId) throw ownOwnership()
   const facts = (await ownerCandidates(db, { userId: owner.userId })).length ? await ownershipFacts(db, tenantId, owner.userId) : undefined
   if (!facts) throw accountNotEligible()
   if (facts.role === 'owner') throw alreadyOwner()
+  if (!await emailConfirmed(db, owner.userId)) throw ownerEmailNotConfirmed('owner.userId')
   return planExistingOwner(db, tenantId, facts, now)
 }
 
@@ -332,6 +341,7 @@ async function runOwnershipBatch(db: Db, tenantId: string, version: number, stat
     const current = await repo.findTenant(db, tenantId)
     if (!current || versionOf(current) !== version) throw tenantChanged()
     if (change.owner?.kind === 'existing' && !(await ownerCandidates(db, { userId: change.owner.userId })).length) throw accountNotEligible()
+    if (change.owner?.kind === 'existing' && !await emailConfirmed(db, change.owner.userId)) throw ownerEmailNotConfirmed('owner.userId')
     if (change.removing && !change.owner && !await otherOwnerCanSignIn(db, tenantId, change.removing)) throw lastOwner()
     throw ownershipChanged()
   }
@@ -351,7 +361,7 @@ export async function addOwner(db: Db, actor: PlatformActor, tenantId: string, i
   await runOwnershipBatch(db, tenantId, input.version, [
     ...ownershipVersion(db, tenantId, input.version),
     ...plan.statements,
-    audit(db, actor, tenantId, 'tenant.owner.add', { ownerId: plan.userId, newAccount: plan.temporaryPassword !== null, reason: input.reason }),
+    audit(db, actor, tenantId, 'tenant.owner.add', { ownerId: plan.userId, newAccount: plan.temporaryPassword !== null, ...(plan.temporaryPassword === null ? {} : { startsUnconfirmed: true }), reason: input.reason }),
   ], { owner: input.owner })
   return { tenant: await getTenant(db, tenantId), temporaryPassword: plan.temporaryPassword }
 }
@@ -398,7 +408,7 @@ export async function transferOwner(db: Db, actor: PlatformActor, tenantId: stri
     ...plan.statements,
     ...removal.statements,
     requireAnOwner(db, tenantId),
-    audit(db, actor, tenantId, 'tenant.owner.transfer', { fromId: fromUserId, toId: plan.userId, newAccount: plan.temporaryPassword !== null, staysStaff: removal.staysStaff, reason: input.reason }),
+    audit(db, actor, tenantId, 'tenant.owner.transfer', { fromId: fromUserId, toId: plan.userId, newAccount: plan.temporaryPassword !== null, ...(plan.temporaryPassword === null ? {} : { startsUnconfirmed: true }), staysStaff: removal.staysStaff, reason: input.reason }),
   ], { owner: input.owner, removing: fromUserId })
   return { tenant: await getTenant(db, tenantId), temporaryPassword: plan.temporaryPassword }
 }

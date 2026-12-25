@@ -1,4 +1,5 @@
 import { useIntervalFn } from '@vueuse/core'
+import { ofetch } from 'ofetch'
 import type { CustomerAccount, DeleteAccountInput, GuestCustomer, ShopMe } from '#shared/contracts/account'
 import type { ChangePasswordTarget } from '~/utils/account-cafes'
 import type { ApiFetchOptions, ApiQueryRequest } from '~/utils/api-fetch'
@@ -208,6 +209,20 @@ export function useAccountActions() {
     await authFetch('/send-verification-email', { email, callbackURL: verifyCallback(from) })
   }
 
+  /** Confirms the email with the link's token, as the signed-in account (D316): refused for anyone else. */
+  async function confirmEmail(token: string) {
+    const startedIn = identity.generation.value
+    try {
+      // Not `apiFetch`: Better Auth answers 401 for an expired link, which isn't a lost session.
+      await ofetch('/api/auth/verify-email', { query: { token }, retry: 0, timeout: 30_000 })
+    }
+    catch (error) {
+      identity.assertCurrent(startedIn)
+      throw ApiError.from(error)
+    }
+    identity.assertCurrent(startedIn)
+  }
+
   /** Answers the same whether or not the email has an account. */
   async function requestPasswordReset(form: ForgotPasswordForm, from?: unknown) {
     const link = accountLink(ACCOUNT_PATHS.resetPassword, from)
@@ -221,7 +236,7 @@ export function useAccountActions() {
     await identity.change('logout')
   }
 
-  return { signIn, finishSignIn, signUp, signInAsGuest, signOut, resendVerification, requestPasswordReset, resetPassword }
+  return { signIn, finishSignIn, signUp, signInAsGuest, signOut, resendVerification, confirmEmail, requestPasswordReset, resetPassword }
 }
 
 /**

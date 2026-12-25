@@ -137,6 +137,19 @@ describe('Google accounts', () => {
     }
   })
 
+  it('signing in again doesn\'t confirm an unconfirmed email (D316)', async () => {
+    await mockGoogle()
+    const { session } = await login()
+    const confirmed = async () => (await db.select({ emailVerified: authSchema.user.emailVerified }).from(authSchema.user).where(eq(authSchema.user.id, session!.user.id)))[0]!.emailVerified
+    expect(await confirmed()).toBe(true)
+    for (const mustChangePassword of [true, false]) {
+      await db.update(authSchema.user).set({ emailVerified: false, mustChangePassword }).where(eq(authSchema.user.id, session!.user.id))
+      const again = await login()
+      expect(Boolean(again.session)).toBe(!mustChangePassword)
+      expect(await confirmed()).toBe(false)
+    }
+  })
+
   it('creates a verified customer, stores no Google bearer tokens, and reuses that account on return', async () => {
     await ensureTenant(db)
     await ensureTenant(db, 'other-cafe')
@@ -276,12 +289,13 @@ describe('Google accounts', () => {
     await db.delete(authSchema.session)
     const [message] = await db.select().from(outboxMessages).where(eq(outboxMessages.kind, 'identity.verify-email'))
     const link = new URL((message!.payload as { url: string }).url)
+    // Signed out, the link confirms nothing and starts no session (D316).
     const verification = await auth.handler(new Request(link))
     expect(verification.status).toBe(302)
-    expect(verification.headers.get('location')).toBe('/')
+    expect(verification.headers.get('location')).toBe(`/email-verified?token=${link.searchParams.get('token')}`)
     expect(verification.headers.getSetCookie()).toHaveLength(0)
     expect(await db.select().from(authSchema.session)).toHaveLength(0)
-    await db.update(authSchema.user).set({ role }).where(eq(authSchema.user.id, created.response.user.id))
+    await db.update(authSchema.user).set({ role, emailVerified: true }).where(eq(authSchema.user.id, created.response.user.id))
     await mockGoogle()
     const response = await callback(await start())
     const challenge = sessionHeaders(response.headers)

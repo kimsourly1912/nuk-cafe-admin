@@ -1,19 +1,23 @@
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import * as authSchema from '#auth/schema'
+import { session, twoFactor, user as userTable } from '#server/db/tables'
 import { customerProfiles } from '#server/features/customers/customers.schema'
 import { normalizeMemberCode } from '#server/features/customers/customers.rules'
 import { ensureProfile } from '#server/features/customers/customers.service'
 import { outboxMessages } from '#server/features/platform/platform.schema'
 import { deliverOutbox } from '#server/features/platform/platform.service'
+import { confirmByLink } from '#server/features/identity/accounts.confirm'
+import { confirmByResetStatements } from '#server/features/identity/accounts.repository'
 import { accountMailHandlers, cloudflareEmailSender, consoleSender, MAIL_KINDS } from '#server/features/identity/identity.mail'
 import type { EmailBinding, MailMessage } from '#server/features/identity/identity.mail'
 import { authorizeCustomer } from '#server/features/identity/identity.service'
 import type { SessionUser } from '#server/features/identity/identity.types'
 import { createStaff, seedFirstOwner } from '#server/features/identity/staff.service'
-import { createTestAuth, sessionHeaders, signIn } from '#server/tests/support/auth'
+import { createTestAuth, sessionHeaders, signIn, TEST_SITE as SITE } from '#server/tests/support/auth'
 import type { TestAuth } from '#server/tests/support/auth'
 import { createTestDb, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { interleaved } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 
@@ -72,16 +76,156 @@ describe('sign-up', () => {
     expect(await authorizeCustomer(db, user, TEST_TENANT)).toMatchObject({ role: 'customer' })
   })
 
-  it('verifies the email from the link and signs in a customer without two-step sign-in', async () => {
+  it('verifies the email from the link in the browser signed in to the account', async () => {
     const { headers } = await signUp()
-    const { headers: verified } = await auth.api.verifyEmail({
-      query: { token: await tokenFrom(MAIL_KINDS.verifyEmail) },
-      returnHeaders: true,
-    })
+    await auth.api.verifyEmail({ query: { token: await tokenFrom(MAIL_KINDS.verifyEmail) }, headers })
     const user = await sessionUser(headers)
     expect(user).toMatchObject({ emailVerified: true })
-    expect(await sessionUser(sessionHeaders(verified))).toMatchObject({ id: user!.id, emailVerified: true })
     expect(await authorizeCustomer(db, user, TEST_TENANT)).toMatchObject({ role: 'customer' })
+  })
+})
+
+describe('confirming an email (D316)', () => {
+  const EMAIL = 'dara@example.com'
+  const NEW_PASSWORD = 'a password chosen from the email'
+  const link = async (callbackURL = '/email-verified?redirect=%2Fc%2Fnuk') => {
+    const url = new URL(`${SITE}/api/auth/verify-email`)
+    url.searchParams.set('token', await tokenFrom(MAIL_KINDS.verifyEmail))
+    url.searchParams.set('callbackURL', callbackURL)
+    return url
+  }
+  const accountRow = async () => (await db.select().from(userTable).where(eq(userTable.email, EMAIL)))[0]!
+  async function resetByEmail() {
+    await auth.api.requestPasswordReset({ body: { email: EMAIL, redirectTo: `${SITE}/reset-password` } })
+    const mails = await queued(MAIL_KINDS.resetPassword)
+    const token = new URL((mails.at(-1)!.payload as { url: string }).url).pathname.split('/').at(-1)!
+    await auth.api.resetPassword({ body: { token, newPassword: NEW_PASSWORD } })
+  }
+  /** Two-step sign-in with an authenticator app; returns the session it swaps to and a code maker. */
+  async function setUpTwoStep(headers: Headers) {
+    const setup = await auth.api.enableTwoFactor({ headers, body: { password: PASSWORD, method: 'totp' } })
+    if (setup.method !== 'totp') throw new Error('expected TOTP')
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+    const bits = [...new URL(setup.totpURI).searchParams.get('secret')!.replace(/=+$/, '')].map(c => alphabet.indexOf(c).toString(2).padStart(5, '0')).join('')
+    const secret = String.fromCharCode(...bits.match(/.{8}/g)!.map(byte => Number.parseInt(byte, 2)))
+    const code = async () => (await auth.api.generateTOTP({ body: { secret } })).code
+    const { headers: swapped } = await auth.api.verifyTOTP({ headers, body: { code: await code() }, returnHeaders: true })
+    return { headers: sessionHeaders(swapped), code }
+  }
+
+  it.each(['signed out', 'signed in to another account'])('asks for a sign-in, confirming nothing, in a browser %s', async (browser) => {
+    const { headers: own } = await signUp(EMAIL)
+    const url = await link()
+    const headers = browser === 'signed out' ? new Headers() : (await signUp('other@example.com')).headers
+    const sessions = await db.$count(session)
+    const response = await auth.handler(new Request(url, { headers }))
+    expect(response.status).toBe(302)
+    expect(response.headers.get('location')).toBe(`/email-verified?token=${url.searchParams.get('token')}&redirect=%2Fc%2Fnuk`)
+    expect(response.headers.getSetCookie()).toHaveLength(0)
+    expect(await db.$count(session)).toBe(sessions)
+    expect((await accountRow()).emailVerified).toBe(false)
+    await expect(auth.api.verifyEmail({ query: { token: url.searchParams.get('token')! }, headers })).rejects.toMatchObject({ statusCode: 403, body: { code: 'SIGN_IN_REQUIRED' } })
+
+    // The same link works after signing in, and starts no session of its own.
+    const confirmed = await auth.handler(new Request(url, { headers: own }))
+    expect(confirmed.headers.get('location')).toBe('/email-verified?redirect=%2Fc%2Fnuk')
+    expect(await db.$count(session)).toBe(sessions)
+    expect((await accountRow()).emailVerified).toBe(true)
+  })
+
+  it('the link signs the account\'s other devices out, and keeps this one', async () => {
+    const { headers } = await signUp(EMAIL)
+    const other = await signIn(auth, EMAIL, PASSWORD)
+    const response = await auth.handler(new Request(await link(), { headers }))
+    expect(response.headers.get('location')).toBe('/email-verified?redirect=%2Fc%2Fnuk')
+    expect(await sessionUser(headers)).toMatchObject({ emailVerified: true })
+    expect(await sessionUser(other)).toBeUndefined()
+  })
+
+  it('the link confirms nothing while the password is temporary, also when it becomes so at the save', async () => {
+    const { userId, headers } = await signUp(EMAIL)
+    const temporary = (mustChangePassword: boolean) => db.update(userTable).set({ mustChangePassword }).where(eq(userTable.id, userId))
+    const { session: own } = (await auth.api.getSession({ headers }))!
+    expect(await confirmByLink(interleaved(db, () => temporary(true)), userId, own.id)).toBe(false)
+    const url = await link()
+    const response = await auth.handler(new Request(url, { headers }))
+    expect(response.headers.get('location')).toContain('/email-verified?token=')
+    expect((await accountRow()).emailVerified).toBe(false)
+    expect(await sessionUser(headers)).toBeDefined()
+
+    await temporary(false)
+    await auth.handler(new Request(url, { headers }))
+    expect((await accountRow()).emailVerified).toBe(true)
+  })
+
+  it('the link confirms nothing once its session has ended', async () => {
+    const { userId, headers } = await signUp(EMAIL)
+    const { session: own } = (await auth.api.getSession({ headers }))!
+    expect(await confirmByLink(interleaved(db, () => db.delete(session)), userId, own.id)).toBe(false)
+    expect((await accountRow()).emailVerified).toBe(false)
+  })
+
+  it('never sends the browser to an address from the link', async () => {
+    await signUp(EMAIL)
+    const response = await auth.handler(new Request(await link('https://evil.example/email-verified?redirect=/c/nuk')))
+    expect(response.headers.get('location') ?? '').not.toContain('evil.example')
+    expect((await accountRow()).emailVerified).toBe(false)
+  })
+
+  it('a reset by email confirms it and leaves only the new password', async () => {
+    const { headers } = await signUp(EMAIL)
+    await resetByEmail()
+    expect(await accountRow()).toMatchObject({ emailVerified: true })
+    expect(await sessionUser(headers)).toBeUndefined()
+    await expect(signIn(auth, EMAIL, PASSWORD)).rejects.toThrow()
+    expect(await sessionUser(await signIn(auth, EMAIL, NEW_PASSWORD))).toMatchObject({ emailVerified: true })
+  })
+
+  it('a reset ends two-step sign-in set up before the email was confirmed, and a sign-in half done with it', async () => {
+    const { headers } = await signUp(EMAIL)
+    const { headers: enrolled, code } = await setUpTwoStep(headers)
+    const { headers: half } = await auth.api.signInEmail({ body: { email: EMAIL, password: PASSWORD }, returnHeaders: true })
+    const lastCode = await code()
+    await resetByEmail()
+    expect(await accountRow()).toMatchObject({ emailVerified: true, twoFactorEnabled: false })
+    expect(await db.$count(twoFactor)).toBe(0)
+    expect(await sessionUser(enrolled)).toBeUndefined()
+    await expect(auth.api.verifyTOTP({ headers: sessionHeaders(half), body: { code: lastCode } })).rejects.toThrow()
+    expect(await db.$count(session)).toBe(0)
+    expect(await sessionUser(await signIn(auth, EMAIL, NEW_PASSWORD))).toMatchObject({ email: EMAIL })
+  })
+
+  it.each(['a confirmed account', 'a super admin'])('a reset keeps two-step sign-in of %s', async (who) => {
+    const { headers } = await signUp(EMAIL)
+    await setUpTwoStep(headers)
+    await db.update(userTable).set(who === 'a super admin' ? { role: 'superadmin' } : { emailVerified: true }).where(eq(userTable.email, EMAIL))
+    await resetByEmail()
+    expect(await accountRow()).toMatchObject({ emailVerified: true, twoFactorEnabled: true })
+    expect(await db.$count(twoFactor)).toBe(1)
+    const { response } = await auth.api.signInEmail({ body: { email: EMAIL, password: NEW_PASSWORD }, returnHeaders: true })
+    expect(response).toMatchObject({ twoFactorRedirect: true })
+  })
+
+  it('ends a session started while the reset was saving', async () => {
+    const { userId, headers } = await signUp(EMAIL)
+    await db.batch(confirmByResetStatements(db, userId, new Date()))
+    expect(await sessionUser(headers)).toBeUndefined()
+    // Once confirmed, the same statements change nothing.
+    const later = await signIn(auth, EMAIL, PASSWORD)
+    await db.batch(confirmByResetStatements(db, userId, new Date()))
+    expect(await sessionUser(later)).toMatchObject({ emailVerified: true })
+  })
+
+  it('changes no other account', async () => {
+    const other = await signUp('other@example.com')
+    await setUpTwoStep(other.headers)
+    const read = async () => db.select().from(userTable).where(eq(userTable.id, other.userId))
+    const before = await read()
+    await signUp(EMAIL)
+    await resetByEmail()
+    expect(await read()).toEqual(before)
+    expect(await db.$count(twoFactor)).toBe(1)
+    expect(await db.$count(session)).toBe(1)
   })
 })
 
@@ -117,6 +261,7 @@ describe('customer profile', () => {
 
   it('is created when an existing account joins another cafe\'s staff', async () => {
     const { userId } = await signUp('sophea@example.com')
+    await db.update(userTable).set({ emailVerified: true }).where(eq(userTable.id, userId))
     const other = await ensureTenant(db, 'tenant-2')
     const branchId = newId()
     await insertBranch(db, { id: branchId, name: 'Their branch', timezone: 'Asia/Phnom_Penh', tenantId: other })

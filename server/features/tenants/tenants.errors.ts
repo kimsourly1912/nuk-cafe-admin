@@ -15,7 +15,7 @@ export const TenantErrorCodes = {
   CAFE_REQUEST_OPEN: 'CAFE_REQUEST_OPEN',
   /** This account can't ask for a cafe: a guest, or a super admin (who uses New cafe) (D288). */
   CAFE_REQUEST_NOT_ALLOWED: 'CAFE_REQUEST_NOT_ALLOWED',
-  /** Asking for a cafe needs a verified email (D288). */
+  /** Asking for a cafe needs a verified email (D288), and so does an existing account becoming an owner (D316). */
   EMAIL_NOT_VERIFIED: 'EMAIL_NOT_VERIFIED',
 } as const
 
@@ -51,6 +51,12 @@ export const accountNotEligible = () =>
 export const accountExists = () =>
   apiError(409, TenantErrorCodes.ACCOUNT_EXISTS, 'This email already has an account. Choose Use existing account to make them the owner.', {
     fieldErrors: { 'owner.email': ['This email already has an account: choose Use existing account'] },
+  })
+
+/** An existing account becomes an owner only once its email is confirmed (D316); `field` is where it was named. */
+export const ownerEmailNotConfirmed = (field: 'owner.userId' | 'owner.email') =>
+  apiError(409, TenantErrorCodes.EMAIL_NOT_VERIFIED, 'This person already has an account, but hasn\'t confirmed its email. They must confirm their email first: “Forgot password?” on the customer sign-in page does it.', {
+    fieldErrors: { [field]: ['They must confirm their email first'] },
   })
 
 /** The email's account can't own a cafe (a guest or disabled account), so there is nothing to choose instead. */

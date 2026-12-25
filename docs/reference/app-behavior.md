@@ -305,7 +305,7 @@ Tests: e2e `color-mode.test.ts`, `ui-foundations.test.ts` (dark shades).
 | Sign in from the header | Back to the same page afterwards (`?redirect=`); other hosts, the admin and sign-in/password pages go to the menu instead |
 | Already signed in, opening `/sign-in` or `/sign-up` | A skeleton shaped like the form until the browser knows the session, then moves on to the return page; the form never shows (D238; e2e `shop-account.test.ts`) |
 | Signed in, email not verified | A banner on the menu and a badge in the account menu, each with Resend email; one 60 s wait shared by every Resend in the tab |
-| The verification link | Verifies and signs in (Better Auth), lands on "Email verified"; expired, replaced or foreign: "This link doesn't work anymore", with a new link (signed in) or sign-in first |
+| The verification link | In the browser signed in to that account: confirms it, signs the other devices out, lands on "Email verified". Any other browser, or a temporary password: "Sign in to confirm your email" first (D316); expired, replaced or foreign: "This link doesn't work anymore", with a new link (signed in) or sign-in first |
 | The reset link | "Choose a new password", the token removed from the address bar; saving signs the account out everywhere and goes to sign-in, which says the password changed; expired or used: "This link doesn't work anymore" |
 | Forgot password for an unknown email | The same "If an account exists…" answer |
 | Signed in or out in another tab | The account is read again when this tab is next focused (data freshness), or at once from a tab of this site (the `account` invalidation) |

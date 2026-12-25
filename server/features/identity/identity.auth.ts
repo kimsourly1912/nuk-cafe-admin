@@ -1,6 +1,7 @@
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from 'better-auth/api'
 import { admin, anonymous, haveIBeenPwned, organization } from 'better-auth/plugins'
 import type { ServerAuthConfig } from '@nuxtjs/better-auth/config'
+import { verifyJWT } from 'better-auth/crypto'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { outboxStatement } from '#server/features/platform'
@@ -41,6 +42,18 @@ async function queueMail(db: Db, kind: string, to: string, url: string) {
  * succeeded: the token is gone by then.
  */
 const resetFor = new WeakMap<object, string>()
+
+/**
+ * Where a confirmation link opened without the account's session goes: our own page, which asks for
+ * the password and then confirms with the same token. Only the cafe page to come back to is taken
+ * from the link's callback, never an address (the page checks it again).
+ */
+function confirmEmailPage(token: string, callbackURL: string) {
+  const query = new URLSearchParams({ token })
+  const from = callbackURL.includes('?') ? new URLSearchParams(callbackURL.slice(callbackURL.indexOf('?') + 1)).get('redirect') : null
+  if (from) query.set('redirect', from)
+  return `/email-verified?${query}`
+}
 
 /** Super admins must keep two-step sign-in (D188): `authorizePlatform` checks it, this keeps it on. */
 const isSuperAdmin = (role: unknown) => typeof role === 'string' && role.split(',').some(r => r.trim() === 'superadmin')
@@ -103,14 +116,26 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
     databaseHooks: {
       user: {
         update: {
-          after: async (user, ctx) => {
-            if (ctx?.path !== '/verify-email' || !user.emailVerified || !user.twoFactorEnabled) return
-            // Better Auth verifies the email before checking autoSignInAfterVerification. Replace
-            // options on this request's context so ordinary verification links still sign in.
-            ctx.context.options = {
-              ...ctx.context.options,
-              emailVerification: { ...ctx.context.options.emailVerification, autoSignInAfterVerification: false },
+          // A confirmation link confirms the email only in a browser signed in to that account (D316):
+          // opening the link proves the inbox, the session proves the password. Here, at the write,
+          // Better Auth has already accepted the token and found an unconfirmed account.
+          before: async (data, ctx) => {
+            if (!ctx || !data.emailVerified) return
+            // Better Auth confirms an unconfirmed email when its linked Google account signs in. Here only
+            // the link and a reset by email do (D316).
+            if (ctx.path?.startsWith('/callback/') || ctx.path === '/sign-in/social') return { data: { emailVerified: false } }
+            if (ctx.path !== '/verify-email') return
+            const token = String(ctx.query?.token ?? '')
+            const link = await verifyJWT<{ email?: string }>(token, ctx.context.secret)
+            const session = await getSessionFromCtx(ctx)
+            if (link?.email && session?.user.email.toLowerCase() === link.email.toLowerCase()) {
+              // Loaded here: the module reads this file to build the schema the repository imports.
+              const { confirmByLink } = await import('./accounts.confirm')
+              // Our batch confirms it together with its guards; Better Auth's own write then changes nothing.
+              if (await confirmByLink(db, session.user.id, session.session.id)) return { data: { emailVerified: undefined, updatedAt: new Date() } }
             }
+            if (ctx.query?.callbackURL) throw ctx.redirect(confirmEmailPage(token, String(ctx.query.callbackURL)))
+            throw new APIError('FORBIDDEN', { code: 'SIGN_IN_REQUIRED', message: 'Sign in to this account to confirm its email.' })
           },
         },
       },
@@ -118,18 +143,12 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
         create: {
           before: async (session, ctx) => {
             if (!ctx) return
-            const verifyingEmail = ctx.path === '/verify-email'
-            if (!verifyingEmail && !ctx.path?.startsWith('/callback/') && ctx.path !== '/sign-in/social') return
+            // A confirmation link never signs anyone in (D316): `autoSignInAfterVerification` is off, and
+            // this holds if Better Auth reaches a session some other way.
+            if (ctx.path === '/verify-email') throw new APIError('FORBIDDEN', { code: 'SIGN_IN_REQUIRED', message: 'Sign in to continue.' })
+            if (!ctx.path?.startsWith('/callback/') && ctx.path !== '/sign-in/social') return
             const user = await ctx.context.internalAdapter.findUserById(session.userId)
             const flags = user as ProtectedAccountFlags | null
-            if (verifyingEmail) {
-              // Check again at creation if enrollment changed during verification or Better Auth
-              // reaches a different branch of this endpoint.
-              if (!flags || flags.twoFactorEnabled) {
-                throw new APIError('FORBIDDEN', { code: 'TWO_FACTOR_REQUIRED', message: 'Sign in to continue.' })
-              }
-              return
-            }
             // Google uses the native two-factor challenge through googleTwoFactor. Other OAuth
             // paths and protected accounts remain refused, each with its own reason (D299).
             const refusal = flags ? googleRefusal(flags) : 'GOOGLE_PASSWORD_REQUIRED'
@@ -165,7 +184,8 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
     },
     emailVerification: {
       sendOnSignUp: true,
-      autoSignInAfterVerification: true,
+      // The link needs the account's own session already (D316).
+      autoSignInAfterVerification: false,
       expiresIn: DAY,
       sendVerificationEmail: async ({ user, url }) => queueMail(db, MAIL_KINDS.verifyEmail, user.email, url),
     },
@@ -257,6 +277,13 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
           ? ctx.context.session?.user.id
           : ctx.path === '/reset-password' ? resetFor.get(ctx.context) : undefined
         if (userId) await ctx.context.internalAdapter.updateUser(userId, { mustChangePassword: false })
+        // The reset link reached the inbox, so it confirms the email too, and whatever was set up on
+        // the account before that ends (D316). Nothing changes for an account confirmed already.
+        if (userId && ctx.path === '/reset-password') {
+          // Loaded here: the module reads this file to build the schema the repository imports.
+          const { confirmByReset } = await import('./accounts.confirm')
+          await confirmByReset(db, userId)
+        }
         // Setting up two-step sign-in (D188) ends the account's other sessions: a device signed in
         // before it, with the password alone, must not count as two-step. Only setup swaps the
         // session (a sign-in's code check starts from none), so the old and new sessions differ.

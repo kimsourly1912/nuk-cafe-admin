@@ -1,13 +1,15 @@
 <script setup lang="ts">
 /**
- * Where the verification link lands (step 5.2, D97). Better Auth has verified the email and signed
- * the person in, or sent `?error=` (the link expired, was already replaced, or isn't ours: the page
- * says "doesn't work anymore" for all of them). A new link comes from here when signed in, else
- * after signing in.
+ * Where the verification link lands (step 5.2, D97). Better Auth has verified the email, or sent
+ * `?error=` (the link expired, was already replaced, or isn't ours: the page says "doesn't work
+ * anymore" for all of them). A new link comes from here when signed in, else after signing in.
+ *
+ * A link opened in a browser that isn't signed in to its account arrives with `?token=` instead
+ * (D316): nothing is confirmed yet. The page asks for a sign-in, comes back here and confirms.
  */
 import { useAccountActions, useAccountSession, useResendCooldown } from '../composables/useCustomerAccount'
 import { useAccountForm } from '../composables/useAccountForm'
-import { ACCOUNT_PATHS, accountBackLabel, accountLink } from '../utils/account'
+import { ACCOUNT_PATHS, accountBackLabel, accountLink, isDeadLink, needsOwnSignIn } from '../utils/account'
 import { useAccountHome } from '../composables/useAccountHome'
 import AccountFrame from './AccountFrame.vue'
 import FormErrorAlert from './FormErrorAlert.vue'
@@ -17,12 +19,15 @@ const route = useRoute()
 const home = useAccountHome()
 const failed = computed(() => typeof route.query.error === 'string')
 
+/** Still to confirm, with this token. */
+const token = computed(() => (typeof route.query.token === 'string' ? route.query.token : undefined))
+
 const { account, known, error: sessionError, refresh } = useAccountSession({ fresh: true })
 const nuxtApp = useNuxtApp()
 let announced = false
 // Verification may have changed this browser's cookie on the server, outside the auth transport.
-watch(known, (ready) => {
-  if (ready && !failed.value && account.value && !announced) {
+watch([known, token], ([ready]) => {
+  if (ready && !failed.value && !token.value && account.value && !announced) {
     announced = true
     void nuxtApp.callHook('app:auth-changed', 'login')
   }
@@ -31,14 +36,62 @@ const verifyReturn = computed(() => {
   const link = accountLink(ACCOUNT_PATHS.verifyEmail, route.query.redirect)
   return typeof link === 'string' ? link : `${link.path}?${new URLSearchParams(link.query)}`
 })
-const { resendVerification } = useAccountActions()
+const { resendVerification, confirmEmail, signOut } = useAccountActions()
 const assertActive = useAuthCompletion()
 const { waiting, start: startCooldown, waitLabel } = useResendCooldown('verify')
 const { saving, formError, submit } = useAccountForm()
 const sent = ref(false)
-watch(useSessionIdentity().generation, () => {
+/** The link is for another account than the one signed in here. */
+const otherAccount = ref(false)
+const confirmError = shallowRef<ApiError>()
+const { generation } = useSessionIdentity()
+watch(generation, () => {
   sent.value = false
+  otherAccount.value = false
+  confirmError.value = undefined
 })
+
+/** Drops the token from the address: confirmed, or `error` when the link doesn't work. */
+function finish(error?: string) {
+  const { token: _token, ...query } = route.query
+  return navigateTo({ path: route.path, query: { ...query, ...(error ? { error } : {}) } }, { replace: true })
+}
+
+let confirming = false
+async function confirm() {
+  if (!token.value || confirming) return
+  confirming = true
+  confirmError.value = undefined
+  try {
+    await confirmEmail(token.value)
+    await refresh()
+    await finish()
+  }
+  catch (error) {
+    const failure = ApiError.from(error)
+    if (failure.kind === 'aborted') return
+    if (needsOwnSignIn(failure)) otherAccount.value = true
+    else if (isDeadLink(failure)) await finish(failure.code)
+    else confirmError.value = failure
+  }
+  finally {
+    confirming = false
+  }
+}
+watch([known, account, token], () => {
+  if (known.value && account.value && token.value && !otherAccount.value && !confirmError.value) void confirm()
+}, { immediate: true })
+
+const leaving = ref(false)
+async function useOtherAccount() {
+  leaving.value = true
+  try {
+    if (await signOut()) await navigateTo(accountLink(ACCOUNT_PATHS.signIn, route.fullPath))
+  }
+  finally {
+    leaving.value = false
+  }
+}
 
 async function sendNewLink() {
   const email = account.value?.email
@@ -62,6 +115,64 @@ async function sendNewLink() {
     v-else-if="sessionError && !known"
     :error="sessionError"
     @retry="refresh()"
+  />
+  <AccountFrame
+    v-else-if="token && !account"
+    title="Sign in to confirm your email"
+    description="Sign in with this email's password and we'll confirm it."
+    icon="i-lucide-mail"
+    :back="{ label: accountBackLabel(home), to: home }"
+  >
+    <p class="text-sm text-muted">
+      Didn't create this account? Reset its password: that confirms your email and signs everyone else out.
+    </p>
+    <template #footer>
+      <UButton
+        :to="accountLink(ACCOUNT_PATHS.signIn, route.fullPath)"
+        label="Sign in"
+        block
+      />
+      <UButton
+        :to="accountLink(ACCOUNT_PATHS.forgotPassword, route.query.redirect)"
+        label="Reset the password"
+        color="neutral"
+        variant="outline"
+        block
+      />
+    </template>
+  </AccountFrame>
+  <AccountFrame
+    v-else-if="token && otherAccount"
+    title="This link is for another account"
+    :description="`You're signed in as ${account?.email}. Sign in with the email that got the link.`"
+    icon="i-lucide-mail"
+    :back="{ label: accountBackLabel(home), to: home }"
+  >
+    <template #footer>
+      <UButton
+        label="Sign out and use the other account"
+        block
+        :loading="leaving"
+        @click="useOtherAccount"
+      />
+    </template>
+  </AccountFrame>
+  <AccountFrame
+    v-else-if="token && confirmError"
+    title="Your email isn't confirmed yet"
+    icon="i-lucide-mail"
+    :back="{ label: accountBackLabel(home), to: home }"
+  >
+    <ApiErrorAlert
+      :error="confirmError"
+      title="Could not confirm your email"
+      @retry="confirm()"
+    />
+  </AccountFrame>
+  <TaskFrameSkeleton
+    v-else-if="token"
+    :fields="0"
+    message
   />
   <AccountFrame
     v-else-if="!failed || account?.emailVerified"

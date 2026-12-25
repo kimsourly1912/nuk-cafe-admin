@@ -176,6 +176,23 @@ describe('a cafe\'s owners', () => {
     await form.getByTestId('chosen-owner').getByText('zoe@example.com').waitFor()
   })
 
+  it('a new person whose account has an unconfirmed email: they confirm it first (D316)', async () => {
+    const { page } = await open('/platform/cafes/cafe-1', {
+      'POST /platform/tenants/{id}/owners': () => {
+        throw new MockFailure(409, 'EMAIL_NOT_VERIFIED', 'This person already has an account, but hasn\'t confirmed its email. They must confirm their email first: “Forgot password?” on the customer sign-in page does it.', { 'owner.email': ['They must confirm their email first'] })
+      },
+    })
+    await page.getByRole('button', { name: 'Add owner' }).click()
+    const form = dialog(page)
+    await form.getByRole('radio', { name: /Create new account/ }).check()
+    await form.getByLabel('Owner name').fill('Zoe')
+    await form.getByLabel('Email').fill('zoe@example.com')
+    await form.getByLabel('Reason').fill('Asked')
+    await form.getByRole('button', { name: 'Add owner' }).click()
+    await form.getByText('They must confirm their email first', { exact: true }).waitFor()
+    expect(await form.getByRole('button', { name: 'Use existing account' }).count()).toBe(0)
+  })
+
   for (const outcome of ['match', 'empty', 'error'] as const) {
     it(`requires a fresh account after an email conflict during transfer (${outcome})`, async () => {
       const lookup = deferred()

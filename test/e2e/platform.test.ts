@@ -549,6 +549,28 @@ describe('creating a cafe (D185)', () => {
     expect(sent).toMatchObject([{ owner: { kind: 'new' } }, { slug: 'zoe-corner', branchName: 'Corner Street', owner: { kind: 'existing', userId: ZOE_ID } }])
   })
 
+  it('an existing account with an unconfirmed email: said on the field, whichever way it was named, and nothing is lost (D316)', async () => {
+    const { page } = await openNew({
+      'POST /platform/tenants': ({ body }) => {
+        const field = (body as { owner: { kind: string } }).owner.kind === 'new' ? 'owner.email' : 'owner.userId'
+        throw new MockFailure(409, 'EMAIL_NOT_VERIFIED', 'This person already has an account, but hasn\'t confirmed its email. They must confirm their email first: “Forgot password?” on the customer sign-in page does it.', { [field]: ['They must confirm their email first'] })
+      },
+    })
+    await cafeCard(page).getByLabel('Name', { exact: true }).fill('Zoe Corner')
+    await ownerCard(page).getByLabel('Owner name').fill('Zoe')
+    await ownerCard(page).getByLabel('Email').fill('zoe@example.com')
+    await createButton(page).click()
+    await ownerCard(page).getByText('They must confirm their email first', { exact: true }).waitFor()
+    await toast(page, 'Could not create Zoe Corner').waitFor()
+    // Choosing the account instead wouldn't help, so it isn't offered.
+    expect(await ownerCard(page).getByRole('alert').count()).toBe(0)
+
+    await chooseAccount(page, 'zoe', /zoe@example\.com/)
+    await createButton(page).click()
+    await ownerCard(page).getByText('They must confirm their email first', { exact: true }).waitFor()
+    expect(await cafeCard(page).getByLabel('Name', { exact: true }).inputValue()).toBe('Zoe Corner')
+  })
+
   it('an account the server won\'t accept (disabled, a guest) is refused on the account field, and nothing is lost', async () => {
     const { page } = await openNew({
       'POST /platform/tenants': () => {

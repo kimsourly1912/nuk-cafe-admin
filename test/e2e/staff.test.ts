@@ -6,8 +6,9 @@ import { describe, expect, inject, it } from 'vitest'
 import type { CreatedStaff, StaffMember, StaffPasswordReset } from '../../shared/contracts/staff'
 import { expectHttpError } from './support/api-errors'
 import { allowBrowserProblems, OFFLINE_MANIFEST_FETCH } from './support/browser-problems'
-import { ADMIN, AIRPORT, failures, mockApi, paginatedHandler, RIVERSIDE, setupE2e, staffOf, stretchedTarget, toast } from './support/mock-api'
+import { ADMIN, AIRPORT, failures, MockFailure, mockApi, paginatedHandler, RIVERSIDE, setupE2e, staffOf, stretchedTarget, toast } from './support/mock-api'
 import { asNewVisitor } from './support/client-address'
+import { e2eDatabase } from './support/database'
 import { authPost, signInHttp } from './support/http-auth'
 
 await setupE2e()
@@ -110,6 +111,25 @@ describe('adding staff', () => {
     expect(sent).toEqual({ name: 'Dara', email: 'dara@example.com', admin: false, memberships: [{ branchId: AIRPORT.id, role: 'manager' }] })
     await passwordModal.getByRole('button', { name: 'Done' }).click()
     await passwordModal.waitFor({ state: 'hidden' })
+    expect(writes(api.calls)).toEqual(['POST /admin/staff'])
+  })
+
+  it('says an existing account must confirm its email first, and keeps the form (D316)', async () => {
+    const message = 'This person already has an account, but hasn\'t confirmed its email. They must confirm their email first: “Forgot password?” on the customer sign-in page does it.'
+    const { page, api } = await open(undefined, {
+      'POST /admin/staff': () => {
+        throw new MockFailure(409, 'EMAIL_NOT_VERIFIED', message, { email: ['They must confirm their email first'] })
+      },
+    })
+    await page.getByRole('button', { name: 'Add staff member' }).first().click()
+    const form = page.getByRole('dialog', { name: 'Add staff member' })
+    await form.getByText('They must have confirmed the email first.').waitFor()
+    await form.getByLabel('Name', { exact: true }).fill('Dara')
+    await form.getByLabel(/^Email/).fill('dara@example.com')
+    await form.getByRole('checkbox', { name: AIRPORT.name }).check()
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    await page.locator('li', { has: toast(page, 'Could not add dara@example.com') }).getByText(message).waitFor()
+    expect(await form.getByLabel(/^Email/).inputValue()).toBe('dara@example.com')
     expect(writes(api.calls)).toEqual(['POST /admin/staff'])
   })
 
@@ -356,6 +376,14 @@ describe('resetting a password (step 10.1, D115)', () => {
     expect(writes(api.calls)).toEqual([])
   })
 
+  it.each([undefined, 390])('doesn\'t offer it for an account the person already had, and says what they do (width %s, D316)', async (width) => {
+    const { page, api } = await open([SELF, { ...SOPHEA, createdHere: false }, VANNA], {}, width)
+    const item = await rowAction(page, 'Sophea', 'Reset password')
+    await expect.poll(() => item.getAttribute('data-disabled')).not.toBeNull()
+    await item.getByText('They reset it themselves: “Forgot password?” on the customer sign-in page').waitFor()
+    expect(writes(api.calls)).toEqual([])
+  })
+
   it('won\'t reset your own (Change password is in your account menu)', async () => {
     const { page } = await open()
     const item = await rowAction(page, 'alice', 'Reset password')
@@ -487,6 +515,10 @@ describe('Staff on the seeded server', () => {
     const password = 'counter fixture password'
     const name = 'Branch picker fixture'
     expect((await authPost('sign-up/email', { name, email, password })).status).toBe(200)
+    // An existing account gets access once its email is confirmed (D316).
+    const database = e2eDatabase(seed.dbFile)
+    await database.execute({ sql: 'update user set email_verified = 1 where email = ?', args: [email] })
+    database.close()
     const staff = '/api/c/nuk/admin/staff'
     const headers = { 'content-type': 'application/json', 'origin': new URL(url('/')).origin, 'cookie': owner }
     const memberships = [seed.openBranchId, seed.closedBranchId].map(branchId => ({ branchId, role: 'staff' }))
@@ -549,7 +581,13 @@ describe('Staff on the seeded server', () => {
     await expectHttpError(await read(`${staff}/${id}`, beanOwner), 403, 'FORBIDDEN')
     await expectHttpError(await read(`${bean}/${id}`, beanOwner), 404, 'NOT_FOUND')
 
-    const join = await post(bean, beanOwner, { ...input, memberships: [{ branchId: seed.secondCafe.branchId, role: 'staff' }] })
+    const joining = { ...input, memberships: [{ branchId: seed.secondCafe.branchId, role: 'staff' }] }
+    await expectHttpError(await post(bean, beanOwner, joining), 409, 'EMAIL_NOT_VERIFIED')
+    // The person confirms their email (D316).
+    const database = e2eDatabase(seed.dbFile)
+    await database.execute({ sql: 'update user set email_verified = 1 where email = ?', args: [email] })
+    database.close()
+    const join = await post(bean, beanOwner, joining)
     expect(join.status).toBe(201)
     expect(await join.json()).toMatchObject({ staff: { id }, temporaryPassword: null })
     const login = await signInHttp({ email, password })

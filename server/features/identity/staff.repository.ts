@@ -6,8 +6,9 @@ import { insertAll, readInChunks, requireCount } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { byName, firstRow, hasAny, inTenant, readPage, searchIn } from '#server/utils/query'
 import { activeBranch } from '#server/features/branches'
+import { accountCreationCount } from '#server/features/platform'
 import { account, branches, branchStaff, member, session, user } from '#server/db/tables'
-import { accountCanSignIn, ownerCanSignIn, registeredAccount } from './identity.repository'
+import { accountCanSignIn, emailProven, ownerCanSignIn, registeredAccount } from './identity.repository'
 
 // --- Row types ---
 
@@ -88,6 +89,11 @@ const eligibleAccount = and(accountCanSignIn, registeredAccount)
 
 export async function findAccount(db: Db, userId: string): Promise<AccountRow | undefined> {
   return firstRow(db.select(accountColumns).from(user).where(eq(user.id, userId)))
+}
+
+/** Across cafes: whether the person proved the account's email (D316). */
+export async function emailConfirmed(db: Db, userId: string): Promise<boolean> {
+  return hasAny(db, user, and(eq(user.id, userId), emailProven(db)))
 }
 
 export async function findAccountByEmail(db: Db, email: string): Promise<AccountRow | undefined> {
@@ -216,6 +222,22 @@ export function requireEligibleAccount(db: Db, userId: string): Statement {
   return requireCount(db, db.$count(user, and(eq(user.id, userId), eligibleAccount)), 1)
 }
 
+/** Aborts the batch unless the cafe's own history says the account was made for it (D316). */
+export function requireCreatedHere(db: Db, tenantId: string, userId: string): Statement {
+  return requireCount(db, sql`(${accountCreationCount(db, tenantId, userId)}) > 0`, 1)
+}
+
+/** Across cafes: aborts the batch unless the person proved the account's email: an existing account becomes an owner only then (D316). */
+export function requireConfirmedEmail(db: Db, userId: string): Statement {
+  return requireCount(db, db.$count(user, and(eq(user.id, userId), emailProven(db))), 1)
+}
+
+/** Aborts the batch unless this cafe may give the account access: its email is proven, or it was made for this cafe (D316). */
+export function requireGrantable(db: Db, tenantId: string, userId: string): Statement {
+  const proven = db.$count(user, and(eq(user.id, userId), emailProven(db)))
+  return requireCount(db, sql`(${proven} + ${accountCreationCount(db, tenantId, userId)}) > 0`, 1)
+}
+
 export function requireUnanonymizedAccount(db: Db, userId: string): Statement {
   return requireCount(db, db.$count(user, and(eq(user.id, userId), isNull(user.anonymizedAt))), 1)
 }
@@ -228,8 +250,8 @@ export function insertAccountStatements(db: Db, row: { id: string, name: string,
       id: row.id,
       name: row.name,
       email: row.email,
-      // The admin vouches for the address (security.md → Staff onboarding).
-      emailVerified: true,
+      // Only the person confirms it (D316, security.md → Staff onboarding).
+      emailVerified: false,
       // Access lives in the tenant's memberships, not the platform role (D134).
       role: 'customer',
       mustChangePassword: true,
@@ -288,7 +310,7 @@ export function replaceAccessStatements(db: Db, tenantId: string, userId: string
  */
 export function updatePasswordRequirementStatement(db: Db, userId: string, expected: Date, next: Date): Statement {
   return db.update(user)
-    .set({ mustChangePassword: true, updatedAt: next })
+    .set({ mustChangePassword: true, emailVerified: false, updatedAt: next })
     .where(and(eq(user.id, userId), eq(user.updatedAt, expected)))
 }
 

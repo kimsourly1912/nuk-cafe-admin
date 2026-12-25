@@ -135,6 +135,11 @@ export function accountFormError(error: unknown): AccountFormError {
   return { message: apiError.message }
 }
 
+/** The confirmation link belongs to an account this browser isn't signed in to (D316). */
+export function needsOwnSignIn(error: unknown) {
+  return ApiError.from(error).code === 'SIGN_IN_REQUIRED'
+}
+
 /** A link from an email that no longer works (expired, used, or not ours). */
 export function isDeadLink(error: unknown) {
   const code = typeof error === 'string' ? error : ApiError.from(error).code
