@@ -24,6 +24,9 @@ export type TelegramDestination = v.InferOutput<typeof telegramDestinationSchema
 /** `GET /api/admin/telegram`. */
 export type TelegramOverview = v.InferOutput<typeof telegramOverviewSchema>
 
+/** How long the Telegram page says that a chat stopped with its person's ownership. */
+export const LOST_CHAT_DAYS = 30
+
 /** How long a connect link works (and a group waits for its confirmation). */
 export const TELEGRAM_LINK_MINUTES = 10
 
@@ -205,12 +208,27 @@ export const notificationRuleSchema = v.object({
   attachCsv: v.boolean(),
 })
 
+/** Why a private chat was disconnected without anyone pressing Disconnect (D319). */
+export const CHAT_LOST_REASONS = ['not-owner', 'cannot-sign-in'] as const
+
+/** A private chat that stopped because the person who connected it may not get this cafe's messages any more. */
+export const lostTelegramChatSchema = v.object({
+  id: v.string(),
+  title: v.string(),
+  connectedBy: v.nullable(v.string()),
+  reason: v.picklist(CHAT_LOST_REASONS),
+  disconnectedAt: v.string(),
+})
+export type LostTelegramChat = v.InferOutput<typeof lostTelegramChatSchema>
+
 export const telegramOverviewSchema = v.object({
   /** Off until the bot's token, name and webhook secret are set in this environment. */
   enabled: v.boolean(),
   botUsername: v.nullable(v.string()),
   /** Connected and blocked ones; disconnected ones aren't listed. */
   destinations: v.array(telegramDestinationSchema),
+  /** Private chats disconnected in the last `LOST_CHAT_DAYS` days because their person lost the ownership or can't sign in. */
+  lostChats: v.array(lostTelegramChatSchema),
   /** Which chat gets which notification (8.1d, D113). */
   rules: v.array(notificationRuleSchema),
 })

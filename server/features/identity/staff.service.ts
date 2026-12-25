@@ -13,6 +13,7 @@ import type { AuditActor } from '#server/features/platform'
 import type { Actor } from './identity.types'
 import { confirmationRequired } from './identity.errors'
 import { findTenantRole } from './identity.repository'
+import { ownershipEndStatements } from './owners.service'
 import { lastWorkspaceVisits } from './visits.service'
 import { lastAdmin, ownAccess, staffAlreadyExists, staffChanged, staffElsewhere, staffEmailNotConfirmed, staffNotFound, staffOwnPassword, unknownBranches } from './staff.errors'
 import * as repo from './staff.repository'
@@ -263,6 +264,7 @@ export async function updateStaffAccess(db: Db, actor: Actor, userId: string, in
     repo.requireUnanonymizedAccount(db, userId),
     ...(more ? [repo.requireGrantable(db, tenantId, userId)] : []),
     ...repo.replaceAccessStatements(db, tenantId, userId, tenantRole(input.admin), input.memberships, now),
+    ...(input.admin ? [] : ownershipEndStatements(db, actor, { userId, tenantId }, now)),
     repo.requireAnOwner(db, tenantId),
     ...(self ? [] : [repo.deleteSessionsStatement(db, userId)]),
     staffAudit(db, actor, tenantId, 'staff.access.update', userId, accessMetadata(input.admin, input.memberships)),
@@ -283,10 +285,12 @@ export async function disableStaff(db: Db, actor: Actor, userId: string, input: 
   if (!target || !await findTenantRole(db, tenantId, userId)) throw staffNotFound()
   if (target.updatedAt.getTime() !== input.version) throw staffChanged()
 
+  const now = new Date()
   const statements: Statement[] = [
-    repo.touchAccountStatement(db, userId, target.updatedAt, nextVersion(target.updatedAt)),
+    repo.touchAccountStatement(db, userId, target.updatedAt, nextVersion(target.updatedAt, now)),
     requireOneChange(db),
-    ...repo.replaceAccessStatements(db, tenantId, userId, null, [], new Date()),
+    ...repo.replaceAccessStatements(db, tenantId, userId, null, [], now),
+    ...ownershipEndStatements(db, actor, { userId, tenantId }, now),
     repo.requireAnOwner(db, tenantId),
     repo.deleteSessionsStatement(db, userId),
     staffAudit(db, actor, tenantId, 'staff.disable', userId, {}),

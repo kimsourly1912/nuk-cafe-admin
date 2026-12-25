@@ -448,7 +448,7 @@ export async function removeOwner(db: Db, actor: PlatformActor, tenantId: string
   await loadForChange(db, tenantId, input.version)
   const facts = await loadOwner(db, actor, tenantId, userId)
   if (!await otherOwnerCanSignIn(db, tenantId, userId)) throw lastOwner()
-  const removal = await planOwnerRemoval(db, tenantId, facts, now)
+  const removal = await planOwnerRemoval(db, actor, tenantId, facts, now)
   await runOwnershipBatch(db, tenantId, input.version, [
     ...ownershipVersion(db, tenantId, input.version),
     ...removal.statements,
@@ -473,7 +473,7 @@ async function transferOwnerNow(db: Db, actor: PlatformActor, tenantId: string, 
   await loadForChange(db, tenantId, input.version)
   const from = await loadOwner(db, actor, tenantId, fromUserId)
   const plan = await planAddition(db, actor, tenantId, input.owner, now)
-  const removal = await planOwnerRemoval(db, tenantId, from, now)
+  const removal = await planOwnerRemoval(db, actor, tenantId, from, now)
   await runOwnershipBatch(db, tenantId, input.version, [
     ...ownershipVersion(db, tenantId, input.version),
     ...plan.statements,

@@ -77,7 +77,7 @@ describe('settings and rules', () => {
     expect(telegramSettingsFrom({ botToken: '1:x', botUsername: '@NukCafeBot', webhookSecret: 'a'.repeat(32) })).toEqual({ botToken: '1:x', botUsername: 'NukCafeBot', webhookSecret: 'a'.repeat(32) })
     await expectApiError(() => telegramSettingsFrom({ botToken: '1:x', webhookSecret: 'a'.repeat(32) }), 500, 'TELEGRAM_NOT_CONFIGURED')
     await expectApiError(() => telegramSettingsFrom({ botToken: '1:x', botUsername: 'NukCafeBot', webhookSecret: 'short' }), 500, 'TELEGRAM_NOT_CONFIGURED')
-    expect(await telegramOverview(db, TEST_TENANT, null)).toEqual({ enabled: false, botUsername: null, destinations: [], rules: [] })
+    expect(await telegramOverview(db, TEST_TENANT, null)).toEqual({ enabled: false, botUsername: null, destinations: [], lostChats: [], rules: [] })
   })
 
   it('reads start codes and compares the webhook secret', () => {

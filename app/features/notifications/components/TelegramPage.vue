@@ -7,7 +7,7 @@
  * chat. Below: which chat gets which notification, and the delivery history (8.1d, D113).
  */
 import type { DropdownMenuItem } from '@nuxt/ui'
-import type { DestinationKind, TelegramDestination } from '#shared/contracts/notifications'
+import type { DestinationKind, LostTelegramChat, TelegramDestination } from '#shared/contracts/notifications'
 import { useTelegramMutations, useTelegramOverview } from '../composables/useTelegram'
 import DeliveryHistoryCard from './DeliveryHistoryCard.vue'
 import NotificationRulesCard from './NotificationRulesCard.vue'
@@ -30,6 +30,14 @@ async function test(destination: TelegramDestination) {
   // Telegram said the chat is gone: show it as blocked.
   if (!result.ok && result.status === 'error' && result.error.code === 'TELEGRAM_BLOCKED') invalidate('telegram', 'reports')
 }
+
+const LOST_REASONS: Record<LostTelegramChat['reason'], string> = {
+  'not-owner': 'is no longer an owner of this cafe',
+  'cannot-sign-in': 'can\'t sign in right now',
+}
+/** Why a private chat stopped by itself (D319), and how it comes back. */
+const lostChatText = (chat: LostTelegramChat) =>
+  `Disconnected ${formatShortDateTime(chat.disconnectedAt)}: ${chat.connectedBy ?? 'the person'}, who connected it, ${LOST_REASONS[chat.reason]}. It gets no more messages from this cafe. Only an owner can connect a private chat.`
 
 function actions(destination: TelegramDestination): DropdownMenuItem[] {
   return [
@@ -123,6 +131,16 @@ function actions(destination: TelegramDestination): DropdownMenuItem[] {
               </div>
             </UCard>
           </div>
+
+          <UAlert
+            v-for="chat in data?.lostChats ?? []"
+            :key="chat.id"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-unlink"
+            :title="`${chat.title} was disconnected`"
+            :description="lostChatText(chat)"
+          />
 
           <UCard
             v-if="enabled"

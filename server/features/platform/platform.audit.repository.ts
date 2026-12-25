@@ -6,7 +6,7 @@ import { readInChunks } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { inJsonArray } from '#server/utils/query'
 import { auditEvents } from './platform.schema'
-import type { AuditActor, AuditEntry, AuditFilter, AuditRow, CreationKey } from './platform.types'
+import type { AuditActor, AuditedRows, AuditEntry, AuditFilter, AuditRow, CreationKey } from './platform.types'
 
 // --- Columns and conditions ---
 
@@ -134,6 +134,17 @@ export function creationCount(db: Db, creation: CreationKey): SQL {
   return db.$count(auditEvents, createdWith(creation))
 }
 
+/** One cafe's entries of an action on these targets, for a screen that says why something ended. Uses `audit_events_target_idx`. */
+export function auditEntriesOf(db: Db, tenantId: string, action: string, targetType: string, targetIds: string[]): Promise<Pick<AuditRow, 'targetId' | 'at' | 'metadata'>[]> {
+  return readInChunks(targetIds, ids => db.select({ targetId: auditEvents.targetId, at: auditEvents.at, metadata: auditEvents.metadata }).from(auditEvents)
+    .where(and(
+      eq(auditEvents.targetType, targetType),
+      inArray(auditEvents.targetId, ids),
+      eq(auditEvents.tenantId, tenantId),
+      eq(auditEvents.action, action),
+    )))
+}
+
 // --- Write statements ---
 
 export function insertAuditStatement(db: Db, actor: AuditActor, entry: AuditEntry): Statement {
@@ -148,4 +159,24 @@ export function insertAuditStatement(db: Db, actor: AuditActor, entry: AuditEntr
     metadata: entry.metadata ?? null,
     requestId: actor.requestId ?? null,
   })
+}
+
+/**
+ * Across cafes: one entry per row of `rows.table` that matches `rows.where` when the statement runs, in that
+ * row's own cafe. For a change to rows the caller can't list beforehand: put it before the statement that changes them.
+ */
+export function insertAuditForRowsStatement(db: Db, by: Pick<AuditActor, 'userId' | 'requestId'>, entry: Pick<AuditEntry, 'action' | 'targetType'>, rows: AuditedRows): Statement {
+  // Every column in the table's order, as Drizzle's insert from a select asks.
+  return db.insert(auditEvents).select(db.select({
+    id: sql<string>`lower(hex(randomblob(16)))`.as('id'),
+    tenantId: sql<string>`${rows.tenantId}`.as('tenant_id'),
+    actorId: sql<string | null>`${by.userId}`.as('actor_id'),
+    action: sql<string>`${entry.action}`.as('action'),
+    targetType: sql<string>`${entry.targetType}`.as('target_type'),
+    targetId: sql<string>`${rows.targetId}`.as('target_id'),
+    branchId: sql<string | null>`null`.as('branch_id'),
+    metadata: sql<Record<string, unknown>>`${rows.metadata}`.as('metadata'),
+    requestId: sql<string | null>`${by.requestId ?? null}`.as('request_id'),
+    at: sql<Date>`${sql.param(rows.at, auditEvents.at)}`.as('at'),
+  }).from(rows.table).where(rows.where))
 }

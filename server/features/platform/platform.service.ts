@@ -6,7 +6,7 @@ import * as auditRepo from './platform.audit.repository'
 import * as outboxRepo from './platform.outbox.repository'
 import * as jobsRepo from './platform.jobs.repository'
 import { describeError, hashRequest, IDEMPOTENCY_TTL_MS, OUTBOX_CLAIM_MS, OUTBOX_MAX_ATTEMPTS, retryDelayMs } from './platform.rules'
-import type { AuditActor, AuditEntry, CreationKey, CreationMark, DeliveryReport, IdempotencyScope, IdempotentWork, OutboxHandler, OutboxTarget } from './platform.types'
+import type { AuditActor, AuditedRows, AuditEntry, CreationKey, CreationMark, DeliveryReport, IdempotencyScope, IdempotentWork, OutboxHandler, OutboxTarget } from './platform.types'
 
 /**
  * Cross-cutting write helpers every feature uses (docs/server/architecture.md → Writing data,
@@ -17,6 +17,11 @@ import type { AuditActor, AuditEntry, CreationKey, CreationMark, DeliveryReport,
 /** An audit row, to put **in the same batch** as the change it records. */
 export function auditStatement(db: Db, actor: AuditActor, entry: AuditEntry): Statement {
   return auditRepo.insertAuditStatement(db, actor, entry)
+}
+
+/** One audit row per row a set-based change is about to touch, in that row's cafe: put it before the change, in the same batch. */
+export function auditRowsStatement(db: Db, by: Pick<AuditActor, 'userId' | 'requestId'>, entry: Pick<AuditEntry, 'action' | 'targetType'>, rows: AuditedRows): Statement {
+  return auditRepo.insertAuditForRowsStatement(db, by, entry, rows)
 }
 
 /**
@@ -170,6 +175,7 @@ export async function deliverOutbox(
 
 /** Audit rows by action, newest first (the console's Activity, D191). */
 export const listAuditEvents = auditRepo.listAuditEvents
+export const auditEntriesOf = auditRepo.auditEntriesOf
 export const actorAuditCountSince = auditRepo.actorAuditCountSince
 
 /** Which accounts were made for a cafe, by its own history (D316): a list for reads, a count for a batch's guard. */

@@ -9,6 +9,7 @@ import { auditStatement } from '#server/features/platform'
 import { accountBanned, accountChanged, accountNotFound, alreadyBanned, banEndInPast, notBanned, ownAccount, platformAccount, twoFactorNotOn } from './accounts.errors'
 import * as repo from './accounts.repository'
 import type { CafeMembershipRow, PlatformAccountRow } from './accounts.repository'
+import { ownershipEndStatements } from './owners.service'
 import * as staffRepo from './staff.repository'
 import { generateTemporaryPassword, isSuperadmin, nextVersion } from './staff.rules'
 
@@ -112,6 +113,7 @@ export async function banAccount(db: Db, actor: PlatformAccountActor, userId: st
     repo.banAccountStatement(db, userId, row.updatedAt, nextVersion(row.updatedAt, now), { reason: input.reason, until }),
     requireOneChange(db),
     staffRepo.deleteSessionsStatement(db, userId),
+    ...ownershipEndStatements(db, actor, { userId }, now),
     audit(db, actor, 'platform.account.ban', userId, { reason: input.reason, until: until ? toIso(until) : null }),
   ], accountChanged)
   return getPlatformAccount(db, userId, now)
