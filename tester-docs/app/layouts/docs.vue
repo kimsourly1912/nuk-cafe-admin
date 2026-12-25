@@ -88,6 +88,14 @@ const tabs = computed<NavigationMenuItem[]>(() => sections.value.map(section => 
 
     <UMain>
       <UContainer>
+        <!-- The pages are no longer updated with the app (D320). -->
+        <UAlert
+          color="warning"
+          variant="subtle"
+          title="These pages are frozen since 2026-12-25 and may not match the app."
+          class="mt-4"
+        />
+
         <UPage>
           <template #left>
             <UPageAside>

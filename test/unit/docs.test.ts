@@ -29,10 +29,12 @@ const FILES = [
 ]
 /**
  * The pages agents copy code from. Decisions, progress, history, reviews and plans are records:
- * they may name files and endpoints that were removed since.
+ * they may name files and endpoints that were removed since. So may the standard for the frozen
+ * tester docs (D320).
  */
 const CURRENT_PAGES = FILES.filter((path) => {
   const name = relative(ROOT, path).replaceAll('\\', '/')
+  if (name === 'docs/guides/flow-docs.md') return false
   return /^docs\/(reference|guides|server)\//.test(name) || ['AGENTS.md', 'docs/README.md', 'docs/feature-standard.md'].includes(name)
 })
 

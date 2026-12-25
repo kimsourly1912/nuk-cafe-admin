@@ -1,5 +1,5 @@
 import type { FlowArt } from './shapes'
-import { qrImage } from '../../../app/utils/qr-code'
+import { qrImage } from './qr-image'
 import { arrow, box, C, database, qr, text } from './shapes'
 
 /**

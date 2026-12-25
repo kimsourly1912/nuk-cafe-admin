@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import * as v from 'valibot'
@@ -6,16 +5,13 @@ import { parse } from 'yaml'
 import { describe, expect, it } from 'vitest'
 import { flowArt } from '../app/flow-art'
 import { docsFlowMapSchema, docsPageSchema } from '../schema'
-import { staleSources, uncommittedFiles } from './stale-sources'
 
 /**
- * The tester docs content (D295). Testers write bugs against a page's rule and case IDs and trust
- * its links, so they must hold: front matter as the collection's schema, sources that exist, links
- * to pages that exist, every ID defined once.
+ * The tester docs content (D295), frozen since D320. These checks read only `tester-docs/`: a
+ * change to the app, its docs or its files never fails them. So a page's `sources` and its links to
+ * the repository aren't checked.
  */
-const rootDir = fileURLToPath(new URL('../..', import.meta.url))
 const contentDir = fileURLToPath(new URL('../content/', import.meta.url))
-const REPOSITORY_BLOB = 'https://github.com/kimsourly1912/nuk-cafe-admin/blob/main/'
 
 interface DocsFile { file: string, path: string, data: Record<string, unknown>, body: string }
 
@@ -41,33 +37,10 @@ function prose(body: string) {
 }
 
 const docs = readDocs()
-const decisions = new Set(readFileSync(`${rootDir}docs/decision-index.md`, 'utf8').match(/\[D\d+\]/g)?.map(ref => ref.slice(1, -1)))
 /** A rule (`ORDER-R3`) or test case (`ORDER-T12`) label. */
 const ID = /\b[A-Z]{2,10}-[RT]\d+\b/g
 /** A label is defined in the last cell of a table row, as code so it never wraps: ``| … | `ORDER-T12` |``. */
 const DEFINITION = /^\|.*\|\s*`([A-Z]{2,10}-[RT]\d+)`\s*\|\s*$/gm
-
-/** Sources that record status and plans, reworded often without changing a rule: not a reason to re-verify. */
-const STATUS_PAGES = /^docs\/(?:plans\/|current-state\.md$|progress\.md$)/
-
-/** The last commit that changed `path` (a file or folder), or undefined when none has. */
-function lastCommit(path: string) {
-  return execFileSync('git', ['log', '-1', '--format=%H', '--', path], { cwd: rootDir, encoding: 'utf8' }).trim() || undefined
-}
-
-/** Read once for every page: work an agent has not committed yet (D311). */
-const uncommitted = uncommittedFiles(rootDir)
-
-/** Whether `ancestor` is `commit` or comes before it. */
-function isAncestor(ancestor: string, commit: string) {
-  try {
-    execFileSync('git', ['merge-base', '--is-ancestor', ancestor, commit], { cwd: rootDir, stdio: 'ignore' })
-    return true
-  }
-  catch {
-    return false
-  }
-}
 
 describe('tester docs content', () => {
   it('has pages, and a start page at /docs', () => {
@@ -81,40 +54,12 @@ describe('tester docs content', () => {
     expect(result.issues?.map(issue => `${issue.path?.map(item => item.key).join('.')}: ${issue.message}`) ?? []).toEqual([])
   })
 
-  it('has the git history the staleness check needs', () => {
-    // A depth-1 checkout gives every file the same commit, so the check below would pass blindly.
-    const commits = Number(execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: rootDir, encoding: 'utf8' }))
-    expect(commits, 'Check out the full history (CI: fetch-depth: 0)').toBeGreaterThan(1)
-  })
-
-  it.each(docs.map(doc => [doc.file, doc] as const))('%s is edited again after a change to one of its sources', (_, doc) => {
-    // A change to a source after the page's last edit may have changed what the page states. Commits
-    // need the history: CI's unit job checks out every one. Uncommitted work counts too, so this
-    // fails before the commit, not only on GitHub (D311).
-    const page = `tester-docs/content/${doc.file}`
-    const sources = (doc.data.sources as string[]).filter(source => !/^D\d+$/.test(source) && !STATUS_PAGES.test(source))
-    const changed = staleSources({ page, sources, uncommitted, lastCommit, isAncestor })
-    expect(changed, `${page}: ${changed.join(', ')} changed after this page's last edit. Read the page against the change, fix what moved, then update verifiedOn and verifiedCommit`).toEqual([])
-  })
-
-  it.each(docs.filter(doc => doc.file.startsWith('3.screens/')).map(doc => [doc.file, doc] as const))('%s names the screens it describes as sources', (_, doc) => {
-    // Without a screen among its sources, a change to the labels and messages it quotes goes
-    // unnoticed by the check above. A feature folder (`app/features/staff/`) or the screen files.
-    expect((doc.data.sources as string[]).some(source => source.startsWith('app/'))).toBe(true)
-  })
-
-  it.each(docs.map(doc => [doc.file, doc] as const))('%s names sources that exist', (_, doc) => {
-    const missing = (doc.data.sources as string[]).filter(source => /^D\d+$/.test(source) ? !decisions.has(source) : !existsSync(rootDir + source))
-    expect(missing).toEqual([])
-  })
-
-  it.each(docs.map(doc => [doc.file, doc] as const))('%s links only to pages and files that exist', (_, doc) => {
+  it.each(docs.map(doc => [doc.file, doc] as const))('%s links only to pages that exist', (_, doc) => {
     const paths = new Set(docs.map(page => page.path))
     const links = [...prose(doc.body).matchAll(/\]\(([^)\s]+)\)/g)].map(match => match[1]!)
     const broken = links.filter((link) => {
       const target = link.split('#')[0]!
       if (target.startsWith('/docs')) return !paths.has(target)
-      if (target.startsWith(REPOSITORY_BLOB)) return !existsSync(rootDir + target.slice(REPOSITORY_BLOB.length))
       // Another page of ours by a relative path, or an address in the app: neither survives a move.
       return !/^https?:\/\//.test(target) && target !== ''
     })
@@ -140,29 +85,17 @@ describe('tester docs content', () => {
     expect([...widths].filter(([, set]) => set.size > 1).map(([folder]) => folder || '(root)')).toEqual([])
   })
 
-  // The app bundles only the icons its source names (`icon.clientBundle.scan` in the root
-  // nuxt.config.ts, `app/**`) and never fetches one, so an icon named only in Markdown shows as an
-  // empty space. A card or callout uses an icon the app already names.
-  it.each(docs.map(doc => [doc.file, doc] as const))('%s names only icons the app bundles', (_, doc) => {
-    const bundled = new Set(globSync('app/**/*.{vue,ts}', { cwd: rootDir, exclude: ['app/generated/**'] })
-      .flatMap(file => readFileSync(rootDir + file, 'utf8').match(/i-lucide-[a-z0-9-]+/g) ?? []))
-    const icons = [...doc.body.matchAll(/icon="(i-lucide-[a-z0-9-]+)"/g)].map(match => match[1]!)
-    expect(icons.filter(icon => !bundled.has(icon))).toEqual([])
-  })
-
   // Every folder is a section (a header tab) or a group in one (Screens → Admin). Its
   // `.navigation.yml` names it and gives its icon (D301); without one the tab reads the folder name
   // ("How Its Built") and shows no icon. The collection loads these files (`content.config.ts`).
-  it('names every folder in a .navigation.yml, with an icon the app bundles', () => {
-    const bundled = new Set(globSync('app/**/*.{vue,ts}', { cwd: rootDir, exclude: ['app/generated/**'] })
-      .flatMap(file => readFileSync(rootDir + file, 'utf8').match(/i-lucide-[a-z0-9-]+/g) ?? []))
+  it('names every folder in a .navigation.yml, with an icon', () => {
     const folders = [...new Set(docs.map(doc => doc.file.split('/').slice(0, -1).join('/')).filter(Boolean))]
     const problems = folders.flatMap((folder) => {
       const file = `${folder}/.navigation.yml`
       if (!existsSync(contentDir + file)) return [`${file}: missing`]
       const data = parse(readFileSync(contentDir + file, 'utf8')) as { title?: unknown, icon?: unknown }
       if (typeof data?.title !== 'string' || !data.title) return [`${file}: no title`]
-      if (typeof data.icon !== 'string' || !bundled.has(data.icon)) return [`${file}: icon ${String(data.icon)} is not bundled`]
+      if (typeof data.icon !== 'string' || !data.icon) return [`${file}: no icon`]
       return []
     })
     expect(problems).toEqual([])
