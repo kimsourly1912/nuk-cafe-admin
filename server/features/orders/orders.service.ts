@@ -256,9 +256,12 @@ export async function tenantsOrderingRecently(db: Db, tenantIds: string[], days:
   return new Set(await repo.tenantsWithOrdersSince(db, tenantIds, new Date(now.getTime() - days * 24 * 60 * 60 * 1000)))
 }
 
-/** Whether the customer has an order in progress in any cafe (deleting an account waits for it, D237). */
-export async function hasOrderInProgress(db: Db, customerId: string): Promise<boolean> {
-  return await repo.inProgressOrdersOf(db, customerId) > 0
+/**
+ * The cafes, by name, where the customer has an order in progress: deleting an account waits for
+ * them (D237). Suspended cafes are left out, here and in the guard (D317).
+ */
+export function cafesWithOrderInProgress(db: Db, customerId: string): Promise<string[]> {
+  return repo.cafesWithOrderInProgress(db, customerId)
 }
 
 /** A guard statement for that batch: aborts it if an order in progress appeared meanwhile. */

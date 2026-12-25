@@ -88,14 +88,17 @@ export const wrongPassword = () =>
 export const guestCannotDelete = () =>
   apiError(403, ErrorCodes.FORBIDDEN, 'A guest has no account to delete.')
 
-export const accountHasCafeAccess = () =>
-  apiError(409, IdentityErrorCodes.ACCOUNT_HAS_ACCESS, 'You still work at a cafe. Ask its owner to remove your access first, then delete your account.')
+const cafeNames = new Intl.ListFormat('en', { type: 'conjunction' })
+
+/** Names the cafes (D317): the person may have forgotten one, or never opened it here. */
+export const accountHasCafeAccess = (cafes: string[]) =>
+  apiError(409, IdentityErrorCodes.ACCOUNT_HAS_ACCESS, `You still work at ${cafeNames.format(cafes)}. Ask ${cafes.length > 1 ? 'their owners' : 'its owner'} to remove your access first, then delete your account.`)
 
 export const platformAccountCannotDelete = () =>
   apiError(409, IdentityErrorCodes.ACCOUNT_HAS_ACCESS, 'A platform account can\'t delete itself. Ask another super admin to remove its role first.')
 
-export const orderInProgress = () =>
-  apiError(409, IdentityErrorCodes.ORDER_IN_PROGRESS, 'You have an order in progress. Delete your account once it\'s picked up or cancelled.')
+export const orderInProgress = (cafes: string[]) =>
+  apiError(409, IdentityErrorCodes.ORDER_IN_PROGRESS, `You have an order in progress at ${cafeNames.format(cafes)}. Delete your account once ${cafes.length > 1 ? 'they\'re' : 'it\'s'} picked up or cancelled.`)
 
 /** The account changed between the checks and the write (access given, an order placed): nothing was deleted. */
 export const accountChanged = () =>

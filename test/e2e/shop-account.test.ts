@@ -275,7 +275,7 @@ describe('deleting the account (D237)', () => {
     // The unpaid order is still in progress: refused, in the dialog.
     await dialog.getByLabel('Your password').fill(leaver.password)
     await dialog.getByRole('button', { name: 'Delete account' }).click()
-    await dialog.getByText('You have an order in progress. Delete your account once it\'s picked up or cancelled.').waitFor()
+    await dialog.getByText(/^You have an order in progress at .+\. Delete your account once it's picked up or cancelled\.$/).waitFor()
 
     expect((await send(`/api/c/nuk/shop/orders/${order.id}/cancel`, cookie, { version: order.version })).status).toBe(200)
     await dialog.getByRole('button', { name: 'Delete account' }).click()

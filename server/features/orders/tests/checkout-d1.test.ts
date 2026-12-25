@@ -18,7 +18,7 @@ import { cancelOrderAtCounter, getCounterOrder, payOrder, setExchangeRate } from
 import { createKhqrCharge, saveKhqrSettings } from '#server/features/orders/khqr.service'
 import { reportSummary, orderHistoryDetail } from '#server/features/orders/reports.service'
 import { interleaved } from '#server/tests/support/interleave'
-import { getOrder, hasOrderInProgress, placeOrder, requireNoOrderInProgress } from '#server/features/orders/orders.service'
+import { cafesWithOrderInProgress, getOrder, placeOrder, requireNoOrderInProgress } from '#server/features/orders/orders.service'
 import { counterPayments, orderEvents, orderLines, orders } from '#server/features/orders/orders.schema'
 import { auditEvents, idempotencyKeys, outboxMessages } from '#server/features/platform/platform.schema'
 import { suspendTenant } from '#server/features/tenants'
@@ -143,7 +143,7 @@ describe('checkout on local workerd/D1 with every migration', { tags: ['slow'] }
       else {
         await deleteAccount(db, { id: c.customer.userId, emailVerified: false }, { password: 'fixture-password' }, {
           verifyPassword: async () => true,
-          hasOrderInProgress: () => hasOrderInProgress(db, c.customer.userId),
+          cafesWithOrderInProgress: () => cafesWithOrderInProgress(db, c.customer.userId),
           noOrderInProgress: requireNoOrderInProgress(db, c.customer.userId),
           cafeRequestErasure: [],
           orderAlertErasure: eraseOrderAlertNamesStatements(db, c.customer.userId),
@@ -172,7 +172,7 @@ describe('checkout on local workerd/D1 with every migration', { tags: ['slow'] }
 
     await deleteAccount(db, { id: c.customer.userId, emailVerified: false }, { password: 'fixture-password' }, {
       verifyPassword: async () => true,
-      hasOrderInProgress: () => hasOrderInProgress(db, c.customer.userId),
+      cafesWithOrderInProgress: () => cafesWithOrderInProgress(db, c.customer.userId),
       noOrderInProgress: requireNoOrderInProgress(db, c.customer.userId),
       cafeRequestErasure: [],
       orderAlertErasure: eraseOrderAlertNamesStatements(db, c.customer.userId),

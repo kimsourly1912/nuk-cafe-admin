@@ -3,7 +3,7 @@ import { eq, sql } from 'drizzle-orm'
 import type { Api } from 'grammy'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeleteAccountInput } from '#shared/contracts/account'
-import { account, branchStaff, member, session, twoFactor, user, verification, workspaceVisits } from '#server/db/tables'
+import { account, branchStaff, member, organization, session, twoFactor, user, verification, workspaceVisits } from '#server/db/tables'
 import { customerProfiles } from '#server/features/customers/customers.schema'
 import { ensureProfile } from '#server/features/customers/customers.service'
 import { deleteAccount } from '#server/features/identity/erasure.service'
@@ -14,7 +14,7 @@ import { deliverDue, eraseOrderAlertNamesStatements, queueOrderAlert, setNotific
 import * as deliveryRepo from '#server/features/notifications/notifications.deliveries.repository'
 import { notificationDeliveries, telegramDestinations } from '#server/features/notifications/notifications.schema'
 import { orders } from '#server/features/orders/orders.schema'
-import { hasOrderInProgress, requireNoOrderInProgress } from '#server/features/orders/orders.service'
+import { cafesWithOrderInProgress, requireNoOrderInProgress } from '#server/features/orders/orders.service'
 import { auditEvents, outboxMessages } from '#server/features/platform/platform.schema'
 import { cafeRequests } from '#server/features/tenants/tenants.schema'
 import { eraseApplicantStatements } from '#server/features/tenants/cafe-requests.service'
@@ -66,7 +66,7 @@ async function order(customerId: string, status: 'completed' | 'preparing' | 'aw
 function options(person: Customer, over: Partial<DeleteAccountOptions> = {}): DeleteAccountOptions {
   return {
     verifyPassword: password => auth.api.verifyPassword({ headers: person.headers, body: { password } }).then(() => true, () => false),
-    hasOrderInProgress: () => hasOrderInProgress(db, person.id),
+    cafesWithOrderInProgress: () => cafesWithOrderInProgress(db, person.id),
     noOrderInProgress: requireNoOrderInProgress(db, person.id),
     cafeRequestErasure: eraseApplicantStatements(db, person.id, NOW),
     orderAlertErasure: eraseOrderAlertNamesStatements(db, person.id),
@@ -272,12 +272,12 @@ describe('deleting an account', () => {
   it('refuses an account that works at a cafe (a member, or staff at a branch) or runs the platform', async () => {
     const owner = await customer('owner@example.com')
     await db.insert(member).values({ id: newId(), organizationId: OTHER, userId: owner.id, role: 'owner', createdAt: NOW })
-    await expectApiError(() => remove(owner), 409, 'ACCOUNT_HAS_ACCESS')
+    await expectApiError(() => remove(owner), 409, 'ACCOUNT_HAS_ACCESS', undefined, `You still work at Cafe ${OTHER}. Ask its owner to remove your access first, then delete your account.`)
     await untouched(owner, 'owner@example.com')
 
     const barista = await customer('barista@example.com')
     await db.insert(branchStaff).values({ tenantId: TEST_TENANT, branchId: 'ours', userId: barista.id, role: 'staff', createdAt: NOW })
-    await expectApiError(() => remove(barista), 409, 'ACCOUNT_HAS_ACCESS')
+    await expectApiError(() => remove(barista), 409, 'ACCOUNT_HAS_ACCESS', undefined, `You still work at Cafe ${TEST_TENANT}. Ask its owner to remove your access first, then delete your account.`)
     await untouched(barista, 'barista@example.com')
 
     const ops = await customer('ops@example.com')
@@ -291,20 +291,45 @@ describe('deleting an account', () => {
     await order(sophal.id, 'completed')
     await order(sophal.id, 'cancelled')
     const making = await order(sophal.id, 'preparing', OTHER)
-    await expectApiError(() => remove(sophal), 409, 'ORDER_IN_PROGRESS')
+    await expectApiError(() => remove(sophal), 409, 'ORDER_IN_PROGRESS', undefined, `You have an order in progress at Cafe ${OTHER}. Delete your account once it's picked up or cancelled.`)
     await untouched(sophal, 'sophal@example.com')
     await db.update(orders).set({ status: 'completed' }).where(eq(orders.id, making))
     await remove(sophal)
     expect((await userRow(sophal.id)).name).toBe('Deleted account')
   })
 
+  it('an order at a suspended cafe doesn\'t hold it up; another cafe\'s still does (D317)', async () => {
+    const sophal = await customer('sophal@example.com')
+    await order(sophal.id, 'ready', OTHER)
+    const here = await order(sophal.id, 'preparing')
+    await db.update(organization).set({ status: 'suspended' }).where(eq(organization.id, OTHER))
+    await expectApiError(() => remove(sophal), 409, 'ORDER_IN_PROGRESS', undefined, `You have an order in progress at Cafe ${TEST_TENANT}. Delete your account once it's picked up or cancelled.`)
+    await untouched(sophal, 'sophal@example.com')
+
+    await db.update(orders).set({ status: 'completed' }).where(eq(orders.id, here))
+    await remove(sophal)
+    expect((await userRow(sophal.id)).name).toBe('Deleted account')
+  })
+
+  it('writes nothing when the suspended cafe is resumed while it is being deleted (D317)', async () => {
+    const sophal = await customer('sophal@example.com')
+    await order(sophal.id, 'ready', OTHER)
+    await db.update(organization).set({ status: 'suspended' }).where(eq(organization.id, OTHER))
+    const resumedMeanwhile = async () => {
+      await db.update(organization).set({ status: 'active' }).where(eq(organization.id, OTHER))
+      return []
+    }
+    await expectApiError(() => remove(sophal, undefined, { cafesWithOrderInProgress: resumedMeanwhile }), 409, 'VERSION_CONFLICT')
+    await untouched(sophal, 'sophal@example.com')
+  })
+
   it('writes nothing when access is given while it is being deleted (the write checks again)', async () => {
     const sophal = await customer('sophal@example.com')
     const grantedMeanwhile = async () => {
       await db.insert(member).values({ id: newId(), organizationId: TEST_TENANT, userId: sophal.id, role: 'owner', createdAt: NOW })
-      return false
+      return []
     }
-    await expectApiError(() => remove(sophal, undefined, { hasOrderInProgress: grantedMeanwhile }), 409, 'VERSION_CONFLICT')
+    await expectApiError(() => remove(sophal, undefined, { cafesWithOrderInProgress: grantedMeanwhile }), 409, 'VERSION_CONFLICT')
     await untouched(sophal, 'sophal@example.com')
   })
 
@@ -312,9 +337,9 @@ describe('deleting an account', () => {
     const sophal = await customer('sophal@example.com')
     const orderedMeanwhile = async () => {
       await order(sophal.id, 'awaiting_payment')
-      return false
+      return []
     }
-    await expectApiError(() => remove(sophal, undefined, { hasOrderInProgress: orderedMeanwhile }), 409, 'VERSION_CONFLICT')
+    await expectApiError(() => remove(sophal, undefined, { cafesWithOrderInProgress: orderedMeanwhile }), 409, 'VERSION_CONFLICT')
     await untouched(sophal, 'sophal@example.com')
   })
 
@@ -322,17 +347,17 @@ describe('deleting an account', () => {
     const sophal = await customer('sophal@example.com')
     const emailChanged = async () => {
       await db.update(user).set({ email: 'new@example.com' }).where(eq(user.id, sophal.id))
-      return false
+      return []
     }
-    await expectApiError(() => remove(sophal, undefined, { hasOrderInProgress: emailChanged }), 409, 'VERSION_CONFLICT')
+    await expectApiError(() => remove(sophal, undefined, { cafesWithOrderInProgress: emailChanged }), 409, 'VERSION_CONFLICT')
     await untouched(sophal, 'new@example.com')
 
     const ops = await customer('ops@example.com')
     const promoted = async () => {
       await db.update(user).set({ role: 'superadmin' }).where(eq(user.id, ops.id))
-      return false
+      return []
     }
-    await expectApiError(() => remove(ops, undefined, { hasOrderInProgress: promoted }), 409, 'VERSION_CONFLICT')
+    await expectApiError(() => remove(ops, undefined, { cafesWithOrderInProgress: promoted }), 409, 'VERSION_CONFLICT')
     await untouched(ops, 'ops@example.com')
   })
 
@@ -341,9 +366,9 @@ describe('deleting an account', () => {
     const second = async () => {
       // The first request is between its checks and its write when the second one finishes.
       await remove(sophal)
-      return false
+      return []
     }
-    await expectApiError(() => remove(sophal, undefined, { hasOrderInProgress: second }), 409, 'VERSION_CONFLICT')
+    await expectApiError(() => remove(sophal, undefined, { cafesWithOrderInProgress: second }), 409, 'VERSION_CONFLICT')
     expect(await mails()).toHaveLength(1)
     expect((await db.select().from(auditEvents).where(eq(auditEvents.action, 'identity.account.delete')))).toHaveLength(1)
   })

@@ -1,7 +1,7 @@
 // Public API of the orders feature (phase 6). Other features import only from here.
 export { getCheckoutQuote } from './quote.service'
 export { quoteOrder } from './quote.rules'
-export { cancelMyOrder, customersOrderingSince, getOrder, hasOrderInProgress, requireNoOrderInProgress, listMyOrders, orderActivity, placeOrder, tenantsOrderingRecently } from './orders.service'
+export { cancelMyOrder, cafesWithOrderInProgress, customersOrderingSince, getOrder, requireNoOrderInProgress, listMyOrders, orderActivity, placeOrder, tenantsOrderingRecently } from './orders.service'
 export { cancelOrderAtCounter, completeOrder, getCounterOrder, getCounterOrderHistory, getExchangeRates, listCounterQueue, listFinishedToday, markOrderReady, payOrder, setExchangeRate } from './counter.service'
 export { addGuestOrders, countGuestOrders } from './guest-orders.service'
 export { createKhqrCharge, getKhqrSettings, saveKhqrSettings } from './khqr.service'

@@ -2,7 +2,7 @@ import type { H3Event } from 'h3'
 import { admin, api, confirmed, platform } from '#server/orpc/base'
 import type { SessionStamp, SessionUser } from '#server/features/identity'
 import { accountProviders, adminSession, banAccount, confirmIdentity, counterSession, createStaff, deleteAccount, disableStaff, endGuestSessionsStatement, forbidden, getPlatformAccount, getStaffMember, listStaff, resetStaffPassword, updateStaffAccess, keepSignedIn, listAccountSessions, listPlatformAccounts, passwordRange, platformSession, recordWorkspaceVisit, setTemporaryPassword, signedIn, signOutAccount, turnOffTwoFactor, unbanAccount } from '#server/features/identity'
-import { addGuestOrders, guestOrdersGone, hasOrderInProgress, requireNoOrderInProgress } from '#server/features/orders'
+import { addGuestOrders, guestOrdersGone, cafesWithOrderInProgress, requireNoOrderInProgress } from '#server/features/orders'
 import { supportSession, tenantSupport } from '#server/features/support'
 import { eraseOrderAlertNamesStatements } from '#server/features/notifications'
 import { eraseApplicantStatements } from '#server/features/tenants'
@@ -78,7 +78,7 @@ export const accountProcedures = api.account.router({
     const db = useDb()
     await deleteAccount(db, user, input, {
       verifyPassword: passwordCheck(context.event),
-      hasOrderInProgress: () => hasOrderInProgress(db, user?.id ?? ''),
+      cafesWithOrderInProgress: () => cafesWithOrderInProgress(db, user?.id ?? ''),
       noOrderInProgress: requireNoOrderInProgress(db, user?.id ?? ''),
       cafeRequestErasure: eraseApplicantStatements(db, user?.id ?? ''),
       orderAlertErasure: eraseOrderAlertNamesStatements(db, user?.id ?? ''),

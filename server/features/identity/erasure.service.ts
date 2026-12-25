@@ -14,10 +14,10 @@ export interface DeleteAccountOptions {
   /** Better Auth's check of the password against the signed-in session (`verifyPassword`). */
   verifyPassword: (password: string) => Promise<boolean>
   /**
-   * The orders feature's: whether the account has an order in progress in any cafe, and the guard
-   * statement that repeats it in the batch. Passed in by the route: orders already imports identity.
+   * The orders feature's: the cafes, by name, where the account has an order in progress (never a
+   * suspended one: nobody can finish an order there, D317), and the guard statement that repeats it in the batch. Passed in by the route: orders already imports identity.
    */
-  hasOrderInProgress: () => Promise<boolean>
+  cafesWithOrderInProgress: () => Promise<string[]>
   noOrderInProgress: Statement
   /**
    * The tenants feature's (D288): the account's pending cafe request withdrawn and its requests'
@@ -35,12 +35,12 @@ export interface DeleteAccountOptions {
  * orders and payments reference it, and the cafes keep them. Refused, writing nothing: a guest (the
  * 90-day cleanup empties those, D236), a wrong password, a platform account, an account that still
  * works at a cafe (its owner removes the access first, so a cafe never loses its last owner), an
- * order in progress. One batch: who the account was replaced, every way back in deleted, each cafe's
+ * order in progress at a cafe that isn't suspended. Those two name the cafes. One batch: who the account was replaced, every way back in deleted, each cafe's
  * profile anonymised, the "account deleted" email (to a verified address only, so a bot's fake
  * addresses cost no mail), the audit entry (the id only). The write repeats every check.
  */
 export async function deleteAccount(db: Db, sessionUser: SessionUser | null | undefined, input: DeleteAccountInput, options: DeleteAccountOptions): Promise<void> {
-  const { verifyPassword, hasOrderInProgress, noOrderInProgress, cafeRequestErasure, orderAlertErasure, requestId, now = new Date() } = options
+  const { verifyPassword, cafesWithOrderInProgress, noOrderInProgress, cafeRequestErasure, orderAlertErasure, requestId, now = new Date() } = options
   const me = signedIn(sessionUser)
   if (me.isAnonymous) throw guestCannotDelete()
   if (!(await verifyPassword(input.password))) throw wrongPassword()
@@ -48,8 +48,9 @@ export async function deleteAccount(db: Db, sessionUser: SessionUser | null | un
   const facts = await repo.erasureFacts(db, me.id)
   if (!facts || facts.anonymized) throw unauthenticated()
   if (facts.superadmin) throw platformAccountCannotDelete()
-  if (facts.cafeAccess) throw accountHasCafeAccess()
-  if (await hasOrderInProgress()) throw orderInProgress()
+  if (facts.cafeAccess) throw accountHasCafeAccess(await repo.cafesWithAccess(db, me.id))
+  const waitingAt = await cafesWithOrderInProgress()
+  if (waitingAt.length) throw orderInProgress(waitingAt)
 
   await runBatch(db, [
     repo.eraseAccountStatement(db, me.id, facts.email, now),
