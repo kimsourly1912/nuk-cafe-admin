@@ -96,16 +96,16 @@ export async function endSupport(db: Db, actor: Actor, grantId: string, now = ne
 }
 
 /**
- * Shuts out one visit now: its next request is refused. The grant stays, so the platform team can
+ * Shuts out the person behind one visit now: every visit of theirs that is open in this cafe closes,
+ * whichever session it is in, and their next request is refused. The grant stays, so the platform team can
  * open the cafe again with a fresh code; end the grant to stop that too.
  */
 export async function endSupportVisit(db: Db, actor: Actor, visitId: string, now = new Date()): Promise<CafeSupport> {
   const { tenantId } = actor
   try {
     await db.batch([
-      repo.endVisitStatement(db, tenantId, visitId, now),
-      requireOneChange(db),
-      auditStatement(db, { userId: actor.userId, tenantId, requestId: actor.requestId }, { action: 'support.visit.end', targetType: 'support_visit', targetId: visitId, metadata: {} }),
+      repo.requireVisitOpen(db, tenantId, visitId, now),
+      ...repo.endPersonVisitsStatements(db, actor, tenantId, visitId, now),
     ])
   }
   catch (error) {
@@ -166,6 +166,8 @@ export async function openSupportVisit(db: Db, visitor: SupportVisitor, tenantId
   const expiresAt = new Date(Math.min(now.getTime() + SUPPORT_VISIT_MINUTES * 60_000, grant.expiresAt.getTime()))
   if (!await tryGuardedBatch(db, [
     repo.requireGrantActive(db, tenantId, grant.id, now),
+    // One open visit per session: leaving or ending it must leave nothing behind.
+    ...repo.replaceSessionVisitsStatements(db, visitor, tenantId, visitor.sessionId, now),
     repo.insertVisitStatement(db, { id, tenantId, grantId: grant.id, userId: visitor.userId, sessionId: visitor.sessionId, openedAt: now, expiresAt }),
     auditStatement(db, by, { action: OPEN_ACTION, targetType: 'support_grant', targetId: grant.id, metadata: { visitId: id, expiresAt: toIso(expiresAt) } }),
     release,

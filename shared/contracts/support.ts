@@ -107,7 +107,7 @@ export const adminSupportContract = {
     .input(v.object({ ...cafePath, grantId: pathIdParam }))
     .output(cafeSupportSchema),
   endVisit: oc
-    .route({ method: 'POST', path: '/c/{slug}/admin/support/visits/{visitId}/end', tags: SUPPORT, summary: 'Shut out one visit now, leaving the access' })
+    .route({ method: 'POST', path: '/c/{slug}/admin/support/visits/{visitId}/end', tags: SUPPORT, summary: 'Shut out the person behind a visit now (all their open visits), leaving the access' })
     .input(v.object({ ...cafePath, visitId: pathIdParam }))
     .output(cafeSupportSchema),
 }

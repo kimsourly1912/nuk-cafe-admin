@@ -3,6 +3,7 @@ import type { SQL } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
 import { requireAtMost, requireCount } from '#server/utils/batch'
 import { byId, firstRow, inTenant } from '#server/utils/query'
+import { auditRowsStatement } from '#server/features/platform'
 import { supportCodeReservations, supportGrants, supportVisits } from './support.schema'
 
 // --- Row types ---
@@ -28,11 +29,15 @@ export interface VisitRow {
   closedAt: Date | null
 }
 
+interface AuditBy { userId: string, requestId?: string }
+
 // --- Columns and conditions ---
 
 const grantColumns = getTableColumns(supportGrants)
 
 const visitColumns = getTableColumns(supportVisits)
+
+const visitOpen = (now: Date) => and(isNull(supportVisits.closedAt), gt(supportVisits.expiresAt, now))
 
 const grantActive = (now: Date) => and(isNull(supportGrants.endedAt), gt(supportGrants.expiresAt, now))
 
@@ -131,14 +136,37 @@ export function closeGrantVisitsStatement(db: Db, tenantId: string, grantId: str
     ))
 }
 
-/** Closes one open, unexpired visit. Follow it with `requireOneChange`. */
-export function endVisitStatement(db: Db, tenantId: string, visitId: string, now: Date): Statement {
-  return db.update(supportVisits).set({ closedAt: now })
-    .where(and(
-      byId(supportVisits, tenantId, visitId),
-      isNull(supportVisits.closedAt),
-      gt(supportVisits.expiresAt, now),
-    ))
+/** Aborts unless this visit of the cafe is still open. */
+export function requireVisitOpen(db: Db, tenantId: string, visitId: string, now: Date): Statement {
+  return requireCount(db, db.$count(supportVisits, and(byId(supportVisits, tenantId, visitId), visitOpen(now))), 1)
+}
+
+/**
+ * Closes the open visits in the cafe of whoever opened `visitId`, in every session of theirs, each
+ * with its own audit entry. Put it after `requireVisitOpen`.
+ */
+export function endPersonVisitsStatements(db: Db, by: AuditBy, tenantId: string, visitId: string, now: Date): Statement[] {
+  const person = db.select({ userId: supportVisits.userId }).from(supportVisits).where(byId(supportVisits, tenantId, visitId))
+  return endVisitsStatements(db, by, inTenant(supportVisits, tenantId, eq(supportVisits.userId, person), visitOpen(now)), 'ended-by-owner', now)
+}
+
+/** Closes this session's open visits in the cafe because it is opening a new one, each with its own audit entry. */
+export function replaceSessionVisitsStatements(db: Db, by: AuditBy, tenantId: string, sessionId: string, now: Date): Statement[] {
+  return endVisitsStatements(db, by, inTenant(supportVisits, tenantId, eq(supportVisits.sessionId, sessionId), visitOpen(now)), 'opened-again', now)
+}
+
+function endVisitsStatements(db: Db, by: AuditBy, visits: SQL, reason: 'ended-by-owner' | 'opened-again', now: Date): Statement[] {
+  return [
+    auditRowsStatement(db, by, { action: 'support.visit.end', targetType: 'support_visit' }, {
+      table: supportVisits,
+      tenantId: supportVisits.tenantId,
+      targetId: supportVisits.id,
+      where: visits,
+      metadata: sql`json_object('userId', ${supportVisits.userId}, 'grantId', ${supportVisits.grantId}, 'reason', ${reason})`,
+      at: now,
+    }),
+    db.update(supportVisits).set({ closedAt: now }).where(visits),
+  ]
 }
 
 export function insertVisitStatement(db: Db, row: { id: string, tenantId: string, grantId: string, userId: string, sessionId: string, openedAt: Date, expiresAt: Date }): Statement {

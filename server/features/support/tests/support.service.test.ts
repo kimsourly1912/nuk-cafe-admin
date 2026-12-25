@@ -99,9 +99,41 @@ describe('the owner shuts out one visit', () => {
     expect(after.active!.visits.find(visit => visit.by.id === OTHER_SUPER)).toMatchObject({ active: true, closedAt: null })
     expect(await supportActor(db, request(), { menu: ['read'] }, minutes(4))).toBeUndefined()
     expect(await supportActor(db, secondRequest(), { menu: ['read'] }, minutes(4))).toMatchObject({ role: 'support' })
-    expect(await audits('support.visit.end')).toEqual([{ tenantId: TEST_TENANT, actorId: owner.userId, metadata: {} }])
+    expect(await audits('support.visit.end')).toEqual([{ tenantId: TEST_TENANT, actorId: owner.userId, metadata: { userId: SUPER, grantId: before.active!.id, reason: 'ended-by-owner' } }])
     // The platform team can open it again with a fresh code while the grant stands.
     await openSupportVisit(db, visitor, TEST_TENANT, right, minutes(5))
+  })
+
+  it('closes every visit that person has open in this cafe, not in another one', async () => {
+    const otherOwner = await createAdmin(db, 'other@example.com', OTHER)
+    await allowSupport(db, ownerActor(), NOW)
+    await allowSupport(db, { userId: otherOwner.userId, tenantId: OTHER, role: 'owner' }, NOW)
+    const phone = { ...visitor, sessionId: 'session-phone' }
+    const { visitId } = await openSupportVisit(db, visitor, TEST_TENANT, right, minutes(1))
+    const { visitId: onPhone } = await openSupportVisit(db, phone, TEST_TENANT, right, minutes(2))
+    await openSupportVisit(db, second, TEST_TENANT, right, minutes(2))
+    await openSupportVisit(db, phone, OTHER, right, minutes(2))
+
+    await endSupportVisit(db, ownerActor(), visitId, minutes(3))
+    const reads = (overrides: Record<string, unknown>) => supportActor(db, request(overrides), { menu: ['read'] }, minutes(4))
+    expect(await reads({})).toBeUndefined()
+    expect(await reads({ sessionId: 'session-phone' })).toBeUndefined()
+    expect(await reads({ sessionId: 'session-phone', tenantId: OTHER })).toMatchObject({ role: 'support' })
+    expect(await supportActor(db, secondRequest(), { menu: ['read'] }, minutes(4))).toMatchObject({ role: 'support' })
+    const ended = await db.select({ targetId: auditEvents.targetId }).from(auditEvents).where(eq(auditEvents.action, 'support.visit.end'))
+    expect(ended.map(row => row.targetId).toSorted()).toEqual([visitId, onPhone].toSorted())
+  })
+
+  it('opening again closes this session\'s older visit there, so ending the new one leaves none', async () => {
+    await allowSupport(db, ownerActor(), NOW)
+    const { visitId: older } = await openSupportVisit(db, visitor, TEST_TENANT, right, minutes(1))
+    const { visitId: newer } = await openSupportVisit(db, visitor, TEST_TENANT, right, minutes(2))
+    const { active } = await getCafeSupport(db, TEST_TENANT, minutes(3))
+    expect(active!.visits.map(visit => [visit.id, visit.active, visit.closedAt])).toEqual([[newer, true, null], [older, false, minutes(2).toISOString()]])
+    expect(await audits('support.visit.end')).toEqual([{ tenantId: TEST_TENANT, actorId: SUPER, metadata: { userId: SUPER, grantId: active!.id, reason: 'opened-again' } }])
+    // A code that is refused closes nothing.
+    await expectApiError(() => openSupportVisit(db, visitor, TEST_TENANT, wrong, minutes(3)), 422, 'INVALID_CODE', ['code'])
+    expect(await supportActor(db, request(), { menu: ['read'] }, minutes(3))).toMatchObject({ role: 'support' })
   })
 
   it('a closed visit, an expired one or one of another cafe is 404', async () => {
