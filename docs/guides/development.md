@@ -158,6 +158,10 @@ The rules, what waits and how it's loaded, are in [D313](../decisions.md#d313-pa
 - One change: `node scripts/speed.mjs menu --out /tmp/before.json`, build the change, then the same with `--compare /tmp/before.json`. Same machine, nothing else running, one run of the script at a time: anything else that uses the CPU shows up as blocking time.
 - It is a slowed computer, not a phone: compare two builds with it, don't quote it as what customers see. Chrome's slow network shares the line equally between downloads, while Cloudflare sends scripts before photos. The sample photos are drawn: at 480 px about the size of a real photo (24 kB against 26), at 600 px about half (21 against 39).
 
+### Load test
+
+`node scripts/load.mjs` (its first lines have the two builds it needs) makes 20 sample cafes with a year of orders and measures two things: what each request costs in D1 (queries, rows read and written, plans that grow with history), from the production Worker in local workerd, and a rush at 1, 3 and 10 times normal on the Node server, with every order checked afterwards. The numbers to change are at the top of the script. It is local only, never in CI, and takes about 20 minutes and 8 GB of disk; `--small` proves in about 90 seconds that the script still works. Run it after a change to an order, report or audit query, and compare rows read. Results and what they can't prove: [load test 2026-12-25](../reviews/load-test-2026-12-25.md).
+
 ## Conventions
 
 - Prefer Nuxt-native tools (`useAsyncData`, `useState`, `useRuntimeConfig`, route middleware), then `@vueuse/core` (import it explicitly: it isn't auto-imported), before adding a library or hand-rolling a utility. There is no Pinia: shared state is `useState` inside a composable.

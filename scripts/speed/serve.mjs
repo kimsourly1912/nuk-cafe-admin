@@ -31,8 +31,8 @@ export function copyBuild(build, dir) {
   patch('blob/blob.mjs', /"[^"]*\/blob"(?=\})/, join(dir, 'blob'))
 }
 
-/** Fills the copy's database through the app's own services (`data.ts`), loaded with the server tests' aliases. */
-export async function seedCafe(dir, photos) {
+/** Runs `run` with a TypeScript module of the repo, loaded with the server tests' aliases. */
+export async function withModule(file, run) {
   const path = relative => join(ROOT, relative)
   const vite = await createServer({
     root: ROOT,
@@ -45,12 +45,16 @@ export async function seedCafe(dir, photos) {
     plugins: [{ name: 'markdown-as-text', transform: (code, id) => (id.endsWith('.md') ? { code: `export default ${JSON.stringify(code)}`, map: null } : undefined) }],
   })
   try {
-    const { seedSpeedCafe } = await vite.ssrLoadModule('/scripts/speed/data.ts')
-    return await seedSpeedCafe({ dir, qrSecret: QR_SECRET, encryptionKey: BAKONG_KEY, photos })
+    return await run(await vite.ssrLoadModule(file))
   }
   finally {
     await vite.close()
   }
+}
+
+/** Fills the copy's database through the app's own services (`data.ts`). */
+export function seedCafe(dir, photos) {
+  return withModule('/scripts/speed/data.ts', ({ seedSpeedCafe }) => seedSpeedCafe({ dir, qrSecret: QR_SECRET, encryptionKey: BAKONG_KEY, photos }))
 }
 
 /** Starts the copied build and its front; `spki` lets Chrome trust this run's throwaway certificate. */
