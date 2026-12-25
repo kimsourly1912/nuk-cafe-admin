@@ -5,6 +5,8 @@
 
 - Our own API's rate limits are Workers bindings, counted per client address (D121). A busy cafe's shared Wi-Fi is one address, so the limits are generous. Numbers and the rules at Cloudflare's edge: [security → Request protection](server/security.md#request-protection).
 - A cafe's menu page (`/c/<slug>`) is cached for 60 s per Worker instance (D122): sold-out marks, the open state and menu edits can show up to a minute late there; checkout always reads the current menu.
+- The database holds at most 10 GB, about 2 million orders; after that D1 takes no more. System health and the ops chat warn at 6 and 8 GB (D322). Moving old orders out is [planned](plans/archive.md), not built.
+- A promotion's results read every line it ever sold: slow after a year of a busy promotion ([load test](reviews/load-test-2026-12-25.md), problem 6).
 - Uploads: abandoned or replaced images stay as `temporary` assets for up to 24 hours, then `media:purge-temporary` (hourly) deletes them and their R2 objects.
 - The dependency audit ignores one advisory by id (owner, D54) without a patched version: `braces` GHSA-vfj7-8cjw-p6xm (2026-10-03, the build's file globbing only, not in the built server); `node-forge`'s was removed on 2026-10-31 (1.4.2 fixes it). Remove an exemption in `pnpm-workspace.yaml` once its package is patched. `tinypool` and `sharp` are forced to their patched versions by overrides (their parents pin the vulnerable ones).
 - Backups: D1 Time Travel covers the database only (30 days on Workers Paid); R2 images aren't rolled back by a restore. Nightly encrypted copies of the database go to an R2 bucket (D225), once the owner has set it up; for now in the production account, so they don't survive losing that account; their restore isn't drilled yet.

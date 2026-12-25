@@ -11,6 +11,7 @@ Status of every plan, checked against GitHub and the code on 2026-12-05 (D296). 
 |---|---|---|
 | [account-security](account-security.md) | Active | Two-step required for owners after a grace period (Q1's second half) |
 | [api-contract](api-contract.md) | Active | A6, outside access, waits for the owner's answers |
+| [archive](archive.md) | Active | A plan only: moving old orders and audit out of D1 before 6 GB; five choices for the owner |
 | [explore](explore.md) ([brief](explore/brief.md)) | Active | E6 after the owner's Android benchmark and review; shipping waits for the Riverside pilot |
 | [shop-designer](shop-designer.md) | Active | 3c, the Riverside pilot on production; then 4a's finish |
 | [shop-designer-scenes](shop-designer-scenes.md) | Active | 4a's finish (flag removed, storefront sign), 4b–4d |
