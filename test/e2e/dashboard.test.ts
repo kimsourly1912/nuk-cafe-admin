@@ -102,7 +102,7 @@ describe('dashboard', () => {
     await page.getByRole('region', { name: 'Today' }).getByText('$120.50').waitFor()
     await expect.poll(() => api.calls.slice(from).filter(call => call === 'GET /admin/exchange-rates').length).toBe(1)
     const reads = api.calls.slice(from)
-    for (const required of ['/admin/branches/counts', '/admin/menu/items/counts', '/admin/exchange-rates']) expect(reads).toContain(`GET ${required}`)
+    for (const required of ['/admin/branches/counts', '/admin/menu/items/on-menu', '/admin/exchange-rates']) expect(reads).toContain(`GET ${required}`)
     for (const optional of ['/admin/khqr', '/admin/telegram', '/admin/staff', '/admin/cafe']) expect(reads).not.toContain(`GET ${optional}`)
     expect(await checklist(page).count()).toBe(0)
 
@@ -114,8 +114,14 @@ describe('dashboard', () => {
     await stepRow(page, 'Take KHQR payments').waitFor()
   })
 
+  it('a published item customers can\'t see leaves the menu step to do', async () => {
+    const { page } = await open({ ...RUNNING, 'GET /admin/menu/items/on-menu': () => ({ any: false }) })
+    await stepRow(page, 'Publish your first menu item').getByText('To do:', { exact: false }).waitFor()
+    await stepRow(page, 'Publish your first menu item').getByText('Customers see a published item when its category is active too.').waitFor()
+  })
+
   it('a check that fails says so; the others still answer', async () => {
-    allowBrowserProblems(/GET \/api\/c\/nuk\/admin\/menu\/items\/counts → 500/)
+    allowBrowserProblems(/GET \/api\/c\/nuk\/admin\/menu\/items\/(counts|on-menu) → 500/)
     const { page } = await open({
       ...RUNNING,
       'GET /admin/menu/items': () => {

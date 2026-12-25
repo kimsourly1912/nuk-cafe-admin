@@ -122,6 +122,13 @@ describe('temporary password', () => {
     expect((await userRow(staff.userId)).mustChangePassword).toBe(false)
   })
 
+  it('can\'t be chosen again as the new password: it stays temporary', async () => {
+    const staff = await staffOnTemporaryPassword()
+    await expect(auth.api.changePassword({ body: { currentPassword: staff.password, newPassword: staff.password }, headers: staff.headers }))
+      .rejects.toMatchObject({ body: { code: 'PASSWORD_UNCHANGED' } })
+    expect((await userRow(staff.userId)).mustChangePassword).toBe(true)
+  })
+
   it('stays when the change fails', async () => {
     const staff = await staffOnTemporaryPassword()
     await expect(auth.api.changePassword({ body: { currentPassword: 'wrong password', newPassword: 'a brand new password' }, headers: staff.headers })).rejects.toThrow()

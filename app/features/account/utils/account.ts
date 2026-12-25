@@ -64,6 +64,33 @@ export function accountLink(path: string, from?: unknown) {
 }
 
 /**
+ * A workspace's own sign-in page (`/c/<slug>/admin/login`, `/c/<slug>/counter/sign-in`), whose
+ * "Forgot password?" leads to the password pages; else `null`. Only that exact page of our site: it
+ * checks its own `?redirect=` again.
+ */
+function workspaceSignIn(from: unknown): string | null {
+  if (typeof from !== 'string') return null
+  const inCafe = splitTenantUrl(from)?.path.split(/[?#]/)[0]
+  return inCafe === '/admin/login' || inCafe === '/counter/sign-in' ? from : null
+}
+
+/** A link between the password pages, keeping the sign-in page (or page of the site) the person came from. */
+export function passwordPageLink(path: string, from?: unknown) {
+  const signIn = workspaceSignIn(from)
+  return signIn ? { path, query: { redirect: signIn } } : accountLink(path, from)
+}
+
+/** The password pages' "Back to sign in": the workspace's sign-in they were opened from, else the customer's. */
+export function passwordSignInLink(from?: unknown) {
+  return workspaceSignIn(from) ?? accountLink(ACCOUNT_PATHS.signIn, from)
+}
+
+/** Where a saved reset goes: that same sign-in page; the customer's one says the password changed (`?reset=1`). */
+export function afterResetLink(from?: unknown) {
+  return workspaceSignIn(from) ?? { path: ACCOUNT_PATHS.signIn, query: { reset: '1', ...(typeof from === 'string' ? { redirect: from } : {}) } }
+}
+
+/**
  * Where the account pages go back to (D141): the menu of the cafe of the page to come back to, else
  * the platform's own page (`/`). Never a cafe the person didn't come from (D221).
  */

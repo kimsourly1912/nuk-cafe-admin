@@ -476,7 +476,7 @@ describe('password reset by the cafe, for owners the platform added (D316)', () 
   it('knows the first owner of a new cafe the same way', async () => {
     const person = await createUser(db, 'dara@example.com', 'Dara')
     await db.update(user).set({ emailVerified: true }).where(eq(user.id, person.id))
-    const newCafe = (slug: string, owner: AddOwnerInput['owner']) => createTenant(db, actor, { name: slug, slug, branchName: 'First', timezone: 'Asia/Phnom_Penh', owner })
+    const newCafe = (slug: string, owner: AddOwnerInput['owner']) => createTenant(db, actor, { name: slug, slug, branchName: 'First', timezone: 'Asia/Phnom_Penh', owner }, crypto.randomUUID())
     const firstOwner = async (created: Awaited<ReturnType<typeof newCafe>>) =>
       getStaffMember(db, { userId: created.owner.id, tenantId: created.tenant.id, role: 'owner' }, created.owner.id)
     expect((await firstOwner(await newCafe('made-new', { kind: 'new', name: 'Nary', email: 'nary@example.com' }))).createdHere).toBe(true)

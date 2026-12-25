@@ -54,7 +54,7 @@ beforeEach(async () => {
 describe('asking for a cafe', () => {
   it('saves a pending request from the session\'s account, audits it and emails each super admin who can sign in', async () => {
     const bea = await account('bea@example.com')
-    const mine = await createCafeRequest(db, bea, input(), { requestId: 'req-a', now: NOW })
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID(), { requestId: 'req-a', now: NOW })
 
     expect(mine).toMatchObject({ cafeName: 'Brown Bean', slug: 'brown-bean', branchName: 'Bean Street', contactPhone: '+85512345678', note: 'Near the market', status: 'pending', message: null, cafe: null, version: 1, createdAt: NOW.toISOString() })
     expect(await requestRow(mine.id)).toMatchObject({ userId: bea.id, status: 'pending', tenantId: null })
@@ -66,19 +66,19 @@ describe('asking for a cafe', () => {
   })
 
   it('refuses a guest, an unverified email, a super admin and someone signed out; nothing is saved', async () => {
-    await expectApiError(async () => createCafeRequest(db, await account('guest@example.com', { isAnonymous: true }), input()), 403, 'CAFE_REQUEST_NOT_ALLOWED')
-    await expectApiError(async () => createCafeRequest(db, await account('new@example.com', { emailVerified: false }), input()), 403, 'EMAIL_NOT_VERIFIED')
-    await expectApiError(async () => createCafeRequest(db, await account('boss@example.com', { role: 'superadmin' }), input()), 403, 'CAFE_REQUEST_NOT_ALLOWED')
-    await expectApiError(() => createCafeRequest(db, null, input()), 401, 'UNAUTHENTICATED')
+    await expectApiError(async () => createCafeRequest(db, await account('guest@example.com', { isAnonymous: true }), input(), crypto.randomUUID()), 403, 'CAFE_REQUEST_NOT_ALLOWED')
+    await expectApiError(async () => createCafeRequest(db, await account('new@example.com', { emailVerified: false }), input(), crypto.randomUUID()), 403, 'EMAIL_NOT_VERIFIED')
+    await expectApiError(async () => createCafeRequest(db, await account('boss@example.com', { role: 'superadmin' }), input(), crypto.randomUUID()), 403, 'CAFE_REQUEST_NOT_ALLOWED')
+    await expectApiError(() => createCafeRequest(db, null, input(), crypto.randomUUID()), 401, 'UNAUTHENTICATED')
     expect(await db.select().from(cafeRequests)).toEqual([])
   })
 
   it('lists one\'s own requests on a temporary password too (Your cafes loads for it), but asking needs the full sign-in', async () => {
     const bea = await account('bea@example.com')
-    const mine = await createCafeRequest(db, bea, input())
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID())
     const onTemporary = { ...bea, mustChangePassword: true }
     expect((await listMyCafeRequests(db, onTemporary)).map(r => r.id)).toEqual([mine.id])
-    await expectApiError(() => createCafeRequest(db, { ...onTemporary, id: crypto.randomUUID() }, input({ slug: 'other' })), 403, 'PASSWORD_CHANGE_REQUIRED')
+    await expectApiError(() => createCafeRequest(db, { ...onTemporary, id: crypto.randomUUID() }, input({ slug: 'other' }), crypto.randomUUID()), 403, 'PASSWORD_CHANGE_REQUIRED')
     await expectApiError(() => listMyCafeRequests(db, null), 401, 'UNAUTHENTICATED')
     expect(await listMyCafeRequests(db, { ...bea, id: crypto.randomUUID(), isAnonymous: true })).toEqual([])
   })
@@ -86,34 +86,100 @@ describe('asking for a cafe', () => {
   it('checks the account again in the write: banned meanwhile, nothing is saved', async () => {
     const bea = await account('bea@example.com')
     const racing = interleaved(db, () => db.update(user).set({ banned: true }).where(eq(user.id, bea.id)))
-    await expectApiError(() => createCafeRequest(racing, bea, input()), 403, 'CAFE_REQUEST_NOT_ALLOWED')
+    await expectApiError(() => createCafeRequest(racing, bea, input(), crypto.randomUUID()), 403, 'CAFE_REQUEST_NOT_ALLOWED')
     expect(await db.select().from(cafeRequests)).toEqual([])
     expect(await mailsOf(CAFE_REQUEST_MAIL_KINDS.received)).toEqual([])
   })
 
   it('one open request at a time, enforced by the database even when two arrive at once', async () => {
     const bea = await account('bea@example.com')
-    await createCafeRequest(db, bea, input())
-    await expectApiError(() => createCafeRequest(db, bea, input({ slug: 'other-bean' })), 409, 'CAFE_REQUEST_OPEN')
+    await createCafeRequest(db, bea, input(), crypto.randomUUID())
+    await expectApiError(() => createCafeRequest(db, bea, input({ slug: 'other-bean' }), crypto.randomUUID()), 409, 'CAFE_REQUEST_OPEN')
 
     const sam = await account('sam@example.com')
-    const racing = interleaved(db, () => createCafeRequest(db, sam, input({ slug: 'sams-first' })))
-    await expectApiError(() => createCafeRequest(racing, sam, input({ slug: 'sams-second' })), 409, 'CAFE_REQUEST_OPEN')
+    const racing = interleaved(db, () => createCafeRequest(db, sam, input({ slug: 'sams-first' }), crypto.randomUUID()))
+    await expectApiError(() => createCafeRequest(racing, sam, input({ slug: 'sams-second' }), crypto.randomUUID()), 409, 'CAFE_REQUEST_OPEN')
     expect((await listMyCafeRequests(db, sam)).map(r => r.slug)).toEqual(['sams-first'])
+  })
+
+  describe('sending it again after a lost answer', () => {
+    const key = '0192f0c8-0000-7000-8000-000000000001'
+
+    it('gets the request the first try sent, and emails nobody again', async () => {
+      const bea = await account('bea@example.com')
+      const first = await createCafeRequest(db, bea, input(), key)
+      const mails = await mailsOf(CAFE_REQUEST_MAIL_KINDS.received)
+      expect(await createCafeRequest(db, bea, input(), key)).toEqual(first)
+      expect(await db.select().from(cafeRequests)).toHaveLength(1)
+      expect(await mailsOf(CAFE_REQUEST_MAIL_KINDS.received)).toEqual(mails)
+    })
+
+    it('approved meanwhile: gets it approved with its cafe, though the address is taken now', async () => {
+      const bea = await account('bea@example.com')
+      const mine = await createCafeRequest(db, bea, input(), key)
+      const { tenant } = await approveCafeRequest(db, admin, mine.id, { version: 1 })
+      expect(await createCafeRequest(db, bea, input(), key)).toMatchObject({ id: mine.id, status: 'approved', cafe: { id: tenant.id } })
+    })
+
+    it('only the same request of the same account: another waiting one is still CAFE_REQUEST_OPEN', async () => {
+      const bea = await account('bea@example.com')
+      await createCafeRequest(db, bea, input(), key)
+      await expectApiError(() => createCafeRequest(db, bea, input(), crypto.randomUUID()), 409, 'CAFE_REQUEST_OPEN')
+      await expectApiError(() => createCafeRequest(db, bea, input({ cafeName: 'Other' }), key), 422, 'IDEMPOTENCY_MISMATCH')
+      const sam = await account('sam@example.com')
+      expect(await createCafeRequest(db, sam, input(), key)).toMatchObject({ status: 'pending' })
+      expect(await db.select().from(cafeRequests)).toHaveLength(2)
+    })
+
+    it('two at once: one request, both get it; withdrawn in between, no second one is made', async () => {
+      const bea = await account('bea@example.com')
+      const racing = interleaved(db, () => createCafeRequest(db, bea, input(), key))
+      expect(await createCafeRequest(racing, bea, input(), key)).toMatchObject({ status: 'pending' })
+
+      const sam = await account('sam@example.com')
+      const withdrawn = interleaved(db, async () => {
+        const first = await createCafeRequest(db, sam, input(), key)
+        await withdrawCafeRequest(db, sam, first.id, { version: 1 })
+      })
+      expect(await createCafeRequest(withdrawn, sam, input(), key)).toMatchObject({ status: 'withdrawn' })
+      expect(await db.select().from(cafeRequests)).toHaveLength(2)
+    })
+  })
+
+  it('leaves out a rejection once the platform made the account a cafe another way, not for an older cafe or someone else\'s', async () => {
+    const bea = await account('bea@example.com')
+    const sam = await account('sam@example.com')
+    const cafeFor = (userId: string, slug: string, now: Date) =>
+      createTenant(db, admin, { name: slug, slug, branchName: 'Main', timezone: 'Asia/Phnom_Penh', owner: { kind: 'existing', userId } }, crypto.randomUUID(), now)
+    const at = (day: number) => new Date(Date.UTC(2026, 10, day))
+    const statuses = async () => (await listMyCafeRequests(db, bea)).map(request => request.status)
+
+    await cafeFor(bea.id, 'older', at(1))
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID(), { now: at(2) })
+    await rejectCafeRequest(db, admin, mine.id, { version: 1, reason: 'Duplicate', message: null }, at(3))
+    await cafeFor(sam.id, 'sams', at(4))
+    expect(await statuses()).toEqual(['rejected'])
+
+    await cafeFor(bea.id, 'newer', at(5))
+    expect(await statuses()).toEqual([])
+    // Asked again and rejected after that: shown again.
+    const next = await createCafeRequest(db, bea, input({ slug: 'third' }), crypto.randomUUID(), { now: at(6) })
+    await rejectCafeRequest(db, admin, next.id, { version: 1, reason: 'Enough', message: null }, at(7))
+    expect(await statuses()).toEqual(['rejected'])
   })
 
   it('may ask again after withdrawing; the withdrawn one stays in the list', async () => {
     const bea = await account('bea@example.com')
-    const first = await createCafeRequest(db, bea, input(), { now: new Date('2026-11-27T00:00:00Z') })
+    const first = await createCafeRequest(db, bea, input(), crypto.randomUUID(), { now: new Date('2026-11-27T00:00:00Z') })
     expect(await withdrawCafeRequest(db, bea, first.id, { version: 1 })).toMatchObject({ status: 'withdrawn', version: 2 })
-    await createCafeRequest(db, bea, input({ slug: 'brown-bean-2' }), { now: NOW })
+    await createCafeRequest(db, bea, input({ slug: 'brown-bean-2' }), crypto.randomUUID(), { now: NOW })
     expect((await listMyCafeRequests(db, bea)).map(r => [r.slug, r.status])).toEqual([['brown-bean-2', 'pending'], ['brown-bean', 'withdrawn']])
   })
 
   it('refuses an address a cafe has or had, and an unknown time zone', async () => {
     const bea = await account('bea@example.com')
-    await expectApiError(() => createCafeRequest(db, bea, input({ slug: 'nuk' })), 409, 'SLUG_TAKEN', ['slug'])
-    await expectApiError(() => createCafeRequest(db, bea, input({ timezone: 'Mars/Olympus' })), 422, 'VALIDATION_FAILED', ['timezone'])
+    await expectApiError(() => createCafeRequest(db, bea, input({ slug: 'nuk' }), crypto.randomUUID()), 409, 'SLUG_TAKEN', ['slug'])
+    await expectApiError(() => createCafeRequest(db, bea, input({ timezone: 'Mars/Olympus' }), crypto.randomUUID()), 422, 'VALIDATION_FAILED', ['timezone'])
     expect(await checkRequestSlug(db, bea, 'nuk')).toEqual({ slug: 'nuk', available: false })
     expect(await checkRequestSlug(db, bea, 'brown-bean')).toEqual({ slug: 'brown-bean', available: true })
   })
@@ -133,7 +199,7 @@ describe('withdrawing', () => {
   it('only one\'s own request: another account\'s is 404; a stale version is 409; a decided one is refused', async () => {
     const bea = await account('bea@example.com')
     const sam = await account('sam@example.com')
-    const mine = await createCafeRequest(db, bea, input())
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID())
     await expectApiError(() => withdrawCafeRequest(db, sam, mine.id, { version: 1 }), 404, 'NOT_FOUND')
     await expectApiError(() => withdrawCafeRequest(db, bea, mine.id, { version: 2 }), 409, 'VERSION_CONFLICT')
     await rejectCafeRequest(db, admin, mine.id, { version: 1, reason: 'Duplicate', message: null })
@@ -142,7 +208,7 @@ describe('withdrawing', () => {
 
   it('a rejection meanwhile: the withdrawal changes nothing', async () => {
     const bea = await account('bea@example.com')
-    const mine = await createCafeRequest(db, bea, input())
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID())
     const racing = interleaved(db, () => rejectCafeRequest(db, admin, mine.id, { version: 1, reason: 'No', message: null }))
     await expectApiError(() => withdrawCafeRequest(racing, bea, mine.id, { version: 1 }), 409, 'INVALID_STATE')
     expect(await requestRow(mine.id)).toMatchObject({ status: 'rejected', version: 2 })
@@ -150,7 +216,7 @@ describe('withdrawing', () => {
 
   it('withdraw and approve racing: one wins, the other changes nothing', async () => {
     const bea = await account('bea@example.com')
-    const mine = await createCafeRequest(db, bea, input())
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID())
     const racing = interleaved(db, () => withdrawCafeRequest(db, bea, mine.id, { version: 1 }))
     await expectApiError(() => approveCafeRequest(racing, admin, mine.id, { version: 1 }), 409, 'INVALID_STATE')
     expect(await requestRow(mine.id)).toMatchObject({ status: 'withdrawn', tenantId: null })
@@ -161,7 +227,7 @@ describe('withdrawing', () => {
 describe('approving', () => {
   it('creates the cafe with the applicant as its owner, notes their phone, and records and emails the decision, in one batch', async () => {
     const bea = await account('bea@example.com')
-    const mine = await createCafeRequest(db, bea, input())
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID())
 
     const { request, tenant } = await approveCafeRequest(db, admin, mine.id, { version: 1 }, NOW)
 
@@ -179,7 +245,7 @@ describe('approving', () => {
 
   it('two approvals at once make one cafe; the second changes nothing', async () => {
     const bea = await account('bea@example.com')
-    const mine = await createCafeRequest(db, bea, input())
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID())
     const racing = interleaved(db, () => approveCafeRequest(db, { userId: SUPER_TWO }, mine.id, { version: 1 }))
     await expectApiError(() => approveCafeRequest(racing, admin, mine.id, { version: 1 }), 409, 'INVALID_STATE')
     expect(await tenantCount()).toBe(2)
@@ -189,7 +255,7 @@ describe('approving', () => {
 
   it('an edit meanwhile (another address too): the old version is refused, nothing is created', async () => {
     const bea = await account('bea@example.com')
-    const mine = await createCafeRequest(db, bea, input())
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID())
     // The new address is free, so only the request's own guard can stop a cafe at the old one.
     const racing = interleaved(db, () => updateCafeRequest(db, { userId: SUPER_TWO }, mine.id, { version: 1, cafeName: 'Bean Two', slug: 'bean-two', branchName: 'Bean Street', timezone: 'Asia/Phnom_Penh' }))
     await expectApiError(() => approveCafeRequest(racing, admin, mine.id, { version: 1 }), 409, 'VERSION_CONFLICT')
@@ -199,8 +265,8 @@ describe('approving', () => {
 
   it('an address taken after the request: SLUG_TAKEN and the request stays pending, to correct and approve', async () => {
     const bea = await account('bea@example.com')
-    const mine = await createCafeRequest(db, bea, input())
-    await createTenant(db, admin, { name: 'Other Bean', slug: 'brown-bean', branchName: 'Main', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Ola', email: 'ola@example.com' } })
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID())
+    await createTenant(db, admin, { name: 'Other Bean', slug: 'brown-bean', branchName: 'Main', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Ola', email: 'ola@example.com' } }, crypto.randomUUID())
     expect((await getCafeRequest(db, mine.id)).slugAvailable).toBe(false)
     await expectApiError(() => approveCafeRequest(db, admin, mine.id, { version: 1 }), 409, 'SLUG_TAKEN', ['slug'])
     expect(await requestRow(mine.id)).toMatchObject({ status: 'pending', version: 1 })
@@ -212,15 +278,15 @@ describe('approving', () => {
 
   it('the address taken in the moment between the check and the write: SLUG_TAKEN, still pending', async () => {
     const bea = await account('bea@example.com')
-    const mine = await createCafeRequest(db, bea, input())
-    const racing = interleaved(db, () => createTenant(db, admin, { name: 'Other', slug: 'brown-bean', branchName: 'Main', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Ola', email: 'ola@example.com' } }))
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID())
+    const racing = interleaved(db, () => createTenant(db, admin, { name: 'Other', slug: 'brown-bean', branchName: 'Main', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Ola', email: 'ola@example.com' } }, crypto.randomUUID()))
     await expectApiError(() => approveCafeRequest(racing, admin, mine.id, { version: 1 }), 409, 'SLUG_TAKEN', ['slug'])
     expect(await requestRow(mine.id)).toMatchObject({ status: 'pending', tenantId: null })
   })
 
   it('the applicant banned before or during approval: refused, nothing written', async () => {
     const bea = await account('bea@example.com')
-    const mine = await createCafeRequest(db, bea, input())
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID())
     const racing = interleaved(db, () => db.update(user).set({ banned: true }).where(eq(user.id, bea.id)))
     await expectApiError(() => approveCafeRequest(racing, admin, mine.id, { version: 1 }), 422, 'VALIDATION_FAILED')
     expect(await requestRow(mine.id)).toMatchObject({ status: 'pending' })
@@ -231,7 +297,7 @@ describe('approving', () => {
 
   it('the applicant\'s email no longer confirmed before or during approval: refused, nothing written; confirmed again, approved (D316)', async () => {
     const bea = await account('bea@example.com')
-    const mine = await createCafeRequest(db, bea, input())
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID())
     const [{ updatedAt }] = await db.select({ updatedAt: user.updatedAt }).from(user).where(eq(user.id, bea.id)) as [{ updatedAt: Date }]
     const setConfirmed = (emailVerified: boolean) => db.update(user).set({ emailVerified, updatedAt }).where(eq(user.id, bea.id))
     const racing = interleaved(db, () => setConfirmed(false))
@@ -245,7 +311,7 @@ describe('approving', () => {
 
   it('a super admin never decides their own request, even one made before they became one', async () => {
     const bea = await account('bea@example.com')
-    const mine = await createCafeRequest(db, bea, input())
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID())
     await db.update(user).set({ role: 'superadmin' }).where(eq(user.id, bea.id))
     await expectApiError(() => approveCafeRequest(db, { userId: bea.id }, mine.id, { version: 1 }), 409, 'OWN_ACCOUNT')
     await expectApiError(() => rejectCafeRequest(db, { userId: bea.id }, mine.id, { version: 1, reason: 'x', message: null }), 409, 'OWN_ACCOUNT')
@@ -255,7 +321,7 @@ describe('approving', () => {
   it('an unknown request is 404; a decided one is refused', async () => {
     await expectApiError(() => approveCafeRequest(db, admin, crypto.randomUUID(), { version: 1 }), 404, 'NOT_FOUND')
     const bea = await account('bea@example.com')
-    const mine = await createCafeRequest(db, bea, input())
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID())
     await approveCafeRequest(db, admin, mine.id, { version: 1 })
     await expectApiError(() => approveCafeRequest(db, admin, mine.id, { version: 2 }), 409, 'INVALID_STATE')
   })
@@ -264,7 +330,7 @@ describe('approving', () => {
 describe('rejecting', () => {
   it('keeps the reason from the applicant, who reads the message; the email holds no reason', async () => {
     const bea = await account('bea@example.com')
-    const mine = await createCafeRequest(db, bea, input())
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID())
     const decided = await rejectCafeRequest(db, admin, mine.id, { version: 1, reason: 'Looks like a test', message: 'Please add your shop\'s photo.' }, NOW)
 
     expect(decided).toMatchObject({ status: 'rejected', decisionReason: 'Looks like a test', applicantMessage: 'Please add your shop\'s photo.', decidedBy: { id: SUPER } })
@@ -278,7 +344,7 @@ describe('rejecting', () => {
 
   it('a stale version is refused', async () => {
     const bea = await account('bea@example.com')
-    const mine = await createCafeRequest(db, bea, input())
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID())
     const racing = interleaved(db, () => rejectCafeRequest(db, { userId: SUPER_TWO }, mine.id, { version: 1, reason: 'First', message: null }))
     await expectApiError(() => rejectCafeRequest(racing, admin, mine.id, { version: 1, reason: 'Second', message: null }), 409, 'INVALID_STATE')
     expect(await requestRow(mine.id)).toMatchObject({ decisionReason: 'First' })
@@ -289,10 +355,10 @@ describe('the console\'s list', () => {
   it('pending first, then newest; filters by status; searches cafe name, address and applicant\'s name; counts pending', async () => {
     const bea = await account('bea@example.com', { name: 'Bea Brown' })
     const sam = await account('sam@example.com', { name: 'Sam Lee' })
-    const old = await createCafeRequest(db, bea, input({ cafeName: 'Old Bean', slug: 'old-bean' }), { now: new Date('2026-11-01T00:00:00Z') })
+    const old = await createCafeRequest(db, bea, input({ cafeName: 'Old Bean', slug: 'old-bean' }), crypto.randomUUID(), { now: new Date('2026-11-01T00:00:00Z') })
     await rejectCafeRequest(db, admin, old.id, { version: 1, reason: 'No', message: null })
-    await createCafeRequest(db, bea, input({ cafeName: 'Bea Cafe', slug: 'bea-cafe' }), { now: new Date('2026-11-02T00:00:00Z') })
-    await createCafeRequest(db, sam, input({ cafeName: 'Sam Tea', slug: 'sam-tea' }), { now: new Date('2026-11-03T00:00:00Z') })
+    await createCafeRequest(db, bea, input({ cafeName: 'Bea Cafe', slug: 'bea-cafe' }), crypto.randomUUID(), { now: new Date('2026-11-02T00:00:00Z') })
+    await createCafeRequest(db, sam, input({ cafeName: 'Sam Tea', slug: 'sam-tea' }), crypto.randomUUID(), { now: new Date('2026-11-03T00:00:00Z') })
 
     const list = await listCafeRequests(db, { page: 1, pageSize: 20 })
     expect(list.items.map(r => r.cafeName)).toEqual(['Sam Tea', 'Bea Cafe', 'Old Bean'])
@@ -305,9 +371,9 @@ describe('the console\'s list', () => {
 
   it('the request page names the applicant\'s cafes already owned', async () => {
     const bea = await account('bea@example.com')
-    const first = await createCafeRequest(db, bea, input())
+    const first = await createCafeRequest(db, bea, input(), crypto.randomUUID())
     await approveCafeRequest(db, admin, first.id, { version: 1 })
-    const second = await createCafeRequest(db, bea, input({ cafeName: 'Second Bean', slug: 'second-bean' }))
+    const second = await createCafeRequest(db, bea, input({ cafeName: 'Second Bean', slug: 'second-bean' }), crypto.randomUUID())
     expect(await getCafeRequest(db, second.id)).toMatchObject({ applicantEligible: true, applicantCafes: [{ slug: 'brown-bean' }], slugAvailable: true })
   })
 })
@@ -332,7 +398,7 @@ describe('the emails', () => {
 describe('isolation', () => {
   it('approving touches no other cafe and gives no access to one', async () => {
     const bea = await account('bea@example.com')
-    const mine = await createCafeRequest(db, bea, input())
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID())
     await approveCafeRequest(db, admin, mine.id, { version: 1 })
     expect(await db.select({ n: count() }).from(member).where(and(eq(member.organizationId, TEST_TENANT)))).toEqual([{ n: 0 }])
     expect(await db.select({ n: count() }).from(branches).where(eq(branches.tenantId, TEST_TENANT))).toEqual([{ n: 0 }])

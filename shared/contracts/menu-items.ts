@@ -276,6 +276,8 @@ export const menuItemSchema = v.object({
 const statusCount = v.object({ items: v.number(), withoutPhoto: v.number() })
 /** Per status, the items the filters match and how many of them have no photo (D160). */
 export const itemCountsSchema = v.object({ draft: statusCount, active: statusCount, archived: statusCount })
+/** Whether customers can see any item, at some time of the week, by the customer menu's own rule. */
+export const itemsOnMenuSchema = v.object({ any: v.boolean() })
 
 const ITEMS = ['Admin: menu items']
 const cafePath = { slug: cafeSlugParam }
@@ -294,6 +296,10 @@ export const adminItemsContract = {
     .route({ method: 'GET', path: '/c/{slug}/admin/menu/items/counts', tags: ITEMS, summary: 'How many items each status has, with the list\'s filters' })
     .input(withPath(cafePath, itemCountsQuerySchema))
     .output(itemCountsSchema),
+  onMenu: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/menu/items/on-menu', tags: ITEMS, summary: 'Whether customers can see any item' })
+    .input(v.object(cafePath))
+    .output(itemsOnMenuSchema),
   get: oc
     .route({ method: 'GET', path: '/c/{slug}/admin/menu/items/{itemId}', tags: ITEMS, summary: 'One item with its grid, add-ons and rules' })
     .input(v.object(itemPath))

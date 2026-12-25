@@ -325,6 +325,14 @@ const aside = { title: 'Welcome back', text: 'Sign in to manage your cafe.' }
           </template>
         </UInput>
       </UFormField>
+      <div class="-mt-2 flex justify-end">
+        <ULink
+          :to="{ path: '/forgot-password', query: { redirect: route.fullPath } }"
+          class="text-sm text-primary"
+        >
+          Forgot password?
+        </ULink>
+      </div>
 
       <UCheckbox
         v-model="keepSignedIn"

@@ -9,7 +9,7 @@ import type { RuleForCheck } from './availability.rules'
 import { localTime } from './availability.rules'
 import * as repo from './catalog.repository'
 import type { Catalog } from './catalog.rules'
-import { groupOnItem, menuAt } from './catalog.rules'
+import { groupOnItem, isEverOnMenu, menuAt } from './catalog.rules'
 import { listSoldOutIds } from './soldout.repository'
 import { applyPromotions } from './promotions.rules'
 import { runningAt } from './promotions.service'
@@ -85,6 +85,14 @@ export async function loadCatalog(db: Db, tenantId: string, itemIds?: readonly s
     }),
     rules: Object.fromEntries(rules.map((r): [string, RuleForCheck] => [r.id, { status: r.status, windows: (windowsOf.get(r.id) ?? []).map(({ ruleId: _, ...w }) => w) }])),
   }
+}
+
+/**
+ * Whether this cafe's customers can see any item, at some time of the week: a menu sold only in the
+ * morning still counts at night. Sold-out items count too, as the menu shows them.
+ */
+export async function hasItemOnMenu(db: Db, tenantId: string): Promise<boolean> {
+  return isEverOnMenu(await loadCatalog(db, tenantId))
 }
 
 /**

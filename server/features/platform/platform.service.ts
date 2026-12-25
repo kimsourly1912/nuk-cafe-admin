@@ -1,12 +1,12 @@
 import type { Db, Statement } from '#server/utils/batch'
-import { isStaleWrite, isUniqueViolation } from '#server/utils/batch'
+import { isStaleWrite, isUniqueViolation, requireCount } from '#server/utils/batch'
 import { idempotencyMismatch } from './platform.errors'
 import * as repo from './platform.repository'
 import * as auditRepo from './platform.audit.repository'
 import * as outboxRepo from './platform.outbox.repository'
 import * as jobsRepo from './platform.jobs.repository'
 import { describeError, hashRequest, IDEMPOTENCY_TTL_MS, OUTBOX_CLAIM_MS, OUTBOX_MAX_ATTEMPTS, retryDelayMs } from './platform.rules'
-import type { AuditActor, AuditEntry, DeliveryReport, IdempotencyScope, IdempotentWork, OutboxHandler, OutboxTarget } from './platform.types'
+import type { AuditActor, AuditEntry, CreationKey, CreationMark, DeliveryReport, IdempotencyScope, IdempotentWork, OutboxHandler, OutboxTarget } from './platform.types'
 
 /**
  * Cross-cutting write helpers every feature uses (docs/server/architecture.md → Writing data,
@@ -76,6 +76,32 @@ export async function withIdempotency<T>(
     throw error
   }
   return { response, replayed: false }
+}
+
+/*
+ * Making a record that belongs to no cafe yet (a cafe, a cafe request) once per `Idempotency-Key`.
+ * `idempotency_keys` needs a cafe, so the creation's own audit entry carries the key instead: put
+ * `creation: await creationMark(…)` in its metadata, `requireFirstCreation` after it in the same
+ * batch, and ask `findCreation` before the write and after a refused one.
+ */
+
+/** The key and the request as hashes. The key itself isn't kept, so the request's hash can't be guessed at. */
+export async function creationMark(key: string, request: unknown): Promise<CreationMark> {
+  return { key: await hashRequest({ key }), request: await hashRequest({ key, request }) }
+}
+
+/** What this account already made with the key, or `undefined`; the key of a different request is 422 `IDEMPOTENCY_MISMATCH`. */
+export async function findCreation(db: Db, creation: CreationKey) {
+  const row = await auditRepo.findCreation(db, creation)
+  if (!row?.targetId) return undefined
+  const made = row.metadata?.creation as CreationMark | undefined
+  if (made?.request !== creation.mark.request) throw idempotencyMismatch()
+  return { id: row.targetId, metadata: row.metadata ?? {} }
+}
+
+/** A guard after the audit entry: another request with this key committed first, so nothing is saved. */
+export function requireFirstCreation(db: Db, creation: CreationKey): Statement {
+  return requireCount(db, auditRepo.creationCount(db, creation), 1)
 }
 
 /** Removes keys past their 24 hours. Returns how many. */

@@ -6,7 +6,7 @@ import { readInChunks } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { inJsonArray } from '#server/utils/query'
 import { auditEvents } from './platform.schema'
-import type { AuditActor, AuditEntry, AuditFilter, AuditRow } from './platform.types'
+import type { AuditActor, AuditEntry, AuditFilter, AuditRow, CreationKey } from './platform.types'
 
 // --- Columns and conditions ---
 
@@ -114,6 +114,24 @@ export function accountLinkedTo(db: Db, guestId: string): SQL<string | null> {
 export function guestsLinkedTo(db: Db, accountId: string) {
   return db.select({ id: auditEvents.targetId }).from(auditEvents)
     .where(and(eq(auditEvents.actorId, accountId), eq(auditEvents.action, GUEST_LINK_ACTION), isNotNull(auditEvents.targetId)))
+}
+
+/** One account's entries that made something with this key (`creationMark`). Uses `audit_events_actor_idx`. */
+const createdWith = (creation: CreationKey) => and(
+  eq(auditEvents.actorId, creation.actorId),
+  eq(auditEvents.action, creation.action),
+  sql`json_extract(${auditEvents.metadata}, '$.creation.key') = ${creation.mark.key}`,
+)
+
+/** Across cafes: what this account already made with the key. Its own entries only. */
+export async function findCreation(db: Db, creation: CreationKey): Promise<Pick<AuditRow, 'targetId' | 'metadata'> | undefined> {
+  const [row] = await db.select({ targetId: auditEvents.targetId, metadata: auditEvents.metadata }).from(auditEvents).where(createdWith(creation)).limit(1)
+  return row
+}
+
+/** Across cafes: how often this account used the key, as a scalar for a guard in the caller's batch. */
+export function creationCount(db: Db, creation: CreationKey): SQL {
+  return db.$count(auditEvents, createdWith(creation))
 }
 
 // --- Write statements ---

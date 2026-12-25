@@ -101,7 +101,7 @@ describe('the platform\'s page (D221)', () => {
     const sent = await page.evaluate(async () => {
       const response = await fetch('/api/me/cafe-requests', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'idempotency-key': crypto.randomUUID() },
         body: JSON.stringify({ cafeName: 'Thida Tea', slug: 'thida-tea', branchName: 'Main branch', timezone: 'Asia/Phnom_Penh', contactPhone: '+85512345678', note: null }),
       })
       return { status: response.status, body: await response.json() as { id: string, version: number } }

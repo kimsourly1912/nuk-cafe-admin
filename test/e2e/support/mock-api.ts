@@ -6,7 +6,7 @@ import type { CafeProfile } from '../../../shared/contracts/cafe'
 import type { Page as ApiPage } from '../../../shared/contracts/common'
 import type { AdminSession } from '../../../shared/contracts/identity'
 import type { MenuCategory } from '../../../shared/contracts/menu-categories'
-import type { MenuItem, MenuItemSummary } from '../../../shared/contracts/menu-items'
+import type { ItemCounts, MenuItem, MenuItemSummary } from '../../../shared/contracts/menu-items'
 import type { BranchOption } from '../../../shared/contracts/branches'
 import type { StaffMember } from '../../../shared/contracts/staff'
 import { captureFailures } from './failure-capture'
@@ -234,6 +234,22 @@ export const SIGNED_OUT: Record<string, MockHandler> = {
 }
 
 /**
+ * The first `times` sends of a write reach the server, but their answer never arrives. The list
+ * returned holds what was sent, so the test can check the retries are the same request. Allow it
+ * with `allowBrowserProblems`.
+ */
+export async function loseAnswers(page: Page, path: string, times: number, method = 'POST') {
+  const lost: { body: unknown, key: string | undefined }[] = []
+  await page.route(address => address.pathname === path, async (route) => {
+    const request = route.request()
+    if (request.method() !== method || lost.length >= times) return route.fallback()
+    lost.push({ body: request.postDataJSON(), key: request.headers()['idempotency-key'] })
+    await route.abort('connectionfailed')
+  })
+  return lost
+}
+
+/**
  * A response held back until the test lets it go: for "while saving…" / out-of-order scenarios.
  * Each call to `handler` waits; `release` answers the oldest waiting call.
  *
@@ -334,6 +350,8 @@ function itemCountsFrom(list: () => MockHandler | undefined): MockHandler {
 export async function mockApi(page: Page, handlers: Record<string, MockHandler> = {}): Promise<MockApi> {
   const active: Record<string, MockHandler> = { ...DEFAULT_HANDLERS, ...handlers }
   if (!handlers['GET /admin/menu/items/counts']) active['GET /admin/menu/items/counts'] = itemCountsFrom(() => active['GET /admin/menu/items'])
+  // As the server for a plain menu: something published is on it.
+  active['GET /admin/menu/items/on-menu'] ??= async request => ({ any: ((await itemCountsFrom(() => active['GET /admin/menu/items'])(request)) as ItemCounts).active.items > 0 })
   const calls: string[] = []
   const missing: string[] = []
   const origin = new URL(url('/')).origin

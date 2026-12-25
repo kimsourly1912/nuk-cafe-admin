@@ -196,6 +196,7 @@ describe('procedure files', () => {
     ...Object.fromEntries(['get', 'loadMenu', 'loadBranch', 'reset'].map(name => [`admin.sampleData.${name}`, 'menu: [\'write\', \'publish\'], branch: [\'update\'], settings: [\'manage\']'])),
     'admin.media.photo': 'media: [\'upload\']',
     'admin.assistant.status': 'assistant: [\'use\']',
+    'admin.items.onMenu': 'menu: [\'read\']',
     'admin.items.publish': 'menu: [\'publish\']',
     'admin.items.unpublish': 'menu: [\'publish\']',
   }
@@ -662,12 +663,12 @@ describe('idempotent procedures', () => {
     ).sort()
     expect(all.filter(entry => entry.requiresIdempotencyKey).map(entry => entry.name).sort()).toEqual(requiringKey)
     expect(documented).toEqual(requiringKey)
-    expect(requiringKey).toEqual(['admin.branches.create', 'admin.items.create', 'admin.khqr.reviews.recordReturn', 'admin.promotions.create', 'admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'admin.tables.create', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'counter.tables.create', 'shop.orders.cancel', 'shop.orders.place'])
+    expect(requiringKey).toEqual(['admin.branches.create', 'admin.items.create', 'admin.khqr.reviews.recordReturn', 'admin.promotions.create', 'admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'admin.staff.create', 'admin.tables.create', 'cafeRequests.create', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'counter.tables.create', 'platform.tenants.create', 'shop.orders.cancel', 'shop.orders.place'])
   })
 
   it.each(requiringKey.map(name => [name]))('%s reads the key after the access check', (name) => {
     const source = chain(name)
-    expect(source.indexOf('.use(idempotencyKey())')).toBeGreaterThan(Math.max(source.indexOf('.use(branch('), source.indexOf('.use(customer())'), source.indexOf('.use(admin(')))
+    expect(source.indexOf('.use(idempotencyKey())')).toBeGreaterThan(Math.max(source.indexOf('.use(branch('), source.indexOf('.use(customer())'), source.indexOf('.use(admin('), source.indexOf('.use(platform(')))
   })
 })
 

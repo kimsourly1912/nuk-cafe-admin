@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../app/utils/api-error'
-import { createOnce } from '../../app/utils/create-once'
+import { createOnce, createOnceAndCheck } from '../../app/utils/create-once'
 
 const mismatch = () => new ApiError('This key was used for another request.', { kind: 'validation', status: 422, code: 'IDEMPOTENCY_MISMATCH' })
 
@@ -32,5 +32,24 @@ describe('createOnce', () => {
     })
     await expect(createOnce({ body: 'Latte', key: 'k', unanswered: ['Lat'] }, send)).rejects.toMatchObject({ kind: 'network', status: 0 })
     expect(send).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('createOnceAndCheck', () => {
+  const lost = () => new ApiError('Can\'t reach the server.', { kind: 'network', status: 0 })
+
+  it('asks once more, with the same key and body, when no answer comes', async () => {
+    const send = vi.fn(async (body: string, _key: string) => `record of ${body}`).mockRejectedValueOnce(lost())
+    expect(await createOnceAndCheck({ body: 'Latte', key: 'k', unanswered: [] }, send)).toEqual({ record: 'record of Latte' })
+    expect(send.mock.calls).toEqual([['Latte', 'k'], ['Latte', 'k']])
+  })
+
+  it('stays unanswered after two tries, and never repeats a refusal', async () => {
+    const send = vi.fn(async () => Promise.reject(lost()))
+    await expect(createOnceAndCheck({ body: 'Latte', key: 'k', unanswered: [] }, send)).rejects.toMatchObject({ retryable: true })
+    expect(send).toHaveBeenCalledTimes(2)
+    const refused = vi.fn(async () => Promise.reject(new ApiError('Taken.', { kind: 'conflict', status: 409 })))
+    await expect(createOnceAndCheck({ body: 'Latte', key: 'k', unanswered: [] }, refused)).rejects.toMatchObject({ status: 409 })
+    expect(refused).toHaveBeenCalledTimes(1)
   })
 })

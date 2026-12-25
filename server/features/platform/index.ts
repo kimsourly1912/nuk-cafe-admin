@@ -1,6 +1,6 @@
-export { accountCreationCount, accountLinkedTo, accountsCreatedFor, actorAuditCountSince, auditStatement, confirmationUnknown, deliverOutbox, EMAIL_CONFIRMED_ACTION, jobRunRows, listAuditEvents, outboxHealth, recordJobRun, expireIdempotencyKeys, GUEST_LINK_ACTION, guestsLinkedTo, isJobCurrent, jobProgress, maintainOutbox, oldestDueOutbox, outboxStatement, readJobCursor, recentOutboxMessages, saveJobCursor, withIdempotency } from './platform.service'
+export { accountCreationCount, accountLinkedTo, accountsCreatedFor, actorAuditCountSince, auditStatement, confirmationUnknown, creationMark, deliverOutbox, EMAIL_CONFIRMED_ACTION, findCreation, jobRunRows, listAuditEvents, outboxHealth, recordJobRun, requireFirstCreation, expireIdempotencyKeys, GUEST_LINK_ACTION, guestsLinkedTo, isJobCurrent, jobProgress, maintainOutbox, oldestDueOutbox, outboxStatement, readJobCursor, recentOutboxMessages, saveJobCursor, withIdempotency } from './platform.service'
 export { idempotencyKeyRequired } from './platform.errors'
 export { hashRequest, OUTBOX_MAX_ATTEMPTS, retryDelayMs } from './platform.rules'
 export type { JobRunRow } from './platform.jobs.repository'
 export type { OutboxHealthRow } from './platform.outbox.repository'
-export type { AuditActor, AuditEntry, AuditFilter, AuditRow, DeliveryReport, IdempotencyScope, IdempotentWork, OutboxHandler } from './platform.types'
+export type { AuditActor, AuditEntry, AuditFilter, AuditRow, CreationKey, CreationMark, DeliveryReport, IdempotencyScope, IdempotentWork, OutboxHandler } from './platform.types'

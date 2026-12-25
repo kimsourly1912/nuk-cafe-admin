@@ -8,7 +8,7 @@ import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import { profileStatement } from '#server/features/customers'
-import { accountsCreatedFor, auditStatement } from '#server/features/platform'
+import { accountsCreatedFor, auditStatement, withIdempotency } from '#server/features/platform'
 import type { AuditActor } from '#server/features/platform'
 import type { Actor } from './identity.types'
 import { confirmationRequired } from './identity.errors'
@@ -119,9 +119,31 @@ export async function getStaffMember(db: Db, actor: Actor, userId: string): Prom
  * that email (a customer, or someone working at another cafe: they keep their password; D49), once
  * its email is confirmed by the person (D316). The cafe that made the account can always give it
  * access again.
+ *
+ * Once per `Idempotency-Key`: a retry after a lost answer finds the person already added. What is
+ * stored with the key names the account, never its password, so the retry says `passwordLost`.
  */
-export async function createStaff(db: Db, actor: Actor, input: CreateStaffInput): Promise<CreatedStaff> {
-  return createStaffAs(db, actor, actor.tenantId, input)
+export async function createStaff(db: Db, actor: Actor, input: CreateStaffInput, key: string): Promise<CreatedStaff> {
+  const { tenantId } = actor
+  const scope = { tenantId, actorId: actor.userId, operation: 'staff.create', key }
+  let plan: StaffCreatePlan | undefined
+  async function work() {
+    await ensureActiveBranches(db, tenantId, input.memberships)
+    plan = await planStaffCreate(db, actor, tenantId, input)
+    return { statements: plan.statements, response: { userId: plan.userId, newAccount: plan.temporaryPassword !== null } }
+  }
+  async function refused(error: unknown): Promise<never> {
+    if (plan) await explainCreateFailure(db, tenantId, plan, error)
+    throw error
+  }
+  const { response, replayed } = await withIdempotency(db, scope, input, work)
+    // The same request may have committed while this one was checked: the person then reads as added already.
+    .catch((error: unknown) => withIdempotency(db, scope, input, work, { replayOnly: () => error as Error }).catch(refused))
+  return {
+    staff: await loadStaffMember(db, tenantId, response.userId),
+    temporaryPassword: replayed ? null : plan?.temporaryPassword ?? null,
+    passwordLost: replayed && response.newAccount,
+  }
 }
 
 /**
@@ -174,6 +196,20 @@ export async function planStaffCreate(db: Db, by: AuditActor, tenantId: string, 
   }
 }
 
+/** Turns a failed create's batch into what stopped it; rethrows anything else. */
+async function explainCreateFailure(db: Db, tenantId: string, plan: StaffCreatePlan, error: unknown): Promise<never> {
+  // Someone created this account or granted it access meanwhile.
+  if (isUniqueViolation(error)) throw staffAlreadyExists()
+  if (plan.temporaryPassword === null && isStaleWrite(error)) {
+    const current = await repo.findAccount(db, plan.userId)
+    if (!current || current.anonymizedAt) throw staffNotFound()
+    if (await findTenantRole(db, tenantId, plan.userId)) throw staffAlreadyExists()
+    if (!await grantable(db, tenantId, plan.userId)) throw staffEmailNotConfirmed()
+    throw staffChanged()
+  }
+  throw error
+}
+
 /** `userId: null`: the system (the seed task). */
 async function createStaffAs(db: Db, by: AuditActor, tenantId: string, input: CreateStaffInput): Promise<CreatedStaff> {
   await ensureActiveBranches(db, tenantId, input.memberships)
@@ -182,18 +218,9 @@ async function createStaffAs(db: Db, by: AuditActor, tenantId: string, input: Cr
     await db.batch(plan.statements as [Statement, ...Statement[]])
   }
   catch (error) {
-    // Someone created this account or granted it access meanwhile.
-    if (isUniqueViolation(error)) throw staffAlreadyExists()
-    if (plan.temporaryPassword === null && isStaleWrite(error)) {
-      const current = await repo.findAccount(db, plan.userId)
-      if (!current || current.anonymizedAt) throw staffNotFound()
-      if (await findTenantRole(db, tenantId, plan.userId)) throw staffAlreadyExists()
-      if (!await grantable(db, tenantId, plan.userId)) throw staffEmailNotConfirmed()
-      throw staffChanged()
-    }
-    throw error
+    await explainCreateFailure(db, tenantId, plan, error)
   }
-  return { staff: await loadStaffMember(db, tenantId, plan.userId), temporaryPassword: plan.temporaryPassword }
+  return { staff: await loadStaffMember(db, tenantId, plan.userId), temporaryPassword: plan.temporaryPassword, passwordLost: false }
 }
 
 /**

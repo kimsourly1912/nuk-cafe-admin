@@ -181,6 +181,8 @@ export function useCheckout(guestName: Ref<string>) {
     pause()
     placed.value = false
     approvedReplacement.value = undefined
+    // A quote on its way was dropped with the old session, and signed out nothing else asks again.
+    void quoteQuery.refresh()
   })
 
   // A failed refresh may retain data for display. Submission requires a successful,

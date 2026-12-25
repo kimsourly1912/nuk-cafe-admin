@@ -42,3 +42,27 @@ export async function createOnce<TBody, TRecord>(request: CreateOnceRequest<TBod
     throw error
   }
 }
+
+/**
+ * `createOnce`, and when no answer comes, the same request once more: the key makes it a check of
+ * what was saved, never a second record. For a create whose answer carries something shown only once
+ * (a temporary password), so the person learns at once that it was saved without it. An error that
+ * can be retried means both tries went unanswered.
+ */
+export async function createOnceAndCheck<TBody, TRecord>(request: CreateOnceRequest<TBody>, send: (body: TBody, key: string) => Promise<TRecord>): Promise<CreatedOnce<TBody, TRecord>> {
+  try {
+    return await createOnce(request, send)
+  }
+  catch (error) {
+    if (!ApiError.from(error).retryable) throw error
+    return createOnce(request, send)
+  }
+}
+
+/** A form's own create, kept with its unsent values when the form is opened again ("Reopen"). */
+export interface CreateAttempt<TBody> {
+  key: string
+  unanswered: TBody[]
+}
+
+export const newCreateAttempt = <TBody>(): CreateAttempt<TBody> => ({ key: crypto.randomUUID(), unanswered: [] })

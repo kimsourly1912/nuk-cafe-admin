@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { CreatedTenant, PlatformOwner, PlatformSession, SlugAvailability, TenantDetail, TenantSummary } from '../../shared/contracts/tenants'
 import { allowBrowserProblems } from './support/browser-problems'
 import type { MockHandler } from './support/mock-api'
-import { deferred, failures, MockFailure, mockApi, paginatedHandler, setupE2e, toast } from './support/mock-api'
+import { deferred, failures, loseAnswers, MockFailure, mockApi, paginatedHandler, setupE2e, toast } from './support/mock-api'
 
 await setupE2e()
 
@@ -212,7 +212,7 @@ describe('cafes', () => {
 describe('creating a cafe (D185)', () => {
   const NEW_OWNER = { name: 'Bea Brown', email: 'bea@example.com' }
   const created = cafeOf('cafe-3', 'Brown Bean', 'brown-bean', { usage: { branches: 1, staff: 1, ordersLast30Days: 0, lastOrderAt: null }, owners: [{ id: 'u-3', name: NEW_OWNER.name, email: NEW_OWNER.email, banned: false, staffAccess: false }] })
-  const newAccountResult = { tenant: created, temporaryPassword: 'tmp-Pass-1234', owner: { ...created.owners[0]!, cafes: [{ id: created.id, name: created.name, slug: created.slug }] } } satisfies CreatedTenant
+  const newAccountResult = { tenant: created, temporaryPassword: 'tmp-Pass-1234', passwordLost: false, owner: { ...created.owners[0]!, cafes: [{ id: created.id, name: created.name, slug: created.slug }] } } satisfies CreatedTenant
 
   /** Saves like the server: the chosen account, now with the new cafe too. */
   function createsFor(sent: unknown[]): MockHandler {
@@ -221,7 +221,7 @@ describe('creating a cafe (D185)', () => {
       const input = body as { name: string, slug: string, owner: { kind: string, userId: string } }
       const owner = ACCOUNTS.find(account => account.id === input.owner.userId)!
       const tenant = cafeOf('cafe-9', input.name, input.slug, { owners: [{ id: owner.id, name: owner.name, email: owner.email, banned: false, staffAccess: false }] })
-      return { tenant, temporaryPassword: null, owner: { ...owner, cafes: [...owner.cafes, { id: tenant.id, name: tenant.name, slug: tenant.slug }] } } satisfies CreatedTenant
+      return { tenant, temporaryPassword: null, passwordLost: false, owner: { ...owner, cafes: [...owner.cafes, { id: tenant.id, name: tenant.name, slug: tenant.slug }] } } satisfies CreatedTenant
     }
   }
 
@@ -314,6 +314,36 @@ describe('creating a cafe (D185)', () => {
     await result.getByRole('button', { name: 'Open cafe' }).click()
     await page.waitForURL(address => address.pathname === '/platform/cafes/cafe-3')
     expect(writes(api.calls)).toEqual(['POST /platform/tenants'])
+  })
+
+  it('a lost answer: finds the cafe that was saved, though its address now reads as taken, and leads to the owner\'s account', async () => {
+    allowBrowserProblems(/POST \/api\/platform\/tenants /)
+    let lost: Awaited<ReturnType<typeof loseAnswers>> = []
+    const again: unknown[] = []
+    const { page } = await openNew({
+      'GET /platform/slug-availability': request => (lost.length ? { slug: request.url.searchParams.get('slug'), available: false } : availability(request)),
+      'POST /platform/tenants': ({ body, headers }) => {
+        again.push({ body, key: headers['idempotency-key'] })
+        return { ...newAccountResult, temporaryPassword: null, passwordLost: true } satisfies CreatedTenant
+      },
+      'GET /platform/accounts/{id}': () => {
+        throw failures.notFound('The account was not found.')
+      },
+    })
+    lost = await loseAnswers(page, '/api/platform/tenants', 2)
+    await fillNewAccount(page)
+    await page.getByRole('status').getByText('Address available').waitFor()
+    await createButton(page).click()
+    await page.getByText('No answer from the server').waitFor()
+    await page.getByRole('status').getByText('Address taken').waitFor()
+
+    await createButton(page).click()
+    const result = page.getByRole('dialog', { name: 'Brown Bean is ready' })
+    await result.getByText('The temporary password can\'t be shown').waitFor()
+    expect([...lost, ...again]).toEqual([lost[0], lost[0], lost[0]])
+    expect(await page.getByTestId('temporary-password').count()).toBe(0)
+    await result.getByRole('button', { name: 'Open owner\'s account' }).click()
+    await page.waitForURL(address => address.pathname === '/platform/accounts/u-3')
   })
 
   it('says whether the address is free, from the server, and ignores an older answer that arrives late', async () => {
@@ -587,8 +617,10 @@ describe('creating a cafe (D185)', () => {
   it('a server failure keeps every value and can be tried again', async () => {
     allowBrowserProblems(/POST \/api\/platform\/tenants → 500/)
     let fail = true
+    const keys = new Set<string | undefined>()
     const { page, api } = await openNew({
-      'POST /platform/tenants': () => {
+      'POST /platform/tenants': ({ headers }) => {
+        keys.add(headers['idempotency-key'])
         if (fail) throw failures.server()
         return newAccountResult
       },
@@ -603,7 +635,9 @@ describe('creating a cafe (D185)', () => {
     fail = false
     await createButton(page).click()
     await page.getByRole('dialog', { name: 'Brown Bean is ready' }).getByTestId('temporary-password').waitFor()
-    expect(writes(api.calls)).toEqual(['POST /platform/tenants', 'POST /platform/tenants'])
+    // The failure is checked once by itself, then the second press: one key, so one cafe at most.
+    expect(writes(api.calls)).toEqual(Array(3).fill('POST /platform/tenants'))
+    expect(keys.size).toBe(1)
   })
 
   it('one save at a time: a second click or Ctrl+Enter while saving sends nothing more', async () => {
@@ -645,7 +679,13 @@ describe('creating a cafe (D185)', () => {
   it('a save that fails after the page was left offers Reopen, with the input back and no password anywhere', async () => {
     allowBrowserProblems(/POST \/api\/platform\/tenants → 500/)
     const save = deferred()
-    const { page } = await openNew({ 'POST /platform/tenants': save.handler })
+    const keys: string[] = []
+    const { page } = await openNew({
+      'POST /platform/tenants': (request) => {
+        keys.push(request.headers['idempotency-key']!)
+        return save.handler(request)
+      },
+    })
     await fillNewAccount(page)
     await createButton(page).click()
     await save.started()
@@ -655,6 +695,9 @@ describe('creating a cafe (D185)', () => {
     await page.getByRole('table').waitFor()
     await expect.poll(() => page.getByRole('heading', { name: 'Create a cafe' }).count()).toBe(0)
     save.fail(failures.server())
+    // Asked once more what was saved.
+    await expect.poll(() => keys.length).toBe(2)
+    save.fail(failures.server())
     await toast(page, 'Could not create Brown Bean').waitFor()
     await page.getByRole('button', { name: 'Reopen' }).click()
     await page.getByRole('heading', { name: 'Create a cafe' }).waitFor()
@@ -662,6 +705,13 @@ describe('creating a cafe (D185)', () => {
     expect(await page.getByLabel('Web address').inputValue()).toBe('brown-bean')
     expect(await ownerCard(page).getByLabel('Email').inputValue()).toBe('Bea@Example.com')
     expect(page.url()).not.toMatch(/Bea|bea@|password/i)
+    // The reopened form is still the same create: a cafe the lost try made is found, not made again.
+    await page.getByText('No answer from the server').waitFor()
+    await createButton(page).click()
+    await expect.poll(() => keys.length).toBe(3)
+    expect(new Set(keys).size).toBe(1)
+    save.release(newAccountResult)
+    await page.getByRole('dialog', { name: 'Brown Bean is ready' }).waitFor()
   })
 
   it('Leaving through the Cafes breadcrumb asks before throwing away input, and goes back to the list with its filters', async () => {

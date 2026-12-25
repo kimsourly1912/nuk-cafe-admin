@@ -10,7 +10,7 @@ import { toIso } from '#server/utils/time'
 import { isKnownTimeZone } from '#server/utils/weekly-windows'
 import { accountIdentities, isSuperadmin, ownerCandidates, platformTeamEmails, requireCafeApplicant, signedIn } from '#server/features/identity'
 import type { SessionUser } from '#server/features/identity'
-import { auditStatement, outboxStatement } from '#server/features/platform'
+import { auditStatement, creationMark, findCreation, outboxStatement, requireFirstCreation } from '#server/features/platform'
 import { CAFE_REQUEST_MAIL_KINDS } from './cafe-requests.mail'
 import * as repo from './cafe-requests.repository'
 import type { CafeRequestRow } from './cafe-requests.repository'
@@ -70,14 +70,24 @@ function applicantOf(user: SessionUser | null | undefined): SessionUser {
 /**
  * The signed-in account's own requests, newest first. A guest has none. Like Your cafes' list
  * (`GET /api/me/cafes`), it answers an account still on a temporary password: Your cafes must load
- * for it; asking for a cafe needs the full sign-in.
+ * for it; asking for a cafe needs the full sign-in. A rejection is left out once the account owns a
+ * cafe made after it: the platform team gave them one another way, so it no longer says anything.
  */
 export async function listMyCafeRequests(db: Db, user: SessionUser | null | undefined): Promise<MyCafeRequest[]> {
   if (!user || user.banned) throw cafeRequestSignedOut()
   if (user.isAnonymous) return []
-  const rows = await repo.listOwnCafeRequests(db, user.id, MY_CAFE_REQUESTS_LIMIT)
+  const all = await repo.listOwnCafeRequests(db, user.id, MY_CAFE_REQUESTS_LIMIT)
+  const newestCafe = all.some(row => row.status === 'rejected') ? await newestOwnCafeAt(db, user.id) : undefined
+  const rows = all.filter(row => row.status !== 'rejected' || !newestCafe || !row.decidedAt || newestCafe <= row.decidedAt)
   const cafes = await cafeRefs(db, rows)
   return rows.map(row => toMine(row, cafes))
+}
+
+/** When the newest cafe this account owns was made. */
+async function newestOwnCafeAt(db: Db, userId: string): Promise<Date | undefined> {
+  const [account] = await ownerCandidates(db, { userId })
+  const cafes = await tenantsRepo.findTenants(db, account?.tenantIds ?? [])
+  return cafes.map(cafe => cafe.createdAt).sort((a, b) => b.getTime() - a.getTime())[0]
 }
 
 /** Whether no cafe has or had the address (advisory, as New cafe's check: approval decides). */
@@ -89,11 +99,22 @@ export async function checkRequestSlug(db: Db, user: SessionUser | null | undefi
 /**
  * Asks for a cafe. One open request per account: a second is 409 `CAFE_REQUEST_OPEN`, refused by
  * the database's unique index even when two arrive at once. The platform team is emailed.
+ *
+ * Once per `Idempotency-Key` of this account: a retry after a lost answer gets the request the
+ * first one made, as it is now, and nothing is sent again.
  */
-export async function createCafeRequest(db: Db, user: SessionUser | null | undefined, input: CreateCafeRequestInput, options: ApplicantOptions = {}): Promise<MyCafeRequest> {
+export async function createCafeRequest(db: Db, user: SessionUser | null | undefined, input: CreateCafeRequestInput, key: string, options: ApplicantOptions = {}): Promise<MyCafeRequest> {
   const { requestId, now = new Date() } = options
   const me = applicantOf(user)
   if (!isKnownTimeZone(input.timezone)) throw cafeRequestUnknownTimezone()
+  const creation = { actorId: me.id, action: 'cafe_request.create', mark: await creationMark(key, input) }
+  async function sentEarlier() {
+    const made = await findCreation(db, creation)
+    const row = made && await repo.findOwnCafeRequest(db, me.id, made.id)
+    return row && toMine(row, await cafeRefs(db, [row]))
+  }
+  const earlier = await sentEarlier()
+  if (earlier) return earlier
   if (await tenantsRepo.findSlugOwner(db, input.slug)) throw slugTaken()
 
   const id = newId()
@@ -112,13 +133,17 @@ export async function createCafeRequest(db: Db, user: SessionUser | null | undef
     }),
     // Banned, turned guest or promoted since the session was read: nothing is saved.
     requireCafeApplicant(db, me.id),
-    auditStatement(db, { userId: me.id, tenantId: null, requestId }, { action: 'cafe_request.create', targetType: 'cafe_request', targetId: id, metadata: { slug: input.slug } }),
+    auditStatement(db, { userId: me.id, tenantId: null, requestId }, { action: 'cafe_request.create', targetType: 'cafe_request', targetId: id, metadata: { slug: input.slug, creation: creation.mark } }),
+    requireFirstCreation(db, creation),
     ...recipients.map(to => outboxStatement(db, null, CAFE_REQUEST_MAIL_KINDS.received, { to, requestId: id, cafeName: input.cafeName })),
   ]
   try {
     await db.batch(statements as [Statement, ...Statement[]])
   }
   catch (error) {
+    // The same request may have committed while this one ran.
+    const concurrent = await sentEarlier()
+    if (concurrent) return concurrent
     if (isUniqueViolation(error)) throw cafeRequestOpen()
     if (isStaleWrite(error)) throw cafeRequestNotAllowed()
     throw error
@@ -269,7 +294,7 @@ export async function approveCafeRequest(db: Db, actor: PlatformActor, id: strin
     branchName: row.branchName,
     timezone: row.timezone,
     owner: { kind: 'existing', userId: row.userId },
-  }, now)
+  }, { now })
   const statements: Statement[] = [
     // The cafe first: the request then names it (a foreign key).
     ...plan.statements,

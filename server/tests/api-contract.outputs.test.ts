@@ -33,7 +33,7 @@ beforeEach(async () => {
 
 describe('platform outputs match the contract', () => {
   it('cafes: list, counts, one, created, paused, notes, owners and addresses', async () => {
-    const created = await createTenant(db, admin, { name: 'Brown Bean', slug: 'brown-bean', branchName: 'Bean Street', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Bea Brown', email: 'bea@example.com' } })
+    const created = await createTenant(db, admin, { name: 'Brown Bean', slug: 'brown-bean', branchName: 'Bean Street', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Bea Brown', email: 'bea@example.com' } }, crypto.randomUUID())
     const c = apiContract.platform.tenants
     expectOutput(c.create, created)
     const paused = await suspendTenant(db, admin, created.tenant.id, { version: created.tenant.version, reason: 'Unpaid' })
@@ -48,7 +48,7 @@ describe('platform outputs match the contract', () => {
   })
 
   it('overview, activity and health', async () => {
-    await createTenant(db, admin, { name: 'Brown Bean', slug: 'brown-bean', branchName: 'Bean Street', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Bea Brown', email: 'bea@example.com' } })
+    await createTenant(db, admin, { name: 'Brown Bean', slug: 'brown-bean', branchName: 'Bean Street', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Bea Brown', email: 'bea@example.com' } }, crypto.randomUUID())
     expectOutput(apiContract.platform.overview.get, await getPlatformOverview(db, 'Asia/Phnom_Penh'))
     const activity = await listPlatformActivity(db, page, 'Asia/Phnom_Penh')
     expect(activity.items.length).toBeGreaterThan(0)
@@ -57,7 +57,7 @@ describe('platform outputs match the contract', () => {
   })
 
   it('accounts and the console session', async () => {
-    await createTenant(db, admin, { name: 'Brown Bean', slug: 'brown-bean', branchName: 'Bean Street', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Bea Brown', email: 'bea@example.com' } })
+    await createTenant(db, admin, { name: 'Brown Bean', slug: 'brown-bean', branchName: 'Bean Street', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Bea Brown', email: 'bea@example.com' } }, crypto.randomUUID())
     const list = await listPlatformAccounts(db, page)
     expectOutput(apiContract.platform.accounts.list, list)
     expectOutput(apiContract.platform.accounts.get, await getPlatformAccount(db, list.items[0]!.id))
@@ -69,11 +69,11 @@ describe('platform outputs match the contract', () => {
     // The decision names the super admin who made it (a foreign key to the account).
     await db.insert(user).values({ id: admin.userId, email: 'root@example.com', name: 'Root', emailVerified: true, role: 'superadmin', banned: false, isAnonymous: false })
     const ask = (slug: string) => v.parse(createCafeRequestSchema, { cafeName: 'Brown Bean', slug, branchName: 'Bean Street', timezone: 'Asia/Phnom_Penh', contactPhone: '+85512345678', note: null })
-    const first = await createCafeRequest(db, bea, ask('brown-bean'))
+    const first = await createCafeRequest(db, bea, ask('brown-bean'), crypto.randomUUID())
     expectOutput(apiContract.cafeRequests.create, first)
     const rejected = await rejectCafeRequest(db, admin, first.id, { version: first.version, reason: 'Duplicate', message: null })
     expectOutput(apiContract.platform.cafeRequests.reject, rejected)
-    const second = await createCafeRequest(db, bea, ask('bean-two'))
+    const second = await createCafeRequest(db, bea, ask('bean-two'), crypto.randomUUID())
     expectOutput(apiContract.platform.cafeRequests.get, await getCafeRequest(db, second.id))
     expectOutput(apiContract.platform.cafeRequests.list, await listCafeRequests(db, page))
     expectOutput(apiContract.platform.cafeRequests.counts, await countCafeRequests(db))
@@ -82,7 +82,7 @@ describe('platform outputs match the contract', () => {
   })
 
   it('an account\'s cafes and a cafe\'s profile', async () => {
-    const created = await createTenant(db, admin, { name: 'Brown Bean', slug: 'brown-bean', branchName: 'Bean Street', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Bea Brown', email: 'bea@example.com' } })
+    const created = await createTenant(db, admin, { name: 'Brown Bean', slug: 'brown-bean', branchName: 'Bean Street', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Bea Brown', email: 'bea@example.com' } }, crypto.randomUUID())
     expectOutput(apiContract.cafes.profile, await getCafeProfile(db, 'brown-bean'))
     const owner = { id: created.owner.id, email: 'bea@example.com', name: 'Bea Brown', emailVerified: true, role: 'customer' } as SessionUser
     expectOutput(apiContract.cafes.mine, await listAccountCafes(db, owner))

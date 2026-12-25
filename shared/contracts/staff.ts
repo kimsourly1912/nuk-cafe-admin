@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { cafeSlugParam, idSchema, nameSchema, optionalEnumParam, optionalParam, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath, withPathPipe } from './common'
+import { cafeSlugParam, idempotent, idSchema, nameSchema, optionalEnumParam, optionalParam, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath, withPathPipe } from './common'
 
 /**
  * Staff management (`/api/admin/staff`, D49). A staff member is an account with access: the
@@ -123,6 +123,11 @@ export const createdStaffSchema = v.object({
    * already had an account: that person keeps their own password.
    */
   temporaryPassword: v.nullable(v.string()),
+  /**
+   * A retry with the same `Idempotency-Key` found the new account already made: the answer with its
+   * password never arrived, and it can't be read again. Reset password gives a new one.
+   */
+  passwordLost: v.boolean(),
 })
 
 /**
@@ -152,8 +157,7 @@ export const adminStaffContract = {
     .route({ method: 'GET', path: '/c/{slug}/admin/staff/{userId}', tags: STAFF, summary: 'One staff member' })
     .input(v.object(memberPath))
     .output(staffMemberSchema),
-  create: oc
-    .route({ method: 'POST', path: '/c/{slug}/admin/staff', tags: STAFF, summary: 'Give an account access (a new one gets a temporary password)', description: 'Admin access asks for the password again (403 `CONFIRMATION_REQUIRED`).', successStatus: 201 })
+  create: idempotent({ method: 'POST', path: '/c/{slug}/admin/staff', tags: STAFF, summary: 'Give an account access (a new one gets a temporary password)', description: 'Admin access asks for the password again (403 `CONFIRMATION_REQUIRED`). A retry never repeats the password (`passwordLost`).', successStatus: 201 })
     .input(withPathPipe(cafePath, createStaffSchema))
     .output(createdStaffSchema),
   update: oc

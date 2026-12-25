@@ -3798,3 +3798,14 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Also:** checkout remembers an order whose answer was lost when its guest signs in, and warns before a second one. A deletion whose answer was lost says the result is unknown, reads the session, then confirms it or offers another try.
 - **Alternatives:** keeping the guest's id in the browser and sending it with the answer: anyone could send another id. Moving the orders and offering Undo: someone else's orders would show first. A new column that links a guest to an account: the audit entry (`identity.guest.link`) already records it, without a migration.
 - **Consequences:** `audit_events` rows for `identity.guest.link` now decide where a guest's late order goes: never delete them. After No, an order can only be found at the counter by its number. Adding orders can take an account above two unpaid orders, as before. Orders now also join after a two-step code, which was a limit of D262.
+
+### D318: A create whose answer can't be stored is found again by its key (2026-12-25)
+
+- **Context:** adding staff and creating a cafe answer with a temporary password shown once. When that answer was lost, a second try said the address or the person was already there, and the password was gone. Asking for a cafe had the same dead end. The usual replay (D50) stores the whole answer, which would keep a password in plain text, and `idempotency_keys` needs a cafe, which two of the three don't have yet.
+- **Decision:**
+  - All three take an `Idempotency-Key`. A retry by the same account with the same request finds the record it made. It never matches another person's record, and a different request with that key is refused.
+  - **The password is never stored or sent again.** The retry answers `passwordLost`, and the app leads to the existing reset: Reset password for staff, the account's page in the console for a cafe's new owner.
+  - Adding staff stores who was added. Creating or asking for a cafe keeps hashes of the key and the request in the action's own audit entry, with a guard in the same batch.
+  - For these three the app sends the same request once more by itself when no answer comes, so the person learns at once what was saved.
+- **Alternatives:** matching by email or address: another admin's record would look like this one. Storing the password encrypted: still a password at rest. A key table without a cafe: a migration for what the audit entry already records.
+- **Consequences:** the `creation` metadata of `tenant.create` and `cafe_request.create` audit entries now decides a retry: never delete those rows or rename it. Unlike stored keys, these don't expire.

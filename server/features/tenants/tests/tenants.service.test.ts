@@ -10,7 +10,7 @@ import { orders } from '#server/features/orders/orders.schema'
 import { addBranchStaff, createAdmin, createTestDb, createUser, ensureTenant, insertBranch, setEmailConfirmed, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
-import { changeTenantSlug, checkSlug, countTenants, createTenant, currentSlugFor, getCafeProfile, getCafeSettings, getOwnerAccount, getTenant, listAccountCafes, listTenants, resumeTenant, searchOwnerAccounts, seedTenant, suspendTenant, updateCafeSettings } from '#server/features/tenants'
+import { changeTenantSlug, checkSlug, countTenants, createTenant as createTenantOnce, currentSlugFor, getCafeProfile, getCafeSettings, getOwnerAccount, getTenant, listAccountCafes, listTenants, resumeTenant, searchOwnerAccounts, seedTenant, suspendTenant, updateCafeSettings } from '#server/features/tenants'
 import { mediaAssets } from '#server/features/media/media.schema'
 import { tenantSlugs } from '#server/features/tenants/tenants.schema'
 
@@ -34,6 +34,9 @@ const input = (overrides: InputOverrides = {}): CreateTenantInput => {
     ...cafe,
   }
 }
+
+/** Each call its own `Idempotency-Key`, unless the test sends one again. */
+const createTenant = (on: Db, actor: typeof admin, body: CreateTenantInput, key: string = crypto.randomUUID()) => createTenantOnce(on, actor, body, key)
 
 const query = (overrides: Record<string, unknown> = {}) => ({ page: 1, pageSize: 20, ...overrides })
 const tenantCount = async () => (await db.select({ n: count() }).from(organization))[0]!.n
@@ -134,6 +137,50 @@ describe('creating a cafe', () => {
     await expectApiError(() => createTenant(racing, admin, input()), 409, 'ACCOUNT_EXISTS', ['owner.email'])
     expect(await tenantCount()).toBe(1)
     expect(await db.select({ n: count() }).from(member)).toEqual([{ n: 0 }])
+  })
+})
+
+describe('creating a cafe again after a lost answer', () => {
+  const key = '0192f0c8-0000-7000-8000-000000000001'
+
+  it('finds the cafe the first try made, says the password is lost, and keeps no password', async () => {
+    const first = await createTenant(db, admin, input(), key)
+    const cafes = await tenantCount()
+    const again = await createTenant(db, admin, input(), key)
+
+    expect(again).toEqual({ ...first, temporaryPassword: null, passwordLost: true })
+    expect(first.passwordLost).toBe(false)
+    expect(await tenantCount()).toBe(cafes)
+    const history = JSON.stringify(await db.select().from(auditEvents))
+    expect(history).not.toContain(first.temporaryPassword)
+    // Only hashes: the key would let anyone reading the history test guesses at the request.
+    expect(history).not.toContain(key)
+  })
+
+  it('an existing owner lost no password', async () => {
+    const { id: userId } = await createUser(db, 'ola@example.com')
+    const body = input({ owner: { kind: 'existing', userId } })
+    await createTenant(db, admin, body, key)
+    expect(await createTenant(db, admin, body, key)).toMatchObject({ temporaryPassword: null, passwordLost: false, owner: { id: userId } })
+  })
+
+  it('only for the same request, by the same super admin, with the same key', async () => {
+    await createTenant(db, admin, input(), key)
+    await expectApiError(() => createTenant(db, admin, input({ name: 'Brown Bean 2' }), key), 422, 'IDEMPOTENCY_MISMATCH')
+    await expectApiError(() => createTenant(db, { ...admin, userId: 'superadmin-2' }, input(), key), 409, 'SLUG_TAKEN')
+    await expectApiError(() => createTenant(db, admin, input()), 409, 'SLUG_TAKEN')
+  })
+
+  it('the first try commits while the second is checked: the second finds its cafe', async () => {
+    const racing = interleaved(db, () => createTenant(db, admin, input(), key))
+    expect(await createTenant(racing, admin, input(), key)).toMatchObject({ tenant: { slug: 'brown-bean' }, passwordLost: true })
+  })
+
+  it('two different requests with one key at once: one cafe', async () => {
+    const before = await tenantCount()
+    const racing = interleaved(db, () => createTenant(db, admin, input(), key))
+    await expectApiError(() => createTenant(racing, admin, input({ slug: 'second-bean', ownerEmail: 'second@example.com' }), key), 422, 'IDEMPOTENCY_MISMATCH')
+    expect(await tenantCount()).toBe(before + 1)
   })
 })
 

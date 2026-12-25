@@ -656,6 +656,23 @@ describe('placing an order', () => {
     expect(await carts()).toEqual({})
   })
 
+  it('a session that ends while checkout is open: the page comes back by itself with the cart, ready to order as a guest', async () => {
+    allowBrowserProblems(/\/api\/.* → 401/)
+    const { page } = await signedIn(seed.customers.shopperB)
+    await addToOrder(page, 'Banana Bread')
+    await reviewOrder(page)
+    await button(page, 'Place order · $2.25').waitFor()
+
+    const cookie = (await page.context().cookies()).find(c => c.name.endsWith('session_token'))!
+    await sql('delete from session where token = ?', [decodeURIComponent(cookie.value).split('.')[0]!])
+    await button(page, 'Place order · $2.25').click()
+    await page.getByLabel('Your name').waitFor({ timeout: 10_000 })
+    await page.getByText('Banana Bread').first().waitFor()
+    await page.getByLabel('Your name').fill('Vanna')
+    await button(page, 'Place order · $2.25').click()
+    await page.waitForURL(onOrderPage)
+  })
+
   it('a counter sign-in on the guest\'s device never asks (D317)', async () => {
     const { page } = await open('/c/nuk')
     await orderAsGuest(page, 'Guest at the counter')

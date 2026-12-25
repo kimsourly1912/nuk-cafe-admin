@@ -50,8 +50,9 @@ export default defineNuxtPlugin((nuxtApp) => {
     resetMutationOutcomes()
 
     // These reads are public and identical for every identity. Clearing menu reads emptied the
-    // menu after public sign-out/erasure, when protected queries deliberately do not refetch.
-    const publicKey = (key: string) => key.startsWith('cafe:profile:') || key === 'menu:branches' || key.startsWith('menu:public:') || key === 'account:providers'
+    // menu after public sign-out/erasure, when protected queries deliberately do not refetch. The
+    // checkout's prices are for the cart in this browser: `useCheckout` asks for them again itself.
+    const publicKey = (key: string) => key.startsWith('cafe:profile:') || key === 'menu:branches' || key.startsWith('menu:public:') || key === 'menu:checkout-quote' || key === 'account:providers'
     const keys = clearApiQueries(key => /^[\w-]+:/.test(key) && !publicKey(key))
     if (!keys.length) return
     // Await only the small deciding account reads. Other sections refresh independently, and a

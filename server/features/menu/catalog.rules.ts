@@ -95,6 +95,15 @@ export function menuAt(catalog: Catalog, at: LocalTime, soldOut: ReadonlySet<str
     })
 }
 
+/**
+ * Whether the menu shows any item at some moment of the week. What several levels' windows share
+ * begins where one of them starts, so those moments (and any one, for items without rules) are enough.
+ */
+export function isEverOnMenu(catalog: Catalog): boolean {
+  const starts = Object.values(catalog.rules).flatMap(rule => rule.windows.map(({ weekday, startMinute }) => ({ weekday, minute: startMinute })))
+  return [{ weekday: 1, minute: 0 }, ...starts].some(at => menuAt(catalog, at, new Set()).length > 0)
+}
+
 /** An item's add-on group on the customer menu: what applies on it, only active add-ons. */
 export function groupOnItem(group: { id: string, name: string, minSelect: number, maxSelect: number | null }, modifiers: { id: string, name: string, priceDeltaMinor: number, isDefault: boolean }[]): PublicMenuModifierGroup | null {
   if (!modifiers.length) return null

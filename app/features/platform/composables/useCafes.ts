@@ -2,6 +2,7 @@ import { refDebounced } from '@vueuse/core'
 import type { AddOwnerInput, ChangeTenantSlugInput, CreateTenantInput, PlatformOwner, RemoveOwnerInput, SuspendTenantInput, TenantDetail, TenantListQuery, TenantOwner, TransferOwnerInput, UpdateTenantNotesInput } from '#shared/contracts/tenants'
 import { OWNER_SEARCH_MIN } from '#shared/contracts/tenants'
 import type { OpenSupportInput } from '#shared/contracts/support'
+import type { CreateAttempt, CreateOnceRequest } from '~/utils/create-once'
 import type { CafeForm } from '../schemas/cafe-form'
 
 /** Pausing, resuming, moving one cafe and changing its owners must never overlap: all take this record lock. */
@@ -64,18 +65,23 @@ export function useNewCafeSlugAvailability(slug: MaybeRefOrGetter<string>) {
 /**
  * A form whose save failed after its page was left, handed to "Reopen" (an error toast's action).
  * Held in memory only, for the one click: the toast that carries it goes with a session change, and
- * the page takes it as it opens. It holds no password (the form has none).
+ * the page takes it as it opens. It holds no password (the form has none). `attempt`: its own
+ * create, so a try whose answer was lost is found instead of made again.
  */
-let reopenedForm: CafeForm | null = null
+interface ReopenedCafeForm {
+  form: CafeForm
+  attempt: CreateAttempt<CreateTenantInput>
+}
+let reopened: ReopenedCafeForm | null = null
 
-export function reopenCafeForm(draft: CafeForm) {
-  reopenedForm = draft
+export function reopenCafeForm(draft: ReopenedCafeForm) {
+  reopened = draft
   return navigateTo(NEW_CAFE_PATH)
 }
 
-export function takeReopenedCafeForm(): CafeForm | null {
-  const draft = reopenedForm
-  reopenedForm = null
+export function takeReopenedCafeForm(): ReopenedCafeForm | null {
+  const draft = reopened
+  reopened = null
   return draft
 }
 
@@ -84,14 +90,20 @@ export function takeReopenedCafeForm(): CafeForm | null {
  * changed even after the page that started it closed.
  */
 export function useCafeMutations() {
+  const nuxtApp = useNuxtApp()
   const create = useMutation(
-    (body: CreateTenantInput) => apiClient.platform.tenants.create(body),
+    (request: CreateOnceRequest<CreateTenantInput>) =>
+      createOnceAndCheck(request, (body, idempotencyKey) => apiClient.platform.tenants.create(body, { idempotencyKey })),
     {
       id: 'platform:create-cafe',
+      // Unanswered twice: the cafe may be there, so what's on screen is read again.
+      onError: (error) => {
+        if (error.retryable) void nuxtApp.runWithContext(() => invalidate('platform'))
+      },
       // The address identifies the submission: a double submit is skipped.
-      key: body => body.slug,
-      successMessage: (_, body) => `${body.name} created`,
-      errorMessage: body => `Could not create ${body.name}`,
+      key: ({ body }) => body.slug,
+      successMessage: ({ record }) => `${record.tenant.name} created`,
+      errorMessage: ({ body }) => `Could not create ${body.name}`,
       invalidate: ['platform'],
     },
   )

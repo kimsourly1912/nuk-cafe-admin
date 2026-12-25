@@ -7,9 +7,9 @@ import type { Actor, BranchActor } from '#server/features/identity'
 import { branchHours } from '#server/features/branches/branches.schema'
 import { mediaAssets } from '#server/features/media/media.schema'
 import { archiveAvailabilityRule, createAvailabilityRule } from '#server/features/menu/availability.service'
-import { getPublicMenu } from '#server/features/menu/catalog.service'
+import { getPublicMenu, hasItemOnMenu } from '#server/features/menu/catalog.service'
 import { archiveCategory, createCategory, updateCategory } from '#server/features/menu/categories.service'
-import { archiveItem, createItem, publishItem, restoreItem, updateItem } from '#server/features/menu/items.service'
+import { archiveItem, countItems, createItem, publishItem, restoreItem, updateItem } from '#server/features/menu/items.service'
 import { archiveModifier, archiveModifierGroup, createModifierGroup } from '#server/features/menu/modifiers.service'
 import { archiveOptionValue, createOptionSet } from '#server/features/menu/options.service'
 import { setSoldOut } from '#server/features/menu/soldout.service'
@@ -182,6 +182,21 @@ describe('the public menu', () => {
     const draft = await restoreItem(db, admin, tea.id, { version: archived.version })
     await publishItem(db, admin, tea.id, { version: draft.version })
     expect(names(await menu())).toEqual([])
+  })
+
+  it('says whether customers can see any item, by the menu\'s own rule and whatever the time', async () => {
+    expect(await hasItemOnMenu(db, TEST_TENANT)).toBe(false)
+    const mornings = await createAvailabilityRule(db, admin, { name: 'Mornings', windows: [{ weekday: 2, startMinute: 360, endMinute: 720 }] })
+    const tea = await published('Tea', { availabilityRuleIds: [mornings.id] })
+    expect(await hasItemOnMenu(db, TEST_TENANT)).toBe(true)
+    await setSoldOut(db, staffAt(branchId), { variationIds: [tea.variations[0]!.id], soldOut: true })
+    expect(await hasItemOnMenu(db, TEST_TENANT)).toBe(true)
+
+    // Still published, in a category customers don't see: an empty menu.
+    await archiveCategory(db, admin, hot, { version: 1 })
+    expect((await countItems(db, TEST_TENANT, {})).active.items).toBe(1)
+    expect((await menu()).categories).toEqual([])
+    expect(await hasItemOnMenu(db, TEST_TENANT)).toBe(false)
   })
 
   it('marks versions sold out at this branch only, and items with nothing left (D93)', async () => {

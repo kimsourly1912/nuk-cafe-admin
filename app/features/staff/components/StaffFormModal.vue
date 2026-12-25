@@ -7,17 +7,20 @@
  * per branch (offered with two branches or more); saving replaces all of it and signs the person
  * out on their devices. A new account's temporary password is shown once afterwards. Like the other
  * forms, it stays open while saving but can be closed: the save continues, and a failure offers
- * "Reopen" with the input restored.
+ * "Reopen" with the input restored. Someone is added once however often the form is sent: when the
+ * answer was lost, the server is asked what it saved, and `StaffAddedModal` says so.
  */
 import type { FormSubmitEvent, RadioGroupItem, SelectItem } from '@nuxt/ui'
-import type { StaffMember } from '#shared/contracts/staff'
+import type { CreateStaffInput, StaffMember } from '#shared/contracts/staff'
 import { BRANCH_ROLES } from '#shared/contracts/staff'
 import { sameStaffAccess } from '#shared/utils/staff-access'
 import { useAuth } from '~/features/auth'
+import type { CreateAttempt } from '~/utils/create-once'
 import { useBranchOptions } from '~/features/branches'
 import { useStaffMutations } from '../composables/useStaff'
 import { ACCESS_CHOICES, ACCESS_LABELS, describeAccess, isBranchRole, ROLE_LABELS, staffAccessFormSchema, staffCreateFormSchema, switchAccess, toCreateStaffBody, toStaffForm, toUpdateStaffAccessBody } from '../schemas/staff-form'
 import type { AccessChoice, StaffForm } from '../schemas/staff-form'
+import StaffAddedModal from './StaffAddedModal.vue'
 import StaffFormModal from './StaffFormModal.vue'
 import TemporaryPasswordModal from './TemporaryPasswordModal.vue'
 
@@ -26,6 +29,8 @@ const props = defineProps<{
   member?: StaffMember
   /** Restores unsaved input (used by "Reopen" after a failed background save). */
   draft?: StaffForm
+  /** The reopened form's own create, so an earlier try is found instead of made again. */
+  attempt?: CreateAttempt<CreateStaffInput>
 }>()
 const emit = defineEmits<{ 'close': [saved: boolean], 'update:open': [open: boolean] }>()
 
@@ -116,11 +121,15 @@ onUnmounted(() => {
 })
 const overlay = useOverlay()
 const passwordModal = overlay.create(TemporaryPasswordModal)
+const addedModal = overlay.create(StaffAddedModal)
+const attempt = props.attempt ?? newCreateAttempt<CreateStaffInput>()
+/** Nobody knows yet whether the last try was saved. */
+const uncertain = ref(attempt.unanswered.length > 0)
 function reopenActions(draft: StaffForm) {
   if (!closed) return []
   return [{
     label: 'Reopen',
-    onClick: () => overlay.create(StaffFormModal, { destroyOnClose: true }).open({ member: baseline.value, draft }),
+    onClick: () => overlay.create(StaffFormModal, { destroyOnClose: true }).open({ member: baseline.value, draft, attempt }),
   }]
 }
 
@@ -144,12 +153,19 @@ async function onSubmit({ data }: FormSubmitEvent<StaffForm>) {
     }
   }
   else {
-    const result = await create.execute(toCreateStaffBody(data), overrides)
+    const body = toCreateStaffBody(data)
+    const result = await create.execute({ body, ...attempt }, overrides)
     saving.value = false
-    if (!result.ok) return
-    const { staff, temporaryPassword } = result.data
+    if (!result.ok) {
+      if (result.status !== 'error' || isSilentError(result.error)) return
+      uncertain.value = result.error.retryable
+      if (uncertain.value) attempt.unanswered.push(body)
+      return
+    }
+    const { record: { staff, temporaryPassword, passwordLost }, earlier } = result.data
     // Shown even if this form was closed while saving: it's the only time it can be read.
     if (temporaryPassword) void passwordModal.open({ name: staff.name, email: staff.email, password: temporaryPassword })
+    else if (passwordLost || earlier) void addedModal.open({ staff, passwordLost, earlier: Boolean(earlier) })
   }
   unsaved.markClean()
   emit('close', true)
@@ -194,6 +210,14 @@ async function onSubmit({ data }: FormSubmitEvent<StaffForm>) {
           </template>
         </UAlert>
         <template v-if="!isEdit">
+          <UAlert
+            v-if="uncertain && !saving"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-triangle-alert"
+            title="No answer from the server"
+            description="They may have been added. Press Add again to find out: nobody is added twice."
+          />
           <UFormField
             label="Name"
             name="name"

@@ -1,4 +1,4 @@
-import { admin, api, confirmed, platform } from '#server/orpc/base'
+import { admin, api, confirmed, idempotencyKey, platform } from '#server/orpc/base'
 import type { SessionUser } from '#server/features/identity'
 import { addOwner, approveCafeRequest, changeTenantSlug, checkRequestSlug, checkSlug, countCafeRequests, countTenants, createCafeRequest, createTenant, getCafeProfile, getCafeRequest, getCafeSettings, getOwnerAccount, getPlatformHealth, getPlatformOverview, getTenant, listAccountCafes, listCafeRequests, listMyCafeRequests, listPlatformActivity, listTenants, rejectCafeRequest, removeOwner, resumeTenant, searchOwnerAccounts, suspendTenant, transferOwner, updateCafeRequest, updateCafeSettings, updateTenantNotes, withdrawCafeRequest } from '#server/features/tenants'
 
@@ -37,8 +37,10 @@ export const cafeRequestsProcedures = api.cafeRequests.router({
   mine: api.cafeRequests.mine.handler(async ({ context }) => listMyCafeRequests(useDb(), await sessionUser(context.event))),
 
   /** A verified email, not a guest or a super admin; rate limited per address (`RATE_LIMIT_ACCOUNT`). */
-  create: api.cafeRequests.create.handler(async ({ context, input }) =>
-    createCafeRequest(useDb(), await sessionUser(context.event), input, requestIdOf(context.event))),
+  create: api.cafeRequests.create
+    .use(idempotencyKey())
+    .handler(async ({ context, input }) =>
+      createCafeRequest(useDb(), await sessionUser(context.event), input, context.idempotencyKey, requestIdOf(context.event))),
 
   /** Another account's request is 404. */
   withdraw: api.cafeRequests.withdraw.handler(async ({ context, input: { requestId: _id, ...input } }) =>
@@ -66,7 +68,8 @@ export const platformTenantsProcedures = api.platform.tenants.router({
   /** 201 with the first owner's temporary password, shown once (null for an existing account). */
   create: api.platform.tenants.create
     .use(platform({ tenant: ['create'] }))
-    .handler(({ context, input }) => createTenant(useDb(), context.actor, input)),
+    .use(idempotencyKey())
+    .handler(({ context, input }) => createTenant(useDb(), context.actor, input, context.idempotencyKey)),
 
   suspend: api.platform.tenants.suspend
     .use(platform({ tenant: ['suspend'] }))

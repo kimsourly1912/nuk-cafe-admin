@@ -4,7 +4,7 @@ import type { Actor, BranchActor } from '#server/features/identity'
 import { assetUrls, countUploads, getAsset, uploadImage } from '#server/features/media/media.service'
 import type { ObjectStore } from '#server/features/media/media.service'
 import { createAvailabilityRule, getAvailabilityRule, listAvailabilityRules, updateAvailabilityRule } from '#server/features/menu/availability.service'
-import { getPublicMenu, loadCatalog } from '#server/features/menu/catalog.service'
+import { getPublicMenu, hasItemOnMenu, loadCatalog } from '#server/features/menu/catalog.service'
 import { archiveCategory, createCategory, getCategory, listCategories, reorderCategories, updateCategory } from '#server/features/menu/categories.service'
 import { archiveItem, countItems, createItem, getItem, listItems, publishItem, reorderItems, updateItem } from '#server/features/menu/items.service'
 import { addModifier, createModifierGroup, getModifierGroup, listModifierGroups, updateModifierGroup } from '#server/features/menu/modifiers.service'
@@ -78,6 +78,8 @@ describe('menu tenants', () => {
     expect(await countItems(db, OTHER, {})).toEqual(none)
     expect(await countItems(db, OTHER, { categoryId: menu.coffee.id })).toEqual(none)
     expect((await countItems(db, TEST_TENANT, {})).active.items).toBe(1)
+    expect(await hasItemOnMenu(db, OTHER)).toBe(false)
+    expect(await hasItemOnMenu(db, TEST_TENANT)).toBe(true)
 
     await expectApiError(() => getCategory(db, OTHER, menu.coffee.id), 404, 'NOT_FOUND')
     await expectApiError(() => getOptionSet(db, OTHER, menu.size.id), 404, 'NOT_FOUND')
