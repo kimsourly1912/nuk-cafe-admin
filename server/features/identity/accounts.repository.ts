@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, exists, gt, inArray, max, ne, not, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, exists, gt, inArray, isNull, max, ne, not, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { AccountListQuery } from '#shared/contracts/accounts'
 import type { Db, Statement } from '#server/utils/batch'
@@ -6,7 +6,7 @@ import { readInChunks, requireCount } from '#server/utils/batch'
 import { byName, firstRow, readPage, searchIn } from '#server/utils/query'
 import { auditStatement, EMAIL_CONFIRMED_ACTION } from '#server/features/platform'
 import { member, organization, session, twoFactor, user } from '#server/db/tables'
-import { accountCanSignIn, emailProven, ownerCanSignIn, registeredAccount } from './identity.repository'
+import { accountCanSignIn, couldSignIn, emailProven, ownerCanSignIn, registeredAccount } from './identity.repository'
 
 // --- Row types ---
 
@@ -59,7 +59,8 @@ const superadmin = sql`instr(',' || replace(coalesce(${user.role}, ''), ' ', '')
 
 const notSuperadmin = not(superadmin)
 
-const isBanned = eq(user.banned, true)
+/** Banned now: a timed ban past its end stays on the row until the next sign-in, but holds nobody back. */
+const isBanned = () => and(eq(user.banned, true), or(isNull(user.banExpires), gt(user.banExpires, new Date())))
 
 /**
  * Registered accounts, for a read of all of them. The range every account is in (`created_at` is
@@ -92,7 +93,7 @@ function kindCondition(db: Db, kind: AccountListQuery['kind']): SQL | undefined 
     case 'staff': return withRole(db, 'member')
     case 'customer': return and(not(withAnyMembership(db)), notSuperadmin)
     case 'superadmin': return superadmin
-    case 'banned': return isBanned
+    case 'banned': return isBanned()
     default: return undefined
   }
 }
@@ -145,7 +146,7 @@ export async function currentSessions(db: Db, userId: string, now: Date): Promis
 
 /** Registered accounts banned now (the console's Overview, D191). */
 export async function countBanned(db: Db): Promise<number> {
-  const rows = await db.select({ total: count() }).from(user).where(and(everyRegistered, isBanned))
+  const rows = await db.select({ total: count() }).from(user).where(and(everyRegistered, isBanned()))
   return rows[0]?.total ?? 0
 }
 
@@ -189,7 +190,7 @@ export function requireCafeApplicant(db: Db, userId: string): Statement {
 export function banAccountStatement(db: Db, userId: string, expected: Date, next: Date, ban: { reason: string, until: Date | null }): Statement {
   return db.update(user)
     .set({ banned: true, banReason: ban.reason, banExpires: ban.until, updatedAt: next })
-    .where(and(changeable(userId, expected), accountCanSignIn))
+    .where(and(changeable(userId, expected), couldSignIn(new Date())))
 }
 
 /** Unbans a registered, banned account at the version read. Follow it with `requireOneChange`. */
@@ -200,7 +201,7 @@ export function unbanAccountStatement(db: Db, userId: string, expected: Date, ne
       eq(user.id, userId),
       eq(user.updatedAt, expected),
       registeredAccount,
-      isBanned,
+      isBanned(),
     ))
 }
 
@@ -260,5 +261,5 @@ export function updateTemporaryPasswordStatement(db: Db, userId: string, expecte
   return db.update(user)
     // The email is confirmed again by the person only (D316), as after a cafe's reset.
     .set({ mustChangePassword: true, emailVerified: false, updatedAt: next })
-    .where(and(changeable(userId, expected), accountCanSignIn))
+    .where(and(changeable(userId, expected), couldSignIn(new Date())))
 }

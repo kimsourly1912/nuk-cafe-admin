@@ -70,6 +70,17 @@ describe('adding an owner', () => {
     await expectApiError(() => removeOwner(db, actor, TEST_TENANT, live.userId, removal), 409, 'LAST_OWNER')
   })
 
+  it('takes an account whose timed ban has ended, never one still banned', async () => {
+    const target = await createUser(db, 'cooled@example.com', 'Cooled Off')
+    await db.update(user).set({ banned: true, banExpires: new Date(Date.now() + 60_000) }).where(eq(user.id, target.id))
+    expect(await searchOwnerAccounts(db, { search: 'cooled' })).toEqual([])
+    await expectApiError(async () => addOwner(db, actor, TEST_TENANT, await addInput(existing(target.id)), crypto.randomUUID()), 422, 'VALIDATION_FAILED', ['owner.userId'])
+    await db.update(user).set({ banExpires: new Date(Date.now() - 1000) }).where(eq(user.id, target.id))
+    expect(await searchOwnerAccounts(db, { search: 'cooled' })).toMatchObject([{ id: target.id }])
+    await addOwner(db, actor, TEST_TENANT, await addInput(existing(target.id)), crypto.randomUUID())
+    expect(await roleIn(target.id)).toBe('owner')
+  })
+
   it('makes an existing account an owner, keeping its password, with the reason in the cafe\'s audit row', async () => {
     await createAdmin(db, 'first@example.com')
     const customer = await createUser(db, 'dara@example.com', 'Dara')

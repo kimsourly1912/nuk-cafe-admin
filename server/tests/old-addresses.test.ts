@@ -13,4 +13,8 @@ describe('a cafe\'s former address (D142)', () => {
     expect(movedApiTarget('/api/c/nuk/shop/orders?page=2', 'nuk-coffee')).toBe('/api/c/nuk-coffee/shop/orders?page=2')
     expect(movedApiTarget('/api/c/nuk/admin/c/nuk', 'nuk-coffee')).toBe('/api/c/nuk-coffee/admin/c/nuk')
   })
+
+  it('moves the cafe\'s public profile', () => {
+    expect(movedApiTarget('/api/cafes/nuk?x=1', 'nuk-coffee')).toBe('/api/cafes/nuk-coffee?x=1')
+  })
 })

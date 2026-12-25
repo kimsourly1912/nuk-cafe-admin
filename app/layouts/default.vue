@@ -9,6 +9,10 @@ import { SupportBanner } from '~/features/support'
 const { user, logout, can } = useAuth()
 /** A support visit, or support allowed: the strip above the admin (P5, D193). */
 const supportStrip = computed(() => Boolean(user.value?.support || user.value?.supportAllowedUntil))
+/** The platform paused the cafe (D323): the strip says so, with the ways to what still works. */
+const cafePause = useCafePause()
+const cafePaused = computed(() => cafePause.paused.value && !user.value?.support)
+const strip = computed(() => supportStrip.value || cafePaused.value)
 const allItems = navigationItems({ sampleData: useRuntimeConfig().public.sampleData.enabled })
 const route = useRoute()
 const router = useRouter()
@@ -86,14 +90,27 @@ const userMenu = computed<DropdownMenuItem[]>(() => [
 </script>
 
 <template>
-  <div :class="supportStrip ? 'fixed inset-0 flex flex-col print:static' : 'contents'">
+  <div :class="strip ? 'fixed inset-0 flex flex-col print:static' : 'contents'">
     <!-- Support access (P5, D193): a strip above the whole admin while a visit or a grant is on; the
          dashboard then fills the rest of the screen instead of all of it. Without it, `contents`. -->
     <SupportBanner />
+    <CafePausedBar v-if="cafePaused">
+      This cafe is paused by the platform team. Orders it already has can be finished at the counter or refunded.
+      <template #actions>
+        <UButton
+          v-for="link in pausedCafeLinks(tenantPath).filter(({ to }) => to !== route.path)"
+          :key="link.to"
+          v-bind="link"
+          size="xs"
+          color="neutral"
+          variant="solid"
+        />
+      </template>
+    </CafePausedBar>
     <UDashboardGroup
       unit="rem"
       class="print:static print:block print:overflow-visible"
-      :class="supportStrip && 'relative inset-auto min-h-0 flex-1 *:h-full! *:min-h-0!'"
+      :class="strip && 'relative inset-auto min-h-0 flex-1 *:h-full! *:min-h-0!'"
     >
       <UDashboardSidebar
         v-model:open="open"

@@ -28,6 +28,7 @@ function accountOf(id: string, name: string, overrides: Partial<PlatformAccountD
     ownerOf: 0,
     staffOf: 0,
     ban: null,
+    endedBan: null,
     createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
     cafes: [],
     mustChangePassword: false,
@@ -198,6 +199,18 @@ describe('an account\'s page', () => {
     await toast(page, 'Gone Person can sign in again').waitFor()
     await page.getByRole('button', { name: 'Ban account' }).waitFor()
     expect(sent).toEqual([{ version: 10 }])
+  })
+
+  it('shows a timed ban that is over as ended, and lets the account be banned again', async () => {
+    const { page } = await open('/platform/accounts/acc-4', {
+      'GET /platform/accounts/{id}': () => ({ ...BANNED, ban: null, endedBan: { reason: 'Cool off', until: '2026-10-20T10:00:00.000Z' } }),
+    })
+    await page.getByText(/^Ban ended 20 Oct 2026/).waitFor()
+    await page.getByText('They can sign in again. Reason it was given: Cool off').waitFor()
+    await page.getByText('Active', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Ban account' }).waitFor()
+    expect(await page.getByRole('button', { name: 'Set temporary password' }).isDisabled()).toBe(false)
+    expect(await page.getByRole('button', { name: 'Unban' }).count()).toBe(0)
   })
 
   it('signs out everywhere after asking', async () => {

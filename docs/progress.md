@@ -6,6 +6,10 @@
 
 - [#PRB](https://github.com/kimsourly1912/nuk-cafe-admin/pull/PRB) makes the counter, Your orders, reports, staff list and console read only the rows they show, with or without planner statistics (migration 0073, same report answers), deletes sent outbox messages after 30 days, warns at 6 and 8 GB, and plans [moving old orders out](plans/archive.md) (D322).
 
+### Finishing the orders of a paused cafe (2026-12-25)
+
+- [#446](https://github.com/kimsourly1912/nuk-cafe-admin/pull/446) lets staff finish, customers follow and owners refund the orders a paused cafe already has, from one list of routes that refuses the rest (owner's decision, D323), makes an account deletion wait for such an order, shows an ended ban as ended, makes the account pages follow a former address, and fixes the cause of the flaky checkout browser test.
+
 ### The tester docs are frozen (2026-12-25)
 
 - [#444](https://github.com/kimsourly1912/nuk-cafe-admin/pull/444) ends the duty to update `tester-docs/` (D320): its tests read only that folder, CI's check job fetches one commit, and every `/docs` page says it may not match the app.

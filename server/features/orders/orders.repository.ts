@@ -9,7 +9,6 @@ import type { Db, Statement } from '#server/utils/batch'
 import { insertAll, readInChunks, requireAtMost, requireCount } from '#server/utils/batch'
 import type { PageQuery } from '#server/utils/query'
 import { accountLinkedTo } from '#server/features/platform'
-import { activeCafe } from '#server/features/tenants'
 import { byId, captureSnapshotGuard, firstRow, inTenant, readPage } from '#server/utils/query'
 import { bakongTokens, counterPayments, exchangeRates, khqrCharges, khqrSettings, orderEvents, orderLines, orders } from './orders.schema'
 
@@ -581,25 +580,24 @@ export async function tenantsWithOrdersSince(db: Db, tenantIds: string[], since:
 }
 
 /**
- * Across cafes: the customer's orders still waiting for payment, being made or ready (D237), at
- * cafes that are open to staff. In a suspended cafe nobody can finish one, so it holds nothing up (D317).
+ * Across cafes: the customer's orders still waiting for payment, being made or ready (D237).
+ * A paused cafe's count too: its staff finish them (D323).
  */
-const inProgressOf = (db: Db, customerId: string) => and(
+const inProgressOf = (customerId: string) => and(
   eq(orders.customerId, customerId),
   inArray(orders.status, [...IN_PROGRESS_STATUSES]),
-  exists(db.select({ id: organization.id }).from(organization).where(and(eq(organization.id, orders.tenantId), activeCafe))),
 )
 
 /** Across cafes: how many those are, for the deletion's check and its guard. */
 export function inProgressOrdersOf(db: Db, customerId: string) {
-  return db.$count(orders, inProgressOf(db, customerId))
+  return db.$count(orders, inProgressOf(customerId))
 }
 
 /** Across cafes: the names of the cafes those orders are at. */
 export async function cafesWithOrderInProgress(db: Db, customerId: string): Promise<string[]> {
   const rows = await db.selectDistinct({ id: organization.id, name: organization.name }).from(orders)
     .innerJoin(organization, eq(organization.id, orders.tenantId))
-    .where(inProgressOf(db, customerId))
+    .where(inProgressOf(customerId))
     .orderBy(asc(organization.name), asc(organization.id))
   return rows.map(row => row.name)
 }

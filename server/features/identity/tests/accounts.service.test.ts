@@ -9,7 +9,7 @@ import { createTestAuth, signIn } from '#server/tests/support/auth'
 import type { TestAuth } from '#server/tests/support/auth'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
-import { banAccount, getPlatformAccount, listPlatformAccounts, setTemporaryPassword, signOutAccount, turnOffTwoFactor, unbanAccount } from '#server/features/identity'
+import { banAccount, countBannedAccounts, getPlatformAccount, listPlatformAccounts, setTemporaryPassword, signOutAccount, turnOffTwoFactor, unbanAccount } from '#server/features/identity'
 import { authorizeCustomer, authorizePlatform, authorizeTenant } from '#server/features/identity/identity.service'
 import type { SessionUser } from '#server/features/identity/identity.types'
 
@@ -151,6 +151,24 @@ describe('banning', () => {
     await db.update(user).set({ banExpires: new Date(Date.now() - 1000) }).where(eq(user.id, userId))
     await expect(signIn(auth, 'dara@example.com', PASSWORD)).resolves.toBeDefined()
     expect((await getPlatformAccount(db, userId)).ban).toBeNull()
+  })
+
+  it('a timed ban past its end shows as ended, and the account can be banned again', async () => {
+    const userId = await signUp('dara@example.com')
+    await banAccount(db, actor, userId, { version: await versionOf(userId), reason: 'Cool off', until: new Date(Date.now() + 60_000).toISOString() })
+    const ended = new Date(Date.now() - 1000)
+    await db.update(user).set({ banExpires: ended }).where(eq(user.id, userId))
+
+    const over = { ban: null, endedBan: { reason: 'Cool off', until: ended.toISOString() } }
+    expect(await getPlatformAccount(db, userId)).toMatchObject(over)
+    expect((await listPlatformAccounts(db, { page: 1, pageSize: 20, kind: 'banned' })).total).toBe(0)
+    expect(await countBannedAccounts(db)).toBe(0)
+    await expectApiError(async () => unbanAccount(db, actor, userId, { version: await versionOf(userId) }), 409, 'NOT_BANNED')
+    expect((await setTemporaryPassword(db, actor, userId, { version: await versionOf(userId), reason: 'Lost it' })).account).toMatchObject(over)
+
+    const again = await banAccount(db, actor, userId, { version: await versionOf(userId), reason: 'Again' })
+    expect(again).toMatchObject({ ban: { reason: 'Again', until: null }, endedBan: null })
+    expect(await countBannedAccounts(db)).toBe(1)
   })
 
   it('keeps a cafe whose only owner is banned running, flagged without an active owner', async () => {
