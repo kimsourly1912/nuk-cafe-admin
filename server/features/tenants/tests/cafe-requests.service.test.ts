@@ -146,6 +146,28 @@ describe('asking for a cafe', () => {
     })
   })
 
+  it('leaves out a rejection once the platform made the account a cafe another way, not for an older cafe or someone else\'s', async () => {
+    const bea = await account('bea@example.com')
+    const sam = await account('sam@example.com')
+    const cafeFor = (userId: string, slug: string, now: Date) =>
+      createTenant(db, admin, { name: slug, slug, branchName: 'Main', timezone: 'Asia/Phnom_Penh', owner: { kind: 'existing', userId } }, crypto.randomUUID(), now)
+    const at = (day: number) => new Date(Date.UTC(2026, 10, day))
+    const statuses = async () => (await listMyCafeRequests(db, bea)).map(request => request.status)
+
+    await cafeFor(bea.id, 'older', at(1))
+    const mine = await createCafeRequest(db, bea, input(), crypto.randomUUID(), { now: at(2) })
+    await rejectCafeRequest(db, admin, mine.id, { version: 1, reason: 'Duplicate', message: null }, at(3))
+    await cafeFor(sam.id, 'sams', at(4))
+    expect(await statuses()).toEqual(['rejected'])
+
+    await cafeFor(bea.id, 'newer', at(5))
+    expect(await statuses()).toEqual([])
+    // Asked again and rejected after that: shown again.
+    const next = await createCafeRequest(db, bea, input({ slug: 'third' }), crypto.randomUUID(), { now: at(6) })
+    await rejectCafeRequest(db, admin, next.id, { version: 1, reason: 'Enough', message: null }, at(7))
+    expect(await statuses()).toEqual(['rejected'])
+  })
+
   it('may ask again after withdrawing; the withdrawn one stays in the list', async () => {
     const bea = await account('bea@example.com')
     const first = await createCafeRequest(db, bea, input(), crypto.randomUUID(), { now: new Date('2026-11-27T00:00:00Z') })

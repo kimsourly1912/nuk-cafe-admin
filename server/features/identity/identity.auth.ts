@@ -287,6 +287,10 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
         if (ctx.path === '/two-factor/disable' && isSuperAdmin((await getSessionFromCtx(ctx))?.user.role)) {
           throw new APIError('FORBIDDEN', { code: 'TWO_FACTOR_REQUIRED', message: 'The platform team must keep two-step sign-in on.' })
         }
+        // The form's rule, kept here too: a temporary password can't stay as the account's own.
+        if (ctx.path === '/change-password' && ctx.body?.newPassword && ctx.body.newPassword === ctx.body.currentPassword) {
+          throw new APIError('BAD_REQUEST', { code: 'PASSWORD_UNCHANGED', message: 'Choose a password different from the current one' })
+        }
         if (ctx.path !== '/reset-password' || typeof ctx.body?.token !== 'string') return
         const verification = await ctx.context.internalAdapter.findVerificationValue(`reset-password:${ctx.body.token}`)
         if (verification?.value) resetFor.set(ctx.context, verification.value)
