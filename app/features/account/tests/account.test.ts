@@ -93,6 +93,7 @@ describe('accountFormError', () => {
     expect(accountFormError(betterAuthError(422, 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL')).field).toBe('email')
     expect(accountFormError(betterAuthError(400, 'PASSWORD_COMPROMISED'))).toEqual({ field: 'password', message: 'This password is too common. Choose another one.' })
     expect(accountFormError(betterAuthError(400, 'PASSWORD_TOO_SHORT')).field).toBe('password')
+    expect(accountFormError(betterAuthError(400, 'PASSWORD_UNCHANGED'))).toEqual({ field: 'password', message: 'Choose a password different from the current one' })
   })
 
   it('a temporary password says where to change it, above the fields', () => {
