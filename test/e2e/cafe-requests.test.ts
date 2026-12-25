@@ -87,6 +87,27 @@ describe('asking for a cafe', () => {
     expect(await page.getByRole('button', { name: 'Send request' }).count()).toBe(0)
   })
 
+  it('sends the confirmation email again, coming back here, then waits a minute; a failure can be tried again', async () => {
+    allowBrowserProblems(/POST \/api\/auth\/send-verification-email → 500/)
+    const sent: unknown[] = []
+    const { page, api } = await openYourCafes({
+      'GET /me/cafe-requests': () => [],
+      'POST /auth/send-verification-email': ({ body }) => {
+        sent.push(body)
+        if (sent.length === 1) throw failures.server()
+        return { status: true }
+      },
+    }, { verified: false, path: '/cafes/request' })
+    await page.getByRole('button', { name: 'Resend email' }).click()
+    await toast(page, 'Couldn\'t send the email').waitFor()
+    await page.getByRole('button', { name: 'Resend email' }).click()
+    await toast(page, 'Verification email sent').waitFor()
+    expect(sent.at(-1)).toEqual({ email: BEA.email, callbackURL: `/email-verified?${new URLSearchParams({ redirect: '/cafes/request' })}` })
+    expect(await page.getByRole('button', { name: /^Resend email in \d+ s$/ }).isDisabled()).toBe(true)
+    // A platform page: it never opens a cafe's own account (D221).
+    expect(api.calls.filter(call => call.includes('/shop/me'))).toEqual([])
+  })
+
   it('withdraws the waiting request after asking, and may then ask again', async () => {
     let requests: MyCafeRequest[] = [PENDING]
     let body: unknown

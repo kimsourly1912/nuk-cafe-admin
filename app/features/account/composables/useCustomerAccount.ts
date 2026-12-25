@@ -344,11 +344,11 @@ export function useResendCooldown(kind: 'verify' | 'reset') {
 
 /**
  * "Resend email" for the signed-in account's verification, where no form shows the outcome (the
- * header's banner and account menu): a toast, and the shared 60 s wait.
+ * header's banner and account menu, Request a cafe): a toast, and the shared 60 s wait. The link
+ * comes back to this page. A platform page passes `useAccountSession`'s account (D221).
  */
-export function useResendVerification() {
+export function useResendVerification(account: Ref<Pick<AccountIdentity, 'email'> | null> = useCustomerAccount().account) {
   const route = useRoute()
-  const { account } = useCustomerAccount()
   const { resendVerification } = useAccountActions()
   const cooldown = useResendCooldown('verify')
   const notify = useNotify()
@@ -359,7 +359,6 @@ export function useResendVerification() {
     if (!email || sending.value || cooldown.waiting.value) return
     sending.value = true
     try {
-      // The header's banner and account menu are on a cafe's pages: the link comes back to this one.
       await resendVerification(email, route.fullPath)
       cooldown.start()
       notify.success('Verification email sent', `We sent a new link to ${email}.`)

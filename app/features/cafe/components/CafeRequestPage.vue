@@ -9,7 +9,7 @@
  */
 import type { FormSubmitEvent } from '@nuxt/ui'
 import { slugFromName } from '#shared/contracts/tenants'
-import { useAccountSession } from '~/features/account'
+import { useAccountSession, useResendVerification } from '~/features/account'
 import { usePlatformTeam } from '../composables/useAccountCafes'
 import { REQUEST_CAFE_PATH, useCafeRequestMutations, useRequestSlugAvailability } from '../composables/useCafeRequests'
 import { canRequest, emptyRequestForm, requestFormSchema, toRequestBody } from '../schemas/request-form'
@@ -18,6 +18,7 @@ import type { CafeRequestForm } from '../schemas/request-form'
 const { data: requests, error: requestsError, loading: requestsLoading, refresh: refreshRequests } = useMyCafeRequests()
 const { data: platformTeam, known: teamKnown, error: teamError, refresh: refreshTeam } = usePlatformTeam()
 const { account, known, error: accountError, refresh: refreshAccount } = useAccountSession()
+const { resend, sending: resending, label: resendLabel, waiting: resendWaiting } = useResendVerification(account)
 const decidingError = computed(() => requestsError.value ?? accountError.value ?? teamError.value)
 const retry = () => Promise.all([refreshRequests(), refreshTeam(), refreshAccount()])
 const signedOut = computed(() => requestsError.value?.kind === 'unauthorized' || (known.value && !account.value))
@@ -118,6 +119,14 @@ async function onSubmit({ data }: FormSubmitEvent<CafeRequestForm>) {
       icon="i-lucide-mail-warning"
       title="Confirm your email first"
       :description="`Open the link we sent to ${account?.email}, then come back to ask for a cafe.`"
+      :actions="[{
+        label: resendLabel,
+        color: 'neutral',
+        variant: 'outline',
+        loading: resending,
+        disabled: resendWaiting,
+        onClick: resend,
+      }]"
     />
     <UAlert
       v-else-if="blocked === 'waiting'"
