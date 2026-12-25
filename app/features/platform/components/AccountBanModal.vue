@@ -9,11 +9,14 @@ import * as v from 'valibot'
 import type { PlatformAccountDetail } from '#shared/contracts/accounts'
 import { ACCOUNT_REASON_MAX, banAccountSchema } from '#shared/contracts/accounts'
 import { useAccountMutations } from '../composables/useAccounts'
+import { latestAfter } from '../utils/read-back'
 import { BAN_DURATIONS, banUntil } from '../schemas/account-form'
 import type { BanDuration } from '../schemas/account-form'
 
 const props = defineProps<{ account: PlatformAccountDetail }>()
 const emit = defineEmits<{ close: [banned: boolean] }>()
+/** The account as last read: a try without a clear answer reads it again, so the next one is accepted. */
+const current = shallowRef(props.account)
 
 const schema = v.object({
   reason: banAccountSchema.entries.reason,
@@ -25,14 +28,15 @@ useFormErrorRecheck(form)
 const { ban } = useAccountMutations()
 const saving = ref(false)
 
-const ownerless = computed(() => props.account.cafes.filter(cafe => cafe.onlyActiveOwner))
+const ownerless = computed(() => current.value.cafes.filter(cafe => cafe.onlyActiveOwner))
 const durations = BAN_DURATIONS.map(d => ({ label: d.label, value: d.value }))
 
 async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof schema>>) {
   saving.value = true
-  const result = await ban.execute({ account: props.account, body: { version: props.account.version, reason: data.reason, until: banUntil(data.duration) } })
+  const result = await ban.execute({ account: current.value, body: { version: current.value.version, reason: data.reason, until: banUntil(data.duration) } })
   saving.value = false
   if (result.ok) emit('close', true)
+  else if (result.status === 'error') current.value = latestAfter(result.error, current.value)
 }
 </script>
 

@@ -9,10 +9,13 @@ import * as v from 'valibot'
 import type { TenantDetail, TenantOwner } from '#shared/contracts/tenants'
 import { OWNERSHIP_REASON_MAX, removeOwnerSchema } from '#shared/contracts/tenants'
 import { useCafeMutations } from '../composables/useCafes'
+import { latestAfter } from '../utils/read-back'
 import { removalLine } from '../schemas/owner-form'
 
 const props = defineProps<{ cafe: TenantDetail, owner: TenantOwner }>()
 const emit = defineEmits<{ close: [removed: boolean] }>()
+/** The cafe as last read: a try without a clear answer reads it again, so the next one is accepted. */
+const current = shallowRef(props.cafe)
 
 const schema = v.pick(removeOwnerSchema, ['reason'])
 const state = reactive({ reason: '' })
@@ -24,9 +27,10 @@ const saving = ref(false)
 async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof schema>>) {
   if (saving.value) return
   saving.value = true
-  const result = await removeOwner.execute({ cafe: props.cafe, owner: props.owner, body: { version: props.cafe.version, reason: data.reason } })
+  const result = await removeOwner.execute({ cafe: current.value, owner: props.owner, body: { version: current.value.version, reason: data.reason } })
   saving.value = false
   if (result.ok) emit('close', true)
+  else if (result.status === 'error') current.value = latestAfter(result.error, current.value)
 }
 </script>
 

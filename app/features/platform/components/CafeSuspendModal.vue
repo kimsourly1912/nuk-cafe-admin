@@ -9,9 +9,12 @@ import * as v from 'valibot'
 import type { TenantDetail } from '#shared/contracts/tenants'
 import { suspendTenantSchema, SUSPEND_REASON_MAX } from '#shared/contracts/tenants'
 import { useCafeMutations } from '../composables/useCafes'
+import { latestAfter } from '../utils/read-back'
 
 const props = defineProps<{ cafe: TenantDetail }>()
 const emit = defineEmits<{ close: [paused: boolean] }>()
+/** The cafe as last read: a try without a clear answer reads it again, so the next one is accepted. */
+const current = shallowRef(props.cafe)
 
 const schema = v.pick(suspendTenantSchema, ['reason'])
 const state = reactive({ reason: '' })
@@ -22,9 +25,10 @@ const saving = ref(false)
 
 async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof schema>>) {
   saving.value = true
-  const result = await suspend.execute({ cafe: props.cafe, body: { version: props.cafe.version, reason: data.reason } })
+  const result = await suspend.execute({ cafe: current.value, body: { version: current.value.version, reason: data.reason } })
   saving.value = false
   if (result.ok) emit('close', true)
+  else if (result.status === 'error') current.value = latestAfter(result.error, current.value)
 }
 </script>
 
