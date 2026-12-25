@@ -1,7 +1,7 @@
 import type { ShopMe } from '#shared/contracts/account'
 import { api, signedIn } from '#server/orpc/base'
-import { ensureProfile } from '#server/features/customers'
-import { hasPasswordAccount, workspacesOf } from '#server/features/identity'
+import { ensureProfile, hasProfile } from '#server/features/customers'
+import { hasPasswordAccount, tenantSuspended, workspacesOf } from '#server/features/identity'
 import { countGuestOrders } from '#server/features/orders'
 
 /**
@@ -16,6 +16,9 @@ export const shopMeProcedures = api.shop.me.router({
       if (context.actor.guest) return { guest: true, name: session!.user.name }
       const db = useDb()
       const guest = await guestProofOf(context.event)
+      const guestOrders = guest ? await countGuestOrders(db, guest.guestId) : null
+      // A paused cafe takes no new customers: only who has a profile here, or guest orders to bring along.
+      if ((await requireTenant(context.event)).paused && !guestOrders && !await hasProfile(db, context.actor.tenantId, context.actor.userId)) throw tenantSuspended()
       const profile = await ensureProfile(db, context.actor.tenantId, context.actor.userId)
       return {
         guest: false,
@@ -25,7 +28,7 @@ export const shopMeProcedures = api.shop.me.router({
         ...profile,
         workspaces: await workspacesOf(db, session!.user as Parameters<typeof workspacesOf>[1], context.actor.tenantId),
         hasPassword: await hasPasswordAccount(db, context.actor.userId),
-        guestOrders: guest ? await countGuestOrders(db, guest.guestId) : null,
+        guestOrders,
       }
     }),
 })

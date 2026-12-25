@@ -432,58 +432,42 @@ describe('the ready message\'s delivery: one claim, durable recovery', () => {
     expect(await row()).toMatchObject({ chatId: null, retryAt: null })
   })
 
-  describe('while the cafe is paused (D319)', () => {
+  // The order can be collected during a pause (D320), so its customer hears of it then, not after Resume.
+  describe('while the cafe is paused (D320)', () => {
     const setCafe = (cafeStatus: 'active' | 'suspended') => db.update(organization).set({ status: cafeStatus }).where(eq(organization.id, TEST_TENANT))
-    /** Ready during a pause: the event ran, and the scheduled run looks every few minutes. */
-    async function readyDuringPause() {
+
+    it('the message goes out once when the counter marks it ready, and not again after Resume', async () => {
       const orderId = await place()
       await subscribe(orderId)
-      await pay(orderId)
-      await ready(orderId)
       await setCafe('suspended')
       telegram.calls = []
-      expect(await sendOrderReadyAlert(db, telegram.api, TEST_TENANT, orderId, CAFE_URL, later(6))).toBe(false)
-      for (let minute = 10; minute < 60; minute += 5) await deliverOrderReadyDue(db, telegram.api, noUrl, later(minute))
-      expect(telegram.calls).toEqual([])
-      expect(await row()).toMatchObject({ chatId: '777', attempts: 0, claimToken: null })
-      return orderId
-    }
-
-    it('the ready message waits, however long the pause, and goes once after Resume', async () => {
-      await readyDuringPause()
-      expect(await purgeOrderReadyAlerts(db, later(3 * 24 * 60))).toBe(0)
-      await setCafe('active')
-      expect(await deliverOrderReadyDue(db, telegram.api, noUrl, later(3 * 24 * 60))).toEqual({ sent: 1, failed: 0 })
-      expect(await deliverOrderReadyDue(db, telegram.api, noUrl, later(3 * 24 * 60 + 5))).toEqual({ sent: 0, failed: 0 })
-      expect(readyTexts()).toHaveLength(1)
-    })
-
-    it('an order no longer ready by then gets none', async () => {
-      const orderId = await readyDuringPause()
-      await setCafe('active')
-      await completeOrder(db, cashier, orderId, { version: 3 }, crypto.randomUUID(), later(61))
-      expect(await deliverOrderReadyDue(db, telegram.api, noUrl, later(62))).toEqual({ sent: 0, failed: 0 })
-      expect(telegram.calls).toEqual([])
-      expect(await row()).toMatchObject({ chatId: null, retryAt: null })
-    })
-
-    it('one still being prepared keeps its request for the ready event after Resume', async () => {
-      const orderId = await place()
-      await subscribe(orderId)
-      await setCafe('suspended')
-      await deliverOrderReadyDue(db, telegram.api, noUrl, later(2))
-      await setCafe('active')
       await pay(orderId)
       await ready(orderId)
       expect(await sendOrderReadyAlert(db, telegram.api, TEST_TENANT, orderId, CAFE_URL, later(6))).toBe(true)
       expect(readyTexts()).toHaveLength(1)
+      await setCafe('active')
+      expect(await deliverOrderReadyDue(db, telegram.api, noUrl, later(10))).toEqual({ sent: 0, failed: 0 })
+      expect(readyTexts()).toHaveLength(1)
     })
 
-    it('a new link answers that it no longer works', async () => {
+    it('one that waited for Resume under the earlier rule goes with the next scheduled run', async () => {
+      const orderId = await place()
+      await subscribe(orderId)
+      await pay(orderId)
+      await ready(orderId)
+      await setCafe('suspended')
+      await db.update(orderReadyAlerts).set({ retryAt: later(8), attempts: 0 }).where(eq(orderReadyAlerts.orderId, orderId))
+      telegram.calls = []
+      expect(await deliverOrderReadyDue(db, telegram.api, noUrl, later(9))).toEqual({ sent: 1, failed: 0 })
+      expect(readyTexts()).toHaveLength(1)
+    })
+
+    it('the link from the order page works: the chat is told it will get the message', async () => {
       const link = await createOrderReadyLink(db, TEST_TENANT, { id: await place(), status: 'awaiting_payment' }, SETTINGS, NOON)
       await setCafe('suspended')
       await handleUpdate(db, telegram.api, SETTINGS, start(codeOf(link.url)), later(6))
-      expect(telegram.texts()).toEqual([{ chatId: 777, text: expect.stringMatching(/doesn't work anymore/) }])
+      expect(telegram.texts()).toEqual([{ chatId: 777, text: expect.stringMatching(/message you here/i) }])
+      expect(await row()).toMatchObject({ chatId: '777' })
     })
   })
 
