@@ -663,7 +663,7 @@ describe('idempotent procedures', () => {
     ).sort()
     expect(all.filter(entry => entry.requiresIdempotencyKey).map(entry => entry.name).sort()).toEqual(requiringKey)
     expect(documented).toEqual(requiringKey)
-    expect(requiringKey).toEqual(['admin.branches.create', 'admin.items.create', 'admin.khqr.reviews.recordReturn', 'admin.promotions.create', 'admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'admin.staff.create', 'admin.tables.create', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'counter.tables.create', 'platform.tenants.create', 'shop.orders.cancel', 'shop.orders.place'])
+    expect(requiringKey).toEqual(['admin.branches.create', 'admin.items.create', 'admin.khqr.reviews.recordReturn', 'admin.promotions.create', 'admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'admin.staff.create', 'admin.tables.create', 'cafeRequests.create', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'counter.tables.create', 'platform.tenants.create', 'shop.orders.cancel', 'shop.orders.place'])
   })
 
   it.each(requiringKey.map(name => [name]))('%s reads the key after the access check', (name) => {

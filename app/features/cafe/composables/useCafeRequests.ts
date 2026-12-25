@@ -1,4 +1,5 @@
 import type { CreateCafeRequestInput, MyCafeRequest } from '#shared/contracts/cafe-requests'
+import type { CreateOnceRequest } from '~/utils/create-once'
 
 /** Request a cafe (`/cafes/request`, D288). */
 export const REQUEST_CAFE_PATH = '/cafes/request'
@@ -10,12 +11,16 @@ export function useRequestSlugAvailability(slug: MaybeRefOrGetter<string>) {
 
 export function useCafeRequestMutations() {
   const create = useMutation(
-    (body: CreateCafeRequestInput) => apiClient.cafeRequests.create(body),
+    (request: CreateOnceRequest<CreateCafeRequestInput>) =>
+      createOnceAndCheck(request, (body, idempotencyKey) => apiClient.cafeRequests.create(body, { idempotencyKey })),
     {
       id: 'cafe:request',
       // One request at a time: a double submit is skipped.
       key: () => 'mine',
-      successMessage: (_, body) => `Request for ${body.cafeName} sent`,
+      // An earlier try with other values was the one sent: it's named, so the later ones aren't expected.
+      successMessage: ({ record, earlier }) => earlier
+        ? `Your first try was sent: ${record.cafeName}. Later changes weren't.`
+        : `Request for ${record.cafeName} sent`,
       errorMessage: () => 'Could not send the request',
       invalidate: ['cafe'],
     },

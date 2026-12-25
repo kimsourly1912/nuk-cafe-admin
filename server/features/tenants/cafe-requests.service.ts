@@ -10,7 +10,7 @@ import { toIso } from '#server/utils/time'
 import { isKnownTimeZone } from '#server/utils/weekly-windows'
 import { accountIdentities, isSuperadmin, ownerCandidates, platformTeamEmails, requireCafeApplicant, signedIn } from '#server/features/identity'
 import type { SessionUser } from '#server/features/identity'
-import { auditStatement, outboxStatement } from '#server/features/platform'
+import { auditStatement, creationMark, findCreation, outboxStatement, requireFirstCreation } from '#server/features/platform'
 import { CAFE_REQUEST_MAIL_KINDS } from './cafe-requests.mail'
 import * as repo from './cafe-requests.repository'
 import type { CafeRequestRow } from './cafe-requests.repository'
@@ -89,11 +89,22 @@ export async function checkRequestSlug(db: Db, user: SessionUser | null | undefi
 /**
  * Asks for a cafe. One open request per account: a second is 409 `CAFE_REQUEST_OPEN`, refused by
  * the database's unique index even when two arrive at once. The platform team is emailed.
+ *
+ * Once per `Idempotency-Key` of this account: a retry after a lost answer gets the request the
+ * first one made, as it is now, and nothing is sent again.
  */
-export async function createCafeRequest(db: Db, user: SessionUser | null | undefined, input: CreateCafeRequestInput, options: ApplicantOptions = {}): Promise<MyCafeRequest> {
+export async function createCafeRequest(db: Db, user: SessionUser | null | undefined, input: CreateCafeRequestInput, key: string, options: ApplicantOptions = {}): Promise<MyCafeRequest> {
   const { requestId, now = new Date() } = options
   const me = applicantOf(user)
   if (!isKnownTimeZone(input.timezone)) throw cafeRequestUnknownTimezone()
+  const creation = { actorId: me.id, action: 'cafe_request.create', mark: await creationMark(key, input) }
+  async function sentEarlier() {
+    const made = await findCreation(db, creation)
+    const row = made && await repo.findOwnCafeRequest(db, me.id, made.id)
+    return row && toMine(row, await cafeRefs(db, [row]))
+  }
+  const earlier = await sentEarlier()
+  if (earlier) return earlier
   if (await tenantsRepo.findSlugOwner(db, input.slug)) throw slugTaken()
 
   const id = newId()
@@ -112,13 +123,17 @@ export async function createCafeRequest(db: Db, user: SessionUser | null | undef
     }),
     // Banned, turned guest or promoted since the session was read: nothing is saved.
     requireCafeApplicant(db, me.id),
-    auditStatement(db, { userId: me.id, tenantId: null, requestId }, { action: 'cafe_request.create', targetType: 'cafe_request', targetId: id, metadata: { slug: input.slug } }),
+    auditStatement(db, { userId: me.id, tenantId: null, requestId }, { action: 'cafe_request.create', targetType: 'cafe_request', targetId: id, metadata: { slug: input.slug, creation: creation.mark } }),
+    requireFirstCreation(db, creation),
     ...recipients.map(to => outboxStatement(db, null, CAFE_REQUEST_MAIL_KINDS.received, { to, requestId: id, cafeName: input.cafeName })),
   ]
   try {
     await db.batch(statements as [Statement, ...Statement[]])
   }
   catch (error) {
+    // The same request may have committed while this one ran.
+    const concurrent = await sentEarlier()
+    if (concurrent) return concurrent
     if (isUniqueViolation(error)) throw cafeRequestOpen()
     if (isStaleWrite(error)) throw cafeRequestNotAllowed()
     throw error

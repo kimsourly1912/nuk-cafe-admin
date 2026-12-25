@@ -37,6 +37,12 @@ async function openYourCafes(handlers: Record<string, MockHandler>, options: { v
   return { page, api }
 }
 
+async function fillRequest(page: Page) {
+  await page.getByLabel('Cafe name').fill('Brown Bean')
+  await page.getByText('Address available').waitFor()
+  await page.getByRole('textbox', { name: 'Phone' }).fill('012 345 678')
+}
+
 describe('asking for a cafe', () => {
   it('Your cafes offers it; the form sends the cafe, its address from the name and the phone as E.164, then shows it waiting', async () => {
     let requests: MyCafeRequest[] = []
@@ -68,6 +74,50 @@ describe('asking for a cafe', () => {
     expect(await page.getByRole('link', { name: 'Request a cafe' }).count()).toBe(0)
     expect(api.unhandled).toEqual([])
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+
+  it('a lost answer: finds the request it sent and shows it waiting, sending the same one', async () => {
+    allowBrowserProblems(/POST \/api\/me\/cafe-requests /)
+    let again: unknown
+    const { page } = await openYourCafes({
+      'GET /me/cafe-requests': () => (again ? [PENDING] : []),
+      'GET /me/cafe-requests/slug-availability': ({ url: asked }) => ({ slug: asked.searchParams.get('slug'), available: true }),
+      'POST /me/cafe-requests': ({ body, headers }) => {
+        again = { body, key: headers['idempotency-key'] }
+        return PENDING
+      },
+    }, { path: '/cafes/request' })
+    const lost = await loseAnswers(page, '/api/me/cafe-requests', 1)
+    await fillRequest(page)
+    await page.getByRole('button', { name: 'Send request' }).click()
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/cafes')
+    await page.getByText('Waiting for review').waitFor()
+    expect(again).toEqual(lost[0])
+  })
+
+  it('no answer twice: says it may have been sent, and the next press finds it; another waiting one keeps its message', async () => {
+    allowBrowserProblems(/POST \/api\/me\/cafe-requests /)
+    const keys = new Set<string | undefined>()
+    let open = true
+    const { page } = await openYourCafes({
+      'GET /me/cafe-requests': () => [],
+      'GET /me/cafe-requests/slug-availability': ({ url: asked }) => ({ slug: asked.searchParams.get('slug'), available: true }),
+      'POST /me/cafe-requests': ({ headers }) => {
+        keys.add(headers['idempotency-key'])
+        if (open) throw new MockFailure(409, 'CAFE_REQUEST_OPEN', 'You already have a request waiting. Withdraw it first to ask again.')
+        return PENDING
+      },
+    }, { path: '/cafes/request' })
+    const lost = await loseAnswers(page, '/api/me/cafe-requests', 2)
+    await fillRequest(page)
+    await page.getByRole('button', { name: 'Send request' }).click()
+    await page.getByText('No answer from the server').waitFor()
+    await page.getByRole('button', { name: 'Send request' }).click()
+    await page.getByText('Withdraw it first to ask again', { exact: false }).first().waitFor()
+    open = false
+    await page.getByRole('button', { name: 'Send request' }).click()
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/cafes')
+    expect([...keys]).toEqual([lost[0]!.key])
   })
 
   it('a missing phone is refused on the field, nothing is sent', async () => {

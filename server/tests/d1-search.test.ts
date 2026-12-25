@@ -252,7 +252,7 @@ describe('searching on real D1', { timeout: 60_000, tags: ['slow'] }, () => {
       const id = newId()
       await db.insert(user).values({ id, email: `applicant${i}@example.com`, name: `Applicant ${i}`, emailVerified: true, role: 'customer' })
       const session = { id, email: `applicant${i}@example.com`, emailVerified: true, role: 'customer', banned: false, isAnonymous: false }
-      requests.push((await createCafeRequest(db, session, { cafeName: name, slug: `req-${i}`, branchName: 'Main', timezone: 'Asia/Phnom_Penh', contactPhone: '+85512345678', note: null })).id)
+      requests.push((await createCafeRequest(db, session, { cafeName: name, slug: `req-${i}`, branchName: 'Main', timezone: 'Asia/Phnom_Penh', contactPhone: '+85512345678', note: null }, crypto.randomUUID())).id)
       if (i === 3) await withdrawCafeRequest(db, session, requests[i]!, { version: 1 })
     }
     const expected = new Map<string, number>([[KHMER_17, 1], [ASCII_49, 1], [ASCII_49.toUpperCase(), 1], ['m'.repeat(80), 1], ['%', 1], ['_', 1], [SLASH, 1], ['% _off_ ', 1]])

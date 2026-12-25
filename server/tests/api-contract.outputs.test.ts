@@ -69,11 +69,11 @@ describe('platform outputs match the contract', () => {
     // The decision names the super admin who made it (a foreign key to the account).
     await db.insert(user).values({ id: admin.userId, email: 'root@example.com', name: 'Root', emailVerified: true, role: 'superadmin', banned: false, isAnonymous: false })
     const ask = (slug: string) => v.parse(createCafeRequestSchema, { cafeName: 'Brown Bean', slug, branchName: 'Bean Street', timezone: 'Asia/Phnom_Penh', contactPhone: '+85512345678', note: null })
-    const first = await createCafeRequest(db, bea, ask('brown-bean'))
+    const first = await createCafeRequest(db, bea, ask('brown-bean'), crypto.randomUUID())
     expectOutput(apiContract.cafeRequests.create, first)
     const rejected = await rejectCafeRequest(db, admin, first.id, { version: first.version, reason: 'Duplicate', message: null })
     expectOutput(apiContract.platform.cafeRequests.reject, rejected)
-    const second = await createCafeRequest(db, bea, ask('bean-two'))
+    const second = await createCafeRequest(db, bea, ask('bean-two'), crypto.randomUUID())
     expectOutput(apiContract.platform.cafeRequests.get, await getCafeRequest(db, second.id))
     expectOutput(apiContract.platform.cafeRequests.list, await listCafeRequests(db, page))
     expectOutput(apiContract.platform.cafeRequests.counts, await countCafeRequests(db))

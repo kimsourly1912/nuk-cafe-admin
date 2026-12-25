@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { nameSchema, nullableString, optionalEnumParam, optionalParam, optionalTextSchema, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath } from './common'
+import { idempotent, nameSchema, nullableString, optionalEnumParam, optionalParam, optionalTextSchema, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath } from './common'
 import { phoneSchema } from './phone'
 import { cafeRefSchema, slugAvailabilityQuerySchema, slugAvailabilitySchema, slugSchema, tenantDetailSchema } from './tenants'
 
@@ -139,8 +139,7 @@ export const cafeRequestsContract = {
   mine: oc
     .route({ method: 'GET', path: '/me/cafe-requests', tags: ['Cafe requests'], summary: 'The account\'s own cafe requests, newest first' })
     .output(v.array(myCafeRequestSchema)),
-  create: oc
-    .route({ method: 'POST', path: '/me/cafe-requests', tags: ['Cafe requests'], summary: 'Ask for a cafe', description: '409 `CAFE_REQUEST_OPEN` while one is waiting.', successStatus: 201 })
+  create: idempotent({ method: 'POST', path: '/me/cafe-requests', tags: ['Cafe requests'], summary: 'Ask for a cafe', description: '409 `CAFE_REQUEST_OPEN` while another one is waiting. A retry with the same key gets the request it made.', successStatus: 201 })
     .input(createCafeRequestSchema)
     .output(myCafeRequestSchema),
   withdraw: oc

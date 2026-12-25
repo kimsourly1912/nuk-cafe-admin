@@ -37,8 +37,10 @@ export const cafeRequestsProcedures = api.cafeRequests.router({
   mine: api.cafeRequests.mine.handler(async ({ context }) => listMyCafeRequests(useDb(), await sessionUser(context.event))),
 
   /** A verified email, not a guest or a super admin; rate limited per address (`RATE_LIMIT_ACCOUNT`). */
-  create: api.cafeRequests.create.handler(async ({ context, input }) =>
-    createCafeRequest(useDb(), await sessionUser(context.event), input, requestIdOf(context.event))),
+  create: api.cafeRequests.create
+    .use(idempotencyKey())
+    .handler(async ({ context, input }) =>
+      createCafeRequest(useDb(), await sessionUser(context.event), input, context.idempotencyKey, requestIdOf(context.event))),
 
   /** Another account's request is 404. */
   withdraw: api.cafeRequests.withdraw.handler(async ({ context, input: { requestId: _id, ...input } }) =>

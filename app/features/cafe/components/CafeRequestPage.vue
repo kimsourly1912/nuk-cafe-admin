@@ -8,6 +8,7 @@
  * a short explanation instead of the form. A task-flow page (page-patterns §5).
  */
 import type { FormSubmitEvent } from '@nuxt/ui'
+import type { CreateCafeRequestInput } from '#shared/contracts/cafe-requests'
 import { slugFromName } from '#shared/contracts/tenants'
 import { useAccountSession, useResendVerification } from '~/features/account'
 import { usePlatformTeam } from '../composables/useAccountCafes'
@@ -54,18 +55,25 @@ const form = useTemplateRef('form')
 useFormErrorRecheck(form)
 
 const { create } = useCafeRequestMutations()
+/** One key until the request is sent: trying again after a lost answer finds the one already sent. */
+const attempt = newCreateAttempt<CreateCafeRequestInput>()
+const uncertain = ref(false)
 
 async function onSubmit({ data }: FormSubmitEvent<CafeRequestForm>) {
   if (saving.value) return
-  if (address.value === 'taken') {
+  // Its own unanswered try may be approved by now: the server knows which request it was.
+  if (address.value === 'taken' && !attempt.unanswered.length) {
     form.value?.setErrors([{ name: 'slug', message: 'Already used by a cafe, now or before' }])
     return
   }
   saving.value = true
-  const result = await create.execute(toRequestBody(data))
+  const body = toRequestBody(data)
+  const result = await create.execute({ body, ...attempt })
   saving.value = false
   if (!result.ok) {
-    if (result.status === 'error') {
+    if (result.status === 'error' && !isSilentError(result.error)) {
+      uncertain.value = result.error.retryable
+      if (uncertain.value) attempt.unanswered.push(body)
       form.value?.setErrors(Object.entries(result.error.fieldErrors ?? {})
         .flatMap(([name, messages]) => (messages[0] ? [{ name, message: messages[0] }] : [])))
     }
@@ -148,6 +156,14 @@ async function onSubmit({ data }: FormSubmitEvent<CafeRequestForm>) {
       @submit="onSubmit"
       @error="focusFirstInvalid"
     >
+      <UAlert
+        v-if="uncertain && !saving"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-triangle-alert"
+        title="No answer from the server"
+        description="The request may have been sent. Press Send request again to find out: it won't be sent twice."
+      />
       <section
         aria-labelledby="cafe-request-cafe"
         class="space-y-4"
