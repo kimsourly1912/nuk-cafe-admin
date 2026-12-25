@@ -46,6 +46,8 @@ You can't reset your own password here: use **Change password** in your account 
 
 If the connection drops while adding someone, the app checks whether they were saved. If they were, it says so and they are in the list. A new account's temporary password can't be shown then: press **Reset password** for a new one. If there is still no answer, press **Add** again; nobody is added twice.
 
+If the connection drops after **Reset password**, the app says the password may have been changed and refreshes the list. Press **Reset password** again for a new one.
+
 ## Two-step sign-in
 
 The **Two-step** column shows who signs in with a code from an authenticator app as well as their password (**On**) and who doesn't (**Off**); on a phone, a shield with "Two-step sign-in" under the person's access. Each person turns it on or off for themselves, from **Account security** in their user menu (in this portal or in the counter app). You can't turn it on or off for someone else here.

@@ -48,7 +48,8 @@ Summary only. Full signatures, options and examples are in **[docs/reference/](.
 | `mergeFormChanges` | `utils/form-value.ts` | Reload after someone else saved first (409): their version with this input on top, part by part, naming the parts both changed (D153) |
 | `mergeOrder` | `utils/merge-order.ts` | An unsaved order after the list was read again: gone ids leave, new ones come last (D72, D118) |
 | `createOnce` | `utils/create-once.ts` | A create with an `Idempotency-Key` whose reply was lost: finds the record already made instead of making a second (D151, D163) |
-| `createOnceAndCheck`, `newCreateAttempt` | `utils/create-once.ts` | The same, and sends once more by itself when no answer comes, to learn what was saved: for a create whose answer can't be shown again (D318) |
+| `createOnceAndCheck`, `newCreateAttempt` | `utils/create-once.ts` | The same, and sends once more by itself when no answer comes, to learn what was saved: for a create whose answer can't be shown again (D318). Also a new owner of a cafe |
+| `sendPasswordReset`, `isResetUncertain` | `utils/password-reset.ts` | Resetting someone's password: sent once, never again by itself. After a lost or conflicting answer it says the password may have been changed; the caller reads the account again, so the next try has its current version |
 | `<SearchInput>`, `<ListEmptyState>` | `components/` | List toolbar search (as you type) and empty states ("nothing yet" vs "filters hide everything") |
 | `invalidateAll()`, `invalidateInThisTab()` | `utils/invalidate.ts` | Refetch loaded or only stale queries / invalidate without telling other tabs (used by the freshness plugin) |
 | `usePageShortcuts`, `useSubmitShortcut`, `SHORTCUTS`, `<ShortcutsHelp>` | `composables/useShortcuts.ts`, `components/` | Keyboard shortcuts (skipped behind dialogs/menus), Ctrl/⌘+Enter to save, the `?` list |

@@ -299,7 +299,7 @@ Actions where a retry must never apply twice (placing an order, recording a paym
 
 Two cases don't store the response as is (D318):
 - **It holds a secret shown once** (`POST …/admin/staff`): what is stored names the account, never its temporary password; the replay answers `passwordLost: true`.
-- **It belongs to no cafe yet** (`POST /api/platform/tenants`, `POST /api/me/cafe-requests`): `idempotency_keys` needs a tenant, so the action's audit entry holds hashes of the key and the request. `creationMark`, `findCreation` and `requireFirstCreation` (the `platform` feature) write it, look it up for that account only, and guard the batch.
+- **It belongs to no cafe yet, or is the platform's action** (`POST /api/platform/tenants`, `POST …/tenants/{id}/owners`, `…/owners/{userId}/transfer`, `POST /api/me/cafe-requests`): stored keys are a cafe's, so the action's audit entry holds hashes of the key and the request. `creationMark`, `findCreation` and `requireFirstCreation` (the `platform` feature) write it, look it up for that account only, and guard the batch.
 
 Declare the contract route with `idempotent(...)` to require the key in the typed client and OpenAPI. Keep `.use(idempotencyKey())` after the access check. That middleware checks the UUID and normalizes it before input validation and the service call.
 
