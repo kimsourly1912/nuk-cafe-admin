@@ -8,7 +8,7 @@
  */
 import { usePlatformSession } from '../composables/usePlatformSession'
 import { ACCOUNTS_PATH, useAccount, useAccountMutations } from '../composables/useAccounts'
-import { banLine } from '../schemas/account-form'
+import { banLine, endedBanLine } from '../schemas/account-form'
 import AccountBanModal from './AccountBanModal.vue'
 import AccountPasswordModal from './AccountPasswordModal.vue'
 import AccountTwoFactorOffModal from './AccountTwoFactorOffModal.vue'
@@ -115,6 +115,14 @@ const twoFactorOffModal = overlay.create(AccountTwoFactorOffModal)
           :title="banLine(account.ban)"
           :description="account.ban.reason ? `Reason: ${account.ban.reason}` : undefined"
           :actions="own ? [] : [{ label: 'Unban', color: 'error', variant: 'solid', loading: unban.isPending(account.id), disabled: busy, onClick: () => { void unban.execute(account!) } }]"
+        />
+        <UAlert
+          v-else-if="account.endedBan"
+          color="neutral"
+          variant="subtle"
+          icon="i-lucide-history"
+          :title="endedBanLine(account.endedBan)"
+          :description="account.endedBan.reason ? `They can sign in again. Reason it was given: ${account.endedBan.reason}` : 'They can sign in again.'"
         />
 
         <UCard variant="outline">

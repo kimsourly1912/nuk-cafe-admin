@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * Pause a cafe (D142): why, for the platform team (customers only see that ordering is paused). The
- * cafe's customers can't order and its staff can't use the admin or the counter until it's
- * resumed; nothing is deleted.
+ * cafe takes no new orders and nothing in it can be changed until it's resumed, but its staff finish
+ * the orders it already has (D323); nothing is deleted.
  */
 import type { FormSubmitEvent } from '@nuxt/ui'
 import * as v from 'valibot'
@@ -35,7 +35,7 @@ async function onSubmit({ data }: FormSubmitEvent<v.InferOutput<typeof schema>>)
 <template>
   <AppModal
     :title="`Pause ${cafe.name}?`"
-    description="Its customers can't order and its staff can't use the admin or the counter until you resume it. Nothing is deleted."
+    description="It takes no new orders and its staff can't change anything until you resume it. They can still finish the orders it already has at the counter, and owners can still refund. Nothing is deleted."
   >
     <template #body>
       <UForm

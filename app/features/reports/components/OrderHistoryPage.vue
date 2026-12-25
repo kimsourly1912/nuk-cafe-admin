@@ -10,6 +10,7 @@ import type { TableColumn } from '@nuxt/ui'
 import type { OrderStatus, OrderType, PaymentMethod } from '#shared/contracts/orders'
 import type { OrderHistoryRow, PaymentState } from '#shared/contracts/reports'
 import { useOrderHistory, useReportDownload, useReportScope } from '../composables/useReports'
+import { useReportSurface } from '../composables/useReportSurface'
 import { METHOD_LABELS, orderNumber, orderTypeText, PAYMENT_LABELS, paymentBadge, PROGRESS_LABELS, progressBadge, stampIn, TYPE_LABELS } from '../utils/display'
 import OrderDetailPanel from './OrderDetailPanel.vue'
 import ReportDefinitions from './ReportDefinitions.vue'
@@ -48,6 +49,7 @@ function clearFilters() {
 const request = computed(() => scope.value
   ? { ...scope.value, ...query.value, search: query.value.search?.replace(/\D/g, '').slice(0, 4) || undefined }
   : undefined)
+const surface = useReportSurface()
 const history = useOrderHistory(request)
 const download = useReportDownload()
 const orderSearch = useTemplateRef('orderSearch')
@@ -394,7 +396,10 @@ const zone = computed(() => data.value?.branch.timeZone ?? branch.value?.timeZon
 
           <!-- Only this page's rows print, under totals or filters that cover more: paper says so too. -->
           <p class="text-sm text-muted">
-            <span class="hidden print:inline">Printed: orders </span>{{ range }}<span class="print:hidden"> · The CSV includes all matching orders.</span>
+            <span class="hidden print:inline">Printed: orders </span>{{ range }}<span
+              v-if="surface.exports"
+              class="print:hidden"
+            > · The CSV includes all matching orders.</span>
           </p>
           <ListPagination
             v-model:page="page"

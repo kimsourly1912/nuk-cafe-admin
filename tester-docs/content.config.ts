@@ -3,7 +3,7 @@ import { docsPageSchema, docsTermSchema } from './schema'
 
 /**
  * The tester docs collection (D295): `content/**` at `/docs/**`. `tester-docs/tests/content.test.ts`
- * checks the front matter, the links, the sources and the rule and case IDs. `terms` holds the
+ * checks the front matter, the links between pages and the rule and case IDs. `terms` holds the
  * technical words the pages explain, one YAML file each (D303); the test checks every term a page
  * names exists.
  */

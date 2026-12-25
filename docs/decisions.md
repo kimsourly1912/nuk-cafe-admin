@@ -3794,7 +3794,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **"Not you?"** lets a guest clear the device: their session, name, carts and notes, in every open tab.
   - **Rule B:** the delete dialog tells an account without a password to set one with "Forgot password?", with the link. There is no second check with Google.
   - **Rule C:** signing out, from any part of the app, and deleting the account empty every cafe's cart in that browser, in its other tabs too. A session that only ends keeps the cart, and a guest who signs in keeps theirs.
-  - **Rule D:** an order at a suspended cafe doesn't hold up a deletion; the same condition is in the batch. Every other refusal names the cafe. The cafe keeps the order and its payment under "Deleted account", and finishes, cancels or refunds it as usual once it is back.
+  - **Rule D (replaced by D323: such an order now holds up the deletion, because staff can finish it):** an order at a suspended cafe doesn't hold up a deletion; the same condition is in the batch. Every other refusal names the cafe. The cafe keeps the order and its payment under "Deleted account", and finishes, cancels or refunds it as usual once it is back.
 - **Also:** checkout remembers an order whose answer was lost when its guest signs in, and warns before a second one. A deletion whose answer was lost says the result is unknown, reads the session, then confirms it or offers another try.
 - **Alternatives:** keeping the guest's id in the browser and sending it with the answer: anyone could send another id. Moving the orders and offering Undo: someone else's orders would show first. A new column that links a guest to an account: the audit entry (`identity.guest.link`) already records it, without a migration.
 - **Consequences:** `audit_events` rows for `identity.guest.link` now decide where a guest's late order goes: never delete them. After No, an order can only be found at the counter by its number. Adding orders can take an account above two unpaid orders, as before. Orders now also join after a two-step code, which was a limit of D262.
@@ -3822,3 +3822,31 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **A former address.** The API answers it with a 307 to the current address, before reading or writing anything, so an open page's request is sent once more with the same method, body and `Idempotency-Key`, and every check runs there. The page then opens at the new address by itself, or shows "This cafe has moved" with a button while something typed or unpaid could be lost.
 - **Alternatives:** a column that marks a chat as disconnected by the system: a migration for what its audit entry already records. Sending late posts after Resume: an offer of last week as news. Refusing a former address with an error the app handles: every screen would have to retry its own write, and an older open page couldn't. Moving at once: a typed name or a payment sheet would be lost.
 - **Consequences:** the `notifications.destination.disconnect` audit entries with a reason feed the Telegram page: keep them. A client other than a browser must follow a 307. An installed app keeps the address it was installed from: it opens at the new one, with the browser's address bar, until it is installed again. Follow-up to D113, D142, D157, D189 and D193.
+
+### D320: The tester docs are frozen (2026-12-25)
+
+- **Context:** every screen change had to update its page in `tester-docs/`, and a test failed when a page's source file had a newer commit than the page, so almost any code change forced an edit. The owner: "the tester-docs should not update it anymore because it take time for our implementation" (2026-12-25).
+- **Decision:**
+  - `tester-docs/` and its pages stay as they are. No pull request updates them or adds pages, and they are not the truth about the app. The rule is in AGENTS.md.
+  - Every `/docs` page says it is frozen since 2026-12-25 and may not match the app (one line in the layout).
+  - The tests of `tester-docs/` read only that folder. Gone: the staleness check, and the checks that a page's sources, its links to repository files and its icons exist in the app. The layer keeps its own copy of the QR drawing and lists its own icons, so moving or removing the app's doesn't touch it.
+  - Kept: the layer stays out of the production build, and WebAssembly is allowed only on `/docs` (`tester-docs/tests/build.test.ts`, `test/e2e/tester-docs.test.ts`).
+  - CI's `check` job fetches one commit instead of the full history: only the staleness check read it.
+- **Changes:** D295 (pages updated with the code, the staleness check, sources and links checked, full history in CI), D300 (a screen change updates its page), D302 (more pages rewritten to the standard), D311 (the check of uncommitted work, tester pages in the "docs only" level). D301, D303 and D304 stay: they describe how the pages look.
+- **Alternatives:** removing the layer: the owner keeps the pages. Keeping the check as a warning: nobody would act on it.
+- **Consequences:** the pages drift from the app, and a link from a page to a renamed file on GitHub breaks. The layer is still built by the dev server, the e2e suite and staging, so an upgrade of Nuxt UI, Nuxt Content or Mermaid can still need a fix in its components. The assistant's help pages are not frozen. To start again, check each page against the code first.
+
+### D323: A paused cafe takes no new orders, but finishes the ones it has (2026-12-25)
+
+- **Context:** a pause (D142) closed everything. A customer who had paid couldn't collect, a cashier couldn't take or return money, and an owner couldn't refund. The owner decided: no new orders, but staff finish what was already there.
+- **Decision:**
+  - **One list, refused by default.** `shared/contracts/paused-cafe.ts` names the procedures and pages that work in a pause. `requireTenant` refuses every other route with `TENANT_SUSPENDED`, so a new route is refused until someone lists it. A test calls every cafe route.
+  - **What is on it.** The counter's session, queue, finished orders, one order, payment, KHQR, ready, complete and cancel; the order history and refund of the admin; a customer's own orders, cancelling an unpaid one and the ready alert. Roles, branches, versions and idempotency keys are checked as always.
+  - **Only orders from before the pause.** The order's own batch still refuses a paused cafe (`checkoutCafeGuard`), so a pause at the same moment lets none through and no date has to be compared. Expiry and KHQR recovery run as before.
+  - **"Your order is ready" goes out in a pause** (changes D319, which made it wait). Promotion posts still don't, and closing summaries still wait.
+  - **No new customers:** an account without a profile here is refused, unless it brings guest orders along.
+  - **Deleting an account waits for an order at a paused cafe** (changes D317 Rule D), like any other cafe's, and the refusal names the cafe: staff can finish that order now.
+  - **KHQR payments under review stay closed until Resume** (`admin.khqr.reviews`): payment recovery still runs, so no money is lost meanwhile.
+  - **Screens** learn it from the answers (`X-Cafe-Paused`, or the refusal) and ask the public profile every 30 seconds until Resume (`useCafePause`).
+- **Alternatives:** a check in each service: a forgotten one opens a route. A `paused_at` date compared with each order: a migration for what the batch already guarantees.
+- **Consequences:** a route that finishes an existing order must be added to the list and to its test. Support visits stay closed in a pause.

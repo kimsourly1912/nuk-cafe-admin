@@ -1,6 +1,7 @@
+import { isError } from 'h3'
 import { admin, api, confirmed, idempotencyKey, platform } from '#server/orpc/base'
 import type { SessionUser } from '#server/features/identity'
-import { addOwner, approveCafeRequest, changeTenantSlug, checkRequestSlug, checkSlug, countCafeRequests, countTenants, createCafeRequest, createTenant, getCafeProfile, getCafeRequest, getCafeSettings, getOwnerAccount, getPlatformHealth, getPlatformOverview, getTenant, listAccountCafes, listCafeRequests, listMyCafeRequests, listPlatformActivity, listTenants, rejectCafeRequest, removeOwner, resumeTenant, searchOwnerAccounts, suspendTenant, transferOwner, updateCafeRequest, updateCafeSettings, updateTenantNotes, withdrawCafeRequest } from '#server/features/tenants'
+import { addOwner, approveCafeRequest, changeTenantSlug, checkRequestSlug, checkSlug, countCafeRequests, countTenants, createCafeRequest, createTenant, currentSlugFor, getCafeProfile, getCafeRequest, getCafeSettings, getOwnerAccount, getPlatformHealth, getPlatformOverview, getTenant, listAccountCafes, listCafeRequests, listMyCafeRequests, listPlatformActivity, listTenants, rejectCafeRequest, removeOwner, resumeTenant, searchOwnerAccounts, suspendTenant, transferOwner, updateCafeRequest, updateCafeSettings, updateTenantNotes, withdrawCafeRequest } from '#server/features/tenants'
 
 const sessionUser = async (event: Parameters<typeof getUserSession>[0]) => ((await getUserSession(event))?.user as SessionUser | undefined) ?? null
 const requestIdOf = (event: { context: Record<string, unknown> }) => ({ requestId: event.context.requestId as string | undefined })
@@ -23,7 +24,16 @@ export const cafeProcedures = api.admin.cafe.router({
  * pages and a paused cafe's page can read it; and the cafes the signed-in account works in (D144).
  */
 export const cafesProcedures = api.cafes.router({
-  profile: api.cafes.profile.handler(({ input }) => getCafeProfile(useDb(), input.cafeSlug)),
+  /** A former address is forwarded to the current one, as `requireTenant` does for the cafe's API (D319). */
+  profile: api.cafes.profile.handler(async ({ context, input }) => {
+    try {
+      return await getCafeProfile(useDb(), input.cafeSlug)
+    }
+    catch (error) {
+      if (isError(error) && error.statusCode === 404) context.event.context.movedTo = await currentSlugFor(useDb(), input.cafeSlug)
+      throw error
+    }
+  }),
 
   /** Not signed in: 401. */
   mine: api.cafes.mine.handler(async ({ context }) => {

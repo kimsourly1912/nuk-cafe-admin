@@ -180,7 +180,7 @@ export const adminSessionProcedures = api.admin.session.router({
       return { ...session, supportAllowedUntil: (await tenantSupport(db, tenant.id))?.expiresAt ?? null }
     }
     catch (error) {
-      if ((error as { statusCode?: number }).statusCode !== 403) throw error
+      if ((error as { statusCode?: number }).statusCode !== 403 || tenant.paused) throw error
       const support = await supportSession(db, await supportRequestOf(event, tenant.id))
       if (!support) throw error
       return support

@@ -78,7 +78,10 @@ export const platformAccountSummarySchema = v.object({
   /** How many cafes it owns, and works in as staff. */
   ownerOf: v.number(),
   staffOf: v.number(),
+  /** The ban in force now. */
   ban: v.nullable(accountBanSchema),
+  /** A timed ban that has ended, kept until the person signs in again or is banned again. */
+  endedBan: v.nullable(accountBanSchema),
   createdAt: v.string(),
 })
 export type PlatformAccountSummary = v.InferOutput<typeof platformAccountSummarySchema>

@@ -151,7 +151,7 @@ const created = computed(() => cafe.value && formatDate(cafe.value.createdAt))
           variant="subtle"
           icon="i-lucide-circle-pause"
           title="This cafe is paused"
-          :description="`Customers can't order and its staff can't use the admin or the counter. Reason: ${cafe.suspendedReason}`"
+          :description="`No new orders, and its staff can't change anything. They can still finish or refund the orders it already has. Reason: ${cafe.suspendedReason}`"
           :actions="[{ label: 'Resume cafe', color: 'warning', variant: 'solid', loading: resume.isPending(cafe.id), disabled: busy, onClick: () => { void resume.execute(cafe!) } }]"
         />
 
@@ -500,7 +500,7 @@ const created = computed(() => cafe.value && formatDate(cafe.value.createdAt))
                 Pause this cafe
               </h2>
               <p class="text-sm text-muted">
-                Customers can't order and its staff can't use the admin or the counter until you resume it. Nothing is deleted.
+                No new orders, and its staff can't change anything until you resume it. They can still finish or refund the orders it already has. Nothing is deleted.
               </p>
             </div>
             <UButton

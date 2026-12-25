@@ -4,7 +4,8 @@
  * order search (on the queue), Sold out (the page that switches items off, 6.3c, D105), Manage for
  * managers and owners (Dining tables and Reports, D198; Pause or Resume online orders, D199;
  * each by the session's permissions at the branch, D240, and the server checks again), the color mode and the user menu (the chime on or off, another branch, another cafe (D144), change password,
- * install app (D203), Switch person (account security Q4), sign out).
+ * install app (D203), Switch person (account security Q4), sign out). While the platform has paused
+ * the cafe (D323), a bar under it says so and only what finishes existing orders stays.
  */
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { useAccountCafes } from '~/features/cafe'
@@ -34,11 +35,12 @@ const router = useRouter()
 const slug = useTenantSlug()
 const tenantPath = useTenantPath()
 // The branch, whether it's open and the chime setting come from here, so every page passes only the branch.
+const { paused: cafePaused } = useCafePause()
 const branch = computed(() => user.value?.branches.find(b => b.id === props.branchId) ?? null)
 const opening = useBranchOpening(() => props.branchId, { fromQueue: props.fromQueue })
 const openNow = computed(() => opening.value?.openNow ?? null)
 const hasClosingTime = computed(() => opening.value?.openNow ? opening.value.closesInMinutes !== null : undefined)
-const soldOutTo = computed(() => (props.soldOutButton && branch.value ? tenantPath(`/counter/${branch.value.id}/sold-out`) : undefined))
+const soldOutTo = computed(() => (!cafePaused.value && props.soldOutButton && branch.value ? tenantPath(`/counter/${branch.value.id}/sold-out`) : undefined))
 // Online orders paused (D199): the badge says so to everyone at the counter.
 const { pausedUntil, pause: pauseOrders, resume } = useBranchPause(() => props.branchId, { fromQueue: props.fromQueue })
 const pauseModal = useOverlay().create(CounterPauseModal)
@@ -50,7 +52,7 @@ const opens = (to: string) => {
   return !permission || can(props.branchId, permission)
 }
 const manage = computed<DropdownMenuItem[][]>(() => {
-  if (!branch.value) return []
+  if (!branch.value || cafePaused.value) return []
   const pause: DropdownMenuItem[] = !can(props.branchId, 'branch:pause')
     ? []
     : [pausedUntil.value
@@ -105,7 +107,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
           <span class="truncate">{{ branch?.name ?? 'Branch' }}</span>
         </p>
         <UBadge
-          v-if="openNow && pausedUntil"
+          v-if="!cafePaused && openNow && pausedUntil"
           label="Paused"
           color="warning"
           variant="subtle"
@@ -114,7 +116,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
           :ui="{ label: 'max-sm:sr-only' }"
         />
         <UBadge
-          v-else-if="openNow !== null"
+          v-else-if="!cafePaused && openNow !== null"
           :label="openNow ? 'Open' : 'Closed'"
           :color="openNow ? 'success' : 'neutral'"
           variant="subtle"
@@ -185,4 +187,19 @@ const menu = computed<DropdownMenuItem[][]>(() => [
       </UDropdownMenu>
     </div>
   </header>
+  <CafePausedBar v-if="cafePaused">
+    {{ fromQueue ? 'This cafe is paused: no new orders. You can finish the ones below' : 'This cafe is paused: no new orders. You can finish the ones in the queue' }}
+    <template
+      v-if="!fromQueue && branch"
+      #actions
+    >
+      <UButton
+        label="Open the queue"
+        size="xs"
+        color="neutral"
+        variant="solid"
+        :to="tenantPath(`/counter/${branch.id}`)"
+      />
+    </template>
+  </CafePausedBar>
 </template>

@@ -33,7 +33,7 @@ describe('errorCopy', () => {
 
   it('words a paused cafe for its staff and for customers', () => {
     expect(errorCopy('cafe-paused', { ...ctx, cafeName: 'Moon', workspace: true })).toMatchObject({ title: 'This cafe is paused' })
-    expect(errorCopy('cafe-paused', { ...ctx, cafeName: 'Moon' })).toMatchObject({ title: 'Ordering is paused', description: 'Moon isn\'t taking orders at the moment. Please try again later.' })
+    expect(errorCopy('cafe-paused', { ...ctx, cafeName: 'Moon' })).toMatchObject({ title: 'Ordering is paused', description: 'Moon isn\'t taking new orders at the moment. Please try again later.' })
     expect(errorCopy('cafe-paused', ctx).description).toContain('This cafe')
   })
 
