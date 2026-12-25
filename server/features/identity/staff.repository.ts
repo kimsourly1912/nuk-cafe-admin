@@ -8,7 +8,7 @@ import { byName, firstRow, hasAny, inTenant, readPage, searchIn } from '#server/
 import { activeBranch } from '#server/features/branches'
 import { accountCreationCount } from '#server/features/platform'
 import { account, branches, branchStaff, member, session, user } from '#server/db/tables'
-import { accountCanSignIn, emailProven, ownerCanSignIn, registeredAccount } from './identity.repository'
+import { couldSignIn, emailProven, ownerCanSignIn, registeredAccount } from './identity.repository'
 import { isBannedNow } from './staff.rules'
 
 // --- Row types ---
@@ -82,9 +82,10 @@ const workerIds = (db: Db, tenantId: string, branchId?: string, role?: BranchRol
 
 /**
  * An account a cafe can be given to (D185): registered (not a guest, `is_anonymous`) and not
- * disabled. A super admin counts: the new-person path always allowed one.
+ * disabled now (a timed ban past its end no longer counts). A super admin counts: the new-person
+ * path always allowed one.
  */
-const eligibleAccount = and(accountCanSignIn, registeredAccount)
+const eligibleAccount = () => and(couldSignIn(new Date()), registeredAccount)
 
 // --- Reads ---
 
@@ -191,13 +192,13 @@ export async function hasBranchRole(db: Db, tenantId: string, userId: string): P
 
 export async function findEligibleAccount(db: Db, userId: string): Promise<AccountIdentity | undefined> {
   return firstRow(db.select({ id: user.id, name: user.name, email: user.email }).from(user)
-    .where(and(eq(user.id, userId), eligibleAccount)))
+    .where(and(eq(user.id, userId), eligibleAccount())))
 }
 
 /** Eligible accounts whose name or email contains `search`, by name, at most `limit`: a bounded lookup, never the whole user table. */
 export async function searchEligibleAccounts(db: Db, search: string, limit: number): Promise<AccountIdentity[]> {
   return db.select({ id: user.id, name: user.name, email: user.email }).from(user)
-    .where(and(eligibleAccount, searchIn(search, user.name, user.email)))
+    .where(and(eligibleAccount(), searchIn(search, user.name, user.email)))
     .orderBy(byName(user.name), asc(user.email), asc(user.id))
     .limit(limit)
 }
@@ -221,7 +222,7 @@ export function otherOwnerCanSignIn(db: Db, tenantId: string, userId: string): P
 
 /** Aborts the batch unless the account is still eligible: disabling it meanwhile must not be missed. */
 export function requireEligibleAccount(db: Db, userId: string): Statement {
-  return requireCount(db, db.$count(user, and(eq(user.id, userId), eligibleAccount)), 1)
+  return requireCount(db, db.$count(user, and(eq(user.id, userId), eligibleAccount())), 1)
 }
 
 /** Aborts the batch unless the cafe's own history says the account was made for it (D316). */

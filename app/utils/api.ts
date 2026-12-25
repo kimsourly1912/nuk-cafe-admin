@@ -43,8 +43,16 @@ async function serverFetch<T>(path: string, options?: ApiFetchOptions): Promise<
   try {
     // apiPath resolves the route at runtime, and this request always uses the app's own origin.
     return await fetchWithApiOptions(options, async (networkOptions) => {
-      const fetchOptions = networkOptions as TypedFetchOptions<string, AnyServerRouteMethod, ''>
-      return await fetch<T, string, AnyServerRouteMethod, ''>(`/api${path}`, fetchOptions) as T
+      // An in-process call doesn't follow the forward from a cafe's former address (D319), as a browser does.
+      let movedTo: string | null = null
+      const fetchOptions = {
+        ...networkOptions,
+        onResponse: ({ response }) => {
+          movedTo = response.status === 307 ? response.headers.get('location') : null
+        },
+      } as TypedFetchOptions<string, AnyServerRouteMethod, ''>
+      const answer = await fetch<T, string, AnyServerRouteMethod, ''>(`/api${path}`, fetchOptions) as T
+      return movedTo ? await fetch<T, string, AnyServerRouteMethod, ''>(movedTo, networkOptions as typeof fetchOptions) as T : answer
     })
   }
   catch (error) {

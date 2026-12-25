@@ -30,12 +30,14 @@ export interface PlatformAccountActor {
 const audit = (db: Db, actor: PlatformAccountActor, action: string, userId: string, metadata: Record<string, unknown> = {}) =>
   auditStatement(db, { userId: actor.userId, tenantId: null, requestId: actor.requestId }, { action, targetType: 'user', targetId: userId, metadata })
 
-function banOf(row: PlatformAccountRow): AccountBan | null {
-  if (!row.banned) return null
-  return { reason: row.banReason ?? null, until: row.banExpires ? toIso(row.banExpires) : null }
+/** The ban on the row: in force, or a timed one past its end, which holds nobody back. */
+function bansOf(row: PlatformAccountRow, now: Date): Record<'ban' | 'endedBan', AccountBan | null> {
+  if (!row.banned) return { ban: null, endedBan: null }
+  const ban = { reason: row.banReason ?? null, until: row.banExpires ? toIso(row.banExpires) : null }
+  return isBannedNow(row, now) ? { ban, endedBan: null } : { ban: null, endedBan: ban }
 }
 
-function toSummary(row: PlatformAccountRow, memberships: CafeMembershipRow[]): PlatformAccountSummary {
+function toSummary(row: PlatformAccountRow, memberships: CafeMembershipRow[], now: Date): PlatformAccountSummary {
   const own = memberships.filter(m => m.userId === row.id)
   return {
     id: row.id,
@@ -45,15 +47,15 @@ function toSummary(row: PlatformAccountRow, memberships: CafeMembershipRow[]): P
     isSuperadmin: isSuperadmin(row.role),
     ownerOf: own.filter(m => m.role === 'owner').length,
     staffOf: own.filter(m => m.role !== 'owner').length,
-    ban: banOf(row),
+    ...bansOf(row, now),
     createdAt: toIso(row.createdAt),
   }
 }
 
-export async function listPlatformAccounts(db: Db, query: AccountListQuery): Promise<Page<PlatformAccountSummary>> {
+export async function listPlatformAccounts(db: Db, query: AccountListQuery, now = new Date()): Promise<Page<PlatformAccountSummary>> {
   const { rows, total } = await repo.listAccounts(db, query)
   const memberships = await repo.membershipsOf(db, rows.map(row => row.id))
-  return toPage(rows.map(row => toSummary(row, memberships)), query, total)
+  return toPage(rows.map(row => toSummary(row, memberships, now)), query, total)
 }
 
 async function loadAccount(db: Db, userId: string): Promise<PlatformAccountRow> {
@@ -67,7 +69,7 @@ async function toDetail(db: Db, row: PlatformAccountRow, now: Date): Promise<Pla
   const owned = memberships.filter(m => m.role === 'owner').map(m => m.tenantId)
   const [activeOwners, sessions] = await Promise.all([repo.activeOwnerCounts(db, owned), repo.currentSessions(db, row.id, now)])
   return {
-    ...toSummary(row, memberships),
+    ...toSummary(row, memberships, now),
     cafes: memberships.map(m => ({
       id: m.tenantId,
       name: m.name,
@@ -105,7 +107,7 @@ async function loadChangeable(db: Db, actor: PlatformAccountActor, userId: strin
  */
 export async function banAccount(db: Db, actor: PlatformAccountActor, userId: string, input: BanAccountInput, now = new Date()): Promise<PlatformAccountDetail> {
   const row = await loadChangeable(db, actor, userId, input.version)
-  if (row.banned) throw alreadyBanned()
+  if (isBannedNow(row, now)) throw alreadyBanned()
   const until = input.until ? new Date(input.until) : null
   if (until && until.getTime() <= now.getTime()) throw banEndInPast()
 
@@ -124,7 +126,7 @@ export async function unbanAccount(db: Db, actor: PlatformAccountActor, userId: 
   if (actor.userId === userId) throw ownAccount()
   const row = await loadAccount(db, userId)
   if (row.updatedAt.getTime() !== input.version) throw accountChanged()
-  if (!row.banned) throw notBanned()
+  if (!isBannedNow(row, now)) throw notBanned()
 
   await runBatch(db, [
     repo.unbanAccountStatement(db, userId, row.updatedAt, nextVersion(row.updatedAt, now)),
@@ -165,7 +167,7 @@ export async function signOutAccount(db: Db, actor: PlatformAccountActor, userId
 export async function setTemporaryPassword(db: Db, actor: PlatformAccountActor, userId: string, input: AccountPasswordInput, now = new Date()): Promise<AccountTemporaryPassword> {
   const row = await loadChangeable(db, actor, userId, input.version)
   if (row.anonymizedAt) throw accountNotFound()
-  if (row.banned) throw accountBanned()
+  if (isBannedNow(row, now)) throw accountBanned()
 
   const temporaryPassword = generateTemporaryPassword()
   await runBatch(db, [

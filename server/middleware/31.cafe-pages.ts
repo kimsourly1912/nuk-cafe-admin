@@ -2,10 +2,12 @@ import { tenantBySlug } from '#server/features/identity'
 import { currentSlugFor } from '#server/features/tenants'
 import { CAFE_NOT_FOUND } from '#shared/contracts/cafe'
 import { movedCafeTarget } from '#server/utils/old-addresses'
+import { pageOpensWhilePaused } from '#shared/contracts/paused-cafe'
 
 /**
  * A cafe's pages (`/c/<slug>/…`, D141) answer only for a cafe that exists and isn't paused: an
- * unknown address is the "Cafe not found" page, a paused cafe the "Ordering is paused" page (D143).
+ * unknown address is the "Cafe not found" page, a paused cafe the "Ordering is paused" page (D143),
+ * except on the pages that finish or follow its existing orders (D323).
  * Checked on the page request itself, so a server-rendered menu never renders an empty shell for an
  * address that names no cafe. An address a cafe had before redirects to its current one (D142).
  * The API checks its own (`requireTenant`).
@@ -15,7 +17,7 @@ export default defineEventHandler(async (event) => {
   if (!slug) return
   const db = useDb()
   try {
-    await tenantBySlug(db, decodeURIComponent(slug))
+    await tenantBySlug(db, decodeURIComponent(slug), { allowPaused: pageOpensWhilePaused(event.path.replace(/[?#].*$/, '')) })
   }
   catch (error) {
     const notFound = isError(error) && error.statusCode === 404

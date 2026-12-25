@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accessLine, banLine, banUntil } from '../schemas/account-form'
+import { accessLine, banLine, banUntil, endedBanLine } from '../schemas/account-form'
 
 describe('accessLine', () => {
   it('names what the account does, a customer when nothing else', () => {
@@ -24,5 +24,6 @@ describe('banLine', () => {
   it('says how long', () => {
     expect(banLine({ reason: null, until: null })).toBe('Banned until unbanned')
     expect(banLine({ reason: 'x', until: '2026-10-20T10:00:00.000Z' })).toMatch(/^Banned until 20 Oct 2026/)
+    expect(endedBanLine({ reason: 'x', until: '2026-10-20T10:00:00.000Z' })).toMatch(/^Ban ended 20 Oct 2026/)
   })
 })

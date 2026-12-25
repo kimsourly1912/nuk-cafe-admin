@@ -3794,7 +3794,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **"Not you?"** lets a guest clear the device: their session, name, carts and notes, in every open tab.
   - **Rule B:** the delete dialog tells an account without a password to set one with "Forgot password?", with the link. There is no second check with Google.
   - **Rule C:** signing out, from any part of the app, and deleting the account empty every cafe's cart in that browser, in its other tabs too. A session that only ends keeps the cart, and a guest who signs in keeps theirs.
-  - **Rule D:** an order at a suspended cafe doesn't hold up a deletion; the same condition is in the batch. Every other refusal names the cafe. The cafe keeps the order and its payment under "Deleted account", and finishes, cancels or refunds it as usual once it is back.
+  - **Rule D (replaced by D323: such an order now holds up the deletion, because staff can finish it):** an order at a suspended cafe doesn't hold up a deletion; the same condition is in the batch. Every other refusal names the cafe. The cafe keeps the order and its payment under "Deleted account", and finishes, cancels or refunds it as usual once it is back.
 - **Also:** checkout remembers an order whose answer was lost when its guest signs in, and warns before a second one. A deletion whose answer was lost says the result is unknown, reads the session, then confirms it or offers another try.
 - **Alternatives:** keeping the guest's id in the browser and sending it with the answer: anyone could send another id. Moving the orders and offering Undo: someone else's orders would show first. A new column that links a guest to an account: the audit entry (`identity.guest.link`) already records it, without a migration.
 - **Consequences:** `audit_events` rows for `identity.guest.link` now decide where a guest's late order goes: never delete them. After No, an order can only be found at the counter by its number. Adding orders can take an account above two unpaid orders, as before. Orders now also join after a two-step code, which was a limit of D262.
@@ -3849,3 +3849,18 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **One cached render per cafe's menu.** The server ignores the page's query; the browser reads the values it uses.
 - **Alternatives:** the check on every guest order: it would slow every returning customer for no gain. Per-address limits for staff: one busy tablet would use up its colleagues' count. A cache key with an allowlist of query values: a render per promotion and per source, for a page that is the same.
 - **Consequences:** while Turnstile can't be reached, a new customer can't order without an account and is sent to the counter. A new query value the menu page needs is read after mounting, never on the server. Bindings count per location and approximately: they bound a script, they aren't quotas. Follow-up to D103, D121, D122, D156 and D217.
+
+### D323: A paused cafe takes no new orders, but finishes the ones it has (2026-12-25)
+
+- **Context:** a pause (D142) closed everything. A customer who had paid couldn't collect, a cashier couldn't take or return money, and an owner couldn't refund. The owner decided: no new orders, but staff finish what was already there.
+- **Decision:**
+  - **One list, refused by default.** `shared/contracts/paused-cafe.ts` names the procedures and pages that work in a pause. `requireTenant` refuses every other route with `TENANT_SUSPENDED`, so a new route is refused until someone lists it. A test calls every cafe route.
+  - **What is on it.** The counter's session, queue, finished orders, one order, payment, KHQR, ready, complete and cancel; the order history and refund of the admin; a customer's own orders, cancelling an unpaid one and the ready alert. Roles, branches, versions and idempotency keys are checked as always.
+  - **Only orders from before the pause.** The order's own batch still refuses a paused cafe (`checkoutCafeGuard`), so a pause at the same moment lets none through and no date has to be compared. Expiry and KHQR recovery run as before.
+  - **"Your order is ready" goes out in a pause** (changes D319, which made it wait). Promotion posts still don't, and closing summaries still wait.
+  - **No new customers:** an account without a profile here is refused, unless it brings guest orders along.
+  - **Deleting an account waits for an order at a paused cafe** (changes D317 Rule D), like any other cafe's, and the refusal names the cafe: staff can finish that order now.
+  - **KHQR payments under review stay closed until Resume** (`admin.khqr.reviews`): payment recovery still runs, so no money is lost meanwhile.
+  - **Screens** learn it from the answers (`X-Cafe-Paused`, or the refusal) and ask the public profile every 30 seconds until Resume (`useCafePause`).
+- **Alternatives:** a check in each service: a forgotten one opens a route. A `paused_at` date compared with each order: a migration for what the batch already guarantees.
+- **Consequences:** a route that finishes an existing order must be added to the list and to its test. Support visits stay closed in a pause.

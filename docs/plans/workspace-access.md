@@ -38,7 +38,7 @@ Status: **done (2026-10-30).** The owner took every recommendation (D241). Done:
 3. **Arriving already signed in never shows a form that would refuse the account again.** The door's sign-in shows a skeleton until it knows (D238), then the panel or the form.
 4. **Only the account's own facts.** The panel names the current cafe (public) and the account's own cafes; never other people or other cafes.
 5. **Shared devices are never left without a way out.** Use another account is always there; where keeping the session has no benefit, sign out (see Q1).
-6. **Unknown or paused cafe first.** "Cafe not found" / "This cafe is paused" come before any identity check (as today).
+6. **Unknown or paused cafe first.** "Cafe not found" / "This cafe is paused" come before any identity check (as today). The counter's pages open for a paused cafe (D323).
 
 ## 4. The matrix (proposed)
 
@@ -112,7 +112,7 @@ The doors above decide who gets into a workspace; once inside, each page needs i
 - **E3 Another tab changes the account while the panel shows:** the panel's "Signed in as" goes stale. **Done (D241):** read again when the tab comes back into view (covers the counter and customer site too, which send no cross-tab message).
 - **E4 The account-list check fails** (network) **at sign-in:** today the session is signed out as if nothing were offered. **Done (Q4, D241):** kept, with **Try again**. On arrival a failure still falls back to the form.
 - **E5 The door's own check failed for a reason other than 403** (owner on a bad network): the arrival check sees the cafe list says this door opens → the form, never a wrong "no access" (built).
-- **E6 Paused cafe:** its pages answer "This cafe is paused" before any sign-in; a paused cafe is never offered as a way on (built: active cafes only).
+- **E6 Paused cafe:** its pages answer "This cafe is paused" before any sign-in; of a paused cafe only the counter is offered as a way on (D323).
 - **E7 Banned account:** Better Auth refuses the sign-in itself; check what the form shows (`BANNED_USER` message) and that no panel appears.
 - **E8 Support visit ended (D193) while in the admin:** the next request is refused → sent to the sign-in → panel → console. Check the wording fits.
 - **E9 A guest's session on the device** when staff sign in at a door: Better Auth replaces the anonymous session; the guest's device-only orders (D156) are no longer reachable on that device. Pre-existing; record, no change.

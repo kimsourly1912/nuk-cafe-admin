@@ -3,7 +3,7 @@ import type { Message } from 'grammy/types'
 import type { OrderReadyAlert, OrderReadyAlertStatus, OrderReadyLink } from '#shared/contracts/notifications'
 import { DELIVERY_MAX_ATTEMPTS, ORDER_READY_LINK_MINUTES } from '#shared/contracts/notifications'
 import type { OrderStatus } from '#shared/contracts/orders'
-import { activeTenantById } from '#server/features/identity'
+import { tenantById } from '#server/features/identity'
 import { orderAlert } from '#server/features/orders'
 import { retryDelayMs } from '#server/features/platform'
 import type { Db } from '#server/utils/batch'
@@ -84,7 +84,7 @@ export async function useOrderReadyCode(db: Db, api: Api, message: Message, code
     await reply(api, chat.id, 'Open this link in your own chat with the bot, not in a group.')
     return true
   }
-  const [alert, cafe] = await Promise.all([orderAlert(db, row.tenantId, row.orderId), activeTenantById(db, row.tenantId)])
+  const [alert, cafe] = await Promise.all([orderAlert(db, row.tenantId, row.orderId), tenantById(db, row.tenantId)])
   const cafeName = cafe?.name
   if (!alert || !cafeName || row.linkExpiresAt <= now) {
     await reply(api, chat.id, EXPIRED_REPLY)
@@ -128,14 +128,13 @@ export async function sendOrderReadyAlert(db: Db, api: Api, tenantId: string, or
 
 /** How long a sender holds the message while sending it; a stopped worker's claim is claimable again after that. */
 const CLAIM_MS = 2 * MINUTE
-/** How often a ready message of a paused cafe is looked at again. */
-const PAUSED_RETRY_MS = 2 * MINUTE
 
 /**
  * Every sender of the order's message (the ready event, the sign-up catch-up, the scheduled run)
  * goes through here: one atomic claim on the order's row, then the send, then a completion fenced
  * by the subscription and the claim's token. Overlapping senders find the claim taken and send
  * nothing; a sender that lost its claim (its lease ended, the chat was replaced) completes nothing.
+ * A paused cafe's order can still be collected, so its message goes out too (D323).
  * `onBusy`: what a sender does when another holds the claim: the event throws (to be retried), the
  * others leave it (the holder or the schedule follows up).
  */
@@ -148,25 +147,19 @@ async function attemptOrderReady(db: Db, api: Api, tenantId: string, orderId: st
     return false
   }
   try {
-    const [alert, cafe] = await Promise.all([orderAlert(db, tenantId, orderId), activeTenantById(db, tenantId)])
-    const cafeName = cafe?.name
+    const [alert, cafe] = await Promise.all([orderAlert(db, tenantId, orderId), tenantById(db, tenantId)])
     if (alert && WAITING_FOR_READY.includes(alert.status)) {
       // Not ready yet (a sign-up's first look): the ready event sends it.
       await repo.markOrderReadyParked(db, claim)
       return false
     }
-    if (!alert || alert.status !== 'ready') {
+    if (!alert || !cafe || alert.status !== 'ready') {
       // Completed or cancelled before the event was handled: nothing to say any more.
       await repo.markOrderReadyAbandoned(db, claim)
       return false
     }
-    if (!cafeName) {
-      // The cafe is paused: nobody can collect. The scheduled run looks again until it resumes.
-      await repo.markOrderReadyWaiting(db, claim, new Date(now.getTime() + PAUSED_RETRY_MS))
-      return false
-    }
     try {
-      await sendStored(api, claim.chatId, orderReadyMessage(cafeName, alert, cafeUrl))
+      await sendStored(api, claim.chatId, orderReadyMessage(cafe.name, alert, cafeUrl))
     }
     catch (error) {
       if (!isBlockedError(error)) throw error
@@ -211,7 +204,7 @@ export async function deliverOrderReadyDue(db: Db, api: Api, cafeUrlOf: (tenantI
   return report
 }
 
-/** Kept 2 days: the order is long finished by then. One still waiting to go out (its cafe is paused) stays. */
+/** Kept 2 days: the order is long finished by then. */
 export async function purgeOrderReadyAlerts(db: Db, now = new Date(), limit = 500): Promise<number> {
   return repo.deleteOrderReadyAlertsBefore(db, new Date(now.getTime() - 2 * 24 * 60 * MINUTE), maintenanceLimit(limit))
 }

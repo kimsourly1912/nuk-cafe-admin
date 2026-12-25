@@ -165,10 +165,9 @@ async function switchAccount() {
             v-if="cafe.status === 'suspended'"
             class="text-sm text-muted"
           >
-            Paused by the platform team: its admin and counter are closed for now.
+            Paused by the platform team: no new orders for now.{{ cafe.workspaces.includes('counter') ? ' You can finish the ones it has at the counter.' : '' }}
           </p>
           <div
-            v-else
             class="grid auto-cols-fr grid-flow-col gap-2"
           >
             <template
@@ -176,7 +175,7 @@ async function switchAccount() {
               :key="entry.workspace"
             >
               <UButton
-                v-if="cafe.workspaces.includes(entry.workspace)"
+                v-if="cafe.workspaces.includes(entry.workspace) && (cafe.status !== 'suspended' || entry.workspace === 'counter')"
                 :label="entry.label"
                 :icon="entry.icon"
                 :to="workspaceUrl(cafe.slug, entry.workspace)"

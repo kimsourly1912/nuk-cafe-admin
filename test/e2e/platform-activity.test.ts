@@ -34,8 +34,8 @@ const ENTRIES: ActivityEntry[] = [
   entry('a-4', { action: 'platform.superadmin.grant', cafe: null, actor: null, account: person(SUPERADMIN.userId, 'Ops') }),
 ]
 const SUPERADMINS = [
-  { id: SUPERADMIN.userId, name: 'Ops', email: 'ops@example.com', emailVerified: true, isSuperadmin: true, ownerOf: 0, staffOf: 0, ban: null, createdAt: '2026-10-01T00:00:00.000Z' },
-  { id: SECOND_ID, name: 'Second Admin', email: 'second@example.com', emailVerified: true, isSuperadmin: true, ownerOf: 0, staffOf: 0, ban: null, createdAt: '2026-10-01T00:00:00.000Z' },
+  { id: SUPERADMIN.userId, name: 'Ops', email: 'ops@example.com', emailVerified: true, isSuperadmin: true, ownerOf: 0, staffOf: 0, ban: null, endedBan: null, createdAt: '2026-10-01T00:00:00.000Z' },
+  { id: SECOND_ID, name: 'Second Admin', email: 'second@example.com', emailVerified: true, isSuperadmin: true, ownerOf: 0, staffOf: 0, ban: null, endedBan: null, createdAt: '2026-10-01T00:00:00.000Z' },
 ] satisfies PlatformAccountSummary[]
 
 const CAFE: TenantDetail = {

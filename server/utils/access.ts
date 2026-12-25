@@ -3,6 +3,7 @@ import type { H3Event } from 'h3'
 import { authorizeBranch, authorizeCustomer, authorizePlatform, authorizeSignedIn, authorizeTenant, guestCookie, readGuestProof, requireRecentConfirmation, requireWorkspaceSession, tenantBySlug } from '#server/features/identity'
 import type { Actor, BranchActor, BranchPermission, GuestProof, PlatformPermission, SessionStamp, SessionUser, TenantPermission } from '#server/features/identity'
 import { currentSlugFor } from '#server/features/tenants'
+import { CAFE_PAUSED_HEADER } from '#shared/contracts/paused-cafe'
 import type { PlatformActor } from '#server/features/tenants'
 import { supportActor } from '#server/features/support'
 import type { SupportRequest } from '#server/features/support'
@@ -26,11 +27,13 @@ async function sessionUser(event: H3Event): Promise<SessionUser | null> {
   return user
 }
 
-export interface RequestTenant { id: string, slug: string, name: string }
+/** `paused`: the platform paused the cafe, and this route is one that still works (D323). */
+export interface RequestTenant { id: string, slug: string, name: string, paused?: true }
 
 /**
  * The tenant this request acts in (D134, D140): the one its path names (`/api/c/<slug>/…`),
- * resolved once per request; unknown 404, suspended 403 `TENANT_SUSPENDED`. The path only names
+ * resolved once per request; unknown 404, suspended 403 `TENANT_SUSPENDED` unless the route is one
+ * that finishes existing orders (`shared/contracts/paused-cafe.ts`, D323). The path only names
  * it: whether the caller may act there is the helpers' check below. Public routes call it
  * directly; the helpers below call it for the others. A route outside `/api/c/<slug>/` has no
  * tenant: 404.
@@ -43,8 +46,10 @@ export async function requireTenant(event: H3Event): Promise<RequestTenant> {
   if (known) return known
   const slug = getRouterParam(event, 'slug') ?? ''
   try {
-    const tenant = await tenantBySlug(useDb(), slug)
+    const tenant = await tenantBySlug(useDb(), slug, { allowPaused: event.context.worksWhilePaused === true })
     event.context.tenant = tenant
+    // How an open page learns of the pause from a route that keeps answering (`useCafePause`).
+    if (tenant.paused) setResponseHeader(event, CAFE_PAUSED_HEADER, '1')
     return tenant
   }
   catch (error) {
@@ -105,7 +110,8 @@ export async function requirePermission(event: H3Event, permissions: TenantPermi
     return { ...await authorizeTenant(useDb(), user, tenant.id, permissions), requestId: requestIdOf(event) }
   }
   catch (error) {
-    if (!isForbidden(error)) throw error
+    // No support visit reads a paused cafe (D319).
+    if (!isForbidden(error) || tenant.paused) throw error
     const support = await supportActor(useDb(), await supportRequestOf(event, tenant.id), permissions)
     if (!support) throw error
     return support

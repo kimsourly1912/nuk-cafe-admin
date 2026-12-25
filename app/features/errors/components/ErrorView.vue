@@ -14,6 +14,8 @@ const props = defineProps<{
   cafeName: string
   logoUrl: string | null
   home: { label: string, path: string }
+  /** On the paused page: what still works there (D323). */
+  pausedLinks: { label: string, to: string }[]
 }>()
 
 const copy = computed(() => errorCopy(props.kind, props))
@@ -125,14 +127,23 @@ function goBack() {
       <p class="max-w-sm text-muted">
         {{ copy.description }}
       </p>
-      <!-- No way back into a cafe that is paused: it can only be asked again. -->
+      <!-- What still works, then asking again. It also loads by itself after Resume (`cafe-pause.client.ts`). -->
+      <div class="mt-3 flex flex-wrap justify-center gap-2">
+        <UButton
+          v-for="link in pausedLinks"
+          :key="link.to"
+          :label="link.label"
+          :to="link.to"
+          external
+          size="lg"
+        />
+      </div>
       <UButton
         label="Try again"
         icon="i-lucide-rotate-cw"
         color="neutral"
         variant="outline"
         size="lg"
-        class="mt-3"
         @click="reloadNuxtApp({ force: true })"
       />
     </div>
