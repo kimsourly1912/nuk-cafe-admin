@@ -88,6 +88,7 @@ server/
 ├── orpc/              # the API contract's server: base middlewares (admin(), branch(), …), router, OpenAPI
 ├── api/               # file routes only for the exceptions the contract plan lists; api/[...].ts answers unknown paths with 404
 ├── routes/            # non-API files: media delivery, web app manifests
+├── plugins/           # Nitro plugins: menu-page.ts, one cached render for every link to a cafe's menu (D320)
 ├── tasks/             # scheduled jobs (Nitro tasks)
 ├── middleware/        # 00.request-id.ts, 10.origin-check.ts, 20.rate-limit.ts, 25.trailing-slash.ts, 31.cafe-pages.ts (file-name order)
 ├── utils/             # shared glue (auto-imported in routes; imported explicitly in features)
