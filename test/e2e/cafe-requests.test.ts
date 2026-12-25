@@ -1,3 +1,4 @@
+import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import * as v from 'valibot'
@@ -5,7 +6,8 @@ import type { CafeRequestDetail, CafeRequestSummary, MyCafeRequest } from '../..
 import { createCafeRequestSchema } from '../../shared/contracts/cafe-requests'
 import type { PlatformSession, TenantDetail } from '../../shared/contracts/tenants'
 import type { MockHandler } from './support/mock-api'
-import { failures, MockFailure, mockApi, setupE2e } from './support/mock-api'
+import { allowBrowserProblems } from './support/browser-problems'
+import { failures, loseAnswers, MockFailure, mockApi, setupE2e, toast } from './support/mock-api'
 
 await setupE2e()
 
@@ -207,6 +209,135 @@ describe('the console\'s requests', () => {
     await dialog.getByLabel('Message to the applicant').fill('Please add your shop\'s address.')
     await dialog.getByRole('button', { name: 'Reject request' }).click()
     await expect.poll(() => body).toEqual({ version: 1, reason: 'Looks like a test', message: 'Please add your shop\'s address.' })
+  })
+
+  describe('a request that changed, or whose answer was lost', () => {
+    const OPS = { id: SUPERADMIN.userId, name: SUPERADMIN.name, email: SUPERADMIN.email }
+    const ZED = { id: 'ops-2', name: 'Zed', email: 'zed@example.com' }
+    const DECIDED = { ...DETAIL, version: 2, decidedAt: '2026-11-29T03:00:00.000Z', slugAvailable: null }
+    const APPROVED: CafeRequestDetail = { ...DECIDED, status: 'approved', decidedBy: OPS, cafe: { id: CAFE.id, name: CAFE.name, slug: CAFE.slug } }
+    const REJECTED: CafeRequestDetail = { ...DECIDED, status: 'rejected', decidedBy: ZED, decisionReason: 'Spam' }
+    const stale = () => new MockFailure(409, 'VERSION_CONFLICT', 'This request was changed by someone else. Reload it and try again.')
+    const decided = () => new MockFailure(409, 'INVALID_STATE', 'This request isn\'t waiting any more. Reload it to see what happened.')
+
+    async function approve(page: Page) {
+      await page.getByRole('button', { name: 'Approve' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Approve and create cafe' }).click()
+    }
+
+    it('a lost Approve answer: finds its own approval and opens the cafe, sending it once', async () => {
+      allowBrowserProblems(/POST \/api\/platform\/cafe-requests\/req-1\/approve /)
+      let current: CafeRequestDetail = DETAIL
+      const { page, api } = await openConsole('/platform/requests/req-1', { 'GET /platform/cafe-requests/{id}': () => current })
+      const lost = await loseAnswers(page, '/api/platform/cafe-requests/req-1/approve', 1)
+      await page.getByRole('button', { name: 'Approve' }).waitFor()
+      current = APPROVED
+      await approve(page)
+      await expect.poll(() => new URL(page.url()).pathname).toBe('/platform/cafes/cafe-9')
+      expect(lost).toHaveLength(1)
+      expect(api.calls).not.toContain('POST /platform/cafe-requests/req-1/approve')
+    })
+
+    it('a lost Approve answer while another admin rejected it: says so and shows it rejected', async () => {
+      allowBrowserProblems(/POST \/api\/platform\/cafe-requests\/req-1\/approve /)
+      let current: CafeRequestDetail = DETAIL
+      const { page } = await openConsole('/platform/requests/req-1', { 'GET /platform/cafe-requests/{id}': () => current })
+      await loseAnswers(page, '/api/platform/cafe-requests/req-1/approve', 1)
+      await page.getByRole('button', { name: 'Approve' }).waitFor()
+      current = REJECTED
+      await approve(page)
+      await page.locator('li', { has: toast(page, 'Could not approve Brown Bean') }).getByText('Zed (zed@example.com) already rejected this request.').waitFor()
+      await page.getByText('Rejected', { exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Approve', exact: true }).waitFor({ state: 'detached' })
+    })
+
+    it('withdrawn meanwhile: a refused Approve shows it withdrawn', async () => {
+      let current: CafeRequestDetail = DETAIL
+      const { page } = await openConsole('/platform/requests/req-1', {
+        'GET /platform/cafe-requests/{id}': () => current,
+        'POST /platform/cafe-requests/{id}/approve': () => {
+          throw decided()
+        },
+      })
+      await page.getByRole('button', { name: 'Approve' }).waitFor()
+      current = { ...DETAIL, status: 'withdrawn', version: 2, slugAvailable: null }
+      await approve(page)
+      await page.getByText('Withdrawn', { exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Approve', exact: true }).waitFor({ state: 'detached' })
+    })
+
+    it('Edit after another admin\'s edit: Reload takes theirs, keeps what was typed, and saves at the new version', async () => {
+      let current: CafeRequestDetail = DETAIL
+      const sent: unknown[] = []
+      const { page } = await openConsole('/platform/requests/req-1', {
+        'GET /platform/cafe-requests/{id}': () => current,
+        'GET /platform/slug-availability': ({ url: asked }) => ({ slug: asked.searchParams.get('slug'), available: true }),
+        'PATCH /platform/cafe-requests/{id}': ({ body }) => {
+          sent.push(body)
+          if ((body as { version: number }).version !== current.version) throw stale()
+          return { ...current, version: current.version + 1 }
+        },
+      })
+      await page.getByRole('button', { name: 'Edit' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Edit request' })
+      await dialog.getByLabel('Cafe name').fill('Brown Bean Coffee')
+      current = { ...DETAIL, branchName: 'Riverside', version: 2 }
+      await dialog.getByRole('button', { name: 'Save' }).click()
+      await dialog.getByText('Someone else changed this request').waitFor()
+      expect(await dialog.getByRole('button', { name: 'Save' }).isDisabled()).toBe(true)
+      // The page behind already shows their change.
+      await page.getByText('Riverside').first().waitFor({ state: 'attached' })
+
+      await dialog.getByRole('button', { name: 'Reload' }).click()
+      await dialog.getByText('Loaded the latest version').waitFor()
+      expect(await dialog.getByLabel('Cafe name').inputValue()).toBe('Brown Bean Coffee')
+      expect(await dialog.getByLabel('First branch').inputValue()).toBe('Riverside')
+      await dialog.getByRole('button', { name: 'Save' }).click()
+      await dialog.waitFor({ state: 'detached' })
+      expect(sent.at(-1)).toEqual({ version: 2, cafeName: 'Brown Bean Coffee', slug: 'brown-bean', branchName: 'Riverside', timezone: 'Asia/Phnom_Penh' })
+    })
+
+    it('Edit after the decision: says who decided and saves nothing more', async () => {
+      let current: CafeRequestDetail = DETAIL
+      const { page } = await openConsole('/platform/requests/req-1', {
+        'GET /platform/cafe-requests/{id}': () => current,
+        'GET /platform/slug-availability': ({ url: asked }) => ({ slug: asked.searchParams.get('slug'), available: true }),
+        'PATCH /platform/cafe-requests/{id}': () => {
+          throw decided()
+        },
+      })
+      await page.getByRole('button', { name: 'Edit' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Edit request' })
+      await dialog.getByLabel('Cafe name').fill('Brown Bean Coffee')
+      current = REJECTED
+      await dialog.getByRole('button', { name: 'Save' }).click()
+      await dialog.getByText('Zed (zed@example.com) already rejected this request. Your changes can\'t be saved.').waitFor()
+      expect(await dialog.getByLabel('Cafe name').inputValue()).toBe('Brown Bean Coffee')
+      expect(await dialog.getByRole('button', { name: 'Save' }).isDisabled()).toBe(true)
+    })
+
+    it('Reject after an edit: Reload keeps the reason and rejects the new version', async () => {
+      let current: CafeRequestDetail = DETAIL
+      const sent: unknown[] = []
+      const { page } = await openConsole('/platform/requests/req-1', {
+        'GET /platform/cafe-requests/{id}': () => current,
+        'POST /platform/cafe-requests/{id}/reject': ({ body }) => {
+          sent.push(body)
+          if ((body as { version: number }).version !== current.version) throw stale()
+          return { ...REJECTED, version: 3 }
+        },
+      })
+      await page.getByRole('button', { name: 'Reject' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByLabel('Reason').fill('Looks like a test')
+      current = { ...DETAIL, slug: 'bean-two', version: 2 }
+      await dialog.getByRole('button', { name: 'Reject request' }).click()
+      await dialog.getByRole('button', { name: 'Reload' }).click()
+      await dialog.getByText('/c/bean-two', { exact: false }).waitFor()
+      await dialog.getByRole('button', { name: 'Reject request' }).click()
+      await dialog.waitFor({ state: 'detached' })
+      expect(sent).toEqual([1, 2].map(version => ({ version, reason: 'Looks like a test', message: null })))
+    })
   })
 
   it('a taken address: Approve is off and says to edit the request', async () => {
