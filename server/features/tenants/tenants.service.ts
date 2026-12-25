@@ -15,7 +15,7 @@ import { cancelDuePostsStatement } from '#server/features/marketing'
 import { assetUrls, attachStatements, mediaNotAvailable, releaseStatement } from '#server/features/media'
 import { orderActivity } from '#server/features/orders'
 import { tenantSupport } from '#server/features/support'
-import { auditStatement, creationMark, findCreation, requireFirstCreation } from '#server/features/platform'
+import { auditEntriesOf, auditStatement, creationMark, findCreation, requireFirstCreation } from '#server/features/platform'
 import type { AuditActor, CreationKey, CreationMark } from '#server/features/platform'
 import { accountExists, accountNotEligible, alreadyOwner, alreadySuspended, emailUnavailable, lastOwner, notesChanged, notSuspended, ownerAccountChanged, ownerEmailNotConfirmed, ownerNotFound, ownershipChanged, ownOwnership, sameSlug, slugTaken, tenantChanged, tenantNotFound } from './tenants.errors'
 import * as repo from './tenants.repository'
@@ -306,6 +306,17 @@ export async function resumeTenant(db: Db, actor: PlatformActor, id: string, inp
     audit(db, actor, id, 'tenant.resume'),
   ])
   return getTenant(db, id)
+}
+
+/** The cafe's past pauses, oldest first, from its history (Pause and Resume each write an entry). One still going on isn't here. */
+export async function pastPauses(db: Db, tenantId: string): Promise<{ from: Date, to: Date }[]> {
+  const [started, ended] = await Promise.all(['tenant.suspend', 'tenant.resume'].map(action => auditEntriesOf(db, tenantId, action, 'tenant', [tenantId])))
+  const oldestFirst = (a: { at: Date }, b: { at: Date }) => a.at.getTime() - b.at.getTime()
+  const starts = started!.sort(oldestFirst)
+  return ended!.sort(oldestFirst).flatMap(({ at: to }) => {
+    const from = starts.findLast(({ at }) => at.getTime() <= to.getTime())?.at
+    return from ? [{ from, to }] : []
+  })
 }
 
 /**

@@ -128,6 +128,8 @@ export async function sendOrderReadyAlert(db: Db, api: Api, tenantId: string, or
 
 /** How long a sender holds the message while sending it; a stopped worker's claim is claimable again after that. */
 const CLAIM_MS = 2 * MINUTE
+/** How often a ready message of a paused cafe is looked at again. */
+const PAUSED_RETRY_MS = 2 * MINUTE
 
 /**
  * Every sender of the order's message (the ready event, the sign-up catch-up, the scheduled run)
@@ -148,14 +150,19 @@ async function attemptOrderReady(db: Db, api: Api, tenantId: string, orderId: st
   try {
     const [alert, cafe] = await Promise.all([orderAlert(db, tenantId, orderId), activeTenantById(db, tenantId)])
     const cafeName = cafe?.name
-    if (alert && cafeName && WAITING_FOR_READY.includes(alert.status)) {
+    if (alert && WAITING_FOR_READY.includes(alert.status)) {
       // Not ready yet (a sign-up's first look): the ready event sends it.
       await repo.markOrderReadyParked(db, claim)
       return false
     }
-    if (!alert || !cafeName || alert.status !== 'ready') {
+    if (!alert || alert.status !== 'ready') {
       // Completed or cancelled before the event was handled: nothing to say any more.
       await repo.markOrderReadyAbandoned(db, claim)
+      return false
+    }
+    if (!cafeName) {
+      // The cafe is paused: nobody can collect. The scheduled run looks again until it resumes.
+      await repo.markOrderReadyWaiting(db, claim, new Date(now.getTime() + PAUSED_RETRY_MS))
       return false
     }
     try {
@@ -204,7 +211,7 @@ export async function deliverOrderReadyDue(db: Db, api: Api, cafeUrlOf: (tenantI
   return report
 }
 
-/** Kept 2 days: the order is long finished by then. */
+/** Kept 2 days: the order is long finished by then. One still waiting to go out (its cafe is paused) stays. */
 export async function purgeOrderReadyAlerts(db: Db, now = new Date(), limit = 500): Promise<number> {
   return repo.deleteOrderReadyAlertsBefore(db, new Date(now.getTime() - 2 * 24 * 60 * MINUTE), maintenanceLimit(limit))
 }

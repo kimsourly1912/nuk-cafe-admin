@@ -1,12 +1,14 @@
 import type { Api } from 'grammy'
 import { GrammyError } from 'grammy'
 import type { DeliverySnapshot, NotificationDelivery, NotificationKind, NotificationRule, SetNotificationRuleInput } from '#shared/contracts/notifications'
+import { BUSINESS_DAY_START_MINUTE } from '#shared/contracts/orders'
 import { DELIVERY_MAX_ATTEMPTS, SERVER_ERROR_ALERT_WINDOW_MINUTES } from '#shared/contracts/notifications'
 import { getBranchSettings } from '#server/features/branches'
 import { DELETED_ACCOUNT_NAME } from '#server/features/identity'
 import type { Actor } from '#server/features/identity'
 import { khqrReviewAlert, orderAlert, reportBranches, reportMessage } from '#server/features/orders'
 import { auditStatement, retryDelayMs } from '#server/features/platform'
+import { pastPauses } from '#server/features/tenants'
 import type { Db, Statement } from '#server/utils/batch'
 import { requireOneChange, runBatch, tryGuardedBatch } from '#server/utils/batch'
 import { apiError, ErrorCodes } from '#server/utils/errors'
@@ -14,7 +16,7 @@ import { newId } from '#server/utils/ids'
 import { log } from '#server/utils/log'
 import { maintenanceLimit } from '#server/utils/maintenance'
 import { toIso } from '#server/utils/time'
-import { addDays } from '#server/utils/weekly-windows'
+import { addDays, localDate, zonedInstant } from '#server/utils/weekly-windows'
 import * as deliveryRepo from './notifications.deliveries.repository'
 import { destinationBlocked, destinationNotFound, reportDeliveryUncertain } from './notifications.errors'
 import { alertSubject, bakongReminderStage, bakongTokenMessage, CLOSING_SUMMARY_DELAY_MINUTES, CLOSING_SUMMARY_WINDOW_HOURS, closingInstant, khqrReviewMessage, newOrderMessage, orderNumber, paymentMessage, routeOf, serverErrorMessage, supportOpenedMessage } from './notifications.messages'
@@ -32,6 +34,8 @@ import { sendStored } from './notifications.send'
  */
 
 const MINUTE = 60_000
+/** The delivery history is kept this long. */
+const HISTORY_DAYS = 90
 /** How long a run holds a delivery while sending it. */
 const CLAIM_MS = 2 * MINUTE
 
@@ -256,9 +260,29 @@ export async function queueSupportOpenedAlert(db: Db, tenantId: string, visitId:
 
 // --- The closing summary ---
 
+interface Pause { from: Date, to: Date }
+
+/** The business dates whose summary can be due: today, yesterday, and those a pause began in. */
+function summaryDates(branch: { today: string, timeZone: string }, pauses: Pause[]): string[] {
+  const days = [branch.today, ...pauses.map(pause => localDate(pause.from, branch.timeZone))]
+  return [...new Set(days.flatMap(day => [addDays(day, -1), day]))].sort()
+}
+
+/** Whether the summary of the business day from `opens` to `closing` goes now, the time paused left out. */
+function isSummaryDue(closing: Date, opens: Date, pauses: Pause[], now: Date): boolean {
+  const due = closing.getTime() + CLOSING_SUMMARY_DELAY_MINUTES * MINUTE
+  // Past the history's own days, nothing would remember that it was sent.
+  if (now.getTime() < due || now.getTime() - due >= (HISTORY_DAYS - 1) * 24 * 60 * MINUTE) return false
+  if (pauses.some(({ from, to }) => from <= opens && to >= closing)) return false
+  const paused = pauses.reduce((sum, { from, to }) => sum + Math.max(0, Math.min(to.getTime(), now.getTime()) - Math.max(from.getTime(), due)), 0)
+  return now.getTime() - due - paused < CLOSING_SUMMARY_WINDOW_HOURS * 60 * MINUTE
+}
+
 /**
  * Queues each branch's closing summary once it's due: 30 minutes after the business day's last
  * opening window ends, for 12 hours (not sent late after downtime), never on a closed day (R4).
+ * The hours a pause of the cafe takes don't count, so one whose time passed meanwhile goes once
+ * after Resume (D319); a business day paused from start to close has nothing to report.
  * The Summary is read once and saved: a retry resends the same figures. Checked every minute; the
  * dedupe key keeps it to one per branch, business date and chat. One tenant's branches to its own
  * chats; the task calls it for every active tenant (D138).
@@ -267,13 +291,12 @@ export async function queueClosingSummaries(db: Db, tenantId: string, cafeUrl?: 
   const targets = await repo.targetsOf(db, tenantId, 'closing_summary')
   if (!targets.length) return []
   const queued: string[] = []
+  const pauses = await pastPauses(db, tenantId)
   for (const branch of await reportBranches(db, tenantId, now)) {
     const settings = await getBranchSettings(db, tenantId, branch.id, now)
-    for (const date of [addDays(branch.today, -1), branch.today]) {
+    for (const date of summaryDates(branch, pauses)) {
       const closing = closingInstant(settings.hours, date, branch.timeZone)
-      if (!closing) continue
-      const due = closing.getTime() + CLOSING_SUMMARY_DELAY_MINUTES * MINUTE
-      if (now.getTime() < due || now.getTime() >= due + CLOSING_SUMMARY_WINDOW_HOURS * 60 * MINUTE) continue
+      if (!closing || !isSummaryDue(closing, zonedInstant(date, BUSINESS_DAY_START_MINUTE, branch.timeZone), pauses, now)) continue
 
       const dedupeKey = `closing_summary:${branch.id}:${date}`
       const done = await deliveryRepo.deliveredTo(db, tenantId, dedupeKey, targets.map(t => t.destinationId))
@@ -370,9 +393,8 @@ export async function retryDelivery(db: Db, api: Api, actor: Actor, id: string, 
   return deliveryOf(after.delivery, after.title)
 }
 
-/** History is kept 90 days. */
 export async function purgeDeliveries(db: Db, now = new Date(), limit = 500): Promise<number> {
-  return deliveryRepo.deleteDeliveriesBefore(db, new Date(now.getTime() - 90 * 24 * 60 * MINUTE), maintenanceLimit(limit))
+  return deliveryRepo.deleteDeliveriesBefore(db, new Date(now.getTime() - HISTORY_DAYS * 24 * 60 * MINUTE), maintenanceLimit(limit))
 }
 
 export const oldestDueNotification = deliveryRepo.oldestDueNotification
