@@ -7,7 +7,7 @@ import { getPlatformProxy } from 'wrangler'
 import type { PlatformProxy } from 'wrangler'
 import type { Db } from '#server/utils/batch'
 import { requireOneChange } from '#server/utils/batch'
-import { user } from '#server/db/tables'
+import { session as sessionTable, user } from '#server/db/tables'
 import type { Actor, BranchActor } from '#server/features/identity'
 import { deleteAccount } from '#server/features/identity'
 import { createCategory, createItem, publishItem, setSoldOut, updateItem } from '#server/features/menu'
@@ -18,10 +18,13 @@ import { cancelOrderAtCounter, getCounterOrder, payOrder, setExchangeRate } from
 import { createKhqrCharge, saveKhqrSettings } from '#server/features/orders/khqr.service'
 import { reportSummary, orderHistoryDetail } from '#server/features/orders/reports.service'
 import { interleaved } from '#server/tests/support/interleave'
-import { cafesWithOrderInProgress, getOrder, placeOrder, requireNoOrderInProgress } from '#server/features/orders/orders.service'
+import { addGuestOrders } from '#server/features/orders/guest-orders.service'
+import { cafesWithOrderInProgress, cancelMyOrder, getOrder, placeOrder, requireNoOrderInProgress } from '#server/features/orders/orders.service'
 import { placersOf } from '#server/features/orders/orders.repository'
 import { counterPayments, orderEvents, orderLines, orders } from '#server/features/orders/orders.schema'
-import { auditEvents, idempotencyKeys, outboxMessages } from '#server/features/platform/platform.schema'
+import { purgeDailyUsage } from '#server/features/platform'
+import { DAILY_LIMITS } from '#server/features/platform/platform.rules'
+import { auditEvents, idempotencyKeys, outboxMessages, usageDaily } from '#server/features/platform/platform.schema'
 import { suspendTenant } from '#server/features/tenants'
 import { createUser, insertBranch, migrationFiles } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
@@ -273,6 +276,39 @@ describe('checkout on local workerd/D1 with every migration', { tags: ['slow'] }
 })
 
 describe('payment and detail reliability on local workerd/D1', { tags: ['slow'] }, () => {
+  it('the day\'s limits hold on D1: one winner for the last place, counts that join an account, bounded cleanup (D325)', async () => {
+    const { customer, input } = await cafe()
+    const { tenantId, userId } = customer
+    const mine = (scopeId: string) => db.select({ day: usageDaily.day, kind: usageDaily.kind, count: usageDaily.count }).from(usageDaily).where(eq(usageDaily.scopeId, scopeId)).orderBy(usageDaily.day, usageDaily.kind)
+    await db.insert(usageDaily).values({ scope: 'customer', scopeId: userId, tenantId, day: '2026-09-28', kind: 'orders', count: DAILY_LIMITS.orders - 1 })
+    const place = (on = db) => placeOrder(on, customer, input, crypto.randomUUID(), noon)
+    let winner = ''
+    await expectApiError(() => place(beforeCommit(async () => {
+      winner = (await place()).orderId
+    })), 429, 'DAILY_LIMIT_REACHED')
+    await cancelMyOrder(db, customer, winner, { version: 1 }, crypto.randomUUID(), noon)
+    expect(await mine(userId)).toEqual([{ day: '2026-09-28', kind: 'order_cancels', count: 1 }, { day: '2026-09-28', kind: 'orders', count: DAILY_LIMITS.orders }])
+
+    const guestId = (await createUser(db)).id
+    await db.update(user).set({ isAnonymous: true }).where(eq(user.id, guestId))
+    const sessionId = newId()
+    await db.insert(sessionTable).values({ id: sessionId, token: newId(), userId: guestId, expiresAt: new Date(Date.now() + 3600_000), createdAt: noon, updatedAt: noon })
+    await db.insert(usageDaily).values([
+      { scope: 'customer', scopeId: guestId, tenantId, day: '2026-09-28', kind: 'order_cancels', count: 2 },
+      { scope: 'customer', scopeId: guestId, tenantId, day: '2026-08-01', kind: 'orders', count: 4 },
+    ])
+    await addGuestOrders(db, { accountId: userId, guest: { guestId, sessionId } })
+    expect(await mine(guestId)).toEqual([])
+    expect(await mine(userId)).toEqual([
+      { day: '2026-08-01', kind: 'orders', count: 4 },
+      { day: '2026-09-28', kind: 'order_cancels', count: 3 },
+      { day: '2026-09-28', kind: 'orders', count: DAILY_LIMITS.orders },
+    ])
+    expect(await purgeDailyUsage(db, noon, 1)).toBe(1)
+    expect(await purgeDailyUsage(db, noon, 1)).toBe(0)
+    expect(await mine(userId)).toHaveLength(2)
+  }, 20_000)
+
   it('rolls back cash payment if the current rate changes at commit, then safely retries', async () => {
     const c = await cafe()
     const id = (await placeOrder(db, c.customer, c.input, crypto.randomUUID(), noon)).orderId

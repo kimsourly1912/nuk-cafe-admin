@@ -256,8 +256,8 @@ Size: S is up to a day, M is 2–4 days, L is a week or more, for one developer.
 | # | Work | Layer | Size | Cost | Done when |
 |---|---|---|---|---|---|
 | A1 | The query, index and report work listed in the [load test](reviews/load-test-2026-12-25.md) (tracked there) | 7 | M | Lowers the bill | Its own measurements |
-| A2 | Cost groups for every signed-in route, with burst limits by account | 2, 5 | M | $0 | The contract test; the tablet and shared Wi-Fi tests |
-| A3 | Order and cancel budgets per customer: the first two kinds in `usage_daily` | 5, 6 | M | $0 | Two at once for the last place; counter exempt |
+| A2 | Cost groups for every signed-in route, with burst limits by account | 2, 5 | M | $0 | The contract test; the tablet and shared Wi-Fi tests. **Built** (D325) |
+| A3 | Order and cancel budgets per customer: the first two kinds in `usage_daily` | 5, 6 | M | $0 | Two at once for the last place; counter exempt. **Built** (D325) |
 | A4 | Streamed backups and one real restore | 11 | M | Under $1 | A restored copy opens |
 | A5 | Database size alerts, spending and budget alerts | 7, 10 | S | $0 | Each alert received once |
 | A6 | CPU and subrequest limits | 1 | S | $0 | The slowest real work passes on staging |

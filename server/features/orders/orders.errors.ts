@@ -12,6 +12,8 @@ export const OrderErrorCodes = {
   /** The total differs from the one the page showed. */
   PRICES_CHANGED: 'PRICES_CHANGED',
   TOO_MANY_UNPAID_ORDERS: 'TOO_MANY_UNPAID_ORDERS',
+  /** The customer's online orders or cancellations of the day are used up (D325). */
+  DAILY_LIMIT_REACHED: 'DAILY_LIMIT_REACHED',
   TABLE_UNAVAILABLE: 'TABLE_UNAVAILABLE',
   /** The counter (6.3, D101): the order moved on (or was cancelled) since the screen read it. */
   ORDER_CHANGED: 'ORDER_CHANGED',
@@ -49,6 +51,13 @@ export const pricesChanged = () =>
 
 export const tooManyUnpaidOrders = () =>
   apiError(409, OrderErrorCodes.TOO_MANY_UNPAID_ORDERS, `Pay for your waiting order first: you can have ${MAX_UNPAID_ORDERS} unpaid orders at a time.`)
+
+/** 429 without `Retry-After`: waiting a minute doesn't help, midnight does. */
+export const dailyOrdersReached = () =>
+  apiError(429, OrderErrorCodes.DAILY_LIMIT_REACHED, 'You\'ve reached today\'s limit for online orders at this cafe. It resets at midnight. The counter can still help you.')
+
+export const dailyCancelsReached = () =>
+  apiError(429, OrderErrorCodes.DAILY_LIMIT_REACHED, 'You\'ve reached today\'s limit for cancelling orders at this cafe. It resets at midnight. The counter can still cancel this order for you.')
 
 export const tableUnavailable = () =>
   apiError(409, OrderErrorCodes.TABLE_UNAVAILABLE, 'This table\'s QR code doesn\'t work anymore. Switch to pickup to order.')

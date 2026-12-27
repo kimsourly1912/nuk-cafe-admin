@@ -1,13 +1,15 @@
 import type { Db, Statement } from '#server/utils/batch'
 import { isStaleWrite, isUniqueViolation, requireCount } from '#server/utils/batch'
-import { drainMaintenance } from '#server/utils/maintenance'
+import { drainMaintenance, maintenanceLimit } from '#server/utils/maintenance'
+import { localDate } from '#server/utils/weekly-windows'
 import { idempotencyMismatch } from './platform.errors'
 import * as repo from './platform.repository'
 import * as auditRepo from './platform.audit.repository'
 import * as outboxRepo from './platform.outbox.repository'
 import * as jobsRepo from './platform.jobs.repository'
-import { describeError, hashRequest, IDEMPOTENCY_TTL_MS, OUTBOX_CLAIM_MS, OUTBOX_MAX_ATTEMPTS, retryDelayMs } from './platform.rules'
-import type { AuditActor, AuditedRows, AuditEntry, CreationKey, CreationMark, DeliveryReport, IdempotencyScope, IdempotentWork, OutboxHandler, OutboxTarget } from './platform.types'
+import * as usageRepo from './platform.usage.repository'
+import { DAILY_LIMITS, describeError, hashRequest, IDEMPOTENCY_TTL_MS, OUTBOX_CLAIM_MS, OUTBOX_MAX_ATTEMPTS, retryDelayMs, USAGE_RETENTION_DAYS, USAGE_TIME_ZONE } from './platform.rules'
+import type { AuditActor, AuditedRows, AuditEntry, CreationKey, CreationMark, DeliveryReport, IdempotencyScope, IdempotentWork, OutboxHandler, OutboxTarget, UsageCount } from './platform.types'
 
 /**
  * Cross-cutting write helpers every feature uses (docs/server/architecture.md → Writing data,
@@ -109,6 +111,33 @@ export async function findCreation(db: Db, creation: CreationKey) {
 /** A guard after the audit entry: another request with this key committed first, so nothing is saved. */
 export function requireFirstCreation(db: Db, creation: CreationKey): Statement {
   return requireCount(db, auditRepo.creationCount(db, creation), 1)
+}
+
+/**
+ * Counts one online action of a customer (D325), to put **in the same batch** as the action: the
+ * guard stops the batch past the day's limit, so two requests at once can't both take the last
+ * place, and a refused or failed action counts nothing.
+ */
+export function countDailyUsageStatements(db: Db, usage: UsageCount): Statement[] {
+  return usageRepo.countUsageStatements(db, usageKey(usage), DAILY_LIMITS[usage.kind])
+}
+
+/** Whether the customer has used up the day's limit: to explain a refused batch, never to allow one. */
+export async function dailyLimitReached(db: Db, usage: UsageCount): Promise<boolean> {
+  return await usageRepo.usageCount(db, usageKey(usage)) >= DAILY_LIMITS[usage.kind]
+}
+
+const usageKey = ({ at, ...usage }: UsageCount) => ({ ...usage, day: localDate(at, USAGE_TIME_ZONE) })
+
+/** A guest's counts join the account's, in every cafe: joining never starts the day again (D317). */
+export const joinUsageStatements = usageRepo.joinUsageStatements
+/** The account's counts, in every cafe, for its deletion. */
+export const deleteUsageStatement = usageRepo.deleteUsageStatement
+
+/** Daily: removes counts older than 35 days, at most `limit` rows. Returns how many. */
+export async function purgeDailyUsage(db: Db, now = new Date(), limit = 500): Promise<number> {
+  const oldestKept = localDate(new Date(now.getTime() - USAGE_RETENTION_DAYS * 86400_000), USAGE_TIME_ZONE)
+  return usageRepo.deleteUsageBefore(db, oldestKept, maintenanceLimit(limit))
 }
 
 /** Removes keys past their 24 hours. Returns how many. */

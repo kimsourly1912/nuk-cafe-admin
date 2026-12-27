@@ -31,6 +31,8 @@ const NOT_PAUSED = { branchId: '', pausedUntil: null, reason: null, pausedByName
 
 /** One Banana Bread ($2.25) at Riverside, placed by `customer`. */
 async function placeOrder(customer: SeedCustomer): Promise<Order> {
+  // Two shoppers place this whole file's orders: more than one customer may in a day (D325).
+  await sql('delete from usage_daily where scope_id = (select id from user where email = ?)', [customer.email])
   const cookie = await signInOverHttp(customer)
   const menu = await (await fetch(url(`/api/c/nuk/public/menu?branchId=${seed.openBranchId}`))).json() as PublicMenu
   const bread = menu.categories.flatMap(c => [...c.items, ...c.categories.flatMap(s => s.items)]).find(i => i.name === 'Banana Bread')!

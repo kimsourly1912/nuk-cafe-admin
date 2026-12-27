@@ -759,7 +759,7 @@ export const shopOrdersContract = {
     path: '/c/{slug}/shop/orders',
     tags: SHOP,
     summary: 'Place an order',
-    description: 'A mismatch with `expectedTotalMinor` or the supplied `expectedUnitPricesMinor` is 409 `PRICES_CHANGED`.',
+    description: 'A mismatch with `expectedTotalMinor` or the supplied `expectedUnitPricesMinor` is 409 `PRICES_CHANGED`. A customer\'s daily limit in this cafe is 429 `DAILY_LIMIT_REACHED`, without `Retry-After`: it resets at midnight in Phnom Penh.',
     successStatus: 201,
     spec: operation => ({
       ...operation,
@@ -779,7 +779,13 @@ export const shopOrdersContract = {
     .route({ method: 'GET', path: '/c/{slug}/shop/orders/{orderId}', tags: SHOP, summary: 'One of the customer\'s orders' })
     .input(v.object(shopOrderPath))
     .output(orderSchema),
-  cancel: idempotent({ method: 'POST', path: '/c/{slug}/shop/orders/{orderId}/cancel', tags: SHOP, summary: 'Cancel an unpaid order' })
+  cancel: idempotent({
+    method: 'POST',
+    path: '/c/{slug}/shop/orders/{orderId}/cancel',
+    tags: SHOP,
+    summary: 'Cancel an unpaid order',
+    description: 'A customer\'s daily limit in this cafe is 429 `DAILY_LIMIT_REACHED`: it resets at midnight in Phnom Penh, and the counter can still cancel the order.',
+  })
     .input(withPath(shopOrderPath, cancelMyOrderSchema))
     .output(orderSchema),
   telegram: {

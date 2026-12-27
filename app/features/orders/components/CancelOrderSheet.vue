@@ -3,7 +3,8 @@
  * "Cancel order 042?" (the 6.5 frames, D114): a bottom sheet on phones, a dialog from `sm`, with
  * Keep order as the main button. Only while the order is unpaid (D45, D106). The sheet keeps its
  * own state: a refusal is shown here and the page reloads the order. While it is still unpaid,
- * Try again sends the same request. A paid or cancelled update removes the cancel action.
+ * Try again sends the same request, except at the day's limit: only the counter can cancel then.
+ * A paid or cancelled update removes the cancel action.
  */
 import type { Order } from '#shared/contracts/orders'
 import { cancelOrder } from '../composables/useOrders'
@@ -20,7 +21,9 @@ const Drawer = resolveComponent('AppDrawer')
 const number = computed(() => formatPickupNumber(props.order.pickupNumber))
 const saving = ref(false)
 const error = ref<ApiError | null>(null)
-const refused = computed(() => props.order.status !== 'awaiting_payment' || error.value?.kind === 'conflict')
+// The order is unchanged, but trying again can't work before midnight (D325).
+const limitReached = computed(() => error.value?.code === 'DAILY_LIMIT_REACHED')
+const refused = computed(() => props.order.status !== 'awaiting_payment' || error.value?.kind === 'conflict' || limitReached.value)
 const message = computed(() => {
   if (error.value?.kind === 'conflict') return getErrorMessage(error.value)
   if (props.order.status === 'cancelled') return `Order ${number.value} is already cancelled.`
