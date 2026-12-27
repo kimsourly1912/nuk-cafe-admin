@@ -235,9 +235,17 @@ describe('procedure files', () => {
     expect(source.indexOf('.use(telegram())')).toBeGreaterThan(source.indexOf('.use(admin('))
   })
 
-  // Sample data (D94) and the assistant (D107) don't exist where this server turns them off: 404,
+  // Studio's procedures (D324): its layouts, furniture looks and saved groups.
+  const STUDIO = all.filter(entry => /^admin\.(layout|looks|itemLooks|layoutGroups)\./.test(entry.name)).map(entry => entry.name)
+
+  it('finds Studio\'s procedures, and nothing else is off with it', () => {
+    expect(STUDIO).toHaveLength(15)
+    expect(implemented.filter(entry => entry.source.includes('.use(studioOn())')).map(entry => entry.name).sort()).toEqual([...STUDIO].sort())
+  })
+
+  // Sample data (D94), the assistant (D107) and Studio (D324) don't exist where this server turns them off: 404,
   // before the cafe's access check, as `requireSampleData` and `requireAssistant` did.
-  it.each([...['get', 'loadMenu', 'loadBranch', 'reset'].map(name => [`admin.sampleData.${name}`, 'sampleDataOn()']), ['admin.assistant.status', 'assistantOn()']])('%s is 404 when off here, before the cafe\'s access check', (name, check) => {
+  it.each([...['get', 'loadMenu', 'loadBranch', 'reset'].map(name => [`admin.sampleData.${name}`, 'sampleDataOn()']), ['admin.assistant.status', 'assistantOn()'], ...STUDIO.map(name => [name, 'studioOn()'])])('%s is 404 when off here, before the cafe\'s access check', (name, check) => {
     const source = chain(name)
     expect(source.indexOf(`.use(${check})`)).toBeGreaterThan(-1)
     expect(source.indexOf(`.use(${check})`)).toBeLessThan(source.indexOf('.use(admin('))

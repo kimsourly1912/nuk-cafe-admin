@@ -5,6 +5,8 @@ definePageMeta({
   title: 'Branch',
   permission: 'branch:read',
   middleware: (to) => {
+    // Without Studio (D324) an old designer link opens the branch's tables.
+    if (!useRuntimeConfig().public.studio) return
     if (to.query.tab !== 'tables' || (to.query.view !== 'design' && to.query.view !== '3d')) return
     const { tab: _tab, view, ...query } = to.query
     return navigateTo({

@@ -46,18 +46,26 @@ beforeEach(async () => {
 
 describe('settings (D108)', () => {
   it('is off without a key, whatever else is set', () => {
-    expect(assistantSettingsFrom({ provider: 'openai', model: 'gpt-x', apiKey: '  ' })).toBeNull()
-    expect(assistantSettingsFrom({})).toBeNull()
+    expect(assistantSettingsFrom({ enabled: true, provider: 'openai', model: 'gpt-x', apiKey: '  ' })).toBeNull()
+    expect(assistantSettingsFrom({ enabled: true })).toBeNull()
+  })
+
+  it('is off without the switch, even with a key and complete settings (D324)', () => {
+    const complete = { provider: 'openai', model: 'gpt-x', apiKey: 'k' }
+    expect(assistantSettingsFrom({ ...complete, enabled: false })).toBeNull()
+    expect(assistantSettingsFrom(complete)).toBeNull()
+    // Incomplete settings are no error where it is off.
+    expect(assistantSettingsFrom({ apiKey: 'k' })).toBeNull()
   })
 
   it('with a key, refuses incomplete settings instead of switching off', async () => {
-    await expectApiError(() => assistantSettingsFrom({ provider: 'openia', model: 'm', apiKey: 'k' }), 500, 'AI_NOT_CONFIGURED')
-    await expectApiError(() => assistantSettingsFrom({ provider: 'openai', model: ' ', apiKey: 'k' }), 500, 'AI_NOT_CONFIGURED', undefined, 'The assistant\'s settings are incomplete: NUXT_AI_MODEL is missing.')
-    await expectApiError(() => assistantSettingsFrom({ provider: 'openai-compatible', model: 'm', apiKey: 'k' }), 500, 'AI_NOT_CONFIGURED')
+    await expectApiError(() => assistantSettingsFrom({ enabled: true, provider: 'openia', model: 'm', apiKey: 'k' }), 500, 'AI_NOT_CONFIGURED')
+    await expectApiError(() => assistantSettingsFrom({ enabled: true, provider: 'openai', model: ' ', apiKey: 'k' }), 500, 'AI_NOT_CONFIGURED', undefined, 'The assistant\'s settings are incomplete: NUXT_AI_MODEL is missing.')
+    await expectApiError(() => assistantSettingsFrom({ enabled: true, provider: 'openai-compatible', model: 'm', apiKey: 'k' }), 500, 'AI_NOT_CONFIGURED')
   })
 
   it('reads the daily limit, falling back to 100 when it isn\'t a positive whole number', () => {
-    const base = { provider: 'google', model: 'gem', apiKey: 'k' }
+    const base = { enabled: true, provider: 'google', model: 'gem', apiKey: 'k' }
     expect(assistantSettingsFrom({ ...base, dailyLimit: '40' })?.dailyLimit).toBe(40)
     expect(assistantSettingsFrom({ ...base, dailyLimit: 0 })?.dailyLimit).toBe(100)
     expect(assistantSettingsFrom({ ...base, dailyLimit: 'lots' })?.dailyLimit).toBe(100)

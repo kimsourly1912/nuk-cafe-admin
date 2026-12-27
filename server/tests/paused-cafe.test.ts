@@ -84,15 +84,15 @@ beforeEach(async () => {
   for (const name of ['requireTenant', 'workspaceSession', 'supportRequestOf'] as const) vi.stubGlobal(name, access[name])
   vi.stubGlobal('guestProofOf', async () => null)
   vi.stubGlobal('readIdParam', (await import('#server/utils/validation')).readIdParam)
-  // This server has a Telegram bot, sample data and an assistant, so their routes get as far as the cafe.
+  // This server has a Telegram bot, sample data, Studio and an assistant, so their routes get as far as the cafe.
   const telegram = await import('#server/utils/telegram')
   vi.stubGlobal('useTelegram', telegram.useTelegram)
   vi.stubGlobal('requireTelegram', telegram.requireTelegram)
   vi.stubGlobal('useBakong', async () => null)
   vi.stubGlobal('useRuntimeConfig', () => ({
     telegram: { botToken: '1:x', webhookSecret: 's'.repeat(40), botUsername: 'test_bot' },
-    ai: { provider: 'anthropic', model: 'test', apiKey: 'test' },
-    public: { sampleData: { enabled: true, environment: 'Test' } },
+    ai: { enabled: true, provider: 'anthropic', model: 'test', apiKey: 'test' },
+    public: { sampleData: { enabled: true, environment: 'Test' }, studio: true },
   }))
   vi.stubGlobal('createError', createError)
 })

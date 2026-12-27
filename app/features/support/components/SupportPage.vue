@@ -94,8 +94,8 @@ function statusOf(grant: SupportGrant) {
           >
             <p>
               When you need help, allow the platform team to look at this cafe's admin for {{ SUPPORT_GRANT_HOURS }} hours.
-              They can see the menu, orders, reports, staff and settings, but they can't change anything,
-              download reports or use the assistant. It ends by itself, or when you end it.
+              They can see the menu, orders, reports, staff and settings, but they can't change anything
+              or download reports. It ends by itself, or when you end it.
             </p>
             <UButton
               :label="`Allow for ${SUPPORT_GRANT_HOURS} hours`"

@@ -2642,6 +2642,7 @@ This is a narrow exception to preferring builder operators for every expressible
 - **To turn it on (own step):** `$env.prod` in `nuxt.config.ts` gets `NUXT_AI_PROVIDER: 'openai'` and `NUXT_AI_MODEL: 'gpt-5.4-mini'` like staging; the owner creates a production-only OpenAI key, sets the $20 limit, and stores the key as the Worker secret `NUXT_AI_API_KEY` on `nuk-cafe-production` (never the staging key). Until the key is set the assistant stays off.
 - **Built (2026-10-30):** the two variables in `$env.prod`; the key is the owner's to set.
 - **Consequences:** Q43 leaves the open questions. At the cap, OpenAI refuses requests and the assistant shows its unavailable message until the next month.
+- **Follow-up (2026-12-27):** the assistant is switched off in production and the two variables are removed ([D324](#d324-studio-and-the-assistant-are-off-in-production-2026-12-27)).
 
 ### D231: A KHQR payment is returned by the cafe; the app records it (Q44 answered, 2026-10-30)
 
@@ -3876,3 +3877,14 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **Screens** learn it from the answers (`X-Cafe-Paused`, or the refusal) and ask the public profile every 30 seconds until Resume (`useCafePause`).
 - **Alternatives:** a check in each service: a forgotten one opens a route. A `paused_at` date compared with each order: a migration for what the batch already guarantees.
 - **Consequences:** a route that finishes an existing order must be added to the list and to its test. Support visits stay closed in a pause.
+
+### D324: Studio and the assistant are off in production (2026-12-27)
+
+- **Context:** neither is stable enough to offer cafes. Studio had no switch. The assistant was off only while its key was missing, so setting the key would have turned it on.
+- **Decision (owner):**
+  - **`runtimeConfig.public.studio`** (`NUXT_PUBLIC_STUDIO`), like Explore's: off by default, on for staging, the dev server and the e2e server. Off, `studioOn()` answers 404 on every layout, look and saved group procedure, before the access check.
+  - **The furniture looks go with it.** Only Studio and its Looks page use those procedures. Explore's public drawing reads saved looks on the server and has its own switch.
+  - **Studio's pages carry `studio: true`** in their meta, and `app/router.options.ts` replaces them when it is off. A `validate` or middleware alone is too late: on a full page load the router fetches the page's code first.
+  - **`runtimeConfig.ai.enabled`** (`NUXT_AI_ENABLED`), checked in `assistantSettingsFrom`, which both assistant routes use. Production's provider and model variables are removed, so turning it on is one deliberate change.
+- **Alternatives:** removing the code: the work continues on staging. A general feature-flag system: two settings don't need one.
+- **Consequences:** saved layouts, looks and usage rows stay. The Riverside pilot on production (QS5) waits. To turn Studio on: `NUXT_PUBLIC_STUDIO: 'true'` in `$env.prod`. For the assistant: `NUXT_AI_ENABLED`, `NUXT_AI_PROVIDER` and `NUXT_AI_MODEL` there, and the key (D230). Then update `test/unit/feature-switches.test.ts`. Changes D230.

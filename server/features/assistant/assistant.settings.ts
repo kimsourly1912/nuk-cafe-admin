@@ -16,6 +16,8 @@ export interface AssistantSettings {
 }
 
 export interface RawAssistantSettings {
+  /** The environment's switch (`NUXT_AI_ENABLED`, D324): off, the assistant doesn't exist, key or not. */
+  enabled?: boolean
   provider?: string
   model?: string
   apiKey?: string
@@ -26,11 +28,12 @@ export interface RawAssistantSettings {
 const isProvider = (value: string): value is AiProvider => (AI_PROVIDERS as readonly string[]).includes(value)
 
 /**
- * `null` (the assistant is off) without a key. With a key, the rest must be complete: an unknown
+ * `null` (the assistant is off) without the switch or without a key. With both, the rest must be complete: an unknown
  * provider, a missing model, or an OpenAI-compatible provider without its URL is a deployment
  * mistake, refused with 500 `AI_NOT_CONFIGURED` rather than silently switched off.
  */
 export function assistantSettingsFrom(raw: RawAssistantSettings): AssistantSettings | null {
+  if (!raw.enabled) return null
   const apiKey = raw.apiKey?.trim()
   if (!apiKey) return null
   const provider = raw.provider?.trim() ?? ''

@@ -15,6 +15,8 @@ declare module '#app' {
      * (`table:manage`), from the session's branches (D240). Same refusal, same sidebar rule.
      */
     branchPermission?: string
+    /** Part of Studio: not found where the environment has Studio off (D324, `app/router.options.ts`). */
+    studio?: boolean
   }
 }
 

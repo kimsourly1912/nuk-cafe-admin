@@ -11,6 +11,8 @@ import { TABLE_AREA_MAX, TABLE_LABEL_MAX, TABLE_SEATS_DEFAULT, TABLE_SEATS_MAX, 
 import { fetchBranchTables, useTableMutations } from '../composables/useBranches'
 import type { NewTable, TablesSurface } from '../composables/useBranches'
 
+const studioEnabled = useRuntimeConfig().public.studio
+
 const props = defineProps<{
   branchId: string
   /** The table to edit; omit to add one. */
@@ -260,7 +262,7 @@ useSubmitShortcut(save)
         </UFormField>
         <UFormField
           label="Seats"
-          help="How many people sit here. The shop designer draws as many chairs."
+          :help="studioEnabled ? 'How many people sit here. The shop designer draws as many chairs.' : 'How many people sit here.'"
           :error="serverIssues.seats ?? seatsIssue"
         >
           <UInputNumber
