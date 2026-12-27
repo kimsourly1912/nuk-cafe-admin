@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RateLimiter } from '#server/utils/rate-limit'
-import { accountRateLimitRule, checkAccountRateLimit, checkRateLimit, enforceAccountRateLimit, RATE_LIMIT_RULES, rateLimited, rateLimitPath, rateLimitRule } from '#server/utils/rate-limit'
+import { accountRateLimit, checkAccountRateLimit, checkRateLimit, enforceAccountRateLimit, RATE_LIMIT_RULES, rateLimited, rateLimitPath, rateLimitRule } from '#server/utils/rate-limit'
 
 /** Allows `limit` calls per key, like Cloudflare's binding within one period. */
 function fakeLimiter(limit: number) {
@@ -188,15 +188,16 @@ describe('limits per account (D321)', () => {
     ['/api/platform/activity', 'RATE_LIMIT_CONSOLE'],
     ['/api/platform/health', 'RATE_LIMIT_CONSOLE'],
   ])('%s counts in %s', (path, binding) => {
-    expect(accountRateLimitRule(path, 'GET')?.binding).toBe(binding)
-    expect(accountRateLimitRule(path, 'POST')).toBeUndefined()
+    // A route's own rule wins over its cost group's limit (cost-groups.test.ts).
+    expect(accountRateLimit('ordinary', path, 'GET')).toBe(binding)
+    expect(accountRateLimit('counter', path, 'POST')).toBeUndefined()
   })
 
-  it.each(['/api/c/nuk/shop/orders/0191', '/api/c/nuk/counter/b1/orders/0191', '/api/c/nuk/counter/me', '/api/health'])('%s is not counted', path => expect(accountRateLimitRule(path, 'GET')).toBeUndefined())
+  it.each(['/api/c/nuk/shop/orders/0191', '/api/c/nuk/counter/b1/orders/0191', '/api/c/nuk/counter/me', '/api/health'])('%s has no rule of its own', path => expect(accountRateLimit(undefined, path, 'GET')).toBeUndefined())
 
   it('two staff on one address have a count each', async () => {
     const counter = fakeLimiter(1)
-    const read = (userId: string) => checkAccountRateLimit({ path: '/api/c/nuk/counter/b1/orders', method: 'GET', userId, limiters: { RATE_LIMIT_COUNTER: counter.limiter } })
+    const read = (userId: string) => checkAccountRateLimit({ group: 'counter', path: '/api/c/nuk/counter/b1/orders', method: 'GET', userId, limiters: { RATE_LIMIT_COUNTER: counter.limiter } })
     expect((await read('sophea')).limited).toBeNull()
     expect((await read('dara')).limited).toBeNull()
     expect((await read('sophea')).limited).toBe('RATE_LIMIT_COUNTER')

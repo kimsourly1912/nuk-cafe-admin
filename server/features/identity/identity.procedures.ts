@@ -1,6 +1,5 @@
 import type { H3Event } from 'h3'
 import { admin, api, confirmed, idempotencyKey, platform } from '#server/orpc/base'
-import type { SessionStamp, SessionUser } from '#server/features/identity'
 import { accountProviders, adminSession, banAccount, confirmIdentity, counterSession, createStaff, deleteAccount, disableStaff, endGuestSessionsStatement, forbidden, getPlatformAccount, getStaffMember, listStaff, resetStaffPassword, updateStaffAccess, keepSignedIn, listAccountSessions, listPlatformAccounts, passwordRange, platformSession, recordWorkspaceVisit, setTemporaryPassword, signedIn, signOutAccount, turnOffTwoFactor, unbanAccount } from '#server/features/identity'
 import { addGuestOrders, guestOrdersGone, placersOf, cafesWithOrderInProgress, requireNoOrderInProgress } from '#server/features/orders'
 import { supportSession, tenantSupport } from '#server/features/support'
@@ -33,8 +32,8 @@ export const accountProcedures = api.account.router({
 
   /** Your devices (D243). Keeps no workspace's day limit: a customer's account may read it too. */
   sessions: api.account.sessions.handler(async ({ context }) => {
-    const session = await getUserSession(context.event)
-    return listAccountSessions(useDb(), session?.user as SessionUser | undefined, (session?.session as SessionStamp | undefined)?.id)
+    const { user, stamp } = await accountSession(context.event)
+    return listAccountSessions(useDb(), user, stamp?.id)
   }),
 
   /** Confirms this session for dangerous changes (D246), in the cafe's admin and the console alike. */
@@ -55,7 +54,7 @@ export const accountProcedures = api.account.router({
    */
   answerGuestOrders: api.account.answerGuestOrders.handler(async ({ context, input }) => {
     const event = context.event
-    const account = signedIn((await getUserSession(event))?.user as SessionUser | undefined)
+    const account = signedIn((await accountSession(event)).user)
     if (account.isAnonymous) throw forbidden()
     const guest = await guestProofOf(event)
     if (!guest) {
@@ -73,8 +72,7 @@ export const accountProcedures = api.account.router({
 
   /** In every cafe (D237); its orders stay with the cafes, without its name. 204: signed out. */
   deleteAccount: api.account.deleteAccount.handler(async ({ context, input }) => {
-    const session = await getUserSession(context.event)
-    const user = (session?.user as SessionUser | undefined) ?? null
+    const { user } = await accountSession(context.event)
     const db = useDb()
     await deleteAccount(db, user, input, {
       verifyPassword: passwordCheck(context.event),

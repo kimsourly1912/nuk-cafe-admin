@@ -81,7 +81,7 @@ beforeEach(async () => {
     headers[name] = value
   })
   const access = await import('#server/utils/access')
-  for (const name of ['requireTenant', 'workspaceSession', 'supportRequestOf'] as const) vi.stubGlobal(name, access[name])
+  for (const name of ['requireTenant', 'accountSession', 'workspaceSession', 'supportRequestOf'] as const) vi.stubGlobal(name, access[name])
   vi.stubGlobal('guestProofOf', async () => null)
   vi.stubGlobal('readIdParam', (await import('#server/utils/validation')).readIdParam)
   // This server has a Telegram bot, sample data, Studio and an assistant, so their routes get as far as the cafe.

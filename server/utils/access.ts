@@ -20,11 +20,15 @@ import { enforceAccountRateLimit } from './rate-limit'
 
 const requestIdOf = (event: H3Event) => event.context.requestId as string | undefined
 
-async function sessionUser(event: H3Event): Promise<SessionUser | null> {
+/**
+ * The session as it is, any age, with the account's request counted (D325). For the account's own
+ * routes (`/api/me/**`), which belong to no cafe; the helpers below use it for a cafe's customers.
+ */
+export async function accountSession(event: H3Event): Promise<{ user: SessionUser | null, stamp: SessionStamp | undefined }> {
   const session = await getUserSession(event)
   const user = (session?.user as SessionUser | undefined) ?? null
   if (user) await enforceAccountRateLimit(event, user.id)
-  return user
+  return { user, stamp: session?.session as SessionStamp | undefined }
 }
 
 /** `paused`: the platform paused the cafe, and this route is one that still works (D323). */
@@ -61,13 +65,13 @@ export async function requireTenant(event: H3Event): Promise<RequestTenant> {
 /** Any signed-in account (e.g. reading one's own profile). */
 export async function requireSignedIn(event: H3Event): Promise<Actor> {
   const tenant = await requireTenant(event)
-  return { ...await authorizeSignedIn(useDb(), await sessionUser(event), tenant.id), requestId: requestIdOf(event) }
+  return { ...await authorizeSignedIn(useDb(), (await accountSession(event)).user, tenant.id), requestId: requestIdOf(event) }
 }
 
 /** `/api/shop` writes: a signed-in customer or guest (D156). */
 export async function requireCustomer(event: H3Event): Promise<Actor> {
   const tenant = await requireTenant(event)
-  return { ...await authorizeCustomer(useDb(), await sessionUser(event), tenant.id), requestId: requestIdOf(event) }
+  return { ...await authorizeCustomer(useDb(), (await accountSession(event)).user, tenant.id), requestId: requestIdOf(event) }
 }
 
 /** The session's id too: a support visit is bound to the session that opened it (D193). */

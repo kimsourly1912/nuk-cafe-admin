@@ -1,5 +1,7 @@
 import type { H3Event } from 'h3'
 import { clientAddress } from '#server/utils/client-address'
+import { fileRouteCostGroup } from '#server/utils/cost-groups'
+import type { CostGroup } from '#server/utils/cost-groups'
 import { apiError, ErrorCodes } from '#server/utils/errors'
 import { log } from '#server/utils/log'
 
@@ -62,9 +64,9 @@ export function rateLimitPath(path: string): string {
 }
 
 /**
- * Limits on the costly signed-in reads (D321), counted per account: a cafe's staff share one address.
- * Our access checks (`server/utils/access.ts`) apply them once they know who is asking. Well above
- * normal use: one counter screen asks about 10 times a minute, and one account may run many.
+ * The signed-in reads with a limit of their own (D321), counted per account: a cafe's staff share one
+ * address. Our access checks (`server/utils/access.ts`) apply them once they know who is asking. Well
+ * above normal use: one counter screen asks about 10 times a minute, and one account may run many.
  */
 export const ACCOUNT_RATE_LIMIT_RULES = [
   { path: /^\/api\/shop\/orders$/, binding: 'RATE_LIMIT_MY_ORDERS' },
@@ -74,14 +76,31 @@ export const ACCOUNT_RATE_LIMIT_RULES = [
   { path: /^\/api\/platform\/(?:overview|activity|health)$/, binding: 'RATE_LIMIT_CONSOLE' },
 ] as const satisfies readonly { path: RegExp, binding: string }[]
 
-/** The rule for a signed-in read; writes are never counted, so a limit can't stop a payment. */
-export function accountRateLimitRule(path: string, method: string) {
-  if (method !== 'GET' && method !== 'HEAD') return undefined
+/** Every other signed-in request, by its cost group (D325): one count for all ordinary work. */
+const GROUP_LIMITS = {
+  ordinary: 'RATE_LIMIT_ACCOUNT_REQUESTS',
+  heavyRead: 'RATE_LIMIT_ACCOUNT_REQUESTS',
+  save: 'RATE_LIMIT_ACCOUNT_REQUESTS',
+  order: 'RATE_LIMIT_ACCOUNT_REQUESTS',
+  upload: 'RATE_LIMIT_UPLOADS',
+  message: 'RATE_LIMIT_MESSAGES',
+} as const satisfies Record<Exclude<CostGroup, 'counter'>, string>
+
+/**
+ * The limit a signed-in request counts in: a read's own rule first, then its group's. A `counter`
+ * write counts in none, so no limit can stop a payment, a refund or a return (D325); a `counter`
+ * read shares the counter lists' limit, never the one the same account's admin work uses.
+ */
+export function accountRateLimit(group: CostGroup | undefined, path: string, method: string) {
+  const read = method === 'GET' || method === 'HEAD'
   const named = rateLimitPath(path)
-  return ACCOUNT_RATE_LIMIT_RULES.find(rule => rule.path.test(named))
+  const own = read ? ACCOUNT_RATE_LIMIT_RULES.find(rule => rule.path.test(named)) : undefined
+  if (own) return own.binding
+  if (group === 'counter') return read ? 'RATE_LIMIT_COUNTER' : undefined
+  return group && GROUP_LIMITS[group]
 }
 
-export type RateLimitBinding = (typeof RATE_LIMIT_RULES)[number]['binding'] | (typeof ACCOUNT_RATE_LIMIT_RULES)[number]['binding']
+export type RateLimitBinding = (typeof RATE_LIMIT_RULES)[number]['binding'] | (typeof ACCOUNT_RATE_LIMIT_RULES)[number]['binding'] | (typeof GROUP_LIMITS)[keyof typeof GROUP_LIMITS]
 
 /** Cloudflare's binding (`env.X.limit({ key })`); a stand-in in tests. */
 export interface RateLimiter {
@@ -104,9 +123,9 @@ export async function checkRateLimit(request: RateLimitRequest): Promise<RateLim
   return count(request.limiters, rateLimitRule(request.path, request.method ?? 'GET')?.binding, clientAddress(request.address))
 }
 
-/** The same for a signed-in read, counted by the account. */
-export async function checkAccountRateLimit(request: { path: string, method: string, userId: string, limiters: RateLimiters }): Promise<RateLimitOutcome> {
-  return count(request.limiters, accountRateLimitRule(request.path, request.method)?.binding, request.userId)
+/** The same for a signed-in request, counted by the account. */
+export async function checkAccountRateLimit(request: { group: CostGroup | undefined, path: string, method: string, userId: string, limiters: RateLimiters }): Promise<RateLimitOutcome> {
+  return count(request.limiters, accountRateLimit(request.group, request.path, request.method), request.userId)
 }
 
 /** No key means nobody to count: those requests must never share one count. */
@@ -132,12 +151,16 @@ export async function enforceRateLimit(event: H3Event) {
   await refuseWhenLimited(event, 'connection', () => checkRateLimit({ path: event.path, method: event.method, address, limiters }))
 }
 
-/** Counts a signed-in read once per request, whichever access checks it passes. */
+/**
+ * Counts a signed-in request once, whichever access checks it passes. The API's handler puts a
+ * procedure's group in the context; a file route's comes from its address.
+ */
 export async function enforceAccountRateLimit(event: H3Event, userId: string) {
   const limiters = limitersOf(event)
   if (!limiters || event.context.accountCounted) return
   event.context.accountCounted = true
-  await refuseWhenLimited(event, 'account', () => checkAccountRateLimit({ path: event.path, method: event.method, userId, limiters }))
+  const group = (event.context.costGroup as CostGroup | undefined) ?? fileRouteCostGroup(event.method, event.path)
+  await refuseWhenLimited(event, 'account', () => checkAccountRateLimit({ group, path: event.path, method: event.method, userId, limiters }))
 }
 
 async function refuseWhenLimited(event: H3Event, who: 'connection' | 'account', check: () => Promise<RateLimitOutcome>) {

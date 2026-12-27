@@ -1,9 +1,8 @@
 import { isError } from 'h3'
 import { admin, api, confirmed, idempotencyKey, platform } from '#server/orpc/base'
-import type { SessionUser } from '#server/features/identity'
 import { addOwner, approveCafeRequest, changeTenantSlug, checkRequestSlug, checkSlug, countCafeRequests, countTenants, createCafeRequest, createTenant, currentSlugFor, getCafeProfile, getCafeRequest, getCafeSettings, getOwnerAccount, getPlatformHealth, getPlatformOverview, getTenant, listAccountCafes, listCafeRequests, listMyCafeRequests, listPlatformActivity, listTenants, rejectCafeRequest, removeOwner, resumeTenant, searchOwnerAccounts, suspendTenant, transferOwner, updateCafeRequest, updateCafeSettings, updateTenantNotes, withdrawCafeRequest } from '#server/features/tenants'
 
-const sessionUser = async (event: Parameters<typeof getUserSession>[0]) => ((await getUserSession(event))?.user as SessionUser | undefined) ?? null
+const sessionUser = async (event: Parameters<typeof accountSession>[0]) => (await accountSession(event)).user
 const requestIdOf = (event: { context: Record<string, unknown> }) => ({ requestId: event.context.requestId as string | undefined })
 const tenantId = (event: Parameters<typeof readIdParam>[0]) => readIdParam(event, 'tenantId', 'The cafe')
 const requestId = (event: Parameters<typeof readIdParam>[0]) => readIdParam(event, 'requestId', 'The request')
@@ -36,10 +35,7 @@ export const cafesProcedures = api.cafes.router({
   }),
 
   /** Not signed in: 401. */
-  mine: api.cafes.mine.handler(async ({ context }) => {
-    const session = await getUserSession(context.event)
-    return listAccountCafes(useDb(), session?.user as Parameters<typeof listAccountCafes>[1])
-  }),
+  mine: api.cafes.mine.handler(async ({ context }) => listAccountCafes(useDb(), await sessionUser(context.event))),
 })
 
 /** The applicant's own cafe requests (D288): the account is the session's, never the body's. */
