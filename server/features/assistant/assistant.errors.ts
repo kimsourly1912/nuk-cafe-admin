@@ -10,7 +10,7 @@ export const AssistantErrorCodes = {
   AI_UNAVAILABLE: 'AI_UNAVAILABLE',
 } as const
 
-/** No key in this environment: the assistant doesn't exist here. */
+/** Switched off, or no key, in this environment: the assistant doesn't exist here. */
 export const assistantOff = () => notFound('This page')
 
 export const aiNotConfigured = (problem: string) =>

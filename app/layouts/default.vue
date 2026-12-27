@@ -13,7 +13,8 @@ const supportStrip = computed(() => Boolean(user.value?.support || user.value?.s
 const cafePause = useCafePause()
 const cafePaused = computed(() => cafePause.paused.value && !user.value?.support)
 const strip = computed(() => supportStrip.value || cafePaused.value)
-const allItems = navigationItems({ sampleData: useRuntimeConfig().public.sampleData.enabled })
+const { sampleData, studio } = useRuntimeConfig().public
+const allItems = navigationItems({ sampleData: sampleData.enabled, studio })
 const route = useRoute()
 const router = useRouter()
 const tenantPath = useTenantPath()
@@ -65,11 +66,11 @@ watch(searchOpen, (isOpen) => {
 const searchPages = computed(() => sidebarItems.value.flat()
   .filter((item): item is typeof item & { label: string, to: string } => typeof item.to === 'string' && typeof item.label === 'string')
   .map(item => ({ label: item.label, icon: typeof item.icon === 'string' ? item.icon : undefined, to: item.to })))
-// The help assistant (D109): only where an AI key is set.
+// The help assistant (D109): only where this server has it on.
 const assistant = useAssistant()
 
 const shortcutsHelp = useOverlay().create(ShortcutsHelp)
-const showShortcuts = () => shortcutsHelp.open()
+const showShortcuts = () => shortcutsHelp.open({ shortcuts: assistant.enabled.value ? SHORTCUTS : SHORTCUTS.filter(shortcut => shortcut !== ASSISTANT_SHORTCUT) })
 usePageShortcuts({ '?': showShortcuts })
 // Ctrl/⌘+/ works while typing too (in a form, or in the assistant's own question box).
 defineShortcuts({ 'meta_/': { usingInput: true, handler: assistant.toggle } })

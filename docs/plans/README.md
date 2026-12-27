@@ -13,12 +13,12 @@ Status of every plan, checked against GitHub and the code on 2026-12-05 (D296). 
 | [api-contract](api-contract.md) | Active | A6, outside access, waits for the owner's answers |
 | [archive](archive.md) | Active | A plan only: moving old orders and audit out of D1 before 6 GB; five choices for the owner |
 | [explore](explore.md) ([brief](explore/brief.md)) | Active | E6 after the owner's Android benchmark and review; shipping waits for the Riverside pilot |
-| [shop-designer](shop-designer.md) | Active | 3c, the Riverside pilot on production; then 4a's finish |
+| [shop-designer](shop-designer.md) | Active | Off in production (D324). 3c, the Riverside pilot, waits for it to be on again; then 4a's finish |
 | [shop-designer-scenes](shop-designer-scenes.md) | Active | 4a's finish (flag removed, storefront sign), 4b–4d |
 | [studio-builder](studio-builder.md) | Active | The per-floor 3D rebuild, after measuring on a real device |
 | [khqr-recovery](khqr-recovery.md) | Done | Built (D266); **Check again** and the review alert (D298) |
 | [google-auth](google-auth.md) | Active | Built; a real (not mocked) Google sign-in on staging is still unverified |
-| [ai-assistant](ai-assistant.md) | Active | 9.0 and 9.1 built; 9.2 (menu drafts) and 9.3 (wording) never built: ask the owner first |
+| [ai-assistant](ai-assistant.md) | Active | Off in production (D324). 9.0 and 9.1 built; 9.2 (menu drafts) and 9.3 (wording) never built: ask the owner first |
 | [marketing](marketing.md) | Active | M1 and M2a merged (PRs #110, #111); M2b Facebook blocked on QM1 |
 | [multi-tenant](multi-tenant.md) | Active | T0–T2 built; T3 (sign-up, plans, billing) waits for QT2 |
 | [cloudflare-improvements](cloudflare-improvements.md) | Active | The owner's security checklist (D244) |

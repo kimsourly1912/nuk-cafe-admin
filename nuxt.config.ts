@@ -198,7 +198,7 @@ export default defineNuxtConfig({
   modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxt/test-utils/module', '@nuxthub/core', '@nuxtjs/better-auth'],
   $development: {
     extends: TESTER_DOCS_LAYER,
-    runtimeConfig: { public: { sampleData: { enabled: true, environment: 'Local' }, shopDesignerScenes: true, explore: true } },
+    runtimeConfig: { ai: { enabled: true }, public: { sampleData: { enabled: true, environment: 'Local' }, studio: true, shopDesignerScenes: true, explore: true } },
   },
   $env: {
     // Named `prod`, not `production`: without `--envName`, c12 uses NODE_ENV, so a block named
@@ -231,11 +231,8 @@ export default defineNuxtConfig({
               // the Telegram secrets: without a bot, generation never runs and health stays 503.
               NUXT_MAINTENANCE_NOTIFICATION_MAX_AGE_SECONDS: '300',
               NUXT_MAINTENANCE_DELIVERY_MAX_AGE_SECONDS: '900',
-              // The AI assistant (D230): OpenAI, like staging. The key is the Worker secret
-              // NUXT_AI_API_KEY, the owner's production-only key with a $20 monthly limit set in
-              // OpenAI's billing; without it the assistant stays off (its routes answer 404).
-              NUXT_AI_PROVIDER: 'openai',
-              NUXT_AI_MODEL: 'gpt-5.4-mini',
+              // No NUXT_PUBLIC_STUDIO and no NUXT_AI_ENABLED: Studio and the AI assistant are off
+              // here until they are stable (D324).
             },
             ...mailConfig(PRODUCTION.mail).binding,
             triggers: { crons: Object.keys(SCHEDULED_TASKS) },
@@ -281,12 +278,15 @@ export default defineNuxtConfig({
               // The Sample data page (D94): test data can be loaded and reset here.
               NUXT_PUBLIC_SAMPLE_DATA_ENABLED: 'true',
               NUXT_PUBLIC_SAMPLE_DATA_ENVIRONMENT: 'Staging',
+              // Studio, the shop designer (D324): off in production until it is stable.
+              NUXT_PUBLIC_STUDIO: 'true',
               // The shop designer's surroundings, internal until they pass the benchmark (D274, 3h).
               NUXT_PUBLIC_SHOP_DESIGNER_SCENES: 'true',
               // Explore (D275): internal until the owner's phone review (step E6).
               NUXT_PUBLIC_EXPLORE: 'true',
               // The AI assistant (D107, D108; owner, 2026-09-30): OpenAI. The key is the Worker
               // secret NUXT_AI_API_KEY, set by the owner; without it the assistant stays off.
+              NUXT_AI_ENABLED: 'true',
               NUXT_AI_PROVIDER: 'openai',
               NUXT_AI_MODEL: 'gpt-5.4-mini',
             },
@@ -356,10 +356,11 @@ export default defineNuxtConfig({
     // serve table QRs without it; the dev server uses a local one.
     qrSecret: '',
     // The AI assistant (phase 9, D107, D108; docs/server/operations.md → Configuration):
+    // NUXT_AI_ENABLED (on for the dev server, staging and the e2e server; off in production, D324),
     // NUXT_AI_PROVIDER (anthropic | openai | google | openai-compatible), NUXT_AI_MODEL,
     // NUXT_AI_API_KEY (a secret), NUXT_AI_BASE_URL (openai-compatible only), NUXT_AI_DAILY_LIMIT.
-    // Without a key the assistant is off: its routes answer 404.
-    ai: { provider: '', model: '', apiKey: '', baseUrl: '', dailyLimit: 100 },
+    // Without the switch or without a key the assistant is off: its routes answer 404.
+    ai: { enabled: false, provider: '', model: '', apiKey: '', baseUrl: '', dailyLimit: 100 },
     // Telegram (step 8.1c, D112; docs/server/operations.md → Telegram): NUXT_TELEGRAM_BOT_TOKEN (a
     // secret, from @BotFather), NUXT_TELEGRAM_BOT_USERNAME (without @), NUXT_TELEGRAM_WEBHOOK_SECRET
     // (a secret, 32+ letters/digits). Without a token Telegram is off: its routes answer 404.
@@ -379,6 +380,10 @@ export default defineNuxtConfig({
       // NUXT_PUBLIC_SAMPLE_DATA_ENVIRONMENT names the environment on the page). Off everywhere else:
       // production never gets it, and its routes answer 404.
       sampleData: { enabled: false, environment: '' },
+      // Studio, the shop designer, with its furniture looks (D324): on for the dev server, staging and
+      // the e2e server (NUXT_PUBLIC_STUDIO); off in production until it is stable, where its pages and
+      // routes answer 404. Saved layouts and looks stay.
+      studio: false,
       // The shop designer's surroundings and their benchmark (D274, step 3h): internal, on for the dev
       // server, staging and the e2e server (NUXT_PUBLIC_SHOP_DESIGNER_SCENES) until the Neighborhood
       // lane passes its benchmark; off in production.

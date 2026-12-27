@@ -9,6 +9,7 @@ import BranchTablesTab from './BranchTablesTab.vue'
 
 const tenantPath = useTenantPath()
 const { can } = useAuth()
+const studioEnabled = useRuntimeConfig().public.studio
 
 const props = defineProps<{ id: string }>()
 
@@ -108,7 +109,7 @@ const title = computed(() => settings.value?.name ?? 'Branch')
           aria-label="Branch sections"
         />
         <div
-          v-if="tab === 'tables'"
+          v-if="tab === 'tables' && studioEnabled"
           class="flex shrink-0 items-center gap-3"
         >
           <UButton

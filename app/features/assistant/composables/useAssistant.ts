@@ -8,7 +8,7 @@ const panel = shallowRef<Component>()
 
 /**
  * The assistant in the admin shell (step 9.1, D109): whether it exists here (its status route
- * answers 404 without an AI key, so the Ask button stays hidden), whether its panel is open, and
+ * answers 404 where it is switched off or has no AI key, so the Ask button stays hidden), whether its panel is open, and
  * the panel itself, whose file (the AI SDK) is loaded only when it's first opened (D254, D313).
  */
 export function useAssistant() {

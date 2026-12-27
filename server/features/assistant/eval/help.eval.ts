@@ -59,6 +59,7 @@ const CASES: Case[] = [
 ]
 
 const settings = assistantSettingsFrom({
+  enabled: true,
   provider: process.env.NUXT_AI_PROVIDER,
   model: process.env.NUXT_AI_MODEL,
   apiKey: process.env.NUXT_AI_API_KEY,

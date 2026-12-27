@@ -4,6 +4,9 @@
  * `<ShortcutsHelp>` (press `?`). Cases: docs/reference/app-behavior.md → "Keyboard shortcuts".
  */
 
+/** Listed only where the assistant is on (D324). */
+export const ASSISTANT_SHORTCUT = { kbds: ['meta', '/'], label: 'Open or close the assistant' } as const
+
 /** Every shortcut in the app, for the help dialog. Keep it in sync when adding one. */
 export const SHORTCUTS = [
   { kbds: ['meta', 'k'], label: 'Search menu items, categories and pages' },
@@ -14,7 +17,7 @@ export const SHORTCUTS = [
   { kbds: ['meta', 'enter'], label: 'Save the open form' },
   { kbds: ['escape'], label: 'Close the dialog (asks first if there are unsaved changes)' },
   { kbds: ['escape'], label: 'Leave Select or Reorder (Categories; an unsaved order stays until saved or discarded)' },
-  { kbds: ['meta', '/'], label: 'Open or close the assistant (where it is on)' },
+  ASSISTANT_SHORTCUT,
   { kbds: ['meta', 'b'], label: 'Collapse or expand the sidebar' },
   { kbds: ['?'], label: 'Show keyboard shortcuts' },
 ] as const

@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Studio and the assistant are off in production (2026-12-27)
+
+- [#448](https://github.com/kimsourly1912/nuk-cafe-admin/pull/448) adds the switches `NUXT_PUBLIC_STUDIO` (with the furniture looks) and `NUXT_AI_ENABLED`: off in production, on in staging, the dev server and e2e (D324). No data or migration changes.
+
 ### Security architecture proposal (2026-12-25)
 
 - [#443](https://github.com/kimsourly1912/nuk-cafe-admin/pull/443) proposes the [security architecture](security-architecture.md) for the public launch: eleven layers, daily budgets per account and cafe with their costs, the order of work and the owner's choices. Documentation only; nothing is built.

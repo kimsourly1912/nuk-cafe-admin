@@ -147,22 +147,37 @@ export const adminTablesProcedures = api.admin.tables.router({
     }),
 })
 
+/**
+ * Studio on this server (D324): its layouts, furniture looks and saved groups, else 404 as if they
+ * didn't exist, before the cafe's access check. Only Studio and its Looks page use these procedures.
+ */
+function studioOn() {
+  return api.middleware(async ({ context, next }) => {
+    if (!useRuntimeConfig(context.event).public.studio) throw notFound('This page')
+    return next()
+  })
+}
+
 /** A branch's shop layout (D273) and its versions (ISS-027). */
 export const adminLayoutProcedures = api.admin.layout.router({
   get: api.admin.layout.get
+    .use(studioOn())
     .use(admin({ branch: ['update'] }))
     .handler(({ context }) => getLayout(useDb(), context.actor.tenantId, branchIdOf(context.event))),
 
   /** Its body may be up to `LAYOUT_MAX_BODY_BYTES` (server/orpc/handler.ts → `LARGE_BODIES`). */
   save: api.admin.layout.save
+    .use(studioOn())
     .use(admin({ branch: ['update'] }))
     .handler(({ context, input: { slug: _s, branchId: _b, ...input } }) => saveLayout(useDb(), context.actor, branchIdOf(context.event), input)),
 
   history: api.admin.layout.history
+    .use(studioOn())
     .use(admin({ branch: ['update'] }))
     .handler(({ context }) => listLayoutHistory(useDb(), context.actor.tenantId, branchIdOf(context.event))),
 
   version: api.admin.layout.version
+    .use(studioOn())
     .use(admin({ branch: ['update'] }))
     .handler(({ context, input }) => {
       const branchId = branchIdOf(context.event)
@@ -175,18 +190,22 @@ export const adminLayoutProcedures = api.admin.layout.router({
 /** The cafe's table looks (D273). */
 export const adminLooksProcedures = api.admin.looks.router({
   list: api.admin.looks.list
+    .use(studioOn())
     .use(admin({ furniture: ['manage'] }))
     .handler(({ context }) => listLooks(useDb(), context.actor.tenantId)),
 
   create: api.admin.looks.create
+    .use(studioOn())
     .use(admin({ furniture: ['manage'] }))
     .handler(({ context, input: { slug: _s, ...input } }) => createLook(useDb(), context.actor, input)),
 
   update: api.admin.looks.update
+    .use(studioOn())
     .use(admin({ furniture: ['manage'] }))
     .handler(({ context, input: { slug: _s, lookId: _l, ...input } }) => updateLook(useDb(), context.actor, lookIdOf(context.event), input)),
 
   delete: api.admin.looks.delete
+    .use(studioOn())
     .use(admin({ furniture: ['manage'] }))
     .handler(async ({ context, input }) => {
       await deleteLook(useDb(), context.actor, lookIdOf(context.event), input.query)
@@ -196,18 +215,22 @@ export const adminLooksProcedures = api.admin.looks.router({
 /** The cafe's chair and fixture looks (D273, step 3d). */
 export const adminItemLooksProcedures = api.admin.itemLooks.router({
   list: api.admin.itemLooks.list
+    .use(studioOn())
     .use(admin({ furniture: ['manage'] }))
     .handler(({ context }) => listItemLooks(useDb(), context.actor.tenantId)),
 
   create: api.admin.itemLooks.create
+    .use(studioOn())
     .use(admin({ furniture: ['manage'] }))
     .handler(({ context, input: { slug: _s, ...input } }) => createItemLook(useDb(), context.actor, input)),
 
   update: api.admin.itemLooks.update
+    .use(studioOn())
     .use(admin({ furniture: ['manage'] }))
     .handler(({ context, input: { slug: _s, lookId: _l, ...input } }) => updateItemLook(useDb(), context.actor, lookIdOf(context.event), input)),
 
   delete: api.admin.itemLooks.delete
+    .use(studioOn())
     .use(admin({ furniture: ['manage'] }))
     .handler(async ({ context, input }) => {
       await deleteItemLook(useDb(), context.actor, lookIdOf(context.event), input.query)
@@ -217,14 +240,17 @@ export const adminItemLooksProcedures = api.admin.itemLooks.router({
 /** The cafe's saved groups (plan Phase 5, D284). */
 export const adminLayoutGroupsProcedures = api.admin.layoutGroups.router({
   list: api.admin.layoutGroups.list
+    .use(studioOn())
     .use(admin({ furniture: ['manage'] }))
     .handler(({ context }) => listGroups(useDb(), context.actor.tenantId)),
 
   create: api.admin.layoutGroups.create
+    .use(studioOn())
     .use(admin({ furniture: ['manage'] }))
     .handler(({ context, input: { slug: _s, ...input } }) => createGroup(useDb(), context.actor, input)),
 
   delete: api.admin.layoutGroups.delete
+    .use(studioOn())
     .use(admin({ furniture: ['manage'] }))
     .handler(async ({ context, input }) => {
       await deleteGroup(useDb(), context.actor, readIdParam(context.event, 'groupId', 'This group'), input.query)

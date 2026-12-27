@@ -18,9 +18,9 @@ import { supportNavigation } from '~/features/support'
 /**
  * Sidebar, grouped by area. Each feature exports its own entry from its index.ts;
  * this file only decides grouping and order. `sampleData`: the environment turns the Sample data
- * page on (local and staging, D94).
+ * page on (local and staging, D94). `studio`: it turns Studio on (not production, D324).
  */
-export function navigationItems(options: { sampleData: boolean }): NavigationMenuItem[][] {
+export function navigationItems(options: { sampleData: boolean, studio: boolean }): NavigationMenuItem[][] {
   return [
     [
       { label: 'Overview', icon: 'i-lucide-layout-dashboard', to: '/admin' },
@@ -46,7 +46,7 @@ export function navigationItems(options: { sampleData: boolean }): NavigationMen
       { label: 'Cafe', type: 'label' },
       cafeNavigation,
       branchesNavigation,
-      { label: 'Studio', icon: 'i-lucide-layout-dashboard', to: '/admin/studio' },
+      ...(options.studio ? [{ label: 'Studio', icon: 'i-lucide-layout-dashboard', to: '/admin/studio' }] : []),
     ],
     [
       { label: 'Admin', type: 'label' },
