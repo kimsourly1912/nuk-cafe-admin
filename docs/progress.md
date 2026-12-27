@@ -4,7 +4,7 @@
 
 ### Account limits and a daily order limit (2026-12-27)
 
-- [#PRNUM](https://github.com/kimsourly1912/nuk-cafe-admin/pull/PRNUM) gives every signed-in route a cost group with a limit per account, and a customer 20 online orders and 5 cancellations a day in a cafe (migration 0074, D325). The counter is never limited. Two unstable browser tests fixed at their cause.
+- [#449](https://github.com/kimsourly1912/nuk-cafe-admin/pull/449) gives every signed-in route a cost group with a limit per account, and a customer 20 online orders and 5 cancellations a day in a cafe (migration 0074, D325). The counter is never limited. Two unstable browser tests fixed at their cause.
 
 ### Studio and the assistant are off in production (2026-12-27)
 
