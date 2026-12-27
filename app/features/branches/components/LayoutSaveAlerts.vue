@@ -31,7 +31,8 @@ function conflictText(latest: { updatedAt: string | null, updatedByName: string 
     v-if="conflict || editor.problem.value || unavailableLabels.length || unknownLookLabels.length || unknownItemLookLabels.length"
     class="grid max-h-[35dvh] shrink-0 gap-2 overflow-y-auto border-b border-default bg-default px-3 py-2"
   >
-    <!-- Someone else saved (6A): the draft stays until the owner chooses. -->
+    <!-- Someone else saved (6A): the draft stays until the owner chooses. The choices wait for a save
+         on its way: its late refusal would bring this alert back after the choice. -->
     <UAlert
       v-if="conflict"
       color="warning"
@@ -40,8 +41,8 @@ function conflictText(latest: { updatedAt: string | null, updatedByName: string 
       title="This layout was changed somewhere else"
       :description="conflictText(conflict.latest)"
       :actions="[
-        { label: 'Load latest', color: 'neutral', variant: 'outline', onClick: () => editor.loadLatest() },
-        { label: 'Overwrite with mine', color: 'error', variant: 'outline', onClick: () => editor.overwrite() },
+        { label: 'Load latest', color: 'neutral', variant: 'outline', disabled: editor.saving.value, onClick: () => editor.loadLatest() },
+        { label: 'Overwrite with mine', color: 'error', variant: 'outline', disabled: editor.saving.value, onClick: () => editor.overwrite() },
       ]"
       data-testid="layout-conflict"
     />

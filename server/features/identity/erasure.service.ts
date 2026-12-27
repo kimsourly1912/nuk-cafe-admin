@@ -2,7 +2,7 @@ import type { DeleteAccountInput } from '#shared/contracts/account'
 import type { Db, Statement } from '#server/utils/batch'
 import { requireOneChange, runBatch } from '#server/utils/batch'
 import { anonymizeProfilesStatement } from '#server/features/customers'
-import { auditStatement, guestsLinkedTo, outboxStatement } from '#server/features/platform'
+import { auditStatement, deleteUsageStatement, guestsLinkedTo, outboxStatement } from '#server/features/platform'
 import { accountChanged, accountHasCafeAccess, guestCannotDelete, orderInProgress, platformAccountCannotDelete, unauthenticated, wrongPassword } from './identity.errors'
 import { MAIL_KINDS } from './identity.mail'
 import { signedIn } from './identity.service'
@@ -65,6 +65,7 @@ export async function deleteAccount(db: Db, sessionUser: SessionUser | null | un
     ...emptyLinkedGuestsStatements(db, [orderPlacers, guestsLinkedTo(db, me.id)], now),
     // When they last worked at any cafe (D248): nothing of theirs stays with the cafes but orders.
     visitsRepo.deleteVisitsStatement(db, me.id),
+    deleteUsageStatement(db, me.id),
     anonymizeProfilesStatement(db, me.id, now),
     ...cafeRequestErasure,
     ...orderAlertErasure,

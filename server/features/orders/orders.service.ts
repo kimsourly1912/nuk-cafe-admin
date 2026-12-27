@@ -12,9 +12,9 @@ import { captureCheckoutBranchGuard } from '#server/features/branches'
 import { checkoutBuyerGuard, guestNameStatement, requireCheckoutEligibility } from '#server/features/identity'
 import type { Actor } from '#server/features/identity'
 import { captureCheckoutMenuGuard } from '#server/features/menu'
-import { outboxStatement, withIdempotency } from '#server/features/platform'
+import { countDailyUsageStatements, dailyLimitReached, outboxStatement, withIdempotency } from '#server/features/platform'
 import { runOrderCommand } from './commands'
-import { cannotCancelNow, orderNotFound, orderNotOrderable, tooManyUnpaidOrders } from './orders.errors'
+import { cannotCancelNow, dailyCancelsReached, dailyOrdersReached, orderNotFound, orderNotOrderable, tooManyUnpaidOrders } from './orders.errors'
 import * as repo from './orders.repository'
 import { orderDetailRows } from './reports.repository'
 import { CheckoutChanged, validateCheckout } from './checkout.service'
@@ -47,9 +47,9 @@ function categoriesOfItems(categories: PublicMenuCategory[]): Map<string, { id: 
 /**
  * Places the order for a signed-in, verified customer (`requireCustomer`). Refuses, in this order:
  * a closed branch or last orders passed; a line that can't be ordered; a total other than the one
- * shown; a table that doesn't work; a third unpaid order (a guard in the batch, so two orders
- * placed at once can't both pass). Returns the new order's id: its pickup number is computed in
- * the insert, so the order is read back (`getOrder`).
+ * shown; a table that doesn't work; more orders than the day allows (D325); a third unpaid order.
+ * The last two are guards in the batch, so two orders placed at once can't both pass. Returns the
+ * new order's id: its pickup number is computed in the insert, so the order is read back (`getOrder`).
  */
 export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, idempotencyKey: string, now?: Date): Promise<{ orderId: string, replayed: boolean }> {
   const { response, replayed } = await withIdempotency(
@@ -116,6 +116,7 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
           ...repo.insertLinesStatements(db, actor.tenantId, orderId, lines),
           repo.eventStatement(db, { tenantId: actor.tenantId, orderId, toVersion: 1, actorId: actor.userId, fromStatus: null, toStatus: 'awaiting_payment', at }),
           repo.requireUnpaidAtMost(db, actor.tenantId, buyer.customerId, at, MAX_UNPAID_ORDERS),
+          ...countDailyUsageStatements(db, { tenantId: actor.tenantId, customerId: buyer.customerId, kind: 'orders', at }),
           // A neutral event for whoever listens (the Telegram alerts, D113): orders don't know them.
           outboxStatement(db, actor.tenantId, ORDER_EVENTS.placed, { orderId }),
           clock.guard,
@@ -132,6 +133,7 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
     await requireCheckoutEligibility(db, actor)
     await validateCheckout(db, actor.tenantId, input, at)
     const customerId = actor.guest ? repo.guestBuyer(db, actor.userId, '').customerId : actor.userId
+    if (await dailyLimitReached(db, { tenantId: actor.tenantId, customerId, kind: 'orders', at })) throw dailyOrdersReached()
     if (await repo.countUnpaid(db, actor.tenantId, customerId, at) >= MAX_UNPAID_ORDERS) throw tooManyUnpaidOrders()
     throw orderNotOrderable()
   })
@@ -221,9 +223,12 @@ export async function listMyOrders(db: Db, actor: Actor, query: CustomerOrdersQu
  * The customer cancels their own order while it's unpaid (D45, step 6.5, D106): guarded by status
  * and version like the counter's commands, so a payment recorded at the same moment wins (the
  * customer is told to ask at the counter), and idempotent per `Idempotency-Key`. The event
- * records the customer as the actor and "changed their mind" as the reason.
+ * records the customer as the actor and "changed their mind" as the reason. The day's limit (D325)
+ * is a guard in the same batch; the counter's own cancellations don't come through here.
  */
 export async function cancelMyOrder(db: Db, actor: Actor, orderId: string, input: CancelMyOrderInput, key: string, now = new Date()): Promise<Order> {
+  // A guest whose orders join an account at this moment: the count follows them (as `placeOrder`).
+  const customerId = actor.guest ? repo.guestBuyer(db, actor.userId, '').customerId : actor.userId
   await runOrderCommand(db, {
     actor,
     orderId,
@@ -233,10 +238,18 @@ export async function cancelMyOrder(db: Db, actor: Actor, orderId: string, input
     request: { ...input },
     now,
     owns: order => order.customerId === actor.userId,
-    changed: order => cannotCancelNow(order.pickupNumber, order.status),
+    // Still unpaid at the version sent: the order didn't stop the batch, so the day's limit did.
+    changed: order => order.status === 'awaiting_payment' && order.version === input.version
+      ? dailyCancelsReached()
+      : cannotCancelNow(order.pickupNumber, order.status),
   }, (order) => {
     if (order.status !== 'awaiting_payment') throw cannotCancelNow(order.pickupNumber, order.status)
-    return { to: 'cancelled', reason: { reason: 'customer_changed_mind', note: null }, metadata: { by: 'customer' } }
+    return {
+      to: 'cancelled',
+      reason: { reason: 'customer_changed_mind', note: null },
+      metadata: { by: 'customer' },
+      statements: countDailyUsageStatements(db, { tenantId: actor.tenantId, customerId, kind: 'order_cancels', at: now }),
+    }
   })
   return getOrder(db, actor, orderId)
 }

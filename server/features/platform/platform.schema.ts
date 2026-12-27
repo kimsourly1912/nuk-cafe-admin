@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { schema as authSchema } from '#auth/schema'
 import { newId } from '#server/utils/ids'
@@ -74,6 +74,32 @@ export const idempotencyKeys = sqliteTable('idempotency_keys', {
 }, t => [
   uniqueIndex('idempotency_keys_scope_idx').on(t.tenantId, t.actorId, t.operation, t.key),
   index('idempotency_keys_expires_at_idx').on(t.expiresAt),
+])
+
+export const USAGE_SCOPES = ['customer'] as const
+export const USAGE_KINDS = ['orders', 'order_cancels'] as const
+export type UsageKind = typeof USAGE_KINDS[number]
+
+/**
+ * How often one customer did something in one cafe on one day (D325), counted in the same batch as
+ * the action. `scopeId` is the account or guest: plain text like `idempotency_keys.actorId`, and the
+ * account's deletion removes its rows. The key starts with the scope, so one lookup finds a cafe's
+ * count and the same index finds everything of an account that is joined or deleted.
+ */
+export const usageDaily = sqliteTable('usage_daily', {
+  scope: text({ enum: USAGE_SCOPES }).notNull(),
+  scopeId: text().notNull(),
+  tenantId: text().notNull().references(() => authSchema!.organization.id, { onDelete: 'restrict' }),
+  /** `YYYY-MM-DD` in `USAGE_TIME_ZONE`. */
+  day: text().notNull(),
+  kind: text({ enum: USAGE_KINDS }).notNull(),
+  count: integer().notNull(),
+}, t => [
+  primaryKey({ columns: [t.scope, t.scopeId, t.tenantId, t.day, t.kind] }),
+  index('usage_daily_day_idx').on(t.day),
+  check('usage_daily_scope_check', sql`${t.scope} in ('customer')`),
+  check('usage_daily_kind_check', sql`${t.kind} in ('orders', 'order_cancels')`),
+  check('usage_daily_count_check', sql`${t.count} > 0`),
 ])
 
 export const OUTBOX_STATUSES = ['pending', 'sent', 'failed'] as const

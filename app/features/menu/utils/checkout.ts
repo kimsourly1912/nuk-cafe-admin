@@ -71,7 +71,7 @@ export const checkoutWaitMessage = (seconds: number) => seconds > 0
  * - `requote`: prices, items or the branch changed; the page asks for a new quote and shows it;
  * - `table`: the table QR stopped working; offer pickup;
  * - `signIn`: the session ended meanwhile; placing again starts a new one (a guest's, D156);
- * - `stop`: nothing to do here but read the message (too many unpaid orders);
+ * - `stop`: nothing to do here but read the message (too many unpaid orders, the day's limit);
  * - `check`: the browser check for a new guest wasn't passed, so nothing was sent (D321);
  * - `rateLimit`: wait before a manual retry; `keyConflict`: check the previous order.
  * - `retry`: no answer, or the server failed: try again with the same key (never a second order).
@@ -92,6 +92,8 @@ export interface CheckoutFailure {
 
 export function placeFailure(error: unknown): CheckoutFailure {
   const apiError = ApiError.from(error)
+  // Also a 429, but waiting a minute doesn't help: the day's limit (D325).
+  if (apiError.code === 'DAILY_LIMIT_REACHED') return { kind: 'stop', message: apiError.message }
   if (apiError.kind === 'rate_limited') return { kind: 'rateLimit', message: checkoutWaitMessage(checkoutRetrySeconds(apiError)) }
   switch (apiError.code) {
     case 'IDEMPOTENCY_MISMATCH':

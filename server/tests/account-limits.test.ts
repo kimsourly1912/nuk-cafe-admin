@@ -42,7 +42,7 @@ describe('signed-in reads are counted per account', () => {
     expect(refusals).toEqual([userId, userId, userId])
   })
 
-  it('leaves the other reads and every write alone', async () => {
+  it('a request without a cost group and a rule of its own isn\'t counted', async () => {
     const { requireCustomer } = await import('#server/utils/access')
     await requireCustomer(eventOf('/api/c/nuk/shop/orders', 'POST'))
     await requireCustomer(eventOf('/api/c/nuk/shop/orders/1'))

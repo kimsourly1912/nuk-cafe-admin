@@ -45,10 +45,12 @@ async function placeOrder(customer: SeedCustomer) {
   return await response.json() as Order
 }
 
-/** The cashier moves an order along: pay (cash), ready, complete. */
-async function counter(order: Order, action: 'pay' | 'ready' | 'complete', version: number) {
+/** The cashier moves an order along: pay (cash), ready, complete; or cancels it unpaid. */
+async function counter(order: Order, action: 'pay' | 'ready' | 'complete' | 'cancel', version: number) {
   const cashier = await apiSignIn(seed.customers.cashier)
-  const body = action === 'pay' ? { version, method: 'cash_usd' } : { version }
+  const body = action === 'pay'
+    ? { version, method: 'cash_usd' }
+    : action === 'cancel' ? { version, reason: 'customer_changed_mind', note: null, returnMethod: null } : { version }
   const response = await send(`/api/c/nuk/counter/${seed.openBranchId}/orders/${order.id}/${action}`, cashier, body)
   expect(response.status).toBe(200)
 }
@@ -324,6 +326,30 @@ describe('following an order', () => {
     await row.waitFor()
     await row.click()
     await page.waitForURL(u => u.pathname === `/c/nuk/orders/${order.id}`)
+  })
+
+  it('at the day\'s limit of cancellations: says when it resets and who can still cancel, and the order stays (D325)', async () => {
+    const customer = seed.customers.followerB
+    const order = await placeOrder(customer)
+    await sql(`insert into usage_daily (scope, scope_id, tenant_id, day, kind, count)
+      select 'customer', user.id, organization.id, date('now', '+7 hours'), 'order_cancels', 5 from user, organization where user.email = ? and organization.slug = 'nuk'
+      on conflict do update set count = 5`, [customer.email])
+    try {
+      const { page } = await signedIn(customer, `/c/nuk/orders/${order.id}`, 390)
+      await button(page, 'Cancel order').click()
+      const sheet = page.getByRole('dialog')
+      await sheet.getByRole('button', { name: 'Cancel order', exact: true }).click()
+      await sheet.getByText('You\'ve reached today\'s limit for cancelling orders at this cafe. It resets at midnight. The counter can still cancel this order for you.').waitFor()
+      expect(await sheet.getByRole('button', { name: 'Try again' }).count()).toBe(0)
+      await sheet.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: 'Close' }).click()
+      await page.getByText(/^Pay at the counter by/).waitFor()
+      expect(await button(page, 'Cancel order').isVisible()).toBe(true)
+    }
+    finally {
+      await sql('delete from usage_daily where scope_id = (select id from user where email = ?)', [customer.email])
+      // The counter still cancels it.
+      await counter(order, 'cancel', 1)
+    }
   })
 
   it('a payment at the counter wins over the customer\'s cancel: the sheet says so and the page shows Preparing', async () => {

@@ -312,6 +312,36 @@ describe('placing an order', () => {
     }
   })
 
+  it('at the day\'s limit: says when it resets and that the counter can help, and keeps the cart and the name (D325)', async () => {
+    const { page } = await open('/c/nuk')
+    await addToOrder(page, 'Banana Bread')
+    await reviewOrder(page)
+    const name = page.getByLabel('Your name')
+    await name.fill('Limit guest')
+    // The guest exists once their session does: use up their day just before the order arrives.
+    let used = false
+    await page.route('**/api/c/nuk/shop/orders', async (route) => {
+      if (!used) {
+        used = true
+        const cookie = (await page.context().cookies()).find(({ name }) => name.endsWith('session_token'))
+        await sql(`insert into usage_daily (scope, scope_id, tenant_id, day, kind, count)
+          select 'customer', session.user_id, organization.id, date('now', '+7 hours'), 'orders', 20 from session, organization
+          where organization.slug = 'nuk' and session.token = ?`, [decodeURIComponent(cookie!.value).split('.')[0]!])
+      }
+      await route.continue()
+    })
+    const place = button(page, 'Place order · $2.25')
+    await place.click()
+    await page.getByRole('alert').getByText('You\'ve reached today\'s limit for online orders at this cafe. It resets at midnight. The counter can still help you.').waitFor()
+    expect(await button(page, 'Try again').count()).toBe(0)
+    expect(await name.inputValue()).toBe('Limit guest')
+    await page.getByRole('listitem', { name: 'Banana Bread' }).waitFor()
+    // Nothing was placed, so nothing asks about an earlier order after loading the page again.
+    await reviewOrder(page)
+    await place.waitFor()
+    expect(await page.getByText('Check Your orders for your earlier order.').count()).toBe(0)
+  })
+
   it('gives changed guest input a new key, keeps the warning when the buyer signs in, and forgets it at sign-out', async () => {
     const { page } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')

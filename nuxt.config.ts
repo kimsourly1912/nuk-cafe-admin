@@ -145,7 +145,7 @@ function mailConfig(mail: { from: string, fromName: string }) {
 }
 
 /**
- * Per-address and per-account limits (D121, D321, server/utils/rate-limit.ts): Cloudflare's Workers
+ * Per-address and per-account limits (D121, D321, D325, server/utils/rate-limit.ts): Cloudflare's Workers
  * rate-limit bindings, no custom domain needed. Generous, since the cafe's Wi-Fi is one address for
  * many customers: a person ordering makes a few quotes a minute, a script thousands. The namespace
  * ids only need to be unique in the Cloudflare account; a production Worker uses its own.
@@ -169,6 +169,11 @@ const RATE_LIMITS = [
   { name: 'RATE_LIMIT_COUNTER', namespace_id: '1010', simple: { limit: 600, period: 60 as const } },
   { name: 'RATE_LIMIT_REPORTS', namespace_id: '1011', simple: { limit: 120, period: 60 as const } },
   { name: 'RATE_LIMIT_CONSOLE', namespace_id: '1012', simple: { limit: 60, period: 60 as const } },
+  // Everything else signed in, per account and cost group (D325, server/utils/cost-groups.ts). A
+  // counter's writes count nowhere.
+  { name: 'RATE_LIMIT_ACCOUNT_REQUESTS', namespace_id: '1013', simple: { limit: 300, period: 60 as const } },
+  { name: 'RATE_LIMIT_UPLOADS', namespace_id: '1014', simple: { limit: 30, period: 60 as const } },
+  { name: 'RATE_LIMIT_MESSAGES', namespace_id: '1015', simple: { limit: 30, period: 60 as const } },
 ]
 /** The same limits in production's own namespaces (2001…), so the two environments never share a counter. */
 const PRODUCTION_RATE_LIMITS = RATE_LIMITS.map(limit => ({

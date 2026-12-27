@@ -361,7 +361,7 @@ HTTP 409
 | 409 | Stale version, wrong state, still in use | `VERSION_CONFLICT`, `INVALID_STATE`, feature codes |
 | 413 / 415 | Upload too large / wrong type | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA` |
 | 422 | Understood but refused by a business rule | `IDEMPOTENCY_MISMATCH`, feature codes (`SELECTION_RULES`, `MEDIA_NOT_AVAILABLE`) |
-| 429 | Rate limited | `RATE_LIMITED` |
+| 429 | Rate limited | `RATE_LIMITED`, `DAILY_LIMIT_REACHED` (resets at midnight, no `Retry-After`; D325) |
 | 5xx | Our fault | `INTERNAL` |
 
 A record another branch or customer owns is **404**, not 403: don't confirm it exists.

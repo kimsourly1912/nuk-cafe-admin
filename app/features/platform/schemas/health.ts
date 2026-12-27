@@ -10,6 +10,7 @@ export const JOB_LABELS: Record<string, string> = {
   'notifications:deliver': 'Send Telegram notifications',
   'marketing:deliver-posts': 'Publish marketing posts',
   'platform:expire-idempotency-keys': 'Clean up retry keys',
+  'platform:purge-usage': 'Clean up daily order counts',
   'assistant:purge-usage': 'Clean up assistant usage',
   'notifications:purge-deliveries': 'Clean up old notifications',
   'marketing:purge-links': 'Clean up expired channel codes',

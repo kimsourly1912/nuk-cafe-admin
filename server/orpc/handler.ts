@@ -5,6 +5,7 @@ import type { ApiContext } from './base'
 import { bodyLimitOf, LARGE_BODIES, pathParams, toApiError } from './bridge'
 import { apiRouter } from './router'
 import { apiError, ErrorCodes } from '#server/utils/errors'
+import { procedureCostGroup } from '#server/utils/cost-groups'
 import { worksWhilePaused } from '#server/utils/paused-cafe'
 import { readLimitedBody } from '#server/utils/request-body'
 import { MAX_JSON_BYTES } from '#server/utils/validation'
@@ -17,13 +18,15 @@ type EventContext = H3Event['context'] & { [THROWN]?: unknown }
 
 const handler = new OpenAPIHandler<ApiContext>(apiRouter, {
   clientInterceptors: [
-    async ({ context, procedure, next }) => {
+    async ({ context, procedure, path, next }) => {
       const event = context.event
       // Our access helpers read the cafe and ids from the route's parameters (`requireTenant`,
       // `readIdParam`): give them the ones in this procedure's path, never a body field.
       event.context.params = pathParams(procedure['~orpc'].route.path ?? '/', apiPathOf(event))
       // `requireTenant` lets a paused cafe through only for the procedures on that list (D323).
       event.context.worksWhilePaused = worksWhilePaused(procedure['~orpc'].route)
+      // What the access checks count this request as (D325).
+      event.context.costGroup = procedureCostGroup(path)
       try {
         return await next()
       }

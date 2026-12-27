@@ -1,6 +1,13 @@
 /** Pure platform rules (no I/O). */
+import type { UsageKind } from './platform.schema'
 
 export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000
+
+/** What one customer may do online in one cafe in a day (D325). The counter's own actions never count. */
+export const DAILY_LIMITS: Record<UsageKind, number> = { orders: 20, order_cancels: 5 }
+/** A day of `usage_daily` starts at midnight here, whatever the branch's time zone. */
+export const USAGE_TIME_ZONE = 'Asia/Phnom_Penh'
+export const USAGE_RETENTION_DAYS = 35
 
 /** Delivery attempts before a message is marked `failed` (and logged as an error). */
 export const OUTBOX_MAX_ATTEMPTS = 8

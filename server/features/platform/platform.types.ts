@@ -1,6 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core'
 import type { Statement } from '#server/utils/batch'
+import type { UsageKind } from './platform.schema'
 
 /** Who changed something, as the audit trail records it (usually the access helpers' actor). */
 export interface AuditActor {
@@ -102,4 +103,13 @@ export interface CreationKey {
   actorId: string
   action: string
   mark: CreationMark
+}
+
+/** One online action counted towards a customer's day in one cafe (D325). */
+export interface UsageCount {
+  tenantId: string
+  /** The account or guest; SQL when the batch itself finds out who that is. */
+  customerId: string | SQL<string>
+  kind: UsageKind
+  at: Date
 }
