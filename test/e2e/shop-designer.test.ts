@@ -385,13 +385,30 @@ describe('the shop designer on saved layouts', () => {
     await views.getByRole('button', { name: '3D', exact: true }).click()
     // CI uses software WebGL. Wait until startup measurement stops scheduling frames.
     await page.getByTestId('quality').waitFor({ timeout: 45_000 })
-    await saveButton(page).click()
+    // The draft saves itself after 2 s, so the conflict is already here, however slow 3D was.
     const conflict = page.getByTestId('layout-conflict')
     await conflict.getByText('This layout was changed somewhere else').waitFor()
     // Who saved the newer version (6A): here the same owner on "another device".
     await conflict.getByText(`Saved by ${seed.customers.layoutOwner.name}`, { exact: false }).waitFor()
+    // Save layout pressed anyway, its refusal late: the choices wait for it, or it would bring the
+    // conflict back after Load latest.
+    const answer = Promise.withResolvers<undefined>()
+    await page.route(`**${api(lab.branchId)}/layout`, async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback()
+      const response = await route.fetch()
+      expect(response.status()).toBe(409)
+      await answer.promise
+      await route.fulfill({ response })
+    })
+    const loadLatest = conflict.getByRole('button', { name: 'Load latest' })
+    await saveButton(page).click()
+    await expect.poll(() => loadLatest.isDisabled()).toBe(true)
+    expect(await conflict.getByRole('button', { name: 'Overwrite with mine' }).isDisabled()).toBe(true)
+    answer.resolve(undefined)
+    await expect.poll(() => loadLatest.isEnabled()).toBe(true)
+    await page.unroute(`**${api(lab.branchId)}/layout`)
     await shot(page, 'conflict')
-    await conflict.getByRole('button', { name: 'Load latest' }).click()
+    await loadLatest.click()
     await expect.poll(() => conflict.count()).toBe(0)
     await views.getByRole('button', { name: '2D', exact: true }).click()
     await expect.poll(() => positionOf(page, 'L1')).toEqual({ x: 150, y: 300 })

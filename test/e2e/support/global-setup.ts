@@ -117,7 +117,7 @@ export default async function ({ provide }: TestProject) {
 async function startApp(bakongUrl: string, telegramUrl?: string) {
   const port = await freePort()
   const host = `http://127.0.0.1:${port}`
-  const preloadFiles = ['fake-password-ranges.mjs']
+  const preloadFiles = ['fake-password-ranges.mjs', 'keep-connections.mjs']
   if (telegramUrl) preloadFiles.push('redirect-telegram.mjs')
   const preloads = preloadFiles.flatMap(file => ['--import', pathToFileURL(join(rootDir, 'test/e2e/support', file)).href])
   const server = spawn(process.execPath, [...preloads, '.output/server/index.mjs'], {
