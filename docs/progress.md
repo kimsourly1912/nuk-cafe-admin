@@ -4,7 +4,7 @@
 
 ### Requesting a cafe from the home page (2026-12-29)
 
-- [Cafe request flow](https://github.com/kimsourly1912/nuk-cafe-admin/compare/main...feat/cafe-request-journey) adds the home header action, returns applicants to the request after email verification, and gives them clearer status and setup guidance (D326).
+- [#450](https://github.com/kimsourly1912/nuk-cafe-admin/pull/450) adds the home header action, returns applicants to the request after email verification, and gives them clearer status and setup guidance (D326).
 
 ### Account limits and a daily order limit (2026-12-27)
 
