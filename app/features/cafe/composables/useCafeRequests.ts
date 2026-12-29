@@ -1,9 +1,6 @@
 import type { CreateCafeRequestInput, MyCafeRequest } from '#shared/contracts/cafe-requests'
 import type { CreateOnceRequest } from '~/utils/create-once'
 
-/** Request a cafe (`/cafes/request`, D288). */
-export const REQUEST_CAFE_PATH = '/cafes/request'
-
 /** Whether the address typed is free for a request: advisory, approval decides. */
 export function useRequestSlugAvailability(slug: MaybeRefOrGetter<string>) {
   return useSlugAvailability(slug, { key: 'cafe:request-slug', check: (address, request) => apiClient.cafeRequests.slugAvailability({ slug: address }, request) })

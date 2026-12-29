@@ -2,9 +2,8 @@
 /**
  * The site's root, `/` (D221, owner-approved mockup 2026-10-27, revised with the storefront mockup):
  * the platform's page, never a cafe's. Customers arrive through their cafe's link or a table's QR, so
- * it only says so and how ordering works; owners and staff sign in to Your cafes, which checks what
- * the account may open. The same page for everyone: no session, no cafe and no list of cafes (that
- * would show every cafe and its address), so one server render serves every visitor; the header's
+ * it explains ordering and how to request a cafe. Owners and staff can open their workspaces.
+ * One server render serves every visitor, without any account or cafe data. The header's
  * account (`HomeAccount`) is read in the browser. It brings its own header and footer, like the
  * customer site's pages (the `shop` layout is only the page).
  */
@@ -36,7 +35,7 @@ const year = new Date().getFullYear()
     <UHeader
       title="Angder"
       :toggle="false"
-      :ui="{ title: 'items-center' }"
+      :ui="{ title: 'items-center', container: 'gap-2', right: 'gap-2' }"
     >
       <template #title>
         <UIcon
@@ -72,16 +71,16 @@ const year = new Date().getFullYear()
               <div class="flex items-center gap-4">
                 <div class="flex size-10 shrink-0 items-center justify-center rounded-md bg-elevated text-highlighted">
                   <UIcon
-                    name="i-lucide-info"
+                    name="i-lucide-store"
                     class="size-5"
                   />
                 </div>
                 <div class="min-w-0">
                   <h2 class="font-semibold text-highlighted">
-                    Looking for a cafe?
+                    Run a cafe?
                   </h2>
                   <p class="text-sm text-muted">
-                    Ask the cafe for its ordering link or QR code.
+                    Request an online ordering page for your cafe. The Angder team will review your details and email you when a decision is made.
                   </p>
                 </div>
               </div>
@@ -167,6 +166,7 @@ const year = new Date().getFullYear()
         :ui="{ list: 'flex-wrap justify-center' }"
       />
       <template #right>
+        <UColorModeButton class="sm:hidden" />
         <UTooltip
           v-for="social in socials"
           :key="social.label"

@@ -14,7 +14,7 @@ import type { AccountCafe } from '#shared/contracts/cafe'
 import { useAccountActions, useAccountSession } from '~/features/account'
 import { useAccountCafes, usePlatformTeam } from '../composables/useAccountCafes'
 import { shownRequest } from '~/utils/cafe-requests'
-import { REQUEST_CAFE_PATH } from '../composables/useCafeRequests'
+import { REQUEST_CAFE_PATH } from '~/utils/account-cafes'
 import { canRequest } from '../schemas/request-form'
 import CafeRequestCard from './CafeRequestCard.vue'
 import accessPicture from '~/assets/illustrations/cafe-access-illustration.svg?no-inline'
@@ -26,6 +26,11 @@ const { data: requests, error: requestsError, loading: requestsLoading, refresh:
 const decidingError = computed(() => error.value ?? accountError.value ?? teamError.value ?? requestsError.value)
 const retry = () => Promise.all([refresh(), refreshTeam(), refreshAccount(), refreshRequests()])
 const request = computed(() => shownRequest(requests.value))
+const approvedCafe = computed(() => {
+  const latest = requests.value?.[0]
+  if (latest?.status !== 'approved') return
+  return cafes.value?.find(cafe => cafe.slug === latest.cafe?.slug && cafe.status === 'active' && cafe.workspaces.includes('admin'))
+})
 /** Request a cafe: anyone but the platform team, while no request waits (D288). */
 const mayRequest = computed(() => !platformTeam.value && canRequest(requests.value))
 
@@ -84,7 +89,7 @@ async function switchAccount() {
             Your cafes
           </h1>
           <p class="mt-1 text-sm text-muted">
-            Choose a cafe to continue.
+            {{ request ? 'Check your request status and open the cafes you manage.' : 'Choose a cafe to continue.' }}
           </p>
         </div>
         <!-- `data-color-mode`: the `auth` layout hides its corner button. -->
@@ -105,6 +110,15 @@ async function switchAccount() {
       @retry="retry()"
     />
     <template v-else>
+      <UAlert
+        v-if="approvedCafe"
+        color="success"
+        variant="subtle"
+        icon="i-lucide-circle-check"
+        :title="`${approvedCafe.name} was approved`"
+        description="Choose Admin below to set up your cafe."
+        class="mb-3"
+      />
       <CafeRequestCard
         v-if="request"
         :request="request"

@@ -10,24 +10,30 @@
  */
 import { useAccountSession } from '~/features/account'
 // Your cafes, `/cafes` (not the console's `/platform/cafes`).
-import { CAFES_PATH } from '~/utils/account-cafes'
+import { CAFES_PATH, REQUEST_CAFE_PATH } from '~/utils/account-cafes'
 import HomeAccountSignedIn from './HomeAccountSignedIn.vue'
 
 const { account, known, error, refresh } = useAccountSession()
 </script>
 
 <template>
-  <UColorModeButton :class="account ? 'max-sm:hidden' : undefined" />
+  <UButton
+    v-if="!account"
+    :to="REQUEST_CAFE_PATH"
+    label="Request a cafe"
+    class="whitespace-nowrap"
+  />
   <UButton
     v-if="error && !known"
-    label="Retry account check"
+    icon="i-lucide-refresh-cw"
+    aria-label="Retry account check"
     color="neutral"
     variant="outline"
     @click="refresh()"
   />
   <UButton
     v-else-if="!known"
-    label="Loading…"
+    aria-label="Loading…"
     loading
     disabled
     color="neutral"
@@ -38,10 +44,13 @@ const { account, known, error, refresh } = useAccountSession()
     v-else-if="!account"
     :to="CAFES_PATH"
     label="Sign in"
-    icon="i-lucide-log-in"
+    color="neutral"
+    variant="outline"
+    class="whitespace-nowrap"
   />
   <HomeAccountSignedIn
     v-else
     :account="account"
   />
+  <UColorModeButton class="max-sm:hidden" />
 </template>

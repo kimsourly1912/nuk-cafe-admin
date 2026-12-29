@@ -56,7 +56,7 @@ describe('asking for a cafe', () => {
         return PENDING
       },
     })
-    await page.getByText('request a cafe of your own', { exact: false }).waitFor()
+    await page.getByRole('heading', { name: 'You don\'t have access to a cafe yet' }).waitFor()
     await page.getByRole('link', { name: 'Request a cafe' }).click()
     await page.getByRole('heading', { name: 'Request a cafe' }).waitFor()
     await page.getByLabel('Cafe name').fill('Brown Bean')
@@ -168,12 +168,24 @@ describe('asking for a cafe', () => {
         requests = [{ ...PENDING, status: 'withdrawn', version: 2 }]
         return requests[0]
       },
-    })
+    }, { path: '/cafes/request' })
+    await page.getByRole('link', { name: 'View your request' }).click()
+    await page.waitForURL(url('/cafes'))
     await page.getByRole('button', { name: 'Withdraw request' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Withdraw' }).click()
     await page.getByRole('link', { name: 'Request a cafe' }).waitFor()
     expect(body).toEqual({ version: 1 })
     expect(await page.getByText('Waiting for review').count()).toBe(0)
+  })
+
+  it('an approved request points the owner to the cafe’s Admin workspace', async () => {
+    const cafe = { id: 'cafe-9', name: 'Brown Bean', slug: 'brown-bean' }
+    const { page } = await openYourCafes({
+      'GET /me/cafes': () => [{ ...cafe, logoUrl: null, status: 'active', workspaces: ['admin', 'counter'] }],
+      'GET /me/cafe-requests': () => [{ ...PENDING, status: 'approved', cafe, decidedAt: '2026-11-29T03:00:00.000Z', version: 2 }],
+    })
+    await page.getByText('Brown Bean was approved').waitFor()
+    expect(await page.getByRole('link', { name: 'Admin, Brown Bean' }).getAttribute('href')).toBe('/c/brown-bean/admin')
   })
 
   it('a rejected request shows the platform team\'s message', async () => {

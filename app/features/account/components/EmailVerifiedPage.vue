@@ -13,10 +13,12 @@ import { ACCOUNT_PATHS, accountBackLabel, accountLink, isDeadLink, needsOwnSignI
 import { useAccountHome } from '../composables/useAccountHome'
 import AccountFrame from './AccountFrame.vue'
 import FormErrorAlert from './FormErrorAlert.vue'
+import { REQUEST_CAFE_PATH } from '~/utils/account-cafes'
 import verifiedPicture from '~/assets/illustrations/nuk-cafe-email-verified.svg?no-inline'
 
 const route = useRoute()
 const home = useAccountHome()
+const cafeRequest = computed(() => route.query.redirect === REQUEST_CAFE_PATH)
 const failed = computed(() => typeof route.query.error === 'string')
 
 /** Still to confirm, with this token. */
@@ -177,13 +179,13 @@ async function sendNewLink() {
   <AccountFrame
     v-else-if="!failed || account?.emailVerified"
     title="Email verified"
-    :description="account ? `You're signed in as ${account.name}.` : 'You can order as soon as the cafe is open.'"
+    :description="cafeRequest ? 'Continue to the form to send your cafe details.' : account ? `You're signed in as ${account.name}.` : 'You can order as soon as the cafe is open.'"
     :illustration="verifiedPicture"
   >
     <template #footer>
       <UButton
-        :to="home"
-        :label="accountBackLabel(home)"
+        :to="cafeRequest ? REQUEST_CAFE_PATH : home"
+        :label="cafeRequest ? 'Continue to cafe request' : accountBackLabel(home)"
         block
       />
     </template>

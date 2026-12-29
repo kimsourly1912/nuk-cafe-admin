@@ -13,7 +13,7 @@ import type { SignInForm } from '../schemas/account-form'
 import { signInSchema } from '../schemas/account-form'
 import { useAccountActions, useAccountSession } from '../composables/useCustomerAccount'
 import { useAccountForm } from '../composables/useAccountForm'
-import type { ChangePasswordTarget } from '~/utils/account-cafes'
+import { type ChangePasswordTarget, REQUEST_CAFE_PATH } from '~/utils/account-cafes'
 import { ACCOUNT_ASIDES, ACCOUNT_PATHS, accountBackLabel, accountLink, accountRedirectTarget, TemporaryPasswordError } from '../utils/account'
 import { useAccountHome } from '../composables/useAccountHome'
 import AccountAside from './AccountAside.vue'
@@ -26,6 +26,10 @@ const route = useRoute()
 const { googleEnabled, known: providersKnown, error: providersError, refresh: refreshProviders } = useAccountProviders()
 const home = useAccountHome()
 const target = computed(() => accountRedirectTarget(route.query.redirect, home.value))
+const cafeRequest = computed(() => target.value === REQUEST_CAFE_PATH)
+const aside = computed(() => cafeRequest.value
+  ? { title: 'Request a cafe', text: 'Use your Angder account to send your cafe details and track the decision.' }
+  : ACCOUNT_ASIDES.signIn)
 // Display only our own bounded text; never render the provider's raw error/description.
 const googleError = computed(() => route.query.error ? googleSignInError(route.query.error) : undefined)
 const identity = useSessionIdentity()
@@ -148,7 +152,7 @@ function restart(message?: string) {
     :fields="2"
   >
     <template #aside>
-      <AccountAside v-bind="ACCOUNT_ASIDES.signIn" />
+      <AccountAside v-bind="aside" />
     </template>
   </TaskFrameSkeleton>
   <SessionCheckError
@@ -157,14 +161,14 @@ function restart(message?: string) {
     @retry="refresh()"
   >
     <template #aside>
-      <AccountAside v-bind="ACCOUNT_ASIDES.signIn" />
+      <AccountAside v-bind="aside" />
     </template>
   </SessionCheckError>
   <AccountFrame
     v-else
     title="Sign in"
-    description="Sign in to order ahead and collect points."
-    :aside="ACCOUNT_ASIDES.signIn"
+    :description="cafeRequest ? 'Sign in to continue to your cafe request.' : 'Sign in to order ahead and collect points.'"
+    :aside="aside"
     :back="{ label: accountBackLabel(home), to: home }"
   >
     <TwoFactorCodeForm

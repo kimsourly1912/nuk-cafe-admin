@@ -16,11 +16,16 @@ import AccountFrame from './AccountFrame.vue'
 import FormErrorAlert from './FormErrorAlert.vue'
 import PasswordInput from './PasswordInput.vue'
 import { useAccountProviders } from '../composables/useAccountProviders'
+import { REQUEST_CAFE_PATH } from '~/utils/account-cafes'
 
 const route = useRoute()
 const { googleEnabled, known: providersKnown, error: providersError, refresh: refreshProviders } = useAccountProviders()
 const home = useAccountHome()
 const target = computed(() => accountRedirectTarget(route.query.redirect, home.value))
+const cafeRequest = computed(() => target.value === REQUEST_CAFE_PATH)
+const aside = computed(() => cafeRequest.value
+  ? { title: 'Request a cafe', text: 'Create an Angder account and verify your email to send your cafe details.' }
+  : ACCOUNT_ASIDES.signUp)
 
 const state = reactive({ name: '', email: '', password: '' })
 const { saving, formError, submit } = useAccountForm({ formId: 'sign-up-form', fields: ['name', 'email', 'password'] }, state)
@@ -103,7 +108,7 @@ function restart(message?: string) {
     :fields="3"
   >
     <template #aside>
-      <AccountAside v-bind="ACCOUNT_ASIDES.signUp" />
+      <AccountAside v-bind="aside" />
     </template>
   </TaskFrameSkeleton>
   <SessionCheckError
@@ -112,14 +117,14 @@ function restart(message?: string) {
     @retry="refresh()"
   >
     <template #aside>
-      <AccountAside v-bind="ACCOUNT_ASIDES.signUp" />
+      <AccountAside v-bind="aside" />
     </template>
   </SessionCheckError>
   <AccountFrame
     v-else
     title="Create an account"
-    description="Order ahead and collect points. It takes a minute."
-    :aside="ACCOUNT_ASIDES.signUp"
+    :description="cafeRequest ? 'Create an account to request a cafe. We’ll email you a verification link.' : 'Order ahead and collect points. It takes a minute.'"
+    :aside="aside"
     height="tall"
     :back="{ label: accountBackLabel(home), to: home }"
   >

@@ -169,12 +169,9 @@ Email text holds no internal reason.
 
 ## App
 
-- **`/cafes`:** a **Request a cafe** button (signed in, not a super admin, no request waiting) to
-  `/cafes/request`. The request page tells an unverified account to confirm its email first, a
-  platform team account that it uses New cafe, and an account with a request waiting where it is. The form is a task-flow page (page
-  patterns) with the address checked while typing and a preview of `/c/<slug>`. Above the list: the
-  latest request's card (Pending with Withdraw; Approved with Open cafe; Not approved with the
-  message and Request again).
+- **`/`:** the header has **Request a cafe** for visitors and eligible accounts, and **Your request** when there's a pending or rejected request to see. The actions fit the phone header.
+- **`/cafes/request`:** signed-out visitors sign in or create an account with this page as their return address. After verifying their email, **Continue to cafe request** opens the form. It suggests the cafe's ordering address from its name, checks the address as they type, and asks for the first branch and a contact phone. A pending applicant can open **View your request**. Platform team accounts use New cafe in the console.
+- **`/cafes`:** the applicant sees the submitted request and what happens next. They can withdraw while it waits or request again after a rejection. An approved cafe appears in the list, with **Admin** to start setup.
 - **`/platform/requests`:** a list page (Pending count on Overview and in the navigation); a request
   page with the applicant summary, Edit, Approve, Reject (a dialog with reason and message).
   Approve's result links to the new cafe's page in the console.

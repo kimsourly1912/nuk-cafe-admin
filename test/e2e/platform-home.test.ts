@@ -1,5 +1,6 @@
 import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
+import type { MyCafeRequest } from '#shared/contracts/cafe-requests'
 import { describe, expect, inject, it } from 'vitest'
 import { setupE2e } from './support/mock-api'
 import { asNewVisitor, clientHeaders } from './support/client-address'
@@ -31,6 +32,7 @@ describe('the platform\'s page (D221)', () => {
       expect(response.status).toBe(200)
       expect(response.headers.getSetCookie()).toEqual([])
       expect(html).toContain('Angder')
+      expect(html).toContain('href="/cafes/request"')
       expect(html).toContain('scan the QR code shared by your cafe')
       // The account is the browser's to read: the server renders a loading button, never a session.
       expect(html).not.toContain('Sign in')
@@ -87,8 +89,9 @@ describe('the platform\'s page (D221)', () => {
     await page.close()
   })
 
-  it('signed in as a customer, only the account menu: no workspace to open', async () => {
+  it('a signed-in customer can request a cafe from the header', async () => {
     const page = await signedInHome(seed.customers.verified)
+    await page.getByRole('link', { name: 'Request a cafe' }).waitFor()
     await page.getByRole('button', { name: /account: Dara Sok/ }).click()
     await page.getByRole('menuitem', { name: 'Sign out' }).waitFor()
     expect(await page.getByRole('menuitem', { name: 'Your cafes' }).count()).toBe(0)
@@ -96,22 +99,38 @@ describe('the platform\'s page (D221)', () => {
     await page.close()
   })
 
-  it('signed in with a cafe request waiting, Your request and the menu lead to its card on Your cafes (D288)', async () => {
-    const page = await signedInHome(seed.customers.applicant)
-    const sent = await page.evaluate(async () => {
-      const response = await fetch('/api/me/cafe-requests', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'idempotency-key': crypto.randomUUID() },
-        body: JSON.stringify({ cafeName: 'Thida Tea', slug: 'thida-tea', branchName: 'Main branch', timezone: 'Asia/Phnom_Penh', contactPhone: '+85512345678', note: null }),
-      })
-      return { status: response.status, body: await response.json() as { id: string, version: number } }
-    })
-    expect(sent.status).toBe(201)
+  it('opens a cafe request from the phone header, signs in, submits it and tracks it from home', async () => {
+    const page = await createPage()
+    await asNewVisitor(page)
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto(url('/'), { waitUntil: 'hydration' })
+    await page.getByRole('link', { name: 'Request a cafe' }).click()
+    await page.waitForURL(u => u.pathname === '/sign-in' && u.searchParams.get('redirect') === '/cafes/request')
+    await page.getByText('Sign in to continue to your cafe request.').waitFor()
+    const applicant = seed.customers.applicant
+    await page.getByLabel('Email').fill(applicant.email)
+    await page.getByLabel('Password', { exact: true }).fill(applicant.password)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await page.waitForURL(url('/cafes/request'))
+    await page.getByLabel('Cafe name').fill('Thida Tea')
+    await page.getByText('Address available').waitFor()
+    await page.getByRole('textbox', { name: 'Phone' }).fill('012 345 678')
+    const sent = page.waitForResponse(response => response.url() === url('/api/me/cafe-requests') && response.request().method() === 'POST')
+    await page.getByRole('button', { name: 'Send request' }).click()
+    const response = await sent
+    expect(response.status()).toBe(201)
+    const { id, version } = await response.json() as MyCafeRequest
+    await page.waitForURL(url('/cafes'))
+    await page.getByText('Your request has been sent.', { exact: false }).waitFor()
 
     await page.goto(url('/'), { waitUntil: 'hydration' })
     const yourRequest = page.getByRole('link', { name: 'Your request' })
     await yourRequest.waitFor()
     expect(await yourRequest.getAttribute('href')).toBe('/cafes')
+    await yourRequest.click()
+    await page.getByRole('heading', { name: 'Thida Tea' }).waitFor()
+
+    await page.goto(url('/'), { waitUntil: 'hydration' })
     await page.getByRole('button', { name: /account: Thida Nhem/ }).click()
     await page.getByRole('menuitem', { name: /Your cafes.*Waiting for review/ }).click()
     await page.waitForURL(u => u.pathname === '/cafes')
@@ -126,28 +145,32 @@ describe('the platform\'s page (D221)', () => {
     // Nothing cut: the label and the status fit the menu's width.
     expect(await inCafe.evaluate(link => [...link.querySelectorAll('span')].every(span => span.scrollWidth <= span.clientWidth))).toBe(true)
 
-    // Withdrawn, there's nothing to see: back to only the account menu.
-    expect(await page.evaluate(async ({ id, version }) => (await fetch(`/api/me/cafe-requests/${id}/withdraw`, {
+    // Withdrawn: the next visit offers a new request.
+    expect(await page.evaluate(async ({ requestId, requestVersion }) => (await fetch(`/api/me/cafe-requests/${requestId}/withdraw`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ version }),
-    })).status, sent.body)).toBe(200)
+      body: JSON.stringify({ version: requestVersion }),
+    })).status, { requestId: id, requestVersion: version })).toBe(200)
     await page.goto(url('/'), { waitUntil: 'hydration' })
     await page.getByRole('button', { name: /account: Thida Nhem/ }).waitFor()
-    await page.getByRole('button', { name: 'Loading…' }).waitFor({ state: 'detached' })
+    await page.getByRole('link', { name: 'Request a cafe' }).waitFor()
     expect(await page.getByRole('link', { name: 'Your request' }).count()).toBe(0)
     await page.close()
   })
 
-  it('fits a 320px phone: no sideways scrolling, Sign in on screen', async () => {
+  it.each([[320, 640], [390, 844], [768, 900], [1024, 900], [1440, 900], [844, 390]])('fits the header actions at %s × %s', async (width, height) => {
     const page = await createPage()
-    await page.setViewportSize({ width: 320, height: 640 })
+    await page.setViewportSize({ width, height })
     await page.goto(url('/'), { waitUntil: 'hydration' })
-    await page.getByRole('heading', { level: 1, name: 'A better way to order from your cafe' }).waitFor()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-    const signIn = await page.getByRole('link', { name: 'Sign in' }).boundingBox()
-    expect(signIn).not.toBeNull()
-    expect(signIn!.y + signIn!.height).toBeLessThanOrEqual(640)
+    for (const label of ['Request a cafe', 'Sign in']) {
+      const link = page.getByRole('link', { name: label })
+      await link.waitFor()
+      const box = (await link.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+      expect(box.y + box.height).toBeLessThanOrEqual(height)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     await page.close()
   })
 
@@ -163,7 +186,9 @@ describe('the platform\'s page (D221)', () => {
     await account.waitFor()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
     expect(await page.getByRole('link', { name: 'Platform console' }).isVisible()).toBe(false)
-    expect(await page.getByRole('button', { name: /^Switch to (dark|light) mode$/ }).isVisible()).toBe(false)
+    const header = page.getByRole('banner')
+    await header.getByRole('link', { name: 'Request a cafe' }).waitFor({ state: 'detached' })
+    expect(await header.getByRole('button', { name: /^Switch to (dark|light) mode$/ }).isVisible()).toBe(false)
 
     await account.click()
     expect(await page.getByRole('menuitem', { name: 'Platform console' }).getAttribute('href')).toBe('/platform')
