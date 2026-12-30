@@ -10,7 +10,7 @@ import { completeOrder, getCheckoutQuote, markOrderReady, payOrder, placeOrder, 
 import { loadSampleMenuStep } from '#server/features/sample-data'
 import type { Db } from '#server/utils/batch'
 import { e2eDatabase } from '../../test/e2e/support/database'
-import { addBranchStaff, applyMigration, ensureTenant, insertBranch, migrationFiles } from '../../server/tests/support/db'
+import { addBranchStaff, applyMigration, ensureTenant, insertBranch, migrationFiles, setPlan } from '../../server/tests/support/db'
 import { createTestAuth } from '../../server/tests/support/auth'
 
 /**
@@ -90,6 +90,8 @@ export async function seedCafes(options: { dbFile: string, size: LoadSize }) {
   for (let n = 1; n <= size.cafes; n++) {
     const id = `load-${n}`
     await ensureTenant(db, id, id)
+    // Promotions, alerts and 30-day reports are part of what is measured (D328).
+    await setPlan(db, 'business', { tenantId: id })
     await db.update(organization).set({ name: `Load Cafe ${n}` }).where(eq(organization.id, id))
     const owner = await addPerson(`Owner ${n}`, `owner${n}@load.example`)
     await db.insert(member).values({ id: crypto.randomUUID(), organizationId: id, userId: owner.id, role: 'owner', createdAt: new Date() })
