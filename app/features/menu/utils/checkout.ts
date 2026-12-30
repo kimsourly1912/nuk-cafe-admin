@@ -72,11 +72,12 @@ export const checkoutWaitMessage = (seconds: number) => seconds > 0
  * - `table`: the table QR stopped working; offer pickup;
  * - `signIn`: the session ended meanwhile; placing again starts a new one (a guest's, D156);
  * - `stop`: nothing to do here but read the message (too many unpaid orders, the day's limit);
+ * - `account`: only guests are refused right now (D327): offer to sign in;
  * - `check`: the browser check for a new guest wasn't passed, so nothing was sent (D321);
  * - `rateLimit`: wait before a manual retry; `keyConflict`: check the previous order.
  * - `retry`: no answer, or the server failed: try again with the same key (never a second order).
  */
-export type PlaceFailure = 'requote' | 'table' | 'signIn' | 'stop' | 'check' | 'retry' | 'rateLimit' | 'keyConflict'
+export type PlaceFailure = 'requote' | 'table' | 'signIn' | 'stop' | 'account' | 'check' | 'retry' | 'rateLimit' | 'keyConflict'
 
 export interface CheckoutFailure {
   kind: PlaceFailure
@@ -110,6 +111,8 @@ export function placeFailure(error: unknown): CheckoutFailure {
       return { kind: 'retry', message: 'This cafe is paused right now, so it takes no new orders. If you sent this order before, check Your orders.', untilOrderable: true }
     case 'TOO_MANY_UNPAID_ORDERS':
       return { kind: 'stop', message: apiError.message }
+    case 'GUEST_ORDERS_FULL':
+      return { kind: 'account', message: apiError.message }
     case 'HUMAN_CHECK_CANCELLED':
       return { kind: 'check', message: 'Your order wasn\'t placed: the browser check wasn\'t finished. Your items and name are still here.' }
     case 'HUMAN_CHECK_FAILED':
