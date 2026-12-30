@@ -3,10 +3,11 @@ import { admin, anonymous, haveIBeenPwned, organization } from 'better-auth/plug
 import type { AuthContext } from 'better-auth'
 import type { ServerAuthConfig } from '@nuxtjs/better-auth/config'
 import { verifyJWT } from 'better-auth/crypto'
+import { tryGuardedBatch } from '#server/utils/batch'
 import type { Db } from '#server/utils/batch'
 import { clientAddress } from '#server/utils/client-address'
 import { newId } from '#server/utils/ids'
-import { outboxStatement } from '#server/features/platform'
+import { log } from '#server/utils/log'
 import { authEndpointAllowlist } from './auth-endpoints'
 import { googleTwoFactor, isGoogleCallback } from './google-two-factor'
 import { keepGuestProof } from './guest-proof'
@@ -24,6 +25,8 @@ const DAY = 24 * 60 * MINUTE
 export interface IdentityAuthSettings {
   /** The database Better Auth uses (NuxtHub's), for the outbox and customer profiles. */
   db: Db
+  /** Better Auth's secret: the key that hides receivers in the email counts (D327). */
+  secret?: string
   /** The public site URL (`NUXT_PUBLIC_SITE_URL`); the only origin trusted besides dev origins. */
   siteUrl?: string
   /** Check new passwords against Have I Been Pwned. Off only in tests (it calls an external API). */
@@ -43,10 +46,17 @@ function perAddress(limit?: AuthLimit) {
   return (request: Request, own: AuthLimit) => clientAddress(request.headers.get('cf-connecting-ip')) ? limit ?? own : false
 }
 
-/** Queues an account email (verification, reset); `platform:deliver-outbox` sends it. */
-async function queueMail(db: Db, kind: string, to: string, url: string) {
-  // Account emails are the platform's, not a cafe's (D138).
-  await db.batch([outboxStatement(db, null, kind, { to, url })])
+/**
+ * Queues an account email (verification, reset); `platform:deliver-outbox` sends it. Past the
+ * receiver's limit (D327) nothing is sent and the caller isn't told: the answer never says whether
+ * an account exists.
+ */
+async function queueMail(settings: Pick<IdentityAuthSettings, 'db' | 'secret'>, kind: string, to: string, url: string) {
+  const { db, secret = '' } = settings
+  // Loaded here: the module reads this file to build the schema the repository imports.
+  const { accountMailStatements } = await import('./account-mail.repository')
+  const queued = await tryGuardedBatch(db, await accountMailStatements(db, secret, { kind, to, url }, new Date()))
+  if (!queued) log('info', 'Account email not sent: the receiver\'s hourly limit', { kind })
 }
 
 /**
@@ -128,7 +138,7 @@ function googleRefusal(flags: ProtectedAccountFlags): GoogleRefusal | undefined 
  * Our Better Auth configuration (docs/server/security.md, D45, D47). `server/auth.config.ts` passes
  * it to `defineServerAuth`; the identity tests run it against the real migration.
  */
-export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true, humanCheck, google }: IdentityAuthSettings) {
+export function identityAuthOptions({ db, secret, siteUrl, checkBreachedPasswords = true, humanCheck, google }: IdentityAuthSettings) {
   return {
     // An OAuth failure without a usable state ignores errorCallbackURL. It must still end in the
     // popup's callback page, not Better Auth's error page or (in production) the home page.
@@ -229,14 +239,14 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
       requireEmailVerification: false,
       resetPasswordTokenExpiresIn: 60 * MINUTE,
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: async ({ user, url }) => queueMail(db, MAIL_KINDS.resetPassword, user.email, url),
+      sendResetPassword: async ({ user, url }) => queueMail({ db, secret }, MAIL_KINDS.resetPassword, user.email, url),
     },
     emailVerification: {
       sendOnSignUp: true,
       // The link needs the account's own session already (D316).
       autoSignInAfterVerification: false,
       expiresIn: DAY,
-      sendVerificationEmail: async ({ user, url }) => queueMail(db, MAIL_KINDS.verifyEmail, user.email, url),
+      sendVerificationEmail: async ({ user, url }) => queueMail({ db, secret }, MAIL_KINDS.verifyEmail, user.email, url),
     },
     // No customer profile at sign-up: an account is the platform's, and Better Auth's request names
     // no cafe. Each cafe's profile (member code) is made when the account first uses that cafe
@@ -371,7 +381,8 @@ export function identityAuthOptions({ db, siteUrl, checkBreachedPasswords = true
         // Counted by RATE_LIMIT_GUESTS instead (server/utils/rate-limit.ts), sized for a cafe's shared Wi-Fi.
         '/sign-in/anonymous': false,
         // Asked on every page load (signed in or not), and nothing to guess: the cookie's token is
-        // long and random. Counting it would cost a D1 read and write per visit (D1 has one writer).
+        // long and random. Counting it here would cost a D1 read and write per visit (D1 has one
+        // writer), so RATE_LIMIT_SESSION counts it, without the database (D327).
         '/get-session': false,
         // Everything else keeps Better Auth's own numbers, two-step codes (3 in 10 seconds) included.
         // Last, because the first match applies.

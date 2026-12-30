@@ -123,6 +123,34 @@ export function requireUnpaidAtMost(db: Db, tenantId: string, customerId: string
   return requireAtMost(db, db.$count(orders, dueUnpaid(tenantId, customerId, now)), max)
 }
 
+/**
+ * A guest's orders carry the guest's name; they lose it when they join an account (`guestBuyer`).
+ * Read from the branch's orders in play (`orders_active_queue_idx`): the fixed literals match that
+ * index's condition, and each `+` keeps SQLite off an index over the cafe's or every cafe's orders.
+ */
+const waitingGuestOrders = (tenantId: string, branchId: string, now: Date) => inTenant(
+  orders,
+  tenantId,
+  eq(orders.branchId, branchId),
+  sql`${orders.status} in ('awaiting_payment', 'preparing', 'ready')`,
+  sql`+${orders.status} = 'awaiting_payment'`,
+  sql`+${orders.paymentDueAt} > ${sql.param(now, orders.paymentDueAt)}`,
+  isNotNull(orders.guestName),
+)
+
+/** Unpaid guest orders still due at one branch (D327). */
+export async function countWaitingGuestOrders(db: Db, tenantId: string, branchId: string, now: Date): Promise<number> {
+  return db.$count(orders, waitingGuestOrders(tenantId, branchId, now))
+}
+
+/**
+ * A guard for a guest order's batch, after the insert: the branch has at most `max` of them waiting,
+ * this one included.
+ */
+export function requireWaitingGuestOrdersAtMost(db: Db, tenantId: string, branchId: string, now: Date, max: number): Statement {
+  return requireAtMost(db, db.$count(orders, waitingGuestOrders(tenantId, branchId, now)), max)
+}
+
 export interface OrderRow {
   id: string
   tenantId: string

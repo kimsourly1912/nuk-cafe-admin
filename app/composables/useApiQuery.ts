@@ -16,6 +16,9 @@ export interface ApiQueryOptions<T, DefaultT> extends AsyncDataOptions<T, T, nev
   anyIdentity?: boolean
 }
 
+/** Not `retryable` alone: a 429 is safe to keep reading through, but its write must wait. */
+const keepsData = (error: ApiError) => error.retryable || error.kind === 'rate_limited'
+
 /**
  * `useAsyncData` for API reads, with the same shape as `useMutation`:
  * `pending` is a boolean and `error` is already an `ApiError` (user-safe `message`, `kind`).
@@ -100,7 +103,8 @@ export function useApiQuery<T, DefaultT = undefined>(
     if (staleTime !== undefined && data.value != null && !queryRunning(toValue(key)) && queryAge(toValue(key)) >= staleTime) void refresh()
   }
 
-  // Keep what was shown when a refresh fails for the connection or the server (D150). Nuxt resets
+  // Keep what was shown when a refresh fails for the connection or the server (D150), or is asked to
+  // wait (429, D327): none of them says the data is gone, or the person signed out. Nuxt resets
   // `data` to its default on any error, which emptied the counter's board and the customer's order
   // page on a Wi-Fi drop (and stopped the order page's polling). Nuxt's failure path sets a new
   // error and then resets `data` in the same tick; only that reset is undone, synchronously, so
@@ -119,7 +123,7 @@ export function useApiQuery<T, DefaultT = undefined>(
       justFailed = false
       return
     }
-    const keep = justFailed && last?.key === toValue(key) && rawError.value != null && ApiError.from(rawError.value).retryable
+    const keep = justFailed && last?.key === toValue(key) && rawError.value != null && keepsData(ApiError.from(rawError.value))
     justFailed = false
     if (!keep || !last) {
       last = null

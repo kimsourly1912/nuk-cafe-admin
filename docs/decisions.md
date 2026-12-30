@@ -3908,6 +3908,20 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Decision:** show Request a cafe on the home page at every width. Use Your request for a pending or rejected application. Keep the request address through sign-in, sign-up and email verification so the applicant can continue to the form.
 - **Consequences:** Your cafes explains what happens after submission and points an approved owner to Admin. The existing platform review and account requirements apply. Follows D221 and D288.
 
+### D327: Release hardening: keys per step, a release check, and limits where there were none (2026-12-30)
+
+- **Context:** the owner asked for one pass over the release path and the request limits before more cafes join.
+- **Decision:**
+  - **Keys only on the steps that use them.** The app is built in a job without secrets and handed to the deploy job as an artifact of the same run. Deploy jobs install without install scripts and without the shared package cache. A test keeps this true for every workflow.
+  - **A release check** (`scripts/check-release.mjs`) compares the built `wrangler.json` with the environment it is for, and refuses a build that has a secret's value in it. Production's smoke check also asks for a 401.
+  - **A missing limit is logged,** once per Worker instance, and still lets the request through.
+  - **`/api/health` reuses its answer for 10 seconds** per Worker instance, failures too. It judges the jobs as they will be when the answer ends, so an alert comes no later. Still no limit per address (D244).
+  - **30 unpaid guest orders may wait at one branch.** Counted in the order's own batch. Customers with an account, the counter, payments and retries are never affected.
+  - **3 account emails an hour to one receiver,** for password resets and for confirmations separately. Over it, the answer is the same and nothing is sent. No daily limit: a reset link works for 60 minutes and a new one doesn't cancel it.
+  - **Every rendered page counts in `RATE_LIMIT_PAGES`,** and the session check has its own limit, 600 a minute per address. The browser treats a 429 there as "try again", never as signed out.
+- **Alternatives:** a table for the emails: a migration for rows that live one hour; `verification` already holds such rows and is cleaned by Better Auth. Its `rate_limit` table: Better Auth deletes rows there by its own, shorter windows. A limit per address for guest orders: a cafe's Wi-Fi is one address.
+- **Consequences:** no migration. A new limit in `rate-limit.ts` must be in `RATE_LIMITS`, or the release check stops the deploy. A database failure that starts within 10 seconds after a good answer can be seen by the watchdog one check later. Changes D321 (`get-session` was never counted); follow-up to D121, D156, D224, D244 and D325.
+
 ### D328: Cafe plans: Free, Regular and Business, set by a super admin (2026-12-30)
 
 - **Context:** QT2 (the commercial plan) was open, so T3 couldn't start. The owner chose three plans, their prices and limits ([cafe plans](plans/cafe-plans.md)), built in four steps. Step 1 stores and shows plans and locks nothing.

@@ -6,24 +6,25 @@ import { apiError, ErrorCodes } from '#server/utils/errors'
 import { log } from '#server/utils/log'
 
 /**
- * Rate limits per client address: a cafe's pages (`/c/**`), photos (`/media/**`), making a guest,
- * the public API and placing orders (a cafe's `/api/c/<slug>/public/**`, the global table scan
+ * Rate limits per client address: every page the Worker renders (D321, D327), photos (`/media/**`),
+ * who is signed in (`/api/auth/get-session`), making a guest, the public API and placing orders (a cafe's `/api/c/<slug>/public/**`, the global table scan
  * `/api/tables/**`, a cafe's profile `/api/cafes/**`, browser reports `/api/client-errors` and
  * leaked-password ranges `/api/password-ranges/**`, D121, D140, D143, D149, D210), counted with
  * Cloudflare's Workers rate-limit bindings. The first rule whose prefix matches applies. Limits are
  * generous on purpose: customers in the cafe share its Wi-Fi, so one address can be many people.
  * A rule's numbers live in the Worker's configuration (nuxt.config.ts → `ratelimits`).
  *
- * Where no binding exists (the dev server, tests, the e2e build), nothing is limited. Cloudflare
+ * Where no binding exists (the dev server, tests, the e2e build), nothing is limited; a deployed
+ * Worker without one says so in its log. Cloudflare
  * counts per location and lets a few requests past a limit: this bounds abuse, it isn't a quota.
  */
 // `/api/health` stays outside on purpose (D244): the watchdog Worker calls it from outside the zone,
 // and Cloudflare gives every such Worker request one shared address (`2a06:98c0:3600::103`), so a
 // limit keyed on it would let anyone's Worker make the watchdog report production down.
 export const RATE_LIMIT_RULES = [
-  // A cafe's pages (D321): the menu is rendered here, and every page looks its cafe up.
-  { prefix: '/c/', binding: 'RATE_LIMIT_PAGES' },
   { prefix: '/media/', binding: 'RATE_LIMIT_MEDIA' },
+  // Read on every page load (D327), so generous: the browser treats a refusal as "try again", never as signed out.
+  { prefix: '/api/auth/get-session', exact: true, binding: 'RATE_LIMIT_SESSION' },
   // Place order without an account makes a guest (D156): never tighter than placing the order.
   { prefix: '/api/auth/sign-in/anonymous', exact: true, method: 'POST', binding: 'RATE_LIMIT_GUESTS' },
   // Deleting an account (D237): each try checks a password, so few a minute.
@@ -49,10 +50,17 @@ export const RATE_LIMIT_RULES = [
   { prefix: '/api/account/providers', exact: true, binding: 'RATE_LIMIT_PUBLIC' },
 ] as const satisfies readonly { prefix: string, exact?: boolean, method?: string, binding: string }[]
 
-/** The rule for a request: the first whose prefix (and method, when it names one) matches. */
+/**
+ * Everything outside `/api/` that no rule names (D327): a page, also an unknown address, which renders
+ * one. Built files (`/_nuxt/**`) are served before the Worker and never get here.
+ */
+const PAGE_RULE = { binding: 'RATE_LIMIT_PAGES' } as const
+
+/** The rule for a request: the first whose prefix (and method, when it names one) matches, else the pages'. */
 export function rateLimitRule(path: string, method: string) {
   const named = rateLimitPath(path)
   return RATE_LIMIT_RULES.find(rule => ('exact' in rule && rule.exact ? named === rule.prefix : named.startsWith(rule.prefix)) && (!('method' in rule) || rule.method === method))
+    ?? (/^\/api(?:\/|$)/.test(named) ? undefined : PAGE_RULE)
 }
 
 /**
@@ -100,7 +108,7 @@ export function accountRateLimit(group: CostGroup | undefined, path: string, met
   return group && GROUP_LIMITS[group]
 }
 
-export type RateLimitBinding = (typeof RATE_LIMIT_RULES)[number]['binding'] | (typeof ACCOUNT_RATE_LIMIT_RULES)[number]['binding'] | (typeof GROUP_LIMITS)[keyof typeof GROUP_LIMITS]
+export type RateLimitBinding = (typeof RATE_LIMIT_RULES)[number]['binding'] | typeof PAGE_RULE['binding'] | (typeof ACCOUNT_RATE_LIMIT_RULES)[number]['binding'] | (typeof GROUP_LIMITS)[keyof typeof GROUP_LIMITS]
 
 /** Cloudflare's binding (`env.X.limit({ key })`); a stand-in in tests. */
 export interface RateLimiter {
@@ -148,6 +156,7 @@ export async function enforceRateLimit(event: H3Event) {
   const address = getHeader(event, 'cf-connecting-ip')
   // Cloudflare always sends one, so the log should never have this line.
   if (!clientAddress(address)) log('warn', 'No client address; request not rate limited', {}, event)
+  warnWhenMissing(event, limiters, rateLimitRule(event.path, event.method)?.binding)
   await refuseWhenLimited(event, 'connection', () => checkRateLimit({ path: event.path, method: event.method, address, limiters }))
 }
 
@@ -160,7 +169,20 @@ export async function enforceAccountRateLimit(event: H3Event, userId: string) {
   if (!limiters || event.context.accountCounted) return
   event.context.accountCounted = true
   const group = (event.context.costGroup as CostGroup | undefined) ?? fileRouteCostGroup(event.method, event.path)
+  warnWhenMissing(event, limiters, accountRateLimit(group, event.path, event.method))
   await refuseWhenLimited(event, 'account', () => checkAccountRateLimit({ group, path: event.path, method: event.method, userId, limiters }))
+}
+
+const missingLimits = new Set<RateLimitBinding>()
+
+/**
+ * A limit the deployed Worker has no binding for: its requests pass, so say it once per limit and
+ * Worker instance (D327). `scripts/check-release.mjs` stops such a build before it is deployed.
+ */
+function warnWhenMissing(event: H3Event, limiters: RateLimiters, binding: RateLimitBinding | undefined) {
+  if (import.meta.dev || !binding || limiters[binding] || missingLimits.has(binding)) return
+  missingLimits.add(binding)
+  log('warn', 'Rate limit missing; requests not limited', { binding }, event)
 }
 
 async function refuseWhenLimited(event: H3Event, who: 'connection' | 'account', check: () => Promise<RateLimitOutcome>) {

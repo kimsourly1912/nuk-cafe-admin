@@ -6,6 +6,10 @@
 
 - [#453](https://github.com/kimsourly1912/nuk-cafe-admin/pull/453) stores each cafe's plan (Free, Regular, Business) and lets a super admin see and change it (migration 0075, D328, answers QT2). Nothing is locked. Next: server checks ([plan](plans/cafe-plans.md)).
 
+### Release hardening (2026-12-30)
+
+- [#452](https://github.com/kimsourly1912/nuk-cafe-admin/pull/452) gives deploy keys only to the steps that use them, checks each build before its deploy, and adds limits for waiting guest orders, account emails, rendered pages and the session check (D327). No migration.
+
 ### Agents ask before starting other agents (2026-12-30)
 
 - [#451](https://github.com/kimsourly1912/nuk-cafe-admin/pull/451) adds a "Work alone" rule to `AGENTS.md` and an ask permission for the `Agent` and `Workflow` tools in `.claude/settings.json`. The question itself is not yet tested in a real session.
