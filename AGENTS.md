@@ -5,6 +5,7 @@ Shared rules for all coding agents. NUK Cafe is one Nuxt full stack app: custome
 ## Essential rules
 
 - Preserve security, permissions, payment and data integrity. Unresolved business or authorization policy is an owner decision: record the question in [open questions](docs/open-questions.md), continue independent work and defer affected behavior; never encode a guess.
+- Work alone. Before any subagent, workflow or agent team, even if a skill starts them: tell the owner how many agents, that it can use up the usage limit, and a cheaper way, then wait for a yes.
 - A Better Auth organization is a **cafe/tenant**, not a branch (D135). Tenant-owned rows carry `tenant_id`; every query names the tenant; relationships stay within it. New tables/queries need a two-cafe isolation test. Permissions are checked on the server; platform superadmins do not gain access to cafe data.
 - Cafe pages use `/c/<slug>/…`, cafe APIs `/api/c/<slug>/…`. Use `useTenantPath()` for links and `apiClient` for our API (D291; `apiFetch` only for the file routes the contract plan lists); changing cafes is a full page load. Account pages, `/cafes`, `/table/<token>` and `/platform/**` are platform routes. `/admin` and `/counter` below mean paths inside the cafe.
 - Every edit sends the version read (409 on stale). Server writes use one atomic `db.batch` with guards and audit in that batch; money/points/vouchers need idempotency keys. Never delete orders or ledgers. Read the domain's integrity rules before changing a write.
