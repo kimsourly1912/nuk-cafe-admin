@@ -1,4 +1,5 @@
 import { formatDate } from '~/utils/date-format'
+import { planText } from './plan'
 import type { ActivityEntry, ActivityPerson, PlatformAction } from '#shared/contracts/platform-activity'
 
 /**
@@ -26,6 +27,7 @@ export const ACTION_LABELS: Record<PlatformAction, string> = {
   'platform.cafe_request.update': 'Cafe request edited',
   'platform.cafe_request.approve': 'Cafe request approved',
   'platform.cafe_request.reject': 'Cafe request rejected',
+  'tenant.plan.change': 'Plan changed',
 }
 
 const NOTE_FIELDS: Record<string, string> = { contactName: 'contact person', contactPhone: 'phone', notes: 'notes' }
@@ -46,6 +48,8 @@ export function activitySubject(entry: ActivityEntry): string | null {
       return `${personName(entry.previousOwner)} → ${personName(entry.account)}${details.newAccount ? ' (a new account)' : ''}`
     case 'tenant.slug.change':
       return details.from && details.to ? `/c/${details.from} → /c/${details.to}` : null
+    case 'tenant.plan.change':
+      return details.plan ? `${planText(details.plan.from)} → ${planText(details.plan.to)}` : null
     case 'platform.cafe_request.update':
       return `${personName(entry.account)}${details.fields?.length ? `: changed ${details.fields.join(', ')}` : ''}`
     case 'tenant.notes.update':

@@ -1,7 +1,11 @@
 <script setup lang="ts">
 /**
- * One day for a promotion (M1, D163): a button showing it ("Thu, 15 Oct 2026") that opens a
- * calendar. `YYYY-MM-DD` in and out; `min` greys out earlier days.
+ * One calendar day: a button showing it ("Thu 15 Oct 2026") that opens a calendar. `YYYY-MM-DD` in
+ * and out, the same in every time zone; `min` greys out earlier days. A day with a time of day is
+ * `<DateTimeInput>`.
+ *
+ * @example
+ * <DayInput v-model="state.paidUntil" label="Paid until" />
  */
 import type { DateValue } from '@internationalized/date'
 import { parseDate } from '@internationalized/date'

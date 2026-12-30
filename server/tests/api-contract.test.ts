@@ -356,7 +356,7 @@ describe('update procedures', () => {
   }
 
   /** Version 0 is "not saved yet": the first save creates the row, and loses to another first save. */
-  const FROM_ZERO = ['admin.exchangeRates.set', 'platform.tenants.updateNotes', 'admin.layout.save', 'admin.khqr.save', 'admin.khqr.saveToken']
+  const FROM_ZERO = ['admin.exchangeRates.set', 'platform.tenants.updateNotes', 'platform.tenants.updatePlan', 'admin.layout.save', 'admin.khqr.save', 'admin.khqr.saveToken']
 
   type Schema = v.GenericSchema & { entries?: Record<string, Schema>, options?: Schema[], item?: Schema }
   const inputOf = (name: string) => (procedureOf(name)['~orpc'] as unknown as { inputSchema?: Schema }).inputSchema

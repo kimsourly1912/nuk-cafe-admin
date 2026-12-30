@@ -1,9 +1,11 @@
 import { refDebounced } from '@vueuse/core'
 import type { AddOwnerInput, ChangeTenantSlugInput, CreateTenantInput, PlatformOwner, RemoveOwnerInput, SuspendTenantInput, TenantDetail, TenantListQuery, TenantOwner, TransferOwnerInput, UpdateTenantNotesInput } from '#shared/contracts/tenants'
 import { OWNER_SEARCH_MIN } from '#shared/contracts/tenants'
+import type { UpdateTenantPlanInput } from '#shared/contracts/plans'
 import type { OpenSupportInput } from '#shared/contracts/support'
 import type { CreateAttempt, CreateOnceRequest } from '~/utils/create-once'
 import type { CafeForm } from '../schemas/cafe-form'
+import { planText, samePlan } from '../schemas/plan'
 import { isScreenStale, sendAndReadBack } from '../utils/read-back'
 
 /** Pausing, resuming, moving one cafe and changing its owners must never overlap: all take this record lock. */
@@ -244,6 +246,25 @@ export function useCafeMutations() {
     },
   )
 
+  // The plan has its own version too (D328). The database holds two at once apart, not this lock.
+  const updatePlan = useMutation(
+    ({ cafe, body }: { cafe: TenantDetail, body: UpdateTenantPlanInput }) =>
+      change(cafe, {
+        send: () => apiClient.platform.tenants.updatePlan({ tenantId: cafe.id, ...body }),
+        isDone: latest => latest.plan.version > 0 && samePlan(latest.plan, body),
+        toResult: latest => latest,
+        states: { done: `${cafe.name} is on ${planText(body)}`, notDone: `${cafe.name} isn't on ${planText(body)}` },
+      }),
+    {
+      id: 'platform:change-cafe-plan',
+      onError: refreshStale,
+      key: ({ cafe }) => cafe.id,
+      successMessage: (_, { cafe, body }) => `${cafe.name} is on ${planText(body)}`,
+      errorMessage: ({ cafe }) => `Could not change ${cafe.name}'s plan`,
+      invalidate: ['platform'],
+    },
+  )
+
   // Opening a cafe as support (P5, D193): the dialog leaves for the cafe's admin, so no toast.
   const openSupport = useMutation(
     ({ cafe, body }: { cafe: TenantDetail, body: OpenSupportInput }) =>
@@ -266,6 +287,7 @@ export function useCafeMutations() {
     removeOwner,
     transferOwner,
     updateNotes,
+    updatePlan,
     /** Any change in flight for this cafe: its actions wait. */
     isBusy: (id: string) => [suspend, resume, changeSlug, addOwner, removeOwner, transferOwner].some(mutation => mutation.isPending(id)),
   }

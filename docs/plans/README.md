@@ -20,7 +20,8 @@ Status of every plan, checked against GitHub and the code on 2026-12-05 (D296). 
 | [google-auth](google-auth.md) | Active | Built; a real (not mocked) Google sign-in on staging is still unverified |
 | [ai-assistant](ai-assistant.md) | Active | Off in production (D324). 9.0 and 9.1 built; 9.2 (menu drafts) and 9.3 (wording) never built: ask the owner first |
 | [marketing](marketing.md) | Active | M1 and M2a merged (PRs #110, #111); M2b Facebook blocked on QM1 |
-| [multi-tenant](multi-tenant.md) | Active | T0–T2 built; T3 (sign-up, plans, billing) waits for QT2 |
+| [multi-tenant](multi-tenant.md) | Active | T0–T2 built; T3's plans: [cafe-plans](cafe-plans.md); self sign-up later |
+| [cafe-plans](cafe-plans.md) | Active | Step 1 of 4 built (D328): plans stored, nothing locked. Steps 2–4: server checks, owner screens and prices, locking |
 | [cloudflare-improvements](cloudflare-improvements.md) | Active | The owner's security checklist (D244) |
 | [tester-docs](tester-docs.md) | Frozen (D320) | None; the pages stay as they are |
 | [app-docs](app-docs.md) | Frozen (D320) | The whole app at `/docs`: 44 screen pages, behaviours, how it's built, demo script (D300); section tabs layout (D301); flow docs standard, Table QR as its example (D302); zoomable diagrams, coloured code, steps and terms in place (D303); a flow map on each flow page (D304) |

@@ -570,6 +570,8 @@ Weekly windows (availability rules, branch hours) are minutes after midnight in 
 />
 ```
 
+**`<DayInput>`** (`app/components/DayInput.vue`) is one calendar day (`YYYY-MM-DD`), the same in every time zone: a button shows "Mon 19 Oct 2026" and opens a `UCalendar`. `label` names it, `min` greys out earlier days. Used by a promotion's dates and a cafe's plan.
+
 ---
 
 ## `useReorderTransition`

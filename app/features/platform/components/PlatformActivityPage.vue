@@ -117,7 +117,7 @@ const columns: TableColumn<ActivityEntry>[] = [
 
     <template #body>
       <p class="text-sm text-muted">
-        What the platform team did: cafes, owners, notes and accounts. A cafe's own staff's changes aren't listed here.
+        What the platform team did: cafes, owners, plans, notes and accounts. A cafe's own staff's changes aren't listed here.
       </p>
 
       <ApiErrorAlert
@@ -171,6 +171,12 @@ const columns: TableColumn<ActivityEntry>[] = [
           >
             Reason: {{ entry.details.reason }}
           </p>
+          <p
+            v-if="entry.details.note"
+            class="break-words text-muted"
+          >
+            Note: {{ entry.details.note }}
+          </p>
           <p class="text-muted">
             {{ actorName(entry) }} · {{ formatDateTime(entry.at) }}
           </p>
@@ -209,6 +215,12 @@ const columns: TableColumn<ActivityEntry>[] = [
               class="break-words text-muted"
             >
               Reason: {{ row.original.details.reason }}
+            </p>
+            <p
+              v-if="row.original.details.note"
+              class="break-words text-muted"
+            >
+              Note: {{ row.original.details.note }}
             </p>
           </div>
         </template>

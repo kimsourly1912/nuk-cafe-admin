@@ -1,5 +1,7 @@
+import * as v from 'valibot'
 import type { ActivityDetails, ActivityEntry, ActivityPerson, ActivityQuery, PlatformAction, PlatformOverview } from '#shared/contracts/platform-activity'
 import { PLATFORM_ACTIONS } from '#shared/contracts/platform-activity'
+import { planValuesSchema } from '#shared/contracts/plans'
 import type { Page } from '#shared/contracts/common'
 import { totalPages } from '#shared/contracts/common'
 import type { Db } from '#server/utils/batch'
@@ -54,6 +56,10 @@ function detailsOf(metadata: Record<string, unknown>): ActivityDetails {
   if (Array.isArray(metadata.fields)) details.fields = metadata.fields.filter((field): field is string => typeof field === 'string')
   if (typeof metadata.newAccount === 'boolean') details.newAccount = metadata.newAccount
   if (typeof metadata.staysStaff === 'boolean') details.staysStaff = metadata.staysStaff
+  const from = v.safeParse(planValuesSchema, metadata.from)
+  const to = v.safeParse(planValuesSchema, metadata.to)
+  if (from.success && to.success) details.plan = { from: from.output, to: to.output }
+  if (text(metadata.note)) details.note = text(metadata.note)
   return details
 }
 

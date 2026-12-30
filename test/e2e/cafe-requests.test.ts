@@ -8,6 +8,7 @@ import type { PlatformSession, TenantDetail } from '../../shared/contracts/tenan
 import type { MockHandler } from './support/mock-api'
 import { allowBrowserProblems } from './support/browser-problems'
 import { failures, loseAnswers, MockFailure, mockApi, setupE2e, toast } from './support/mock-api'
+import { FREE_PLAN } from './support/plans'
 
 await setupE2e()
 
@@ -223,7 +224,7 @@ const DETAIL: CafeRequestDetail = {
 }
 const CAFE: TenantDetail = {
   id: 'cafe-9', name: 'Brown Bean', slug: 'brown-bean', status: 'active', suspendedReason: null, createdAt: '2026-11-28T04:00:00.000Z', version: 1,
-  usage: { branches: 1, staff: 1, ordersLast30Days: 0, lastOrderAt: null }, activeOwners: 1,
+  usage: { branches: 1, staff: 1, ordersLast30Days: 0, lastOrderAt: null, paidOrdersThisMonth: 0 }, plan: FREE_PLAN, activeOwners: 1,
   owners: [{ ...BEA, banned: false, staffAccess: false }], formerSlugs: [],
   notes: { contactName: 'Bea Brown', contactPhone: '+85512345678', notes: null, version: 1, updatedAt: null }, support: null,
 }

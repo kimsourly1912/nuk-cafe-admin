@@ -7,6 +7,7 @@ import type { AddedOwner, AddOwnerInput, OwnerChange, PlatformOwner, PlatformSes
 import { allowBrowserProblems } from './support/browser-problems'
 import type { MockHandler } from './support/mock-api'
 import { deferred, failures, loseAnswers, MockFailure, mockApi, paginatedHandler, setupE2e, toast } from './support/mock-api'
+import { FREE_PLAN } from './support/plans'
 
 await setupE2e()
 
@@ -37,7 +38,7 @@ function cafeOf(overrides: Partial<TenantDetail> = {}): TenantDetail {
     suspendedReason: null,
     createdAt: '2026-10-01T03:00:00.000Z',
     version: 4,
-    usage: { branches: 1, staff: 3, ordersLast30Days: 12, lastOrderAt: null },
+    usage: { branches: 1, staff: 3, ordersLast30Days: 12, lastOrderAt: null, paidOrdersThisMonth: 0 }, plan: FREE_PLAN,
     formerSlugs: [],
     notes: { contactName: null, contactPhone: null, notes: null, version: 0, updatedAt: null },
     support: null,

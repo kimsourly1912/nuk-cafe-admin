@@ -14,7 +14,7 @@ Checked against `main` `c4af7f8` and GitHub on 2026-12-22. Read only when resumi
 - **Closed without merging, no reason recorded:** #258 (time spent preparing/waiting for pickup) and #261 (account layout polish). Ask before redoing them.
 - **Security checklist (D244):** the owner works through the [owner security checklist](plans/cloudflare-improvements.md#owner-security-checklist-d244).
 - **Small owner items:** the platform page's contact line waits for the Telegram contact ([progress](progress.md#the-platforms-page-at--d221-follow-up-2026-10-27)); installable apps' iOS check and the platform logo ([progress](progress.md#installable-counter-and-admin-d202-2026-10-24)).
-- **Business decisions:** the [open questions](open-questions.md) (unconfirmed Telegram report copies, manual KHQR returns, checkout recovery, QT2, QT3, QM1, QV2: the sign-in copy promises points). Never build on a guess.
+- **Business decisions:** the [open questions](open-questions.md) (unconfirmed Telegram report copies, manual KHQR returns, checkout recovery, QT3, QM1, QV2: the sign-in copy promises points). Never build on a guess.
 
 **Production** is live at `https://angder.app` since 2026-10-26 (staging `https://staging.angder.app`). Its database was replaced on 2026-12-22 by an empty one in Singapore (D312): until the owner releases that change, the site has no database, and afterwards the first super admin and the cafes are made again. Deploys are manual on `main` behind the `production` environment's reviewer ([operations → Production](server/operations.md#production-step-82-d211)).
 
@@ -29,7 +29,7 @@ Each is its own step and branch.
 - **Shop designer after the pilot:** 4a's finish (the flag removed, the storefront sign), then 4b–4d ([scenes plan](plans/shop-designer-scenes.md), D274); the Studio per-floor 3D rebuild after measuring on a real device ([Studio builder plan](plans/studio-builder.md)).
 - **AI assistant 9.2 and 9.3 (planned, never built):** menu item drafts from a description and improved wording ([plan](plans/ai-assistant.md)); only the feature names are reserved in `shared/contracts/assistant.ts`. Ask the owner whether they are still wanted before starting.
 - **API contract A6 (outside access):** waits for the owner's answers in the [plan](plans/api-contract.md).
-- **Not scheduled on purpose:** live updates (pushes) wait until the counter's 10-second delay is a real complaint or polling volume matters ([plan](plans/live-updates.md#when-to-do-it)); self sign-up and billing wait for QT2.
+- **Not scheduled on purpose:** live updates (pushes) wait until the counter's 10-second delay is a real complaint or polling volume matters ([plan](plans/live-updates.md#when-to-do-it)); self sign-up waits; plans are being built in four steps ([cafe plans](plans/cafe-plans.md)).
 
 ## Architecture in use
 

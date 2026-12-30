@@ -1,7 +1,8 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { idempotent, nameSchema, nullableString, optionalEnumParam, optionalParam, optionalTextSchema, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath } from './common'
+import { idempotent, nameSchema, nullableString, optionalEnumParam, optionalParam, optionalTextSchema, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath, withPathPipe } from './common'
 import { phoneSchema } from './phone'
+import { PLAN_FILTERS, tenantPlanSchema, updateTenantPlanSchema } from './plans'
 import { tenantSupportSchema } from './support'
 
 /**
@@ -113,6 +114,8 @@ export const tenantListQuerySchema = v.object({
   search: optionalParam(v.pipe(v.string(), v.trim(), v.maxLength(100))),
   status: optionalEnumParam(TENANT_STATUSES),
   owner: optionalEnumParam(OWNER_FILTERS),
+  /** Cafes whose plan needs a look (D328). */
+  plan: optionalEnumParam(PLAN_FILTERS),
 })
 export type TenantListQuery = v.InferOutput<typeof tenantListQuerySchema>
 
@@ -199,6 +202,8 @@ export const tenantUsageSchema = v.object({
   /** Orders placed in the last 30 days, at every branch. */
   ordersLast30Days: v.number(),
   lastOrderAt: nullableString,
+  /** Orders paid this calendar month in Phnom Penh, refunded ones too (D328). */
+  paidOrdersThisMonth: v.number(),
 })
 export type TenantUsage = v.InferOutput<typeof tenantUsageSchema>
 
@@ -212,6 +217,8 @@ export const tenantSummarySchema = v.object({
   /** Send it back with every change (409 when someone changed the cafe meanwhile). */
   version: v.number(),
   usage: tenantUsageSchema,
+  /** The cafe's plan now (D328). Nothing is limited by it yet. */
+  plan: tenantPlanSchema,
   /** Owners who can sign in (not banned); 0 = "No active owner" (D186, D189). */
   activeOwners: v.number(),
 })
@@ -347,6 +354,10 @@ export const platformTenantsContract = {
   updateNotes: oc
     .route({ method: 'PUT', path: '/platform/tenants/{tenantId}/notes', tags: TENANTS, summary: 'Replace the platform team\'s notes' })
     .input(withPath(tenantPath, updateTenantNotesSchema))
+    .output(tenantDetailSchema),
+  updatePlan: oc
+    .route({ method: 'PUT', path: '/platform/tenants/{tenantId}/plan', tags: TENANTS, summary: 'Change a cafe\'s plan', description: 'Stores the plan and its history; no limit is enforced yet (D328).' })
+    .input(withPathPipe(tenantPath, updateTenantPlanSchema))
     .output(tenantDetailSchema),
   owners: {
     add: idempotent({ method: 'POST', path: '/platform/tenants/{tenantId}/owners', tags: TENANTS, summary: 'Add an owner', description: 'Needs a fresh password confirmation (D246). A retry never repeats a new account\'s password (`passwordLost`).' })

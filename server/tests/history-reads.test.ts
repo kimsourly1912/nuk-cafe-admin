@@ -6,8 +6,9 @@ import { getPlatformProxy } from 'wrangler'
 import { countBannedAccounts } from '#server/features/identity'
 import { listAccounts } from '#server/features/identity/accounts.repository'
 import { idleGuests } from '#server/features/identity/guests.repository'
-import { counterQueueRows, countWaitingGuestOrders, customerOrderRows, finishedOrderRows } from '#server/features/orders/orders.repository'
+import { counterQueueRows, countWaitingGuestOrders, customerOrderRows, finishedOrderRows, paidOrderCountsQuery } from '#server/features/orders/orders.repository'
 import { summaryRows } from '#server/features/orders/reports.repository'
+import { listTenants } from '#server/features/tenants/tenants.repository'
 import { accountsCreatedFor, listAuditEvents, outboxHealth } from '#server/features/platform'
 import { createUser, insertBranch, migrationFiles } from '#server/tests/support/db'
 import type { Db } from '#server/utils/batch'
@@ -56,8 +57,8 @@ it('reads few rows however long the history, with no, old, sampled and fresh pla
       await d1.batch([
         d1.prepare(`${series(rows)} INSERT INTO user (id, name, email, email_verified, is_anonymous, anonymized_at, created_at, updated_at)
           SELECT '${prefix}guest-' || i, 'Guest', '${prefix}guest-' || i || '@example.com', 0, 1, CASE WHEN i % 2 THEN ${at} END, ${at}, ${NOW.getTime()} - i FROM series`),
-        d1.prepare(`${series(rows)} INSERT INTO orders (id, tenant_id, branch_id, customer_id, business_date, pickup_number, order_type, subtotal_minor, total_minor, placed_at, payment_due_at, completed_at, status)
-          SELECT '${prefix}order-' || i, 'busy', 'busy', '${prefix}guest-' || i, ${day}, i + ${prefix ? 100_000 : 1000}, 'pickup', 100, 100, ${at}, ${at}, ${at}, CASE WHEN i % 10 THEN 'completed' ELSE 'cancelled' END FROM series`),
+        d1.prepare(`${series(rows)} INSERT INTO orders (id, tenant_id, branch_id, customer_id, business_date, pickup_number, order_type, subtotal_minor, total_minor, placed_at, payment_due_at, paid_at, completed_at, status)
+          SELECT '${prefix}order-' || i, 'busy', 'busy', '${prefix}guest-' || i, ${day}, i + ${prefix ? 100_000 : 1000}, 'pickup', 100, 100, ${at}, ${at}, ${at}, ${at}, CASE WHEN i % 10 THEN 'completed' ELSE 'cancelled' END FROM series`),
         d1.prepare(`${series(rows)} INSERT INTO counter_payments (id, tenant_id, branch_id, order_id, method, amount_minor, collected_by, collected_at)
           SELECT '${prefix}payment-' || i, 'busy', 'busy', '${prefix}order-' || i, 'cash_usd', 100, '${staff.id}', ${at} FROM series`),
         d1.prepare(`${series(rows)} INSERT INTO audit_events (id, tenant_id, actor_id, action, target_type, target_id, at)
@@ -77,12 +78,15 @@ it('reads few rows however long the history, with no, old, sampled and fresh pla
       d1.prepare(`INSERT INTO user (id, name, email, email_verified, is_anonymous, created_at, updated_at) VALUES ('idle', 'Idle', 'idle@example.com', 0, 1, 1, 1)`),
     ])
 
+    // A paid plan in its extra days: D1 takes the table's date check too.
+    await d1.prepare(`UPDATE tenant_plans SET plan = 'business', paid_until = '2026-12-18', extra_branches = 7 WHERE tenant_id = 'quiet'`).run()
+
     const page = { page: 1, pageSize: 20 }
     const month = { tenantId: 'busy', branchId: 'busy', start: new Date(NOW.getTime() - 30 * DAY), end: NOW }
     const windows = Array.from({ length: 30 }, (_, i) => ({ start: month.start.getTime() + i * DAY, end: month.start.getTime() + (i + 1) * DAY }))
     const dates = { tenantId: 'busy', branchId: 'busy', from: '2026-11-20', to: TODAY }
     const activity = { actions: PLATFORM_ACTIONS, limit: 20, offset: 0 }
-    // The Activity reads include its list of 19 actions, twice.
+    // The Activity reads include its list of 20 actions, twice.
     const reads: { name: string, most: number, run: () => Promise<unknown>, only?: string }[] = [
       { name: 'counter queue', most: 20, run: () => counterQueueRows(db, 'busy', 'busy', TODAY, NOW) },
       { name: 'waiting guest orders', most: 5, run: () => countWaitingGuestOrders(db, 'busy', 'busy', NOW) },
@@ -98,10 +102,16 @@ it('reads few rows however long the history, with no, old, sampled and fresh pla
       { name: 'accounts', most: 400, run: () => listAccounts(db, { ...page, kind: 'all' } as never) },
       { name: 'banned accounts', most: 400, run: () => countBannedAccounts(db) },
       { name: 'idle guests', most: 10, run: () => idleGuests(db, new Date(NOW.getTime() - 300 * DAY), null, 100) },
+      // The month's paid orders of the busy cafe (about 380), never its history or the orders' own rows.
+      { name: 'orders paid this month', most: 420, run: () => paidOrderCountsQuery(db, ['busy', 'quiet'], new Date('2026-11-30T17:00:00Z')) },
+      // At most 301 a cafe, for the page and its count.
+      { name: 'cafes over 300 orders', most: 640, run: () => listTenants(db, { ...page, plan: 'over_orders' }, NOW) },
+      { name: 'cafes ending soon', most: 20, run: () => listTenants(db, { ...page, plan: 'ending' }, NOW) },
       // A month's payments once each (about 600), not once per day of the report.
       { name: 'report days', most: 1500, only: 'json_each', run: () => summaryRows(db, month, windows, month, dates, NOW) },
       { name: 'orders in play', most: 10, only: '"payment_due_at" >', run: () => summaryRows(db, month, windows, month, dates, NOW) },
     ]
+    expect((await listTenants(db, { ...page, plan: 'ending' }, NOW)).rows.map(cafe => cafe.id)).toEqual(['quiet'])
     const measure = async (statistics: string) => {
       for (const read of reads) {
         queries.length = 0

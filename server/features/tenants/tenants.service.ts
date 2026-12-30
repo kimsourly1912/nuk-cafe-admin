@@ -2,6 +2,7 @@ import type { Page } from '#shared/contracts/common'
 import { toPage } from '#shared/contracts/common'
 import type { AccountCafe, CafeProfile, CafeSettings, UpdateCafeInput } from '#shared/contracts/cafe'
 import type { AddedOwner, AddOwnerInput, ChangeTenantSlugInput, CreatedTenant, CreateTenantInput, NewCafeOwner, OwnerChange, OwnerSearchQuery, PlatformOwner, RemoveOwnerInput, ResumeTenantInput, SlugAvailability, SuspendTenantInput, TenantCounts, TenantDetail, TenantListQuery, TenantNotes, TenantStatus, TenantSummary, TransferOwnerInput, UpdateTenantNotesInput } from '#shared/contracts/tenants'
+import type { UpdateTenantPlanInput } from '#shared/contracts/plans'
 import { TENANT_STATUSES } from '#shared/contracts/tenants'
 import type { Db, Statement } from '#server/utils/batch'
 import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
@@ -13,7 +14,8 @@ import { accountForEmail, accountWorkspaces, activeOwnerCounts, emailConfirmed, 
 import type { Actor, OwnerAccount, OwnerAddPlan, SessionUser } from '#server/features/identity'
 import { cancelDuePostsStatement } from '#server/features/marketing'
 import { assetUrls, attachStatements, mediaNotAvailable, releaseStatement } from '#server/features/media'
-import { orderActivity } from '#server/features/orders'
+import { orderActivity, paidOrderCounts } from '#server/features/orders'
+import { changePlan, newCafePlanStatement, planMonthStart, plansOf } from '#server/features/plans'
 import { tenantSupport } from '#server/features/support'
 import { auditEntriesOf, auditStatement, creationMark, findCreation, requireFirstCreation } from '#server/features/platform'
 import type { AuditActor, CreationKey, CreationMark } from '#server/features/platform'
@@ -41,9 +43,16 @@ const versionOf = (row: TenantRow) => row.version ?? 1
 const audit = (db: Db, actor: PlatformActor, tenantId: string, action: string, metadata: Record<string, unknown> = {}) =>
   auditStatement(db, { userId: actor.userId, tenantId, requestId: actor.requestId } satisfies AuditActor, { action, targetType: 'tenant', targetId: tenantId, metadata })
 
-async function toSummaries(db: Db, rows: TenantRow[], now = new Date()): Promise<TenantSummary[]> {
+async function toSummaries(db: Db, rows: TenantRow[], now: Date): Promise<TenantSummary[]> {
   const ids = rows.map(row => row.id)
-  const [branches, staff, orders, owners] = await Promise.all([activeBranchCounts(db, ids), staffCounts(db, ids), orderActivity(db, ids, now), activeOwnerCounts(db, ids)])
+  const [branches, staff, orders, owners, plans, paidOrders] = await Promise.all([
+    activeBranchCounts(db, ids),
+    staffCounts(db, ids),
+    orderActivity(db, ids, now),
+    activeOwnerCounts(db, ids),
+    plansOf(db, ids, now),
+    paidOrderCounts(db, ids, planMonthStart(now)),
+  ])
   return rows.map((row) => {
     const activity = orders.get(row.id)
     return {
@@ -59,15 +68,17 @@ async function toSummaries(db: Db, rows: TenantRow[], now = new Date()): Promise
         staff: staff.get(row.id) ?? 0,
         ordersLast30Days: activity?.recent ?? 0,
         lastOrderAt: activity?.lastPlacedAt ? toIso(activity.lastPlacedAt) : null,
+        paidOrdersThisMonth: paidOrders.get(row.id) ?? 0,
       },
+      plan: plans.get(row.id)!,
       activeOwners: owners.get(row.id) ?? 0,
     }
   })
 }
 
-export async function listTenants(db: Db, query: TenantListQuery): Promise<Page<TenantSummary>> {
-  const { rows, total } = await repo.listTenants(db, query)
-  return toPage(await toSummaries(db, rows), query, total)
+export async function listTenants(db: Db, query: TenantListQuery, now = new Date()): Promise<Page<TenantSummary>> {
+  const { rows, total } = await repo.listTenants(db, query, now)
+  return toPage(await toSummaries(db, rows, now), query, total)
 }
 
 /** The list's status tabs in one read: every status, zeros included. */
@@ -77,10 +88,10 @@ export async function countTenants(db: Db): Promise<TenantCounts> {
   return counts
 }
 
-export async function getTenant(db: Db, id: string): Promise<TenantDetail> {
+export async function getTenant(db: Db, id: string, now = new Date()): Promise<TenantDetail> {
   const row = await repo.findTenant(db, id)
   if (!row) throw tenantNotFound()
-  const [[summary], owners, formerSlugs, notes, support] = await Promise.all([toSummaries(db, [row]), tenantOwners(db, id), repo.slugsOf(db, id, row.slug), repo.findNotes(db, id), tenantSupport(db, id)])
+  const [[summary], owners, formerSlugs, notes, support] = await Promise.all([toSummaries(db, [row], now), tenantOwners(db, id), repo.slugsOf(db, id, row.slug), repo.findNotes(db, id), tenantSupport(db, id)])
   return { ...summary!, owners, formerSlugs, notes: notesOf(notes), support }
 }
 
@@ -150,7 +161,7 @@ async function resolveOwner(db: Db, owner: CreateTenantInput['owner']): Promise<
 export interface TenantCreatePlan {
   tenantId: string
   ownerId: string
-  /** The cafe, its address, its first branch and owner, the owner's eligibility guard and the audit row. */
+  /** The cafe, its address, its Free plan, its first branch and owner, the owner's eligibility guard and the audit row. */
   statements: Statement[]
   temporaryPassword: string | null
   ownerName: string
@@ -185,6 +196,7 @@ export async function planTenantCreate(db: Db, actor: PlatformActor, input: Crea
   const statements: Statement[] = [
     repo.insertTenantStatement(db, { id: tenantId, name: input.name, slug: input.slug, now }),
     repo.insertSlugStatement(db, { slug: input.slug, tenantId, now }),
+    newCafePlanStatement(db, tenantId, now),
     branch.statement,
     // An account that was disabled, or became a guest, since it was read aborts everything.
     ...(ownerInput.userId ? [requireEligibleAccount(db, ownerInput.userId)] : []),
@@ -529,6 +541,16 @@ export async function updateTenantNotes(db: Db, actor: PlatformActor, tenantId: 
 }
 
 /**
+ * Changes a cafe's plan, at the plan's own version (D328). Stored and shown only: no limit of the
+ * new plan is enforced, so a smaller one takes nothing away.
+ */
+export async function updateTenantPlan(db: Db, actor: PlatformActor, tenantId: string, input: UpdateTenantPlanInput, now = new Date()): Promise<TenantDetail> {
+  if (!await repo.findTenant(db, tenantId)) throw tenantNotFound()
+  await changePlan(db, actor, tenantId, input, now)
+  return getTenant(db, tenantId, now)
+}
+
+/**
  * For a page at an address a cafe no longer uses (D142): the cafe's current address, to redirect
  * to; `undefined` when no cafe ever had it.
  */
@@ -544,7 +566,11 @@ export async function seedTenant(db: Db, input: { name: string, slug: string }):
   const existing = await repo.findTenantBySlug(db, input.slug)
   if (existing) return { id: existing.id, name: existing.name, slug: existing.slug, created: false }
   const tenant = { id: newId(), name: input.name, slug: input.slug, now: new Date() }
-  await db.batch([repo.insertTenantStatement(db, tenant), repo.insertSlugStatement(db, { slug: tenant.slug, tenantId: tenant.id, now: tenant.now })])
+  await db.batch([
+    repo.insertTenantStatement(db, tenant),
+    repo.insertSlugStatement(db, { slug: tenant.slug, tenantId: tenant.id, now: tenant.now }),
+    newCafePlanStatement(db, tenant.id, tenant.now),
+  ])
   return { id: tenant.id, name: tenant.name, slug: tenant.slug, created: true }
 }
 

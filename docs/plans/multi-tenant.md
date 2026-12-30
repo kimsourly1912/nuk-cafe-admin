@@ -146,7 +146,7 @@ the server), so the API paths can stay while the columns arrive feature by featu
 | T2b ✅ | Each cafe's own name and logo (D143): `GET /api/cafes/{slug}`, `useCafe` and `<CafeLogo>` everywhere "NUK Cafe" was written, the admin's Cafe profile page (`organization.logo_asset_id`, migration `0031_cafe_profile`), the Cafe not found and Ordering is paused pages | Server tests; e2e |
 | T2c ✅ | Your cafes and the cafe switcher (D144): `GET /api/me/cafes`, `/cafes`, the admin sidebar's switcher and the counter's Another cafe (full page loads), a sign-in refused at the wrong cafe offers Your cafes; then the owner's follow-ups: the cafe menu, View menu and View on menu (D145), and New cafe for an existing owner (D146: a new person or an owner chosen from the platform's owners; New cafe for this owner on a cafe's page) | Server tests; e2e |
 | T2d | Each cafe's own Bakong token, encrypted in the database (AES-GCM, the key a Worker secret), with its reminders: built (D148), Add / Replace / Remove on Payments, `NUXT_BAKONG_TOKEN` retired | Server tests; staging |
-| T3 | After the commercial plan is confirmed: self sign-up and trial, plans and limits, manual billing, then the rest | Owner's go |
+| T3 | Plans and limits, paid by hand: four steps in [cafe plans](cafe-plans.md) (D328). Self sign-up and the rest later | Owner's go for each step |
 
 After T1, the agreed customer features are built tenant-aware: **KHQR payment on the customer's
 phone** and **the Telegram "your order is ready" message** (owner, 2026-10-02), then **the shop's
@@ -169,4 +169,4 @@ patterns and Nuxt UI's defaults instead (D142), and the owner reviews them on st
   subdomains there). Subdomains or cafes' own domains later, on top.
 - **[Choice] The console's next phase** (accounts, owners, activity, health, support access): [platform console plan](platform-console.md), D186.
 - **[Answered] QT1:** the platform is Angder, at `angder.app` (D211, D232).
-- **[Open] QT2:** the commercial plan (prices, trial, what a plan limits). Blocks T3 only.
+- **[Decided] QT2:** three plans, no trial ([D328](../decisions.md#d328-cafe-plans-free-regular-and-business-set-by-a-super-admin-2026-12-30), [cafe plans](cafe-plans.md)).

@@ -10,6 +10,7 @@ import { inject } from 'vitest'
 import { trackClient } from './clients'
 import { branches, branchStaff, member, organization, user } from '#server/db/tables'
 import { tenantSlugs } from '#server/features/tenants/tenants.schema'
+import { tenantPlans } from '#server/features/plans/plans.schema'
 import { orderLines, orders } from '#server/features/orders/orders.schema'
 
 const migrationsDir = fileURLToPath(new URL('../../../server/db/migrations/sqlite', import.meta.url))
@@ -154,6 +155,8 @@ export async function ensureTenant(db: Db, id = TEST_TENANT, slug = id) {
   await db.insert(organization).values({ id, name: `Cafe ${id}`, slug, status: 'active', createdAt: new Date() }).onConflictDoNothing()
   // Its address in the address history, as the platform console keeps it (D142).
   await db.insert(tenantSlugs).values({ slug, tenantId: id }).onConflictDoNothing()
+  // On Free, as every new cafe is (D328).
+  await db.insert(tenantPlans).values({ tenantId: id, plan: 'free' }).onConflictDoNothing()
   return id
 }
 

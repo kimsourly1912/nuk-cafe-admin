@@ -7,6 +7,7 @@ import type { CreatedTenant, PlatformOwner, PlatformSession, SlugAvailability, T
 import { allowBrowserProblems } from './support/browser-problems'
 import type { MockHandler } from './support/mock-api'
 import { deferred, failures, loseAnswers, MockFailure, mockApi, paginatedHandler, setupE2e, toast } from './support/mock-api'
+import { FREE_PLAN } from './support/plans'
 
 await setupE2e()
 
@@ -30,7 +31,7 @@ function cafeOf(id: string, name: string, slug: string, overrides: Partial<Tenan
     suspendedReason: null,
     createdAt: '2026-10-01T03:00:00.000Z',
     version: 1,
-    usage: { branches: 1, staff: 2, ordersLast30Days: 12, lastOrderAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString() },
+    usage: { branches: 1, staff: 2, ordersLast30Days: 12, lastOrderAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(), paidOrdersThisMonth: 0 }, plan: FREE_PLAN,
     owners: [{ id: `${id}-owner`, name: `${name} Owner`, email: `owner@${slug}.example`, banned: false, staffAccess: false }],
     formerSlugs: [],
     activeOwners: 1,
@@ -41,7 +42,7 @@ function cafeOf(id: string, name: string, slug: string, overrides: Partial<Tenan
 }
 
 const NUK = cafeOf('cafe-1', 'NUK Cafe', 'nuk', { owners: [{ id: NUK_OWNER_ID, name: 'NUK Cafe Owner', email: 'owner@nuk.example', banned: false, staffAccess: false }] })
-const PAUSED = cafeOf('cafe-2', 'Old Mill', 'old-mill', { status: 'suspended', suspendedReason: 'Unpaid invoice', usage: { branches: 2, staff: 5, ordersLast30Days: 0, lastOrderAt: null } })
+const PAUSED = cafeOf('cafe-2', 'Old Mill', 'old-mill', { status: 'suspended', suspendedReason: 'Unpaid invoice', usage: { branches: 2, staff: 5, ordersLast30Days: 0, lastOrderAt: null, paidOrdersThisMonth: 0 }, plan: FREE_PLAN })
 /** Accounts a new cafe can be given to (D185): an owner of two cafes, one of NUK Cafe, and a customer with no cafe. */
 const ACCOUNTS: PlatformOwner[] = [
   { id: NUK_OWNER_ID, name: 'NUK Cafe Owner', email: 'owner@nuk.example', cafes: [{ id: NUK.id, name: NUK.name, slug: NUK.slug }] },
@@ -211,7 +212,7 @@ describe('cafes', () => {
 
 describe('creating a cafe (D185)', () => {
   const NEW_OWNER = { name: 'Bea Brown', email: 'bea@example.com' }
-  const created = cafeOf('cafe-3', 'Brown Bean', 'brown-bean', { usage: { branches: 1, staff: 1, ordersLast30Days: 0, lastOrderAt: null }, owners: [{ id: 'u-3', name: NEW_OWNER.name, email: NEW_OWNER.email, banned: false, staffAccess: false }] })
+  const created = cafeOf('cafe-3', 'Brown Bean', 'brown-bean', { usage: { branches: 1, staff: 1, ordersLast30Days: 0, lastOrderAt: null, paidOrdersThisMonth: 0 }, plan: FREE_PLAN, owners: [{ id: 'u-3', name: NEW_OWNER.name, email: NEW_OWNER.email, banned: false, staffAccess: false }] })
   const newAccountResult = { tenant: created, temporaryPassword: 'tmp-Pass-1234', passwordLost: false, owner: { ...created.owners[0]!, cafes: [{ id: created.id, name: created.name, slug: created.slug }] } } satisfies CreatedTenant
 
   /** Saves like the server: the chosen account, now with the new cafe too. */
@@ -842,7 +843,7 @@ describe('a cafe\'s page', () => {
     })
     await page.getByText('Orders, last 30 days').waitFor()
     await page.getByText('NUK Cafe Owner').waitFor()
-    await page.getByRole('button', { name: 'Change' }).click()
+    await page.getByRole('button', { name: 'Change', exact: true }).click()
     const form = dialog(page)
     await form.getByLabel('New address').fill('nuk-coffee')
     await form.getByRole('button', { name: 'Change address' }).click()

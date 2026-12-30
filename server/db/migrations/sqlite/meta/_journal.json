@@ -526,6 +526,13 @@
       "when": 1798351840640,
       "tag": "0074_usage_daily",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "6",
+      "when": 1798627900621,
+      "tag": "0075_cafe_plans",
+      "breakpoints": true
     }
   ]
 }

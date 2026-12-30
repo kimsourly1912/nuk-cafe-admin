@@ -3921,3 +3921,15 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **Every rendered page counts in `RATE_LIMIT_PAGES`,** and the session check has its own limit, 600 a minute per address. The browser treats a 429 there as "try again", never as signed out.
 - **Alternatives:** a table for the emails: a migration for rows that live one hour; `verification` already holds such rows and is cleaned by Better Auth. Its `rate_limit` table: Better Auth deletes rows there by its own, shorter windows. A limit per address for guest orders: a cafe's Wi-Fi is one address.
 - **Consequences:** no migration. A new limit in `rate-limit.ts` must be in `RATE_LIMITS`, or the release check stops the deploy. A database failure that starts within 10 seconds after a good answer can be seen by the watchdog one check later. Changes D321 (`get-session` was never counted); follow-up to D121, D156, D224, D244 and D325.
+
+### D328: Cafe plans: Free, Regular and Business, set by a super admin (2026-12-30)
+
+- **Context:** QT2 (the commercial plan) was open, so T3 couldn't start. The owner chose three plans, their prices and limits ([cafe plans](plans/cafe-plans.md)), built in four steps. Step 1 stores and shows plans and locks nothing.
+- **Decision:**
+  - The plans are constants in `shared/contracts/plans.ts`: no editor, and no server rule reads a price. Each cafe's plan is one row in `tenant_plans` (migration `0075_cafe_plans`), with its own version, so changing a plan and pausing the cafe don't conflict. The database refuses an unknown plan, Free with a date, a paid plan without a real one, and extra branches outside 1–7 or off Business.
+  - "Which plan applies now?" is answered when asked, from `paid_until` and the server's clock: that whole day in Phnom Penh, then 7 extra days, then Free. No job changes a plan, so none can fail to.
+  - Every way a cafe is made writes its Free row in the same batch. A missing row reads as Free and is logged as an error; saving a plan (at version 0) repairs it. Cafes from before have Business until 2027-12-31 with 7 extra branches: their limit stays 10.
+  - Only `PUT /api/platform/tenants/{id}/plan` changes a plan (`plan: ['update']`), with the audit entry `tenant.plan.change` in the batch. The feature `plans` imports only `platform`; `tenants` collects the console's numbers.
+  - The console's filters: Ending soon is the last 7 paid days and the 7 extra days, so no cafe is between two filters; Ended is after them; Over 300 orders compares with Free's limit whatever the plan.
+- **Alternatives:** a Better Auth billing plugin or Stripe: payment is KHQR by hand. Columns on `organization`: members could be answered them, and they would share the cafe's version. A nightly job that ends plans: a missed run would leave a wrong plan.
+- **Consequences:** paid orders per cafe and month need an index, `orders_tenant_paid_idx`: one more index write for each paid order. The migration reads every order once to build it: deploy outside cafe hours. Answers QT2; follow-up to D134, D142 and D322.
