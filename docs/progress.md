@@ -4,7 +4,7 @@
 
 ### Release hardening (2026-12-30)
 
-- [#PRNUM](https://github.com/kimsourly1912/nuk-cafe-admin/pull/PRNUM) gives deploy keys only to the steps that use them, checks each build before its deploy, and adds limits for waiting guest orders, account emails, rendered pages and the session check (D327). No migration.
+- [#452](https://github.com/kimsourly1912/nuk-cafe-admin/pull/452) gives deploy keys only to the steps that use them, checks each build before its deploy, and adds limits for waiting guest orders, account emails, rendered pages and the session check (D327). No migration.
 
 ### Agents ask before starting other agents (2026-12-30)
 
