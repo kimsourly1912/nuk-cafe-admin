@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Release hardening (2026-12-30)
+
+- [#PRNUM](https://github.com/kimsourly1912/nuk-cafe-admin/pull/PRNUM) gives deploy keys only to the steps that use them, checks each build before its deploy, and adds limits for waiting guest orders, account emails, rendered pages and the session check (D327). No migration.
+
 ### Agents ask before starting other agents (2026-12-30)
 
 - [#451](https://github.com/kimsourly1912/nuk-cafe-admin/pull/451) adds a "Work alone" rule to `AGENTS.md` and an ask permission for the `Agent` and `Workflow` tools in `.claude/settings.json`. The question itself is not yet tested in a real session.

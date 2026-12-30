@@ -200,13 +200,13 @@ Nuxt's `useAsyncData` resets `data` to its default whenever a request fails. `us
 
 | Case | `data` | `error` |
 |---|---|---|
-| A refresh fails for the connection or the server (`error.retryable`: network, timeout, 5xx) | The last data for **this key** | Set |
+| A refresh fails for the connection or the server (`error.retryable`: network, timeout, 5xx), or there were too many requests (`rate_limited`, 429; D327) | The last data for **this key** | Set |
 | A refresh is refused (401, 403, 404, 409, 422…) | Nuxt's default (`undefined`) | Set |
 | The key changed (another branch, another order) | Not the previous key's | As Nuxt |
 | `clear()`, or the session boundary's `clearNuxtData` (sign-in, sign-out, another person) | Cleared, and the kept copy forgotten: never put back | Cleared |
 | The next refresh works | The new data | Cleared |
 
-Show the kept data with a note when it matters (the counter's queue, the customer's order page); a page that renders `v-if="error"` before its list still shows the error with Retry. Tests: e2e `shop-tracking.test.ts`, `counter.test.ts`, `session.test.ts` (nothing kept reaches the next person).
+Show the kept data with a note when it matters (the counter's queue, the customer's order page); a page that renders `v-if="error"` before its list still shows the error with Retry. Tests: e2e `shop-tracking.test.ts`, `counter.test.ts`, `session.test.ts` (nothing kept reaches the next person), `session-limit.test.ts` (a 429 on the session check: still signed in, the cart kept, no second guest).
 
 ## `usePaginatedQuery`
 
