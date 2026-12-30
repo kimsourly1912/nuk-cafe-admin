@@ -90,8 +90,8 @@ follow the page patterns and Nuxt UI defaults (D142).
 | P4 ✅ | **System health**, merged (PR #144) ([D192](../decisions.md#d192-the-consoles-system-health-read-only-counts-and-dates-and-a-record-of-every-jobs-run-2026-10-19); owner: no mockup round). `/platform/health`, statement `health: ['read']`; every job's run recorded in `job_runs` (a success at most every 5 minutes); no error texts. The outbox (waiting, failing, dead, per kind and cafe), scheduled jobs' last run and failures, Telegram deliveries failing per cafe, Bakong token expiry per cafe (dates only, never the token). Read-only; links to the cafe's page. Prepares for QT3 | Server tests (no secret in any answer); e2e |
 | P5 ✅ | **Support access**, merged (PR #145) ([D193](../decisions.md#d193-support-access-the-owner-allows-it-a-super-admin-reads-with-a-fresh-code-read-only-every-request-audited-2026-10-19); QP1 answered with the defaults, any super admin; owner: no mockup round). Admin → Platform support; console Open read-only with a fresh code; GET-only allowlist in `requirePermission`; a visit bound to the session, an hour at most; `support.request` audited per request. Planned as: the cafe's owner turns on "Allow platform support" for 24 hours in the admin; the super admin, after a 2FA check, opens the cafe read-only with a banner; every request audited with the grant's id; the owner can end it at any time; it ends by itself. Not Better Auth's plain `impersonateUser` (it acts as a person in all their cafes and needs no consent) | Owner's go on QP1 |
 
-Later, with T3 (QT2): plans and limits per cafe, billing, announcements to owners, per-cafe feature
-switches. Several platform roles (support vs super admin) when more than one or two people run the
+A cafe's plan is on its page since D328 ([cafe plans](cafe-plans.md)). Later: announcements to
+owners, per-cafe feature switches. Several platform roles (support vs super admin) when more than one or two people run the
 platform.
 
 ## Edge cases to cover

@@ -13,9 +13,8 @@ wrong person are possible, and nothing records who asked.
   applicant as its first owner) or rejects; the applicant sees the status and is emailed the result.
 - **Unchanged:** only the platform team decides that a cafe exists (multi-tenant plan, "Only super
   admins create tenants"). Approval is a super admin's action, never automatic.
-- **Out of scope (T3, waits on QT2):** instant self sign-up, trials, plans, limits, billing,
-  automatic approval. Approval stays free, as QT2's current answer says (cafes onboarded by hand,
-  free). This plan is not the start of T3; T3 may later add automatic approval on top of this table.
+- **Out of scope (T3):** instant self sign-up, trials, plans, limits, billing,
+  automatic approval. An approved cafe starts on the Free plan ([D328](../decisions.md#d328-cafe-plans-free-regular-and-business-set-by-a-super-admin-2026-12-30)). This plan is not the start of T3; T3 may later add automatic approval on top of this table.
 
 ## Owner decisions (2026-11-28, "go with your recommendations")
 
