@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
-import { expect, it, vi } from 'vitest'
-import { healthAnswer, operationalHealth } from '#server/utils/health'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { HEALTH_REUSE_MS, healthAnswer, operationalHealth, shareCheck } from '#server/utils/health'
 import { outboxStatement, saveJobCursor } from '#server/features/platform'
 import { outboxMessages } from '#server/features/platform/platform.schema'
 import { notificationDeliveries, telegramDestinations } from '#server/features/notifications/notifications.schema'
@@ -61,4 +61,76 @@ it('names a database over 6 and 8 GB, and nothing else about it (D322)', async (
   // A large database never hides a problem.
   run.mockResolvedValueOnce({ meta: { size_after: 9e9 } } as never)
   await expect(healthAnswer(db, { ...disabled, notificationMaxAgeSeconds: 300 })).rejects.toThrow('no recent success')
+})
+
+describe('one check for everyone who asks within 10 seconds (D327)', () => {
+  const START = new Date('2026-12-30T05:00:00Z')
+  const keepAlive = vi.fn()
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: START })
+    keepAlive.mockClear()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  /** A check that answers when told to. */
+  function pendingCheck() {
+    const answers: ((value: string | null) => void)[] = []
+    return { run: vi.fn((_until: Date) => new Promise<string | null>(resolve => answers.push(resolve))), answers }
+  }
+
+  it.each(['ok', null])('reuses the answer %s, then checks again', async (value) => {
+    const shared = shareCheck<string | null>()
+    const run = vi.fn(async () => value)
+    expect(await shared(run, keepAlive)).toBe(value)
+    vi.advanceTimersByTime(HEALTH_REUSE_MS - 1)
+    expect(await shared(run, keepAlive)).toBe(value)
+    expect(run).toHaveBeenCalledOnce()
+    vi.advanceTimersByTime(1)
+    await shared(run, keepAlive)
+    expect(run).toHaveBeenCalledTimes(2)
+  })
+
+  it('requests that arrive together share one check, kept alive past the first of them', async () => {
+    const shared = shareCheck<string | null>()
+    const { run, answers } = pendingCheck()
+    const asked = [1, 2, 3].map(() => shared(run, keepAlive))
+    await vi.advanceTimersByTimeAsync(1000)
+    answers[0]!('ok')
+    expect(await Promise.all(asked)).toEqual(['ok', 'ok', 'ok'])
+    expect(run).toHaveBeenCalledOnce()
+    expect(keepAlive).toHaveBeenCalledOnce()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('a check that never answers holds nobody: those who wait share a new one', async () => {
+    const shared = shareCheck<string | null>()
+    const { run, answers } = pendingCheck()
+    void shared(run, keepAlive)
+    const waiting = [shared(run, keepAlive), shared(run, keepAlive)]
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(run).toHaveBeenCalledTimes(2)
+    answers[1]!('ok')
+    expect(await Promise.all(waiting)).toEqual(['ok', 'ok'])
+  })
+
+  it('a stuck job is noticed as soon as without it: the check looks 10 seconds ahead', async () => {
+    const db = await createTestDb()
+    const settings = { ...disabled, notificationMaxAgeSeconds: 300 }
+    await saveJobCursor(db, 'notifications:generate', null, { now: START, processed: 1, failures: 0 })
+    const shared = shareCheck<boolean>()
+    const healthy = () => shared(until => healthAnswer(db, settings, until).then(() => true, () => false), keepAlive)
+    const late = START.getTime() + 300_000
+    // The last check that passes is reused to the limit's last moment, never past it.
+    vi.setSystemTime(late - HEALTH_REUSE_MS)
+    expect(await healthy()).toBe(true)
+    vi.setSystemTime(late - 1)
+    expect(await healthy()).toBe(true)
+    vi.setSystemTime(late + 1)
+    expect(await healthy()).toBe(false)
+    // Asked in the last 10 seconds, the answer would outlive the limit: already late.
+    const another = shareCheck<boolean>()
+    vi.setSystemTime(late - HEALTH_REUSE_MS + 1)
+    expect(await another(until => healthAnswer(db, settings, until).then(() => true, () => false), keepAlive)).toBe(false)
+  })
 })
