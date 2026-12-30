@@ -271,6 +271,10 @@ export function resumePauseStatement(db: Db, tenantId: string, id: string, expec
     .where(inTenant(branches, tenantId, eq(branches.id, id), activeBranch, eq(branches.pausedUntil, expectedUntil)))
 }
 
+export function countActiveBranches(db: Db, tenantId: string): Promise<number> {
+  return db.$count(branches, inTenant(branches, tenantId, activeBranch))
+}
+
 /** A guard for the batch that adds a branch: aborts it when the tenant would have more than `max` active branches. */
 export function activeBranchesAtMost(db: Db, tenantId: string, max: number): Statement {
   return requireAtMost(db, db.$count(branches, inTenant(branches, tenantId, activeBranch)), max)

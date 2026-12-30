@@ -157,7 +157,7 @@ export const adminStaffContract = {
     .route({ method: 'GET', path: '/c/{slug}/admin/staff/{userId}', tags: STAFF, summary: 'One staff member' })
     .input(v.object(memberPath))
     .output(staffMemberSchema),
-  create: idempotent({ method: 'POST', path: '/c/{slug}/admin/staff', tags: STAFF, summary: 'Give an account access (a new one gets a temporary password)', description: 'Admin access asks for the password again (403 `CONFIRMATION_REQUIRED`). A retry never repeats the password (`passwordLost`).', successStatus: 201 })
+  create: idempotent({ method: 'POST', path: '/c/{slug}/admin/staff', tags: STAFF, summary: 'Give an account access (a new one gets a temporary password)', description: 'Admin access asks for the password again (403 `CONFIRMATION_REQUIRED`). A retry never repeats the password (`passwordLost`). At most the plan\'s staff, and one owner (403 `PLAN_REQUIRED`, D328).', successStatus: 201 })
     .input(withPathPipe(cafePath, createStaffSchema))
     .output(createdStaffSchema),
   update: oc

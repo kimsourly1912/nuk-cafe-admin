@@ -12,7 +12,7 @@ import { branchHours, diningTables } from '#server/features/branches/branches.sc
 import { deleteTableStatement } from '#server/features/branches/branches.repository'
 import type { QrConfig } from '#server/features/branches/branches.qr'
 import { qrConfigFrom, tableToken, tokenHash } from '#server/features/branches/branches.qr'
-import { createTestDb, createUser, ensureTenant, insertBranch, insertSoldLine, TEST_TENANT } from '#server/tests/support/db'
+import { createTestDb, createUser, ensureTenant, insertBranch, insertSoldLine, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
@@ -31,6 +31,8 @@ async function addBranch(timezone = 'Asia/Phnom_Penh') {
 
 beforeEach(async () => {
   db = await createTestDb()
+  await setPlan(db, 'business', { extraBranches: 7 })
+  for (const tenantId of ['tenant-2', 'other-cafe']) await setPlan(db, 'business', { tenantId, extraBranches: 7 })
   branch = await addBranch()
 })
 
@@ -772,5 +774,84 @@ describe('deleting a table permanently (D200)', () => {
     expect(await exists(table.id)).toBe(true)
     await deleteTable(db, owner, theirBranch, table.id, { version: table.version })
     expect(await exists(table.id)).toBe(false)
+  })
+})
+
+describe('the plan\'s branches (D328)', () => {
+  const OTHER = 'tenant-2'
+  const add = (on: Db, name: string, key: string = crypto.randomUUID(), by = actor) => createBranch(on, by, { name, timezone: 'Asia/Phnom_Penh' }, key)
+  const names = async (tenantId = TEST_TENANT) => (await listBranchOptions(db, tenantId)).map(b => b.name)
+  const refusal = (max: number) => ({ statusCode: 403, data: { code: 'PLAN_REQUIRED', plan: { limit: 'branches', max } } })
+
+  it.each([['free', 0, 1], ['regular', 0, 1], ['business', 0, 3], ['business', 1, 4]] as const)('%s with %i extra: %i active branches', async (plan, extraBranches, max) => {
+    await setPlan(db, plan, { extraBranches })
+    for (let i = 1; i < max; i++) await add(db, `More ${i}`)
+    await expect(add(db, 'Too many')).rejects.toMatchObject(refusal(max))
+    expect(await names()).toHaveLength(max)
+  })
+
+  it('extra branches count only while Business applies, and an ended plan has Free\'s one', async () => {
+    await setPlan(db, 'business', { extraBranches: 5, paidUntil: '2026-01-31' })
+    await expect(add(db, 'Second')).rejects.toMatchObject(refusal(1))
+    // Archived branches don't count.
+    await db.update(branches).set({ status: 'archived' }).where(eq(branches.id, branch))
+    await add(db, 'Second')
+  })
+
+  it('two at the limit: one is added, the other refused', async () => {
+    await setPlan(db, 'business')
+    await addBranch()
+    const racing = interleaved(db, () => add(db, 'First'))
+    await expect(add(racing, 'Second')).rejects.toMatchObject(refusal(3))
+    expect(await names()).toContain('First')
+    expect(await names()).toHaveLength(3)
+  })
+
+  it('a plan lowered during the write is seen: refused by the new plan, nothing added', async () => {
+    const racing = interleaved(db, () => setPlan(db, 'free'))
+    await expect(add(racing, 'Second')).rejects.toMatchObject(refusal(1))
+    expect(await names()).toHaveLength(1)
+  })
+
+  it('a plan changed meanwhile that still allows it is tried again; changed each time, it answers 409', async () => {
+    await add(interleaved(db, () => setPlan(db, 'business')), 'Second')
+    expect(await names()).toHaveLength(2)
+    const always = Object.create(db) as Db
+    always.batch = (async (statements: Parameters<Db['batch']>[0]) => {
+      await setPlan(db, 'business')
+      return db.batch(statements)
+    }) as unknown as Db['batch']
+    await expectApiError(() => add(always, 'Third'), 409, 'VERSION_CONFLICT')
+    expect(await names()).toHaveLength(2)
+  })
+
+  it('a finished request sent again answers its first result, also at the limit', async () => {
+    const key = crypto.randomUUID()
+    const first = await add(db, 'Second', key)
+    await setPlan(db, 'free')
+    expect((await add(db, 'Second', key)).id).toBe(first.id)
+    await expect(add(db, 'Third')).rejects.toMatchObject(refusal(1))
+    await expectApiError(() => add(db, 'Third', key), 422, 'IDEMPOTENCY_MISMATCH')
+  })
+
+  it('the technical maximum and a taken name keep their own errors', async () => {
+    const [taken] = await names()
+    await expectApiError(() => add(db, taken!), 409, 'BRANCH_NAME_TAKEN', ['name'])
+    await setPlan(db, 'business', { extraBranches: MAX_BRANCHES - 3 })
+    for (let i = 1; i < MAX_BRANCHES; i++) await addBranch()
+    await expectApiError(() => add(db, 'Eleventh'), 409, 'BRANCH_LIMIT')
+  })
+
+  it('counts and asks only the cafe\'s own plan and branches', async () => {
+    const theirOwner: Actor = { userId: 'their-owner', tenantId: OTHER, role: 'owner' }
+    await setPlan(db, 'free')
+    await setPlan(db, 'business', { tenantId: OTHER })
+    await add(db, 'One', crypto.randomUUID(), theirOwner)
+    await add(db, 'Two', crypto.randomUUID(), theirOwner)
+    await expect(add(db, 'Second')).rejects.toMatchObject(refusal(1))
+    expect(await names(OTHER)).toHaveLength(2)
+    // A change of their plan during our write is no conflict for ours.
+    await setPlan(db, 'business')
+    await add(interleaved(db, () => setPlan(db, 'free', { tenantId: OTHER })), 'Second')
   })
 })

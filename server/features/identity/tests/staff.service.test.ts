@@ -13,7 +13,7 @@ import { createTestAuth, signIn } from '#server/tests/support/auth'
 import type { TestAuth } from '#server/tests/support/auth'
 import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
-import { addBranchStaff, createTestDb, createUser, ensureTenant, insertBranch, setEmailConfirmed, TEST_TENANT } from '#server/tests/support/db'
+import { addBranchStaff, createTestDb, createUser, ensureTenant, insertBranch, setEmailConfirmed, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError, failure } from '#server/tests/support/failure'
 import { interleaved, interleavedRead } from '#server/tests/support/interleave'
 import { createStaff as createStaffOnce, disableStaff, getStaffMember, listStaff, resetStaffPassword, seedFirstOwner, updateStaffAccess } from '#server/features/identity/staff.service'
@@ -52,6 +52,7 @@ const PAGE = { page: 1, pageSize: 20 }
 
 beforeEach(async () => {
   db = await createTestDb()
+  await setPlan(db, 'business')
   auth = createTestAuth(db)
   branchId = await addBranch('Riverside')
   otherBranchId = await addBranch('Airport')
@@ -925,5 +926,76 @@ describe('tenants', () => {
   it('a branch staff row is the tenant\'s: the database refuses one for another cafe\'s branch', async () => {
     const someone = await createStaff(db, actor, staffInput())
     await expect(addBranchStaff(db, theirBranch, someone.staff.id, 'staff', TEST_TENANT)).rejects.toMatchObject({ cause: { message: expect.stringMatching(/FOREIGN KEY/) } })
+  })
+})
+
+describe('the plan\'s staff (D328)', () => {
+  const add = (on: Db, name: string, key: string = crypto.randomUUID(), over: Partial<CreateStaffInput> = {}, by = actor) =>
+    createStaff(on, by, staffInput({ name, email: `${name.toLowerCase()}@example.com`, ...over }), key)
+  const count = async () => (await listStaff(db, actor, PAGE)).total
+  const refusal = (max: number) => ({ statusCode: 403, data: { code: 'PLAN_REQUIRED', plan: { limit: 'staff', max } } })
+
+  it.each([['free', 2], ['regular', 10], ['business', 30]] as const)('%s: %i staff besides the owner', async (plan, max) => {
+    await setPlan(db, plan)
+    for (let i = 1; i < max; i++) {
+      const id = (await createUser(db, `person-${i}@example.com`)).id
+      await addBranchStaff(db, branchId, id, 'staff')
+    }
+    await add(db, 'Last')
+    await expect(add(db, 'Extra')).rejects.toMatchObject(refusal(max))
+    expect(await count()).toBe(max + 1)
+    expect(await db.select().from(user).where(eq(user.email, 'extra@example.com'))).toEqual([])
+  })
+
+  it('a second owner counts; a customer of the cafe doesn\'t', async () => {
+    await setPlan(db, 'free')
+    await signUpCustomer('customer@example.com')
+    await add(db, 'Partner', undefined, { admin: true, memberships: [] })
+    await add(db, 'Second')
+    await expect(add(db, 'Third', undefined, { admin: true, memberships: [] })).rejects.toMatchObject(refusal(2))
+  })
+
+  it('two at the limit: one is added, the other refused', async () => {
+    await setPlan(db, 'free')
+    await add(db, 'First')
+    await expect(add(interleaved(db, () => add(db, 'Second')), 'Third')).rejects.toMatchObject(refusal(2))
+    expect(await count()).toBe(3)
+  })
+
+  it('a plan lowered during the write is seen; one that still allows it is tried again', async () => {
+    await add(db, 'First')
+    await add(db, 'Second')
+    await expect(add(interleaved(db, () => setPlan(db, 'free')), 'Third')).rejects.toMatchObject(refusal(2))
+    expect(await count()).toBe(3)
+    await setPlan(db, 'business')
+    await add(interleaved(db, () => setPlan(db, 'regular')), 'Third')
+    expect(await count()).toBe(4)
+  })
+
+  it('a finished request sent again answers its first result, also at the limit', async () => {
+    const key = crypto.randomUUID()
+    const first = await add(db, 'First', key)
+    await setPlan(db, 'free')
+    await add(db, 'Second')
+    expect((await add(db, 'First', key)).staff.id).toBe(first.staff.id)
+    await expectApiError(() => add(db, 'Third', key), 422, 'IDEMPOTENCY_MISMATCH')
+  })
+
+  it('an account that is already here keeps its own error below the limit', async () => {
+    await setPlan(db, 'free')
+    await add(db, 'First')
+    await expectApiError(() => add(db, 'First'), 409, 'STAFF_ALREADY_EXISTS')
+  })
+
+  it('the first owner of a cafe is made by the platform, which no plan limits; another cafe\'s people don\'t count', async () => {
+    await setPlan(db, 'free')
+    const other = await ensureTenant(db, 'tenant-2')
+    const owner = await seedFirstOwner(db, other, { name: 'Their owner', email: 'their-owner@example.com' })
+    const by: Actor = { userId: owner!.staff.id, tenantId: other, role: 'owner' }
+    for (const name of ['One', 'Two']) await add(db, name, undefined, { admin: true, memberships: [] }, by)
+    await expect(add(db, 'Three', undefined, { admin: true, memberships: [] }, by)).rejects.toMatchObject(refusal(2))
+    await add(db, 'First')
+    await add(db, 'Second')
+    expect(await count()).toBe(3)
   })
 })
