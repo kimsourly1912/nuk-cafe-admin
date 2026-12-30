@@ -126,7 +126,7 @@ export function useCheckout(guestName: Ref<string>) {
     if (quoteWaitSeconds.value) resume()
   })
 
-  const { account, guest, userId, known } = useCustomerAccount()
+  const { account, guest, userId, known, error: accountError, refresh: refreshAccount } = useCustomerAccount()
   const { signInAsGuest } = useAccountActions()
   const orderSource = useOrderSource()
 
@@ -192,6 +192,15 @@ export function useCheckout(guestName: Ref<string>) {
       && Date.parse(result.quote.expiresAt) > Date.now()) return result
   }
 
+  /**
+   * A failed account check says nothing about who is signed in: ask once more, and stop when that
+   * fails too, rather than start another guest or say the session ended (D327).
+   */
+  async function requireAccountCheck() {
+    if (accountError.value) await refreshAccount()
+    if (accountError.value) throw accountError.value
+  }
+
   /** Places the order. Resolves to it, or returns `null` if placement cannot continue. */
   async function place(): Promise<Order | null> {
     if (placing.value || placed.value || !known.value || Date.now() < waitUntil.value || failure.value?.kind === 'keyConflict') return null
@@ -236,7 +245,14 @@ export function useCheckout(guestName: Ref<string>) {
         expectedUnitPricesMinor = unitPrices
 
         // Start a guest session only after the new order has a usable quote.
-        if (!account.value && !guest.value) await signInAsGuest()
+        if (!account.value && !guest.value) {
+          await requireAccountCheck()
+          assertCurrent()
+        }
+        if (!account.value && !guest.value) {
+          await signInAsGuest()
+          await requireAccountCheck()
+        }
         assertCurrent()
         if (!user) {
           user = userId.value

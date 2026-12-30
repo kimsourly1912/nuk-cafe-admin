@@ -5,13 +5,14 @@ import { identityAuthOptions } from '#server/features/identity/identity.auth'
 import type { Db } from '#server/utils/batch'
 
 export const TEST_SITE = 'https://cafe.example'
+const TEST_SECRET = 'test-secret-that-is-at-least-32-characters-long'
 
 /** Our Better Auth configuration on a test database (no breached-password lookups). */
 export function createTestAuth(db: Db) {
   return betterAuth({
-    ...identityAuthOptions({ db, siteUrl: TEST_SITE, checkBreachedPasswords: false }),
+    ...identityAuthOptions({ db, secret: TEST_SECRET, siteUrl: TEST_SITE, checkBreachedPasswords: false }),
     baseURL: TEST_SITE,
-    secret: 'test-secret-that-is-at-least-32-characters-long',
+    secret: TEST_SECRET,
     database: drizzleAdapter(db, { provider: 'sqlite', schema: authSchema }),
   })
 }

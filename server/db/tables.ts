@@ -9,7 +9,7 @@
 // Better Auth's tables (plugins included) as NuxtHub merges them; '#auth/schema' types only the core ones.
 // An organization is a tenant (D134), written by tenants. `user`, `member`, `session`, `account`
 // are written by identity; so is `twoFactor`, by the dev accounts task (D209) and account deletion,
-// and `verification`, by account deletion only (D237). Others may read
+// and `verification`, by account deletion (D237) and the count of account emails (D327). Others may read
 // `user.id`, `user.name` and `organization.id`, `.slug`, `.name`, `.status`.
 export { account, member, organization, session, twoFactor, user, verification } from 'hub:db:schema'
 // Owned by identity (D248): when a person last opened a cafe's admin or counter. Read by identity only.
