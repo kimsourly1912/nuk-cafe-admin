@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RateLimiter } from '#server/utils/rate-limit'
-import { accountRateLimit, checkAccountRateLimit, checkRateLimit, enforceAccountRateLimit, RATE_LIMIT_RULES, rateLimited, rateLimitPath, rateLimitRule } from '#server/utils/rate-limit'
+import { accountRateLimit, checkAccountRateLimit, checkRateLimit, enforceAccountRateLimit, enforceRateLimit, RATE_LIMIT_RULES, rateLimited, rateLimitPath, rateLimitRule } from '#server/utils/rate-limit'
 
 /** Allows `limit` calls per key, like Cloudflare's binding within one period. */
 function fakeLimiter(limit: number) {
@@ -16,6 +16,11 @@ function fakeLimiter(limit: number) {
   }
   return { limiter, keys }
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 describe('public API rate limits (D121)', () => {
   it('the quote has its own, smaller limit; other public routes share the general one', async () => {
@@ -52,7 +57,7 @@ describe('public API rate limits (D121)', () => {
   it('the quote rule comes before the general prefix, so it wins over it', () => {
     const prefixes = RATE_LIMIT_RULES.map(rule => rule.prefix)
     expect(prefixes.indexOf('/api/public/checkout/quote')).toBeLessThan(prefixes.indexOf('/api/public/'))
-    expect(prefixes.every(prefix => prefix.startsWith('/api/public/') || ['/c/', '/media/', '/api/auth/sign-in/anonymous', '/api/tables/', '/api/cafes/', '/api/client-errors', '/api/password-ranges/', '/api/account/providers', '/api/shop/orders', '/api/me/delete-account', '/api/me/confirm', '/api/me/cafe-requests', '/api/me/cafe-requests/slug-availability'].includes(prefix))).toBe(true)
+    expect(prefixes.every(prefix => prefix.startsWith('/api/public/') || ['/media/', '/api/auth/get-session', '/api/auth/sign-in/anonymous', '/api/tables/', '/api/cafes/', '/api/client-errors', '/api/password-ranges/', '/api/account/providers', '/api/shop/orders', '/api/me/delete-account', '/api/me/confirm', '/api/me/cafe-requests', '/api/me/cafe-requests/slug-availability'].includes(prefix))).toBe(true)
   })
 
   it('deleting an account has its own small limit (D237); only its POST counts', async () => {
@@ -166,6 +171,35 @@ describe('public API rate limits (D121)', () => {
     expect(rateLimitRule('/api/webhooks/telegram', 'POST')).toBeUndefined()
   })
 
+  it.each(['/', '/sign-in', '/sign-up?redirect=/c/nuk', '/forgot-password', '/reset-password', '/platform/users', '/table/abc', '/docs', '/no-such-page', '/no/such/page.php', '/apidocs', '/c/nuk/admin/', '/__nuxt_error'])('%s counts with the pages (D327)', (path) => {
+    for (const method of ['GET', 'HEAD', 'POST']) expect(rateLimitRule(path, method)?.binding).toBe('RATE_LIMIT_PAGES')
+  })
+
+  it.each(['/api', '/api/', '/api/does-not-exist', '/api/health', '/api/webhooks/telegram', '/api/auth/sign-out', '/api/platform/me'])('%s isn\'t a page', (path) => {
+    expect(rateLimitRule(path, 'GET')).toBeUndefined()
+    expect(rateLimitRule(path, 'POST')).toBeUndefined()
+  })
+
+  it('every page shares one count, a cafe\'s and the others', async () => {
+    const pages = fakeLimiter(2)
+    const request = (path: string) => checkRateLimit({ path, address: '203.0.113.7', limiters: { RATE_LIMIT_PAGES: pages.limiter } })
+    expect((await request('/c/nuk')).limited).toBeNull()
+    expect((await request('/sign-in')).limited).toBeNull()
+    expect((await request('/no-such-page')).limited).toBe('RATE_LIMIT_PAGES')
+  })
+
+  it('who is signed in has its own count, exactly that route (D327)', async () => {
+    for (const path of ['/api/auth/get-session', '/api/auth/get-session/', '/api/auth/get-session?disableCookieCache=true']) expect(rateLimitRule(path, 'GET')?.binding).toBe('RATE_LIMIT_SESSION')
+    for (const path of ['/api/auth/get-session-other', '/api/auth/list-sessions']) expect(rateLimitRule(path, 'GET')).toBeUndefined()
+    const session = fakeLimiter(1)
+    const event = () => ({ path: '/api/auth/get-session', method: 'GET', headers: new Headers({ 'cf-connecting-ip': '203.0.113.7' }), context: { cloudflare: { env: { RATE_LIMIT_SESSION: session.limiter } } } })
+    vi.stubGlobal('getHeader', (one: ReturnType<typeof event>, name: string) => one.headers.get(name))
+    vi.stubGlobal('setResponseHeader', vi.fn())
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await enforceRateLimit(event() as never)
+    await expect(enforceRateLimit(event() as never)).rejects.toMatchObject({ statusCode: 429, data: { code: 'RATE_LIMITED' } })
+  })
+
   it('one IPv6 connection is one visitor, and a malformed address is nobody', async () => {
     const orders = fakeLimiter(1)
     const place = (address: string) => checkRateLimit({ path: '/api/c/nuk/shop/orders', method: 'POST', address, limiters: { RATE_LIMIT_ORDERS: orders.limiter } })
@@ -173,6 +207,30 @@ describe('public API rate limits (D121)', () => {
     expect((await place('2001:db8::2')).limited).toBe('RATE_LIMIT_ORDERS')
     expect((await place('2001:db8:0:1::1')).limited).toBeNull()
     expect(await place('unknown')).toEqual({ checked: false, limited: null })
+  })
+})
+
+describe('a limit the Worker has no binding for (D327)', () => {
+  const warnings = () => vi.mocked(console.warn).mock.calls.map(([line]) => JSON.parse(line as string) as { message: string, binding?: string }).filter(line => line.message.startsWith('Rate limit missing'))
+  const event = (path: string, env?: object) => ({ path, method: 'GET', context: env ? { cloudflare: { env } } : {} }) as never
+
+  it('lets the request through and says so once per limit', async () => {
+    // A module of its own: what was said already is kept per Worker instance.
+    vi.resetModules()
+    const fresh = await import('#server/utils/rate-limit')
+    vi.stubGlobal('getHeader', () => '203.0.113.7')
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // Not a deployed Worker: nothing to say.
+    await fresh.enforceRateLimit(event('/sign-in'))
+    expect(warnings()).toEqual([])
+    for (let i = 0; i < 3; i++) await fresh.enforceRateLimit(event('/sign-in', {}))
+    expect(warnings().map(line => line.binding)).toEqual(['RATE_LIMIT_PAGES'])
+    for (let i = 0; i < 2; i++) await fresh.enforceAccountRateLimit(event('/api/c/nuk/counter/b1/orders', {}), 'sophea')
+    expect(warnings().map(line => line.binding)).toEqual(['RATE_LIMIT_PAGES', 'RATE_LIMIT_COUNTER'])
+    // Nothing is missing where there is a limiter, or no limit at all.
+    await fresh.enforceRateLimit(event('/media/photo.webp', { RATE_LIMIT_MEDIA: fakeLimiter(9).limiter }))
+    await fresh.enforceRateLimit(event('/api/health', {}))
+    expect(warnings()).toHaveLength(2)
   })
 })
 

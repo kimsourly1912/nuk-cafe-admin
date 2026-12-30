@@ -161,7 +161,7 @@ const RATE_LIMITS = [
   { name: 'RATE_LIMIT_CLIENT_ERRORS', namespace_id: '1005', simple: { limit: 60, period: 60 as const } },
   // New guests (D321): above RATE_LIMIT_ORDERS, so a shared Wi-Fi is never refused here first.
   { name: 'RATE_LIMIT_GUESTS', namespace_id: '1006', simple: { limit: 30, period: 60 as const } },
-  // A cafe's pages and photos: a full cafe opening the menu at once, about 40 photos each.
+  // Pages and photos: a full cafe opening the menu at once, about 40 photos each.
   { name: 'RATE_LIMIT_PAGES', namespace_id: '1007', simple: { limit: 300, period: 60 as const } },
   { name: 'RATE_LIMIT_MEDIA', namespace_id: '1008', simple: { limit: 6000, period: 60 as const } },
   // Signed-in reads, counted per account (D321). One counter screen asks about 10 times a minute.
@@ -174,6 +174,8 @@ const RATE_LIMITS = [
   { name: 'RATE_LIMIT_ACCOUNT_REQUESTS', namespace_id: '1013', simple: { limit: 300, period: 60 as const } },
   { name: 'RATE_LIMIT_UPLOADS', namespace_id: '1014', simple: { limit: 30, period: 60 as const } },
   { name: 'RATE_LIMIT_MESSAGES', namespace_id: '1015', simple: { limit: 30, period: 60 as const } },
+  // Who is signed in (D327): asked on every page load and return to a tab, by everyone on the cafe's Wi-Fi.
+  { name: 'RATE_LIMIT_SESSION', namespace_id: '1016', simple: { limit: 600, period: 60 as const } },
 ]
 /** The same limits in production's own namespaces (2001…), so the two environments never share a counter. */
 const PRODUCTION_RATE_LIMITS = RATE_LIMITS.map(limit => ({
