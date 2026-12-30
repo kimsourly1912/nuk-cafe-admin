@@ -5,8 +5,8 @@ import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
 import type { CreatedStaff, StaffMember, StaffPasswordReset } from '../../shared/contracts/staff'
 import { expectHttpError } from './support/api-errors'
-import { allowBrowserProblems, OFFLINE_MANIFEST_FETCH } from './support/browser-problems'
-import { ADMIN, AIRPORT, failures, loseAnswers, MockFailure, mockApi, paginatedHandler, RIVERSIDE, setupE2e, staffOf, stretchedTarget, toast } from './support/mock-api'
+import { allowBrowserProblems } from './support/browser-problems'
+import { ADMIN, AIRPORT, failures, goOffline, loseAnswers, MockFailure, mockApi, paginatedHandler, RIVERSIDE, setupE2e, staffOf, stretchedTarget, toast } from './support/mock-api'
 import { asNewVisitor } from './support/client-address'
 import { e2eDatabase } from './support/database'
 import { authPost, signInHttp } from './support/http-auth'
@@ -666,7 +666,6 @@ describe('Staff on the seeded server', () => {
 
   it.each(['reconnect', 'tab return'])('leaves the branch picker on %s after a separate owner session disables access', async (trigger) => {
     const reconnect = trigger === 'reconnect'
-    if (reconnect) allowBrowserProblems(OFFLINE_MANIFEST_FETCH)
     const owner = await signInHttp(seed.owner)
     const email = `picker-${crypto.randomUUID()}@example.com`
     const password = 'counter fixture password'
@@ -699,7 +698,7 @@ describe('Staff on the seeded server', () => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, value })
       document.dispatchEvent(new Event('visibilitychange'))
     }, state)
-    if (reconnect) await page.context().setOffline(true)
+    if (reconnect) await goOffline(page)
     else await changeVisibility('hidden')
     try {
       if (reconnect) await page.getByText('You\'re offline').waitFor()

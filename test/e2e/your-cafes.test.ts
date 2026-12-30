@@ -2,8 +2,8 @@ import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import type { AccountCafe } from '../../shared/contracts/cafe'
-import { allowBrowserProblems, OFFLINE_MANIFEST_FETCH } from './support/browser-problems'
-import { ADMIN, failures, mockApi, NUK_PROFILE, setupE2e, SIGNED_OUT, toast } from './support/mock-api'
+import { allowBrowserProblems } from './support/browser-problems'
+import { ADMIN, failures, goOffline, mockApi, NUK_PROFILE, setupE2e, SIGNED_OUT, toast } from './support/mock-api'
 
 await setupE2e()
 
@@ -132,8 +132,7 @@ describe('Your cafes', () => {
   })
 
   async function reconnect(page: Page, whileOffline: () => void) {
-    allowBrowserProblems(OFFLINE_MANIFEST_FETCH)
-    await page.context().setOffline(true)
+    await goOffline(page)
     try {
       await page.getByText('You\'re offline').waitFor()
       whileOffline()

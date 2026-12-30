@@ -455,6 +455,21 @@ export async function gotoHydrated(page: Page, path: string) {
 }
 
 /**
+ * Cuts the network of the page's window, once every tab in it has loaded what it fetches by itself.
+ * An idle page fetches the files of other pages ahead (Nuxt moves their links from a template into
+ * the head) and its app manifest; cut off halfway, those requests fail, which is not what a test of
+ * the app's own offline handling is about.
+ */
+export async function goOffline(page: Page) {
+  const context = page.context()
+  await Promise.all(context.pages().map(async (tab) => {
+    await tab.waitForFunction(() => !document.querySelector<HTMLTemplateElement>('template[data-nuxt-prefetch]')?.content.querySelector('link'))
+    await tab.waitForLoadState('networkidle')
+  }))
+  await context.setOffline(true)
+}
+
+/**
  * The click area of a name stretched over its row (D152): the box it covers, and whether a point
  * near its bottom, away from the name, still lands on the name's button.
  */
