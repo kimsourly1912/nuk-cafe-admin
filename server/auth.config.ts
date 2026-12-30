@@ -7,6 +7,8 @@ import { identityAuthOptions } from '#server/features/identity/identity.auth'
 export default defineServerAuth(({ runtimeConfig, db }) => identityAuthOptions({
   // NuxtHub's database, the one Better Auth itself uses.
   db: db as Db,
+  // As the module reads it for Better Auth itself.
+  secret: (runtimeConfig.betterAuthSecret as string | undefined) || process.env.BETTER_AUTH_SECRET,
   siteUrl: (runtimeConfig.public as { siteUrl?: string } | undefined)?.siteUrl || undefined,
   google: {
     ...(runtimeConfig.googleAuth as { clientId: string, clientSecret: string }),

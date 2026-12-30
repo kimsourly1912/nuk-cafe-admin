@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { eq, like } from 'drizzle-orm'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -148,7 +148,7 @@ describe('temporary password', () => {
       user: await userRow(userId),
       password: await passwordHash(userId),
       sessions: await db.select().from(sessionTable).where(eq(sessionTable.userId, userId)),
-      links: await db.select().from(authSchema.verification),
+      links: await db.select().from(authSchema.verification).where(like(authSchema.verification.identifier, 'reset-password:%')),
       confirmed: await db.$count(auditEvents, eq(auditEvents.action, 'identity.email.confirm')),
     })
 
@@ -265,7 +265,7 @@ describe('rate limits (production only, counted in the database)', () => {
   const from = (address: string) => ({ 'cf-connecting-ip': address, 'origin': SITE })
   const counted = async (path: string) => (await db.select().from(authSchema.rateLimit)).filter(row => row.key.endsWith(path))
 
-  it('never counts get-session: no database write per page load, and no limit on it', async () => {
+  it('never counts get-session: no database write per page load (RATE_LIMIT_SESSION counts it, D327)', async () => {
     const limited = limitedAuth()
     // Past Better Auth's default limit (100 per 10 s) from one address, like a busy cafe's Wi-Fi.
     for (let i = 0; i < 105; i++) {
