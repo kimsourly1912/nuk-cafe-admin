@@ -843,7 +843,7 @@ describe('a cafe\'s page', () => {
     })
     await page.getByText('Orders, last 30 days').waitFor()
     await page.getByText('NUK Cafe Owner').waitFor()
-    await page.getByRole('button', { name: 'Change' }).click()
+    await page.getByRole('button', { name: 'Change', exact: true }).click()
     const form = dialog(page)
     await form.getByLabel('New address').fill('nuk-coffee')
     await form.getByRole('button', { name: 'Change address' }).click()
