@@ -2,7 +2,7 @@
 /**
  * One cafe in the platform console (`/platform/cafes/:id`, D142): how much it's used, where it
  * lives, who owns it, and the platform's actions on it (change the address, pause, resume; add,
- * remove and transfer owners, P2, D189), with the platform team's internal notes. A super admin
+ * remove and transfer owners, P2, D189), its plan (D328), with the platform team's internal notes. A super admin
  * never sees the cafe's menu, orders or customers (D134): its owners run it in the cafe's own admin.
  */
 import type { DropdownMenuItem } from '@nuxt/ui'
@@ -18,6 +18,7 @@ import CafeAddressModal from './CafeAddressModal.vue'
 import CafeNotesModal from './CafeNotesModal.vue'
 import CafeOwnerModal from './CafeOwnerModal.vue'
 import CafeOwnerRemoveModal from './CafeOwnerRemoveModal.vue'
+import CafePlanCard from './CafePlanCard.vue'
 import CafeSupportOpenModal from './CafeSupportOpenModal.vue'
 import CafeSuspendModal from './CafeSuspendModal.vue'
 
@@ -177,6 +178,8 @@ const created = computed(() => cafe.value && formatDate(cafe.value.createdAt))
             icon="i-lucide-clock"
           />
         </dl>
+
+        <CafePlanCard :cafe="cafe" />
 
         <UCard variant="outline">
           <template #header>
@@ -475,6 +478,12 @@ const created = computed(() => cafe.value && formatDate(cafe.value.createdAt))
                 class="break-words text-muted"
               >
                 Reason: {{ entry.details.reason }}
+              </p>
+              <p
+                v-if="entry.details.note"
+                class="break-words text-muted"
+              >
+                Note: {{ entry.details.note }}
               </p>
               <p class="text-muted">
                 {{ actorName(entry) }} · {{ formatTimeAgo(entry.at) }}

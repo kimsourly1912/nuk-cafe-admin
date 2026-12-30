@@ -9,6 +9,7 @@ import type { PlatformSession, TenantDetail } from '../../shared/contracts/tenan
 import { allowBrowserProblems } from './support/browser-problems'
 import type { MockHandler } from './support/mock-api'
 import { ADMIN, MockFailure, mockApi, setupE2e, toast } from './support/mock-api'
+import { FREE_PLAN } from './support/plans'
 import { expectHttpError } from './support/api-errors'
 import { e2eDatabase } from './support/database'
 import { authPost, responseCookies, signInHttp } from './support/http-auth'
@@ -125,7 +126,7 @@ const CAFE: TenantDetail = {
   suspendedReason: null,
   createdAt: '2026-10-01T03:00:00.000Z',
   version: 3,
-  usage: { branches: 1, staff: 2, ordersLast30Days: 4, lastOrderAt: null },
+  usage: { branches: 1, staff: 2, ordersLast30Days: 4, lastOrderAt: null, paidOrdersThisMonth: 0 }, plan: FREE_PLAN,
   activeOwners: 1,
   owners: [{ id: 'user-1', name: 'alice', email: 'admin@nukcafe.test', banned: false, staffAccess: false }],
   formerSlugs: [],

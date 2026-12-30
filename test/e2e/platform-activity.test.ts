@@ -8,6 +8,7 @@ import type { PlatformAccountSummary } from '../../shared/contracts/accounts'
 import type { PlatformSession, TenantDetail } from '../../shared/contracts/tenants'
 import type { MockHandler } from './support/mock-api'
 import { mockApi, paginatedHandler, setupE2e } from './support/mock-api'
+import { FREE_PLAN } from './support/plans'
 
 await setupE2e()
 
@@ -44,7 +45,7 @@ const CAFE: TenantDetail = {
   suspendedReason: null,
   createdAt: '2026-10-01T03:00:00.000Z',
   version: 3,
-  usage: { branches: 1, staff: 2, ordersLast30Days: 4, lastOrderAt: null },
+  usage: { branches: 1, staff: 2, ordersLast30Days: 4, lastOrderAt: null, paidOrdersThisMonth: 0 }, plan: FREE_PLAN,
   activeOwners: 1,
   owners: [{ id: 'u-2', name: 'Zoe Tran', email: 'zoe@example.com', banned: false, staffAccess: false }],
   formerSlugs: [],

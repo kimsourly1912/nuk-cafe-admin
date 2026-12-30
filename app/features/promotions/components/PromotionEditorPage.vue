@@ -16,7 +16,6 @@ import { useBranchOptions } from '~/features/branches'
 import { fetchPromotion, usePromotionList, usePromotionMenuItems, usePromotionMutations } from '../composables/usePromotions'
 import type { PromotionForm } from '../schemas/promotion-form'
 import { addDays, categoryPath, daysBetween, formDiscount, localToday, mergePromotionForm, newPromotionForm, overlapping, pickerTree, promotionFormSchema, toPromotionBody, toPromotionForm, whenText } from '../schemas/promotion-form'
-import PromotionDateField from './PromotionDateField.vue'
 import PromotionPosterInput from './PromotionPosterInput.vue'
 import PromotionTargetsModal from './PromotionTargetsModal.vue'
 
@@ -631,7 +630,7 @@ useSubmitShortcut(() => submit(!isDraft.value))
                     name="startsOn"
                     required
                   >
-                    <PromotionDateField
+                    <DayInput
                       v-model="state.startsOn"
                       label="First day"
                       :disabled="saving"
@@ -641,7 +640,7 @@ useSubmitShortcut(() => submit(!isDraft.value))
                     label="Last day"
                     name="endsOn"
                   >
-                    <PromotionDateField
+                    <DayInput
                       v-if="state.endsOn !== null"
                       :model-value="state.endsOn"
                       label="Last day"

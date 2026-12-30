@@ -79,8 +79,8 @@ describe('an owner\'s cafes', () => {
 
 describe('usage', () => {
   it('reads as one line', () => {
-    expect(usageLine({ branches: 1, staff: 3, ordersLast30Days: 12, lastOrderAt: null })).toBe('1 branch · 3 staff · 12 orders in 30 days')
-    expect(usageLine({ branches: 2, staff: 0, ordersLast30Days: 1, lastOrderAt: null })).toBe('2 branches · 0 staff · 1 order in 30 days')
+    expect(usageLine({ branches: 1, staff: 3, ordersLast30Days: 12, lastOrderAt: null, paidOrdersThisMonth: 0 })).toBe('1 branch · 3 staff · 12 orders in 30 days')
+    expect(usageLine({ branches: 2, staff: 0, ordersLast30Days: 1, lastOrderAt: null, paidOrdersThisMonth: 0 })).toBe('2 branches · 0 staff · 1 order in 30 days')
   })
 
   it('says how long ago the last order was', () => {

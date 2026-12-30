@@ -4,12 +4,15 @@
  * team. A table from `sm` (the question is "which cafe, how active, is it paused"); on phones a
  * list of rows (page-patterns §2). The name opens the cafe's page, where its actions are. New cafe
  * opens its own page (`/platform/cafes/new`, D185); coming back keeps this list's search and filters.
- * "No active owner" finds the cafes whose owners are all banned, or that have none (P2, D189).
+ * "No active owner" finds the cafes whose owners are all banned, or that have none (P2, D189); the
+ * plan filter those whose plan is ending or ended, or with more orders than Free allows (D328).
  */
 import type { SelectItem, TableColumn } from '@nuxt/ui'
+import type { PlanFilter } from '#shared/contracts/plans'
 import type { TenantSummary } from '#shared/contracts/tenants'
 import { NEW_CAFE_PATH, useCafeCounts, useCafeList } from '../composables/useCafes'
 import { lastOrderText, usageLine } from '../schemas/cafe-form'
+import { ordersOverText, PLAN_FILTER_ITEMS, planEndText, planName } from '../schemas/plan'
 
 const { isCompact } = useLayoutContext()
 
@@ -18,12 +21,15 @@ const { page, pageSize, filters, query, isFiltered, clearFilters } = usePaginate
   search: '',
   status: ANY as 'active' | 'suspended' | Any,
   owner: ANY as 'none' | Any,
+  plan: ANY as PlanFilter | Any,
 })
 
 const ownerItems: SelectItem[] = [
   { label: 'Any owner', value: ANY },
   { label: 'No active owner', value: 'none' },
 ]
+
+const planItems: SelectItem[] = [{ label: 'Any plan', value: ANY }, ...PLAN_FILTER_ITEMS]
 
 const { data, loading, refreshing, error, refresh } = useCafeList(query)
 const counts = useCafeCounts()
@@ -41,6 +47,7 @@ const statusTabs = [
 const columns: TableColumn<TenantSummary>[] = [
   { accessorKey: 'name', header: 'Cafe' },
   { id: 'status', header: 'Status' },
+  { id: 'plan', header: 'Plan' },
   { id: 'usage', header: 'Usage' },
   { id: 'lastOrder', header: 'Last order' },
 ]
@@ -73,18 +80,25 @@ usePageShortcuts({ n: openForm })
         </template>
       </UDashboardNavbar>
 
-      <UDashboardToolbar>
+      <!-- Phone: the search gets the row, the two filters share the next. -->
+      <UDashboardToolbar :ui="{ left: 'grid w-full min-w-0 grid-cols-2 sm:flex sm:w-auto' }">
         <template #left>
           <SearchInput
             v-model="filters.search"
             placeholder="Search name or address…"
-            class="w-full sm:w-64"
+            class="col-span-2 w-full sm:w-64"
           />
           <USelect
             v-model="filters.owner"
             :items="ownerItems"
             aria-label="Owner"
-            class="min-w-0 flex-1 sm:w-44 sm:flex-none"
+            class="min-w-0 sm:w-44 sm:flex-none"
+          />
+          <USelect
+            v-model="filters.plan"
+            :items="planItems"
+            aria-label="Plan"
+            class="min-w-0 sm:w-44 sm:flex-none"
           />
         </template>
       </UDashboardToolbar>
@@ -156,6 +170,7 @@ usePageShortcuts({ n: openForm })
                 </UBadge>
               </span>
               <span class="max-w-full truncate font-normal text-muted">/c/{{ cafe.slug }}</span>
+              <span class="max-w-full font-normal text-default">{{ [`${planName(cafe.plan)} plan`, planEndText(cafe.plan), ordersOverText(cafe.usage)].filter(Boolean).join(' · ') }}</span>
               <span class="max-w-full font-normal text-muted">{{ usageLine(cafe.usage) }}</span>
               <span class="max-w-full font-normal text-muted">{{ lastOrderText(cafe.usage.lastOrderAt) }}</span>
             </span>
@@ -199,6 +214,20 @@ usePageShortcuts({ n: openForm })
             >
               No active owner
             </UBadge>
+          </span>
+        </template>
+
+        <template #plan-cell="{ row }">
+          <span class="flex flex-col">
+            <span class="text-default">{{ planName(row.original.plan) }}</span>
+            <span
+              v-if="planEndText(row.original.plan)"
+              class="text-muted"
+            >{{ planEndText(row.original.plan) }}</span>
+            <span
+              v-if="ordersOverText(row.original.usage)"
+              class="text-muted"
+            >{{ ordersOverText(row.original.usage) }}</span>
           </span>
         </template>
 
