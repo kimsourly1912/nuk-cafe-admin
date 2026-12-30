@@ -1,4 +1,4 @@
-import type { ConsoleMessage, Page, Request } from 'playwright-core'
+import type { Browser, BrowserContext, ConsoleMessage, Page, Request } from 'playwright-core'
 
 /**
  * What a page's browser reported that no test assertion looks at (D251): a console error, a
@@ -6,9 +6,9 @@ import type { ConsoleMessage, Page, Request } from 'playwright-core'
  * `captureFailures` (failure-capture.ts) reads it for every page a test opened and fails a passing
  * test that has any, unless the test allowed it with `allowBrowserProblems`.
  *
- * Read after the test from Playwright's own history (`page.consoleMessages()`, `pageErrors()`,
- * `requests()`): the last 200 messages and errors and the last 100 requests of each page still open.
- * A page the test closed itself is not checked.
+ * Read after the test: messages and errors from Playwright's own history (`page.consoleMessages()`,
+ * `pageErrors()`: the last 200 of each page still open), failed requests from `recordRequests`. A
+ * page the test closed itself is not checked.
  */
 
 /** Patterns the current test expects; cleared after every test. */
@@ -42,12 +42,41 @@ export function resetAllowedProblems() {
   allowed.length = 0
 }
 
+/** Each browser window's requests that failed or answered 5xx, as they happened. */
+const failedRequests = new WeakMap<BrowserContext, Request[]>()
+
+/**
+ * Remembers every request that fails or answers 5xx, in every page the browser opens from now on.
+ * Playwright's `page.requests()` keeps only the last 100, and one page can make more than that by
+ * itself (`/sign-in` fetches chunks ahead), so an early 500 could be gone when the test ended.
+ */
+export function recordRequests(browser: Browser) {
+  for (const context of browser.contexts()) recordContext(context)
+  browser.on('context', recordContext)
+}
+
+function recordContext(context: BrowserContext) {
+  if (failedRequests.has(context)) return
+  const requests: Request[] = []
+  failedRequests.set(context, requests)
+  context.on('requestfailed', request => requests.push(request))
+  context.on('response', (response) => {
+    if (response.status() >= 500) requests.push(response.request())
+  })
+}
+
+/** The recorded requests one page made; a service worker's belong to no page. */
+function failedRequestsOf(page: Page): Request[] {
+  const recorded = failedRequests.get(page.context())
+  if (!recorded) throw new Error('No requests were recorded for this page: open it after `setupE2e`.')
+  return recorded.filter(request => !request.serviceWorker() && request.frame().page() === page)
+}
+
 /** Every problem the page reported, one line each, in the order of its kind. */
 export async function browserProblems(page: Page, origin: string): Promise<string[]> {
-  const [messages, errors, requests] = await Promise.all([
+  const [messages, errors] = await Promise.all([
     page.consoleMessages({ filter: 'all' }).catch(() => []),
     page.pageErrors({ filter: 'all' }).catch(() => []),
-    page.requests().catch(() => []),
   ])
   const problems = new Set<string>()
   const consoleLines = await Promise.all(messages.map(message => consoleProblem(message)))
@@ -61,7 +90,7 @@ export async function browserProblems(page: Page, origin: string): Promise<strin
     problems.add(line)
   }
   for (const error of errors) problems.add(`pageerror: ${error.message}`)
-  for (const request of requests) {
+  for (const request of failedRequestsOf(page)) {
     const problem = requestProblem(request, origin)
     if (problem) problems.add(problem)
   }

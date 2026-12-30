@@ -634,7 +634,7 @@ describe('the cafe\'s plan (D328)', () => {
   it('sending again asks for what the message belongs to; a server error always goes', async () => {
     const failed = async (kind: 'payment' | 'report' | 'server_error') => {
       const id = newId()
-      await db.insert(notificationDeliveries).values({ id, tenantId: TEST_TENANT, destinationId: owner, kind, dedupeKey: `${kind}:${id}`, subject: 'x', message: { html: 'x' }, status: 'failed', createdAt: new Date(), nextAttemptAt: new Date() })
+      await db.insert(notificationDeliveries).values({ id, tenantId: TEST_TENANT, destinationId: owner, kind, dedupeKey: `${kind}:${id}`, subject: 'x', message: { html: 'x', ...(kind === 'report' && { manualReport: { audit: { attachCsv: false } } }) }, status: 'failed', createdAt: new Date(), nextAttemptAt: new Date() })
       return id
     }
     const ids = { payment: await failed('payment'), report: await failed('report'), server_error: await failed('server_error') }

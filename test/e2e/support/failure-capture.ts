@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { Browser, Page } from 'playwright-core'
 import { getBrowser } from '@nuxt/test-utils/e2e'
 import { afterEach, beforeEach, expect, inject } from 'vitest'
-import { browserProblems, resetAllowedProblems, unexpectedProblems } from './browser-problems'
+import { browserProblems, recordRequests, resetAllowedProblems, unexpectedProblems } from './browser-problems'
 import { redactFailureEntry } from './failure-redaction'
 
 /**
@@ -32,7 +32,9 @@ export function captureFailures() {
   let browser: Browser | undefined
   let before = new Set<Page>()
   beforeEach(async () => {
-    browser = await getBrowser()
+    const current = await getBrowser()
+    if (current !== browser) recordRequests(current)
+    browser = current
     before = new Set(pagesOf(browser))
   })
   afterEach(async (context) => {

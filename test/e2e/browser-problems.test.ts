@@ -51,6 +51,23 @@ describe('browser problems (D251)', () => {
     expect(problems.filter(problem => /\/api\/test\/(404|slow)|only a warning|Failed to load resource/.test(problem))).toEqual([])
   })
 
+  // Playwright's own history keeps a page's last 100 requests, and `/sign-in` alone makes over 90 (it
+  // fetches chunks ahead): read from there, an early 500 was lost now and then.
+  it('still knows a 5xx answer after more than 100 later requests', async () => {
+    const page = await createPage()
+    await page.route(`${origin}/api/test/500`, route => route.fulfill({ status: 500, json: {} }))
+    await page.route(`${origin}/api/test/ok?*`, route => route.fulfill({ json: {} }))
+    await page.goto(url('/sign-in'), { waitUntil: 'hydration' })
+    await page.evaluate(async () => {
+      await fetch('/api/test/500')
+      for (let i = 0; i < 101; i++) await fetch(`/api/test/ok?${i}`)
+    })
+
+    const problems = await browserProblems(page, origin)
+    await page.close()
+    expect(problems).toEqual(['GET /api/test/500 → 500'])
+  })
+
   it('names the element of a real hydration mismatch on a server-rendered page (the e2e build keeps Vue\'s details)', async () => {
     const page = await createPage()
     // The server's HTML with one extra element at the root: the browser's render can't match it.
