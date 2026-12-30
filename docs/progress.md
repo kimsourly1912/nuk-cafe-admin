@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Cafe plans 2/4: the server checks the plan (2026-12-30)
+
+- [#454](https://github.com/kimsourly1912/nuk-cafe-admin/pull/454) refuses what a cafe's plan doesn't include (403 `PLAN_REQUIRED`), counts branches and staff inside the write, and makes jobs and prices ask the plan (D328). No migration. Release together with step 3 ([plan](plans/cafe-plans.md)). A flaky browser check fixed at its cause.
+
 ### Cafe plans 1/4: plans and the platform console (2026-12-30)
 
 - [#453](https://github.com/kimsourly1912/nuk-cafe-admin/pull/453) stores each cafe's plan (Free, Regular, Business) and lets a super admin see and change it (migration 0075, D328, answers QT2). Nothing is locked. Next: server checks ([plan](plans/cafe-plans.md)).
