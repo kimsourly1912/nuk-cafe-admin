@@ -286,16 +286,16 @@ export const counterReportsContract = {
     .input(v.object(counterPath))
     .output(v.array(reportBranchSchema)),
   summary: oc
-    .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/reports/summary', tags: REPORTS, summary: 'Sales summary for a period' })
+    .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/reports/summary', tags: REPORTS, summary: 'Sales summary for a period', description: 'Without full reports only the branch\'s business today (403 `PLAN_REQUIRED`, D328).' })
     .input(v.pipe(counterPeriodEntries, ...validPeriod<v.InferOutput<typeof counterPeriodEntries>>()))
     .output(reportSummarySchema),
   items: oc
-    .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/reports/items', tags: REPORTS, summary: 'Sales by item' })
+    .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/reports/items', tags: REPORTS, summary: 'Sales by item', description: 'Without full reports only the branch\'s business today (403 `PLAN_REQUIRED`, D328).' })
     .input(v.pipe(counterItemSalesEntries, ...validPeriod<v.InferOutput<typeof counterItemSalesEntries>>()))
     .output(itemSalesReportSchema),
   orders: {
     list: oc
-      .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/reports/orders', tags: REPORTS, summary: 'Order history' })
+      .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/reports/orders', tags: REPORTS, summary: 'Order history', description: 'Without full reports only the last 30 days (403 `PLAN_REQUIRED`, D328).' })
       .input(v.pipe(counterOrderHistoryEntries, ...validPeriod<v.InferOutput<typeof counterOrderHistoryEntries>>()))
       .output(orderHistorySchema),
     get: oc
@@ -331,16 +331,16 @@ export const adminReportsContract = {
     .input(v.object(adminPath))
     .output(v.array(reportTodaySchema)),
   summary: oc
-    .route({ method: 'GET', path: '/c/{slug}/admin/reports/summary', tags: ADMIN_REPORTS, summary: 'Sales summary for a period' })
+    .route({ method: 'GET', path: '/c/{slug}/admin/reports/summary', tags: ADMIN_REPORTS, summary: 'Sales summary for a period', description: 'Without full reports only the branch\'s business today (403 `PLAN_REQUIRED`, D328).' })
     .input(withPathPipe(adminPath, reportPeriodQuerySchema))
     .output(reportSummarySchema),
   items: oc
-    .route({ method: 'GET', path: '/c/{slug}/admin/reports/items', tags: ADMIN_REPORTS, summary: 'Sales by item' })
+    .route({ method: 'GET', path: '/c/{slug}/admin/reports/items', tags: ADMIN_REPORTS, summary: 'Sales by item', description: 'Without full reports only the branch\'s business today (403 `PLAN_REQUIRED`, D328).' })
     .input(withPathPipe(adminPath, itemSalesQuerySchema))
     .output(itemSalesReportSchema),
   orders: {
     list: oc
-      .route({ method: 'GET', path: '/c/{slug}/admin/reports/orders', tags: ADMIN_REPORTS, summary: 'Order history' })
+      .route({ method: 'GET', path: '/c/{slug}/admin/reports/orders', tags: ADMIN_REPORTS, summary: 'Order history', description: 'Without full reports only the last 30 days (403 `PLAN_REQUIRED`, D328).' })
       .input(withPathPipe(adminPath, orderHistoryQuerySchema))
       .output(orderHistorySchema),
     get: oc
@@ -364,28 +364,28 @@ export const adminReportsContract = {
   /** Every matching row as CSV, with a byte-order mark (Excel reads Khmer and ៛ as UTF-8). */
   csv: {
     summary: oc
-      .route({ method: 'GET', path: '/c/{slug}/admin/reports/summary.csv', tags: ADMIN_REPORTS, summary: 'The Summary as CSV', outputStructure: 'detailed' })
+      .route({ method: 'GET', path: '/c/{slug}/admin/reports/summary.csv', tags: ADMIN_REPORTS, summary: 'The Summary as CSV', description: 'Needs a plan with full reports (403 `PLAN_REQUIRED`, D328).', outputStructure: 'detailed' })
       .input(withPathPipe(adminPath, reportPeriodQuerySchema))
       .output(textFileDownload(CSV)),
     items: oc
-      .route({ method: 'GET', path: '/c/{slug}/admin/reports/items.csv', tags: ADMIN_REPORTS, summary: 'Sales by item as CSV', outputStructure: 'detailed' })
+      .route({ method: 'GET', path: '/c/{slug}/admin/reports/items.csv', tags: ADMIN_REPORTS, summary: 'Sales by item as CSV', description: 'Needs a plan with full reports (403 `PLAN_REQUIRED`, D328).', outputStructure: 'detailed' })
       .input(withPathPipe(adminPath, itemSalesQuerySchema))
       .output(textFileDownload(CSV)),
     orders: oc
-      .route({ method: 'GET', path: '/c/{slug}/admin/reports/orders.csv', tags: ADMIN_REPORTS, summary: 'Order history as CSV', description: '422 when more orders match than one file holds.', outputStructure: 'detailed' })
+      .route({ method: 'GET', path: '/c/{slug}/admin/reports/orders.csv', tags: ADMIN_REPORTS, summary: 'Order history as CSV', description: '422 when more orders match than one file holds. Needs a plan with full reports (403 `PLAN_REQUIRED`, D328).', outputStructure: 'detailed' })
       .input(withPathPipe(adminPath, orderHistoryQuerySchema))
       .output(textFileDownload(CSV)),
   },
   destinations: oc
-    .route({ method: 'GET', path: '/c/{slug}/admin/reports/destinations', tags: ADMIN_REPORTS, summary: 'Where Send to Telegram can send' })
+    .route({ method: 'GET', path: '/c/{slug}/admin/reports/destinations', tags: ADMIN_REPORTS, summary: 'Where Send to Telegram can send', description: 'Needs a plan with full reports (403 `PLAN_REQUIRED`, D328).' })
     .input(v.object(adminPath))
     .output(reportDestinationsSchema),
   /** A read, as a POST because the page's query travels in the body (8.1c, D112). */
   telegramPreview: oc
-    .route({ method: 'POST', path: '/c/{slug}/admin/reports/telegram-preview', tags: ADMIN_REPORTS, summary: 'The message Send to Telegram would send, as text' })
+    .route({ method: 'POST', path: '/c/{slug}/admin/reports/telegram-preview', tags: ADMIN_REPORTS, summary: 'The message Send to Telegram would send, as text', description: 'Needs a plan with full reports (403 `PLAN_REQUIRED`, D328).' })
     .input(withPath(adminPath, reportPreviewInputSchema))
     .output(reportMessagePreviewSchema),
-  send: idempotent({ method: 'POST', path: '/c/{slug}/admin/reports/send', tags: ADMIN_REPORTS, summary: 'Send a report to a connected chat' })
+  send: idempotent({ method: 'POST', path: '/c/{slug}/admin/reports/send', tags: ADMIN_REPORTS, summary: 'Send a report to a connected chat', description: 'Needs a plan with full reports (403 `PLAN_REQUIRED`, D328).' })
     .input(withPath(adminPath, sendReportSchema))
     .errors({
       ...idempotencyErrors,

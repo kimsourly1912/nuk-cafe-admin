@@ -5,6 +5,7 @@ import { isStaleWrite, requireOneChange } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import type { Actor } from '#server/features/identity'
+import { planIncludes } from '#server/features/plans'
 import { auditStatement, withIdempotency } from '#server/features/platform'
 import type { PosterUrls } from '#server/features/media'
 import { attachStatements, mediaNotAvailable, posterUrls, releaseStatement } from '#server/features/media'
@@ -286,10 +287,14 @@ export async function deletePromotion(db: Db, actor: Actor, id: string, input: P
   ])
 }
 
-/** The promotions running at `branchId` on `today` (that branch's date), as pricing needs them. */
-export async function runningAt(db: Db, tenantId: string, branchId: string, today: string): Promise<LivePromotion[]> {
+/**
+ * The promotions running at `branchId` on `today` (that branch's date), as pricing needs them; none
+ * when the cafe's plan at `now` doesn't include them (D328). They stay saved, and run again after a
+ * renewal. The plan is read only when a promotion would run.
+ */
+export async function runningAt(db: Db, tenantId: string, branchId: string, today: string, now: Date): Promise<LivePromotion[]> {
   const rows = await repo.runningPromotions(db, tenantId, branchId, today)
-  if (!rows.length) return []
+  if (!rows.length || !await planIncludes(db, tenantId, 'promotions', now)) return []
   const ids = rows.map(row => row.id)
   const [targets, posters] = await Promise.all([
     repo.targetIdsOf(db, tenantId, ids),

@@ -108,7 +108,7 @@ export async function getPublicMenu(db: Db, tenantId: string, query: PublicMenuQ
   const [catalog, soldOut, promotions] = await Promise.all([
     loadCatalog(db, tenantId, itemIds),
     listSoldOutIds(db, tenantId, branch.id),
-    runningAt(db, tenantId, branch.id, localDate(now, branch.timezone)),
+    runningAt(db, tenantId, branch.id, localDate(now, branch.timezone), now),
   ])
   // Prices after the promotions running at this branch today (M1, D163): the bigger discount wins.
   const priced = applyPromotions(menuAt(catalog, localTime(now, branch.timezone), soldOut), promotions)

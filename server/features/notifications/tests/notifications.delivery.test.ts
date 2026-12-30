@@ -14,7 +14,7 @@ import { notificationDeliveries, telegramDestinations } from '#server/features/n
 import { telegramOverview } from '#server/features/notifications/notifications.service'
 import type { TelegramSettings } from '#server/features/notifications/notifications.settings'
 import { auditEvents } from '#server/db/tables'
-import { createAdmin, createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { createAdmin, createTestDb, createUser, ensureTenant, insertBranch, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
@@ -91,6 +91,8 @@ const deliveries = () => db.select().from(notificationDeliveries)
 
 beforeEach(async () => {
   db = await createTestDb()
+  await setPlan(db, 'business')
+  await setPlan(db, 'business', { tenantId: 'tenant-2' })
   telegram = new FakeTelegram()
   admin = { userId: (await createAdmin(db)).userId, tenantId: TEST_TENANT, role: 'owner' }
   branchId = newId()
@@ -571,5 +573,79 @@ describe('platform support opened (D193)', () => {
 
     await queueSupportOpenedAlert(db, TEST_TENANT, 'visit-1', { ...VISIT, name: null }, CAFE_URL)
     expect((await deliveries()).find(d => d.dedupeKey === 'support_open:visit-1')!.message.html).toContain('Someone from the platform team is looking')
+  })
+})
+
+describe('the cafe\'s plan (D328)', () => {
+  /** Paid until 21 September: Monday 28 September is the 7th extra day. */
+  const lastExtraDay = () => setPlan(db, 'business', { paidUntil: '2026-09-21' })
+  const rule = (kind: 'new_order' | 'payment' | 'closing_summary' | 'server_error', enabled = true) =>
+    setNotificationRule(db, admin, { kind, destinationId: owner, enabled, attachCsv: kind === 'closing_summary' })
+
+  it('order alerts stop after the 7th extra day and go again after a renewal, with the same rules', async () => {
+    await rule('new_order')
+    await rule('payment')
+    await lastExtraDay()
+    const orderId = await place(at(MON, '20:00'))
+    expect(await queueOrderAlert(db, TEST_TENANT, 'new_order', orderId, undefined, at(MON, '23:59'))).toHaveLength(1)
+    for (const kind of ['new_order', 'payment'] as const) {
+      expect(await queueOrderAlert(db, TEST_TENANT, kind, orderId, undefined, at(TUE, '00:00'))).toEqual([])
+    }
+    // Another cafe's plan is not ours.
+    await setPlan(db, 'free', { tenantId: 'tenant-2' })
+    await setPlan(db, 'regular')
+    const another = await place(at(MON, '20:10'))
+    expect(await queueOrderAlert(db, TEST_TENANT, 'new_order', another, undefined, at(TUE, '00:00'))).toHaveLength(1)
+  })
+
+  it('a closing summary skipped on Free isn\'t sent for old days after an upgrade', async () => {
+    await rule('closing_summary')
+    await place(at(MON, '10:00'))
+    await setPlan(db, 'free')
+    expect(await queueClosingSummaries(db, TEST_TENANT, CAFE_URL, at(MON, '21:30'))).toEqual([])
+    await setPlan(db, 'regular')
+    // More than 12 hours after it was due.
+    expect(await queueClosingSummaries(db, TEST_TENANT, CAFE_URL, at(TUE, '09:30'))).toEqual([])
+    expect(await queueClosingSummaries(db, TEST_TENANT, CAFE_URL, at('2026-10-05', '21:30'))).toHaveLength(2)
+    const days = (await deliveries()).filter(d => d.kind === 'closing_summary').map(d => d.dedupeKey)
+    expect(days.every(key => key.includes('2026-10-05'))).toBe(true)
+  })
+
+  it('without the plan: a paid alert can be turned off, not on; the safety alert both', async () => {
+    await rule('payment')
+    await setPlan(db, 'free')
+    for (const kind of ['new_order', 'payment', 'closing_summary'] as const) {
+      await expect(rule(kind)).rejects.toMatchObject({ statusCode: 403, data: { code: 'PLAN_REQUIRED', plan: { feature: 'telegramAlerts' } } })
+      await rule(kind, false)
+    }
+    await rule('server_error')
+    await rule('server_error', false)
+  })
+
+  it('server errors, the Bakong token and an opened support visit are told on Free too', async () => {
+    await setPlan(db, 'free')
+    await rule('server_error')
+    const now = at(MON, '10:00')
+    expect(await queueServerErrorAlert(db, TEST_TENANT, { path: '/api/shop/orders', method: 'POST', status: 500, requestId: 'r' }, now)).toHaveLength(1)
+    expect(await queueBakongTokenReminder(db, TEST_TENANT, new Date(now.getTime() + 86_400_000), CAFE_URL, now)).toHaveLength(1)
+    expect(await queueSupportOpenedAlert(db, TEST_TENANT, 'visit-1', { name: 'Ops', expiresAt: at(MON, '11:00') }, CAFE_URL, now)).toHaveLength(1)
+  })
+
+  it('sending again asks for what the message belongs to; a server error always goes', async () => {
+    const failed = async (kind: 'payment' | 'report' | 'server_error') => {
+      const id = newId()
+      await db.insert(notificationDeliveries).values({ id, tenantId: TEST_TENANT, destinationId: owner, kind, dedupeKey: `${kind}:${id}`, subject: 'x', message: { html: 'x' }, status: 'failed', createdAt: new Date(), nextAttemptAt: new Date() })
+      return id
+    }
+    const ids = { payment: await failed('payment'), report: await failed('report'), server_error: await failed('server_error') }
+    await setPlan(db, 'free')
+    const retry = (id: string) => retryDelivery(db, telegram.api, admin, id, undefined, async () => {})
+    await expect(retry(ids.payment)).rejects.toMatchObject({ data: { plan: { feature: 'telegramAlerts' } } })
+    await expect(retry(ids.report)).rejects.toMatchObject({ data: { plan: { feature: 'fullReports' } } })
+    await retry(ids.server_error)
+    await setPlan(db, 'regular')
+    await retry(ids.payment)
+    // Past the plan: this made-up report has no send of its own to continue.
+    await expectApiError(() => retry(ids.report), 409, 'REPORT_DELIVERY_IN_PROGRESS')
   })
 })

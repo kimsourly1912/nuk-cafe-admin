@@ -1,19 +1,15 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
-import { isContractProcedure } from '@orpc/contract'
-import type { AnyContractRouter } from '@orpc/contract'
 import { eq } from 'drizzle-orm'
-import { createError, isError } from 'h3'
-import type { H3Event } from 'h3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiContract, CAFE_SURFACES } from '#shared/contracts/api'
 import { CAFE_PAUSED_HEADER, PAUSED_CAFE_PAGES, PAUSED_CAFE_PROCEDURES, pageOpensWhilePaused } from '#shared/contracts/paused-cafe'
 import { organization, user } from '#server/db/tables'
 import { customerProfiles } from '#server/features/customers/customers.schema'
 import { allowSupport, openSupportVisit } from '#server/features/support'
 import type { Db } from '#server/utils/batch'
+import { askApi, cafeRoutes, stubApiServer } from '#server/tests/support/api-handler'
+import type { ContractEntry, TestSession } from '#server/tests/support/api-handler'
 import { addBranchStaff, createAdmin, createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { newId } from '#server/utils/ids'
 
@@ -29,16 +25,9 @@ const REVIEWED = [
   'shop.me.get', 'shop.orders.cancel', 'shop.orders.get', 'shop.orders.list', 'shop.orders.telegram.link', 'shop.orders.telegram.status',
 ]
 
-interface Entry { name: string, method: string, path: string }
-function procedures(router: AnyContractRouter, prefix: string[] = []): Entry[] {
-  if (isContractProcedure(router)) return [{ name: prefix.join('.'), method: router['~orpc'].route.method ?? 'POST', path: router['~orpc'].route.path ?? '' }]
-  return Object.entries(router).flatMap(([key, value]) => procedures(value as AnyContractRouter, [...prefix, key]))
-}
-const cafeRoutes = procedures(apiContract).filter(entry => (CAFE_SURFACES as readonly string[]).includes(entry.name.split('.')[0]!))
-
 let db: Db
 vi.mock('#server/utils/db', () => ({ useDb: () => db }))
-let current: { user: Record<string, unknown>, session: { id: string, createdAt: Date } } | null
+let current: TestSession | null
 let headers: Record<string, unknown>
 let owner: { userId: string }
 let branchId: string
@@ -47,20 +36,9 @@ const signIn = (id: string, extra: Record<string, unknown> = {}) => {
   current = { user: { id, email: `${id}@example.com`, name: 'X', role: 'customer', emailVerified: true, ...extra }, session: { id: `session-${id}`, createdAt: new Date() } }
 }
 
-/** One request through the API's handler: the status and code it was refused with, or `ok`. */
-async function ask(entry: Entry) {
-  const { handleApiRequest } = await import('#server/orpc/handler')
+function ask(entry: ContractEntry) {
   headers = {}
-  const path = `/api${entry.path.replace('{slug}', 'nuk').replace('{branchId}', branchId).replace(/\{\w+\}/g, () => newId())}`
-  const event = { method: entry.method, path, context: {}, headers: new Headers({ 'content-type': 'application/json', 'idempotency-key': newId() }), node: { req: Object.assign(Readable.from([Buffer.from('{}')]), { url: path, method: entry.method, headers: {} }) } } as unknown as H3Event
-  try {
-    const response = await handleApiRequest(event)
-    return { status: response?.status, code: response ? 'ok' : 'no route', body: await response?.json().catch(() => null) as unknown }
-  }
-  catch (error) {
-    if (!isError(error)) throw error
-    return { status: error.statusCode, code: (error.data as { code?: string } | undefined)?.code, body: null }
-  }
+  return askApi(entry, { slug: 'nuk', branchId })
 }
 const route = (name: string) => cafeRoutes.find(entry => entry.name === name)!
 const setCafe = (status: 'active' | 'suspended') => db.update(organization).set({ status }).where(eq(organization.id, TEST_TENANT))
@@ -72,29 +50,13 @@ beforeEach(async () => {
   branchId = newId()
   await insertBranch(db, { id: branchId, name: 'Riverside', timezone: 'Asia/Phnom_Penh' })
   signIn(owner.userId)
-  vi.stubGlobal('useDb', () => db)
-  vi.stubGlobal('getUserSession', async () => current)
-  vi.stubGlobal('getRouterParam', (event: H3Event, name: string) => event.context.params?.[name])
-  vi.stubGlobal('getRequestURL', (event: H3Event) => new URL(`https://cafe.example${event.path}`))
-  vi.stubGlobal('getHeader', (event: H3Event, name: string) => event.headers.get(name) ?? undefined)
-  vi.stubGlobal('setResponseHeader', (_event: H3Event, name: string, value: unknown) => {
-    headers[name] = value
+  await stubApiServer({
+    db: () => db,
+    session: () => current,
+    onHeader: (name, value) => {
+      headers[name] = value
+    },
   })
-  const access = await import('#server/utils/access')
-  for (const name of ['requireTenant', 'accountSession', 'workspaceSession', 'supportRequestOf'] as const) vi.stubGlobal(name, access[name])
-  vi.stubGlobal('guestProofOf', async () => null)
-  vi.stubGlobal('readIdParam', (await import('#server/utils/validation')).readIdParam)
-  // This server has a Telegram bot, sample data, Studio and an assistant, so their routes get as far as the cafe.
-  const telegram = await import('#server/utils/telegram')
-  vi.stubGlobal('useTelegram', telegram.useTelegram)
-  vi.stubGlobal('requireTelegram', telegram.requireTelegram)
-  vi.stubGlobal('useBakong', async () => null)
-  vi.stubGlobal('useRuntimeConfig', () => ({
-    telegram: { botToken: '1:x', webhookSecret: 's'.repeat(40), botUsername: 'test_bot' },
-    ai: { enabled: true, provider: 'anthropic', model: 'test', apiKey: 'test' },
-    public: { sampleData: { enabled: true, environment: 'Test' }, studio: true },
-  }))
-  vi.stubGlobal('createError', createError)
 })
 
 afterEach(() => {

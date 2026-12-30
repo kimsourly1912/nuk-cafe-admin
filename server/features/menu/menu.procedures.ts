@@ -1,4 +1,4 @@
-import { admin, api, branch, idempotencyKey, publicCafe, telegram } from '#server/orpc/base'
+import { admin, api, branch, idempotencyKey, includes, publicCafe, telegram } from '#server/orpc/base'
 import { createPosts, deliverDuePosts, listPosts } from '#server/features/marketing'
 import { promotionResults } from '#server/features/orders'
 import { addModifier, addOptionValue, archiveAvailabilityRule, archiveCategory, archiveItem, archiveModifier, archiveModifierGroup, archiveOptionSet, archiveOptionValue, countItems, createAvailabilityRule, createCategory, createItemOnce, createModifierGroup, createOptionSet, createPromotion, deleteAvailabilityRule, deletePromotion, endPromotion, getAvailabilityRule, getPromotion, listAvailabilityRules, listPromotions, publishPromotion, restoreAvailabilityRule, updateAvailabilityRule, updatePromotion, deleteCategory, deleteItem, deleteModifier, deleteModifierGroup, deleteOptionSet, deleteOptionValue, getCategory, getItem, getModifierGroup, getOptionSet, getPublicMenu, hasItemOnMenu, listCategories, listItems, listModifierGroups, listOptionSets, listSoldOut, publishItem, renameOptionSet, renameOptionValue, reorderCategories, reorderItems, reorderModifiers, reorderOptionValues, restoreCategory, restoreItem, restoreModifier, restoreModifierGroup, restoreOptionSet, restoreOptionValue, setSoldOut, unpublishItem, updateCategory, updateItem, updateModifier, updateModifierGroup } from '#server/features/menu'
@@ -301,15 +301,18 @@ export const adminPromotionsProcedures = api.admin.promotions.router({
 
   create: api.admin.promotions.create
     .use(admin({ menu: ['write'] }))
+    .use(includes('promotions'))
     .use(idempotencyKey())
     .handler(({ context, input: { slug: _slug, ...input } }) => createPromotion(useDb(), context.actor, input, context.idempotencyKey)),
 
   update: api.admin.promotions.update
     .use(admin({ menu: ['write'] }))
+    .use(includes('promotions'))
     .handler(({ context, input: { slug: _s, promotionId: _p, ...input } }) => updatePromotion(useDb(), context.actor, promotionIdOf(context.event), input)),
 
   publish: api.admin.promotions.publish
     .use(admin({ menu: ['write'] }))
+    .use(includes('promotions'))
     .handler(({ context, input: { slug: _s, promotionId: _p, ...input } }) => publishPromotion(useDb(), context.actor, promotionIdOf(context.event), input)),
 
   end: api.admin.promotions.end
@@ -325,6 +328,7 @@ export const adminPromotionsProcedures = api.admin.promotions.router({
   /** Another cafe's promotion is 404, like a missing one: read it first. */
   results: api.admin.promotions.results
     .use(admin({ menu: ['read'] }))
+    .use(includes('promotions'))
     .handler(async ({ context }) => {
       const id = promotionIdOf(context.event)
       await getPromotion(useDb(), context.actor.tenantId, id)
@@ -342,6 +346,7 @@ export const adminPromotionsProcedures = api.admin.promotions.router({
      */
     create: api.admin.promotions.posts.create
       .use(admin({ menu: ['write'] }))
+      .use(includes('promotions'))
       .use(telegram())
       .use(idempotencyKey())
       .handler(async ({ context, input: { slug: _s, promotionId: _p, ...input } }) => {

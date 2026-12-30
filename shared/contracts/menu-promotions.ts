@@ -220,15 +220,15 @@ export const adminPromotionsContract = {
     .route({ method: 'GET', path: PROMOTION, tags: PROMOTIONS, summary: 'One promotion' })
     .input(v.object(promotionPath))
     .output(promotionSchema),
-  create: idempotent({ method: 'POST', path: '/c/{slug}/admin/menu/promotions', tags: PROMOTIONS, summary: 'Add a promotion (a draft, or published with `publish`)', successStatus: 201 })
+  create: idempotent({ method: 'POST', path: '/c/{slug}/admin/menu/promotions', tags: PROMOTIONS, summary: 'Add a promotion (a draft, or published with `publish`)', description: 'Needs a plan with promotions (403 `PLAN_REQUIRED`, D328).', successStatus: 201 })
     .input(withPathPipe(cafePath, createPromotionSchema))
     .output(promotionSchema),
   update: oc
-    .route({ method: 'PUT', path: PROMOTION, tags: PROMOTIONS, summary: 'Replace a promotion (an ended one can\'t change)' })
+    .route({ method: 'PUT', path: PROMOTION, tags: PROMOTIONS, summary: 'Replace a promotion (an ended one can\'t change)', description: 'Needs a plan with promotions (403 `PLAN_REQUIRED`, D328).' })
     .input(withPathPipe(promotionPath, updatePromotionSchema))
     .output(promotionSchema),
   publish: oc
-    .route({ method: 'POST', path: `${PROMOTION}/publish`, tags: PROMOTIONS, summary: 'Publish a draft' })
+    .route({ method: 'POST', path: `${PROMOTION}/publish`, tags: PROMOTIONS, summary: 'Publish a draft', description: 'Needs a plan with promotions (403 `PLAN_REQUIRED`, D328).' })
     .input(withPath(promotionPath, promotionVersionSchema))
     .output(promotionSchema),
   end: oc
@@ -240,7 +240,7 @@ export const adminPromotionsContract = {
     .input(deleteAtVersion(promotionPath))
     .output(v.undefined()),
   results: oc
-    .route({ method: 'GET', path: `${PROMOTION}/results`, tags: PROMOTIONS, summary: 'How a promotion did' })
+    .route({ method: 'GET', path: `${PROMOTION}/results`, tags: PROMOTIONS, summary: 'How a promotion did', description: 'Needs a plan with promotions (403 `PLAN_REQUIRED`, D328).' })
     .input(v.object(promotionPath))
     .output(promotionResultsSchema),
   posts: {
@@ -249,7 +249,7 @@ export const adminPromotionsContract = {
       .input(v.object(promotionPath))
       .output(v.array(marketingPostSchema)),
     /** One post per channel, now (sent before answering) or at `at`. */
-    create: idempotent({ method: 'POST', path: `${PROMOTION}/posts`, tags: PROMOTIONS, summary: 'Post the promotion to channels, now or later', description: '404 without Telegram on this server.', successStatus: 201 })
+    create: idempotent({ method: 'POST', path: `${PROMOTION}/posts`, tags: PROMOTIONS, summary: 'Post the promotion to channels, now or later', description: '404 without Telegram on this server. Needs a plan with promotions (403 `PLAN_REQUIRED`, D328).', successStatus: 201 })
       .input(withPath(promotionPath, createPostsSchema))
       .output(v.array(marketingPostSchema)),
   },

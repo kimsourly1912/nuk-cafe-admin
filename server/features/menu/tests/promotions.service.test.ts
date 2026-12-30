@@ -20,7 +20,7 @@ import { getCheckoutQuote } from '#server/features/orders/quote.service'
 import { promotionResults } from '#server/features/orders/reports.service'
 import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
-import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { createTestDb, createUser, ensureTenant, insertBranch, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved, interleavedRead } from '#server/tests/support/interleave'
 import type { Db, Statement } from '#server/utils/batch'
@@ -92,6 +92,8 @@ function racing(count: number): Db {
 
 beforeEach(async () => {
   db = await createTestDb()
+  await setPlan(db, 'business')
+  await setPlan(db, 'business', { tenantId: OTHER })
   riverside = newId()
   kiosk = newId()
   await insertBranch(db, { id: riverside, name: 'Riverside', timezone: 'Asia/Phnom_Penh' })
@@ -434,5 +436,57 @@ describe('promotions', () => {
     await db.batch(deleteAllMenuStatements(db, TEST_TENANT) as [Statement, ...Statement[]])
     expect(await db.select().from(menuPromotions)).toEqual([])
     expect((await countMenuData(db, TEST_TENANT)).categories).toBe(0)
+  })
+})
+
+describe('the cafe\'s plan (D328)', () => {
+  const allDay = [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, startMinute: 0, endMinute: 1440 }))
+  const PAID_UNTIL = '2026-10-08'
+  /** The 7th extra day is NOW's; the day after starts at midnight. */
+  const ENDED = at('2026-10-16', '00:00')
+
+  beforeEach(async () => {
+    await updateBranchSettings(db, admin, riverside, { version: 1, hours: allDay })
+    await createPromotion(db, admin, input(), crypto.randomUUID(), NOW)
+    await setPlan(db, 'business', { paidUntil: PAID_UNTIL })
+  })
+
+  it('prices are normal from the day after the 7th extra day, and lowered again after a renewal', async () => {
+    expect(await priceOf(latte, at('2026-10-15', '23:59'))).toMatchObject({ priceMinor: 280, label: '20% off' })
+    expect(await priceOf(latte, ENDED)).toEqual({ priceMinor: 350, regularPriceMinor: null, label: null })
+    expect((await getPublicMenu(db, TEST_TENANT, { branchId: riverside }, ENDED)).promotions).toEqual([])
+    await setPlan(db, 'regular', { paidUntil: '2026-11-30' })
+    expect(await priceOf(latte, ENDED)).toMatchObject({ priceMinor: 280, label: '20% off' })
+  })
+
+  it('checkout prices again: the lower total is refused as changed, the normal one is taken', async () => {
+    const customer: Actor = { userId: (await createUser(db)).id, tenantId: TEST_TENANT, role: 'customer' }
+    const lines = [{ itemId: latte.id, variationId: latte.variations[0]!.id, modifierIds: [], quantity: 1, note: null }]
+    const order = (expectedTotalMinor: number, now: Date) => placeOrder(db, customer, { branchId: riverside, tableToken: null, lines, expectedTotalMinor }, crypto.randomUUID(), now)
+    await order(280, NOW)
+    expect(await getCheckoutQuote(db, TEST_TENANT, { branchId: riverside, lines }, ENDED)).toMatchObject({ totalMinor: 350, savingsMinor: 0 })
+    await expectApiError(() => order(280, ENDED), 409, 'PRICES_CHANGED')
+    await order(350, ENDED)
+  })
+
+  it('reads the plan only when a promotion is running', async () => {
+    let reads = 0
+    const counting = Object.create(db) as Db
+    counting.select = ((...args: Parameters<Db['select']>) => {
+      if (args[0] && 'paidUntil' in args[0]) reads++
+      return db.select(...args)
+    }) as unknown as Db['select']
+    await getPublicMenu(counting, TEST_TENANT, { branchId: riverside }, at('2026-10-14'))
+    expect(reads).toBe(0)
+    await getPublicMenu(counting, TEST_TENANT, { branchId: riverside }, NOW)
+    expect(reads).toBe(1)
+  })
+
+  it('another cafe\'s plan neither ends nor keeps our prices', async () => {
+    await setPlan(db, 'free', { tenantId: OTHER })
+    expect((await priceOf(latte)).priceMinor).toBe(280)
+    await setPlan(db, 'free')
+    await setPlan(db, 'business', { tenantId: OTHER })
+    expect((await priceOf(latte)).priceMinor).toBe(350)
   })
 })

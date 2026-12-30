@@ -9,7 +9,7 @@ import type { Actor, BranchActor } from '#server/features/identity'
 import { archiveItem, createAvailabilityRule, updateAvailabilityRule, updateModifier, updatePromotion, archiveModifier, archiveOptionValue, createPromotion, endPromotion, createCategory, createItem, createModifierGroup, createOptionSet, publishItem, setSoldOut, updateItem } from '#server/features/menu'
 import { orderEvents, orderLines, counterPayments, orders } from '#server/features/orders/orders.schema'
 import { getOrder, placeOrder } from '#server/features/orders/orders.service'
-import { createTestDb, createUser, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { createTestDb, createUser, insertBranch, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
 import { auditEvents, idempotencyKeys, outboxMessages } from '#server/features/platform/platform.schema'
@@ -94,6 +94,7 @@ const orderCount = async () => (await db.select().from(orders)).length
 
 beforeEach(async () => {
   db = await createTestDb()
+  await setPlan(db, 'business')
   branchId = await addBranch('Riverside', allWeek(420, 1260))
   otherBranch = await addBranch('Zeta Kiosk', allWeek(420, 1260))
   category = (await createCategory(db, admin, { name: 'Coffee', description: '', parentId: null, availabilityRuleIds: [] })).id

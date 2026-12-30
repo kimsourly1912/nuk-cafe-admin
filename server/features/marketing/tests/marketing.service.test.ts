@@ -20,11 +20,11 @@ import { refundOrder } from '#server/features/orders/refund.service'
 import { promotionResults } from '#server/features/orders/reports.service'
 import * as postRepo from '#server/features/marketing/marketing.posts.repository'
 import { marketingChannelLinks, marketingChannels, marketingPosts } from '#server/features/marketing/marketing.schema'
-import { connectCode, postUrl } from '#server/features/marketing/marketing.rules'
+import { connectCode, PLAN_POST_REASON, postUrl } from '#server/features/marketing/marketing.rules'
 import { cancelChannelLink, cancelPost, confirmChannelLink, createChannelLink, createPosts, deliverDuePosts, disconnectChannel, getChannelLink, handleChannelUpdate, listChannels, listPosts, purgeExpiredChannelLinks, retryPost } from '#server/features/marketing/marketing.service'
 import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
-import { createAdmin, createTestDb, createUser, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { createAdmin, createTestDb, createUser, insertBranch, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { getTenant, resumeTenant, suspendTenant } from '#server/features/tenants'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
@@ -133,6 +133,8 @@ const postInput = (channelIds: string[], over: Partial<{ caption: string, withPo
 
 beforeEach(async () => {
   db = await createTestDb()
+  await setPlan(db, 'business')
+  await setPlan(db, 'business', { tenantId: OTHER })
   telegram = new FakeTelegram()
   admin.userId = (await createAdmin(db)).userId
   theirs.userId = (await createAdmin(db, undefined, OTHER)).userId
@@ -643,5 +645,28 @@ describe('where orders came from', () => {
     expect(await results()).toEqual({ orders: 1, units: 2, discountMinor: 140, salesMinor: 560, bySource: { telegram: 0, facebook: 0 } })
     // Another cafe asking about the same promotion gets nothing.
     expect(await promotionResults(db, OTHER, promotion.id)).toMatchObject({ orders: 0, salesMinor: 0 })
+  })
+})
+
+describe('the cafe\'s plan (D328)', () => {
+  const nothing = { sent: 0, retried: 0, failed: 0, cancelled: 0 }
+
+  it('a post due without promotions is cancelled with the reason, in that cafe only; after a renewal the next one goes out', async () => {
+    const ch = await connect(admin)
+    const theirMenu = await setUpMenu(theirs)
+    const theirPromotion = await createPromotion(db, theirs, promotionInput({ categoryIds: [theirMenu.categoryId] }), crypto.randomUUID(), NOW)
+    const theirChannel = await connect(theirs, { ...channel, id: -1009, username: 'theirs' })
+    const schedule = async (actor: Actor, promotion: string, channelId: string, minutes: number) =>
+      (await createPosts(db, actor, promotion, postInput([channelId], { at: later(minutes).toISOString() }), crypto.randomUUID(), CAFE_URL, NOW))[0]!.id
+    const first = await schedule(admin, promotionId, ch.id, 60)
+    const second = await schedule(admin, promotionId, ch.id, 120)
+    await schedule(theirs, theirPromotion.id, theirChannel.id, 60)
+
+    await setPlan(db, 'free')
+    expect(await deliverDuePosts(db, telegram.api, readObject, later(60))).toEqual({ ...nothing, sent: 1, cancelled: 1 })
+    expect((await listPosts(db, TEST_TENANT, promotionId)).find(post => post.id === first)).toMatchObject({ status: 'cancelled', reason: PLAN_POST_REASON })
+    await setPlan(db, 'regular')
+    expect(await deliverDuePosts(db, telegram.api, readObject, later(120))).toEqual({ ...nothing, sent: 1 })
+    expect((await db.select().from(marketingPosts).where(eq(marketingPosts.id, second)))[0]).toMatchObject({ status: 'sent' })
   })
 })

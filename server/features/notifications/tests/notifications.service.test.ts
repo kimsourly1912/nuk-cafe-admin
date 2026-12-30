@@ -15,7 +15,7 @@ import { apiContract } from '#shared/contracts/api'
 import { expireIdempotencyKeys } from '#server/features/platform'
 import { idempotencyKeys } from '#server/features/platform/platform.schema'
 import { expectOutput } from '#server/tests/support/contract'
-import { createAdmin, createTestDb, TEST_TENANT } from '#server/tests/support/db'
+import { createAdmin, createTestDb, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved, interleavedRead } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
@@ -66,6 +66,7 @@ const codeOf = (url: string) => new URL(url).searchParams.get('start') ?? new UR
 
 beforeEach(async () => {
   db = await createTestDb()
+  await setPlan(db, 'business')
   telegram = new FakeTelegram()
   admin = { userId: (await createAdmin(db)).userId, tenantId: TEST_TENANT, role: 'owner' }
   otherAdmin = { userId: (await createAdmin(db)).userId, tenantId: TEST_TENANT, role: 'owner' }
