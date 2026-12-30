@@ -22,13 +22,14 @@ export const ErrorCodes = {
 } as const
 
 /**
- * Creates (for `throw`) an API error: the HTTP status plus `{ code, message, fieldErrors? }` as
- * `data`. `message` must be safe to show to users: never internals, never secrets.
+ * Creates (for `throw`) an API error: the HTTP status plus `{ code, message, fieldErrors?, plan? }`
+ * as `data`. `message` must be safe to show to users: never internals, never secrets.
  *
  * @example throw apiError(409, 'VERSION_CONFLICT', 'This item was changed by someone else. Reload it and try again.')
  */
-export function apiError(statusCode: number, code: string, message: string, options: { fieldErrors?: Record<string, string[]> } = {}) {
-  const data: ApiErrorBody = options.fieldErrors ? { code, message, fieldErrors: options.fieldErrors } : { code, message }
+export function apiError(statusCode: number, code: string, message: string, options: Pick<ApiErrorBody, 'fieldErrors' | 'plan'> = {}) {
+  const { fieldErrors, plan } = options
+  const data: ApiErrorBody = { code, message, ...(fieldErrors && { fieldErrors }), ...(plan && { plan }) }
   return createError({ statusCode, message, data })
 }
 

@@ -50,6 +50,18 @@ describe('renewing', () => {
     expect(renewUntil({ plan: 'regular', paidUntil: '2027-01-15' }, at('2027-01-20T05:00:00Z'))).toBe('2027-02-15')
   })
 
+  it('month by month from a last day stays on the last day', () => {
+    const ends = ['2027-12-31']
+    for (let i = 0; i < 6; i++) {
+      const paidUntil = ends.at(-1)!
+      ends.push(renewUntil({ plan: 'regular', paidUntil }, at(`${paidUntil}T05:00:00Z`)))
+    }
+    expect(ends).toEqual(['2027-12-31', '2028-01-31', '2028-02-29', '2028-03-31', '2028-04-30', '2028-05-31', '2028-06-30'])
+    // The day it began on isn't kept: from the 30th, February's end moves it to the month's end.
+    expect(renewUntil({ plan: 'regular', paidUntil: '2027-01-30' }, at('2027-01-30T05:00:00Z'))).toBe('2027-02-28')
+    expect(renewUntil({ plan: 'regular', paidUntil: '2027-02-28' }, at('2027-02-20T05:00:00Z'))).toBe('2027-03-31')
+  })
+
   it('counts from today in Phnom Penh once it ended, and on Free', () => {
     // 1 March there, 28 February in UTC.
     expect(renewUntil(regular, at('2027-02-28T17:00:00Z'))).toBe('2027-04-01')
