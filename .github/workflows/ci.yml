@@ -6,6 +6,8 @@
 # (test/e2e/support/global-setup.ts); the backend is mocked, so the checks need no secrets.
 # A pull request that changes only documentation skips the E2E steps; its jobs still report (D311).
 # Setup follows https://pnpm.io/continuous-integration (decision D24). Deploy: D54; production: D211.
+# A deploy is two jobs (D327): one builds without any secret, the other downloads that build and
+# gives a secret only to the step that uses it (test/unit/ci-workflows.test.ts).
 name: CI
 
 on:
@@ -131,27 +133,11 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  deploy-staging:
-    # Only a push to main (a merged pull request, checked there: D133); pull requests and runs by
-    # hand never deploy. The smoke check below still guards the deploy.
+  build-staging:
+    # Without secrets or an environment: install and build scripts run here (D327).
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    environment:
-      name: staging
-      url: https://staging.angder.app
-    # One deploy at a time, and a newer push never cancels one halfway (migrations then Worker).
-    concurrency:
-      group: deploy-staging
-      cancel-in-progress: false
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      STAGING_URL: https://staging.angder.app
-      # A Cloudflare Access service token, once staging is behind Access (D244): the smoke check
-      # sends it so Access lets it through. Unset, nothing is sent (staging is public).
-      STAGING_ACCESS_CLIENT_ID: ${{ secrets.STAGING_ACCESS_CLIENT_ID }}
-      STAGING_ACCESS_CLIENT_SECRET: ${{ secrets.STAGING_ACCESS_CLIENT_SECRET }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         # No step uses git after checkout: keep the token out of .git/config (D292).
@@ -177,15 +163,90 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
 
+      # Anyone can download a public repository's artifacts, so the check also refuses a build that holds a secret.
+      - name: Check the build
+        run: node scripts/check-release.mjs staging
+
+      - name: Keep the build for the deploy job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: staging-build-${{ github.sha }}
+          path: .output
+          # `.output` is a hidden folder, which the action skips by default.
+          include-hidden-files: true
+          if-no-files-found: error
+          # A run started again replaces its own build.
+          overwrite: true
+          # Long enough to run a failed deploy again.
+          retention-days: 7
+
+  deploy-staging:
+    # Only a push to main (a merged pull request, checked there: D133); pull requests and runs by
+    # hand never deploy. The smoke check below still guards the deploy.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build-staging]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: staging
+      url: https://staging.angder.app
+    # One deploy at a time, and a newer push never cancels one halfway (migrations then Worker).
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    env:
+      STAGING_URL: https://staging.angder.app
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        # No step uses git after checkout: keep the token out of .git/config (D292).
+        with:
+          persist-credentials: false
+
+      - name: Read the project's Node.js requirement
+        id: node
+        run: |
+          version=$(jq -er '.engines.node' package.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # No store cache and no install scripts in a job that holds deploy keys (D327): Wrangler runs without them.
+      - name: Install pnpm and Node.js
+        uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
+        with:
+          runtime: node@${{ steps.node.outputs.version }}
+          install: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Download the build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: staging-build-${{ github.sha }}
+          path: .output
+
+      - name: Check the build is staging's
+        run: node scripts/check-release.mjs staging
+
       # Before the new Worker: migrations are backwards compatible (expand, then contract), so the
       # old Worker keeps working against the migrated database for the moment in between.
       - name: Apply database migrations
         run: pnpm db:migrate:staging
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Deploy the Worker
         run: pnpm exec wrangler deploy --config .output/server/wrangler.json
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Smoke check
+        env:
+          # A Cloudflare Access service token, once staging is behind Access (D244), so Access lets
+          # the check through. Unset, nothing is sent (staging is public).
+          STAGING_ACCESS_CLIENT_ID: ${{ secrets.STAGING_ACCESS_CLIENT_ID }}
+          STAGING_ACCESS_CLIENT_SECRET: ${{ secrets.STAGING_ACCESS_CLIENT_SECRET }}
         run: |
           set -eu
           access=()
@@ -234,24 +295,12 @@ jobs:
           path: verified-release.json
           retention-days: 30
 
-  deploy-production:
-    # By hand only (Actions → CI → Run workflow on main, "production" ticked), after this exact
-    # revision passed every check (D211). The `production` environment's required reviewer approves
-    # it, after checking the same revision on staging.
+  build-production:
+    # After every check, before the approval; without secrets or an environment (D327).
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.production
     needs: [verified-release]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    environment:
-      name: production
-      url: https://angder.app
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      PRODUCTION_URL: https://angder.app
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         # No step uses git after checkout: keep the token out of .git/config (D292).
@@ -272,11 +321,80 @@ jobs:
 
       - name: Build the production Worker
         run: pnpm build:production
+        # The build needs about 3 GB of heap; Node's default on this runner (about 2 GB, from its
+        # 7 GB of memory) aborted it with exit code 134 (D147).
         env:
           NODE_OPTIONS: --max-old-space-size=4096
 
+      # Anyone can download a public repository's artifacts, so the check also refuses a build that holds a secret.
+      - name: Check the build
+        run: node scripts/check-release.mjs production
+
+      - name: Keep the build for the deploy job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: production-build-${{ github.sha }}
+          path: .output
+          # `.output` is a hidden folder, which the action skips by default.
+          include-hidden-files: true
+          if-no-files-found: error
+          # A run started again replaces its own build.
+          overwrite: true
+          # GitHub waits at most 30 days for the approval.
+          retention-days: 30
+
+  deploy-production:
+    # By hand only (Actions → CI → Run workflow on main, "production" ticked), after this exact
+    # revision passed every check (D211). The `production` environment's required reviewer approves
+    # it, after checking the same revision on staging.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.production
+    needs: [verified-release, build-production]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://angder.app
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      PRODUCTION_URL: https://angder.app
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        # No step uses git after checkout: keep the token out of .git/config (D292).
+        with:
+          persist-credentials: false
+
+      - name: Read the project's Node.js requirement
+        id: node
+        run: |
+          version=$(jq -er '.engines.node' package.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # No store cache and no install scripts in a job that holds deploy keys (D327): Wrangler runs without them.
+      - name: Install pnpm and Node.js
+        uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
+        with:
+          runtime: node@${{ steps.node.outputs.version }}
+          install: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Download the build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: production-build-${{ github.sha }}
+          path: .output
+
+      - name: Check the build is production's
+        run: node scripts/check-release.mjs production
+
       # The point to restore to if the migrations go wrong (D1 Time Travel, operations.md → Backups).
       - name: Record the database bookmark
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -eu
           pnpm exec wrangler d1 time-travel info DB --json --config .output/server/wrangler.json > bookmark.json
@@ -284,9 +402,15 @@ jobs:
 
       - name: Apply database migrations
         run: pnpm db:migrate:production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Deploy the Worker
         run: pnpm exec wrangler deploy --config .output/server/wrangler.json
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       # No cafe-specific address: production may have no cafe yet.
       - name: Smoke check
@@ -296,4 +420,6 @@ jobs:
           curl --fail --silent --show-error --head "$PRODUCTION_URL/sign-in" | grep -qi '^content-security-policy:'
           curl --fail --silent --show-error --head "$PRODUCTION_URL/platform/sign-in" | grep -qi '^strict-transport-security:'
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$PRODUCTION_URL/api/does-not-exist")" = 404
+          # A protected platform route refuses without a session.
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$PRODUCTION_URL/api/platform/me")" = 401
           echo "Production is up: $PRODUCTION_URL"

@@ -17,9 +17,6 @@ jobs:
     timeout-minutes: 10
     environment:
       name: production
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         # No step uses git after checkout: keep the token out of .git/config (D292).
@@ -32,11 +29,15 @@ jobs:
           version=$(jq -er '.engines.node' package.json)
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Install pnpm, Node.js and dependencies
+      # No store cache and no install scripts in a job that holds deploy keys (D327): Wrangler runs without them.
+      - name: Install pnpm and Node.js
         uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
         with:
           runtime: node@${{ steps.node.outputs.version }}
-          cache: true
+          install: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       # Before deploying: without them the watchdog would run and say nothing.
       - name: Check the ops chat's secrets are set
@@ -51,11 +52,16 @@ jobs:
 
       - name: Deploy the watchdog Worker
         run: pnpm exec wrangler deploy --config ops/watchdog/wrangler.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       # Read from stdin, never written to a file or the log. Saving them makes a new version, so
       # the watchdog says "started" in the chat within a minute: the proof that alerts arrive.
       - name: Give the watchdog the ops chat's bot token and chat id
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           OPS_TELEGRAM_BOT_TOKEN: ${{ secrets.OPS_TELEGRAM_BOT_TOKEN }}
           OPS_TELEGRAM_CHAT_ID: ${{ secrets.OPS_TELEGRAM_CHAT_ID }}
         run: |
