@@ -264,6 +264,12 @@ export async function orderActivity(db: Db, tenantIds: string[], now = new Date(
   return new Map(rows.map(({ tenantId, ...activity }) => [tenantId, activity]))
 }
 
+/** Per cafe, how many orders were paid since `since`, refunded ones too (the console's plan card, D328). */
+export async function paidOrderCounts(db: Db, tenantIds: string[], since: Date): Promise<Map<string, number>> {
+  if (!tenantIds.length) return new Map()
+  return new Map((await repo.paidOrderCountsQuery(db, tenantIds, since)).map(row => [row.tenantId, row.total]))
+}
+
 /** Of these cafes, the ones with an order placed in the last `days` days (the console's Overview, D191): counts, never the orders. */
 export async function tenantsOrderingRecently(db: Db, tenantIds: string[], days: number, now = new Date()): Promise<Set<string>> {
   return new Set(await repo.tenantsWithOrdersSince(db, tenantIds, new Date(now.getTime() - days * 24 * 60 * 60 * 1000)))

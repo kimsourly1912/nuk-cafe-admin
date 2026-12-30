@@ -26,6 +26,8 @@ const platformMatrix: Row[] = [
   // Cafe requests (D288).
   ['cafeRequest', 'read', ['superadmin']],
   ['cafeRequest', 'review', ['superadmin']],
+  // Cafe plans (D328).
+  ['plan', 'update', ['superadmin']],
   // Better Auth's admin endpoints: nobody (D187), accounts change through our routes only.
   ['user', 'create', []],
   ['user', 'list', []],

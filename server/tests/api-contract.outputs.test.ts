@@ -6,7 +6,7 @@ import type { Db } from '#server/utils/batch'
 import { user } from '#server/db/tables'
 import type { SessionUser } from '#server/features/identity'
 import { getPlatformAccount, listPlatformAccounts, platformSession } from '#server/features/identity'
-import { addOwner, transferOwner, approveCafeRequest, checkSlug, countCafeRequests, countTenants, createCafeRequest, createTenant, getCafeProfile, getCafeRequest, getOwnerAccount, getPlatformHealth, getPlatformOverview, getTenant, listAccountCafes, listCafeRequests, listMyCafeRequests, listPlatformActivity, listTenants, rejectCafeRequest, searchOwnerAccounts, suspendTenant, updateTenantNotes } from '#server/features/tenants'
+import { addOwner, transferOwner, approveCafeRequest, checkSlug, countCafeRequests, countTenants, createCafeRequest, createTenant, getCafeProfile, getCafeRequest, getOwnerAccount, getPlatformHealth, getPlatformOverview, getTenant, listAccountCafes, listCafeRequests, listMyCafeRequests, listPlatformActivity, listTenants, rejectCafeRequest, searchOwnerAccounts, suspendTenant, updateTenantNotes, updateTenantPlan } from '#server/features/tenants'
 import { expectOutput } from '#server/tests/support/contract'
 import { createTestDb, ensureTenant, TEST_TENANT } from '#server/tests/support/db'
 
@@ -39,6 +39,7 @@ describe('platform outputs match the contract', () => {
     const paused = await suspendTenant(db, admin, created.tenant.id, { version: created.tenant.version, reason: 'Unpaid' })
     expectOutput(c.suspend, paused)
     expectOutput(c.updateNotes, await updateTenantNotes(db, admin, created.tenant.id, { version: 0, contactName: 'Bea', contactPhone: '+85512345678', notes: 'Calls after 5' }))
+    expectOutput(c.updatePlan, await updateTenantPlan(db, admin, created.tenant.id, { version: 1, plan: 'business', paidUntil: '2027-12-31', extraBranches: 1, note: '$6.98 by KHQR' }))
     expectOutput(c.get, await getTenant(db, created.tenant.id))
     expectOutput(c.list, await listTenants(db, page))
     expectOutput(c.counts, await countTenants(db))

@@ -1,9 +1,13 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, ne, not, or, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
+import { PLANS } from '#shared/contracts/plans'
 import type { TenantListQuery, TenantStatus } from '#shared/contracts/tenants'
 import type { Db, Statement } from '#server/utils/batch'
 import { readInChunks } from '#server/utils/batch'
 import { byName, firstRow, inTenant, readPage, searchIn } from '#server/utils/query'
 import { hasActiveOwner } from '#server/features/identity'
+import { paidOrdersOver } from '#server/features/orders'
+import { planIs, planMonthStart } from '#server/features/plans'
 import { organization } from '#server/db/tables'
 import { tenantNotes, tenantSlugs } from './tenants.schema'
 
@@ -52,6 +56,12 @@ const tenantColumns = {
 /** A cafe created before `status` existed counts as active. */
 export const activeCafe = or(eq(organization.status, 'active'), isNull(organization.status))!
 
+/** The list's plan filter (D328): `over_orders` compares with Free's monthly limit, whatever the plan. */
+function planNeedsLook(db: Db, filter: NonNullable<TenantListQuery['plan']>, now: Date): SQL {
+  if (filter === 'over_orders') return paidOrdersOver(db, organization.id, planMonthStart(now), PLANS.free.ordersPerMonth)
+  return planIs(db, filter, organization.id, now)
+}
+
 const statusIs = (status: TenantStatus) => status === 'active' ? activeCafe : eq(organization.status, status)
 
 // --- Reads ---
@@ -77,12 +87,13 @@ export async function countTenants(db: Db): Promise<{ status: TenantStatus, tota
   return db.select({ status, total: count() }).from(organization).groupBy(status)
 }
 
-/** Across cafes: cafes by name, filtered by name or address and status, a page at a time. */
-export async function listTenants(db: Db, query: TenantListQuery): Promise<{ rows: TenantRow[], total: number }> {
+/** Across cafes: cafes by name, filtered by name or address, status, owner and plan, a page at a time. */
+export async function listTenants(db: Db, query: TenantListQuery, now: Date): Promise<{ rows: TenantRow[], total: number }> {
   const where = and(
     searchIn(query.search, organization.name, organization.slug),
     query.status ? statusIs(query.status) : undefined,
     query.owner === 'none' ? not(hasActiveOwner(db, organization.id)) : undefined,
+    query.plan ? planNeedsLook(db, query.plan, now) : undefined,
   )
   return readPage(db,
     db.select(tenantColumns).from(organization).where(where).orderBy(byName(organization.name), asc(organization.id)).$dynamic(),

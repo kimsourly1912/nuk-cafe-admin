@@ -196,7 +196,7 @@ describe('on D1', () => {
     const { db: staffDb } = fakeD1([['person', 'Person', 'person@example.com', 'customer', 0, 1, null, now.getTime(), now.getTime()], [1]])
     expect(await listStaff(staffDb, 'cafe-a', { page: 1, pageSize: 20, branchId: 'branch-a' })).toEqual({ total: 1, rows: [expect.objectContaining({ id: 'person', mustChangePassword: false, twoFactorEnabled: true, anonymizedAt: null, updatedAt: now, createdAt: now })] })
     const { db: tenantDb } = fakeD1([['cafe-a', 'Cafe A', 'cafe-a', 'active', null, null, 2, now.getTime()], [1]])
-    expect(await listTenants(tenantDb, { page: 1, pageSize: 20, owner: 'none' })).toEqual({ total: 1, rows: [expect.objectContaining({ id: 'cafe-a', name: 'Cafe A', version: 2, createdAt: now })] })
+    expect(await listTenants(tenantDb, { page: 1, pageSize: 20, owner: 'none' }, now)).toEqual({ total: 1, rows: [expect.objectContaining({ id: 'cafe-a', name: 'Cafe A', version: 2, createdAt: now })] })
   })
 
   it('batches every guard, with and without bound parameters', async () => {

@@ -34,6 +34,8 @@ export const platformStatements = {
   support: ['open'],
   // Cafe requests (D288): reading them, and editing, approving or rejecting one.
   cafeRequest: ['read', 'review'],
+  // A cafe's plan (D328): no cafe role can change one.
+  plan: ['update'],
 } as const
 
 export const platformAc = createAccessControl(platformStatements)
@@ -52,6 +54,7 @@ export const platformRoles = {
     health: ['read'],
     support: ['open'],
     cafeRequest: ['read', 'review'],
+    plan: ['update'],
   }),
 }
 

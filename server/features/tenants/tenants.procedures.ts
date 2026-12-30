@@ -1,6 +1,6 @@
 import { isError } from 'h3'
 import { admin, api, confirmed, idempotencyKey, platform } from '#server/orpc/base'
-import { addOwner, approveCafeRequest, changeTenantSlug, checkRequestSlug, checkSlug, countCafeRequests, countTenants, createCafeRequest, createTenant, currentSlugFor, getCafeProfile, getCafeRequest, getCafeSettings, getOwnerAccount, getPlatformHealth, getPlatformOverview, getTenant, listAccountCafes, listCafeRequests, listMyCafeRequests, listPlatformActivity, listTenants, rejectCafeRequest, removeOwner, resumeTenant, searchOwnerAccounts, suspendTenant, transferOwner, updateCafeRequest, updateCafeSettings, updateTenantNotes, withdrawCafeRequest } from '#server/features/tenants'
+import { addOwner, approveCafeRequest, changeTenantSlug, checkRequestSlug, checkSlug, countCafeRequests, countTenants, createCafeRequest, createTenant, currentSlugFor, getCafeProfile, getCafeRequest, getCafeSettings, getOwnerAccount, getPlatformHealth, getPlatformOverview, getTenant, listAccountCafes, listCafeRequests, listMyCafeRequests, listPlatformActivity, listTenants, rejectCafeRequest, removeOwner, resumeTenant, searchOwnerAccounts, suspendTenant, transferOwner, updateCafeRequest, updateCafeSettings, updateTenantNotes, updateTenantPlan, withdrawCafeRequest } from '#server/features/tenants'
 
 const sessionUser = async (event: Parameters<typeof accountSession>[0]) => (await accountSession(event)).user
 const requestIdOf = (event: { context: Record<string, unknown> }) => ({ requestId: event.context.requestId as string | undefined })
@@ -92,6 +92,11 @@ export const platformTenantsProcedures = api.platform.tenants.router({
   updateNotes: api.platform.tenants.updateNotes
     .use(platform({ notes: ['update'] }))
     .handler(({ context, input: { tenantId: _id, ...input } }) => updateTenantNotes(useDb(), context.actor, tenantId(context.event), input)),
+
+  /** The cafe's plan (D328): only the platform team changes it, never a cafe's own route. */
+  updatePlan: api.platform.tenants.updatePlan
+    .use(platform({ plan: ['update'] }))
+    .handler(({ context, input: { tenantId: _id, ...input } }) => updateTenantPlan(useDb(), context.actor, tenantId(context.event), input)),
 
   // Who owns a cafe: each change confirms the super admin's password first (D246).
   owners: {

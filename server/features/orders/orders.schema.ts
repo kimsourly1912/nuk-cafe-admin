@@ -84,6 +84,8 @@ export const orders = sqliteTable('orders', {
   index('orders_status_due_idx').on(t.status, t.paymentDueAt),
   // The platform console's usage numbers per cafe: orders in the last 30 days, the last one (D142).
   index('orders_tenant_placed_idx').on(t.tenantId, t.placedAt),
+  // Orders paid this month per cafe, for its plan's monthly limit (D328).
+  index('orders_tenant_paid_idx').on(t.tenantId, t.paidAt).where(sql`${t.paidAt} is not null`),
 ])
 
 /** One line of an order, as it was priced when placed. */

@@ -1,6 +1,7 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
 import { nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pageSchema } from './common'
+import { planValuesSchema } from './plans'
 import { cafeRefSchema, tenantCountsSchema } from './tenants'
 
 /**
@@ -32,6 +33,8 @@ export const PLATFORM_ACTIONS = [
   'platform.cafe_request.update',
   'platform.cafe_request.approve',
   'platform.cafe_request.reject',
+  // Cafe plans (D328).
+  'tenant.plan.change',
 ] as const
 export type PlatformAction = typeof PLATFORM_ACTIONS[number]
 
@@ -73,6 +76,9 @@ export const activityDetailsSchema = v.object({
   newAccount: v.optional(v.boolean()),
   /** The owner removed kept their branch roles. */
   staysStaff: v.optional(v.boolean()),
+  /** A plan before and after the change, and what the super admin wrote about it (D328). */
+  plan: v.optional(v.object({ from: planValuesSchema, to: planValuesSchema })),
+  note: v.optional(v.string()),
 })
 export type ActivityDetails = v.InferOutput<typeof activityDetailsSchema>
 

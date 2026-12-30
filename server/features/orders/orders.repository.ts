@@ -572,6 +572,25 @@ export function orderActivity(db: Db, tenantIds: string[], since: Date): Promise
   return orderActivityQuery(db, tenantIds, since)
 }
 
+/**
+ * Across cafes: per cafe, orders paid since `since`, whatever became of them (a refund keeps
+ * `paid_at`). One range of `orders_tenant_paid_idx` per cafe, never the orders' rows.
+ */
+export function paidOrderCountsQuery(db: Db, tenantIds: string[], since: Date) {
+  const requested = sql`json_each(${JSON.stringify([...new Set(tenantIds)])}) as requested_tenants`
+  const requestedId = sql<string>`requested_tenants.value`
+  const paid = db.select({ total: count() }).from(orders).where(and(eq(orders.tenantId, requestedId), gte(orders.paidAt, since)))
+  return db.select({ tenantId: requestedId, total: sql<number>`(${paid})`.mapWith(Number) }).from(requested)
+}
+
+/**
+ * Across cafes: whether the outer query's cafe has more than `max` orders paid since `since`. Stops
+ * at the first one over, so a busy cafe costs `max` + 1 entries of `orders_tenant_paid_idx`.
+ */
+export function paidOrdersOver(db: Db, tenant: AnyColumn, since: Date, max: number): SQL {
+  return exists(db.select({ one: sql`1` }).from(orders).where(and(eq(orders.tenantId, tenant), gte(orders.paidAt, since))).limit(1).offset(max))
+}
+
 /** Across cafes: of these cafes, those with an order placed at or after `since` (`orders_tenant_placed_idx`: a range per cafe). */
 export async function tenantsWithOrdersSince(db: Db, tenantIds: string[], since: Date): Promise<string[]> {
   const rows = await readInChunks(tenantIds, ids => db.selectDistinct({ tenantId: orders.tenantId }).from(orders)

@@ -1,0 +1,89 @@
+import * as v from 'valibot'
+import { describe, expect, it } from 'vitest'
+import { MAX_BRANCHES } from '#shared/contracts/branches'
+import { EXTRA_DAYS, MAX_EXTRA_BRANCHES, planLimits, PLANS, updateTenantPlanSchema } from '#shared/contracts/plans'
+import { addMonth, planMonthStart, planNow, paidUntilRange, renewUntil } from '#server/features/plans/plans.rules'
+
+// Which plan applies now (D328): days are Phnom Penh's (UTC+7), so a day there starts at 17:00 UTC.
+
+const regular = { plan: 'regular' as const, paidUntil: '2027-01-31' }
+const free = { plan: 'free' as const, paidUntil: null }
+const at = (iso: string) => new Date(iso)
+
+describe('which plan applies now', () => {
+  it('Free is active with no end', () => {
+    expect(planNow(free, at('2030-01-01T00:00:00Z'))).toEqual({ state: 'active', applies: 'free', extraDaysUntil: null })
+  })
+
+  it.each([
+    ['the last paid day, its last second in Phnom Penh', '2027-01-31T16:59:59.999Z', 'active', 'regular'],
+    ['midnight in Phnom Penh, still 31 January in UTC', '2027-01-31T17:00:00Z', 'extra_days', 'regular'],
+    ['the 7th extra day, its last second', '2027-02-07T16:59:59.999Z', 'extra_days', 'regular'],
+    ['the day after', '2027-02-07T17:00:00Z', 'ended', 'free'],
+  ])('%s', (_name, now, state, applies) => {
+    expect(planNow(regular, at(now))).toEqual({ state, applies, extraDaysUntil: '2027-02-07' })
+  })
+
+  it('the list\'s filters show the same days as the rule: 7 paid and 7 extra, then ended', () => {
+    const now = at('2027-01-20T05:00:00Z')
+    const ending = paidUntilRange('ending', now)
+    const ended = paidUntilRange('ended', now)
+    expect(ending).toEqual({ from: '2027-01-13', to: '2027-01-26' })
+    expect(ended).toEqual({ to: '2027-01-12' })
+    expect(planNow({ plan: 'regular', paidUntil: ending.from! }, now).state).toBe('extra_days')
+    expect(planNow({ plan: 'regular', paidUntil: ended.to }, now).state).toBe('ended')
+  })
+})
+
+describe('renewing', () => {
+  it.each([
+    ['2027-01-15', '2027-02-15'],
+    ['2027-01-31', '2027-02-28'],
+    ['2028-01-31', '2028-02-29'],
+    ['2027-12-31', '2028-01-31'],
+  ])('a month after %s is %s', (date, next) => {
+    expect(addMonth(date)).toBe(next)
+  })
+
+  it('counts from the old end while the plan runs, also in the extra days', () => {
+    expect(renewUntil(regular, at('2027-01-10T05:00:00Z'))).toBe('2027-02-28')
+    expect(renewUntil({ plan: 'regular', paidUntil: '2027-01-15' }, at('2027-01-20T05:00:00Z'))).toBe('2027-02-15')
+  })
+
+  it('counts from today in Phnom Penh once it ended, and on Free', () => {
+    // 1 March there, 28 February in UTC.
+    expect(renewUntil(regular, at('2027-02-28T17:00:00Z'))).toBe('2027-04-01')
+    expect(renewUntil(free, at('2027-02-28T17:00:00Z'))).toBe('2027-04-01')
+  })
+})
+
+it('the month\'s orders start on the 1st at midnight in Phnom Penh', () => {
+  expect(planMonthStart(at('2027-01-31T16:59:59Z')).toISOString()).toBe('2026-12-31T17:00:00.000Z')
+  expect(planMonthStart(at('2027-01-31T17:00:00Z')).toISOString()).toBe('2027-01-31T17:00:00.000Z')
+})
+
+describe('the plan file', () => {
+  it('multiplies staff by the branches allowed, and never allows more than the technical maximum', () => {
+    expect(planLimits('free', 0)).toEqual({ branches: 1, staff: 2, ordersPerMonth: 300 })
+    expect(planLimits('regular', 0)).toEqual({ branches: 1, staff: 10, ordersPerMonth: null })
+    expect(planLimits('business', 0)).toEqual({ branches: 3, staff: 30, ordersPerMonth: null })
+    expect(planLimits('business', 2)).toEqual({ branches: 5, staff: 50, ordersPerMonth: null })
+    expect(MAX_EXTRA_BRANCHES).toBe(7)
+    expect(planLimits('business', MAX_EXTRA_BRANCHES).branches).toBe(MAX_BRANCHES)
+    expect(EXTRA_DAYS).toBe(7)
+    expect(PLANS.free.features).toEqual([])
+    expect(PLANS.regular.features).toEqual(PLANS.business.features)
+  })
+
+  it('refuses a change the database would refuse, naming the field', () => {
+    const change = { version: 1, plan: 'business', paidUntil: '2027-01-31', extraBranches: 0, note: null }
+    const field = (overrides: Record<string, unknown>) => v.safeParse(updateTenantPlanSchema, { ...change, ...overrides }).issues?.map(issue => v.getDotPath(issue))
+    expect(field({})).toBeUndefined()
+    expect(field({ plan: 'gold' })).toEqual(['plan'])
+    expect(field({ plan: 'free' })).toEqual(['paidUntil'])
+    expect(field({ paidUntil: null })).toEqual(['paidUntil'])
+    expect(field({ paidUntil: '2027-02-31' })).toEqual(['paidUntil'])
+    expect(field({ plan: 'regular', extraBranches: 1 })).toEqual(['extraBranches'])
+    for (const extraBranches of [-1, 1.5, 8]) expect(field({ extraBranches })).toEqual(['extraBranches'])
+  })
+})

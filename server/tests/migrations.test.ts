@@ -674,3 +674,35 @@ describe('0063_layout_scene', () => {
     for (const file of files.slice(at + 1)) await applyMigration(client, file)
   })
 })
+
+describe('0075_cafe_plans', () => {
+  it('gives every cafe there is Business until the end of 2027 with 7 extra branches, and keeps what else it finds', async () => {
+    const client = await createTestClient()
+    const files = migrationFiles()
+    const at = files.indexOf('0075_cafe_plans.sql')
+    expect(at).toBeGreaterThan(0)
+    for (const file of files.slice(0, at)) await applyMigration(client, file)
+    const audit = (id: string, action: string) => `insert into audit_events (id, tenant_id, action, target_type, target_id, at) values ('${id}', 't1', '${action}', 'tenant', 't1', 1)`
+    await client.batch([
+      `insert into organization (id, name, slug, status, created_at) values ('t1', 'NUK Cafe', 'nuk', 'active', 1)`,
+      // Paused, and one from before `status` existed: a plan too.
+      `insert into organization (id, name, slug, status, created_at) values ('t2', 'Brown Bean', 'brown-bean', 'suspended', 1)`,
+      `insert into organization (id, name, slug, status, created_at) values ('t3', 'Old Cafe', 'old-cafe', null, 1)`,
+      audit('a1', 'tenant.suspend'),
+    ])
+    await applyMigration(client, files[at]!)
+
+    const plans = await client.execute('select tenant_id, plan, paid_until, extra_branches, version, updated_by from tenant_plans order by tenant_id')
+    const business = { plan: 'business', paid_until: '2027-12-31', extra_branches: 7, version: 1, updated_by: null }
+    expect(plans.rows.map(row => ({ ...row }))).toEqual(['t1', 't2', 't3'].map(tenant_id => ({ tenant_id, ...business })))
+    expect((await client.execute('select count(*) as n from organization')).rows[0]!.n).toBe(3)
+
+    // Activity's index holds the new action as well as the old ones.
+    await client.execute(audit('a2', 'tenant.plan.change'))
+    const index = (await client.execute(`select sql from sqlite_master where name = 'audit_events_platform_idx'`)).rows[0]!.sql
+    expect(index).toContain(`'tenant.plan.change'`)
+    expect((await client.execute(`select id from audit_events indexed by audit_events_platform_idx where ${String(index).split(' WHERE ')[1]} order by id`)).rows.map(row => row.id)).toEqual(['a1', 'a2'])
+    expect((await client.execute('pragma foreign_key_check')).rows).toEqual([])
+    for (const file of files.slice(at + 1)) await applyMigration(client, file)
+  })
+})

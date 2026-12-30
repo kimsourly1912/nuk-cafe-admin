@@ -448,14 +448,14 @@ describe('the list', () => {
     await db.insert(orders).values([order(1, days(40)), order(2, days(3)), order(3, days(1))])
 
     const usage = Object.fromEntries((await listTenants(db, query())).items.map(t => [t.slug, t.usage]))
-    expect(usage.nuk).toEqual({ branches: 1, staff: 0, ordersLast30Days: 2, lastOrderAt: days(1).toISOString() })
-    expect(usage['brown-bean']).toEqual({ branches: 1, staff: 1, ordersLast30Days: 0, lastOrderAt: null })
+    expect(usage.nuk).toEqual({ branches: 1, staff: 0, ordersLast30Days: 2, lastOrderAt: days(1).toISOString(), paidOrdersThisMonth: 0 })
+    expect(usage['brown-bean']).toEqual({ branches: 1, staff: 1, ordersLast30Days: 0, lastOrderAt: null, paidOrdersThisMonth: 0 })
     // The platform's last-order date is all-time, even when the recent count is zero.
     const oldOnly = await createTenant(db, admin, input({ name: 'Old Orders Cafe', slug: 'old-orders', ownerEmail: 'old@example.com' }))
     const [oldBranch] = await db.select({ id: branches.id }).from(branches).where(eq(branches.tenantId, oldOnly.tenant.id))
     await db.insert(orders).values({ ...order(4, days(40)), tenantId: oldOnly.tenant.id, branchId: oldBranch!.id })
     const after = Object.fromEntries((await listTenants(db, query())).items.map(t => [t.slug, t.usage]))
-    expect(after['old-orders']).toEqual({ branches: 1, staff: 1, ordersLast30Days: 0, lastOrderAt: days(40).toISOString() })
+    expect(after['old-orders']).toEqual({ branches: 1, staff: 1, ordersLast30Days: 0, lastOrderAt: days(40).toISOString(), paidOrdersThisMonth: 0 })
   })
 })
 
