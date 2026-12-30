@@ -14,6 +14,9 @@ import { tenantUrl } from './tenant-path'
 /** Your cafes: signed out, the page sends the person to sign in first. */
 export const CAFES_PATH = '/cafes'
 
+/** The applicant's cafe request form, also the return address for sign-in and verification. */
+export const REQUEST_CAFE_PATH = '/cafes/request'
+
 /** The site's root: the platform's home page, never a cafe's (D221). */
 export const SITE_HOME_PATH = '/'
 

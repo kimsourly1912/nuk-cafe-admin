@@ -17,7 +17,7 @@ overrides:
   # the audit (2026-12-05). Its parents (execa, through @nuxtjs/better-auth and @nuxt/test-utils) pin 7.x.
   cross-spawn@7: 7.1.1
   ws@8: 8.23.0
-  '@mapbox/node-pre-gyp@2.0.3>tar': 8.0.2
+  '@mapbox/node-pre-gyp@2.0.3>tar': 8.1.5
   # @nuxtjs/better-auth depends on @types/node 24, the rest of the tree on 26. Its types load in
   # every Nuxt TypeScript project, so both versions merged and broke node:net's Server (no `.on`).
   # Types only; no runtime effect (D293). Remove once the module's range allows our version.

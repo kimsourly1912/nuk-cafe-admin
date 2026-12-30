@@ -39,7 +39,7 @@ const status = computed(() => MY_REQUEST_STATUS[props.request.status])
           /c/{{ request.slug }}
         </p>
         <p class="text-sm text-muted">
-          Asked {{ formatDate(request.createdAt) }}
+          Submitted {{ formatDate(request.createdAt) }}
         </p>
       </div>
       <UBadge
@@ -53,7 +53,7 @@ const status = computed(() => MY_REQUEST_STATUS[props.request.status])
       v-if="request.status === 'pending'"
       class="text-sm text-muted"
     >
-      The platform team will review it and email you. The cafe appears here once it's approved.
+      Your request has been sent. We’ll email you when it’s reviewed. If approved, you can open your cafe here.
     </p>
     <p
       v-else

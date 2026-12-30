@@ -412,6 +412,25 @@ describe('deleting the account (D237)', () => {
 })
 
 describe('verifying the email', () => {
+  it('a new cafe applicant signs up and returns to the request form from the verification email', async () => {
+    const { page } = await open('/', 390)
+    await page.getByRole('link', { name: 'Request a cafe' }).click()
+    await page.getByRole('link', { name: 'Create an account' }).click()
+    await page.waitForURL(u => u.pathname === '/sign-up' && u.searchParams.get('redirect') === '/cafes/request')
+    const email = `cafe-applicant-${Date.now()}@example.com`
+    await page.getByLabel('Name', { exact: true }).fill('New cafe applicant')
+    await page.getByLabel('Email', { exact: true }).fill(email)
+    await page.getByLabel('Password', { exact: true }).fill('long-enough-password-9')
+    await button(page, 'Create account').click()
+    await heading(page, 'Check your email').waitFor()
+
+    await page.goto(await mailLink(email, 'identity.verify-email'), { waitUntil: 'hydration' })
+    await heading(page, 'Email verified').waitFor()
+    await page.getByRole('link', { name: 'Continue to cafe request' }).click()
+    await page.waitForURL(url('/cafes/request'))
+    await page.getByLabel('Cafe name').waitFor()
+  })
+
   it('an unverified account sees the banner, resends the email, opens the link and is verified', async () => {
     const customer = seed.customers.unverified
     // From the cafe's menu: the email's link comes back to it (D221), not to a guessed cafe.

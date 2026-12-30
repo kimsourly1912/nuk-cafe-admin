@@ -10,9 +10,10 @@
 import type { FormSubmitEvent } from '@nuxt/ui'
 import type { CreateCafeRequestInput } from '#shared/contracts/cafe-requests'
 import { slugFromName } from '#shared/contracts/tenants'
-import { useAccountSession, useResendVerification } from '~/features/account'
+import { ACCOUNT_PATHS, accountLink, useAccountSession, useResendVerification } from '~/features/account'
+import { REQUEST_CAFE_PATH } from '~/utils/account-cafes'
 import { usePlatformTeam } from '../composables/useAccountCafes'
-import { REQUEST_CAFE_PATH, useCafeRequestMutations, useRequestSlugAvailability } from '../composables/useCafeRequests'
+import { useCafeRequestMutations, useRequestSlugAvailability } from '../composables/useCafeRequests'
 import { canRequest, emptyRequestForm, requestFormSchema, toRequestBody } from '../schemas/request-form'
 import type { CafeRequestForm } from '../schemas/request-form'
 
@@ -24,7 +25,7 @@ const decidingError = computed(() => requestsError.value ?? accountError.value ?
 const retry = () => Promise.all([refreshRequests(), refreshTeam(), refreshAccount()])
 const signedOut = computed(() => requestsError.value?.kind === 'unauthorized' || (known.value && !account.value))
 watch(signedOut, (out) => {
-  if (out) void navigateTo({ path: '/sign-in', query: { redirect: REQUEST_CAFE_PATH } }, { replace: true })
+  if (out) void navigateTo(accountLink(ACCOUNT_PATHS.signIn, REQUEST_CAFE_PATH), { replace: true })
 }, { immediate: true })
 const loading = computed(() => signedOut.value || (!decidingError.value && (requestsLoading.value || !known.value || !teamKnown.value)))
 
@@ -93,7 +94,7 @@ async function onSubmit({ data }: FormSubmitEvent<CafeRequestForm>) {
             Request a cafe
           </h1>
           <p class="mt-1 text-sm text-muted">
-            The platform team reviews each request. You'll get an email when it's decided.
+            Send your cafe details for review. We’ll email you when there’s a decision.
           </p>
         </div>
         <UColorModeButton data-color-mode />
@@ -126,7 +127,7 @@ async function onSubmit({ data }: FormSubmitEvent<CafeRequestForm>) {
       variant="subtle"
       icon="i-lucide-mail-warning"
       title="Confirm your email first"
-      :description="`Open the link we sent to ${account?.email}, then come back to ask for a cafe.`"
+      :description="`Open the link we sent to ${account?.email} and choose Continue to cafe request. Check your spam folder if you can’t find it.`"
       :actions="[{
         label: resendLabel,
         color: 'neutral',
@@ -142,7 +143,7 @@ async function onSubmit({ data }: FormSubmitEvent<CafeRequestForm>) {
       variant="subtle"
       icon="i-lucide-hourglass"
       title="You already have a request waiting"
-      description="You can see it, or withdraw it, under Your cafes."
+      description="Only one request can be reviewed at a time. Open your request to check its status or withdraw it."
     />
     <UForm
       v-else
@@ -157,7 +158,7 @@ async function onSubmit({ data }: FormSubmitEvent<CafeRequestForm>) {
       @error="focusFirstInvalid"
     >
       <UAlert
-        v-if="uncertain && !saving"
+        v-if="uncertain"
         color="warning"
         variant="subtle"
         icon="i-lucide-triangle-alert"
@@ -190,7 +191,7 @@ async function onSubmit({ data }: FormSubmitEvent<CafeRequestForm>) {
           <UFormField
             label="Web address"
             name="slug"
-            help="Lowercase letters, numbers and dashes. The platform team may change it."
+            help="This is the link customers will use. Edit the suggestion with lowercase letters, numbers and dashes."
             required
           >
             <UInput
@@ -207,8 +208,9 @@ async function onSubmit({ data }: FormSubmitEvent<CafeRequestForm>) {
             <SlugCheckStatus :check="address" />
           </UFormField>
           <UFormField
-            label="First branch"
+            label="First branch name"
             name="branchName"
+            help="Use Main branch if you have one location."
             required
           >
             <UInput
@@ -259,10 +261,10 @@ async function onSubmit({ data }: FormSubmitEvent<CafeRequestForm>) {
           />
         </UFormField>
         <UFormField
-          label="Anything else"
+          label="Note for the review team"
           name="note"
           hint="Optional"
-          help="Where the cafe is, what it serves, how many branches it has."
+          help="Add anything that may help us review your request, such as your cafe’s location."
         >
           <UTextarea
             v-model="state.note"
@@ -288,18 +290,18 @@ async function onSubmit({ data }: FormSubmitEvent<CafeRequestForm>) {
         block
       />
       <UButton
-        label="Back to your cafes"
-        icon="i-lucide-arrow-left"
+        :label="blocked === 'waiting' ? 'View your request' : 'Back to your cafes'"
+        :icon="blocked === 'waiting' ? 'i-lucide-hourglass' : 'i-lucide-arrow-left'"
         :to="CAFES_PATH"
-        color="neutral"
-        variant="outline"
+        :color="blocked === 'waiting' ? 'primary' : 'neutral'"
+        :variant="blocked === 'waiting' ? 'solid' : 'outline'"
         block
       />
       <p
-        v-if="account"
+        v-if="account && !blocked && !decidingError"
         class="text-center text-sm text-muted"
       >
-        You'll own the cafe as <span class="font-medium break-all text-default">{{ account.email }}</span>
+        If approved, the cafe will belong to <span class="font-medium break-all text-default">{{ account.email }}</span>
       </p>
     </template>
   </TaskFrame>

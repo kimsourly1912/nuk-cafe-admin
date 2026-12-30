@@ -3902,3 +3902,8 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **429 `DAILY_LIMIT_REACHED`** has its own code and no `Retry-After`, because waiting a minute doesn't help. The message says that it resets at midnight and that the counter can still help. The checkout keeps the cart and the name.
 - **Alternatives:** counting the day's rows in `orders`: who cancelled is only in the events, so each limit would need its own query. Counting at the counter too: a busy cafe would meet it. A separate limit for each group: more numbers, nothing gained yet.
 - **Consequences:** a new signed-in route needs a group, and a new action on money goes in `counter`. An account can be at 300 with several busy admin tabs; it goes on a minute later. The bindings count per location and approximately; the daily counts are exact. Changes D321; follow-up to D156, D317 and D323.
+
+### D326: A cafe request starts from the home header (2026-12-29)
+
+- **Decision:** show Request a cafe on the home page at every width. Use Your request for a pending or rejected application. Keep the request address through sign-in, sign-up and email verification so the applicant can continue to the form.
+- **Consequences:** Your cafes explains what happens after submission and points an approved owner to Admin. The existing platform review and account requirements apply. Follows D221 and D288.

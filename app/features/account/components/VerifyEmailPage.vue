@@ -11,12 +11,18 @@ import { useAccountHome } from '../composables/useAccountHome'
 import AccountFrame from './AccountFrame.vue'
 import AccountAside from './AccountAside.vue'
 import FormErrorAlert from './FormErrorAlert.vue'
+import { REQUEST_CAFE_PATH } from '~/utils/account-cafes'
 import verifiedPicture from '~/assets/illustrations/nuk-cafe-email-verified.svg?no-inline'
 import verifyPicture from '~/assets/illustrations/nuk-cafe-verify-email.svg?no-inline'
 
 const route = useRoute()
 const home = useAccountHome()
 const target = computed(() => accountRedirectTarget(route.query.redirect, home.value))
+const cafeRequest = computed(() => target.value === REQUEST_CAFE_PATH)
+const aside = computed(() => cafeRequest.value
+  ? { title: 'Verify your email', text: 'Follow the link we sent to continue to your cafe request.' }
+  : ACCOUNT_ASIDES.signUp)
+const continueLabel = computed(() => cafeRequest.value ? 'Continue to cafe request' : accountBackLabel(target.value))
 
 const { account, known, error: sessionError, refresh } = useAccountSession()
 const verifyReturn = computed(() => {
@@ -53,7 +59,7 @@ async function resend() {
     message
   >
     <template #aside>
-      <AccountAside v-bind="ACCOUNT_ASIDES.signUp" />
+      <AccountAside v-bind="aside" />
     </template>
   </TaskFrameSkeleton>
   <SessionCheckError
@@ -62,7 +68,7 @@ async function resend() {
     @retry="refresh()"
   >
     <template #aside>
-      <AccountAside v-bind="ACCOUNT_ASIDES.signUp" />
+      <AccountAside v-bind="aside" />
     </template>
   </SessionCheckError>
 
@@ -72,7 +78,7 @@ async function resend() {
     description="Sign in to the account you created, then we can send a new link."
     icon="i-lucide-mail"
     :back="{ label: accountBackLabel(home), to: home }"
-    :aside="ACCOUNT_ASIDES.signUp"
+    :aside="aside"
   >
     <template #footer>
       <UButton
@@ -88,12 +94,12 @@ async function resend() {
     title="Your email is verified"
     :description="`You're signed in as ${account.name}.`"
     :illustration="verifiedPicture"
-    :aside="ACCOUNT_ASIDES.signUp"
+    :aside="aside"
   >
     <template #footer>
       <UButton
         :to="target"
-        :label="accountBackLabel(target)"
+        :label="continueLabel"
         block
       />
     </template>
@@ -103,8 +109,8 @@ async function resend() {
     v-else
     title="Check your email"
     :illustration="verifyPicture"
-    :back="{ label: accountBackLabel(target), to: target }"
-    :aside="ACCOUNT_ASIDES.signUp"
+    :back="{ label: continueLabel, to: target }"
+    :aside="aside"
   >
     <template #description>
       <p class="mt-1 text-highlighted">
@@ -140,7 +146,7 @@ async function resend() {
       />
       <UButton
         :to="target"
-        :label="accountBackLabel(target)"
+        :label="continueLabel"
         block
       />
     </template>
