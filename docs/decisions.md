@@ -3786,6 +3786,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternatives:** a new column for the cafe that created an account needs a migration and can't be filled in better than from the audit. The same goes for a column that says who confirmed an email: a missing `startsUnconfirmed` in the creation entry marks the earlier accounts. Asking for a confirmed email before anyone may order was already refused (D156).
 - **Consequences:** `audit_events` rows for `staff.create`, `tenant.owner.add`, `tenant.owner.transfer` and `identity.email.confirm` now decide something: never delete them or rename their metadata without moving this rule. Accounts with no such row can't be reset by the cafe. Someone who opens the confirmation link on another device signs in once first. Access given before this decision stays as it is.
 - **Follow-up, 2026-12-25** (owner): a temporary password set from the platform console also makes the email unconfirmed, as a cafe's reset does, until the person proves it again. "Forgot password?" then confirms it and turns off two-step sign-in, never a super admin's.
+- **Follow-up, 2026-12-31** (owner, D331): a cafe resets the password of an account it made only until the person confirms the email.
 
 ### D317: A guest's orders join an account only after a yes, and what leaving an account clears (2026-12-25)
 
@@ -3960,3 +3961,14 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **Few, short retries** (3, from 10 seconds): the success message includes the photos' numbers, so it waits for them, and the next night copies whatever is missing.
 - **Alternatives:** a full copy every night: about 30 times the writes and storage. One folder without months: a lifecycle rule would delete copies of photos still in use. A read-only S3 key for the live bucket: it can't write even by mistake, but it is one more secret to keep. Encrypting each photo for the owner's key: the photos are mostly public, and a restore would need the key for every file.
 - **Consequences:** two folders exist most of the time and three for the first days of a month, so the copies take about twice the photos' storage. A deleted photo stays in the backup for up to 62 days. The copies are in the same Cloudflare account for now. Follow-up to D225.
+
+### D331: A cafe resets a password only until the person confirms their email (2026-12-31)
+
+- **Context:** D316 let a cafe reset the password of any account it had made, for as long as the person worked there. Once the person has confirmed the email, "Forgot password?" works for them, and the account is also their customer account.
+- **Decision** (owner, changes D316):
+  - **Once the person has confirmed their email, a cafe can't reset their password.** They use "Forgot password?". An account this cafe made and nobody confirmed yet can still be reset: that is how a new person who loses the first password gets help.
+  - **Confirmed once is enough.** The record is the `identity.email.confirm` entry, or a proven email. A temporary password from the platform console asks for a new confirmation, but doesn't give the reset back to the cafe. An account made before D316 without such an entry counts as not confirmed, as it does for joining another cafe.
+  - **The batch decides.** It checks first that the email was never confirmed, so a confirmation at the same moment wins. The person's own reset by email writes their new password again in the batch that confirms the email.
+  - **The caller's own password first (D246)** for this reset and for the console's temporary password.
+- **Alternatives:** hiding the action on the page only: the server must decide. Looking at `emailVerified` alone: the console's temporary password clears it.
+- **Consequences:** an owner can't help a confirmed person who also lost their inbox; the platform team can, with a temporary password. The Staff page turns the action off and says why (`StaffMember.awaitingConfirmation`). No migration.
