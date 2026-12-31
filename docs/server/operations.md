@@ -440,7 +440,7 @@ Q24's alert part, answered by the owner (2026-10-29): the owner alone receives t
 | Warning | Server errors rising while health is OK | Cloudflare **Monitor** (Beta) on production 5xx, when the account's datasets allow it (below) | Email | The same day |
 | Warning | Cloudflare has an incident in a product we use | Cloudflare **Incident Alerts** | Email | The same day (nothing of ours to fix: check before debugging) |
 | Warning | The database passed 6 GB, or 8 GB (D1 stops taking writes at 10 GB) | The **watchdog**, from `/api/health`: one **DATABASE** message per level, and a line in each weekly message while it lasts (D322) | Telegram | At 6 GB: this week, start the [archive plan](../plans/archive.md). At 8 GB: the same day |
-| Warning | Last night's backup isn't in the bucket, or the bucket can't be checked | The **watchdog**, from 09:00 Cambodia time: one **BACKUP** message per missed night, one when a copy is there again (D329) | Telegram | The same day ([what to do](#when-the-watchdog-says-backup)) |
+| Warning | Last night's backup (on the 1st, the month's copy too) isn't in the bucket, or the bucket can't be checked | The **watchdog**, from 09:00 Cambodia time: one **BACKUP** message per missed night, one when a copy is there again (D329) | Telegram | The same day ([what to do](#when-the-watchdog-says-backup)) |
 | Info | Usage spend crosses a threshold | Cloudflare **Budget alerts** | Email | This week |
 | Info | The watchdog is alive | The watchdog's **weekly** message, Mondays 09:00 Cambodia time | Telegram | No Monday message: the watchdog itself is broken |
 
@@ -525,11 +525,13 @@ Included in Workers Paid; nothing extra (checked against Cloudflare's pricing on
 
 Once a day, from 09:00 Cambodia time, the watchdog looks whether last night's `daily/` file is in `angder-backups` and isn't empty (D329). It asks for the file's size only: its code never reads, writes or deletes one. The backup and the watchdog take the file's name from the same place, `ops/backup/src/backup-keys.ts`.
 
+On the 1st of a month it looks from 09:00 for that month's `monthly/` file too, on its own: either copy can be there without the other. Its messages start with **MONTHLY** and mean the same, once per month. Once told, it keeps looking until the month's copy is there.
+
 | Message | Meaning | Do |
 |---|---|---|
-| **BACKUP MISSING** | The night's copy isn't there. One message per missed night | Was there an **Angder backup FAILED** message? Follow [its steps](#when-angder-backup-failed-arrives). No message at all: the backup never started. Look at Workers & Pages → Workflows → `angder-backup`, then run **Deploy backup**, which also takes a copy now. A backup that is still retrying can also arrive later in the day |
-| **BACKUP NOT CHECKED** | Five looks in a row failed, so it doesn't know. It keeps trying every minute | Check the [status page](https://www.cloudflarestatus.com) for R2, then that the bucket still exists |
-| **BACKUP OK** | A new copy arrived after one of the messages above | Nothing |
+| **BACKUP MISSING**, **MONTHLY BACKUP MISSING** | The night's or the month's copy isn't there. One message per missed night, or month | Was there an **Angder backup FAILED** message? Follow [its steps](#when-angder-backup-failed-arrives). No message at all: the backup never started. Look at Workers & Pages → Workflows → `angder-backup`, then run **Deploy backup**, which also takes a copy now. A backup that is still retrying can also arrive later in the day |
+| **BACKUP NOT CHECKED**, **MONTHLY BACKUP NOT CHECKED** | Five looks in a row failed, so it doesn't know. It keeps trying every minute | Check the [status page](https://www.cloudflarestatus.com) for R2, then that the bucket still exists |
+| **BACKUP OK**, **MONTHLY BACKUP OK** | A new copy arrived after one of the messages above | Nothing |
 
 It proves that a file is there, not that it can be restored: that is the [restore drill](backup-restore-drill.md).
 
