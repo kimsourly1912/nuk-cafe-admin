@@ -190,12 +190,33 @@ describe('checkout on local workerd/D1 with every migration', { tags: ['slow'] }
     expect((await stored()).message.html).toContain('Pickup · Deleted account')
   })
 
-  it('the database-clock guard rolls back a request crossing a minute boundary', async () => {
+  it('the database-clock guard rolls back a save crossing a minute boundary, and the order is placed once in the new minute', async () => {
     const c = await cafe()
     const before = await counts()
-    const on = beforeCommit(() => new Promise(resolve => setTimeout(resolve, 30)))
-    await expectApiError(() => placeOrder(on, c.customer, c.input, crypto.randomUUID(), new Date(noon.getTime() + 59_999)), 409, 'ORDER_NOT_ORDERABLE')
-    expect(await counts()).toEqual(before)
+    const saves: string[] = []
+    const on = Object.create(db) as Db
+    on.batch = (async (statements: Parameters<Db['batch']>[0]) => {
+      const first = statements[0] as unknown as { toSQL: () => { sql: string } }
+      if (!first.toSQL().sql.startsWith('insert into "idempotency_keys"')) return db.batch(statements)
+      if (!saves.length) await new Promise(resolve => setTimeout(resolve, 30))
+      try {
+        const result = await db.batch(statements)
+        saves.push('saved')
+        return result
+      }
+      catch (error) {
+        saves.push('refused')
+        // The guard is the batch's last statement: everything before it is rolled back.
+        expect(await counts()).toEqual(before)
+        throw error
+      }
+    }) as unknown as Db['batch']
+    const { orderId, replayed } = await placeOrder(on, c.customer, c.input, crypto.randomUUID(), new Date(noon.getTime() + 59_999))
+    expect(saves).toEqual(['refused', 'saved'])
+    expect(replayed).toBe(false)
+    const placed = await db.select({ id: orders.id, placedAt: orders.placedAt }).from(orders).where(eq(orders.tenantId, c.owner.tenantId))
+    expect(placed.map(order => order.id)).toEqual([orderId])
+    expect(placed[0]!.placedAt.getTime()).toBeGreaterThanOrEqual(noon.getTime() + 60_000)
   })
 
   it('a branch snapshot cannot validate a branch of another cafe', async () => {

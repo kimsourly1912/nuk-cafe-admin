@@ -50,7 +50,7 @@ Reproduce by letting `placeOrder` finish its menu/quote reads, pausing only its 
 
 The old expected-total check was necessary but insufficient: it compared with a price already read. New `captureCheckoutMenuGuard` captures relevant item/set/group versions and cafe category/rule/promotion sets **before** pricing. A parent version covers its children and links by the established aggregate contract. Sold-out state has no parent version, so the snapshot includes its actual branch/variation values. Ordered row sets detect insertion and removal as well as edits, including a new promotion. The write batch compares the same snapshots before inserting the order.
 
-After a rejected batch, fresh validation selects the existing 409 code (`PRICES_CHANGED`, `ORDER_NOT_ORDERABLE`, etc.). Those reads only explain the refusal: they authorize no new write and never silently accept another total.
+After a rejected batch, fresh validation selects the existing 409 code (`PRICES_CHANGED`, `ORDER_NOT_ORDERABLE`, etc.). Those reads only explain the refusal: they authorize no new write and never silently accept another total. (Since D335 an order they find nothing wrong with is placed again, at most three tries, with every guard again.)
 
 Evidence: `orders.service.test.ts`'s `checkout state at commit`; `checkout-d1.test.ts` sold-out/price races and rollback counts. The guard-removal run must make their assertions fail.
 
@@ -76,7 +76,7 @@ All current time-dependent menu rules use minute windows or branch-local calenda
 
 Reproduce by giving the existing internal test-time parameter a time one millisecond before the boundary, then holding the write until the database clock has advanced. The explicit test time shifts the logical origin; elapsed time is still measured by the database. With original checkout or with only the clock guard removed, the order succeeds incorrectly. With the guard, no order, line, event, payment, audit, key or outbox row survives. Local D1 repeats this test.
 
-A minute crossing that changes nothing is conservatively refused for review. Future sub-minute selling rules require a narrower validity boundary; this implementation must be revisited if they are introduced. This is a final SQL validation point within the transaction, not a promise about the instant an HTTP response reaches the customer.
+A minute crossing that changes nothing is conservatively refused for review (until D335, which places the order again). Future sub-minute selling rules require a narrower validity boundary; this implementation must be revisited if they are introduced. This is a final SQL validation point within the transaction, not a promise about the instant an HTTP response reaches the customer.
 
 ## Request and commit trace
 
