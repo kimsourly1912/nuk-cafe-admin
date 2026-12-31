@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Shared phones and photos (2026-12-31)
+
+- [#468](https://github.com/kimsourly1912/nuk-cafe-admin/pull/468): a cart belongs to a visitor or an account and waits for its owner when a sign-in ends; posters are redrawn in the browser before the upload; a workspace tab that comes back checks its session, at most once a minute; two tabs with two accounts show the last sign-in (D334). No migration. Not checked: a real phone, Safari, Google sign-in in two tabs.
+
 ### Releases and money (2026-12-31)
 
 - [#467](https://github.com/kimsourly1912/nuk-cafe-admin/pull/467): only main's newest commit is deployed, with a rollback input for production; stricter release check; orders held to the plan their price came from; the password for saving a plan; accounts without a confirmed email in the waiting limit; safer planned posts and shared Telegram chats (D333). No migration. Not checked: the workflows on GitHub, the real Telegram.
