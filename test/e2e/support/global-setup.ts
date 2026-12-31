@@ -6,6 +6,7 @@ import { join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { TestProject } from 'vitest/node'
 import { FAKE_BAKONG_TOKEN, startFakeBakong } from './fake-bakong'
+import { startFakeSentry } from '#server/tests/support/fake-sentry'
 import { FAKE_TELEGRAM_TOKEN, startFakeTelegram } from './fake-telegram'
 import type { ShopSeed } from './seed'
 import { seedShop } from './seed'
@@ -17,6 +18,9 @@ declare module 'vitest' {
     fakeBakongUrl: string
     fakeTelegramUrl: string
     telegramAppHost: string
+    /** A server that reports its errors to the stand-in for Sentry (`server/tests/support/fake-sentry.ts`, D331), and what that received. */
+    sentryAppHost: string
+    fakeSentryUrl: string
     /** The customer site's seeded data (`seed.ts`, D95). */
     shopSeed: ShopSeed
   }
@@ -97,24 +101,34 @@ export default async function ({ provide }: TestProject) {
   const primary = await startApp(bakong.url)
   // The main suite includes behavior with Telegram off. Use a separate instance of the same
   // build and seeded database only for the Telegram report HTTP fixture.
-  const telegramApp = await startApp(bakong.url, telegram.url).catch((error: unknown) => {
-    primary.server.kill()
+  const sentry = await startFakeSentry()
+  provide('fakeSentryUrl', sentry.reportsUrl)
+  const servers = [primary.server]
+  const stop = () => {
+    for (const server of servers) server.kill()
     bakong.close()
     telegram.close()
-    throw error
-  })
-  provide('e2eHost', primary.host)
-  provide('telegramAppHost', telegramApp.host)
-
-  return () => {
-    primary.server.kill()
-    telegramApp.server.kill()
-    bakong.close()
-    telegram.close()
+    sentry.close()
   }
+  try {
+    const telegramApp = await startApp(bakong.url, telegram.url)
+    servers.push(telegramApp.server)
+    provide('telegramAppHost', telegramApp.host)
+    // A bot without its webhook secret: that route answers 500, an error to report.
+    const sentryApp = await startApp(bakong.url, undefined, { NUXT_PUBLIC_SENTRY_DSN: sentry.dsn, NUXT_TELEGRAM_BOT_TOKEN: FAKE_TELEGRAM_TOKEN, NUXT_TELEGRAM_BOT_USERNAME: 'NukCafeFixtureBot' })
+    servers.push(sentryApp.server)
+    provide('sentryAppHost', sentryApp.host)
+  }
+  catch (error) {
+    stop()
+    throw error
+  }
+  provide('e2eHost', primary.host)
+
+  return stop
 }
 
-async function startApp(bakongUrl: string, telegramUrl?: string) {
+async function startApp(bakongUrl: string, telegramUrl?: string, settings: Record<string, string> = {}) {
   const port = await freePort()
   const host = `http://127.0.0.1:${port}`
   const preloadFiles = ['fake-password-ranges.mjs', 'keep-connections.mjs']
@@ -137,7 +151,9 @@ async function startApp(bakongUrl: string, telegramUrl?: string) {
         NUXT_PUBLIC_CONTACT_EMAIL: 'legal@cafe.test',
       }),
       NUXT_BAKONG_API_URL: bakongUrl,
-      NUXT_BAKONG_ENCRYPTION_KEY: E2E_BAKONG_KEY },
+      NUXT_BAKONG_ENCRYPTION_KEY: E2E_BAKONG_KEY,
+      NUXT_PUBLIC_SENTRY_DSN: '',
+      ...settings },
     stdio: 'ignore',
   })
   try {

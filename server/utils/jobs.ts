@@ -1,6 +1,7 @@
 import type { Db } from '#server/utils/batch'
 import { readJobCursor, recordJobRun, saveJobCursor } from '#server/features/platform'
 import { activeTenantPage } from '#server/features/identity'
+import { trackServerError } from '#server/utils/error-tracking'
 import { log } from '#server/utils/log'
 
 /**
@@ -18,6 +19,7 @@ export async function runJob<T>(job: string, work: () => Promise<T>): Promise<T>
   catch (error) {
     log('error', 'Scheduled job failed', { job, error: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined })
     await noteJobRun(job, 'failure')
+    await trackServerError(error, { job })
     throw error
   }
 }
@@ -47,6 +49,7 @@ export async function runTenantPage(db: Db, job: string, work: (tenant: { id: st
     catch (error) {
       failures.push(tenant.id)
       log('error', 'Scheduled tenant work failed', { job, tenantId: tenant.id, error: error instanceof Error ? error.message : String(error) })
+      await trackServerError(error, { job })
     }
   }
   await saveJobCursor(db, job, tenants.length === limit ? tenants.at(-1)!.id : null, { processed: tenants.length, failures: failures.length })
