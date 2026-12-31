@@ -115,8 +115,9 @@ const STAGING = {
   region: 'aws:ap-southeast-1',
   r2Bucket: 'nuk-cafe-staging-media',
   mail: { from: 'staging@mail.angder.app', fromName: 'Angder (staging)' },
-  // Sentry's DSN (D331), public. Empty: error tracking is off and the browser's source maps aren't made.
-  sentryDsn: '',
+  // Sentry's DSN (D331), public; one project for both environments, told apart by the `environment` tag.
+  // Empty: error tracking is off and the browser's source maps aren't made.
+  sentryDsn: 'https://321a0e29bcc2873f8f820a0f554f088f@o4512695882088449.ingest.us.sentry.io/4512695888576512',
 }
 
 /**
@@ -132,8 +133,9 @@ const PRODUCTION = {
   region: 'aws:ap-southeast-1',
   r2Bucket: 'nuk-cafe-production-media',
   mail: { from: 'no-reply@mail.angder.app', fromName: 'Angder' },
-  // Sentry's DSN (D331), public. Empty: error tracking is off and the browser's source maps aren't made.
-  sentryDsn: '',
+  // Sentry's DSN (D331), public; one project for both environments, told apart by the `environment` tag.
+  // Empty: error tracking is off and the browser's source maps aren't made.
+  sentryDsn: 'https://321a0e29bcc2873f8f820a0f554f088f@o4512695882088449.ingest.us.sentry.io/4512695888576512',
 }
 
 /**

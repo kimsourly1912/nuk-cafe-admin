@@ -160,7 +160,7 @@ Runtime config comes from environment variables (`NUXT_…`); secrets are Cloudf
 | `NUXT_PUBLIC_SHOP_DESIGNER_SCENES`, `NUXT_PUBLIC_EXPLORE` | Internal previews: the shop designer's surroundings (D274) and Explore (D275) | on (dev server and e2e) | `true` in staging (`wrangler.vars` in `nuxt.config.ts`), off in production, where Explore's page and public layout answer 404 |
 | `NUXT_PUBLIC_CONTACT_TELEGRAM` | The platform's Telegram username, without `@`, for cafes that want a paid plan (D328) | empty | empty until the owner decides it. While it is empty or not a valid username, no contact button shows |
 | `NUXT_PUBLIC_CONTACT_EMAIL` | The contact email on the Terms and Privacy pages | empty | empty until the owner decides it. While it is empty or not an email address, the pages say it will be added |
-| `NUXT_PUBLIC_SENTRY_DSN` | Where unexpected errors are reported (D331). Public, not a secret. Empty or not a DSN: [error tracking](#error-tracking-d331) is fully off | empty | empty until the owner has a Sentry project; then `sentryDsn` of `STAGING` / `PRODUCTION` in `nuxt.config.ts`, which also makes the build's browser source maps |
+| `NUXT_PUBLIC_SENTRY_DSN` | Where unexpected errors are reported (D331). Public, not a secret. Empty or not a DSN: [error tracking](#error-tracking-d331) is fully off | empty | `sentryDsn` of `STAGING` / `PRODUCTION` in `nuxt.config.ts`, which also makes the build's browser source maps |
 | `NUXT_PUBLIC_CAFE_TIME_ZONE` | The zone new branches start in and the platform console shows times in (D41) | `Asia/Phnom_Penh` | the same default |
 | `NUXT_QR_SECRET` | Signs table QR tokens (D91). Revoke printed codes through the [table QR key rotation procedure](#table-qr-key-rotation-d91) | unset (the dev server uses a local secret) | Worker secret, one per environment. Table management that requires the secret returns 500 `QR_NOT_CONFIGURED` when it is absent |
 | `NUXT_AI_ENABLED` | The AI assistant's switch (D324). Off, its routes answer 404 even with a key set, and the settings below are not read | on (dev server and e2e; it still needs a key) | `true` in staging, **off in production** |
@@ -452,16 +452,18 @@ Both environment builds keep Workers Logs enabled and set `observability.redact_
 
 With a DSN set, an unexpected error in a page, on the server or in a scheduled job becomes one grouped issue in Sentry: the stack, the app area (`admin`, `counter`, `platform`, `shop`, `table`, `site` or `job:<name>`), the environment, the release and, from the server, the request id. The error's text is not sent: search the request id in Workers Logs. The release is the build ID that "Browser error" lines carry.
 
-**Turning it on (owner):**
+The DSN of both environments is set in `nuxt.config.ts`: one Sentry project, where the `environment` tag tells staging from production. Local development and the tests have none, or use a stand-in.
+
+**Setting it up (owner):**
 
 1. In Sentry, create a project for the platform **Nuxt**. In its settings, under **Security & Privacy**, turn on **Prevent Storing of IP Addresses**.
-2. Put the project's DSN in `sentryDsn` of `STAGING` in `nuxt.config.ts` (a pull request; the DSN is public). Production's comes later, the same way.
-3. For readable stacks, create an **organization auth token** in Sentry. In GitHub → Settings → Environments → `staging` (later `production` too), add the secret `SENTRY_AUTH_TOKEN` and the variables `SENTRY_ORG` and `SENTRY_PROJECT`, the two short names in the project's address. Without them the step "Send the source maps to Sentry" says so and does nothing. A failure there never fails a deploy: look at the step when a stack isn't readable.
+2. Another project later: put its DSN in `sentryDsn` of `STAGING` and `PRODUCTION` in `nuxt.config.ts` and its address in `test/unit/source-maps.test.ts` (a pull request; the DSN is public).
+3. For readable stacks, create an **organization auth token** in Sentry. In GitHub → Settings → Environments → `staging`, and the same in `production`, add the secret `SENTRY_AUTH_TOKEN` and the variables `SENTRY_ORG` and `SENTRY_PROJECT`, the two short names in the project's address. Without them the step "Send the source maps to Sentry" says so and does nothing. A failure there never fails a deploy: look at the step when a stack isn't readable.
 4. After the deploy, send one test error: open staging's `/sign-in`, press F12, and in the Console run `setTimeout(() => useNuxtApp().$router.push({ name: 'sentry-test' }))`. An issue named `Error` with the environment `staging` appears.
 
 **What the limits don't bound:** one page load sends the same error at most 3 times and 10 in all, one Worker instance 3 and 30. Many visitors, or many instances, each start from zero, so a bad release can use up the month's 5,000 errors. Sentry then refuses the rest; the app doesn't notice.
 
-**Turning it off:** set `NUXT_PUBLIC_SENTRY_DSN` to empty on the Worker (at once), and `sentryDsn` back to `''` so the next deploy keeps it off.
+**Turning it off:** set `NUXT_PUBLIC_SENTRY_DSN` to empty on the Worker (at once), and `sentryDsn` back to `''` so the next deploy keeps it off (its test in `test/unit/source-maps.test.ts` expects the address).
 
 ### Independent platform health (D168)
 

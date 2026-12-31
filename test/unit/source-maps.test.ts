@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadNuxtConfig } from 'nuxt/kit'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { trackingOrigin } from '#shared/error-tracking/dsn'
 import { publicSourceMaps } from '../../scripts/check-release.mjs'
 import { collectSourceMaps } from '../../scripts/upload-source-maps.mjs'
 
@@ -45,5 +46,12 @@ describe.each([['staging', 'staging'], ['prod', 'production']])('the %s build', 
     const dsn = (nitro.cloudflare!.wrangler!.vars as Record<string, string>).NUXT_PUBLIC_SENTRY_DSN
     expect(runtimeConfig.public.sentry).toEqual({ dsn: '', environment })
     expect(sourcemap).toEqual({ server: true, client: dsn ? 'hidden' : false })
+    expect(trackingOrigin(dsn)).toBe('https://o4512695882088449.ingest.us.sentry.io')
   }, 60_000)
 })
+
+it.each([['the dev server', 'development'], ['a plain build, which the e2e suite runs', 'production']])('%s has no DSN', async (_name, envName) => {
+  const { runtimeConfig, nitro, sourcemap } = await loadNuxtConfig({ cwd: fileURLToPath(new URL('../..', import.meta.url)), envName })
+  expect(runtimeConfig.public.sentry).toEqual({ dsn: '', environment: 'local' })
+  expect(JSON.stringify([nitro, sourcemap])).not.toContain('sentry.io')
+}, 60_000)
