@@ -98,7 +98,13 @@ A cafe is never deleted, so RESTRICT on `tenant_id` never blocks anything.
 **Account erasure (D229, D237):** erasing an account withdraws its pending request and clears the
 personal fields (`contact_phone`, `note`, `applicant_message`) on all of its requests in the
 erasure's batch; the row stays as the record of a decision. An erasure test proves it, including a
-request decided while the erasure runs.
+request decided while the erasure runs. The unsent approved or rejected email to the applicant loses
+its address and text in the same batch (its payload names the account); mail to the platform team
+doesn't. Any unsent email about a request loses them after 24 hours.
+
+**Daily limit:** 3 new requests per account from midnight in Phnom Penh, counted inside the create's
+batch from the account's own rows (429 `DAILY_LIMIT_REACHED`). A retry with the same key isn't a new
+one; a withdrawn request still counts.
 
 ## Server
 

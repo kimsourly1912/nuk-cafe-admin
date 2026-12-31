@@ -1,7 +1,7 @@
 import type { Db, Statement } from '#server/utils/batch'
 import { isStaleWrite, isUniqueViolation, requireCount } from '#server/utils/batch'
 import { drainMaintenance, maintenanceLimit } from '#server/utils/maintenance'
-import { localDate } from '#server/utils/weekly-windows'
+import { localDate, zonedInstant } from '#server/utils/weekly-windows'
 import { idempotencyMismatch } from './platform.errors'
 import * as repo from './platform.repository'
 import * as auditRepo from './platform.audit.repository'
@@ -36,6 +36,11 @@ export function auditRowsStatement(db: Db, by: Pick<AuditActor, 'userId' | 'requ
  */
 export function outboxStatement(db: Db, tenantId: string | null, kind: string, payload: Record<string, unknown>): Statement {
   return outboxRepo.insertOutboxStatement(db, tenantId, kind, payload)
+}
+
+/** A deleted account's unsent mail of these kinds (payloads that name it as `accountId`) loses its address and content; for the erasure's batch. */
+export function redactAccountMailStatement(db: Db, accountId: string, kinds: string[]): Statement {
+  return outboxRepo.redactAccountMailStatement(db, accountId, kinds)
 }
 
 /**
@@ -126,6 +131,9 @@ export function countDailyUsageStatements(db: Db, usage: UsageCount): Statement[
 export async function dailyLimitReached(db: Db, usage: UsageCount): Promise<boolean> {
   return await usageRepo.usageCount(db, usageKey(usage)) >= DAILY_LIMITS[usage.kind]
 }
+
+/** When the day of a daily limit that `at` falls in began: midnight in Phnom Penh (`USAGE_TIME_ZONE`). */
+export const usageDayStart = (at: Date): Date => zonedInstant(localDate(at, USAGE_TIME_ZONE), 0, USAGE_TIME_ZONE)
 
 const usageKey = ({ at, ...usage }: UsageCount) => ({ ...usage, day: localDate(at, USAGE_TIME_ZONE) })
 

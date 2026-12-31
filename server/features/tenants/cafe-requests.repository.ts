@@ -1,4 +1,5 @@
-import { and, asc, count, desc, eq, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 import type { CafeRequestListQuery, CafeRequestStatus } from '#shared/contracts/cafe-requests'
 import type { Db, Statement } from '#server/utils/batch'
 import { firstRow, readPage, searchIn, withStatus } from '#server/utils/query'
@@ -102,6 +103,15 @@ export async function listCafeRequests(db: Db, query: CafeRequestListQuery): Pro
     selectRequests(db).where(where).orderBy(asc(pendingFirst), desc(cafeRequests.createdAt), desc(cafeRequests.id)).$dynamic(),
     db.select({ total: count() }).from(cafeRequests).leftJoin(user, eq(user.id, cafeRequests.userId)).where(where),
     query)
+}
+
+/** Across cafes: a scalar subquery for the daily limit's guard: how many requests the account made since `since` (`cafe_requests_user_idx`). */
+export const ownCafeRequestsSince = (userId: string, since: Date): SQL =>
+  sql`select count(*) from ${cafeRequests} where ${cafeRequests.userId} = ${userId} and ${cafeRequests.createdAt} >= ${sql.param(since, cafeRequests.createdAt)}`
+
+/** Across cafes: how many requests the account made since `since`. */
+export async function countOwnCafeRequestsSince(db: Db, userId: string, since: Date): Promise<number> {
+  return db.$count(cafeRequests, and(eq(cafeRequests.userId, userId), gte(cafeRequests.createdAt, since)))
 }
 
 /** Across cafes: requests waiting for a decision. */
