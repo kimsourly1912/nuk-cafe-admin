@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Error tracking with Sentry (2026-12-31)
+
+- [#464](https://github.com/kimsourly1912/nuk-cafe-admin/pull/464) reports unexpected page, server and job errors to Sentry without their text (D331). Off until the owner sets a DSN ([steps](server/operations.md#error-tracking-d331)). No migration. Not checked with the real Sentry.
+
 ### Menu photos in the nightly backup (2026-12-31)
 
 - [#463](https://github.com/kimsourly1912/nuk-cafe-admin/pull/463): the nightly run also copies the photo bucket into `photos/<YYYY-MM>/`, with its own failure message and a restore script (D330). No migration. After the merge: the lock and lifecycle rules for `photos/`, then **Deploy backup**. No real bucket was used yet.

@@ -50,7 +50,7 @@ export const PRIVACY: LegalDocument = {
           items: [
             { label: 'The cafe you order from:', text: 'its staff see your name, order and notes. Another cafe can’t see them.' },
             { label: 'Our team:', text: 'we see accounts and cafes to run the service. We can look inside a cafe only when its owner allows support.' },
-            { label: 'Companies that help us run Angder:', text: 'Cloudflare stores the data, sends our emails, checks that visitors are human and counts page visits.' },
+            { label: 'Companies that help us run Angder:', text: 'Cloudflare stores the data, sends our emails, checks that visitors are human and counts page visits. Sentry receives technical error reports, without names or orders.' },
             { label: 'Telegram:', text: 'a cafe can choose to get order alerts there, which can hold your name, order and notes.' },
             { label: 'Bakong:', text: 'when a cafe turns on payment checks, we ask Bakong whether a KHQR payment has arrived.' },
             { label: 'Password check:', text: 'to refuse leaked passwords, we send a small part of a scrambled password to the Have I Been Pwned service. It can’t tell your password from it.' },
