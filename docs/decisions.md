@@ -3948,6 +3948,19 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternatives:** a read-only R2 key over S3: it can't write even by mistake, but it is one more secret to keep and renew; the bucket's lock rules already stop early deletion. Looking right after 03:17: the backup's own retries can take hours. R2 event notifications: they can't report a file that never came.
 - **Consequences:** a changed limit needs two edits. The watchdog must be deployed again by hand. The binding works only while the bucket is in the same Cloudflare account. Follow-up to D224, D225 and D327.
 
+### D330: Menu photos are copied every night into one folder a month (2026-12-31)
+
+- **Context:** the nightly backup (D225) saves the database, not the photo bucket. If the photos are lost, a restored database points to files that don't exist. Photo keys are random and never reused, so a copy never gets old.
+- **Decision:**
+  - **The same Worker and run, as a second part** after the database. Each part has its own failure message, and the run fails if either did.
+  - **`photos/<YYYY-MM>/<key>`, by Cambodia's date.** Each night copies what the folder lacks. The code never deletes: a lifecycle rule does after 62 days, a lock rule keeps a copy for 61. A nightly database copy is kept 30 days, so its month's folder always outlives it (31 + 30 days).
+  - **The state is the buckets themselves.** Each step compares the next stretch of both lists and copies at most 50 files, so a retry or crash needs no list of what was done.
+  - **Read through a binding, written through S3.** The binding's type has only `list` and `get`. Writing keeps the backup bucket's own address and key, so the bucket can still move to another account.
+  - **Sizes are compared once per batch,** from the backup bucket's own list. That also checks earlier copies and gives the totals for the message, with one request instead of one per photo.
+  - **Few, short retries** (3, from 10 seconds): the success message includes the photos' numbers, so it waits for them, and the next night copies whatever is missing.
+- **Alternatives:** a full copy every night: about 30 times the writes and storage. One folder without months: a lifecycle rule would delete copies of photos still in use. A read-only S3 key for the live bucket: it can't write even by mistake, but it is one more secret to keep. Encrypting each photo for the owner's key: the photos are mostly public, and a restore would need the key for every file.
+- **Consequences:** two folders exist most of the time and three for the first days of a month, so the copies take about twice the photos' storage. A deleted photo stays in the backup for up to 62 days. The copies are in the same Cloudflare account for now. Follow-up to D225.
+
 ### D331: Unexpected errors go to Sentry, without their text (2026-12-31)
 
 - **Context:** the owner wants one grouped issue with a stack trace in our own source when a page or the server breaks. Workers Logs have the errors (D149), but nobody is told and nothing is grouped. The plan is Sentry's free one: one user, 5,000 errors a month.

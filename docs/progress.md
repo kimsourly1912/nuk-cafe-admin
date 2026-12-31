@@ -6,6 +6,10 @@
 
 - [#464](https://github.com/kimsourly1912/nuk-cafe-admin/pull/464) reports unexpected page, server and job errors to Sentry without their text (D331). Off until the owner sets a DSN ([steps](server/operations.md#error-tracking-d331)). No migration. Not checked with the real Sentry.
 
+### Menu photos in the nightly backup (2026-12-31)
+
+- [#463](https://github.com/kimsourly1912/nuk-cafe-admin/pull/463): the nightly run also copies the photo bucket into `photos/<YYYY-MM>/`, with its own failure message and a restore script (D330). No migration. After the merge: the lock and lifecycle rules for `photos/`, then **Deploy backup**. No real bucket was used yet.
+
 ### Six small reliability points (2026-12-31)
 
 - [#458](https://github.com/kimsourly1912/nuk-cafe-admin/pull/458): the watchdog tells the ops chat when last night's backup isn't there, 10 seconds of CPU per run, a release check that compares every limit (D329), a short 404 for other software's addresses, 405 for unused methods, and no broken reference in the API document. No migration. After the merge: run **Deploy watchdog**.
