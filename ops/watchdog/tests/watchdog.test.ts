@@ -1,10 +1,14 @@
-import { describe, expect, it, vi } from 'vitest'
-import { cambodiaTime, checkHealth, FAILURES_BEFORE_ALERT, INITIAL_STATE, runCheck } from '../src/watchdog'
-import type { WatchState } from '../src/watchdog'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { backupKeys } from '../../backup/src/backup-keys'
+import { Watchdog } from '../src/index'
+import { BACKUP_LOOKS_BEFORE_ALERT, cambodiaTime, checkHealth, FAILURES_BEFORE_ALERT, INITIAL_STATE, runCheck } from '../src/watchdog'
+import type { BackupBucket, WatchState } from '../src/watchdog'
 
 // The watchdog's decisions (D224) with stand-ins for production's health page and Telegram.
 
-const env = { HEALTH_URL: 'https://angder.app/api/health', OPS_TELEGRAM_BOT_TOKEN: '123:secret-token', OPS_TELEGRAM_CHAT_ID: '-100' }
+/** Every night's backup is there. */
+const BACKED_UP: BackupBucket = { head: async () => ({ size: 1000 }) }
+const env = { HEALTH_URL: 'https://angder.app/api/health', OPS_TELEGRAM_BOT_TOKEN: '123:secret-token', OPS_TELEGRAM_CHAT_ID: '-100', BACKUPS: BACKED_UP }
 /** Wednesday 2026-10-28 21:00 Cambodia time (no weekly message due). */
 const WEDNESDAY = Date.parse('2026-10-28T14:00:00Z')
 const minutes = (n: number) => WEDNESDAY + n * 60_000
@@ -179,15 +183,15 @@ describe('started, weekly and secrets (D224)', () => {
 
   it('without the secrets it checks nothing and sends nothing, and keeps its state', async () => {
     const w = world('error')
-    const { state, report } = await runCheck({ state: RUNNING, env: { HEALTH_URL: env.HEALTH_URL }, now: minutes(0), version: 'v1', fetch: w.fetchFn })
+    const { state, report } = await runCheck({ state: RUNNING, env: { HEALTH_URL: env.HEALTH_URL, BACKUPS: BACKED_UP }, now: minutes(0), version: 'v1', fetch: w.fetchFn })
     expect(state).toEqual(RUNNING)
-    expect(report).toEqual({ secrets: false, health: null, healthMs: null, messages: [], status: 'up' })
+    expect(report).toEqual({ secrets: false, health: null, healthMs: null, backup: null, messages: [], status: 'up' })
     expect(w.urls).toEqual([])
   })
 
   it('reports what it did: the health answer, and for each message what Telegram said, with timings', async () => {
     const ok = await check(INITIAL_STATE, minutes(0), 'ok')
-    expect(ok.report).toEqual({ secrets: true, health: 'ok', healthMs: expect.any(Number), messages: [{ kind: 'started', result: 'sent', ms: expect.any(Number) }], status: 'up' })
+    expect(ok.report).toEqual({ secrets: true, health: 'ok', healthMs: expect.any(Number), backup: null, messages: [{ kind: 'started', result: 'sent', ms: expect.any(Number) }], status: 'up' })
     const refused = await check({ ...RUNNING, failures: 1, failingSince: minutes(0) }, minutes(1), 'error', 'refuses')
     expect(refused.report).toMatchObject({ health: 'it answered HTTP 500', messages: [{ kind: 'down', result: 'refused 400: Bad Request: chat not found' }], status: 'up' })
     const silent = await check({ ...RUNNING, failures: 1, failingSince: minutes(0) }, minutes(1), 'error', 'unreachable')
@@ -200,5 +204,141 @@ describe('started, weekly and secrets (D224)', () => {
       (await check({ ...RUNNING, failures: 1, failingSince: minutes(0) }, minutes(1), 'error', 'unreachable')).report,
     ]
     expect(JSON.stringify(reports)).not.toMatch(/secret-token|-100/)
+  })
+})
+
+describe('last night\'s backup (D329)', () => {
+  /** A time on Thursday 2026-10-29 in Cambodia, or the day `days` later. */
+  const at = (hhmm: string, days = 0) => Date.parse(`2026-10-29T${hhmm}:00+07:00`) + days * 86_400_000
+  /** The file the backup itself writes for the night of `days`: its run starts at 03:17. */
+  const nightly = (days = 0) => backupKeys(at('03:17', days))[0]!
+
+  /** A bucket holding `files` (name → size); `broken` makes every look fail. Any other use of it throws. */
+  function bucket(files: Record<string, number>, broken = false) {
+    const looked: string[] = []
+    const head = async (key: string) => {
+      looked.push(key)
+      if (broken) throw new Error('head: internal error (10001)')
+      return key in files ? { size: files[key]! } : null
+    }
+    const BACKUPS = new Proxy({ head }, {
+      get(target, name) {
+        if (name !== 'head') throw new Error(`The watchdog used ${String(name)} on the backup bucket`)
+        return target.head
+      },
+    })
+    return { BACKUPS, looked }
+  }
+
+  async function look(state: WatchState, now: number, backups: ReturnType<typeof bucket>, telegram?: 'ok' | 'refuses', health: Health = 'ok') {
+    const w = world(health, telegram)
+    const result = await runCheck({ state, env: { ...env, BACKUPS: backups.BACKUPS }, now, version: 'v1', fetch: w.fetchFn })
+    return { ...result, sent: w.sent }
+  }
+
+  /** One check a minute, `count` times; every message sent and the last state. */
+  async function everyMinute(state: WatchState, from: number, count: number, backups: ReturnType<typeof bucket>) {
+    const sent: string[] = []
+    for (let i = 0; i < count; i++) {
+      const next = await look(state, from + i * 60_000, backups)
+      sent.push(...next.sent)
+      state = next.state
+    }
+    return { state, sent }
+  }
+
+  it('looks once a day from 09:00 Cambodia time, for the file the backup writes, and says nothing when it is there', async () => {
+    const there = bucket({ [nightly()]: 5000 })
+    const early = await look(RUNNING, at('08:59'), there)
+    expect(there.looked).toEqual([])
+    expect(early.report.backup).toBeNull()
+    const morning = await everyMinute(early.state, at('09:00'), 30, there)
+    expect(morning.sent).toEqual([])
+    expect(there.looked).toEqual([nightly()])
+  })
+
+  it.each([['missing', {}], ['empty', { [nightly()]: 0 }], ['only from the night before', { [nightly(-1)]: 5000 }]])('a copy that is %s is told once, not every minute', async (_, files) => {
+    const { sent, state } = await everyMinute(RUNNING, at('09:00'), 60, bucket(files))
+    expect(sent).toEqual([expect.stringMatching(/^BACKUP MISSING: .*daily\/angder-2026-10-29\.sql\.age/)])
+    expect(state).toMatchObject({ backupOpen: true, backupSettledOn: '2026-10-29' })
+  })
+
+  it('a copy that arrives late the same day is told once', async () => {
+    const missing = await everyMinute(RUNNING, at('09:00'), 3, bucket({}))
+    const back = await everyMinute(missing.state, at('11:50'), 10, bucket({ [nightly()]: 5000 }))
+    expect(back.sent).toEqual([`BACKUP OK: a new backup is in the bucket (${nightly()}).`])
+    // The next night is an ordinary one again.
+    expect((await everyMinute(back.state, at('09:00', 1), 10, bucket({ [nightly(1)]: 5000 }))).sent).toEqual([])
+  })
+
+  it('each missed day has its own message, and the next night\'s copy ends it', async () => {
+    const first = await everyMinute(RUNNING, at('09:00'), 3, bucket({}))
+    const night = await everyMinute(first.state, at('00:00', 1), 5, bucket({}))
+    expect(night.sent).toEqual([])
+    const second = await everyMinute(night.state, at('09:00', 1), 3, bucket({}))
+    expect(second.sent).toEqual([expect.stringContaining('angder-2026-10-30.sql.age')])
+    const back = await everyMinute(second.state, at('03:20', 2), 3, bucket({ [nightly(2)]: 5000 }))
+    expect(back.sent).toEqual([expect.stringMatching(/^BACKUP OK: .*2026-10-31/)])
+  })
+
+  it('a failed look is never "missing": it tries again, then says once that it could not check', async () => {
+    const broken = bucket({}, true)
+    const some = await everyMinute(RUNNING, at('09:00'), BACKUP_LOOKS_BEFORE_ALERT - 1, broken)
+    expect(some.sent).toEqual([])
+    // A look that works again before that: nothing to say.
+    expect((await everyMinute(some.state, at('09:10'), 5, bucket({ [nightly()]: 5000 }))).sent).toEqual([])
+
+    const all = await everyMinute(some.state, at('09:10'), 60, broken)
+    expect(all.sent).toEqual([expect.stringMatching(/^BACKUP NOT CHECKED: /)])
+    expect((await everyMinute(all.state, at('10:30'), 5, bucket({}))).sent).toEqual([expect.stringMatching(/^BACKUP MISSING: /)])
+    expect((await everyMinute(all.state, at('10:30'), 5, bucket({ [nightly()]: 5000 }))).sent).toEqual([expect.stringMatching(/^BACKUP OK: /)])
+  })
+
+  it('a bucket that never answers is a failed look', async () => {
+    vi.useFakeTimers()
+    const w = world('ok')
+    const checked = runCheck({ state: RUNNING, env: { ...env, BACKUPS: { head: () => new Promise(() => {}) } }, now: at('09:00'), version: 'v1', fetch: w.fetchFn })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect((await checked).report.backup).toBe('failed')
+  })
+
+  it('a message Telegram does not take is sent again a minute later', async () => {
+    const lost = await look(RUNNING, at('09:00'), bucket({}), 'refuses')
+    expect(lost.state).toMatchObject({ backupOpen: false, backupSettledOn: null })
+    const told = await look(lost.state, at('09:01'), bucket({}))
+    expect(told.sent).toHaveLength(1)
+    const there = bucket({ [nightly()]: 5000 })
+    const notHeard = await look(told.state, at('09:02'), there, 'refuses')
+    expect(notHeard.state.backupOpen).toBe(true)
+    expect((await look(notHeard.state, at('09:03'), there)).sent).toEqual([expect.stringMatching(/^BACKUP OK/)])
+  })
+
+  it('never holds up another message: DOWN goes first, the backup a minute later', async () => {
+    const missing = bucket({})
+    const failing = { ...RUNNING, failures: 1, failingSince: at('08:59') }
+    const down = await look(failing, at('09:00'), missing, 'ok', 'error')
+    expect(down.sent).toEqual([expect.stringMatching(/^DOWN/)])
+    expect(missing.looked).toEqual([])
+    expect((await look(down.state, at('09:01'), missing, 'ok', 'error')).sent).toEqual([expect.stringMatching(/^BACKUP MISSING/)])
+  })
+
+  it('remembers what it told across a redeploy, in the Durable Object\'s storage', async () => {
+    const kept = new Map<string, unknown>()
+    const storage = { get: async <T>(key: string) => structuredClone(kept.get(key)) as T | undefined, put: async (key: string, value: unknown) => void kept.set(key, structuredClone(value)) }
+    const w = world('ok')
+    vi.stubGlobal('fetch', w.fetchFn)
+    vi.useFakeTimers()
+    // A new object each minute: nothing but the storage carries over.
+    const run = async (now: number, version: string) => {
+      vi.setSystemTime(now)
+      await new Watchdog({ storage }, { ...env, BACKUPS: bucket({}).BACKUPS, VERSION: { id: version }, WATCHDOG: undefined as never }).fetch()
+    }
+    for (const [i, version] of ['v1', 'v1', 'v1', 'v2', 'v2', 'v2'].entries()) await run(at('09:00') + i * 60_000, version)
+    expect(w.sent.map(text => text.split(':')[0])).toEqual(['Watchdog started', 'BACKUP MISSING', 'Watchdog started'])
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
   })
 })

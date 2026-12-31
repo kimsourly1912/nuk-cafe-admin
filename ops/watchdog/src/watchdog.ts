@@ -1,3 +1,5 @@
+import { dailyKey } from '../../backup/src/backup-keys'
+
 /**
  * The watchdog (D224): once a minute, is production healthy? It tells the ops Telegram chat once
  * when production goes down (two failed checks in a row, so a blip says nothing) and once when it
@@ -5,6 +7,8 @@
  * so silence never hides a dead watchdog. A message that doesn't go through is sent again on the
  * next check: the state only moves on once the chat has been told. It also says once when the
  * database passes 6 GB and once at 8 GB (D322): it stops taking orders at 10 GB.
+ * Every morning it looks whether last night's backup is in the bucket (D329): the backup tells the
+ * chat when it fails, but not when it never starts.
  */
 
 /** What `/api/health` says of the database's size, smallest first; nothing below 6 GB. */
@@ -26,6 +30,14 @@ export interface WatchState {
   version: string | null
   /** The largest database size told since the last weekly message, or the one that message named. */
   databaseTold: DatabaseLevel
+  /** Cambodia date whose backup needs no more looking: it is there, or the chat was told it is missing. */
+  backupSettledOn: string | null
+  /** The chat was told about a backup (missing, or impossible to check) and no copy was seen since. */
+  backupOpen: boolean
+  /** Looks at the bucket that failed in a row. */
+  backupLookFailures: number
+  /** Cambodia date the chat was last told the bucket can't be checked. */
+  backupUncheckedOn: string | null
 }
 
 export const INITIAL_STATE: WatchState = {
@@ -36,6 +48,15 @@ export const INITIAL_STATE: WatchState = {
   weeklySentOn: null,
   version: null,
   databaseTold: 'ok',
+  backupSettledOn: null,
+  backupOpen: false,
+  backupLookFailures: 0,
+  backupUncheckedOn: null,
+}
+
+/** All the watchdog uses of the backup bucket: what a file is, never its content, and no way to change one. */
+export interface BackupBucket {
+  head: (key: string) => Promise<{ size: number } | null>
 }
 
 export interface WatchEnv {
@@ -46,6 +67,8 @@ export interface WatchEnv {
   OPS_TELEGRAM_CHAT_ID?: string
   /** Telegram's API; only the local end-to-end check points it elsewhere. */
   TELEGRAM_API_URL?: string
+  /** The backup bucket (`angder-backups`). */
+  BACKUPS: BackupBucket
 }
 
 export interface CheckOptions {
@@ -64,7 +87,15 @@ export const FAILURES_BEFORE_ALERT = 2
 const TIMEOUT_MS = 10_000
 /** The health answer is a few bytes; anything longer is not an answer. */
 const HEALTH_MAX_LENGTH = 4096
+/**
+ * When last night's backup (03:17 Cambodia time) must be there. By then all but the last of its own
+ * retries are over.
+ */
+const BACKUP_DUE_HOUR = 9
+/** Failed looks at the bucket in a row, a minute apart, before saying it can't be checked. */
+export const BACKUP_LOOKS_BEFORE_ALERT = 5
 const RUNBOOK = 'What to do: docs/server/operations.md → When an alert arrives.'
+const BACKUP_RUNBOOK = 'What to do: docs/server/operations.md → When the watchdog says BACKUP.'
 
 /** Cambodia's clock (UTC+7, no daylight saving): the date, the weekday (1 = Monday) and the hour. */
 export function cambodiaTime(ms: number) {
@@ -103,6 +134,26 @@ export async function checkHealth(fetchFn: typeof fetch, url: string): Promise<H
   }
 }
 
+type BackupLook = 'found' | 'missing' | 'failed'
+
+/** Whether a file is in the bucket and not empty. An error or no answer in time is `failed`, never `missing`. */
+export async function lookForBackup(bucket: BackupBucket, key: string): Promise<BackupLook> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('timed out')), TIMEOUT_MS)
+  })
+  try {
+    const file = await Promise.race([bucket.head(key), timeout])
+    return file && file.size > 0 ? 'found' : 'missing'
+  }
+  catch {
+    return 'failed'
+  }
+  finally {
+    clearTimeout(timer)
+  }
+}
+
 /** What one check did, logged as one line by the Worker. Never holds the token or the chat id. */
 export interface CheckReport {
   /** Both Telegram secrets reached the Worker. */
@@ -110,6 +161,8 @@ export interface CheckReport {
   /** `ok`, or why production is unhealthy; `null` when nothing was checked. */
   health: string | null
   healthMs: number | null
+  /** What the look for last night's backup found; `null` when it wasn't due. */
+  backup: BackupLook | null
   /** Each message this check tried, and what Telegram did with it. */
   messages: { kind: string, result: string, ms: number }[]
   status: WatchState['status']
@@ -150,7 +203,7 @@ export async function sendToOpsChat(fetchFn: typeof fetch, env: WatchEnv, text: 
 /** One check: asks production, tells the chat what changed; returns the state to keep and a report. */
 export async function runCheck(options: CheckOptions): Promise<{ state: WatchState, report: CheckReport }> {
   const { env, now, version, fetch: fetchFn } = options
-  const report: CheckReport = { secrets: false, health: null, healthMs: null, messages: [], status: options.state.status }
+  const report: CheckReport = { secrets: false, health: null, healthMs: null, backup: null, messages: [], status: options.state.status }
   if (!env.OPS_TELEGRAM_BOT_TOKEN || !env.OPS_TELEGRAM_CHAT_ID) return { state: options.state, report }
   report.secrets = true
   const send = async (kind: string, text: string) => {
@@ -198,6 +251,45 @@ export async function runCheck(options: CheckOptions): Promise<{ state: WatchSta
     && await send('weekly', `Weekly check (${local.date}): the watchdog is running. ${site} is ${state.status === 'up' ? 'UP' : 'DOWN'}. Failed checks in the last week: ${state.failedThisWeek}.${database !== null && database !== 'ok' ? ` Its database is over ${DATABASE_SIZES[database]} of 10 GB.` : ''}`)) {
     state = { ...state, weeklySentOn: local.date, failedThisWeek: 0, databaseTold: database ?? state.databaseTold }
   }
+
+  // Last, and only in a minute without another message: it never holds up DOWN, and a check stays
+  // short enough to end before the next one starts.
+  if (report.messages.length === 0) state = await checkBackup({ state, env, now, report, send })
   report.status = state.status
   return { state, report }
+}
+
+interface BackupCheckOptions {
+  state: WatchState
+  env: WatchEnv
+  now: number
+  report: CheckReport
+  send: (kind: string, text: string) => Promise<boolean>
+}
+
+/**
+ * Is last night's backup in the bucket? Looks once from 09:00 Cambodia time, and every minute while
+ * something the chat was told is still open. Says so once per missed night, and once when a copy is there again.
+ */
+async function checkBackup(options: BackupCheckOptions): Promise<WatchState> {
+  const { state, env, now, report, send } = options
+  const { date, hour } = cambodiaTime(now)
+  const due = hour >= BACKUP_DUE_HOUR && state.backupSettledOn !== date
+  if (!due && !state.backupOpen) return state
+
+  const key = dailyKey(now)
+  const look = await lookForBackup(env.BACKUPS, key)
+  report.backup = look
+  if (look === 'failed') {
+    const failures = state.backupLookFailures + 1
+    const told = due && failures >= BACKUP_LOOKS_BEFORE_ALERT && state.backupUncheckedOn !== date
+      && await send('backup-unchecked', `BACKUP NOT CHECKED: the watchdog can't read the backup bucket, so it doesn't know whether last night's backup (${key}) is there. It keeps trying. ${BACKUP_RUNBOOK}`)
+    return { ...state, backupLookFailures: failures, ...(told && { backupUncheckedOn: date, backupOpen: true }) }
+  }
+  if (look === 'found') {
+    if (state.backupOpen && !await send('backup-found', `BACKUP OK: a new backup is in the bucket (${key}).`)) return { ...state, backupLookFailures: 0 }
+    return { ...state, backupLookFailures: 0, backupOpen: false, backupSettledOn: date }
+  }
+  const told = due && await send('backup-missing', `BACKUP MISSING: last night's backup (${key}) is not in the bucket, or it is empty. You'll get one message when a new copy arrives. ${BACKUP_RUNBOOK}`)
+  return { ...state, backupLookFailures: 0, ...(told && { backupOpen: true, backupSettledOn: date }) }
 }
