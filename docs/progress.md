@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Error tracking on, and three small server changes (2026-12-31)
+
+- [#466](https://github.com/kimsourly1912/nuk-cafe-admin/pull/466): staging and production send errors to Sentry from their next deploy (D331); a failed query is logged with its SQL, reason and stack; `TRACE` to `/api/auth` answers 405; four build packages patched. No migration. Not checked with the real Sentry.
+
 ### Error tracking with Sentry (2026-12-31)
 
 - [#464](https://github.com/kimsourly1912/nuk-cafe-admin/pull/464) reports unexpected page, server and job errors to Sentry without their text (D331). Off until the owner sets a DSN ([steps](server/operations.md#error-tracking-d331)). No migration. Not checked with the real Sentry.
