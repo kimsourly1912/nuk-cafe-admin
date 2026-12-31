@@ -12,6 +12,7 @@ import type { MenuCategory } from '../../../shared/contracts/menu-categories'
 import type { ItemCounts, MenuItem, MenuItemSummary } from '../../../shared/contracts/menu-items'
 import type { BranchOption } from '../../../shared/contracts/branches'
 import type { StaffMember } from '../../../shared/contracts/staff'
+import { pendingCount } from './browser-problems'
 import { captureFailures } from './failure-capture'
 
 /** Requests no handler answered, across every `mockApi` of the current test. */
@@ -474,15 +475,23 @@ export async function gotoHydrated(page: Page, path: string) {
 /**
  * Cuts the network of the page's window, once every tab in it has loaded what it fetches by itself.
  * An idle page fetches the files of other pages ahead (Nuxt moves their links from a template into
- * the head) and its app manifest; cut off halfway, those requests fail, which is not what a test of
- * the app's own offline handling is about.
+ * the head), its app manifest and Nuxt Icon's own code; cut off halfway, those requests fail, which
+ * is not what a test of the app's own offline handling is about.
+ *
+ * `networkidle` can't tell: once reached it stays reached, also for what an idle moment starts
+ * later on a busy machine. Idle callbacks run in order, so one of our own comes after Nuxt's.
  */
 export async function goOffline(page: Page) {
   const context = page.context()
   await Promise.all(context.pages().map(async (tab) => {
     await tab.waitForFunction(() => !document.querySelector<HTMLTemplateElement>('template[data-nuxt-prefetch]')?.content.querySelector('link'))
-    await tab.waitForLoadState('networkidle')
+    await tab.evaluate(() => new Promise<void>(resolve => requestIdleCallback(() => resolve())))
   }))
+  let quietSince = Date.now()
+  await expect.poll(() => {
+    if (pendingCount(context) > 0) quietSince = Date.now()
+    return Date.now() - quietSince
+  }, { timeout: 15_000 }).toBeGreaterThan(500)
   await context.setOffline(true)
 }
 

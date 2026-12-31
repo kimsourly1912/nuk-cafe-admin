@@ -36,6 +36,26 @@ export function resetAllowedProblems() {
 /** Each browser window's requests that failed or answered 5xx, as they happened. */
 const failedRequests = new WeakMap<BrowserContext, Request[]>()
 
+/** Each browser window's requests that have no answer yet. */
+const pendingRequests = new WeakMap<BrowserContext, Set<Request>>()
+
+/** How many requests the window's open tabs are waiting for right now. */
+export function pendingCount(context: BrowserContext) {
+  const pending = pendingRequests.get(context)
+  if (!pending) throw new Error('No requests were recorded for this window: open it after `setupE2e`.')
+  return [...pending].filter(request => !request.serviceWorker() && !frameOf(request)?.page().isClosed()).length
+}
+
+/** The frame that made the request. A new tab's first request has none until its page is there: Playwright throws. */
+function frameOf(request: Request) {
+  try {
+    return request.frame()
+  }
+  catch {
+    return undefined
+  }
+}
+
 /**
  * Remembers every request that fails or answers 5xx, in every page the browser opens from now on.
  * Playwright's `page.requests()` keeps only the last 100, and one page can make more than that by
@@ -50,9 +70,24 @@ function recordContext(context: BrowserContext) {
   if (failedRequests.has(context)) return
   const requests: Request[] = []
   failedRequests.set(context, requests)
-  context.on('requestfailed', request => requests.push(request))
+  const pending = new Set<Request>()
+  pendingRequests.set(context, pending)
+  context.on('request', request => pending.add(request))
+  context.on('requestfinished', request => pending.delete(request))
+  context.on('requestfailed', (request) => {
+    pending.delete(request)
+    requests.push(request)
+  })
   context.on('response', (response) => {
-    if (response.status() >= 500) requests.push(response.request())
+    // A new document: the one before it is gone, and with it its requests, which get no event.
+    const request = response.request()
+    const frame = request.isNavigationRequest() ? frameOf(request) : undefined
+    if (frame && !frame.parentFrame()) {
+      for (const other of pending) {
+        if (other !== request && frameOf(other)?.page() === frame.page()) pending.delete(other)
+      }
+    }
+    if (response.status() >= 500) requests.push(request)
   })
 }
 
