@@ -220,6 +220,7 @@ export const actorAuditCountSince = auditRepo.actorAuditCountSince
 export const accountsCreatedFor = auditRepo.accountsCreatedFor
 export const accountCreationCount = auditRepo.accountCreationCount
 export const confirmationUnknown = auditRepo.confirmationUnknown
+export const confirmationRecorded = auditRepo.confirmationRecorded
 export const EMAIL_CONFIRMED_ACTION = auditRepo.EMAIL_CONFIRMED_ACTION
 export const accountLinkedTo = auditRepo.accountLinkedTo
 /** The other way round, for the account's deletion. */

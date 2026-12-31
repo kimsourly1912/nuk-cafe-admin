@@ -6,6 +6,7 @@ export const StaffErrorCodes = {
   LAST_ADMIN: 'LAST_ADMIN',
   STAFF_ELSEWHERE: 'STAFF_ELSEWHERE',
   STAFF_OWN_PASSWORD: 'STAFF_OWN_PASSWORD',
+  STAFF_EMAIL_CONFIRMED: 'STAFF_EMAIL_CONFIRMED',
   EMAIL_NOT_VERIFIED: 'EMAIL_NOT_VERIFIED',
 } as const
 
@@ -36,6 +37,10 @@ export const staffElsewhere = () =>
 /** A password reset for an account this cafe didn't create, or has no record of creating (D316). */
 export const staffOwnPassword = () =>
   apiError(409, StaffErrorCodes.STAFF_OWN_PASSWORD, 'This account wasn\'t created by your cafe, so only this person can reset its password. Ask them to use “Forgot password?” on the customer sign-in page.')
+
+/** A password reset for someone who confirmed their email: they reset it themselves (D331). */
+export const staffEmailConfirmed = () =>
+  apiError(409, StaffErrorCodes.STAFF_EMAIL_CONFIRMED, 'This person has confirmed their email, so only they can reset their password. Ask them to use “Forgot password?” on the customer sign-in page.')
 
 /** An existing account gets access only once its email is confirmed (D316). */
 export const staffEmailNotConfirmed = () =>

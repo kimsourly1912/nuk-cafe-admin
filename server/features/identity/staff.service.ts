@@ -18,7 +18,7 @@ import { findTenantRole } from './identity.repository'
 import { lockedStaffIds } from './identity.service'
 import { ownershipEndStatements } from './owners.service'
 import { lastWorkspaceVisits } from './visits.service'
-import { lastAdmin, ownAccess, staffAlreadyExists, staffChanged, staffElsewhere, staffEmailNotConfirmed, staffNotFound, staffOwnPassword, unknownBranches } from './staff.errors'
+import { lastAdmin, ownAccess, staffAlreadyExists, staffChanged, staffElsewhere, staffEmailConfirmed, staffEmailNotConfirmed, staffNotFound, staffOwnPassword, unknownBranches } from './staff.errors'
 import * as repo from './staff.repository'
 import type { AccountRow } from './staff.repository'
 import { generateTemporaryPassword, givesMoreAccess, isSuperadmin, nextVersion } from './staff.rules'
@@ -35,18 +35,19 @@ type Memberships = { branchId: string, role: BranchRoleName }[]
 
 /** What the cafe knows about these people besides their account. */
 async function staffFacts(db: Db, tenantId: string, ids: string[]) {
-  const [owners, memberships, visits, createdHere, locked] = await Promise.all([
+  const createdHere = await accountsCreatedFor(db, tenantId, ids)
+  const [owners, memberships, visits, locked, awaitingConfirmation] = await Promise.all([
     repo.ownersAmong(db, tenantId, ids),
     repo.membershipsOf(db, tenantId, ids),
     lastWorkspaceVisits(db, tenantId, ids),
-    accountsCreatedFor(db, tenantId, ids),
     lockedStaffIds(db, tenantId),
+    repo.neverConfirmed(db, [...createdHere]),
   ])
-  return { owners, memberships, visits, createdHere, locked }
+  return { owners, memberships, visits, createdHere, locked, awaitingConfirmation }
 }
 
 function toStaffMember(row: AccountRow, facts: Awaited<ReturnType<typeof staffFacts>>): StaffMember {
-  const { owners, memberships, visits, createdHere, locked } = facts
+  const { owners, memberships, visits, createdHere, locked, awaitingConfirmation } = facts
   return {
     id: row.id,
     name: row.name,
@@ -56,6 +57,7 @@ function toStaffMember(row: AccountRow, facts: Awaited<ReturnType<typeof staffFa
     mustChangePassword: Boolean(row.mustChangePassword),
     twoFactorEnabled: Boolean(row.twoFactorEnabled),
     createdHere: createdHere.has(row.id),
+    awaitingConfirmation: awaitingConfirmation.has(row.id),
     locked: locked.has(row.id),
     lastActiveAt: visits.has(row.id) ? toIso(visits.get(row.id)!) : null,
     version: row.updatedAt.getTime(),
@@ -329,15 +331,16 @@ export async function disableStaff(db: Db, actor: Actor, userId: string, input: 
 }
 
 /**
- * Gives a staff member a new temporary password (step 10.1, D115), for one who forgot theirs: staff
- * can't reset it by email until the cafe has a sending domain (Q4), and an admin hands it over in
- * person anyway. They must choose their own at the next sign-in, and every session they had ends,
+ * Gives a staff member a new temporary password (step 10.1, D115), for one who forgot theirs before
+ * they confirmed their email; the admin hands it over in person. They must choose their own at the next sign-in, and every session they had ends,
  * so the old password (or whoever knew it) is out at once. Only for staff (a customer resets by
  * email), never one's own (Change password), and audited without the password. The password opens
  * every cafe the account belongs to, so only for an account of **this** cafe alone (D134): someone
  * who also works elsewhere, or a super admin, resets their own by email. And only for an account
  * made for this cafe (D316), by its own history: anyone who had their account before, or whose
- * account has no such record, resets it by email too. The person then confirms the email again (D316).
+ * account has no such record, resets it by email too. And only until the person confirms the email
+ * (D331): from then on "Forgot password?" is theirs alone. The batch checks it again, so a
+ * confirmation at the same moment wins. The route asks the admin's own password first (D246).
  */
 export async function resetStaffPassword(db: Db, actor: Actor, userId: string, input: ResetStaffPasswordInput): Promise<StaffPasswordReset> {
   const { tenantId } = actor
@@ -346,12 +349,16 @@ export async function resetStaffPassword(db: Db, actor: Actor, userId: string, i
   if (!target || target.anonymizedAt || !await findTenantRole(db, tenantId, userId)) throw staffNotFound()
   if (isSuperadmin(target.role) || await repo.hasAccessElsewhere(db, tenantId, userId)) throw staffElsewhere()
   const createdHere = async () => (await accountsCreatedFor(db, tenantId, [userId])).has(userId)
+  const confirmed = async () => !(await repo.neverConfirmed(db, [userId])).has(userId)
   if (!await createdHere()) throw staffOwnPassword()
+  if (await confirmed()) throw staffEmailConfirmed()
   if (target.updatedAt.getTime() !== input.version) throw staffChanged()
 
   const temporaryPassword = generateTemporaryPassword()
   const now = new Date()
   const statements: Statement[] = [
+    // First: the next statement marks the email unconfirmed.
+    repo.requireNeverConfirmed(db, userId),
     repo.updatePasswordRequirementStatement(db, userId, target.updatedAt, nextVersion(target.updatedAt, now)),
     requireOneChange(db),
     repo.requireUnanonymizedAccount(db, userId),
@@ -366,6 +373,7 @@ export async function resetStaffPassword(db: Db, actor: Actor, userId: string, i
   catch (error) {
     if (!isStaleWrite(error)) throw error
     if (!await createdHere()) throw staffOwnPassword()
+    if (await confirmed()) throw staffEmailConfirmed()
     // Someone changed the account between the read and the write.
     throw staffChanged()
   }

@@ -1,3 +1,4 @@
+import { hashPassword } from 'better-auth/crypto'
 import { eq, sql } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import * as v from 'valibot'
@@ -16,6 +17,8 @@ import { expectOutput } from '#server/tests/support/contract'
 import { addBranchStaff, createTestDb, createUser, ensureTenant, insertBranch, setEmailConfirmed, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError, failure } from '#server/tests/support/failure'
 import { interleaved, interleavedRead } from '#server/tests/support/interleave'
+import { confirmByLink, confirmByReset } from '#server/features/identity/accounts.confirm'
+import { setTemporaryPassword } from '#server/features/identity/accounts.service'
 import { createStaff as createStaffOnce, disableStaff, getStaffMember, listStaff, resetStaffPassword, seedFirstOwner, updateStaffAccess } from '#server/features/identity/staff.service'
 import { seedTenant } from '#server/features/tenants'
 import type { Actor } from '#server/features/identity/identity.types'
@@ -262,13 +265,12 @@ describe('an existing account gets access only with a confirmed email (D316)', (
       expect(await db.select({ emailVerified: user.emailVerified }).from(user).where(eq(user.id, id))).toEqual([{ emailVerified: false }])
     })
 
-    it('is unconfirmed again after its cafe resets the password, also when that happens at the save', async () => {
+    it('stays confirmed: its cafe can\'t reset the password from then on, so another cafe can add it (D331)', async () => {
       const reset = async () => resetStaffPassword(db, actor, made.staff.id, { version: (await getStaffMember(db, actor, made.staff.id)).version })
-      await resetByEmail('their own new password')
-      await expect(addThere(interleaved(db, reset))).rejects.toMatchObject({ statusCode: 409 })
+      await reset()
       await expectApiError(() => addThere(), 409, 'EMAIL_NOT_VERIFIED', ['email'])
-      expect((await grantsOf(made.staff.id)).member).toEqual([{ tenantId: TEST_TENANT, role: 'member' }])
-      await resetByEmail('another password of their own')
+      await resetByEmail('their own new password')
+      await expectApiError(reset, 409, 'STAFF_EMAIL_CONFIRMED')
       await expect(addThere()).resolves.toMatchObject({ staff: { admin: true } })
     })
 
@@ -611,6 +613,86 @@ describe('reset password (step 10.1, D115)', { tags: ['slow'] }, () => {
     })
   })
 
+  describe('only until the person confirms the email (D331)', () => {
+    const EMAIL = 'sophea@example.com'
+    const OWN = 'a password of their own'
+    const reset = async (id: string, on = db) => resetStaffPassword(on, actor, id, { version: await versionOf(id) })
+    /** The person's own confirmation link, opened while signed in with `password`. */
+    async function confirmEmail(id: string, password: string) {
+      const headers = await signIn(auth, EMAIL, password)
+      const current = await auth.api.getSession({ headers })
+      return confirmByLink(db, id, current!.session.id)
+    }
+
+    it('the usual start: a temporary password, their own, reset while unconfirmed, then confirmed and theirs alone', async () => {
+      const { staff, temporaryPassword } = await createStaff(db, actor, staffInput())
+      expect(staff).toMatchObject({ createdHere: true, awaitingConfirmation: true })
+      const choose = async (current: string, newPassword: string) => auth.api.changePassword({ headers: await signIn(auth, EMAIL, current), body: { currentPassword: current, newPassword } })
+      await choose(temporaryPassword!, 'their first password')
+      // Forgotten before they confirmed: the cafe can still help.
+      const again = await reset(staff.id)
+      expect(again.staff).toMatchObject({ awaitingConfirmation: true, mustChangePassword: true })
+      await choose(again.temporaryPassword, OWN)
+
+      expect(await confirmEmail(staff.id, OWN)).toBe(true)
+      expect(await getStaffMember(db, actor, staff.id)).toMatchObject({ createdHere: true, awaitingConfirmation: false })
+      expect((await listStaff(db, actor, PAGE)).items.map(member => [member.email, member.awaitingConfirmation])).toEqual([['owner@example.com', true], [EMAIL, false]])
+      await expectApiError(() => reset(staff.id), 409, 'STAFF_EMAIL_CONFIRMED')
+      await expect(signIn(auth, EMAIL, OWN)).resolves.toBeDefined()
+    })
+
+    it('a confirmation at the same moment wins', async () => {
+      const { staff, temporaryPassword } = await createStaff(db, actor, staffInput())
+      // The version stays, so only the reset's own check in the batch can see it.
+      const racing = interleaved(db, () => setConfirmed(staff.id, true))
+      await expectApiError(() => reset(staff.id, racing), 409, 'STAFF_EMAIL_CONFIRMED')
+      await expect(signIn(auth, EMAIL, temporaryPassword!)).resolves.toBeDefined()
+      expect(await db.select().from(auditEvents).where(eq(auditEvents.action, 'staff.password.reset'))).toEqual([])
+    })
+
+    it('a reset by the cafe while the person\'s own emailed reset is saving: their password is the one that works', async () => {
+      const { staff } = await createStaff(db, actor, staffInput())
+      let theirs = ''
+      const racing = interleaved(db, async () => {
+        theirs = (await reset(staff.id)).temporaryPassword
+      })
+      await confirmByReset(racing, staff.id, () => hashPassword(OWN))
+      await expect(signIn(auth, EMAIL, theirs)).rejects.toThrow()
+      const headers = await signIn(auth, EMAIL, OWN)
+      expect((await auth.api.getSession({ headers }))?.user).toMatchObject({ emailVerified: true, mustChangePassword: false })
+    })
+
+    it('a temporary password from the platform asks for a new confirmation, but doesn\'t give the reset back to the cafe', async () => {
+      const { staff } = await createStaff(db, actor, staffInput())
+      await confirmByReset(db, staff.id, () => hashPassword(OWN))
+      const superadmin = await createUser(db, 'super@example.com', 'Super')
+      await db.update(user).set({ role: 'superadmin' }).where(eq(user.id, superadmin.id))
+      await setTemporaryPassword(db, { userId: superadmin.id }, staff.id, { version: await versionOf(staff.id), reason: 'Lost their phone' })
+      expect(await db.select({ emailVerified: user.emailVerified }).from(user).where(eq(user.id, staff.id))).toEqual([{ emailVerified: false }])
+      expect((await getStaffMember(db, actor, staff.id)).awaitingConfirmation).toBe(false)
+      await expectApiError(() => reset(staff.id), 409, 'STAFF_EMAIL_CONFIRMED')
+    })
+
+    it('two cafes: neither resets a confirmed person, and the other cafe never could', async () => {
+      const other = await ensureTenant(db, 'tenant-2')
+      const owner = await seedFirstOwner(db, other, { name: 'Their owner', email: 'their-owner@example.com' })
+      const theirs: Actor = { userId: owner!.staff.id, tenantId: other, role: 'owner' }
+      const { staff } = await createStaff(db, actor, staffInput())
+      const there = async () => resetStaffPassword(db, theirs, staff.id, { version: await versionOf(staff.id) })
+      await expectApiError(there, 404, 'NOT_FOUND')
+      await confirmByReset(db, staff.id, () => hashPassword(OWN))
+      const added = await createStaff(db, theirs, staffInput({ admin: true, memberships: [] }))
+      expect(added.staff).toMatchObject({ createdHere: false, awaitingConfirmation: false })
+      await disableStaff(db, actor, staff.id, { version: added.staff.version })
+      // Only the other cafe's now: it didn't make the account.
+      await expectApiError(async () => resetStaffPassword(db, theirs, staff.id, { version: (await getStaffMember(db, theirs, staff.id)).version }), 409, 'STAFF_OWN_PASSWORD')
+      await createStaff(db, actor, staffInput())
+      await disableStaff(db, theirs, staff.id, { version: await versionOf(staff.id) })
+      await expectApiError(() => reset(staff.id), 409, 'STAFF_EMAIL_CONFIRMED')
+      await expect(signIn(auth, EMAIL, OWN)).resolves.toBeDefined()
+    })
+  })
+
   it('two admins resetting the same person at once: one wins, and only its password works', async () => {
     const created = await createStaff(db, actor, staffInput())
     const second = await createStaff(db, actor, staffInput({ name: 'Dara', email: 'dara@example.com', admin: true, memberships: [] }))
@@ -797,12 +879,12 @@ describe('list from the cafe\'s memberships', () => {
     const queries: Partial<StaffListQuery>[] = [{}, { search: 'own' }, { role: 'admin' }, { role: 'manager' }, { branchId: probeBranch }, { branchId: probeBranch, role: 'staff', search: 'a' }, { role: 'admin', branchId: probeBranch }]
     for (const query of queries) {
       seen.length = 0
-      await listStaff(probe, asOwner, { ...PAGE, ...query })
+      const { items } = await listStaff(probe, asOwner, { ...PAGE, ...query })
       const reads = seen.filter(s => /from "user"/.test(s.sql))
-      expect(reads, JSON.stringify(query)).toHaveLength(2) // the page and the count
+      expect(reads, JSON.stringify(query)).toHaveLength(items.length ? 3 : 2) // the page and the count; and who hasn't confirmed, of the people made here
       for (const read of reads) {
         const details = (await plan.execute({ sql: `explain query plan ${read.sql}`, args: read.params })).rows.map(r => String(r.detail))
-        expect(details.filter(d => /^SCAN user\b/.test(d)), `${JSON.stringify(query)}: ${details.join(' | ')}`).toEqual([])
+        expect(details.filter(d => /^SCAN (user|audit_events)\b/.test(d)), `${JSON.stringify(query)}: ${details.join(' | ')}`).toEqual([])
       }
     }
   })

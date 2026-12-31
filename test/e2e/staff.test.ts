@@ -533,8 +533,38 @@ describe('resetting a password (step 10.1, D115)', () => {
     expect(writes(api.calls)).toEqual([])
   })
 
+  it.each([undefined, 390])('doesn\'t offer it once the person confirmed their email, and says what they do (width %s, D331)', async (width) => {
+    const { page, api } = await open([SELF, { ...SOPHEA, awaitingConfirmation: false }, VANNA], {}, width)
+    const item = await rowAction(page, 'Sophea', 'Reset password')
+    await expect.poll(() => item.getAttribute('data-disabled')).not.toBeNull()
+    await item.getByText('They confirmed their email, so they reset it themselves: “Forgot password?” on the customer sign-in page').waitFor()
+    expect(writes(api.calls)).toEqual([])
+  })
+
+  it('asks for the admin\'s own password first, then sends the same reset once more (D246)', async () => {
+    let confirmed = false
+    const { page, api } = await open(undefined, {
+      'POST /admin/staff/{id}/reset-password': () => {
+        if (!confirmed) throw new MockFailure(403, 'CONFIRMATION_REQUIRED', 'Confirm it\'s you: enter your password to make this change.')
+        return { staff: { ...SOPHEA, version: SOPHEA.version + 1 }, temporaryPassword: 'Rt4k-9pQx-M2wz-7hNc' } satisfies StaffPasswordReset
+      },
+      'POST /me/confirm': () => {
+        confirmed = true
+        return { confirmedUntil: new Date(Date.now() + 15 * 60_000).toISOString() }
+      },
+    })
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/staff\/staff-2\/reset-password → 403/)
+    await (await rowAction(page, 'Sophea', 'Reset password')).click()
+    await page.getByRole('alertdialog').or(page.getByRole('dialog')).getByRole('button', { name: 'Reset password' }).click()
+    const confirm = page.getByRole('dialog', { name: 'Confirm it\'s you' })
+    await confirm.getByLabel('Your password').fill('the admin password')
+    await confirm.getByRole('button', { name: 'Confirm' }).click()
+    await page.getByText('Rt4k-9pQx-M2wz-7hNc').waitFor()
+    expect(writes(api.calls)).toEqual(['POST /admin/staff/staff-2/reset-password', 'POST /me/confirm', 'POST /admin/staff/staff-2/reset-password'])
+  })
+
   it.each([undefined, 390])('doesn\'t offer it for an account the person already had, and says what they do (width %s, D316)', async (width) => {
-    const { page, api } = await open([SELF, { ...SOPHEA, createdHere: false }, VANNA], {}, width)
+    const { page, api } = await open([SELF, { ...SOPHEA, createdHere: false, awaitingConfirmation: false }, VANNA], {}, width)
     const item = await rowAction(page, 'Sophea', 'Reset password')
     await expect.poll(() => item.getAttribute('data-disabled')).not.toBeNull()
     await item.getByText('They reset it themselves: “Forgot password?” on the customer sign-in page').waitFor()
@@ -748,7 +778,11 @@ describe('Staff on the seeded server', () => {
     expect(await join.json()).toMatchObject({ staff: { id }, temporaryPassword: null })
     const login = await signInHttp({ email, password })
     const snapshot = await (await read(`${staff}/${id}`, owner)).json() as StaffMember
-    await expectHttpError(await post(`${staff}/${id}/reset-password`, owner, { version: snapshot.version }), 409, 'STAFF_ELSEWHERE')
+    const resetShared = () => post(`${staff}/${id}/reset-password`, owner, { version: snapshot.version })
+    // The admin's own password first (D246).
+    await expectHttpError(await resetShared(), 403, 'CONFIRMATION_REQUIRED')
+    expect((await post('/api/me/confirm', owner, { password: seed.owner.password })).status).toBe(200)
+    await expectHttpError(await resetShared(), 409, 'STAFF_ELSEWHERE')
     expect(await (await read(`${staff}/${id}`, owner)).json()).toEqual(snapshot)
     expect(await (await read('/api/auth/get-session', login)).json()).toMatchObject({ user: { id } })
     expect(await signInHttp({ email, password })).toBeTruthy()

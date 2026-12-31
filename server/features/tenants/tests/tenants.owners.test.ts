@@ -501,7 +501,7 @@ describe('an existing account becomes an owner only with a confirmed email (D316
     await db.update(auditEvents).set({ metadata: sql`json_remove(${auditEvents.metadata}, '$.startsUnconfirmed')` })
     await setConfirmed(bea!.id, true)
     await expectApiError(async () => addOwner(db, actor, OTHER, await addInput(existing(bea!.id), OTHER), crypto.randomUUID()), 409, 'EMAIL_NOT_VERIFIED', ['owner.userId'])
-    await confirmByReset(db, bea!.id)
+    await confirmByReset(db, bea!.id, async () => 'unused-hash')
     await addOwner(db, actor, OTHER, await addInput(existing(bea!.id), OTHER), crypto.randomUUID())
     expect(await roleIn(bea!.id, OTHER)).toBe('owner')
   })
@@ -593,6 +593,9 @@ describe('password reset by the cafe, for owners the platform added (D316)', () 
     const allowed = await resetAs(keeper.userId, made!.id)
     expect(allowed.createdHere).toBe(true)
     await expect(allowed.reset()).resolves.toMatchObject({ temporaryPassword: expect.any(String) })
+    // Only until they confirm the email (D331).
+    await confirmByReset(db, made!.id, async () => 'unused-hash')
+    await expectApiError((await resetAs(keeper.userId, made!.id)).reset, 409, 'STAFF_EMAIL_CONFIRMED')
   })
 
   it('knows the first owner of a new cafe the same way', async () => {

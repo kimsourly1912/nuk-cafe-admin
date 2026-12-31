@@ -1,3 +1,4 @@
+import { hashPassword } from 'better-auth/crypto'
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import * as authSchema from '#auth/schema'
@@ -208,11 +209,11 @@ describe('confirming an email (D316)', () => {
 
   it('ends a session started while the reset was saving', async () => {
     const { userId, headers } = await signUp(EMAIL)
-    await db.batch(confirmByResetStatements(db, userId, new Date()))
+    await db.batch(confirmByResetStatements(db, userId, await hashPassword(PASSWORD), new Date()))
     expect(await sessionUser(headers)).toBeUndefined()
     // Once confirmed, the same statements change nothing.
     const later = await signIn(auth, EMAIL, PASSWORD)
-    await db.batch(confirmByResetStatements(db, userId, new Date()))
+    await db.batch(confirmByResetStatements(db, userId, 'unused-hash', new Date()))
     expect(await sessionUser(later)).toMatchObject({ emailVerified: true })
   })
 
