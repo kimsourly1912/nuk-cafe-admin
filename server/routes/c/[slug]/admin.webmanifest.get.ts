@@ -6,7 +6,7 @@ import { getCafeProfile, webManifest } from '#server/features/tenants'
  * (403) and a former address (302). `no-cache`: a renamed cafe's app picks up the new name.
  */
 export default defineEventHandler(async (event) => {
-  const profile = await getCafeProfile(useDb(), decodeURIComponent(getRouterParam(event, 'slug') ?? ''))
+  const profile = await getCafeProfile(useDb(), getRouterParam(event, 'slug', { decode: true }) ?? '')
   setHeader(event, 'Content-Type', 'application/manifest+json')
   setHeader(event, 'Cache-Control', 'no-cache')
   return webManifest(profile, 'admin')

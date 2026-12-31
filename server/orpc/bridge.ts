@@ -4,6 +4,8 @@ import { ORPCError } from '@orpc/server'
 import { apiContract } from '#shared/contracts/api'
 import { LAYOUT_MAX_BODY_BYTES } from '#shared/contracts/shop-layout'
 import { apiError, ErrorCodes } from '#server/utils/errors'
+import { decodeSegment } from '#server/utils/path-segment'
+import { groupFieldErrors } from '#server/utils/validation'
 
 /** The procedures whose body may be larger than `MAX_JSON_BYTES` (a whole shop layout, D273). */
 export const LARGE_BODIES = [
@@ -21,7 +23,7 @@ export function pathParams(template: string, path: string): Record<string, strin
   const params: Record<string, string> = {}
   names.forEach((name, index) => {
     const match = /^\{(\w+)\}$/.exec(name)
-    if (match && values[index] !== undefined) params[match[1]!] = decodeURIComponent(values[index])
+    if (match && values[index] !== undefined) params[match[1]!] = decodeSegment(values[index])
   })
   return params
 }
@@ -57,11 +59,10 @@ export function toApiError(error: unknown): unknown {
   if (error instanceof ORPCError && error.code === 'BAD_REQUEST') {
     const issues = error.cause instanceof ValidationError ? error.cause.issues : []
     if (!issues.length) return apiError(400, ErrorCodes.VALIDATION_FAILED, 'The request body is not valid JSON.')
-    const fieldErrors: Record<string, string[]> = {}
-    for (const issue of issues) {
-      const path = (issue.path ?? []).map(segment => String(typeof segment === 'object' ? segment.key : segment)).join('.')
-      ;(fieldErrors[path] ??= []).push(issue.message)
-    }
+    const fieldErrors = groupFieldErrors(issues.map(issue => ({
+      path: (issue.path ?? []).map(segment => String(typeof segment === 'object' ? segment.key : segment)).join('.'),
+      message: issue.message,
+    })))
     return apiError(400, ErrorCodes.VALIDATION_FAILED, 'Some of the submitted data is invalid.', { fieldErrors })
   }
   if (error instanceof ORPCError && error.status < 500) return createError({ statusCode: error.status, message: error.message })

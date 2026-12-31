@@ -2,6 +2,7 @@ import { tenantBySlug } from '#server/features/identity'
 import { currentSlugFor } from '#server/features/tenants'
 import { CAFE_NOT_FOUND } from '#shared/contracts/cafe'
 import { movedCafeTarget } from '#server/utils/old-addresses'
+import { decodeSegment } from '#server/utils/path-segment'
 import { pageOpensWhilePaused } from '#shared/contracts/paused-cafe'
 
 /**
@@ -13,15 +14,16 @@ import { pageOpensWhilePaused } from '#shared/contracts/paused-cafe'
  * The API checks its own (`requireTenant`).
  */
 export default defineEventHandler(async (event) => {
-  const slug = /^\/c\/([^/?#]+)/.exec(event.path)?.[1]
-  if (!slug) return
+  const segment = /^\/c\/([^/?#]+)/.exec(event.path)?.[1]
+  if (!segment) return
+  const slug = decodeSegment(segment)
   const db = useDb()
   try {
-    await tenantBySlug(db, decodeURIComponent(slug), { allowPaused: pageOpensWhilePaused(event.path.replace(/[?#].*$/, '')) })
+    await tenantBySlug(db, slug, { allowPaused: pageOpensWhilePaused(event.path.replace(/[?#].*$/, '')) })
   }
   catch (error) {
     const notFound = isError(error) && error.statusCode === 404
-    const moved = notFound ? await currentSlugFor(db, decodeURIComponent(slug)) : undefined
+    const moved = notFound ? await currentSlugFor(db, slug) : undefined
     // The error page tells "no cafe here" from a missing page by this code (D143); a paused cafe's
     // 403 already carries TENANT_SUSPENDED.
     if (!moved && notFound) throw createError({ statusCode: 404, statusMessage: 'Cafe not found', data: { code: CAFE_NOT_FOUND } })

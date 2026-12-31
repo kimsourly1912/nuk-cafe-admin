@@ -348,7 +348,7 @@ HTTP 409
 }
 ```
 
-- Throw `apiError(status, code, message, { fieldErrors })`. `fieldErrors` maps a field path (`variations.0.priceMinor`) to messages.
+- Throw `apiError(status, code, message, { fieldErrors })`. `fieldErrors` maps a field path (`variations.0.priceMinor`) to messages; build it with `groupFieldErrors` (`validation.ts`), since callers name the fields.
 - **4xx messages are written for the user** and are shown as they are. **5xx never carry details**: the error handler replaces the message and logs the cause with the request id.
 - Codes are `UPPER_SNAKE`, defined in the feature's `*.errors.ts` (shared codes in `server/utils/errors.ts`), and documented with their status.
 - Declare recoverable errors in the contract with `.errors({ CODE: { status, message } })`. The OpenAPI generator uses these as examples of the HTTP body and accepts other codes that share a status. Use `apiError` for the actual business failure so the existing error handler preserves its code and redacts 5xx details.
@@ -404,6 +404,7 @@ All in `server/utils/`. Routes get them by auto-import; features import them exp
 
 | File | Exports | Use |
 |---|---|---|
+| `path-segment.ts` | `decodeSegment(segment)` | Decode a path segment read from the address; a broken `%` code stays as sent, so it is an unknown address |
 | `errors.ts` | `apiError(status, code, message, { fieldErrors })`, `ErrorCodes`, `notFound`, `versionConflict`, `toErrorResponse` | Throw API errors; the error handler maps anything thrown to the response |
 | `request-body.ts` | `readLimitedBody`, `readLimitedMultipart` | Count received bytes before JSON/multipart parsing; [reliability APIs](../reference/server-reliability.md) |
 | `validation.ts` | `readValidBody`, `readValidQuery`, `readIdParam`, `parseInput`, `MAX_JSON_BYTES` | Validate every input |

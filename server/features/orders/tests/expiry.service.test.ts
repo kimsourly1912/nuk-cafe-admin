@@ -1,8 +1,9 @@
-import { eq } from 'drizzle-orm'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { eq, sql } from 'drizzle-orm'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { updateBranchSettings } from '#server/features/branches'
 import type { Actor, BranchActor } from '#server/features/identity'
 import { createCategory, createItem, publishItem } from '#server/features/menu'
+import { jobRunRows } from '#server/features/platform'
 import { auditEvents } from '#server/features/platform/platform.schema'
 import { cancelOrderAtCounter, payOrder } from '#server/features/orders/counter.service'
 import { EXPIRY_NOTE, expireUnpaidOrders } from '#server/features/orders/expiry.service'
@@ -11,7 +12,9 @@ import { getOrder, placeOrder } from '#server/features/orders/orders.service'
 import { createTestDb, createUser, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { interleaved } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
+import * as tracking from '#server/utils/error-tracking'
 import { newId } from '#server/utils/ids'
+import { runJob } from '#server/utils/jobs'
 
 // The unpaid-order expiry (step 6.6, D104) against the real order and counter services and the
 // migrations: what it cancels, what it leaves, and a cashier paying at the same moment.
@@ -111,5 +114,27 @@ describe('expiring unpaid orders (D104)', () => {
     expect(await expireUnpaidOrders(interleaved(db, meanwhile), monday('11:40'))).toEqual({ expired: 1, skipped: 1 })
     expect(await statusOf(first)).toBe('preparing')
     expect(await statusOf(second)).toBe('cancelled')
+  })
+
+  it('one order that fails doesn\'t stop the later ones, and the job still counts as failed and is reported', async () => {
+    const broken = await place(sokha, monday('11:00'))
+    const later = await place(dara, monday('11:01'))
+    await db.run(sql.raw(`create trigger broken_order before update on orders when old.id = '${broken}' begin select raise(abort, 'broken order'); end`))
+    vi.stubGlobal('useDb', () => db)
+    const track = vi.spyOn(tracking, 'trackServerError').mockResolvedValue(undefined)
+    const logs = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(runJob('orders:expire-unpaid', () => expireUnpaidOrders(db, monday('11:40')))).rejects.toThrow()
+      expect(logs.mock.calls.flat().join('\n')).toContain(broken)
+    }
+    finally {
+      logs.mockRestore()
+      vi.unstubAllGlobals()
+    }
+    expect(await statusOf(broken)).toBe('awaiting_payment')
+    expect(await statusOf(later)).toBe('cancelled')
+    expect(await jobRunRows(db)).toMatchObject([{ job: 'orders:expire-unpaid', failuresInARow: 1 }])
+    expect(track).toHaveBeenCalledOnce()
+    track.mockRestore()
   })
 })
