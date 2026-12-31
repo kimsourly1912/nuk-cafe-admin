@@ -1,5 +1,6 @@
 import type { CheckoutQuote, OrderLineInput, QuoteLine, QuoteLineProblem } from '#shared/contracts/orders'
 import { LAST_ORDERS_MINUTES, QUOTE_TTL_MINUTES, savingsOf } from '#shared/contracts/orders'
+import { BRANCH_LOCKED } from '#shared/contracts/plans'
 import type { PublicMenu, PublicMenuItem } from '#shared/contracts/public-menu'
 import { modifierChoiceProblem } from '#shared/utils/modifier-choice'
 import { localTime } from '#server/utils/weekly-windows'
@@ -49,10 +50,11 @@ function clockAt(iso: string, timeZone: string): string {
 }
 
 /**
- * Why the branch takes no online order now: closed, paused by the counter (D199), or closing
+ * Why the branch takes no online order now: over the cafe's plan (D328; the customer isn't told that), closed, paused by the counter (D199), or closing
  * within `LAST_ORDERS_MINUTES` (Q40: the counter can't take payment after closing).
  */
 export function orderProblems(branch: PublicMenu['branch']): CheckoutQuote['problems'] {
+  if (branch.onlineOrdersOff) return [{ code: BRANCH_LOCKED, message: `${branch.name} isn't taking online orders.` }]
   if (!branch.openNow) return [{ code: 'BRANCH_CLOSED', message: `${branch.name} is closed now.` }]
   if (branch.pausedUntil) {
     if (branch.pausedThroughCutoff) {

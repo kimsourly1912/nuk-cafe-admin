@@ -5,6 +5,7 @@
  */
 import { useAddBranch } from '../composables/useAddBranch'
 import { useBranchOptions } from '../composables/useBranchOptions'
+import BranchLockedAlert from './BranchLockedAlert.vue'
 import BranchSkeleton from './BranchSkeleton.vue'
 
 const tenantPath = useTenantPath()
@@ -21,6 +22,7 @@ watch(branches, (list) => {
 // (no "Branches" title, the branch skeleton), so the redirect doesn't flash a list first.
 const opening = computed(() => !error.value && (loading.value || branches.value?.length === 1))
 const { addBranch, full, need, limit } = useAddBranch()
+const someLocked = computed(() => branches.value?.some(branch => branch.locked))
 </script>
 
 <template>
@@ -71,6 +73,7 @@ const { addBranch, full, need, limit } = useAddBranch()
             A cafe can have at most {{ limit }} branches.
           </template>
         </p>
+        <BranchLockedAlert v-if="someLocked" />
         <ul
           aria-label="Branches"
           class="divide-y divide-default rounded-lg border border-default"
@@ -90,7 +93,20 @@ const { addBranch, full, need, limit } = useAddBranch()
               block
               class="justify-start"
               :ui="{ trailingIcon: 'ms-auto' }"
-            />
+            >
+              <template
+                v-if="branch.locked"
+                #default
+              >
+                <span class="min-w-0 truncate">{{ branch.name }}</span>
+                <UBadge
+                  label="Locked"
+                  icon="i-lucide-lock"
+                  color="warning"
+                  variant="subtle"
+                />
+              </template>
+            </UButton>
           </li>
         </ul>
       </div>

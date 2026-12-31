@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { createClient } from '@libsql/client'
 import { drizzle } from 'drizzle-orm/libsql'
-import { eq } from 'drizzle-orm'
-import { member, organization, user } from '../../../server/db/tables'
+import { and, eq } from 'drizzle-orm'
+import { branches, member, organization, user } from '../../../server/db/tables'
 import { createTable, saveLayout, updateBranchSettings } from '../../../server/features/branches'
 import { fromV1 } from '../../../shared/contracts/shop-layout'
 import type { Actor } from '../../../server/features/identity'
@@ -69,6 +69,8 @@ export interface ShopSeed {
   movingCafe: SmallCafe
   /** A cafe that is paused and resumed while its pages are open (cafe-paused.test.ts) and nothing else. */
   restingCafe: SmallCafe
+  /** A Business cafe whose plan ends while its pages are open (plan-locks.test.ts, D328) and nothing else. */
+  planLab: PlanLab
   /** A menu long enough to scroll, every item with a photo (D314). Its files aren't stored: a test answers `/media/**` itself. */
   photoLab: { slug: string }
   /**
@@ -81,6 +83,9 @@ export interface ShopSeed {
 
 /** A cafe with one branch open around the clock, one item and an owner of its own. */
 export interface SmallCafe { id: string, slug: string, name: string, branchId: string, itemName: string, owner: SeedCustomer }
+
+/** `branchId` was added first, `secondBranchId` last (with a table); `first` works at the first branch, `last` at both. */
+export interface PlanLab extends SmallCafe { secondBranchId: string, secondTableToken: string, first: SeedCustomer, last: SeedCustomer }
 
 export interface SeedCustomer {
   name: string
@@ -174,6 +179,38 @@ async function seedSmallCafe(db: Db, cafe: { id: string, slug: string, name: str
 /** The owners of the two cafes above, who sign in at their counter and admin. */
 const MOVING_OWNER: SeedCustomer = { name: 'Mara Vann', email: 'mara@moving-cafe.example', password: 'long-enough-password-53' }
 const RESTING_OWNER: SeedCustomer = { name: 'Reth Som', email: 'reth@resting-cafe.example', password: 'long-enough-password-54' }
+
+/**
+ * Plan Lab (D328): two branches, two staff and two owners, so on Free (1 branch, 2 staff, one owner not
+ * counted) the second branch and the last person are locked. The days they were added are set here:
+ * rows made in the same millisecond would be ordered by their random ids.
+ */
+async function seedPlanLab(db: Db, auth: ReturnType<typeof createTestAuth>, qr: { secret: string, baseUrl: string }): Promise<PlanLab> {
+  const cafe = await seedSmallCafe(db, { id: 'tenant-10', slug: 'plan-lab', name: 'Plan Lab' }, 'owner@plan-lab.example', 'Ledger Latte')
+  await setPlan(db, 'business', { tenantId: cafe.id })
+  const people = {
+    owner: { name: 'Thida Prak', email: 'thida@plan-lab.example', password: 'long-enough-password-60' },
+    first: { name: 'Samnang Early', email: 'samnang@plan-lab.example', password: 'long-enough-password-61' },
+    last: { name: 'Borey Late', email: 'borey@plan-lab.example', password: 'long-enough-password-62' },
+  }
+  const ids: Record<string, string> = {}
+  for (const person of Object.values(people)) {
+    const { user: added } = await auth.api.signUpEmail({ body: person })
+    await db.update(user).set({ emailVerified: true }).where(eq(user.id, added.id))
+    ids[person.email] = added.id
+  }
+  await db.insert(member).values({ id: crypto.randomUUID(), organizationId: cafe.id, userId: ids[people.owner.email]!, role: 'owner', createdAt: new Date('2026-01-01') })
+  const actor: Actor = { userId: ids[people.owner.email]!, tenantId: cafe.id, role: 'owner' }
+  const secondBranchId = await addBranch(db, 'Second Street', cafe.id)
+  await updateBranchSettings(db, actor, secondBranchId, { version: 1, hours: ALL_DAY })
+  await db.update(branches).set({ createdAt: new Date('2026-01-01') }).where(eq(branches.id, cafe.branchId))
+  const table = await createTable(db, actor, secondBranchId, { label: 'S1', area: null, seats: 2 }, qr)
+  for (const [person, branchIds, day] of [[people.first, [cafe.branchId], '2026-01-02'], [people.last, [cafe.branchId, secondBranchId], '2026-01-03']] as const) {
+    await createStaff(db, actor, { name: person.name, email: person.email, admin: false, memberships: branchIds.map(branchId => ({ branchId, role: 'staff' as const })) }, crypto.randomUUID())
+    await db.update(member).set({ createdAt: new Date(day) }).where(and(eq(member.organizationId, cafe.id), eq(member.userId, ids[person.email]!)))
+  }
+  return { ...cafe, ...people, secondBranchId, secondTableToken: tokenOf(table.qrUrl) }
+}
 
 /** Photo Lab (D314): 30 items, then 10 in a second category, so a jump passes photos far from both ends. */
 async function seedPhotoLab(db: Db): Promise<ShopSeed['photoLab']> {
@@ -332,6 +369,8 @@ export async function seedShop(dbFile: string, qrSecret: string, bakong: { encry
   const layoutLab = await seedLayoutLab(db, qr)
   const photoLab = await seedPhotoLab(db)
   const twoDoors = await seedTwoDoors(db)
+  // Its test adds a second branch, which Free would lock (D328).
+  await setPlan(db, 'business', { tenantId: twoDoors.id })
   const exploreTrail = await seedExploreTrail(db, qr)
   const movingCafe = { ...await seedSmallCafe(db, { id: 'tenant-8', slug: 'moving-cafe', name: 'Moving Cafe' }, 'owner@moving-cafe.example', 'Suitcase Latte'), owner: MOVING_OWNER }
   const restingCafe = { ...await seedSmallCafe(db, { id: 'tenant-9', slug: 'resting-cafe', name: 'Resting Cafe' }, 'owner@resting-cafe.example', 'Siesta Latte'), owner: RESTING_OWNER }
@@ -344,6 +383,7 @@ export async function seedShop(dbFile: string, qrSecret: string, bakong: { encry
   for (const customer of [CUSTOMERS.verified, CUSTOMERS.reset, CUSTOMERS.shopperA, CUSTOMERS.shopperB, CUSTOMERS.shopperC, CUSTOMERS.counterCustomer, CUSTOMERS.counterShopperA, CUSTOMERS.counterShopperB, CUSTOMERS.tracker, CUSTOMERS.followerA, CUSTOMERS.followerB, CUSTOMERS.followerC, CUSTOMERS.followerD, CUSTOMERS.a11yGuest, CUSTOMERS.tableGuest, CUSTOMERS.cafeHopper, CUSTOMERS.guestLinker, CUSTOMERS.cashier, CUSTOMERS.beanOwner, CUSTOMERS.layoutOwner, CUSTOMERS.budgetShopper, CUSTOMERS.leaver, CUSTOMERS.applicant, CUSTOMERS.manager, CUSTOMERS.popupManager, CUSTOMERS.twoStepCashier, CUSTOMERS.temporaryStaff]) {
     await db.update(user).set({ emailVerified: true }).where(eq(user.email, customer.email))
   }
+  const planLab = await seedPlanLab(db, auth, qr)
   // An existing account keeps its password when it's given branch access (D49).
   await createStaff(db, actor, { name: CUSTOMERS.cashier.name, email: CUSTOMERS.cashier.email, admin: false, memberships: [{ branchId: openBranchId, role: 'staff' }] }, crypto.randomUUID())
   await createStaff(db, actor, { name: CUSTOMERS.popupManager.name, email: CUSTOMERS.popupManager.email, admin: false, memberships: [{ branchId: popupBranchId, role: 'manager' }] }, crypto.randomUUID())
@@ -364,5 +404,5 @@ export async function seedShop(dbFile: string, qrSecret: string, bakong: { encry
   await client.execute('delete from outbox_messages')
 
   client.close()
-  return { dbFile, customers: CUSTOMERS, owner, secondCafe, layoutLab, photoLab, twoDoors, exploreTrail, movingCafe, restingCafe, spareTableToken: tokenOf(spareTable.qrUrl), openBranchId, closedBranchId, popupBranchId, openTableToken: tokenOf(openTable.qrUrl), closedTableToken: tokenOf(closedTable.qrUrl) }
+  return { dbFile, customers: CUSTOMERS, owner, secondCafe, layoutLab, photoLab, twoDoors, exploreTrail, movingCafe, restingCafe, planLab, spareTableToken: tokenOf(spareTable.qrUrl), openBranchId, closedBranchId, popupBranchId, openTableToken: tokenOf(openTable.qrUrl), closedTableToken: tokenOf(closedTable.qrUrl) }
 }

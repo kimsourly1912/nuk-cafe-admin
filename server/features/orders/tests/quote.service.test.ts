@@ -6,7 +6,7 @@ import { updateBranchSettings } from '#server/features/branches'
 import type { Actor, BranchActor } from '#server/features/identity'
 import { archiveModifier, createAvailabilityRule, createCategory, createItem, createModifierGroup, createOptionSet, publishItem, setSoldOut, unpublishItem, updateItem } from '#server/features/menu'
 import { getCheckoutQuote } from '#server/features/orders/quote.service'
-import { createTestDb, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { createTestDb, insertBranch, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
@@ -56,6 +56,8 @@ const line = (item: MenuItem, variationId: string, over: Partial<OrderLineInput>
 
 beforeEach(async () => {
   db = await createTestDb()
+  // Two branches, both open: Free allows one (D328).
+  await setPlan(db, 'business')
   branchId = await addBranch('Riverside', true)
   otherBranch = await addBranch('Zeta Kiosk', true)
   category = (await createCategory(db, admin, { name: 'Coffee', description: '', parentId: null, availabilityRuleIds: [] })).id

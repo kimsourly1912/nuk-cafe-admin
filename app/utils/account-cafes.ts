@@ -56,6 +56,8 @@ export interface OtherAccess {
   here: Workspace | null
   /** Whether it works at another cafe that opens (Your cafes lists it), whatever the workspace. */
   elsewhere: boolean
+  /** It works here, but is over the staff limit of the cafe's plan now (D328). */
+  locked?: boolean
   /** A platform team account (super admin): it never opens a cafe's data, only the console (D135, D193). */
   platform: boolean
 }
@@ -160,9 +162,10 @@ export interface RefusedSession {
 /**
  * Opening a workspace's sign-in already signed in (its own session check said 403): the account and
  * what it may open instead, even nothing, so the page says so instead of a form that would refuse it
- * again (D239). Signed out, a guest, or any failure: `null`, the form.
+ * again (D239). Signed out, a guest, or any failure: `null`, the form. `locked`: the workspace said the
+ * person is over the cafe's plan (D328), though the account does work here.
  */
-export async function refusedSession(currentSlug: string, workspace: WorkspaceDoor): Promise<RefusedSession | null> {
+export async function refusedSession(currentSlug: string, workspace: WorkspaceDoor, locked = false): Promise<RefusedSession | null> {
   try {
     const account = await sessionAccount()
     if (!account || account.isAnonymous) return null
@@ -170,9 +173,9 @@ export async function refusedSession(currentSlug: string, workspace: WorkspaceDo
     if (workspace === 'console' && isPlatformTeam(account)) return null
     const cafes = await fetchAccountCafes()
     // It opens here after all (the workspace's check failed for another reason): the form.
-    if (cafes.some(cafe => cafe.slug === currentSlug && cafe.workspaces.some(w => w === workspace))) return null
+    if (!locked && cafes.some(cafe => cafe.slug === currentSlug && cafe.workspaces.some(w => w === workspace))) return null
     const access = otherAccess(cafes, currentSlug, workspace, workspace !== 'console' && isPlatformTeam(account))
-    return { email: account.email, access: access ?? NO_OTHER_ACCESS }
+    return { email: account.email, access: { ...(access ?? NO_OTHER_ACCESS), ...(locked && { locked }) } }
   }
   catch (error) {
     const failure = ApiError.from(error)

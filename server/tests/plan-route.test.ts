@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm'
 import { isError } from 'h3'
 import type { H3Event } from 'h3'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { user } from '#server/db/tables'
+import { branches, user } from '#server/db/tables'
 import { tenantPlans } from '#server/features/plans/plans.schema'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
@@ -36,6 +36,20 @@ async function changePlan(body: Record<string, unknown> = {}) {
     return { status: error.statusCode, code: (error.data as { code?: string } | undefined)?.code }
   }
 }
+/** `GET …/plan/preview`: it names the cafe's staff, so whoever can't save a plan can't ask. */
+async function preview(query = 'plan=free') {
+  const { handleApiRequest } = await import('#server/orpc/handler')
+  const path = `/api/platform/tenants/${CAFE}/plan/preview?${query}`
+  const event = { method: 'GET', path, context: {}, headers: new Headers(), node: { req: Object.assign(Readable.from([]), { url: path, method: 'GET', headers: {} }) } } as unknown as H3Event
+  try {
+    const response = await handleApiRequest(event)
+    return { status: response?.status, body: await response?.json() }
+  }
+  catch (error) {
+    if (!isError(error)) throw error
+    return { status: error.statusCode, code: (error.data as { code?: string } | undefined)?.code }
+  }
+}
 const planNow = async () => (await db.select({ plan: tenantPlans.plan }).from(tenantPlans).where(eq(tenantPlans.tenantId, CAFE)))[0]!.plan
 
 beforeEach(async () => {
@@ -58,16 +72,19 @@ it('an owner, a manager, a cashier, a customer and a visitor can\'t', async () =
   const owner = await createAdmin(db, 'owner@example.com', CAFE)
   signIn(owner.userId)
   expect(await changePlan()).toEqual({ status: 403, code: 'FORBIDDEN' })
+  expect(await preview()).toEqual({ status: 403, code: 'FORBIDDEN' })
   for (const role of ['manager', 'staff']) {
     const person = await createUser(db)
     await addBranchStaff(db, 'b-1', person.id, role, CAFE)
     signIn(person.id)
     expect(await changePlan(), role).toEqual({ status: 403, code: 'FORBIDDEN' })
+    expect(await preview(), role).toEqual({ status: 403, code: 'FORBIDDEN' })
   }
   signIn((await createUser(db)).id)
   expect(await changePlan()).toEqual({ status: 403, code: 'FORBIDDEN' })
   current = null
   expect(await changePlan()).toEqual({ status: 401, code: 'UNAUTHENTICATED' })
+  expect(await preview()).toEqual({ status: 401, code: 'UNAUTHENTICATED' })
   expect(await planNow()).toBe('free')
 })
 
@@ -76,7 +93,13 @@ it('a super admin can, only with two-step sign-in, and a bad plan is 400', async
   await db.insert(user).values({ id, email: 'ops@example.com', name: 'Ops', role: 'superadmin', emailVerified: true })
   signIn(id, { role: 'superadmin', twoFactorEnabled: false })
   expect(await changePlan()).toEqual({ status: 403, code: 'TWO_FACTOR_REQUIRED' })
+  expect(await preview()).toEqual({ status: 403, code: 'TWO_FACTOR_REQUIRED' })
   signIn(id, { role: 'superadmin' })
+  for (const name of ['Main', 'Annex']) await insertBranch(db, { id: `b-${name}`, name, timezone: 'Asia/Phnom_Penh', tenantId: CAFE })
+  await db.update(branches).set({ createdAt: new Date('2026-01-01') }).where(eq(branches.id, 'b-Main'))
+  expect(await preview()).toEqual({ status: 200, body: { branches: [{ id: 'b-Annex', name: 'Annex' }], staff: [] } })
+  expect(await preview('plan=business&paidUntil=2099-12-31&extraBranches=1')).toEqual({ status: 200, body: { branches: [], staff: [] } })
+  expect(await preview('plan=gold')).toEqual({ status: 400, code: 'VALIDATION_FAILED' })
   expect(await changePlan({ paidUntil: null })).toEqual({ status: 400, code: 'VALIDATION_FAILED' })
   expect(await planNow()).toBe('free')
   expect(await changePlan()).toEqual({ status: 200, code: 'ok' })

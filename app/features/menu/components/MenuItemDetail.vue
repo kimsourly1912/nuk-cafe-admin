@@ -17,6 +17,8 @@ const props = defineProps<{
   item: PublicMenuItem
   lines: CartLine[]
   closed: boolean
+  /** The branch takes no online orders at all (D328): the button says so instead of "Closed now". */
+  ordersOff?: boolean
   /** Why the branch is closed ("Opens today at 7:00 AM"), shown under the button. */
   closedNote?: string
 }>()
@@ -81,7 +83,7 @@ const limitMessage = computed(() => {
 
 const buttonLabel = computed(() => {
   if (props.item.soldOut) return 'Sold out'
-  if (props.closed) return 'Closed now'
+  if (props.closed) return props.ordersOff ? 'No online orders' : 'Closed now'
   if (exceedsLimit.value) return remaining.value ? 'Reduce quantity' : 'Limit reached'
   return problems.value[0]?.action ?? `Add to order · ${formatMinor(total.value)}`
 })

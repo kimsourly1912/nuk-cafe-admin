@@ -15,7 +15,11 @@ import BranchHoursEditor from './BranchHoursEditor.vue'
 
 const exploreEnabled = useRuntimeConfig().public.explore
 
-const props = defineProps<{ settings: BranchSettings }>()
+const props = defineProps<{
+  settings: BranchSettings
+  /** Over the cafe's plan (D328): everything shows, nothing can be changed. */
+  locked?: boolean
+}>()
 const emit = defineEmits<{ saved: [settings: BranchSettings] }>()
 
 /** The saved settings this draft is based on (its version is what Save names). */
@@ -78,7 +82,7 @@ async function save() {
 }
 
 async function onSubmit() {
-  if (saving.value || reloading.value) return
+  if (saving.value || reloading.value || props.locked) return
   saving.value = true
   lastError.value = undefined
   conflict.value = false
@@ -191,7 +195,7 @@ defineExpose({ save, isDirty: canSave, saving })
           </dd>
         </div>
         <UButton
-          v-if="paused"
+          v-if="paused && !locked"
           label="Resume"
           icon="i-lucide-play"
           color="neutral"
@@ -234,6 +238,7 @@ defineExpose({ save, isDirty: canSave, saving })
     </dl>
 
     <FormDraftAlert
+      v-if="!locked"
       :draft="unsaved.draft"
       record="branch"
     />
@@ -276,7 +281,7 @@ defineExpose({ save, isDirty: canSave, saving })
       :schema="branchFormSchema"
       :state="state"
       :validate-on="['input', 'change']"
-      :disabled="saving"
+      :disabled="saving || locked"
       class="grid items-start gap-6 lg:grid-cols-5"
       @submit="onSubmit"
       @error="focusFirstInvalid"
@@ -395,7 +400,7 @@ defineExpose({ save, isDirty: canSave, saving })
         <BranchHoursEditor
           :model-value="state"
           :errors-form="form"
-          :disabled="saving"
+          :disabled="saving || locked"
         />
       </UCard>
     </UForm>
@@ -403,7 +408,7 @@ defineExpose({ save, isDirty: canSave, saving })
     <!-- Phones and tablets: Save at the bottom while there are changes (from lg it's in the navbar) -->
     <BottomActionBar
       label="Save"
-      :open="unsaved.isDirty.value || saving"
+      :open="!locked && (unsaved.isDirty.value || saving)"
       expanded="hidden"
     >
       <p class="min-w-0 flex-1 text-sm text-muted">

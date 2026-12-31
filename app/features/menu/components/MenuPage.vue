@@ -73,9 +73,14 @@ const table = computed(() => (storedTable.value && storedTable.value.branchId ==
 // Paused by the counter (D199): open, but taking no online orders, like closed until it ends.
 const paused = computed(() => Boolean(branch.value && pausedText(branch.value)))
 const afterCutoff = computed(() => Boolean(branch.value && lastOrdersPassed(branch.value)))
-const closed = computed(() => !branch.value?.openNow || paused.value || afterCutoff.value)
+// Locked by the cafe's plan (D328): the menu is for looking, whatever the hours. Never says why.
+const ordersOff = computed(() => Boolean(branch.value?.onlineOrdersOff))
+const closed = computed(() => !branch.value?.openNow || ordersOff.value || paused.value || afterCutoff.value)
+/** The short word beside the branch while it takes no order. */
+const closedLabel = computed(() => ordersOff.value ? 'No online orders' : paused.value ? 'Paused' : afterCutoff.value ? 'Orders closed' : 'Closed')
 const closedNote = computed(() => {
   if (!branch.value) return undefined
+  if (ordersOff.value) return 'You can still look at the menu. Choose another branch to order online.'
   if (paused.value) return pausedText(branch.value)
   if (afterCutoff.value) return 'The cafe is still open, but online ordering has ended.'
   return openingText(branch.value)
@@ -288,7 +293,7 @@ watch(detailOpen, (open) => {
             <!-- Lazy: only a cafe with several branches needs it, and only here (D313) -->
             <LazyUSelect
               :model-value="branchId"
-              :items="branches.map(b => ({ label: b.name, value: b.id }))"
+              :items="branches.map(b => ({ label: b.onlineOrdersOff ? `${b.name} · no online orders` : b.name, value: b.id }))"
               class="w-full"
               @update:model-value="(value: unknown) => choose(String(value))"
             />
@@ -302,7 +307,7 @@ watch(detailOpen, (open) => {
             class="size-2 rounded-full"
             :class="ordering ? 'bg-success' : 'bg-warning'"
           />
-          {{ ordering ? 'Open now' : paused || afterCutoff ? 'Not taking online orders' : 'Closed now' }}
+          {{ ordering ? 'Open now' : ordersOff || paused || afterCutoff ? 'Not taking online orders' : 'Closed now' }}
         </p>
       </div>
     </DefineOrderType>
@@ -350,7 +355,7 @@ watch(detailOpen, (open) => {
                 <button
                   type="button"
                   class="flex max-w-full items-center gap-1.5 text-xs text-muted sm:hidden"
-                  :aria-label="`${orderType} at ${branch.name}${ordering ? '' : paused ? ', paused' : afterCutoff ? ', orders closed' : ', closed'}: change order type or branch`"
+                  :aria-label="`${orderType} at ${branch.name}${ordering ? '' : `, ${closedLabel.toLowerCase()}`}: change order type or branch`"
                 >
                   <span
                     class="size-1.5 shrink-0 rounded-full"
@@ -360,7 +365,7 @@ watch(detailOpen, (open) => {
                   <span
                     v-if="!ordering"
                     class="shrink-0 font-medium text-warning"
-                  >{{ paused ? 'Paused' : afterCutoff ? 'Orders closed' : 'Closed' }}</span>
+                  >{{ closedLabel }}</span>
                   <UIcon
                     name="i-lucide-chevron-down"
                     class="size-3.5 shrink-0"
@@ -391,7 +396,7 @@ watch(detailOpen, (open) => {
                     <span class="max-lg:hidden">Open now</span>
                   </template>
                   <template v-else>
-                    {{ paused ? 'Paused' : afterCutoff ? 'Orders closed' : 'Closed' }}
+                    {{ closedLabel }}
                   </template>
                 </UBadge>
               </p>
@@ -462,8 +467,8 @@ watch(detailOpen, (open) => {
           v-if="branch && closed"
           color="warning"
           variant="subtle"
-          :icon="paused ? 'i-lucide-pause' : 'i-lucide-clock'"
-          :title="paused || afterCutoff ? 'Not taking online orders right now' : 'Closed now'"
+          :icon="ordersOff ? 'i-lucide-store' : paused ? 'i-lucide-pause' : 'i-lucide-clock'"
+          :title="ordersOff ? 'This branch isn\'t taking online orders' : paused || afterCutoff ? 'Not taking online orders right now' : 'Closed now'"
           :description="closedNote ?? 'Online ordering isn\'t available right now.'"
         />
         <ApiErrorAlert
@@ -707,6 +712,7 @@ watch(detailOpen, (open) => {
       :item="detailItem"
       :lines="cartStore.lines.value"
       :closed="closed"
+      :orders-off="ordersOff"
       :closed-note="closedNote"
       @add="addFromDetail"
     />

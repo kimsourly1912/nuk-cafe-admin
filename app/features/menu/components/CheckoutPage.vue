@@ -18,6 +18,7 @@
  *
  * Browser-only (`routeRules`, D100): everything on it is this visitor's own.
  */
+import { BRANCH_LOCKED } from '#shared/contracts/plan-values'
 import { useMounted } from '@vueuse/core'
 import { GUEST_NAME_MAX } from '#shared/contracts/order-values'
 import { ACCOUNT_PATHS, AccountButton, accountLink, useClearDevice, useCustomerAccount } from '~/features/account'
@@ -60,7 +61,11 @@ const lineLoading = (cartLine: CartLine) => !quotedLine(cartLine) && !quote.erro
 const linesLoading = computed(() => lines.value.some(lineLoading))
 const branch = computed(() => quoted.value?.branch)
 const orderProblem = computed(() => quoted.value?.problems[0])
-const closedNote = computed(() => (branch.value ? openingText(branch.value) : undefined))
+const closedNote = computed(() => {
+  // Not a matter of hours (D328): opening doesn't help there.
+  if (orderProblem.value?.code === BRANCH_LOCKED) return 'Your items are kept here. To order online, choose another branch on the menu.'
+  return branch.value ? openingText(branch.value) : undefined
+})
 const hasLineProblem = computed(() => quoted.value?.lines.some(line => line.problem) ?? false)
 /**
  * First load: one skeleton until the page knows what to show (never the empty state or a field

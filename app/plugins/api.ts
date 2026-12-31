@@ -1,5 +1,6 @@
 import { ofetch } from 'ofetch'
-import type { PlanNeed } from '#shared/contracts/plan-values'
+import type { BRANCH_LOCKED, PlanNeed } from '#shared/contracts/plan-values'
+import { STAFF_LOCKED } from '#shared/contracts/plan-values'
 import { changePasswordPath, isAdminPath, loginPath, useAuth } from '~/features/auth'
 import { counterChangePasswordPath, counterSignInPath, isCounterPath, useCounterSession } from '~/features/counter'
 import { isPlatformPath, PLATFORM_CHANGE_PASSWORD, PLATFORM_SIGN_IN, usePlatformSession } from '~/features/platform'
@@ -63,6 +64,14 @@ export default defineNuxtPlugin({
       void nuxtApp.runWithContext(() => invalidate('plan'))
     }
 
+    // Over the cafe's plan (D328), met while the counter is open: a locked person goes to the sign-in
+    // page, which says whom to ask; at a locked branch the header says what still works.
+    function lockedOut(code: typeof STAFF_LOCKED | typeof BRANCH_LOCKED) {
+      if (!isCounterPath(router.currentRoute.value.path) || !counter.user.value) return
+      if (code === STAFF_LOCKED) counter.refuseLocked()
+      else void counter.fetchSession()
+    }
+
     configureApi(createApiFetch({
       // Same engine as Nuxt's $fetch; created from ofetch directly for its types.
       // Fails as ApiError kind 'timeout' instead of hanging forever.
@@ -87,6 +96,7 @@ export default defineNuxtPlugin({
       sessionGeneration: () => identity.generation.value,
       onConfirmationRequired: confirmIdentity,
       onPlanRequired: planRequired,
+      onLocked: lockedOut,
     }), tenant)
 
     // The cafe of the page on screen, for the redirects below (D141). They act only on a cafe's

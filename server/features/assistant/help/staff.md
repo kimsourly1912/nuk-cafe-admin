@@ -14,6 +14,8 @@ Admins work at every branch, so they need no branch. With two branches or more, 
 
 Branches are the locations of your cafe: they share one menu, one staff list and the same customers; each has its own hours, tables, counter and orders.
 
+A **Locked** badge means the cafe has more staff than its plan: that person can't use the counter until the plan is renewed or someone else is disabled (see the Plan page of this guide).
+
 ## Add a staff member
 
 1. Press **Add staff member** (or **N**).

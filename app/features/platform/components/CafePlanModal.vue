@@ -2,15 +2,15 @@
 /**
  * Change a cafe's plan (D328): the plan, its last paid day, extra branches and a note for the
  * platform's history. A renewal's date is suggested by the server. What the cafe has over the chosen
- * plan's limits is shown before saving; the branches and staff already there stay. Saved at the
+ * plan's limits, and the branches and staff that saving it would lock, are shown first. Saved at the
  * plan's own version: when another super admin saved first, the dialog keeps what was typed and
  * shows the plan as it is.
  */
 import type { TenantDetail } from '#shared/contracts/tenants'
 import { MAX_EXTRA_BRANCHES, PLAN_NOTE_MAX } from '#shared/contracts/plans'
-import { useCafeMutations } from '../composables/useCafes'
+import { useCafeMutations, usePlanPreview } from '../composables/useCafes'
 import type { PlanForm } from '../schemas/plan'
-import { extraBranchPrice, monthlyPrice, overLimits, planChoices, planFormSchema, planName, planText, samePlan, toPlanBody, toPlanForm } from '../schemas/plan'
+import { extraBranchPrice, locksCount, locksNames, monthlyPrice, overLimits, planChoices, planFormSchema, planName, planText, samePlan, toPlanBody, toPlanForm } from '../schemas/plan'
 import { latestAfter } from '../utils/read-back'
 
 const props = defineProps<{ cafe: TenantDetail }>()
@@ -30,6 +30,16 @@ const body = computed(() => toPlanBody(state, current.value.plan.version))
 /** A note alone changes nothing; a cafe without a plan row gets one from any save. */
 const changes = computed(() => current.value.plan.version === 0 || !samePlan(body.value, current.value.plan))
 const over = computed(() => overLimits(current.value, body.value))
+// The server names what this plan would lock: the date counts too (a day long past means Free).
+const preview = usePlanPreview(props.cafe.id, body)
+const locks = computed(() => (preview.data.value ? locksCount(preview.data.value) : null))
+const locksNote = computed(() => {
+  if (preview.pending.value) return 'Checking what this locks…'
+  if (preview.error.value) return 'Could not check which branches and staff this locks.'
+  return preview.data.value && locks.value
+    ? `${locksNames(preview.data.value)} They stay locked until the plan has room again. Nothing is deleted.`
+    : ''
+})
 const renewUntil = computed(() => current.value.plan.renewUntil)
 
 // The first paid plan of a cafe on Free starts with the suggested date.
@@ -134,12 +144,12 @@ async function onSubmit() {
           />
         </UFormField>
         <UAlert
-          v-if="over.length"
+          v-if="over.length || locks || preview.error.value"
           color="warning"
           variant="subtle"
           icon="i-lucide-triangle-alert"
-          :title="`More than ${planName(state)} allows`"
-          :description="`${over.join(', ')}. One owner isn't counted as staff. The branches and staff already there stay, but nothing can be added over a limit.`"
+          :title="locks ? `This plan locks ${locks}` : `More than ${planName(state)} allows`"
+          :description="[over.length && `The cafe has ${over.join(', ')}. One owner isn't counted as staff.`, locksNote].filter(Boolean).join(' ')"
           data-testid="plan-over"
         />
       </UForm>
@@ -158,7 +168,7 @@ async function onSubmit() {
           form="plan-form"
           label="Save plan"
           :loading="saving"
-          :disabled="!changes"
+          :disabled="!changes || preview.pending.value"
         />
       </div>
     </template>

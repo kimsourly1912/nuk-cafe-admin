@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { TenantPlan } from '#shared/contracts/plans'
 import { updateTenantPlanSchema } from '#shared/contracts/plans'
 import type { TenantDetail } from '#shared/contracts/tenants'
-import { ordersThisMonthText, overLimits, planChoices, planEndText, planFormSchema, planStateText, planText, toPlanBody, toPlanForm } from '../schemas/plan'
+import { locksCount, locksNames, ordersThisMonthText, overLimits, planChoices, planEndText, planFormSchema, planStateText, planText, toPlanBody, toPlanForm } from '../schemas/plan'
 
 // A cafe's plan in the console (D328): the words, what is over a plan's limits, and the form.
 
@@ -19,7 +19,7 @@ it('says which plan, until when and what applies', () => {
     .toEqual(['Until 31 Dec 2027', 'Extra days until 7 Jan 2028', 'Ended 7 Jan 2028', null])
   expect(planStateText(plan())).toBeNull()
   expect(planStateText(plan({ state: 'extra_days' }))).toContain('Business still applies until 7 Jan 2028')
-  expect(planStateText(plan({ state: 'ended' }))).toContain('paid features have stopped, and nothing can be added over a limit. The branches and staff already there stay.')
+  expect(planStateText(plan({ state: 'ended' }))).toContain('paid features have stopped, and the branches and staff over its limits are locked until a renewal. Nothing is deleted.')
 })
 
 it('shows this month\'s orders against Free\'s limit only where Free applies', () => {
@@ -44,6 +44,14 @@ describe('what is over a plan\'s limits', () => {
     expect(overLimits(cafe(4, 41, 9000), { plan: 'business', extraBranches: 1 })).toEqual([])
     expect(overLimits(cafe(4, 42, 9000), { plan: 'business', extraBranches: 0 })).toEqual(['4 branches (3 allowed)', '41 staff (30 allowed)'])
   })
+})
+
+it('says what saving a plan locks, with the names', () => {
+  const list = (...names: string[]) => names.map(name => ({ id: name, name }))
+  const locks = { branches: list('Airport', 'Riverside'), staff: list('A', 'B', 'C', 'D', 'E', 'F') }
+  expect([locksCount(locks), locksCount({ branches: list('Airport'), staff: [] }), locksCount({ branches: [], staff: [] })]).toEqual(['2 branches, 6 staff', '1 branch', null])
+  expect(locksNames(locks)).toBe('Branches: Airport, Riverside. Staff: A, B, C, D, E and 1 more.')
+  expect(locksNames({ branches: [], staff: list('A') })).toBe('Staff: A.')
 })
 
 describe('the form', () => {

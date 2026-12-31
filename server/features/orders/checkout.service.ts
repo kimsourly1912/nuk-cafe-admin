@@ -1,17 +1,19 @@
 import { isError } from 'h3'
 import type { PlaceOrderInput } from '#shared/contracts/orders'
+import { BRANCH_LOCKED } from '#shared/contracts/plans'
 import type { Db } from '#server/utils/batch'
 import { ErrorCodes } from '#server/utils/errors'
-import { getPublicMenu } from '#server/features/menu'
+import { getOrderMenu } from '#server/features/menu'
 import { resolveTableToken } from '#server/features/branches'
-import { orderingClosed, orderNotOrderable, pricesChanged, tableUnavailable } from './orders.errors'
+import { onlineOrdersOff, orderingClosed, orderNotOrderable, pricesChanged, tableUnavailable } from './orders.errors'
 import { quoteOrder } from './quote.rules'
 
 /** Reuse the same business checks initially and after an in-batch guard refuses checkout. */
 export async function validateCheckout(db: Db, tenantId: string, input: PlaceOrderInput, now: Date) {
-  const menu = await getPublicMenu(db, tenantId, { branchId: input.branchId }, now, input.lines.map(line => line.itemId))
+  const { menu, plan } = await getOrderMenu(db, tenantId, { branchId: input.branchId }, now, input.lines.map(line => line.itemId))
   const quote = quoteOrder(menu, input.lines)
-  if (quote.problems[0]) throw orderingClosed(quote.problems[0].message)
+  const problem = quote.problems[0]
+  if (problem) throw (problem.code === BRANCH_LOCKED ? onlineOrdersOff : orderingClosed)(problem.message)
   if (!quote.orderable) throw orderNotOrderable()
   if (quote.totalMinor !== input.expectedTotalMinor) throw pricesChanged()
   const expectedUnitPrices = input.expectedUnitPricesMinor
@@ -33,7 +35,7 @@ export async function validateCheckout(db: Db, tenantId: string, input: PlaceOrd
     }
     if (!table) throw tableUnavailable()
   }
-  return { menu, quote, table }
+  return { menu, plan, quote, table }
 }
 
 export class CheckoutChanged extends Error {}

@@ -11,7 +11,7 @@ Branches are your cafe's locations. They share one menu, one staff list and the 
 3. Press **Add branch**. Its page opens: set its **Weekly hours** (it takes no orders until then) and add its **Dining tables**.
 4. Under **Staff**, give managers and staff the new branch. Admins already work at every branch.
 
-How many branches a cafe can have depends on its plan (see the Plan page of this guide), 10 at most. Customers who haven't picked a branch start at the first one, by name, that has opening hours.
+How many branches a cafe can have depends on its plan (see the Plan page of this guide), 10 at most. A branch marked **Locked** is over the plan: it takes no new orders and can't be changed until the plan has room again. Customers who haven't picked a branch start at the first one, by name, that has opening hours.
 
 ## Settings
 

@@ -23,6 +23,7 @@ const CAFE: TenantDetail = {
   owners: [{ id: 'bea', name: 'Bea Brown', email: 'bea@example.com', banned: false, staffAccess: false }],
 }
 const PUT = 'PUT /platform/tenants/{id}/plan'
+const PREVIEW = 'GET /platform/tenants/{id}/plan/preview'
 
 async function open(path: string, handlers: Record<string, MockHandler>, width = 1440) {
   const page = await createPage()
@@ -39,11 +40,12 @@ async function open(path: string, handlers: Record<string, MockHandler>, width =
 }
 
 /** The cafe's page with a server that saves the plan at the version it was read at. */
-async function openCafe(plan: TenantPlan, options: { width?: number, answers?: boolean } = {}) {
+async function openCafe(plan: TenantPlan, options: { width?: number, answers?: boolean, preview?: MockHandler } = {}) {
   let cafe: TenantDetail = { ...CAFE, plan }
   const sent: UpdateTenantPlanInput[] = []
   const opened = await open('/platform/cafes/cafe-1', {
     'GET /platform/tenants/{id}': () => cafe,
+    [PREVIEW]: options.preview ?? (() => ({ branches: [], staff: [] })),
     [PUT]: ({ body }) => {
       const input = body as UpdateTenantPlanInput
       sent.push(input)
@@ -102,16 +104,42 @@ describe('the Plan card and its form', () => {
     await card(page).getByText('212 of 300').waitFor()
   })
 
-  it('shows what is over a smaller plan before saving it', async () => {
-    const { page, sent } = await openCafe(BUSINESS)
+  it.each([1440, 390])('shows what a smaller plan locks, with the names, before saving it, at %ipx', async (width) => {
+    const asked: string[] = []
+    const names = (...list: string[]) => list.map(name => ({ id: name, name }))
+    const { page, sent } = await openCafe(BUSINESS, {
+      width,
+      preview: ({ url: request }) => {
+        asked.push(request.search)
+        return request.searchParams.get('plan') === 'free' ? { branches: names('Airport'), staff: names('Dara', 'Sok', 'Bopha', 'Vanna') } : { branches: [], staff: [] }
+      },
+    })
     await openForm(page)
     expect(await dialog(page).getByTestId('plan-over').count()).toBe(0)
     await dialog(page).getByRole('radio', { name: /Free/ }).click()
     await dialog(page).getByTestId('plan-over').getByText('2 branches (1 allowed), 6 staff (2 allowed).').waitFor()
-    await dialog(page).getByTestId('plan-over').getByText('nothing can be added over a limit').waitFor()
+    await dialog(page).getByTestId('plan-over').getByText('This plan locks 1 branch, 4 staff').waitFor()
+    await dialog(page).getByTestId('plan-over').getByText('Branches: Airport. Staff: Dara, Sok, Bopha, Vanna. They stay locked until the plan has room again.').waitFor()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(asked.at(-1)).toBe('?plan=free&extraBranches=0')
     await save(page).click()
     await toast(page, 'Brown Bean is on Free').waitFor()
     expect(sent).toEqual([{ version: 4, plan: 'free', paidUntil: null, extraBranches: 0, note: null }])
+  })
+
+  it('a preview that fails says so, and doesn\'t stop the save', async () => {
+    allowBrowserProblems(/plan\/preview/)
+    const { page, sent } = await openCafe(BUSINESS, {
+      preview: () => {
+        throw failures.server()
+      },
+    })
+    await openForm(page)
+    await dialog(page).getByRole('radio', { name: /Free/ }).click()
+    await dialog(page).getByTestId('plan-over').getByText('Could not check which branches and staff this locks.').waitFor()
+    await save(page).click()
+    await toast(page, 'Brown Bean is on Free').waitFor()
+    expect(sent).toHaveLength(1)
   })
 
   it('refused because someone else changed it: says so, keeps the choice, and the next try is accepted', async () => {

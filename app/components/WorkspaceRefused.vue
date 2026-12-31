@@ -12,6 +12,9 @@
  * The platform console's sign-in uses it too (D241): no cafe there, so the header is the platform's,
  * Your cafes is the way on for a cafe's staff, and Back to home the safe page for anyone else.
  *
+ * Someone over the staff limit of the cafe's plan (D328) is told to ask the owner, and Check again tries
+ * the counter once more: nothing is wrong with their account.
+ *
  * Each workspace is opened as a full page load: its session and data start fresh (D141).
  *
  * An `aside` slot is passed on to the frame, so the sign-in's picture panel stays in place.
@@ -48,7 +51,8 @@ const workspaceNames: Record<WorkspaceDoor, string> = { admin: 'the admin app', 
 
 const description = computed(() => {
   if (!props.access) return `We couldn't check where this account works. Check the connection and try again.`
-  const { here, elsewhere, platform } = props.access
+  const { here, elsewhere, platform, locked } = props.access
+  if (locked) return 'Ask the cafe\'s owner.'
   if (inConsole.value) return elsewhere
     ? 'This account isn\'t on the platform team. Open a cafe you work at from Your cafes.'
     : 'Only the platform team uses the console.'
@@ -68,6 +72,7 @@ const description = computed(() => {
 const primary = computed(() => {
   const access = props.access
   if (!access) return 'retry'
+  if (access.locked) return 'retry'
   return access.here ? 'here' : access.elsewhere ? 'elsewhere' : access.platform ? 'platform' : 'menu'
 })
 
@@ -124,7 +129,7 @@ async function useAnotherAccount() {
         class="size-10 text-dimmed"
       />
       <h2 class="font-medium text-highlighted">
-        No access to {{ workspaceNames[workspace] }}
+        {{ access?.locked ? `You can't use this counter at the moment` : `No access to ${workspaceNames[workspace]}` }}
       </h2>
       <p class="text-sm text-muted">
         {{ description }}
@@ -137,8 +142,8 @@ async function useAnotherAccount() {
     <template #footer>
       <div class="flex w-full flex-col gap-2">
         <UButton
-          v-if="!access"
-          label="Try again"
+          v-if="primary === 'retry'"
+          :label="access ? 'Check again' : 'Try again'"
           icon="i-lucide-rotate-cw"
           block
           :loading="retrying"

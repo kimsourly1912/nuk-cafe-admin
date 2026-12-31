@@ -2,7 +2,7 @@ import { oc } from '@orpc/contract'
 import * as v from 'valibot'
 import { idempotent, nameSchema, nullableString, optionalEnumParam, optionalParam, optionalTextSchema, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath, withPathPipe } from './common'
 import { phoneSchema } from './phone'
-import { PLAN_FILTERS, tenantPlanSchema, updateTenantPlanSchema } from './plans'
+import { PLAN_FILTERS, planLocksSchema, planPreviewQuerySchema, tenantPlanSchema, updateTenantPlanSchema } from './plans'
 import { tenantSupportSchema } from './support'
 
 /**
@@ -356,9 +356,13 @@ export const platformTenantsContract = {
     .input(withPath(tenantPath, updateTenantNotesSchema))
     .output(tenantDetailSchema),
   updatePlan: oc
-    .route({ method: 'PUT', path: '/platform/tenants/{tenantId}/plan', tags: TENANTS, summary: 'Change a cafe\'s plan', description: 'Stores the plan and its history. Its features and limits apply at once; the branches and staff already there stay (D328).' })
+    .route({ method: 'PUT', path: '/platform/tenants/{tenantId}/plan', tags: TENANTS, summary: 'Change a cafe\'s plan', description: 'Stores the plan and its history. Its features and limits apply at once: branches and staff over the limits are locked, nothing is deleted (D328).' })
     .input(withPathPipe(tenantPath, updateTenantPlanSchema))
     .output(tenantDetailSchema),
+  previewPlan: oc
+    .route({ method: 'GET', path: '/platform/tenants/{tenantId}/plan/preview', tags: TENANTS, summary: 'What a plan would lock', description: 'The branches and staff that would be over the limits if this plan were saved now (D328). Saves nothing.' })
+    .input(withPath(tenantPath, planPreviewQuerySchema))
+    .output(planLocksSchema),
   owners: {
     add: idempotent({ method: 'POST', path: '/platform/tenants/{tenantId}/owners', tags: TENANTS, summary: 'Add an owner', description: 'Needs a fresh password confirmation (D246). A retry never repeats a new account\'s password (`passwordLost`).' })
       .input(withPath(tenantPath, addOwnerSchema))

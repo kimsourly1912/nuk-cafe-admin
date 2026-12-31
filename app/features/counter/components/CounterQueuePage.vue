@@ -35,7 +35,7 @@ const tenantPath = useTenantPath()
 
 const route = useRoute()
 const branchId = computed(() => String(route.params.branchId ?? ''))
-const { user, can } = useCounterSession()
+const { user, can, isBranchLocked } = useCounterSession()
 const branch = computed(() => user.value?.branches.find(b => b.id === branchId.value) ?? null)
 
 const { query, queue, now, serverOffset, updatedAt, localNow, isNew, muted, sound } = useCounterQueue(branchId)
@@ -55,8 +55,9 @@ const { current: pause, pausedUntil, resume } = useBranchPause(branchId, { fromQ
 const canResume = computed(() => can(branchId.value, 'branch:pause'))
 const pauseDetail = computed(() => [pause.value?.pausedByName && `By ${pause.value.pausedByName}`, pause.value?.reason].filter(Boolean).join(' · ') || undefined)
 
-// The platform paused the whole cafe (D323): the header says so; no order can arrive.
+// The platform paused the whole cafe (D323), or the branch is over its plan (D328): the header says so; no order can arrive.
 const { paused: cafePaused } = useCafePause()
+const finishing = computed(() => cafePaused.value || isBranchLocked(branchId.value))
 
 const { isCompact } = useLayoutContext()
 const actions = useCounterActions(branchId, () => queue.value?.orders ?? [])
@@ -178,7 +179,7 @@ useSeoMeta({ robots: 'noindex' })
         />
       </div>
       <div
-        v-if="!cafePaused && pausedUntil && opening?.openNow !== false"
+        v-if="!finishing && pausedUntil && opening?.openNow !== false"
         class="px-4 pt-3"
       >
         <!-- A status, announced politely: another tablet's pause appears here without a click. -->
@@ -194,7 +195,7 @@ useSeoMeta({ robots: 'noindex' })
         />
       </div>
       <div
-        v-if="!cafePaused && sound.blocked.value && !muted"
+        v-if="!finishing && sound.blocked.value && !muted"
         class="px-4 pt-3"
       >
         <UAlert
@@ -216,7 +217,7 @@ useSeoMeta({ robots: 'noindex' })
           variant="subtle"
           icon="i-lucide-wifi-off"
           :title="longStale ? 'The queue isn\'t updating: check the connection' : 'The queue may be out of date'"
-          :description="`${updatedAt ? `${lastUpdatedText(updatedAt, localNow)}. ` : ''}${cafePaused ? 'It' : 'New orders show up once it can refresh again; it'} keeps trying every 10 seconds.`"
+          :description="`${updatedAt ? `${lastUpdatedText(updatedAt, localNow)}. ` : ''}${finishing ? 'It' : 'New orders show up once it can refresh again; it'} keeps trying every 10 seconds.`"
         />
       </div>
 
@@ -289,7 +290,7 @@ useSeoMeta({ robots: 'noindex' })
               {{ empty ? 'No orders yet' : search.trim() ? 'No matching orders' : 'None right now' }}
             </p>
             <p
-              v-if="empty && tab === 'to_pay' && !cafePaused"
+              v-if="empty && tab === 'to_pay' && !finishing"
               class="text-sm text-muted"
             >
               New orders appear here automatically.
@@ -364,7 +365,7 @@ useSeoMeta({ robots: 'noindex' })
                 No orders yet
               </p>
               <p
-                v-if="!cafePaused"
+                v-if="!finishing"
                 class="text-sm text-muted"
               >
                 New orders appear here automatically.

@@ -12,7 +12,7 @@ import { counterPayments, orderEvents, orders } from '#server/features/orders/or
 import { cancelMyOrder, placeOrder } from '#server/features/orders/orders.service'
 import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
-import { createTestDb, createUser, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { createTestDb, createUser, insertBranch, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
@@ -86,6 +86,8 @@ function racing(count: number): Db {
 
 beforeEach(async () => {
   db = await createTestDb()
+  // Two branches, both open: Free allows one (D328).
+  await setPlan(db, 'business')
   branchId = await addBranch('Riverside')
   otherBranchId = await addBranch('Zeta Kiosk')
   const category = await createCategory(db, admin, { name: 'Coffee', description: '', parentId: null, availabilityRuleIds: [] })

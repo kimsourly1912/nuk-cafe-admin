@@ -308,14 +308,26 @@ export function grantAccessStatements(db: Db, tenantId: string, userId: string, 
 }
 
 /**
+ * The account's role in the tenant (`owner` or `member`), added or changed in place: the date they
+ * joined stays, because the plan's staff limit keeps the people added first (D328).
+ */
+function upsertMemberStatement(db: Db, tenantId: string, userId: string, role: 'owner' | 'member', now: Date): Statement {
+  return db.insert(member).values({ id: newId(), organizationId: tenantId, userId, role, createdAt: now })
+    .onConflictDoUpdate({ target: [member.organizationId, member.userId], set: { role } })
+}
+
+const deleteMemberStatement = (db: Db, tenantId: string, userId: string): Statement =>
+  db.delete(member).where(and(eq(member.organizationId, tenantId), eq(member.userId, userId)))
+
+/**
  * Replaces the account's access in the tenant: its membership (`owner` or `member`; none when
  * `role` is null) and the branches it works at. Other tenants' access stays.
  */
 export function replaceAccessStatements(db: Db, tenantId: string, userId: string, role: 'owner' | 'member' | null, memberships: { branchId: string, role: BranchRoleName }[], now: Date): Statement[] {
   return [
     db.delete(branchStaff).where(inTenant(branchStaff, tenantId, eq(branchStaff.userId, userId))),
-    db.delete(member).where(and(eq(member.organizationId, tenantId), eq(member.userId, userId))),
-    ...grantAccessStatements(db, tenantId, userId, role, memberships, now),
+    role ? upsertMemberStatement(db, tenantId, userId, role, now) : deleteMemberStatement(db, tenantId, userId),
+    ...grantAccessStatements(db, tenantId, userId, null, memberships, now),
   ]
 }
 
@@ -349,7 +361,5 @@ export function deleteSessionsStatement(db: Db, userId: string): Statement {
  * branches it works at: the platform's ownership changes (P2, D189) never touch branch roles.
  */
 export function setTenantRoleStatements(db: Db, tenantId: string, userId: string, role: 'owner' | 'member' | null, now: Date): Statement[] {
-  const statements: Statement[] = [db.delete(member).where(and(eq(member.organizationId, tenantId), eq(member.userId, userId)))]
-  if (role) statements.push(db.insert(member).values({ id: newId(), organizationId: tenantId, userId, role, createdAt: now }))
-  return statements
+  return [role ? upsertMemberStatement(db, tenantId, userId, role, now) : deleteMemberStatement(db, tenantId, userId)]
 }

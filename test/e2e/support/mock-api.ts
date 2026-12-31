@@ -91,6 +91,7 @@ export const PLAN_OVERVIEW: CafePlanOverview = {
   plan: 'business', paidUntil: '2030-12-31', extraBranches: 0, state: 'active', applies: 'business', extraDaysUntil: '2031-01-07', endingSoon: false,
   limits: { branches: 3, staff: 30, ordersPerMonth: null },
   usage: { branches: 1, staff: 1, paidOrdersThisMonth: 12 },
+  locked: { branches: [], staff: [] },
 }
 
 /** A category of the new menu API (`/api/admin/menu/categories`). */
@@ -124,8 +125,8 @@ export function menuItemOf(id: string, name: string, overrides: Partial<MenuItem
   }
 }
 
-export const RIVERSIDE: BranchOption = { id: 'branch-1', name: 'Riverside' }
-export const AIRPORT: BranchOption = { id: 'branch-2', name: 'Airport' }
+export const RIVERSIDE: BranchOption = { id: 'branch-1', name: 'Riverside', locked: false }
+export const AIRPORT: BranchOption = { id: 'branch-2', name: 'Airport', locked: false }
 
 export function staffOf(id: string, name: string, overrides: Partial<StaffMember> = {}): StaffMember {
   return {
@@ -137,6 +138,7 @@ export function staffOf(id: string, name: string, overrides: Partial<StaffMember
     mustChangePassword: false,
     twoFactorEnabled: false,
     createdHere: true,
+    locked: false,
     lastActiveAt: null,
     version: 1790000000000,
     createdAt: STAMP,

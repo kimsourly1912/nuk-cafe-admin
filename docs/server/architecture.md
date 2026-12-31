@@ -357,7 +357,7 @@ HTTP 409
 |---|---|---|
 | 400 | Invalid input | `VALIDATION_FAILED` |
 | 401 | No session | `UNAUTHENTICATED` |
-| 403 | Signed in, not allowed; write from another origin | `FORBIDDEN`, `PASSWORD_CHANGE_REQUIRED`, `CONFIRMATION_REQUIRED` (the password again first, D246), `PLAN_REQUIRED` (the cafe's plan doesn't include it; `plan` in the body says what, D328) |
+| 403 | Signed in, not allowed; write from another origin | `FORBIDDEN`, `PASSWORD_CHANGE_REQUIRED`, `CONFIRMATION_REQUIRED` (the password again first, D246), `PLAN_REQUIRED` (the cafe's plan doesn't include it; `plan` in the body says what, D328), `BRANCH_LOCKED`, `STAFF_LOCKED` (over the plan's limits; a customer's order at a locked branch is 409 `BRANCH_LOCKED`) |
 | 404 | Not found, or not visible to this caller | `NOT_FOUND` |
 | 409 | Stale version, wrong state, still in use | `VERSION_CONFLICT`, `INVALID_STATE`, feature codes (`GUEST_ORDERS_FULL`: too many unpaid guest orders at the branch, D327) |
 | 413 / 415 | Upload too large / wrong type | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA` |

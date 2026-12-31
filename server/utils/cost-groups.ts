@@ -61,6 +61,7 @@ export const COST_GROUPS: Record<SignedInProcedure, CostGroup> & Record<FileRout
   'platform.tenants.changeSlug': 'save',
   'platform.tenants.updateNotes': 'save',
   'platform.tenants.updatePlan': 'save',
+  'platform.tenants.previewPlan': 'ordinary',
   'platform.tenants.owners.add': 'save',
   'platform.tenants.owners.remove': 'save',
   'platform.tenants.owners.transfer': 'save',

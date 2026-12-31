@@ -3,6 +3,7 @@ import { implement } from '@orpc/server'
 import { apiContract } from '#shared/contracts/api'
 import type { PlanFeature } from '#shared/contracts/plans'
 import type { BranchPermission, PlatformPermission, TenantPermission } from '#server/features/identity'
+import { requireUnlockedBranch } from '#server/features/branches'
 import { requirePlanFeature } from '#server/features/plans'
 import { requireBranchPermission, requireConfirmation, requireCustomer, requirePermission, requirePlatformPermission, requireSignedIn, requireTenant } from '#server/utils/access'
 import { useDb } from '#server/utils/db'
@@ -73,6 +74,18 @@ const afterAccess = implement(apiContract).$context<ApiContext & { actor: { tena
 export function includes(feature: PlanFeature) {
   return afterAccess.middleware(async ({ context, next }) => {
     await requirePlanFeature(useDb(), context.actor.tenantId, feature)
+    return next()
+  })
+}
+
+/**
+ * A change to one branch in the admin (D328): 403 `BRANCH_LOCKED` while the branch is over the plan's
+ * limit, when it is for reading only. Use it right after `admin(…)`, on a path with a `branchId`; the
+ * counter's own check is in `branch(…)`.
+ */
+export function unlockedBranch() {
+  return afterAccess.middleware(async ({ context, next }) => {
+    await requireUnlockedBranch(useDb(), context.actor.tenantId, readIdParam(context.event, 'branchId', 'This branch'))
     return next()
   })
 }

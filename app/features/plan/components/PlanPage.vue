@@ -4,12 +4,13 @@
  * what the cafe uses of it. For the owner only, and read only: the platform team changes a plan.
  */
 import { PLANS } from '#shared/contracts/plan-values'
-import { planStateDetail, planTitle, STATE_BADGES, usageText } from '../utils/plan-text'
+import { lockedCount, lockedLines, planStateDetail, planTitle, STATE_BADGES, usageText } from '../utils/plan-text'
 
 const { data: plan, error, refresh, refreshing } = useCafePlan()
 const { paused } = useCafePause()
 const planWindow = usePlanWindow()
 const detail = computed(() => plan.value && planStateDetail(plan.value))
+const locked = computed(() => plan.value && lockedCount(plan.value))
 </script>
 
 <template>
@@ -115,6 +116,25 @@ const detail = computed(() => plan.value && planStateDetail(plan.value))
           </p>
         </UCard>
 
+        <UAlert
+          v-if="locked"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-lock"
+          :title="`Locked now: ${locked}`"
+          data-testid="plan-locked"
+        >
+          <template #description>
+            <p
+              v-for="line in lockedLines(plan)"
+              :key="line"
+              class="not-first:mt-2"
+            >
+              {{ line }}
+            </p>
+          </template>
+        </UAlert>
+
         <section
           class="space-y-3"
           aria-labelledby="plan-usage"
@@ -143,7 +163,7 @@ const detail = computed(() => plan.value && planStateDetail(plan.value))
             />
           </dl>
           <p class="text-sm text-muted">
-            The owner isn't counted as staff. Orders never stop, on any plan.
+            One owner isn't counted as staff. Orders never stop at an open branch, on any plan.
           </p>
         </section>
       </div>

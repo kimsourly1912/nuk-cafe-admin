@@ -15,6 +15,7 @@ import type { CafePlan } from '#server/features/plans'
 import type { Actor } from './identity.types'
 import { confirmationRequired } from './identity.errors'
 import { findTenantRole } from './identity.repository'
+import { lockedStaffIds } from './identity.service'
 import { ownershipEndStatements } from './owners.service'
 import { lastWorkspaceVisits } from './visits.service'
 import { lastAdmin, ownAccess, staffAlreadyExists, staffChanged, staffElsewhere, staffEmailNotConfirmed, staffNotFound, staffOwnPassword, unknownBranches } from './staff.errors'
@@ -34,17 +35,18 @@ type Memberships = { branchId: string, role: BranchRoleName }[]
 
 /** What the cafe knows about these people besides their account. */
 async function staffFacts(db: Db, tenantId: string, ids: string[]) {
-  const [owners, memberships, visits, createdHere] = await Promise.all([
+  const [owners, memberships, visits, createdHere, locked] = await Promise.all([
     repo.ownersAmong(db, tenantId, ids),
     repo.membershipsOf(db, tenantId, ids),
     lastWorkspaceVisits(db, tenantId, ids),
     accountsCreatedFor(db, tenantId, ids),
+    lockedStaffIds(db, tenantId),
   ])
-  return { owners, memberships, visits, createdHere }
+  return { owners, memberships, visits, createdHere, locked }
 }
 
 function toStaffMember(row: AccountRow, facts: Awaited<ReturnType<typeof staffFacts>>): StaffMember {
-  const { owners, memberships, visits, createdHere } = facts
+  const { owners, memberships, visits, createdHere, locked } = facts
   return {
     id: row.id,
     name: row.name,
@@ -54,6 +56,7 @@ function toStaffMember(row: AccountRow, facts: Awaited<ReturnType<typeof staffFa
     mustChangePassword: Boolean(row.mustChangePassword),
     twoFactorEnabled: Boolean(row.twoFactorEnabled),
     createdHere: createdHere.has(row.id),
+    locked: locked.has(row.id),
     lastActiveAt: visits.has(row.id) ? toIso(visits.get(row.id)!) : null,
     version: row.updatedAt.getTime(),
     createdAt: toIso(row.createdAt),

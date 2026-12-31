@@ -29,9 +29,10 @@ export function useRefusedSession(workspace: WorkspaceDoor) {
     const current = ++read
     const startedIn = identity.generation.value
     try {
-      if (!session.checked.value || session.error.value) await session.fetchSession()
+      // A locked person is asked again: the owner may have made room, or renewed (D328).
+      if (!session.checked.value || session.error.value || (session.locked.value && checked.value)) await session.fetchSession()
       if (session.error.value) throw session.error.value
-      const next = session.user.value ? null : await refusedSession(slug.value ?? '', workspace)
+      const next = session.user.value ? null : await refusedSession(slug.value ?? '', workspace, session.locked.value)
       if (read !== current || startedIn !== identity.generation.value) return
       refused.value = next
       error.value = undefined

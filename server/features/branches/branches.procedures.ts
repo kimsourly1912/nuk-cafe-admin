@@ -1,6 +1,6 @@
 import * as v from 'valibot'
-import { admin, api, branch, idempotencyKey, publicCafe } from '#server/orpc/base'
-import { archiveTable, branchCounts, createBranch, createGroup, createItemLook, createLook, createTableOnce, deleteGroup, deleteItemLook, deleteLook, deleteTable, getBranchPause, getBranchSettings, getLayout, getLayoutSnapshot, getPublicExploreLayout, listBranchOptions, listGroups, listItemLooks, listLayoutHistory, listLooks, listPublicBranches, listTables, pauseBranch, restoreTable, resumeBranch, rotateTableQr, saveLayout, scanTableToken, updateBranchSettings, updateItemLook, updateLook, updateTable } from '#server/features/branches'
+import { admin, api, branch, idempotencyKey, publicCafe, unlockedBranch } from '#server/orpc/base'
+import { archiveTable, branchCounts, createBranch, createGroup, createItemLook, createLook, createTableOnce, deleteGroup, deleteItemLook, deleteLook, deleteTable, getBranchPause, getBranchSettings, getLayout, getLayoutSnapshot, getPublicExploreLayout, listAdminBranchOptions, listGroups, listItemLooks, listLayoutHistory, listLooks, listPublicBranches, listTables, pauseBranch, restoreTable, resumeBranch, rotateTableQr, saveLayout, scanTableToken, updateBranchSettings, updateItemLook, updateLook, updateTable } from '#server/features/branches'
 import { requirePermission } from '#server/utils/access'
 import { apiError, ErrorCodes, notFound } from '#server/utils/errors'
 
@@ -83,7 +83,7 @@ const layoutVersion = v.pipe(v.string(), v.regex(/^[1-9]\d{0,8}$/), v.transform(
 export const adminBranchesProcedures = api.admin.branches.router({
   options: api.admin.branches.options
     .use(admin({ branch: ['read'] }))
-    .handler(({ context }) => listBranchOptions(useDb(), context.actor.tenantId)),
+    .handler(({ context }) => listAdminBranchOptions(useDb(), context.actor.tenantId)),
 
   counts: api.admin.branches.counts
     .use(admin({ branch: ['read'] }))
@@ -102,6 +102,7 @@ export const adminBranchesProcedures = api.admin.branches.router({
   /** Hours are a setting (security.md): changing them also needs `settings:manage`. */
   update: api.admin.branches.update
     .use(admin({ branch: ['update'] }))
+    .use(unlockedBranch())
     .handler(async ({ context, input: { slug: _s, branchId: _b, ...input } }) => {
       if (input.hours) await requirePermission(context.event, { settings: ['manage'] })
       return updateBranchSettings(useDb(), context.actor, branchIdOf(context.event), input)
@@ -110,6 +111,7 @@ export const adminBranchesProcedures = api.admin.branches.router({
   /** An owner takes online orders again from the Branch page (D199); pausing is the counter's. */
   resume: api.admin.branches.resume
     .use(admin({ branch: ['update'] }))
+    .use(unlockedBranch())
     .handler(({ context }) => resumeBranch(useDb(), context.actor, branchIdOf(context.event))),
 })
 
@@ -121,27 +123,33 @@ export const adminTablesProcedures = api.admin.tables.router({
 
   create: api.admin.tables.create
     .use(admin({ branch: ['update'] }))
+    .use(unlockedBranch())
     .use(idempotencyKey())
     .handler(({ context, input: { slug: _s, branchId: _b, ...input } }) => createTableOnce(useDb(), context.actor, branchIdOf(context.event), input, context.idempotencyKey, useTableQr(context.event))),
 
   update: api.admin.tables.update
     .use(admin({ branch: ['update'] }))
+    .use(unlockedBranch())
     .handler(({ context, input: { slug: _s, branchId: _b, tableId: _t, ...input } }) => updateTable(useDb(), context.actor, branchIdOf(context.event), tableIdOf(context.event), input, useTableQr(context.event))),
 
   archive: api.admin.tables.archive
     .use(admin({ branch: ['update'] }))
+    .use(unlockedBranch())
     .handler(({ context, input: { slug: _s, branchId: _b, tableId: _t, ...input } }) => archiveTable(useDb(), context.actor, branchIdOf(context.event), tableIdOf(context.event), input, useTableQr(context.event))),
 
   restore: api.admin.tables.restore
     .use(admin({ branch: ['update'] }))
+    .use(unlockedBranch())
     .handler(({ context, input: { slug: _s, branchId: _b, tableId: _t, ...input } }) => restoreTable(useDb(), context.actor, branchIdOf(context.event), tableIdOf(context.event), input, useTableQr(context.event))),
 
   rotateQr: api.admin.tables.rotateQr
     .use(admin({ branch: ['update'] }))
+    .use(unlockedBranch())
     .handler(({ context, input: { slug: _s, branchId: _b, tableId: _t, ...input } }) => rotateTableQr(useDb(), context.actor, branchIdOf(context.event), tableIdOf(context.event), input, useTableQr(context.event))),
 
   delete: api.admin.tables.delete
     .use(admin({ branch: ['update'] }))
+    .use(unlockedBranch())
     .handler(async ({ context, input }) => {
       await deleteTable(useDb(), context.actor, branchIdOf(context.event), tableIdOf(context.event), input.query)
     }),
@@ -169,6 +177,7 @@ export const adminLayoutProcedures = api.admin.layout.router({
   save: api.admin.layout.save
     .use(studioOn())
     .use(admin({ branch: ['update'] }))
+    .use(unlockedBranch())
     .handler(({ context, input: { slug: _s, branchId: _b, ...input } }) => saveLayout(useDb(), context.actor, branchIdOf(context.event), input)),
 
   history: api.admin.layout.history

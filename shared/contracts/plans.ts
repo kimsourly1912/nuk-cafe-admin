@@ -74,6 +74,21 @@ export const sessionPlanSchema = v.object({
 })
 export type SessionPlan = v.InferOutput<typeof sessionPlanSchema>
 
+/** The branches and people a plan locks (D328), with their names; the ones added last. Never an owner. */
+export const planLocksSchema = v.object({
+  branches: v.array(v.object({ id: v.string(), name: v.string() })),
+  staff: v.array(v.object({ id: v.string(), name: v.string() })),
+})
+export type PlanLocks = v.InferOutput<typeof planLocksSchema>
+
+/** `GET /api/platform/tenants/{id}/plan/preview`: what saving this plan now would lock. Nothing is saved. */
+export const planPreviewQuerySchema = v.object({
+  plan: v.picklist(PLAN_IDS, 'Choose a plan'),
+  paidUntil: v.optional(paidUntilSchema),
+  extraBranches: v.optional(v.pipe(v.string(), v.regex(/^\d{1,3}$/, 'Must be a whole number'), v.transform(Number), v.maxValue(MAX_EXTRA_BRANCHES, `At most ${MAX_EXTRA_BRANCHES}`)), '0'),
+})
+export type PlanPreviewQuery = v.InferOutput<typeof planPreviewQuerySchema>
+
 /** The cafe's own plan page (D328): for its owners only. The platform's note about the plan is never in it. */
 export const cafePlanSchema = v.object({
   ...v.omit(tenantPlanSchema, ['renewUntil', 'version']).entries,
@@ -88,6 +103,8 @@ export const cafePlanSchema = v.object({
     /** Paid since the 1st, in Phnom Penh. */
     paidOrdersThisMonth: v.number(),
   }),
+  /** What is over the limits now and doesn't work until there is room or a bigger plan. */
+  locked: planLocksSchema,
 })
 export type CafePlanOverview = v.InferOutput<typeof cafePlanSchema>
 

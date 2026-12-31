@@ -53,7 +53,7 @@ describe('0052_member_unique', () => {
     await apply()
     expect(await members(client)).toHaveLength(3)
     await expect(client.execute(`insert into member (id, organization_id, user_id, role, created_at) values ('m4', 't1', 'u1', 'member', 2)`)).rejects.toThrow(/UNIQUE/)
-    // How every write changes a membership (`replaceAccessStatements`): delete, then insert, in one batch.
+    // A membership removed and given again, in one batch.
     await client.batch([`delete from member where organization_id = 't1' and user_id = 'u2'`, `insert into member (id, organization_id, user_id, role, created_at) values ('m5', 't1', 'u2', 'owner', 2)`])
     expect((await members(client)).map(row => row.id)).toEqual(['m1', 'm2', 'm5'])
   })

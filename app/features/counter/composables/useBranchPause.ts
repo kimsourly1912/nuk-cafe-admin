@@ -2,6 +2,7 @@ import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
 import type { BranchPause, PauseBranchInput } from '#shared/contracts/branches'
 import { HEADER_REFRESH_MS } from './useBranchOpening'
 import { useCounterQueueQuery } from './useCounterQueue'
+import { useCounterSession } from './useCounterSession'
 
 /** Where a counter page reads the pause from, and where a pause saved here goes at once. */
 interface PauseSource {
@@ -23,7 +24,9 @@ function pauseInQueue(branchId: MaybeRefOrGetter<string>): PauseSource {
 }
 
 function pauseAlone(branchId: MaybeRefOrGetter<string>): PauseSource {
-  const { data, pending, refresh } = useApiQuery(() => `counter:pause:${toValue(branchId)}`, request => apiClient.counter.pause.get({ branchId: toValue(branchId) }, request), { server: false })
+  // Refused at a branch over the plan (D328), which takes no online orders anyway.
+  const { isBranchLocked } = useCounterSession()
+  const { data, pending, refresh } = useApiQuery(() => `counter:pause:${toValue(branchId)}`, async request => isBranchLocked(toValue(branchId)) ? null : await apiClient.counter.pause.get({ branchId: toValue(branchId) }, request), { server: false })
   const visibility = useDocumentVisibility()
   // Refused while the platform has paused the whole cafe (D323).
   const { paused } = useCafePause()

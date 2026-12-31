@@ -2,8 +2,8 @@ import type { PublicMenu, PublicMenuQuery } from '#shared/contracts/public-menu'
 import type { Db } from '#server/utils/batch'
 import { toIso } from '#server/utils/time'
 import { localDate } from '#server/utils/weekly-windows'
-import { getDefaultBranchId, getPublicBranch } from '#server/features/branches'
-import { notFound } from '#server/utils/errors'
+import { getShopBranch } from '#server/features/branches'
+import type { ShopBranch } from '#server/features/branches'
 import { imageSets } from '#server/features/media'
 import type { RuleForCheck } from './availability.rules'
 import { localTime } from './availability.rules'
@@ -102,9 +102,12 @@ export async function hasItemOnMenu(db: Db, tenantId: string): Promise<boolean> 
  * checkout/placement selection, never a browser query parameter; dynamic checks remain current.
  */
 export async function getPublicMenu(db: Db, tenantId: string, query: PublicMenuQuery, now = new Date(), itemIds?: readonly string[]): Promise<PublicMenu> {
-  const branchId = query.branchId ?? await getDefaultBranchId(db, tenantId)
-  if (!branchId) throw notFound('This branch')
-  const branch = await getPublicBranch(db, tenantId, branchId, now)
+  return (await getOrderMenu(db, tenantId, query, now, itemIds)).menu
+}
+
+/** The same menu with the plan that decided whether the branch takes orders, for the order's own batch (D328). */
+export async function getOrderMenu(db: Db, tenantId: string, query: PublicMenuQuery, now = new Date(), itemIds?: readonly string[]): Promise<{ menu: PublicMenu, plan: ShopBranch['plan'] }> {
+  const { branch, plan } = await getShopBranch(db, tenantId, query.branchId, now)
   const [catalog, soldOut, promotions] = await Promise.all([
     loadCatalog(db, tenantId, itemIds),
     listSoldOutIds(db, tenantId, branch.id),
@@ -113,10 +116,13 @@ export async function getPublicMenu(db: Db, tenantId: string, query: PublicMenuQ
   // Prices after the promotions running at this branch today (M1, D163): the bigger discount wins.
   const priced = applyPromotions(menuAt(catalog, localTime(now, branch.timezone), soldOut), promotions)
   return {
-    branch,
-    currency: 'USD',
-    at: toIso(now),
-    categories: priced.categories,
-    promotions: priced.promotions,
+    menu: {
+      branch,
+      currency: 'USD',
+      at: toIso(now),
+      categories: priced.categories,
+      promotions: priced.promotions,
+    },
+    plan,
   }
 }

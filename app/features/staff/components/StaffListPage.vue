@@ -13,6 +13,7 @@ import { describeAccess } from '../schemas/staff-form'
 import StaffFormModal from './StaffFormModal.vue'
 import TemporaryPasswordModal from './TemporaryPasswordModal.vue'
 
+const tenantPath = useTenantPath()
 const { user } = useAuth()
 const { isCompact } = useLayoutContext()
 
@@ -102,7 +103,9 @@ function openForm(member?: StaffMember) {
 }
 
 // At the plan's limit (D328): Add staff member opens the plan window. The server has the last word.
-const { atLimit } = useCafePlan()
+const { atLimit, data: plan } = useCafePlan()
+/** People over the plan's staff (D328): who, and how to let them in again. The badge is on their row. */
+const lockedStaff = computed(() => plan.value?.locked.staff ?? [])
 const planWindow = usePlanWindow()
 const need = computed(() => atLimit('staff'))
 const addStaff = () => (need.value ? void planWindow.open(need.value) : openForm())
@@ -159,6 +162,16 @@ usePageShortcuts({ n: addStaff })
     </template>
 
     <template #body>
+      <UAlert
+        v-if="plan && lockedStaff.length"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-lock"
+        :title="`${pluralize(lockedStaff.length, ['person is', 'people are'])} locked`"
+        :description="`${previewList(lockedStaff.map(person => person.name))}. The cafe's plan has ${plan.limits.staff} staff, and the people added first stay. Locked people can't use the counter at any branch. Disable someone you no longer need, and the next person opens by themselves.`"
+        :actions="[{ label: 'See your plan', to: tenantPath('/admin/plan'), color: 'neutral', variant: 'outline' }]"
+        data-testid="staff-locked"
+      />
       <ApiErrorAlert
         v-if="error"
         :error="error"
@@ -226,6 +239,14 @@ usePageShortcuts({ n: addStaff })
               />
               Two-step sign-in
             </span>
+            <UBadge
+              v-if="member.locked"
+              label="Locked"
+              icon="i-lucide-lock"
+              color="warning"
+              variant="subtle"
+              class="mt-1"
+            />
             <UBadge
               v-if="member.mustChangePassword"
               color="warning"
@@ -299,6 +320,13 @@ usePageShortcuts({ n: addStaff })
             >
               {{ label }}
             </UBadge>
+            <UBadge
+              v-if="row.original.locked"
+              label="Locked"
+              icon="i-lucide-lock"
+              color="warning"
+              variant="subtle"
+            />
             <UBadge
               v-if="row.original.mustChangePassword"
               color="warning"

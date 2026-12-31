@@ -77,6 +77,23 @@ describe('createApiFetch', () => {
     expect(onSessionLost).not.toHaveBeenCalled()
   })
 
+  it.each(['STAFF_LOCKED', 'BRANCH_LOCKED'])('reports %s, which is not a lost session (D328)', async (code) => {
+    const onSessionLost = vi.fn()
+    const onLocked = vi.fn()
+    let status = 403
+    const { fetch } = fakeFetch(async () => {
+      throw httpError(status, errorBody(code, 'Locked by the plan.'))
+    })
+    const apiFetch = createApiFetch({ baseFetch: fetch, onSessionLost, onLocked })
+    await expect(apiFetch('/x')).rejects.toMatchObject({ code, detail: 'Locked by the plan.' })
+    expect(onLocked).toHaveBeenCalledExactlyOnceWith(code)
+    expect(onSessionLost).not.toHaveBeenCalled()
+    // A customer's refused order (409) says nothing about a staff session.
+    status = 409
+    await apiFetch('/x').catch(() => {})
+    expect(onLocked).toHaveBeenCalledOnce()
+  })
+
   it('discards a response from a previous identity, success or failure, silently', async () => {
     let generation = 1
     let release!: (value: unknown) => void

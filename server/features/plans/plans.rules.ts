@@ -1,6 +1,6 @@
 /** Pure plan rules (no I/O, D328). The clock is always the server's. */
-import type { PlanId, PlanState, PlanValues } from '#shared/contracts/plans'
-import { ENDING_SOON_DAYS, EXTRA_DAYS } from '#shared/contracts/plans'
+import type { PlanId, PlanLimits, PlanState, PlanValues } from '#shared/contracts/plans'
+import { ENDING_SOON_DAYS, EXTRA_DAYS, planLimits } from '#shared/contracts/plans'
 import { addDays, localDate, zonedInstant } from '#server/utils/weekly-windows'
 
 /** Plans start, end and count orders by this calendar, whatever a branch's time zone. */
@@ -29,6 +29,39 @@ export function planNow(saved: Pick<PlanValues, 'plan' | 'paidUntil'>, now: Date
   if (day <= saved.paidUntil) return { state: 'active', applies: saved.plan, extraDaysUntil }
   if (day <= extraDaysUntil) return { state: 'extra_days', applies: saved.plan, extraDaysUntil }
   return { state: 'ended', applies: 'free', extraDaysUntil }
+}
+
+/** What this plan allows now. Its extra branches count only while the plan that brought them applies. */
+export function limitsNow(saved: PlanValues, now: Date): PlanLimits {
+  const { applies } = planNow(saved, now)
+  return planLimits(applies, applies === 'business' ? saved.extraBranches : 0)
+}
+
+/** A cafe's branches and people, the ones added first in front. */
+export interface AddedInOrder {
+  /** Active branches. */
+  branches?: readonly string[]
+  /** How many owners it has: they never lock, but all except one take a staff place. */
+  owners?: number
+  /** Everyone else with access, once each however many branches they work at. */
+  staff?: readonly string[]
+}
+
+export interface Locked {
+  branches: ReadonlySet<string>
+  staff: ReadonlySet<string>
+}
+
+/**
+ * The one rule for what is over a plan's limits (D328): the ones added first stay, the rest are locked.
+ * People are counted as the staff limit does when adding one (`limits.staff + 1` with access in all).
+ */
+export function lockedBy(limits: PlanLimits, added: AddedInOrder): Locked {
+  const { branches = [], owners = 0, staff = [] } = added
+  return {
+    branches: new Set(branches.slice(limits.branches)),
+    staff: new Set(staff.slice(Math.max(0, limits.staff + 1 - owners))),
+  }
 }
 
 /** Whether today is one of the last `ENDING_SOON_DAYS` paid days, the very last included. */

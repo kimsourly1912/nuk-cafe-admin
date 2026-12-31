@@ -11,6 +11,8 @@ const props = defineProps<{
   table: DiningTable
   actions: DropdownMenuItem[]
   busy?: boolean
+  /** Only its details and its code (a locked branch, D328): no action that changes it. */
+  readOnly?: boolean
 }>()
 const emit = defineEmits<{ view: [], rotate: [], restore: [] }>()
 
@@ -76,7 +78,7 @@ const archived = computed(() => props.table.status === 'archived')
         aria-label="Working…"
       />
       <UDropdownMenu
-        v-else
+        v-else-if="!readOnly"
         :items="actions"
         :content="{ align: 'end' }"
       >
@@ -89,7 +91,10 @@ const archived = computed(() => props.table.status === 'archived')
       </UDropdownMenu>
     </div>
 
-    <template #footer>
+    <template
+      v-if="!archived || !readOnly"
+      #footer
+    >
       <div
         v-if="archived"
         class="flex justify-end"
@@ -105,7 +110,8 @@ const archived = computed(() => props.table.status === 'archived')
       </div>
       <div
         v-else
-        class="grid grid-cols-2 gap-2"
+        class="grid gap-2"
+        :class="!readOnly && 'grid-cols-2'"
       >
         <UButton
           label="View QR"
@@ -116,6 +122,7 @@ const archived = computed(() => props.table.status === 'archived')
           @click="emit('view')"
         />
         <UButton
+          v-if="!readOnly"
           label="New QR"
           icon="i-lucide-refresh-cw"
           color="neutral"

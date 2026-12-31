@@ -1,7 +1,7 @@
 import { refDebounced } from '@vueuse/core'
 import type { AddOwnerInput, ChangeTenantSlugInput, CreateTenantInput, PlatformOwner, RemoveOwnerInput, SuspendTenantInput, TenantDetail, TenantListQuery, TenantOwner, TransferOwnerInput, UpdateTenantNotesInput } from '#shared/contracts/tenants'
 import { OWNER_SEARCH_MIN } from '#shared/contracts/tenants'
-import type { UpdateTenantPlanInput } from '#shared/contracts/plans'
+import type { PlanValues, UpdateTenantPlanInput } from '#shared/contracts/plans'
 import type { OpenSupportInput } from '#shared/contracts/support'
 import type { CreateAttempt, CreateOnceRequest } from '~/utils/create-once'
 import type { CafeForm } from '../schemas/cafe-form'
@@ -291,6 +291,18 @@ export function useCafeMutations() {
     /** Any change in flight for this cafe: its actions wait. */
     isBusy: (id: string) => [suspend, resume, changeSlug, addOwner, removeOwner, transferOwner].some(mutation => mutation.isPending(id)),
   }
+}
+
+/** What saving this plan would lock (D328), asked of the server as the form changes. `null`: no last paid day yet. */
+export function usePlanPreview(cafeId: string, plan: Ref<PlanValues>) {
+  return useApiQuery(
+    () => `platform:plan-preview:${cafeId}:${plan.value.plan}:${plan.value.paidUntil}:${plan.value.extraBranches}`,
+    async (request) => {
+      const { plan: id, paidUntil, extraBranches } = plan.value
+      if (id !== 'free' && !paidUntil) return null
+      return await apiClient.platform.tenants.previewPlan({ tenantId: cafeId, plan: id, paidUntil: paidUntil ?? undefined, extraBranches: String(extraBranches) }, request)
+    },
+  )
 }
 
 /** How many cafes each status tab holds, in one read. */
