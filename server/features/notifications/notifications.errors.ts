@@ -30,6 +30,14 @@ export const linkNotFound = () => notFound('This link')
 export const linkUnusable = () =>
   apiError(409, NotificationErrorCodes.TELEGRAM_LINK_UNUSABLE, 'This link doesn\'t work anymore. Start again with a new one.')
 
+/** Confirming a chat the bot has left meanwhile, or may no longer write in. The link stays, for when it is back. */
+export const botNotThere = (title: string) =>
+  apiError(409, NotificationErrorCodes.TELEGRAM_BLOCKED, `The bot is no longer in "${title}", or can't write there. Add it again, then confirm.`)
+
+/** 424: whether the bot is still there couldn't be asked, so nothing is connected. */
+export const botNotChecked = () =>
+  apiError(424, NotificationErrorCodes.TELEGRAM_UNAVAILABLE, 'Could not ask Telegram whether the bot is still there. Try again in a moment.')
+
 export const destinationBlocked = (title: string) =>
   apiError(409, NotificationErrorCodes.TELEGRAM_BLOCKED, `Telegram won't deliver to ${title}: the bot was removed or blocked there. Reconnect it on the Telegram page.`)
 

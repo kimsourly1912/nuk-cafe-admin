@@ -35,7 +35,7 @@ export const adminTelegramProcedures = api.admin.telegram.router({
     confirm: api.admin.telegram.links.confirm
       .use(telegram())
       .use(admin({ settings: ['manage'] }))
-      .handler(({ context }) => confirmLink(useDb(), context.actor, linkIdOf(context.event))),
+      .handler(({ context }) => confirmLink(useDb(), context.telegram.api, context.telegram.settings, context.actor, linkIdOf(context.event))),
   },
 
   destinations: {

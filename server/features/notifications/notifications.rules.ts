@@ -1,7 +1,8 @@
 import { GrammyError } from 'grammy'
-import type { Chat } from 'grammy/types'
+import type { Api } from 'grammy'
+import type { Chat, ChatMember } from 'grammy/types'
 import type { DestinationKind } from '#shared/contracts/notifications'
-import { destinationBlocked, telegramRateLimited, telegramUnavailable } from './notifications.errors'
+import { botNotChecked, destinationBlocked, telegramRateLimited, telegramUnavailable } from './notifications.errors'
 
 /** Pure rules of Telegram (step 8.1c, D112). */
 
@@ -79,6 +80,28 @@ export function sendFailure(error: unknown, title: string) {
   if (error instanceof GrammyError && error.error_code === 429) return telegramRateLimited(error.parameters.retry_after ?? 30)
   return telegramUnavailable()
 }
+
+/**
+ * What the bot itself may do in a group or channel now, by asking Telegram; `null` when it isn't there
+ * (Telegram refuses the question). Throws when Telegram can't be asked: that says nothing about the bot.
+ */
+export async function botMembership(api: Api, botToken: string, chatId: number | string): Promise<ChatMember | null> {
+  try {
+    // The bot's own id is the token's first part (`123456:ABC…`).
+    return await api.getChatMember(chatId, Number(botToken.split(':')[0]))
+  }
+  catch (error) {
+    if (error instanceof GrammyError) {
+      if (error.error_code === 400 || error.error_code === 403) return null
+      if (error.error_code === 429) throw telegramRateLimited(error.parameters.retry_after ?? 30)
+    }
+    throw botNotChecked()
+  }
+}
+
+/** Whether the bot can write in a group. */
+export const canWriteInGroup = (bot: ChatMember | null) =>
+  bot?.status === 'member' || bot?.status === 'administrator' || (bot?.status === 'restricted' && bot.is_member && bot.can_send_messages)
 
 /** Telegram's HTML: only `&`, `<` and `>` need escaping in text. */
 export const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')

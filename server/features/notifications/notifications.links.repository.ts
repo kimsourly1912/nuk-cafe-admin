@@ -1,8 +1,8 @@
-import { asc, eq, getTableColumns, lt } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, gt, lt } from 'drizzle-orm'
 import type { DestinationKind, TelegramLinkStatus } from '#shared/contracts/notifications'
 import type { Db, Statement } from '#server/utils/batch'
 import { deleteOldest } from '#server/utils/batch'
-import { byId, firstRow } from '#server/utils/query'
+import { byId, firstRow, hasAny } from '#server/utils/query'
 import { advanceConnectCodeStatement, cancellableConnectCode } from '#server/utils/connect-codes'
 import { telegramLinks } from './notifications.schema'
 
@@ -23,6 +23,11 @@ export async function findLink(db: Db, tenantId: string, id: string): Promise<Li
 /** Across cafes: the link a code belongs to, in whichever tenant made it (the code is the only key Telegram sends). */
 export async function findLinkByCode(db: Db, codeHash: string): Promise<LinkRow | undefined> {
   return firstRow(db.select(linkColumns).from(telegramLinks).where(eq(telegramLinks.codeHash, codeHash)))
+}
+
+/** Across cafes: whether any cafe is about to confirm this chat. Uses telegram_links_expires_idx: only live links are read. */
+export function isAwaitingConfirmAcrossCafes(db: Db, chatId: string, now: Date): Promise<boolean> {
+  return hasAny(db, telegramLinks, and(gt(telegramLinks.expiresAt, now), eq(telegramLinks.status, 'confirm'), eq(telegramLinks.chatId, chatId)))
 }
 
 // --- Write statements ---
