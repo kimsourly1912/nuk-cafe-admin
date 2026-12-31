@@ -30,7 +30,8 @@ export interface OrderAlert {
   tableLabel: string | null
   customerFirstName: string
   status: OrderStatus
-  lines: { quantity: number, itemName: string, detail: string, modifiers: string[], note: string | null }[]
+  /** `detail` holds the version and the add-ons: "Large · Oat milk". */
+  lines: { quantity: number, itemName: string, detail: string, note: string | null }[]
   totalMinor: number
   payment: { method: PaymentMethod, amountMinor: number, amountKhr: number | null } | null
 }
@@ -48,7 +49,7 @@ export async function orderAlert(db: Db, tenantId: string, orderId: string): Pro
     tableLabel: row.tableLabel,
     customerFirstName: firstName(row.customerName),
     status: row.status,
-    lines: lines.map(line => ({ quantity: line.quantity, itemName: line.itemName, detail: line.detail, modifiers: line.modifiers.map(m => m.name), note: line.note })),
+    lines: lines.map(line => ({ quantity: line.quantity, itemName: line.itemName, detail: line.detail, note: line.note })),
     totalMinor: row.totalMinor,
     payment: payment ? { method: payment.method, amountMinor: payment.amountMinor, amountKhr: payment.amountKhr } : null,
   }

@@ -2,9 +2,10 @@ import type { WeeklyWindow } from '#shared/contracts/common'
 import { MINUTES_PER_DAY } from '#shared/contracts/common'
 import type { NotificationKind } from '#shared/contracts/notifications'
 import { BAKONG_TOKEN_WARNING_DAYS, BUSINESS_DAY_START_MINUTE } from '#shared/contracts/orders'
+import { DELETED_ACCOUNT_NAME } from '#server/features/identity'
 import type { KhqrReviewAlert, OrderAlert } from '#server/features/orders'
 import { addDays, zonedInstant } from '#server/utils/weekly-windows'
-import { escapeHtml } from './notifications.rules'
+import { clipText, escapeHtml, MESSAGE_MAX_LENGTH, visibleLength } from './notifications.rules'
 import type { StoredMessage } from './notifications.schema'
 
 /**
@@ -150,26 +151,58 @@ export function openOrderButton(cafeUrl: string | undefined, alert: Pick<OrderAl
   return { text: 'Open order', url: `${cafeUrl}/counter/${encodeURIComponent(alert.branch.id)}?order=${encodeURIComponent(alert.orderId)}` }
 }
 
+/** Longer than a checkout takes; an account's name has no limit of its own. */
+const CUSTOMER_NAME_MAX = 60
+
 /** "Pickup · Sokha", "Dine-in · T4 · Sokha". Keep this prefix in sync with alert name erasure. */
 function who(alert: OrderAlert) {
   const type = alert.orderType === 'dine_in' ? `Dine-in${alert.tableLabel ? ` · ${alert.tableLabel}` : ''}` : 'Pickup'
-  return `${type} · ${alert.customerFirstName}`
+  return `${type} · ${clipText(alert.customerFirstName, CUSTOMER_NAME_MAX)}`
 }
 
-/** The new-order alert: the lines with their options, each note under its own line, the total. */
+/** What an order too long for one message keeps of each line's texts. */
+const SHORT_LINE = { itemName: 80, detail: 60, note: 60 }
+
+/** One line of the order: "2 × Iced Latte (Large · Oat milk)", its note under it. */
+function orderLine(line: OrderAlert['lines'][number]): string[] {
+  return [
+    `${line.quantity} × ${escapeHtml(line.itemName)}${line.detail ? ` (${escapeHtml(line.detail)})` : ''}`,
+    ...(line.note ? [`   ↳ <i>${escapeHtml(line.note)}</i>`] : []),
+  ]
+}
+
+/**
+ * The new-order alert: the lines with their options, each note under its own line, the total. An
+ * order too long for one message has its notes shortened, then its lines, then the last lines left
+ * out and counted; the rest always stays.
+ */
 export function newOrderMessage(alert: OrderAlert, cafeUrl?: string): StoredMessage {
-  const lines = [
+  const button = openOrderButton(cafeUrl, alert)
+  const shortNotes = alert.lines.map(line => ({ ...line, note: line.note && clipText(line.note, SHORT_LINE.note) }))
+  const shortLines = shortNotes.map(line => ({ ...line, itemName: clipText(line.itemName, SHORT_LINE.itemName), detail: clipText(line.detail, SHORT_LINE.detail) }))
+  // A saved alert gets the longer "Deleted account" in place of the name when the account is deleted.
+  const max = MESSAGE_MAX_LENGTH - Math.max(0, DELETED_ACCOUNT_NAME.length - alert.customerFirstName.length)
+  for (const lines of [alert.lines, shortNotes, shortLines]) {
+    const html = newOrderHtml(alert, lines)
+    if (visibleLength(html) <= max) return { html, button }
+  }
+  let shown = shortLines.length - 1
+  while (shown > 0 && visibleLength(newOrderHtml(alert, shortLines.slice(0, shown))) > max) shown--
+  return { html: newOrderHtml(alert, shortLines.slice(0, shown)), button }
+}
+
+function newOrderHtml(alert: OrderAlert, shown: OrderAlert['lines']): string {
+  const leftOut = alert.lines.length - shown.length
+  return [
     `🧾 <b>New order ${orderNumber(alert.pickupNumber)} · ${escapeHtml(alert.branch.name)}</b>`,
     escapeHtml(who(alert)),
     '',
-  ]
-  for (const line of alert.lines) {
-    const options = [line.detail, ...line.modifiers].filter(Boolean)
-    lines.push(`${line.quantity} × ${escapeHtml(line.itemName)}${options.length ? ` (${escapeHtml(options.join(', '))})` : ''}`)
-    if (line.note) lines.push(`   ↳ <i>${escapeHtml(line.note)}</i>`)
-  }
-  lines.push('', `Total <b>${money(alert.totalMinor)}</b>`, '⏳ Waiting for payment. Preparation starts after payment.')
-  return { html: lines.join('\n'), button: openOrderButton(cafeUrl, alert) }
+    ...shown.flatMap(orderLine),
+    ...(leftOut ? [`+ ${leftOut} more ${leftOut === 1 ? 'line' : 'lines'}, open the order`] : []),
+    '',
+    `Total <b>${money(alert.totalMinor)}</b>`,
+    '⏳ Waiting for payment. Preparation starts after payment.',
+  ].join('\n')
 }
 
 /** The payment alert: who paid how much, how; preparation starts. */

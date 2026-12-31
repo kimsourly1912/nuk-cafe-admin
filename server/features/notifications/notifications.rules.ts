@@ -103,6 +103,31 @@ export async function botMembership(api: Api, botToken: string, chatId: number |
 export const canWriteInGroup = (bot: ChatMember | null) =>
   bot?.status === 'member' || bot?.status === 'administrator' || (bot?.status === 'restricted' && bot.is_member && bot.can_send_messages)
 
+/**
+ * The most characters Telegram takes in a message, tags and entities not counted: it refuses a longer
+ * one. Ours are counted as JavaScript does (an emoji is two), so never fewer than Telegram's.
+ */
+export const MESSAGE_MAX_LENGTH = 4096
+
+/** The length Telegram's limit is about: what the reader sees. */
+export const visibleLength = (html: string) => plainText(html).length
+
+const graphemes = new Intl.Segmenter('km', { granularity: 'grapheme' })
+
+/**
+ * Plain text in at most `max` characters, "…" included. Cut between whole characters, never inside
+ * an emoji or a Khmer cluster. Escape it afterwards, so no entity is cut either.
+ */
+export function clipText(text: string, max: number): string {
+  if (text.length <= max) return text
+  let end = 0
+  for (const { index } of graphemes.segment(text)) {
+    if (index > max - 1) break
+    end = index
+  }
+  return `${text.slice(0, end).trimEnd()}…`
+}
+
 /** Telegram's HTML: only `&`, `<` and `>` need escaping in text. */
 export const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
