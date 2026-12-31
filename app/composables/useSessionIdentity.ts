@@ -28,8 +28,12 @@ export function useSessionIdentity() {
     state.value.known = event === 'logout'
     state.value.userId = null
     const nextGeneration = generation.value + 1
-    await advance(event === 'login', source)
-    if (broadcast && generation.value === nextGeneration) await nuxtApp.callHook('app:auth-changed', event)
+    const changed = advance(event === 'login', source)
+    // A sign-in already replaced the cookie of every tab: they are told before this one reads again,
+    // also when another tab signs in meanwhile. A sign-out that a newer sign-in overtook is not told.
+    if (broadcast && event === 'login') await nuxtApp.callHook('app:auth-changed', event)
+    await changed
+    if (broadcast && event === 'logout' && generation.value === nextGeneration) await nuxtApp.callHook('app:auth-changed', event)
   }
 
   /**
@@ -65,5 +69,8 @@ export function useSessionIdentity() {
     return state.value.known && state.value.userId === userId
   }
 
-  return { matchesUser, generation, isSignedIn: computed(() => state.value.known && state.value.userId !== null), observe, change, forgetVisitor, guestLeft, updated, assertCurrent }
+  /** The signed-in account's id: `null` for a guest, signed out, and until the browser knows. */
+  const userId = computed(() => (state.value.known ? state.value.userId : null))
+
+  return { matchesUser, generation, userId, isSignedIn: computed(() => userId.value !== null), observe, change, forgetVisitor, guestLeft, updated, assertCurrent }
 }

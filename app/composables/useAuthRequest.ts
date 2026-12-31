@@ -45,10 +45,14 @@ export function useAuthRequest() {
     // Never retry an auth write with a single-use token. A new submit creates a new widget/token.
     try {
       const result = await ofetch<T>(`/api/auth${path}`, { method: 'POST', body, headers, retry: 0, timeout: 30_000 })
-      identity.assertCurrent(startedIn)
-      if ((path === '/sign-in/email' && passwordStepOf(result) === 'signed-in') || path === '/sign-up/email' || options.signIn) {
+      const signedIn = (path === '/sign-in/email' && passwordStepOf(result) === 'signed-in') || path === '/sign-up/email' || options.signIn
+      const overtaken = identity.generation.value !== startedIn
+      // This answer set the browser's cookie, also when another tab signed in while it was on its way:
+      // the last answer is who is signed in, so every tab, this one too, reads the account again.
+      if (signedIn || (path === '/sign-in/anonymous' && overtaken)) {
         await identity.change('login', surfaceOf(router.currentRoute.value.path))
       }
+      if (!signedIn) identity.assertCurrent(startedIn)
       return result
     }
     catch (error) {
