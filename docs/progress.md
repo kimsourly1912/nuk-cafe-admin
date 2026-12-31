@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Six small reliability points (2026-12-31)
+
+- [#458](https://github.com/kimsourly1912/nuk-cafe-admin/pull/458): the watchdog tells the ops chat when last night's backup isn't there, 10 seconds of CPU per run, a release check that compares every limit (D329), a short 404 for other software's addresses, 405 for unused methods, and no broken reference in the API document. No migration. After the merge: run **Deploy watchdog**.
+
 ### Cafe plans 4/4: what is over the limits is locked (2026-12-31)
 
 - [#456](https://github.com/kimsourly1912/nuk-cafe-admin/pull/456) locks the branches and staff over the limits when a plan ends or gets smaller, worked out at each request and never stored (D328). Orders they have are still finished. No migration. Release together with steps 2 and 3 ([plan](plans/cafe-plans.md)).
