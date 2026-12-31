@@ -157,16 +157,16 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
 
   // The failed batch left nothing. Fresh reads, on the database's clock, look for the refusal that applies now.
   const at = await clock!.readNow()
+  const triesLeft = next.triesLeft - 1
   try {
     await requireStillPlaceable(db, actor, input, at)
+    if (!triesLeft) throw orderNotOrderable()
   }
   catch (refusal) {
     // The same request, sent twice, may have placed the order meanwhile: then that order is the answer.
     const placed = await withIdempotency(db, scope, input, work, { replayOnly: () => refusal as Error })
     return { orderId: placed.response.orderId, replayed: true }
   }
-  const triesLeft = next.triesLeft - 1
-  if (!triesLeft) throw orderNotOrderable()
   return placeOrder(db, actor, input, idempotencyKey, now && at, { triesLeft, unitPrices })
 }
 
