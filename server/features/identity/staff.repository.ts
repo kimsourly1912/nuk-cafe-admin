@@ -88,7 +88,7 @@ const workerIds = (db: Db, tenantId: string, branchId?: string, role?: BranchRol
 const eligibleAccount = () => and(couldSignIn(new Date()), registeredAccount)
 
 /**
- * The person has confirmed the email, now or before (D331): a temporary password from the platform
+ * The person has confirmed the email, now or before (D332): a temporary password from the platform
  * asks for a new confirmation, but doesn't make the account a cafe's to reset again.
  */
 const emailEverConfirmed = (db: Db) => or(confirmationRecorded(db, user.id), emailProven(db))!
@@ -254,7 +254,7 @@ export function requireCreatedHere(db: Db, tenantId: string, userId: string): St
   return requireCount(db, sql`(${accountCreationCount(db, tenantId, userId)}) > 0`, 1)
 }
 
-/** Across cafes: aborts the batch if the person has confirmed the account's email: only they reset its password then (D331). */
+/** Across cafes: aborts the batch if the person has confirmed the account's email: only they reset its password then (D332). */
 export function requireNeverConfirmed(db: Db, userId: string): Statement {
   return requireCount(db, db.$count(user, and(eq(user.id, userId), emailEverConfirmed(db))), 0)
 }

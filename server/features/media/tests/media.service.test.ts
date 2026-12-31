@@ -113,7 +113,7 @@ describe('uploading', () => {
 
   it.each([
     ['a PNG cut after its first bytes', PNG.slice(0, 12)],
-    ['a PNG without its header chunk', new Uint8Array([...PNG.slice(0, 12), ...new Uint8Array(20)])],
+    ['a PNG without its header chunk', PNG.map((byte, i) => (i >= 12 && i < 16 ? 0 : byte))],
     ['a PNG of no width', pngBytes(0, 10)],
     ['a JPEG without a frame', JPEG.slice(0, 8)],
     ['a WebP of an unknown kind', new Uint8Array([...WEBP.slice(0, 12), ...new Uint8Array(20)])],

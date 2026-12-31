@@ -3786,7 +3786,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternatives:** a new column for the cafe that created an account needs a migration and can't be filled in better than from the audit. The same goes for a column that says who confirmed an email: a missing `startsUnconfirmed` in the creation entry marks the earlier accounts. Asking for a confirmed email before anyone may order was already refused (D156).
 - **Consequences:** `audit_events` rows for `staff.create`, `tenant.owner.add`, `tenant.owner.transfer` and `identity.email.confirm` now decide something: never delete them or rename their metadata without moving this rule. Accounts with no such row can't be reset by the cafe. Someone who opens the confirmation link on another device signs in once first. Access given before this decision stays as it is.
 - **Follow-up, 2026-12-25** (owner): a temporary password set from the platform console also makes the email unconfirmed, as a cafe's reset does, until the person proves it again. "Forgot password?" then confirms it and turns off two-step sign-in, never a super admin's.
-- **Follow-up, 2026-12-31** (owner, D331): a cafe resets the password of an account it made only until the person confirms the email.
+- **Follow-up, 2026-12-31** (owner, D332): a cafe resets the password of an account it made only until the person confirms the email.
 
 ### D317: A guest's orders join an account only after a yes, and what leaving an account clears (2026-12-25)
 
@@ -3962,7 +3962,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternatives:** a full copy every night: about 30 times the writes and storage. One folder without months: a lifecycle rule would delete copies of photos still in use. A read-only S3 key for the live bucket: it can't write even by mistake, but it is one more secret to keep. Encrypting each photo for the owner's key: the photos are mostly public, and a restore would need the key for every file.
 - **Consequences:** two folders exist most of the time and three for the first days of a month, so the copies take about twice the photos' storage. A deleted photo stays in the backup for up to 62 days. The copies are in the same Cloudflare account for now. Follow-up to D225.
 
-### D331: A cafe resets a password only until the person confirms their email (2026-12-31)
+### D332: A cafe resets a password only until the person confirms their email (2026-12-31)
 
 - **Context:** D316 let a cafe reset the password of any account it had made, for as long as the person worked there. Once the person has confirmed the email, "Forgot password?" works for them, and the account is also their customer account.
 - **Decision** (owner, changes D316):

@@ -593,7 +593,7 @@ describe('password reset by the cafe, for owners the platform added (D316)', () 
     const allowed = await resetAs(keeper.userId, made!.id)
     expect(allowed.createdHere).toBe(true)
     await expect(allowed.reset()).resolves.toMatchObject({ temporaryPassword: expect.any(String) })
-    // Only until they confirm the email (D331).
+    // Only until they confirm the email (D332).
     await confirmByReset(db, made!.id, async () => 'unused-hash')
     await expectApiError((await resetAs(keeper.userId, made!.id)).reset, 409, 'STAFF_EMAIL_CONFIRMED')
   })

@@ -108,7 +108,7 @@ export const staffMemberSchema = v.object({
   createdHere: v.boolean(),
   /**
    * Made for this cafe and the person hasn't confirmed the email yet: an admin can give it a new
-   * temporary password. Once they confirm, they reset it by email (D331).
+   * temporary password. Once they confirm, they reset it by email (D332).
    */
   awaitingConfirmation: v.boolean(),
   /** Over the staff limit of the cafe's plan (D328): they can't use the counter until there is room. Never an owner. */

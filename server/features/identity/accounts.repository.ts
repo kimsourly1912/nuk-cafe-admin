@@ -225,7 +225,7 @@ export function deleteTwoFactorStatement(db: Db, userId: string): Statement {
  * Across cafes: after a password reset by email, for an account whose email wasn't proven yet (D316): the email is
  * confirmed, and any session from before ends. Two-step sign-in ends too, except for an account
  * already marked confirmed and a super admin's, which is reset by hand only (D188). The person's new
- * password is written again: a cafe's reset since Better Auth saved it doesn't stay (D331). Each statement
+ * password is written again: a cafe's reset since Better Auth saved it doesn't stay (D332). Each statement
  * applies only while the email is unproven, so the ones that confirm it come last.
  */
 export function confirmByResetStatements(db: Db, userId: string, passwordHash: string, now: Date): [Statement, ...Statement[]] {

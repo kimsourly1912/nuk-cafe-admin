@@ -265,7 +265,7 @@ describe('an existing account gets access only with a confirmed email (D316)', (
       expect(await db.select({ emailVerified: user.emailVerified }).from(user).where(eq(user.id, id))).toEqual([{ emailVerified: false }])
     })
 
-    it('stays confirmed: its cafe can\'t reset the password from then on, so another cafe can add it (D331)', async () => {
+    it('stays confirmed: its cafe can\'t reset the password from then on, so another cafe can add it (D332)', async () => {
       const reset = async () => resetStaffPassword(db, actor, made.staff.id, { version: (await getStaffMember(db, actor, made.staff.id)).version })
       await reset()
       await expectApiError(() => addThere(), 409, 'EMAIL_NOT_VERIFIED', ['email'])
@@ -613,7 +613,7 @@ describe('reset password (step 10.1, D115)', { tags: ['slow'] }, () => {
     })
   })
 
-  describe('only until the person confirms the email (D331)', () => {
+  describe('only until the person confirms the email (D332)', () => {
     const EMAIL = 'sophea@example.com'
     const OWN = 'a password of their own'
     const reset = async (id: string, on = db) => resetStaffPassword(on, actor, id, { version: await versionOf(id) })

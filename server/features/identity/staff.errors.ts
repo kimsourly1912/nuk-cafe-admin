@@ -38,7 +38,7 @@ export const staffElsewhere = () =>
 export const staffOwnPassword = () =>
   apiError(409, StaffErrorCodes.STAFF_OWN_PASSWORD, 'This account wasn\'t created by your cafe, so only this person can reset its password. Ask them to use “Forgot password?” on the customer sign-in page.')
 
-/** A password reset for someone who confirmed their email: they reset it themselves (D331). */
+/** A password reset for someone who confirmed their email: they reset it themselves (D332). */
 export const staffEmailConfirmed = () =>
   apiError(409, StaffErrorCodes.STAFF_EMAIL_CONFIRMED, 'This person has confirmed their email, so only they can reset their password. Ask them to use “Forgot password?” on the customer sign-in page.')
 

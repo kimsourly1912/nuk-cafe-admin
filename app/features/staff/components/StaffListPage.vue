@@ -62,7 +62,7 @@ const lastActive = (member: StaffMember) => (member.lastActiveAt ? formatTimeAgo
 /** "Admin · Manager at Riverside": access as text on a phone row (at most two badges per row). */
 const accessLine = (member: StaffMember) => describeAccess(member).join(' · ') || 'No access'
 
-/** Only an account made for this cafe (D316), until its person confirms the email (D331): everyone else resets it by email. */
+/** Only an account made for this cafe (D316), until its person confirms the email (D332): everyone else resets it by email. */
 const canReset = (member: StaffMember) => !isSelf(member) && member.awaitingConfirmation
 function resetHint(member: StaffMember) {
   if (isSelf(member)) return 'Use Change password in your account menu'

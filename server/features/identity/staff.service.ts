@@ -339,7 +339,7 @@ export async function disableStaff(db: Db, actor: Actor, userId: string, input: 
  * who also works elsewhere, or a super admin, resets their own by email. And only for an account
  * made for this cafe (D316), by its own history: anyone who had their account before, or whose
  * account has no such record, resets it by email too. And only until the person confirms the email
- * (D331): from then on "Forgot password?" is theirs alone. The batch checks it again, so a
+ * (D332): from then on "Forgot password?" is theirs alone. The batch checks it again, so a
  * confirmation at the same moment wins. The route asks the admin's own password first (D246).
  */
 export async function resetStaffPassword(db: Db, actor: Actor, userId: string, input: ResetStaffPasswordInput): Promise<StaffPasswordReset> {

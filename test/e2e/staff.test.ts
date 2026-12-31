@@ -533,7 +533,7 @@ describe('resetting a password (step 10.1, D115)', () => {
     expect(writes(api.calls)).toEqual([])
   })
 
-  it.each([undefined, 390])('doesn\'t offer it once the person confirmed their email, and says what they do (width %s, D331)', async (width) => {
+  it.each([undefined, 390])('doesn\'t offer it once the person confirmed their email, and says what they do (width %s, D332)', async (width) => {
     const { page, api } = await open([SELF, { ...SOPHEA, awaitingConfirmation: false }, VANNA], {}, width)
     const item = await rowAction(page, 'Sophea', 'Reset password')
     await expect.poll(() => item.getAttribute('data-disabled')).not.toBeNull()
