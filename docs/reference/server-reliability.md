@@ -108,6 +108,7 @@ A failed query (Drizzle's `Failed query: <sql>` error, alone, wrapped or as a ca
 | A value holds commas, quotes, new lines or a line that looks like a stack line | It is gone; the SQL, the reason and our stack lines stay | `server/tests/query-values.test.ts` |
 | A caller passes the error's text or stack as a string | Everything after `params:` is dropped, the stack lines too: nothing marks where the values end | same |
 | The database's reason or a wrapper's message repeats a value | The value is taken out; names that are in the SQL stay | same |
+| A query fails inside Better Auth (`/api/auth`) | Its `logger` option writes through `log`, keeping only an error of its details; `onAPIError.throw` hands the error to our handler (JSON 500 with the request id, error tracking); a small patch of `@better-auth/core` takes out one print of the same error | `server/features/identity/tests/auth-logging.test.ts` |
 
 ## Maintenance
 

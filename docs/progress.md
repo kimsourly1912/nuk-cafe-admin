@@ -4,7 +4,7 @@
 
 ### Error tracking on, and three small server changes (2026-12-31)
 
-- [#466](https://github.com/kimsourly1912/nuk-cafe-admin/pull/466): staging and production send errors to Sentry from their next deploy (D331); a failed query is logged with its SQL, reason and stack; `TRACE` to `/api/auth` answers 405; four build packages patched. No migration. Not checked with the real Sentry.
+- [#466](https://github.com/kimsourly1912/nuk-cafe-admin/pull/466): staging and production send errors to Sentry from their next deploy (D331); a failed query is logged with its SQL, reason and stack, inside Better Auth too; `TRACE` to `/api/auth` answers 405; four build packages patched. No migration. Not checked with the real Sentry.
 
 ### Nine reliability and account points (2026-12-31)
 
