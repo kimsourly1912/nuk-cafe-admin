@@ -23,7 +23,8 @@ export function contentDisposition(filename: string): string {
 /** Text (checked for formulas), a number, an exact amount (`{ amount: "8.75" }`), or empty. */
 type Cell = string | number | { amount: string } | null
 
-const FORMULA_START = /^[=+\-@\t\r]/
+/** Full-width forms count too, and so does a formula after control characters. */
+const FORMULA_START = /^(?:[\t\r]|\p{Cc}*[=+\-@＝＋－＠])/u
 
 /** One cell: a number as it is; text neutralized against formulas, then quoted when needed. */
 export function csvCell(value: Cell): string {
