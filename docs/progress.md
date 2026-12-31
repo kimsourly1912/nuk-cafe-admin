@@ -6,6 +6,10 @@
 
 - [#458](https://github.com/kimsourly1912/nuk-cafe-admin/pull/458): the watchdog tells the ops chat when last night's backup isn't there, 10 seconds of CPU per run, a release check that compares every limit (D329), a short 404 for other software's addresses, 405 for unused methods, and no broken reference in the API document. No migration. After the merge: run **Deploy watchdog**.
 
+### Terms and Privacy pages (2026-12-31)
+
+- [#457](https://github.com/kimsourly1912/nuk-cafe-admin/pull/457) adds the public `/terms` and `/privacy` pages with the owner's text, links them from the home page, sign-up and a cafe's account menu, and removes the placeholder links. No migration. Still to be set: `NUXT_PUBLIC_CONTACT_EMAIL`.
+
 ### Cafe plans 4/4: what is over the limits is locked (2026-12-31)
 
 - [#456](https://github.com/kimsourly1912/nuk-cafe-admin/pull/456) locks the branches and staff over the limits when a plan ends or gets smaller, worked out at each request and never stored (D328). Orders they have are still finished. No migration. Release together with steps 2 and 3 ([plan](plans/cafe-plans.md)).
