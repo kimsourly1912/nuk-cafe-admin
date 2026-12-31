@@ -5,7 +5,7 @@ import type { MarketingPost } from '../../shared/contracts/marketing'
 import type { Promotion, PromotionResults } from '../../shared/contracts/menu-promotions'
 import { AIRPORT, failures, MENU_COFFEE, MENU_TEA, menuItemSummaryOf, mockApi, MockFailure, pageOf, RIVERSIDE, setupE2e, toast } from './support/mock-api'
 import { allowBrowserProblems } from './support/browser-problems'
-import { uploadedImage } from './support/uploads'
+import { HIDDEN_PHOTO_DATA, photoWithHiddenData, uploadedImage } from './support/uploads'
 
 await setupE2e()
 
@@ -208,10 +208,10 @@ describe('Promotions', () => {
 
     await page.getByRole('button', { name: '2 weeks' }).click()
 
-    // A 4:5 design goes up as it is: no dialog, the file untouched.
+    // A 4:5 design goes up as it is framed: no dialog.
     const upload = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/admin/media'))
     await choosePoster(page, 400, 500)
-    expect((await upload).postData()).toContain('filename="poster.png"')
+    expect((await upload).postData()).toMatch(/filename="poster\.(webp|jpg)"/)
     await page.getByRole('button', { name: 'Replace poster' }).waitFor()
     expect(await page.getByRole('dialog').count()).toBe(0)
 
@@ -233,13 +233,13 @@ describe('Promotions', () => {
     } }])
   })
 
-  it('uploads the poster untouched with a small WebP copy, or alone when the browser can\'t make one', async () => {
+  it('uploads the poster at its own size with a small WebP copy, or a JPEG alone when the browser can\'t make WebP', async () => {
     const { page } = await open('/admin/promotions/new', { promotions: [] })
     const nextUpload = () => page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/admin/media'))
     let upload = nextUpload()
     await choosePoster(page, 1080, 1350)
     let request = await upload
-    expect(await uploadedImage(page, request, 'file')).toMatchObject({ type: 'image/png', width: 1080, height: 1350 })
+    expect(await uploadedImage(page, request, 'file')).toMatchObject({ type: 'image/webp', width: 1080, height: 1350 })
     expect(await uploadedImage(page, request, 'small')).toMatchObject({ type: 'image/webp', width: 384, height: 480 })
     await page.getByRole('button', { name: 'Replace poster' }).waitFor()
 
@@ -253,7 +253,7 @@ describe('Promotions', () => {
     upload = nextUpload()
     await choosePoster(page, 1080, 1350)
     request = await upload
-    expect(await uploadedImage(page, request, 'file')).toMatchObject({ type: 'image/png', width: 1080, height: 1350 })
+    expect(await uploadedImage(page, request, 'file')).toMatchObject({ type: 'image/jpeg', width: 1080, height: 1350 })
     expect(await uploadedImage(page, request, 'small')).toBeNull()
     await page.getByRole('button', { name: 'Replace poster' }).waitFor()
   })
@@ -272,13 +272,54 @@ describe('Promotions', () => {
     expect((await upload).postData()).toMatch(/filename="poster\.(webp|jpg)"/)
     await page.getByRole('button', { name: 'Replace poster' }).waitFor()
 
-    // Kept whole: the picked file, untouched.
+    // Kept whole: the picked file's shape and size.
     await choosePoster(page, 500, 500)
     dialog = page.getByRole('dialog', { name: 'Frame the poster' })
     upload = page.waitForRequest(isUpload)
     await dialog.getByRole('button', { name: 'Keep whole poster' }).click()
-    expect((await upload).postData()).toContain('filename="poster.png"')
+    expect(await uploadedImage(page, await upload, 'file')).toMatchObject({ type: 'image/webp', width: 500, height: 500 })
     await dialog.waitFor({ state: 'detached' })
+  })
+
+  it('a poster never carries the photo\'s hidden data, ready 4:5 or kept whole (D334)', async () => {
+    const { page } = await open('/admin/promotions/new', { promotions: [] })
+    const isUpload = (request: Request) => request.method() === 'POST' && request.url().endsWith('/admin/media')
+    async function choose(width: number, height: number) {
+      const photo = await photoWithHiddenData(page, width, height)
+      expect(photo.buffer.includes(HIDDEN_PHOTO_DATA)).toBe(true)
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /^(Upload|Replace) poster$/ }).click()])
+      await chooser.setFiles(photo)
+    }
+
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      let upload = page.waitForRequest(isUpload)
+      await choose(1080, 1350)
+      let request = await upload
+      expect(await uploadedImage(page, request, 'file')).toMatchObject({ width: 1080, height: 1350 })
+      expect(request.postDataBuffer()!.includes(HIDDEN_PHOTO_DATA)).toBe(false)
+      await page.getByRole('button', { name: 'Replace poster' }).waitFor()
+
+      await choose(800, 800)
+      const dialog = page.getByRole('dialog', { name: 'Frame the poster' })
+      upload = page.waitForRequest(isUpload)
+      await dialog.getByRole('button', { name: 'Keep whole poster' }).click()
+      request = await upload
+      expect(await uploadedImage(page, request, 'file')).toMatchObject({ width: 800, height: 800 })
+      expect(request.postDataBuffer()!.includes(HIDDEN_PHOTO_DATA)).toBe(false)
+      await dialog.waitFor({ state: 'detached' })
+      await page.getByRole('button', { name: 'Replace poster' }).waitFor()
+    }
+  })
+
+  it('a poster this browser can\'t open is refused, not sent', async () => {
+    const { page } = await open('/admin/promotions/new', { promotions: [] })
+    let uploads = 0
+    page.on('request', request => request.method() === 'POST' && request.url().endsWith('/admin/media') && uploads++)
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Upload poster' }).click()])
+    await chooser.setFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a', 'hex') })
+    await page.getByText('This image can\'t be opened here.', { exact: false }).waitFor()
+    expect(uploads).toBe(0)
   })
 
   it('closing the frame dialog uploads nothing and keeps the poster it had', async () => {

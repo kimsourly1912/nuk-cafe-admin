@@ -1,6 +1,6 @@
 import { PHOTO_SOURCE_MAX_EDGE, SMALL_COPY_MAX_BYTES, SMALL_COPY_MAX_EDGE } from '#shared/contracts/media'
 import type { CropView, Size } from './image-crop'
-import { cropFrame, cropOutputSize, placePhoto } from './image-crop'
+import { cropFrame, cropOutputSize, newCrop, placePhoto } from './image-crop'
 import { encodeImage, fitWithin, IMAGE_MAX_EDGE, IMAGE_QUALITY } from './shrink-image'
 
 /**
@@ -131,6 +131,16 @@ export async function cropPhoto(source: PhotoSource, ratio: number, view: CropVi
   if (!blob) throw new Error('This browser couldn\'t save the photo.')
   const base = name.replace(/\.[^.]+$/, '') || 'photo'
   return new File([blob], `${base}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`, { type: blob.type })
+}
+
+/**
+ * The whole photo drawn again as a file to upload, for a design that is kept as it is: its shape and
+ * pixels stay (at most `maxEdge`, never enlarged), what the camera or app wrote in the file doesn't.
+ * Throws when the browser can't read the file.
+ */
+export async function redrawPhoto(file: File, maxEdge = IMAGE_MAX_EDGE, quality = IMAGE_QUALITY): Promise<File> {
+  const source = await loadPhoto(file)
+  return cropPhoto(source, source.size.width / source.size.height, newCrop(), file.name, maxEdge, quality)
 }
 
 /**
