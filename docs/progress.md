@@ -4,7 +4,7 @@
 
 ### Error tracking with Sentry (2026-12-31)
 
-- [#464](https://github.com/kimsourly1912/nuk-cafe-admin/pull/464) reports unexpected page, server and job errors to Sentry without their text (D330). Off until the owner sets a DSN ([steps](server/operations.md#error-tracking-d330)). No migration. Not checked with the real Sentry.
+- [#464](https://github.com/kimsourly1912/nuk-cafe-admin/pull/464) reports unexpected page, server and job errors to Sentry without their text (D331). Off until the owner sets a DSN ([steps](server/operations.md#error-tracking-d331)). No migration. Not checked with the real Sentry.
 
 ### Six small reliability points (2026-12-31)
 

@@ -1,4 +1,4 @@
-// Sends the deployed build's source maps to Sentry (D330), so a stack trace shows our own source. The
+// Sends the deployed build's source maps to Sentry (D331), so a stack trace shows our own source. The
 // deploy job runs it after the deploy: node scripts/upload-source-maps.mjs
 // Needs SENTRY_AUTH_TOKEN, SENTRY_ORG and SENTRY_PROJECT; without all three it says so and does nothing.
 // The built files are not changed: Sentry finds a map by the release (Nuxt's build ID, also in Workers

@@ -25,7 +25,7 @@ export interface FakeSentry {
   close: () => void
 }
 
-/** A local stand-in for Sentry (D330): keeps what it is sent. `answer` replaces the usual 200. */
+/** A local stand-in for Sentry (D331): keeps what it is sent. `answer` replaces the usual 200. */
 export async function startFakeSentry(answer: (reply: () => void) => void = reply => reply()): Promise<FakeSentry> {
   const reports: SentryReport[] = []
   const server = createServer((request, response) => {

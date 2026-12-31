@@ -2,7 +2,7 @@ import type { ErrorEvent, Exception, StackParser } from '@sentry/core'
 import { createEventEnvelope, createTransport, getEnvelopeEndpointWithUrlEncodedAuth, makeDsn, SDK_VERSION, uuid4 } from '@sentry/core'
 
 /**
- * Sends unexpected errors to Sentry (D330), from the browser and the server alike. Loaded only when
+ * Sends unexpected errors to Sentry (D331), from the browser and the server alike. Loaded only when
  * the first error happens and a DSN is set.
  *
  * It uses Sentry's stack parser, envelope and transport, not its client: a client collects data by

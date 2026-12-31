@@ -178,7 +178,7 @@ Source: `app/app.vue` (the manifest link, `apple-touch-icon`, `apple-mobile-web-
 
 An error nobody caught in the browser is sent to `POST /api/client-errors` and written to Workers Logs as "Browser error" (D149). Use the source, fixed error code, app area, build ID when available and the request ID to correlate reports. The browser sends an origin-only referrer and omits cookies.
 
-With a Sentry DSN set, the same errors, and one that keeps the app from starting (`app:error`), also go to [error tracking](../server/operations.md#error-tracking-d330) (D330, `useErrorTracking` in `app/utils/error-tracking.ts`). Its code loads at the first error. Tests: unit `test/unit/error-tracking.test.ts`, e2e `test/e2e/error-tracking.test.ts`.
+With a Sentry DSN set, the same errors, and one that keeps the app from starting (`app:error`), also go to [error tracking](../server/operations.md#error-tracking-d331) (D331, `useErrorTracking` in `app/utils/error-tracking.ts`). Its code loads at the first error. Tests: unit `test/unit/error-tracking.test.ts`, e2e `test/e2e/error-tracking.test.ts`.
 
 Source: `app/plugins/errors.ts` (still toasts "Unexpected error" as before), `app/utils/client-errors.ts`, `server/api/client-errors.post.ts`. Tests: unit `test/unit/client-errors.test.ts`, e2e `test/e2e/reliability.test.ts`.
 

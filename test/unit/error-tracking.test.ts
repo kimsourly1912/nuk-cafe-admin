@@ -9,7 +9,7 @@ import { ownBrowserFile } from '../../app/utils/error-tracking.browser'
 import type { FakeSentry } from '#server/tests/support/fake-sentry'
 import { startFakeSentry } from '#server/tests/support/fake-sentry'
 
-// What reaches Sentry (D330), read from the raw request at a local stand-in: never the real service.
+// What reaches Sentry (D331), read from the raw request at a local stand-in: never the real service.
 
 const SITE = 'https://angder.app'
 const RELEASE = '7ab563ac-0d0f-4115-b9e3-7fe93cc68d19'

@@ -1,6 +1,6 @@
 /**
  * The address Sentry's DSN sends to (`https://<key>@<host>/<project>`), for the connection policy.
- * Undefined when the setting is empty or not a DSN: error tracking is then fully off (D330).
+ * Undefined when the setting is empty or not a DSN: error tracking is then fully off (D331).
  */
 export function trackingOrigin(dsn: string | undefined): string | undefined {
   if (!dsn) return undefined

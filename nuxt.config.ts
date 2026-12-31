@@ -115,7 +115,7 @@ const STAGING = {
   region: 'aws:ap-southeast-1',
   r2Bucket: 'nuk-cafe-staging-media',
   mail: { from: 'staging@mail.angder.app', fromName: 'Angder (staging)' },
-  // Sentry's DSN (D330), public. Empty: error tracking is off and the browser's source maps aren't made.
+  // Sentry's DSN (D331), public. Empty: error tracking is off and the browser's source maps aren't made.
   sentryDsn: '',
 }
 
@@ -132,7 +132,7 @@ const PRODUCTION = {
   region: 'aws:ap-southeast-1',
   r2Bucket: 'nuk-cafe-production-media',
   mail: { from: 'no-reply@mail.angder.app', fromName: 'Angder' },
-  // Sentry's DSN (D330), public. Empty: error tracking is off and the browser's source maps aren't made.
+  // Sentry's DSN (D331), public. Empty: error tracking is off and the browser's source maps aren't made.
   sentryDsn: '',
 }
 
@@ -195,7 +195,7 @@ const PRODUCTION_RATE_LIMITS = RATE_LIMITS.map(limit => ({
 const WORKER_LIMITS = { cpu_ms: 10_000 }
 
 /**
- * Source maps for Sentry (D330): the server's as always; the browser's only with a DSN, without a link
+ * Source maps for Sentry (D331): the server's as always; the browser's only with a DSN, without a link
  * to them in the scripts. `moveBrowserSourceMaps` takes them out of what visitors can download.
  */
 const sourceMaps = (sentryDsn: string) => ({ server: true, client: sentryDsn ? 'hidden' as const : false })
@@ -415,7 +415,7 @@ export default defineNuxtConfig({
       // NUXT_PUBLIC_CONTACT_EMAIL: the address on the Terms and Privacy pages. Empty: they say it will be
       // added. Deployed environments set it in `wrangler.vars` too.
       contact: { telegram: '', email: '' },
-      // NUXT_PUBLIC_SENTRY_DSN: where unexpected errors are reported (D330). Empty: nothing is loaded or
+      // NUXT_PUBLIC_SENTRY_DSN: where unexpected errors are reported (D331). Empty: nothing is loaded or
       // sent, and the content security policy doesn't name Sentry. Deployed: `sentryDsn` above.
       sentry: { dsn: '', environment: 'local' },
       // NUXT_PUBLIC_CAFE_TIME_ZONE: the zone schedule times are in (one branch, D41).
@@ -527,7 +527,7 @@ export default defineNuxtConfig({
       app.plugins = app.plugins.filter(plugin => !fromAuthModule(plugin.src))
       app.middleware = app.middleware.filter(middleware => !fromAuthModule(middleware.path))
     },
-    // Sentry's code loads at the first error (D330): no hint for browsers to fetch it when idle.
+    // Sentry's code loads at the first error (D331): no hint for browsers to fetch it when idle.
     'build:manifest'(manifest) {
       for (const [id, file] of Object.entries(manifest)) if (id.endsWith('error-tracking.browser.ts')) file.prefetch = false
     },

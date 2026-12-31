@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { publicSourceMaps } from '../../scripts/check-release.mjs'
 import { collectSourceMaps } from '../../scripts/upload-source-maps.mjs'
 
-/** Source maps for Sentry (D330): sent under the names the reports use, never among the public files. */
+/** Source maps for Sentry (D331): sent under the names the reports use, never among the public files. */
 
 let folder: string
 beforeEach(() => {

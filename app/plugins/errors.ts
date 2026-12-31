@@ -19,7 +19,7 @@ function errorArea(path: string): ClientErrorReport['area'] {
  * In the browser, each one is also reported to the server (D149, `POST /api/client-errors`, into
  * Workers Logs), so an error on a customer's phone or a counter tablet doesn't go unseen. Our API's
  * own failures aren't: the server logged them already. With a Sentry DSN set it goes there too, with
- * its stack and without its text (D330).
+ * its stack and without its text (D331).
  */
 export default defineNuxtPlugin({
   name: 'errors',

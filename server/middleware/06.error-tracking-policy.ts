@@ -1,7 +1,7 @@
 import { trackingOrigin } from '#shared/error-tracking/dsn'
 
 /**
- * Lets the browser connect to Sentry when a DSN is set (D330): its one address joins `connect-src` of
+ * Lets the browser connect to Sentry when a DSN is set (D331): its one address joins `connect-src` of
  * the policy from `nuxt.config.ts`, which the route rules have set by now. Here and not there, so the
  * one setting switches both and they can't disagree. Without a DSN the policy stays as it is.
  */

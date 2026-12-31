@@ -411,7 +411,7 @@ All in `server/utils/`. Routes get them by auto-import; features import them exp
 | `query.ts` | `inTenant`, `byId`, `atVersion`, `withStatus`, `searchIn`, `byName`, `firstRow`, `withPage`, `readPage`, `hasAny`, `nextPosition`, `snapshotRows`, `captureSnapshotGuard`, `TenantTable`, `KeyedTable`, `VersionedTable`, `PageQuery` | Repository conditions and reads ([repository standard → Shared helpers](./repositories.md#shared-helpers), D194) |
 | `ids.ts` | `newId()` | UUID v7 for our tables |
 | `time.ts` | `toIso` | Instants in responses |
-| `error-tracking.ts` | `trackServerError(error, { event } or { job })` | Sends an unexpected error to Sentry when a DSN is set (D330); Nitro's `error` hook and `runJob` call it, so a route or service doesn't. Never throws |
+| `error-tracking.ts` | `trackServerError(error, { event } or { job })` | Sends an unexpected error to Sentry when a DSN is set (D331); Nitro's `error` hook and `runJob` call it, so a route or service doesn't. Never throws |
 | `log.ts` | `log(level, message, fields, event?)` | Structured logs with the request id; secret-looking keys are redacted |
 | `db.ts` | `useDb()` | The NuxtHub database, **routes and tasks only** (it imports `hub:db`, which tests can't load) |
 | `idempotency.ts` | `readIdempotencyKey(event)` | The `Idempotency-Key` header of an action that must not apply twice (400 when missing) |

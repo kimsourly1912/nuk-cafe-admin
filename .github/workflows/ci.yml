@@ -241,7 +241,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      # Readable stack traces (D330). Skipped until the owner sets these. Only a wish: Sentry being away
+      # Readable stack traces (D331). Skipped until the owner sets these. Only a wish: Sentry being away
       # must not fail a deploy that already happened.
       - name: Send the source maps to Sentry
         continue-on-error: true
@@ -423,7 +423,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      # Readable stack traces (D330). Skipped until the owner sets these. Only a wish: Sentry being away
+      # Readable stack traces (D331). Skipped until the owner sets these. Only a wish: Sentry being away
       # must not fail a deploy that already happened.
       - name: Send the source maps to Sentry
         continue-on-error: true

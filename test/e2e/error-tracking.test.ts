@@ -7,7 +7,7 @@ import { setupE2e } from './support/mock-api'
 
 await setupE2e()
 
-// Error tracking (D330) in the real build: `e2eHost` has no DSN, `sentryAppHost` sends to a stand-in.
+// Error tracking (D331) in the real build: `e2eHost` has no DSN, `sentryAppHost` sends to a stand-in.
 
 const off = inject('e2eHost')
 const on = inject('sentryAppHost')

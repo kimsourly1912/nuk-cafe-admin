@@ -95,7 +95,7 @@ export function builtSecrets(code) {
   return [...new Set([...code.matchAll(/["']?\b(betterAuthSecret|qrSecret|clientSecret|webhookSecret|botToken|encryptionKey)["']?\s*:\s*(["'`])(?!\2)/g)].map(match => match[1]))]
 }
 
-/** The browser's source maps go to Sentry (D330), never to visitors. */
+/** The browser's source maps go to Sentry (D331), never to visitors. */
 export function publicSourceMaps(root) {
   const maps = readdirSync(join(root, '.output/public'), { recursive: true }).filter(name => name.endsWith('.map'))
   return maps.length ? [`${maps.length} source maps are among the public files, e.g. ${maps[0]}`] : []

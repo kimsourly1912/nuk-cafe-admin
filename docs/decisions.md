@@ -3948,7 +3948,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternatives:** a read-only R2 key over S3: it can't write even by mistake, but it is one more secret to keep and renew; the bucket's lock rules already stop early deletion. Looking right after 03:17: the backup's own retries can take hours. R2 event notifications: they can't report a file that never came.
 - **Consequences:** a changed limit needs two edits. The watchdog must be deployed again by hand. The binding works only while the bucket is in the same Cloudflare account. Follow-up to D224, D225 and D327.
 
-### D330: Unexpected errors go to Sentry, without their text (2026-12-31)
+### D331: Unexpected errors go to Sentry, without their text (2026-12-31)
 
 - **Context:** the owner wants one grouped issue with a stack trace in our own source when a page or the server breaks. Workers Logs have the errors (D149), but nobody is told and nothing is grouped. The plan is Sentry's free one: one user, 5,000 errors a month.
 - **Decision:**

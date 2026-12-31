@@ -6,7 +6,7 @@ import { createTestDb, ensureTenant } from '#server/tests/support/db'
 import type { FakeSentry } from '#server/tests/support/fake-sentry'
 import { startFakeSentry } from '#server/tests/support/fake-sentry'
 
-/** Server errors sent to a local stand-in for Sentry (D330). */
+/** Server errors sent to a local stand-in for Sentry (D331). */
 
 const POLICY = 'default-src \'self\'; connect-src \'self\' blob:; object-src \'none\''
 let sentry: FakeSentry

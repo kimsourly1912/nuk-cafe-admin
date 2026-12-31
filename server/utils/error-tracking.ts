@@ -26,7 +26,7 @@ export function ownServerFile(file: string): string | undefined {
 let reporter: ReturnType<typeof createErrorReporter> | undefined
 
 /**
- * Sends an unexpected server error to Sentry (D330); does nothing without a DSN. Never throws and
+ * Sends an unexpected server error to Sentry (D331); does nothing without a DSN. Never throws and
  * gives up after 3 seconds, so a response never waits for it (`waitUntil`) and a job barely does.
  */
 export async function trackServerError(error: unknown, source: { event?: H3Event } | { job: string }): Promise<void> {

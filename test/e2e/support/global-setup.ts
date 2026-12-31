@@ -18,7 +18,7 @@ declare module 'vitest' {
     fakeBakongUrl: string
     fakeTelegramUrl: string
     telegramAppHost: string
-    /** A server that reports its errors to the stand-in for Sentry (`server/tests/support/fake-sentry.ts`, D330), and what that received. */
+    /** A server that reports its errors to the stand-in for Sentry (`server/tests/support/fake-sentry.ts`, D331), and what that received. */
     sentryAppHost: string
     fakeSentryUrl: string
     /** The customer site's seeded data (`seed.ts`, D95). */
