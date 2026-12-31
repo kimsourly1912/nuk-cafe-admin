@@ -35,7 +35,7 @@ const { user, isLoggedIn, logout } = useAuth()
 | `isLoggedIn` | `ComputedRef<boolean>` | |
 | `mustChangePassword` | `ComputedRef<boolean>` | On a temporary password: only the change-password page is available. |
 | `checked` | `Readonly<Ref<boolean>>` | Whether the session has been checked against the server at least once. |
-| `fetchSession()` | `() => Promise<SessionUser \| null>` | Calls `GET /api/admin/me`. **Never throws.** Signed out (401) or signed in without admin access (403) makes the user `null`; any other failure keeps the user and sets `sessionError` (D258). Only the latest read for the current identity is applied. |
+| `fetchSession()` | `() => Promise<SessionUser \| null>` | Calls `GET /api/admin/me`. **Never throws.** Signed out (401) or signed in without admin access (403) makes the user `null`; any other failure keeps the user and sets `sessionError` (D258). Only the latest read for the current identity is applied. A tab that comes back calls it again, at most once a minute (D334). |
 | `sessionError` | `Readonly<Ref<ApiError \| undefined>>` | The last session read failed (network, server): the middleware doesn't read again by itself, and the sign-in page offers Retry. Cleared by a successful read |
 | `generation` | `Readonly<Ref<number>>` | The shared identity generation (`useSessionIdentity`, below) |
 | `resetSession(signedOut?)` | `(boolean?) => void` | Invalidates earlier reads and clears this workspace's session only; the session boundary calls it for the other workspaces on an identity change (D258) |

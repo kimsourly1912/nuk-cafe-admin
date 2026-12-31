@@ -86,7 +86,7 @@ Lists stay current in three ways. This is the model TanStack Query, SWR and Pini
 
 1. **A save in another tab of this browser** refreshes the same lists in every other tab **at once**, whether the tab is in the background or in a window side by side. `invalidate()` sends the feature names (never data) over a `BroadcastChannel`.
 2. **Returning to the tab** refetches data loaded **more than 5 seconds ago**. This covers changes made by other staff on other devices.
-3. **The connection coming back** refetches everything loaded.
+3. **The connection coming back** refetches everything loaded, and so does **a page the browser brings back from its back/forward cache**, however young its data is (D334).
 
 Reference data (categories, option sets, add-on groups, availability rules, branch options; on the customer site the menu and its branches) is also **kept between visits** for a minute (D173): opening it again shows it without a request; after a minute it's shown and refetched behind it. Any change we know of (a save here or in another tab) means the kept copy is never shown again.
 
@@ -110,7 +110,7 @@ Source: `app/plugins/data-freshness.client.ts` (VueUse `useBroadcastChannel`, `u
 | Connection lost → back | Every loaded query refetches (and the offline banner hides) |
 | Refetch while rows are shown | Old rows stay on screen, dimmed under the header's moving bar (`<RefreshBar>`, D206); `refreshing` is true, not `loading` |
 | Refetch while a form is open | Form input is untouched (forms copy data into their own state). The list behind it updates |
-| Session expired while away | The refetch gets 401 → redirect to login (see [Session loss](#session-loss)) |
+| Session expired while away | The refetch gets 401 → redirect to login (see [Session loss](#session-loss)). A workspace page also checks its session itself: see "A workspace tab comes back" there |
 | Browser without `BroadcastChannel` | Only return-to-tab and reconnect refetches (every supported browser has it: Safari ≥ 15.4) |
 | Malformed message on the channel | Ignored (must be `{ features: string[] }`) |
 
@@ -214,7 +214,8 @@ When leaving happens anyway (a crash, a dropped tab, an expired session), the **
 | Session expired (401 from any request) | The identity ends (`useSessionIdentity().change('logout')`, `plugins/api.ts`) → redirect to `/admin/login?redirect=<current page>`. No refresh or retry: Better Auth keeps a live session's cookie fresh itself, so a 401 means it's over. **No unsaved-changes dialog**: staying isn't possible. Open form modals close, toasts clear (see the transition contract below) |
 | A workspace sign-in ended (401 `SESSION_EXPIRED`: a day from sign-in (D243), 30 days kept (D286), or five wrong passwords in Confirm it's you (D246)), on arrival or mid-use | Same as a 401, and the admin, counter or console sign-in page shows the server's sentence above the form (`<SignInEndedAlert>`, `role="status"`): "Your sign-in has ended. For security, sign in again to continue." It goes when that page is left, signed in or not; a plain 401 shows nothing. Typical case: an owner signed in on the menu more than a day ago opens **Admin workspace** from the account menu (D299; e2e `auth.test.ts` → "an ended sign-in says why", `session.test.ts`) |
 | Admin access removed mid-session (403 `NOT_ADMIN`; changing someone's access or disabling them also deletes their sessions, so usually a 401) | Same as a 401 |
-| The session ends while checkout is open | The cart stays and `useCheckout` asks for its prices again, so the page comes back ready to order as a guest (e2e `shop-checkout.test.ts`) |
+| The session ends while checkout is open | An account's order leaves the screen and waits for its next sign-in: "Your order is empty" says so, with **Sign in**, which comes back to checkout (D334). A guest's stays, and `useCheckout` asks for its prices again (e2e `shop-checkout.test.ts`) |
+| A workspace tab comes back (D334) | It checks its session with the same `GET …/me` as on opening: when the last answer is a minute old or more, so at most once a minute per tab, and always when the browser restores the page from its back/forward cache. Signed out, or a support visit that ended: its sign-in. No answer (offline, 429, 500) signs nobody out, and the next return asks again. The counter's branch picker checks at every return by itself. The customer site needs no extra request: its account is a query (`plugins/session-return.client.ts`, e2e `session-return.test.ts`) |
 | Many requests fail at once | One session change: `plugins/api.ts` ends the identity only while someone is still signed in, so the later 401s change nothing |
 | A customer signs in on the admin (or counter) sign-in | `/api/admin/me` answers 403 and `/api/me/cafes` names no cafe; the account is signed out again and the form says "This account doesn't have access to the admin app." (e2e `auth.test.ts`, both `NOT_ADMIN` and the route gate's `FORBIDDEN`; `counter.test.ts` on the real server) |
 | A manager, staff member or another cafe's owner signs in on the admin sign-in (or another cafe's staff on the counter's) | 403, but `/api/me/cafes` names a way on: the account **stays signed in** and `<WorkspaceRefused>` replaces the form: "No access to the admin app", why, "Signed in as <email>", **Open the counter** (this cafe's), **Your cafes** (another cafe), **Use another account** (signs out, the empty form again) (D239; e2e `your-cafes.test.ts`, `cafes.test.ts` on the real server) |
@@ -233,7 +234,8 @@ When leaving happens anyway (a crash, a dropped tab, an expired session), the **
 | Log out with unsaved input | Asks first ([`useLeaveGuard`](./forms.md#useleaveguard)), **before** calling the backend |
 | **Logged out in another tab** | This tab goes to `/admin/login?redirect=<current page>` at once. Unsaved input in this tab is lost without a dialog (the session is gone for every tab) |
 | **Logged in in another tab** | Tabs waiting on `/admin/login` continue to their `redirect` target. Logged-in tabs re-read the session (it may be a different staff member now) |
-| Session expires in one tab | Only that tab redirects. The others find out on their next request (not broadcast) |
+| Session expires in one tab | Only that tab redirects. The others find out on their next request or return (not broadcast) |
+| Two tabs sign in to two accounts within seconds | The browser keeps one sign-in, the last answer's. That answer always reaches the other tabs, and every tab reads the account again and shows that one, the tab whose sign-in was overtaken too (D334; e2e `two-accounts.test.ts`) |
 | After login | Back to the `redirect` page. Only this cafe's admin pages: `/c/<slug>/admin/x` is allowed; another cafe's, `//other-site.com`, `https://…`, a customer-site path and anything else go to this cafe's `/admin` (`loginRedirectTarget`). Blocks open redirects through crafted login links |
 | A customer-site tab (any path outside `/admin`, D93) | Never reads the admin session: no login redirect, no password-change redirect, and another tab's login or logout rechecks its public account controls without reading a workspace session (`isAdminPath`; e2e `shop-menu.test.ts` checks `/admin/me` is never called) |
 
@@ -255,7 +257,7 @@ Any identity change (login, logout, expiry, a different staff member via another
 | Voluntary logout | Signed out here first, then straight to login with no `?redirect=`: the home page isn't opened and nothing is read after the sign-out (the same for the counter and the console). The page being left stays as it was until login replaces it; the identity is cleared after that (`page:finish`, at most 2 s), so its empty states never flash (e2e `session.test.ts`) | `useWorkspaceSession().leaveSignedOut` sets `signingOut`, which the session-lost watcher in `plugins/api.ts` and the sign-in pages' "already signed in" redirect skip |
 | Session lost on a workspace page (expired, logged out in another tab) | Until the redirect to sign-in lands, the shell shows the skeleton instead of the page without its session and data | `app.vue` (`sessionEnded`) |
 | Use another account (`<WorkspaceRefused>`) | A sign-out like any other: this tab forgets the account and the other tabs are told | `identity.change('logout')` |
-| Carts and notes of the customer site | Emptied for every cafe, in every open tab, after a voluntary sign-out (a workspace's too) or an account deletion. Kept when a session only ends, and when a guest signs in (D317) | `useSessionIdentity().forgetVisitor()` → hook `app:visitor-left` |
+| Carts and notes of the customer site | Emptied for every cafe, in every open tab, after a voluntary sign-out (a workspace's too) or an account deletion. A session that only ends keeps them for that account, out of sight until it signs in again; a guest's join the account they sign in to (D317, D334) | `useSessionIdentity().forgetVisitor()` → hook `app:visitor-left` |
 | Open overlays (form modals, confirmations) | Closed | `useOverlay().closeAll()` |
 | Toasts ("Reopen" drafts, "Retry failed") | Cleared | `useToast().clear()` |
 | Mutation errors, results, "removed" marks | Reset; in-flight calls and record locks stay until they settle | `resetMutationOutcomes()` |
@@ -329,6 +331,7 @@ Tests: e2e `shop-account.test.ts`; unit `app/features/account/tests/account.test
 
 | Case | Behavior |
 |---|---|
+| Whose order it is (D334) | A visitor's, a guest's included, is kept by branch; an account's by account and branch (`cartKey`, `app/features/menu/utils/cart.ts`). Nobody sees another account's. Signing in adds the visitor's to the account's, on whatever page (`adoptCarts`) |
 | Opening Review order | The order kept in this browser, priced by the server (`POST /api/public/checkout/quote`); skeleton totals until the answer. Empty: the shopping-bag illustration, "Your order is empty", "Add some delicious items from our menu to get started." and Back to the menu |
 | A quantity changed or a line removed | Priced again (the running request is cancelled, D30). Typing a note doesn't ask again: notes never change a price |
 | A line that can't be ordered (sold out, gone) | Marked on the line with Remove; the button is off with "Remove the unavailable items to continue." |
@@ -336,8 +339,8 @@ Tests: e2e `shop-account.test.ts`; unit `app/features/account/tests/account.test
 | Signed out, or a guest (D156) | "Your name" above the order (filled in from a guest's earlier order) and "Have an account? Sign in" (back to `/checkout` with the order still there). Place order without a name: "Enter your name" on the field, which takes the focus; nothing is sent |
 | Place order with no account and no guest yet | The browser becomes a guest (`/api/auth/sign-in/anonymous`), then the order is placed with the name. Later orders on this browser are the same guest's |
 | An account, verified or not | Places under its own name: no name field (D156: verification no longer gates ordering) |
-| The session ended while placing (401) | "Your session ended. Place your order again."; the account is read again, so placing again starts a new guest |
-| A guest signs in or creates an account on this browser | "Add 1 order from this device to your account?" above the page: **Add to my account** or **No** (D317). Nothing moves without a yes. Their cart stays |
+| The session ended while placing (401) | A guest: "Your session ended. Place your order again."; the account is read again, so placing again starts a new guest. An account: its order waits for its next sign-in (D334) |
+| A guest signs in or creates an account on this browser | "Add 1 order from this device to your account?" above the page: **Add to my account** or **No** (D317). Nothing moves without a yes. Their cart joins the account's (D334) |
 | A guest signs in or up while the answer to their order was lost | Checkout still knows about it: the order can't be placed again until the customer checks Your orders or presses **Continue with a new order** (D317) |
 | "Not you?" beside a guest's name (also in the account menu on a phone and on Your orders) | Asks, then ends the guest session and removes the name, every cart and its notes, in every open tab (D317) |
 | A price changed since the page showed it | The server refuses (409 `PRICES_CHANGED`); the page asks again and shows "Prices have changed" with the old unit price struck through and the new total on the button: pressing it again accepts them. Nothing is placed at a price the customer didn't see. The struck-through total is the old prices for the lines and quantities on the page now, and leaves when no line on it changed price |

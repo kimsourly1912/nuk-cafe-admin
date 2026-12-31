@@ -3998,3 +3998,14 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **The bot stays in a chat** that a cafe has connected or is confirming, and its rights are asked again at confirm. Only a promotion that ended or is gone, a pause or a plan without promotions cancels a planned post.
 - **Alternatives:** for the limit, a stored mark on each order: it needs a migration and goes stale when the email is confirmed. The lookup by account id read 130 rows instead of 100 at a branch with 100 orders in play, at the same speed, and a confirmed buyer's order reads one.
 - **Consequences:** when two merges land together the first staging run stops, red, and the second deploys. A production run must be started again when main moves before its approval. No migration.
+
+### D334: Shared phones and photos (2026-12-31)
+
+- **Context:** cafes and customers share phones. D317 empties the browser's carts when a person leaves; a sign-in can also end by itself. Photos carry data that doesn't show.
+- **Decision** (owner; changes D317 and D310):
+  - **A cart belongs to a visitor or to an account.** The stored order is keyed by branch for a visitor (signed out or a guest) and by account and branch for an account. A sign-in that ends leaves the account's order out of sight until it signs in again; checkout says one is waiting. A visitor's orders join the account they sign in to. A voluntary sign-out, an account deletion and "Not you?" still empty all of them.
+  - **Every poster is drawn again in the browser**, at its own shape and at most 2,400 px, also one that is ready or kept whole: hidden data (place, device) stays on the person's device. One the browser can't open is refused. Menu photos and logos already were.
+  - **A workspace tab that comes back checks its session** with the `GET …/me` it has, at most once a minute, and each time the browser restores the page from its back/forward cache. A failed check signs nobody out.
+  - **The last sign-in's answer decides for every tab.** It is always announced, also when another tab signed in meanwhile, and before the tab reads the account itself.
+- **Alternatives:** emptying the cart when a session ends: a customer whose sign-in expired would lose their order. A check at every tab switch, or a timer: requests all day for a rare change. Removing the hidden data on the server: it would decode images in the Worker, and the data would have left the device.
+- **Consequences:** a guest is a visitor, so their cart stays on the device when their guest session ends. Two tabs signing in through Google at the same moment aren't tested. No migration.

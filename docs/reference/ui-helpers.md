@@ -855,7 +855,7 @@ const cropped = await useOverlay().create(ImageCropModal, { destroyOnClose: true
 | `title`, `description` | The dialog's heading and line (default "Crop photo") |
 | `maxEdge` | The cropped file's longest side, at most (default 1600) |
 | `quality` | The encoder's quality, 0 to 1 (default as for every upload; the poster uses 0.92 to keep text sharp) |
-| `keepLabel` | Adds a button that closes with the picked `file` itself, uncropped: for designs that must stay whole (the promotion poster's "Keep whole poster") |
+| `keepLabel` | Adds a button that closes with the picked `file` itself, uncropped: for designs that must stay whole (the promotion poster's "Keep whole poster"). Redraw it with `redrawPhoto` before uploading: the file still has its hidden data (D334) |
 
 ---
 
