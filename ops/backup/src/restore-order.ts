@@ -53,7 +53,11 @@ export function orderDumpForRestore(dump: string): OrderedDump {
     if (/^PRAGMA defer_foreign_keys/i.test(statement)) head.push(statement)
     else if (statement.startsWith('CREATE TABLE') && name && !name.startsWith('sqlite_')) tables.set(name, statement)
     else if (/^CREATE (UNIQUE )?INDEX/.test(statement)) indexes.push(statement)
-    else if (statement.startsWith('INSERT INTO') && name && tables.has(name)) rows.set(name, [...(rows.get(name) ?? []), statement])
+    else if (statement.startsWith('INSERT INTO') && name && tables.has(name)) {
+      const tableRows = rows.get(name)
+      if (tableRows) tableRows.push(statement)
+      else rows.set(name, [statement])
+    }
     else tail.push(statement)
   }
 

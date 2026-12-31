@@ -101,6 +101,17 @@ describe('ordering a D1 backup for restore', () => {
     expect(statements(orderDumpForRestore(DUMP).sql)).toEqual(statements(DUMP))
   })
 
+  it('orders tables of many rows in moments, each table\'s rows as they were', () => {
+    const rows = (table: string) => Array.from({ length: 40_000 }, (_, i) => `INSERT INTO "${table}" ("id") VALUES(${i});`)
+    const child = 'CREATE TABLE `child` (`id` integer REFERENCES `parent`(`id`));'
+    const parent = 'CREATE TABLE `parent` (`id` integer PRIMARY KEY);'
+    const started = performance.now()
+    const { sql } = orderDumpForRestore([child, ...rows('child'), parent, ...rows('parent')].join('\n'))
+    // About 0.1 s. Copying a table's earlier rows for each new one takes over 10 s.
+    expect(performance.now() - started).toBeLessThan(4000)
+    expect(sql === `${[child, parent, ...rows('parent'), ...rows('child')].join('\n')}\n`).toBe(true)
+  })
+
   it('refuses a truncated dump instead of loading part of it', () => {
     expect(() => orderDumpForRestore(`${DUMP}\nINSERT INTO "user" ("id","name") VALUES('usr_2',`)).toThrow('middle of a statement')
   })
