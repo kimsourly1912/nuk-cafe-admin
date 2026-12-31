@@ -155,7 +155,7 @@ export const counterSessionProcedures = api.counter.session.router({
     const { user } = await workspaceSession(event)
     const db = useDb()
     const session = await counterSession(db, user, tenant.id)
-    await recordWorkspaceVisit(db, tenant.id, user!.id).catch(error => log('warn', 'Workspace visit not recorded', { error: String(error) }, event))
+    await recordWorkspaceVisit(db, tenant.id, user!.id).catch(error => log('warn', 'Workspace visit not recorded', { error }, event))
     const { features } = await sessionPlan(db, tenant.id)
     return { ...session, plan: { features } }
   }),
@@ -177,7 +177,7 @@ export const adminSessionProcedures = api.admin.session.router({
     const db = useDb()
     try {
       const session = await adminSession(db, user, tenant.id)
-      await recordWorkspaceVisit(db, tenant.id, user!.id).catch(error => log('warn', 'Workspace visit not recorded', { error: String(error) }, event))
+      await recordWorkspaceVisit(db, tenant.id, user!.id).catch(error => log('warn', 'Workspace visit not recorded', { error }, event))
       return { ...session, supportAllowedUntil: (await tenantSupport(db, tenant.id))?.expiresAt ?? null, plan: await sessionPlan(db, tenant.id) }
     }
     catch (error) {

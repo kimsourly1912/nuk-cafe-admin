@@ -161,7 +161,7 @@ async function leaveQuietly(api: Api, chatId: string) {
     await api.leaveChat(chatId)
   }
   catch (error) {
-    log('warn', 'Telegram: could not leave a chat', { error: String(error) })
+    log('warn', 'Telegram: could not leave a chat', { error })
   }
 }
 
@@ -172,7 +172,7 @@ async function reply(api: Api, chatId: number | string, text: string) {
     await api.sendMessage(chatId, text)
   }
   catch (error) {
-    log('warn', 'Telegram: could not reply', { error: String(error) })
+    log('warn', 'Telegram: could not reply', { error })
   }
 }
 
@@ -278,7 +278,7 @@ async function deliver(db: Db, api: Api, row: repo.DestinationRow, message: Outg
   }
   catch (error) {
     if (isBlockedError(error)) await repo.markBlocked(db, row.chatId, now)
-    log('warn', 'Telegram: a message was not delivered', { destinationId: row.id, error: String(error) })
+    log('warn', 'Telegram: a message was not delivered', { destinationId: row.id, error })
     throw sendFailure(error, row.title)
   }
 }

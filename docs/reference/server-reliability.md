@@ -101,6 +101,14 @@ The response can legitimately show the state just before a concurrent payment, c
 
 `log` keeps the request pathname without queries/fragments and masks table/reset/verification token segments. It recursively redacts password/token/cookie/session/authorization/API-key/signature fields, strips URL credentials/query/fragment (including Telegram bot-token paths), and masks common credential assignments/header text in strings. Strings are capped at 4,000 characters, each object/array at 50 entries, and nesting at six levels; cycles and bigint/Error values serialize safely. Trusted context cannot be overwritten by caller fields. This is defense in depth: callers still must not pass bodies or secret values, including opaque free-form secrets the logger cannot recognize.
 
+A failed query (Drizzle's `Failed query: <sql>` error, alone, wrapped or as a cause) is written without its values by `server/utils/query-values.ts`. Pass the error itself, `log('warn', '…', { error })`, and use `errorText(error)` where only text fits.
+
+| Edge case | Behavior | Test |
+|---|---|---|
+| A value holds commas, quotes, new lines or a line that looks like a stack line | It is gone; the SQL, the reason and our stack lines stay | `server/tests/query-values.test.ts` |
+| A caller passes the error's text or stack as a string | Everything after `params:` is dropped, the stack lines too: nothing marks where the values end | same |
+| The database's reason or a wrapper's message repeats a value | The value is taken out; names that are in the SQL stay | same |
+
 ## Maintenance
 
 `expireIdempotencyKeys(db, now?, limit = 500)` deletes one bounded batch. Its daily task repeats batches for up to five seconds; remaining backlog waits for the next run.

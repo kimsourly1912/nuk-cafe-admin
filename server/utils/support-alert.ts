@@ -17,6 +17,6 @@ export function alertSupportOpened(event: H3Event, tenantId: string, visit: { vi
     const name = (await accountIdentities(db, [visit.userId])).get(visit.userId)?.name ?? null
     const ids = await queueSupportOpenedAlert(db, tenantId, visit.visitId, { name, expiresAt: new Date(visit.expiresAt) }, tenant ? cafeSiteUrl(tenant.slug) : undefined)
     await deliverDue(db, telegramApi(settings), undefined, { ids, budgetMs: 5000 })
-  })().catch(error => log('warn', 'Could not tell the cafe that support was opened', { error: error instanceof Error ? error.message : String(error) }, event))
+  })().catch(error => log('warn', 'Could not tell the cafe that support was opened', { error }, event))
   event.waitUntil(work)
 }

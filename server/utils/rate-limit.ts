@@ -191,7 +191,7 @@ async function refuseWhenLimited(event: H3Event, who: 'connection' | 'account', 
     outcome = await check()
   }
   catch (error) {
-    log('warn', 'Rate limiter unavailable; request allowed', { error: String(error) }, event)
+    log('warn', 'Rate limiter unavailable; request allowed', { error }, event)
     return
   }
   if (outcome.limited) {

@@ -3,6 +3,7 @@ import { IMAGE_MAX_BYTES, PHOTO_PLACEHOLDER_MAX_LENGTH, PHOTO_SIZES, PHOTO_SOURC
 import type { Db, Statement } from '#server/utils/batch'
 import { requireOneChange, tryGuardedBatch } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
+import { errorText } from '#server/utils/query-values'
 import type { Actor } from '#server/features/identity'
 import { auditStatement } from '#server/features/platform'
 import { imageTooLarge, mediaNotAvailable, noFile, photoNotFound, photoRefused, smallCopyRefused, unsupportedImage } from './media.errors'
@@ -220,7 +221,7 @@ export async function purgeExpiredUploads(db: Db, store: ObjectStore, options: {
       await removeObject(db, store, pending.tenantId, pending.objectKey)
     }
     catch (error) {
-      report.objectErrors.push({ objectKey: pending.objectKey, error: String(error) })
+      report.objectErrors.push({ objectKey: pending.objectKey, error: errorText(error) })
     }
   }
   for (const asset of await repo.dueExpiredTemporary(db, before, options.limit ?? 100)) {
@@ -236,7 +237,7 @@ export async function purgeExpiredUploads(db: Db, store: ObjectStore, options: {
         await removeObject(db, store, asset.tenantId, objectKey)
       }
       catch (error) {
-        report.objectErrors.push({ objectKey, error: String(error) })
+        report.objectErrors.push({ objectKey, error: errorText(error) })
       }
     }
   }
@@ -265,7 +266,7 @@ export async function deleteUploads(db: Db, tenantId: string, store: ObjectStore
         await removeObject(db, store, asset.tenantId, objectKey)
       }
       catch (error) {
-        report.objectErrors.push({ objectKey, error: String(error) })
+        report.objectErrors.push({ objectKey, error: errorText(error) })
       }
     }
   }

@@ -11,7 +11,7 @@ async function check(event: H3Event, until: Date): Promise<HealthAnswer | null> 
     return await healthAnswer(useDb(), { notificationMaxAgeSeconds: Number(maintenance.notificationMaxAgeSeconds), deliveryMaxAgeSeconds: Number(maintenance.deliveryMaxAgeSeconds) }, until)
   }
   catch (error) {
-    log('error', 'Health check: dependency unavailable', { error: String(error) }, event)
+    log('error', 'Health check: dependency unavailable', { error }, event)
     return null
   }
 }

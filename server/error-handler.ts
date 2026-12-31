@@ -25,7 +25,7 @@ async function alertServerError(info: { method: string, path: string, status: nu
     await queueServerErrorAlert(useDb(), tenantId, info)
   }
   catch (failure) {
-    log('warn', 'Could not queue the server error alert', { error: failure instanceof Error ? failure.message : String(failure) }, event)
+    log('warn', 'Could not queue the server error alert', { error: failure }, event)
   }
 }
 
@@ -41,7 +41,7 @@ export default defineNitroErrorHandler(async (error, event) => {
   const requestId = event.context.requestId as string | undefined
   const { status, body, isServerError } = toErrorResponse(error, requestId)
   if (isServerError) {
-    log('error', 'Unhandled error', { status, error: error.message, cause: String(error.cause ?? ''), stack: error.stack }, event)
+    log('error', 'Unhandled error', { status, error }, event)
     const tenantId = alertTenantOf(event.context)
     if (tenantId) event.waitUntil(alertServerError({ method: event.method, path: event.path, status, requestId: requestId ?? null }, tenantId, event))
   }

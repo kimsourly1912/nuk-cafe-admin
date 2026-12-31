@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   const result = await chatWithAssistant(useDb(), actor, settings, model, input, {
     sampleData: useRuntimeConfig(event).public.sampleData.enabled,
     waitUntil: promise => event.waitUntil(promise),
-    onProviderError: error => log('error', 'AI provider failed', { provider: settings.provider, model: settings.model, error: String(error) }, event),
+    onProviderError: error => log('error', 'AI provider failed', { provider: settings.provider, model: settings.model, error }, event),
   })
   // No reasoning to the browser: the chat never shows it, and it would come back in the history (audit S1).
   return result.toUIMessageStreamResponse({ sendReasoning: false, onError: () => AI_UNAVAILABLE_MESSAGE })
