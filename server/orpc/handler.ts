@@ -5,6 +5,7 @@ import type { ApiContext } from './base'
 import { bodyLimitOf, LARGE_BODIES, pathParams, toApiError } from './bridge'
 import { apiRouter } from './router'
 import { apiError, ErrorCodes } from '#server/utils/errors'
+import { requireKnownMethod } from '#server/utils/http-methods'
 import { procedureCostGroup } from '#server/utils/cost-groups'
 import { worksWhilePaused } from '#server/utils/paused-cafe'
 import { readLimitedBody } from '#server/utils/request-body'
@@ -13,7 +14,6 @@ import { MAX_JSON_BYTES } from '#server/utils/validation'
 /** Where the error a procedure threw waits for Nitro's error handler (see `handleApiRequest`). */
 const THROWN = Symbol('api:thrown')
 const BODYLESS_METHODS = new Set(['GET', 'HEAD', 'DELETE', 'OPTIONS'])
-const METHODS = new Set([...BODYLESS_METHODS, 'POST', 'PUT', 'PATCH'])
 
 type EventContext = H3Event['context'] & { [THROWN]?: unknown }
 
@@ -48,7 +48,7 @@ const handler = new OpenAPIHandler<ApiContext>(apiRouter, {
  * A method no API here uses is 405 first: `Request` refuses to be built with some of them (TRACE).
  */
 export async function handleApiRequest(event: H3Event): Promise<Response | undefined> {
-  if (!METHODS.has(event.method)) throw createError({ statusCode: 405 })
+  requireKnownMethod(event)
   const result = await handler.handle(await toRequest(event), { prefix: '/api', context: { event } })
   if (!result.matched) return undefined
   const thrown = (event.context as EventContext)[THROWN]

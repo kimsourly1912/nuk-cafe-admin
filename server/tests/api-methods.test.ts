@@ -23,6 +23,18 @@ describe('an HTTP method the API does not support', () => {
     expect(toErrorResponse(error, 'request-1')).toEqual({ status: 405, isServerError: false, body: { statusCode: 405, message: 'Not found.', data: { code: 'NOT_FOUND', message: 'Not found.', requestId: 'request-1' } } })
   })
 
+  it.each(['TRACE', 'CONNECT', 'PROPFIND'])('%s to the auth library\'s address is the same 405, before its route', async (method) => {
+    vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+    const { default: middleware } = await import('#server/middleware/07.auth-methods')
+    const ask = (path: string, asked = method) => () => (middleware as unknown as (event: { method: string, path: string }) => void)({ method: asked, path })
+    for (const path of ['/api/auth', '/api/auth/', '/api/auth?x=1', '/api/auth/get-session', '/api/auth/sign-in/email?x=1']) {
+      expect(ask(path)).toThrow(expect.objectContaining({ statusCode: 405 }))
+      for (const known of ['GET', 'POST', 'OPTIONS', 'HEAD']) expect(ask(path, known)).not.toThrow()
+    }
+    // Other addresses answer it themselves.
+    expect(ask('/api/authors')).not.toThrow()
+  })
+
   it('a method another address uses is still 404 here', async () => {
     expect(await askApi({ name: '', method: 'PUT', path: '/no-such' }, { slug: 'nuk', branchId: 'b' })).toMatchObject({ code: 'no route' })
   })
