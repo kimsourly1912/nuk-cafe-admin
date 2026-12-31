@@ -12,6 +12,7 @@ import { useAccountActions, useResendVerification } from '../composables/useCust
 import { CAFES_PATH } from '~/utils/account-cafes'
 import { MY_REQUEST_STATUS, shownRequest } from '~/utils/cafe-requests'
 import AppearanceChoice from './AppearanceChoice.vue'
+import LegalLinks from './LegalLinks.vue'
 
 const props = defineProps<{ account: CustomerAccount }>()
 const emit = defineEmits<{ close: [], delete: [] }>()
@@ -176,5 +177,7 @@ async function signOutNow() {
       class="justify-start"
       @click="emit('close'); emit('delete')"
     />
+    <USeparator />
+    <LegalLinks />
   </div>
 </template>

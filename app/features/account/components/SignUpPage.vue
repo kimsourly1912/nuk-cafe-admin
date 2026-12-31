@@ -228,8 +228,26 @@ function restart(message?: string) {
         :disabled="saving"
         @click="restart()"
       />
+      <!-- In a new tab: the form keeps what was typed. -->
       <p
-        v-else
+        v-if="!codeStep"
+        class="text-center text-sm text-muted"
+      >
+        By creating an account, you agree to our
+        <ULink
+          :to="TERMS_PATH"
+          target="_blank"
+          class="font-medium text-primary underline"
+        >Terms</ULink>
+        and
+        <ULink
+          :to="PRIVACY_PATH"
+          target="_blank"
+          class="font-medium text-primary underline"
+        >Privacy</ULink>.
+      </p>
+      <p
+        v-if="!codeStep"
         class="text-center text-sm text-muted"
       >
         Already have an account?
