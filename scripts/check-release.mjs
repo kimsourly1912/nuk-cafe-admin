@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { runInNewContext } from 'node:vm'
+import ts from 'typescript'
 
 const ENVIRONMENTS = {
   staging: {
@@ -26,6 +26,20 @@ const ENVIRONMENTS = {
     humanCheckKey: '0x4AAAAAAFm5duhYy7YUelxB',
   },
 }
+
+/**
+ * Every setting a built `wrangler.json` may have. Any other is refused (`build` too, which runs a
+ * command): a new setting is checked here before it is used.
+ */
+const WRANGLER_KEYS = [
+  'name', 'main', 'assets', 'routes', 'workers_dev', 'preview_urls', 'placement', 'limits', 'vars', 'triggers',
+  'compatibility_date', 'compatibility_flags', 'observability', 'd1_databases', 'r2_buckets', 'send_email', 'ratelimits',
+]
+
+/** Where the build puts its files, seen from `.output/server`: Nitro's and NuxtHub's own places. */
+const MAIN = 'index.mjs'
+const ASSETS = { binding: 'ASSETS', directory: '../public' }
+const MIGRATIONS = { migrations_table: '_hub_migrations', migrations_dir: 'db/migrations/sqlite/' }
 
 /** The most CPU time one request or scheduled run may use (D329). */
 const CPU_MS = 10_000
@@ -68,6 +82,9 @@ export function limitNames(source) {
   return [...new Set([...source.matchAll(/'(RATE_LIMIT_[A-Z_]+)'/g)].map(match => match[1]))].sort()
 }
 
+/** The same settings in the order of their names, to compare all of them. */
+const sorted = (settings = {}) => Object.fromEntries(Object.entries(settings).sort(([a], [b]) => (a < b ? -1 : 1)))
+
 /** What is wrong with a built `wrangler.json` for this environment; empty when nothing is. */
 export function wranglerProblems(options) {
   const { config, environment, limits } = options
@@ -76,14 +93,19 @@ export function wranglerProblems(options) {
   const same = (what, actual, wanted) => {
     if (JSON.stringify(actual) !== JSON.stringify(wanted)) problems.push(`${what} is ${JSON.stringify(actual)}, expected ${JSON.stringify(wanted)}`)
   }
+  for (const key of Object.keys(config)) {
+    if (!WRANGLER_KEYS.includes(key)) problems.push(`Wrangler setting ${key} is not in this check's list`)
+  }
   same('Worker name', config.name, expected.worker)
+  same('Worker file', config.main, MAIN)
+  same('Public files', sorted(config.assets), sorted(ASSETS))
   same('Routes', config.routes, [{ pattern: expected.domain, custom_domain: true }])
   same('Site address', config.vars?.NUXT_PUBLIC_SITE_URL, `https://${expected.domain}`)
   same('Region', config.placement, { region: expected.region })
   same('workers_dev', config.workers_dev, false)
   same('preview_urls', config.preview_urls, false)
-  same('D1 databases', config.d1_databases?.map(one => [one.binding, one.database_id]), [['DB', expected.database]])
-  same('R2 buckets', config.r2_buckets?.map(one => [one.binding, one.bucket_name]), [['BLOB', expected.bucket]])
+  same('D1 databases', config.d1_databases?.map(sorted), [sorted({ binding: 'DB', database_id: expected.database, ...MIGRATIONS })])
+  same('R2 buckets', config.r2_buckets?.map(sorted), [sorted({ binding: 'BLOB', bucket_name: expected.bucket })])
 
   same('CPU and other Worker limits', config.limits, { cpu_ms: CPU_MS })
 
@@ -103,7 +125,34 @@ export function wranglerProblems(options) {
   return problems
 }
 
-/** The runtime config a built file starts with, or `undefined`: a plain object literal, minified, so read as JavaScript. */
+/** The value of a literal: text, numbers, true and false (minified: `!0`, `!1`), lists and objects of them. Anything else throws. */
+function literalValue(node) {
+  if (ts.isParenthesizedExpression(node)) return literalValue(node.expression)
+  if (ts.isStringLiteralLike(node)) return node.text
+  if (ts.isNumericLiteral(node)) return Number(node.text)
+  if (node.kind === ts.SyntaxKind.TrueKeyword) return true
+  if (node.kind === ts.SyntaxKind.FalseKeyword) return false
+  if (node.kind === ts.SyntaxKind.NullKeyword) return null
+  if (ts.isVoidExpression(node)) return void literalValue(node.expression)
+  if (ts.isPrefixUnaryExpression(node)) {
+    const value = literalValue(node.operand)
+    if (node.operator === ts.SyntaxKind.ExclamationToken) return !value
+    if (node.operator === ts.SyntaxKind.MinusToken) return -value
+  }
+  if (ts.isArrayLiteralExpression(node)) return node.elements.map(literalValue)
+  if (ts.isObjectLiteralExpression(node)) {
+    return Object.fromEntries(node.properties.map((property) => {
+      if (!ts.isPropertyAssignment(property) || ts.isComputedPropertyName(property.name)) throw new Error('Not a plain setting')
+      return [property.name.text, literalValue(property.initializer)]
+    }))
+  }
+  throw new Error('Not a plain value')
+}
+
+/**
+ * The runtime config a built file starts with, or `undefined` when it has none or one that isn't only
+ * plain values. Parsed, never run: the check must not start the code it judges.
+ */
 export function builtRuntimeConfig(code) {
   const start = code.search(/\{\s*"?app"?:\s*\{\s*"?baseURL"?:/)
   if (start < 0) return undefined
@@ -111,7 +160,16 @@ export function builtRuntimeConfig(code) {
   for (const token of code.slice(start).matchAll(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|[{}]/g)) {
     if (token[0] === '{') depth++
     else if (token[0] === '}') depth--
-    if (depth === 0) return runInNewContext(`(${code.slice(start, start + token.index + 1)})`, {}, { timeout: 1000 })
+    if (depth === 0) {
+      const { statements, parseDiagnostics } = ts.createSourceFile('config.js', `(${code.slice(start, start + token.index + 1)})`, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS)
+      if (parseDiagnostics.length || statements.length !== 1 || !ts.isExpressionStatement(statements[0])) return undefined
+      try {
+        return literalValue(statements[0].expression)
+      }
+      catch {
+        return undefined
+      }
+    }
   }
   return undefined
 }

@@ -1,5 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 
 /**
@@ -23,6 +26,19 @@ function secretsIn(part: unknown) {
 }
 /** Steps that run code we didn't write: installing dependencies, and building with them. */
 const runsDependencies = (step: Step) => /^pnpm\/|^actions\/setup-/.test(step.uses ?? '') || /\b(?:install|rebuild|nuxt|(?:pnpm|npm|yarn)\s+(?:run\s+)?build)\b/.test(step.run ?? '')
+/** Steps that change Cloudflare: a deploy, or a database migration. */
+const writes = (step: Step) => /wrangler deploy\b|db:migrate:/.test(step.run ?? '')
+const GUARD = 'Refuse unless this run\'s commit is the newest on main'
+const deployJobs = workflows.flatMap(name => Object.entries(load(name).jobs).filter(([, job]) => job.steps?.some(writes)).map(([id, job]) => [`${name} ${id}`, job] as const))
+
+const bin = mkdtempSync(join(tmpdir(), 'fake-gh-'))
+afterAll(() => rmSync(bin, { recursive: true }))
+/** Runs a step's script as GitHub does (`bash -e -o pipefail`), with `gh` answering `answer`; no answer: it fails. */
+function runStep(step: Step, answer: string | null, env: Record<string, string>) {
+  writeFileSync(join(bin, 'gh'), answer === null ? '#!/bin/sh\nexit 1\n' : `#!/bin/sh\necho '${answer}'\n`, { mode: 0o755 })
+  return spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run!], { encoding: 'utf8', env: { PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', GITHUB_STEP_SUMMARY: '/dev/null', ...env } })
+}
+
 const named = (job: Job, name: string) => job.steps!.findIndex(step => step.name === name)
 
 /** Where a secret reaches further than the step that uses it (D327). */
@@ -130,7 +146,8 @@ describe('GitHub Actions workflows (D244)', () => {
     it('hands over the build of this commit, hidden folder included', () => {
       const upload = build.steps!.find(step => step.uses?.startsWith('actions/upload-artifact@'))!.with
       const download = deploy.steps!.find(step => step.uses?.startsWith('actions/download-artifact@'))!.with
-      const artifact = { name: `${environment}-build-\${{ github.sha }}`, path: '.output' }
+      const commit = environment === 'production' ? 'inputs.rollback || github.sha' : 'github.sha'
+      const artifact = { name: `${environment}-build-\${{ ${commit} }}`, path: '.output' }
       expect(upload).toMatchObject({ ...artifact, 'include-hidden-files': true, 'if-no-files-found': 'error' })
       // No `run-id`: only an artifact of the same run.
       expect(download).toEqual(artifact)
@@ -148,11 +165,50 @@ describe('GitHub Actions workflows (D244)', () => {
     })
   })
 
-  it.each(['staging', 'production'])('sends %s\'s source maps after the deploy, and a failure there never fails it (D331)', (environment) => {
+  describe('only the newest code of main is deployed (D333)', () => {
+    it('covers every deploy', () => {
+      expect(deployJobs.map(([name]) => name)).toEqual(['backup.yml deploy', 'ci.yml deploy-staging', 'ci.yml deploy-production', 'watchdog.yml deploy'])
+    })
+
+    it.each(deployJobs)('%s checks right before its first change', (_, job) => {
+      expect(job.steps![job.steps!.findIndex(writes) - 1]!.name).toBe(GUARD)
+    })
+
+    it.each(deployJobs)('%s stops on an older commit, and when GitHub doesn\'t answer', (_, job) => {
+      const guard = job.steps!.find(step => step.name === GUARD)!
+      const status = (answer: string | null) => runStep(guard, answer, { GITHUB_SHA: 'a'.repeat(40) }).status
+      expect(status('a'.repeat(40))).toBe(0)
+      expect(status('b'.repeat(40))).not.toBe(0)
+      expect(status(null)).not.toBe(0)
+      expect(guard).not.toHaveProperty('if')
+      expect(guard).not.toHaveProperty('continue-on-error')
+    })
+
+    it('older code is checked, built and deployed only by the rollback input, never on staging', () => {
+      const { jobs } = load('ci.yml')
+      const checkouts = Object.entries(jobs).flatMap(([id, job]) => job.steps!.filter(step => step.uses?.startsWith('actions/checkout@')).map(step => [id, (step.with as { ref?: string }).ref]))
+      const ref = '${{ inputs.rollback }}'
+      expect(Object.fromEntries(checkouts)).toEqual({ 'check': ref, 'e2e': ref, 'build-staging': undefined, 'deploy-staging': undefined, 'build-production': ref, 'deploy-production': ref })
+    })
+
+    it('a rollback names a full commit id, older on main, with production ticked', () => {
+      const [check] = load('ci.yml').jobs['verified-release']!.steps!
+      expect(check).toMatchObject({ if: 'inputs.rollback' })
+      const status = (answer: string | null, env: Record<string, string> = {}) => runStep(check!, answer, { GITHUB_SHA: 'a'.repeat(40), ROLLBACK: 'b'.repeat(40), PRODUCTION: 'true', ...env }).status
+      expect(status('ahead')).toBe(0)
+      for (const other of ['identical', 'behind', 'diverged', null]) expect(status(other), String(other)).not.toBe(0)
+      expect(status('ahead', { PRODUCTION: 'false' })).not.toBe(0)
+      for (const id of ['main', 'b'.repeat(7), `${'b'.repeat(40)}x`]) expect(status('ahead', { ROLLBACK: id }), id).not.toBe(0)
+    })
+  })
+
+  it.each(['staging', 'production'])('checks that %s is up right after the deploy; the source maps come last, and a failure there never fails it (D331)', (environment) => {
     const { steps } = load('ci.yml').jobs[`deploy-${environment}`]!
     const upload = steps!.filter(step => secretsIn(step).includes('SENTRY_AUTH_TOKEN'))
     expect(upload).toMatchObject([{ 'run': 'node scripts/upload-source-maps.mjs', 'continue-on-error': true }])
-    expect(steps!.indexOf(upload[0]!)).toBeGreaterThan(named({ steps }, 'Deploy the Worker'))
+    const deployed = named({ steps }, 'Deploy the Worker')
+    expect(named({ steps }, 'Smoke check')).toBe(deployed + 1)
+    expect(steps!.indexOf(upload[0]!)).toBe(deployed + 2)
   })
 
   it('production waits for the checks and its approval (D211)', () => {

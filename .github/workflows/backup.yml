@@ -62,6 +62,17 @@ jobs:
             exit 1
           fi
 
+      # Only the newest code of main is deployed, whenever this run started. Fails too when GitHub can't say.
+      - name: Refuse unless this run's commit is the newest on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [ "$GITHUB_SHA" != "$newest" ]; then
+            echo "::error::This run is for $GITHUB_SHA, but main is at $newest. Nothing was deployed. Start a new run on main."
+            exit 1
+          fi
+
       - name: Deploy the backup Worker
         run: pnpm exec wrangler deploy --config ops/backup/wrangler.jsonc
         env:
