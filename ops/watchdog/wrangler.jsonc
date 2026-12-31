@@ -11,6 +11,9 @@
   "triggers": { "crons": ["* * * * *"] },
   "durable_objects": { "bindings": [{ "name": "WATCHDOG", "class_name": "Watchdog" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Watchdog"] }],
+  // Where the nightly backup goes (ops/backup/wrangler.jsonc → BACKUP_R2_BUCKET). The code only looks
+  // whether a file is there (D329).
+  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "angder-backups" }],
   "version_metadata": { "binding": "VERSION" },
   "vars": { "HEALTH_URL": "https://angder.app/api/health" },
   "observability": { "enabled": true }

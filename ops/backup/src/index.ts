@@ -2,9 +2,10 @@ import { WorkflowEntrypoint } from 'cloudflare:workers'
 import type { WorkflowEvent, WorkflowStep } from 'cloudflare:workers'
 import { NonRetryableError } from 'cloudflare:workflows'
 import { AwsClient } from 'aws4fetch'
-import { backupKeys, cambodiaDate, downloadDump, encryptDump, exportDump, failureText, missingSettings, sendOps, storeCopy, successText } from './backup'
+import { downloadDump, encryptDump, exportDump, failureText, missingSettings, sendOps, storeCopy, successText } from './backup'
 import type { BackupEnv, StoredBackup } from './backup'
 import { BackupError, backupFailureReason, PermanentError } from './backup-errors'
+import { backupKeys, cambodiaDate } from './backup-keys'
 
 /**
  * The backup Worker (D225), deployed separately from the app as `angder-backup`. Its Workflow runs

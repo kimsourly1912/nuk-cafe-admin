@@ -91,7 +91,7 @@ server/
 ├── routes/            # non-API files: media delivery, web app manifests
 ├── plugins/           # Nitro plugins: menu-page.ts, one cached render for every link to a cafe's menu (D321)
 ├── tasks/             # scheduled jobs (Nitro tasks)
-├── middleware/        # 00.request-id.ts, 10.origin-check.ts, 20.rate-limit.ts, 25.trailing-slash.ts, 31.cafe-pages.ts (file-name order)
+├── middleware/        # 00.request-id.ts, 05.foreign-paths.ts, 10.origin-check.ts, 20.rate-limit.ts, 25.trailing-slash.ts, 31.cafe-pages.ts (file-name order)
 ├── utils/             # shared glue (auto-imported in routes; imported explicitly in features)
 ├── tests/             # tests of the shared utils and the contract; tests/support: the SQLite test harness
 └── error-handler.ts   # the /api error responses (registered in nuxt.config.ts)
@@ -359,6 +359,7 @@ HTTP 409
 | 401 | No session | `UNAUTHENTICATED` |
 | 403 | Signed in, not allowed; write from another origin | `FORBIDDEN`, `PASSWORD_CHANGE_REQUIRED`, `CONFIRMATION_REQUIRED` (the password again first, D246), `PLAN_REQUIRED` (the cafe's plan doesn't include it; `plan` in the body says what, D328), `BRANCH_LOCKED`, `STAFF_LOCKED` (over the plan's limits; a customer's order at a locked branch is 409 `BRANCH_LOCKED`) |
 | 404 | Not found, or not visible to this caller | `NOT_FOUND` |
+| 405 | An HTTP method the API doesn't use (`TRACE`) | `NOT_FOUND` |
 | 409 | Stale version, wrong state, still in use | `VERSION_CONFLICT`, `INVALID_STATE`, feature codes (`GUEST_ORDERS_FULL`: too many unpaid guest orders at the branch, D327) |
 | 413 / 415 | Upload too large / wrong type | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA` |
 | 422 | Understood but refused by a business rule | `IDEMPOTENCY_MISMATCH`, feature codes (`SELECTION_RULES`, `MEDIA_NOT_AVAILABLE`) |

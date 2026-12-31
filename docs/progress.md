@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Six small reliability points (2026-12-31)
+
+- [#458](https://github.com/kimsourly1912/nuk-cafe-admin/pull/458): the watchdog tells the ops chat when last night's backup isn't there, 10 seconds of CPU per run, a release check that compares every limit (D329), a short 404 for other software's addresses, 405 for unused methods, and no broken reference in the API document. No migration. After the merge: run **Deploy watchdog**.
+
 ### Terms and Privacy pages (2026-12-31)
 
 - [#457](https://github.com/kimsourly1912/nuk-cafe-admin/pull/457) adds the public `/terms` and `/privacy` pages with the owner's text, links them from the home page, sign-up and a cafe's account menu, and removes the placeholder links. No migration. Still to be set: `NUXT_PUBLIC_CONTACT_EMAIL`.

@@ -118,6 +118,10 @@ Production: the same with `https://angder.app`, expecting `remote-SIN` or `local
 
 **Undo it:** revert the change that added `placement` (both `...({ placement: … })` lines, the two `region` values and the test) and deploy as usual. Rolling the Worker back to the previous version in the dashboard also restores the old placement until the next deploy. No data or migration is involved.
 
+### CPU limit (D329)
+
+One request or scheduled run may use 10 seconds of CPU time (`limits.cpu_ms`, staging and production; Cloudflare's default is 30). Waiting for D1, R2 or Telegram doesn't count. Measured locally on 2026-12-31, the most any path needs is about 0.4 s: an export of 20,000 orders. A run over the limit shows as `exceededCpu` in Workers Logs.
+
 ## Setting up an empty environment (D220)
 
 The order is the same everywhere: infrastructure, one super admin made by hand, then everything else in the app. Only the first step differs.
@@ -212,7 +216,7 @@ CI on every pull request and on demand (`.github/workflows/ci.yml`, Actions → 
 
 **Keys only where they are used (D327).** The app is built in a job of its own, `build-staging` or `build-production`, without an environment or a secret, and handed to the deploy job of the same run as an artifact (`staging-build-<sha>`, kept 7 days; `production-build-<sha>`, 30 days). A deploy job installs from the frozen lockfile without install scripts and without the shared package cache. The Cloudflare token is set on the steps that call Cloudflare, and staging's Access values on the smoke check. The backup and watchdog workflows follow the same rule. `test/unit/ci-workflows.test.ts` fails when a secret is set for a workflow or a job, or given to an install or build step.
 
-**The release check (D327).** `node scripts/check-release.mjs <staging|production>` reads the built `.output/server/wrangler.json` after the build and again before the deploy: every limit `rate-limit.ts` uses, that environment's D1, R2 and region, and workers.dev and preview addresses off. It also refuses a build that has a value for one of the app's secrets, because the artifact of a public repository can be downloaded. Secrets are set on the Worker, never at build time.
+**The release check (D327).** `node scripts/check-release.mjs <staging|production>` reads the built `.output/server/wrangler.json` after the build and again before the deploy: every rate limit's value, period and namespace and the CPU limit (D329), that environment's D1, R2 and region, and workers.dev and preview addresses off. The expected values are written in the script a second time: changing a limit in `nuxt.config.ts` means changing it there too. It also refuses a build that has a value for one of the app's secrets, because the artifact of a public repository can be downloaded. Secrets are set on the Worker, never at build time.
 
 On push to `main` (a merged pull request, already checked there: D133), `build-staging` and then `deploy-staging` run straight away (GitHub environment `staging`, one deploy at a time, never cancelled halfway):
 1. `pnpm build:staging` and the release check, then the artifact;
@@ -264,7 +268,7 @@ For production (8.2): note the bookmark before every migration (see Deploys); a 
 - `daily/angder-<YYYY-MM-DD>.sql.age` every night, kept **30 days**;
 - `monthly/angder-<YYYY-MM>.sql.age` on the 1st, kept **365 days**.
 
-The bucket's **lock rules** stop a key, the Worker's own included, from deleting or overwriting a copy before then (an account administrator can still remove the rules: that's the gap a separate account closes); its **lifecycle rules** delete them a day after. The Worker holds only the public key: **only the owner's private key can read a backup.** Lose that key and every backup is unreadable. A failed night sends **🔴 Angder backup FAILED** to Angder Ops (D223's bot); every Monday it sends **🟢 Angder backups are running**: a Monday without it means the backup has stopped. Runs: Workers & Pages → Workflows → `angder-backup` (production account).
+The bucket's **lock rules** stop a key, the Worker's own included, from deleting or overwriting a copy before then (an account administrator can still remove the rules: that's the gap a separate account closes); its **lifecycle rules** delete them a day after. The Worker holds only the public key: **only the owner's private key can read a backup.** Lose that key and every backup is unreadable. A failed night sends **🔴 Angder backup FAILED** to Angder Ops (D223's bot); every Monday it sends **🟢 Angder backups are running**. A night that never started is noticed by the [watchdog](#when-the-watchdog-says-backup) at 09:00 the same morning (D329). Runs: Workers & Pages → Workflows → `angder-backup` (production account).
 
 #### Setting it up
 
@@ -308,11 +312,11 @@ The restore has not been drilled against a real backup yet. Until it has, treat 
 
 #### Moving the backups to a separate account (later)
 
-The owner's plan once the app has many users (D225 follow-up). No code changes: the Worker uploads through R2's S3 address, so only the bucket and three secrets move.
+The owner's plan once the app has many users (D225 follow-up). No code changes in the backup: the Worker uploads through R2's S3 address, so only the bucket and three secrets move.
 
 1. A new Cloudflare account for backups only: a **new mailbox** used for nothing else (not a `+alias` of the current one: a password reset would reach the same inbox), its own unique password, two-step sign-in with an authenticator app on both, nobody else invited.
 2. In it, setup steps 2 and 3 above (bucket `angder-backups` with the same lock and lifecycle rules, its R2 key).
-3. Replace `BACKUP_R2_ENDPOINT`, `BACKUP_R2_ACCESS_KEY_ID` and `BACKUP_R2_SECRET_ACCESS_KEY`, then **Deploy backup**: 🟢 means the new bucket works.
+3. Replace `BACKUP_R2_ENDPOINT`, `BACKUP_R2_ACCESS_KEY_ID` and `BACKUP_R2_SECRET_ACCESS_KEY`, then **Deploy backup**: 🟢 means the new bucket works. The watchdog's look at the bucket (D329) works only inside one account: change it first (a small code change), or it reports every night as missing.
 4. Leave the old bucket until its copies expire (30 days for `daily/`, a year for `monthly/`), then remove its lock rules and delete it.
 
 ## Scheduled jobs
@@ -436,10 +440,11 @@ Q24's alert part, answered by the owner (2026-10-29): the owner alone receives t
 | Warning | Server errors rising while health is OK | Cloudflare **Monitor** (Beta) on production 5xx, when the account's datasets allow it (below) | Email | The same day |
 | Warning | Cloudflare has an incident in a product we use | Cloudflare **Incident Alerts** | Email | The same day (nothing of ours to fix: check before debugging) |
 | Warning | The database passed 6 GB, or 8 GB (D1 stops taking writes at 10 GB) | The **watchdog**, from `/api/health`: one **DATABASE** message per level, and a line in each weekly message while it lasts (D322) | Telegram | At 6 GB: this week, start the [archive plan](../plans/archive.md). At 8 GB: the same day |
+| Warning | Last night's backup isn't in the bucket, or the bucket can't be checked | The **watchdog**, from 09:00 Cambodia time: one **BACKUP** message per missed night, one when a copy is there again (D329) | Telegram | The same day ([what to do](#when-the-watchdog-says-backup)) |
 | Info | Usage spend crosses a threshold | Cloudflare **Budget alerts** | Email | This week |
 | Info | The watchdog is alive | The watchdog's **weekly** message, Mondays 09:00 Cambodia time | Telegram | No Monday message: the watchdog itself is broken |
 
-**The watchdog** (`ops/watchdog`, D224) is a separate Worker with no database, no app code and no public address, so it keeps running when the app breaks. A Cron Trigger every minute asks one Durable Object to check `https://angder.app/api/health` (HTTP 200 with `{"status":"ok"}`, 10-second timeout). Two failed checks in a row send **DOWN** with the reason (one failure is a blip and says nothing); the first good check after that sends **RECOVERED** with how long it lasted; nothing is sent while nothing changes. A message Telegram doesn't take is sent again a minute later: the state only moves on once the chat has been told. It also says **"Watchdog started"** after every deploy (the delivery test) and sends the weekly message. The Durable Object keeps the up/down state, because cron runs land in different Cloudflare locations and KV could hand the next run an old state. Cost: included in Workers Paid (about 43,000 checks a month against 10 million requests and 1 million Durable Object requests included). It runs on Cloudflare, so a Cloudflare-wide outage silences it: that is the status page subscription's job.
+**The watchdog** (`ops/watchdog`, D224) is a separate Worker with no database, no app code and no public address (it can look into the backup bucket, below), so it keeps running when the app breaks. A Cron Trigger every minute asks one Durable Object to check `https://angder.app/api/health` (HTTP 200 with `{"status":"ok"}`, 10-second timeout). Two failed checks in a row send **DOWN** with the reason (one failure is a blip and says nothing); the first good check after that sends **RECOVERED** with how long it lasted; nothing is sent while nothing changes. A message Telegram doesn't take is sent again a minute later: the state only moves on once the chat has been told. It also says **"Watchdog started"** after every deploy (the delivery test) and sends the weekly message. The Durable Object keeps the up/down state, because cron runs land in different Cloudflare locations and KV could hand the next run an old state. Cost: included in Workers Paid (about 43,000 checks a month against 10 million requests and 1 million Durable Object requests included). It runs on Cloudflare, so a Cloudflare-wide outage silences it: that is the status page subscription's job.
 
 **The GitHub check** ([Platform health](#independent-platform-health-d168)) stays as a free second opinion from outside Cloudflare while the repository is public; a red run only sends GitHub's email. If the repository becomes private (each run would then use paid minutes), pause it: repository variable `PLATFORM_HEALTH_ENABLED` = `false`. GitHub also disables scheduled workflows in a public repository after 60 days without activity: Actions shows a banner; Enable to restart it.
 
@@ -447,7 +452,7 @@ Q24's alert part, answered by the owner (2026-10-29): the owner alone receives t
 
 1. **The ops bot and group** (done 2026-10-29, D223): @BotFather → `/newbot`; a private group **Angder Ops** with the bot; the group's chat id from `https://api.telegram.org/bot<TOKEN>/getUpdates`. If the token ever leaks: @BotFather → `/revoke`, then update the GitHub secret and run **Deploy watchdog** again.
 2. **Repository secrets** (done): Settings → Secrets and variables → Actions → **Repository secrets** (not an environment's): `OPS_TELEGRAM_BOT_TOKEN`, `OPS_TELEGRAM_CHAT_ID`.
-3. **Deploy the watchdog** (done 2026-10-29: "Watchdog started" arrived, the owner confirmed it working): Actions → **Deploy watchdog** → Run workflow (branch `main`) → approve the `production` environment → within about a minute **Angder Ops** gets "Watchdog started: checking angder.app every minute…". That message is the test. Run it again whenever `ops/watchdog` changes, the secrets change, or you want to re-check delivery; a deploy takes about a minute of GitHub Actions time.
+3. **Deploy the watchdog** (done 2026-10-29: "Watchdog started" arrived, the owner confirmed it working): Actions → **Deploy watchdog** → Run workflow (branch `main`) → approve the `production` environment → within about a minute **Angder Ops** gets "Watchdog started: checking angder.app every minute…". That message is the test. Run it again whenever `ops/watchdog` or `ops/backup/src/backup-keys.ts` changes, the secrets change, or you want to re-check delivery; a deploy takes about a minute of GitHub Actions time.
 4. **Cloudflare status by email** (done 2026-10-29, owner): `https://www.cloudflarestatus.com` → **Subscribe to updates** → email; choose Workers, D1, R2 and DNS if it asks for components.
 5. **Cloudflare alerts** (done 2026-10-29, owner; Observability → Alerts; email destination is your account email):
    - **Platform Notifications → Incident Alerts**: add, filter to Workers, D1, R2 and DNS.
@@ -459,6 +464,7 @@ Q24's alert part, answered by the owner (2026-10-29): the owner alone receives t
 | In the line | Meaning |
 |---|---|
 | `health: 'ok'`, `healthMs: 120` | Production answered healthy in 120 ms; otherwise the reason (`it answered HTTP 503`, `it did not answer within 10 seconds`) |
+| `backup: 'found'`, `'missing'` or `'failed'` | What the look for last night's backup found; no value in the minutes it doesn't look |
 | No `messages` field (Cloudflare leaves out an empty list) | Nothing to say this minute: the normal line |
 | `result: 'sent'` | Telegram took the message |
 | `result: 'refused 400: Bad Request: chat not found'` | Wrong chat id (the group became a supergroup: new id from getUpdates) — `401`: wrong token — `403`: the bot was removed from the group. Update the secret, run **Deploy watchdog** |
@@ -508,12 +514,24 @@ Included in Workers Paid; nothing extra (checked against Cloudflare's pricing on
 |---|---|
 | The check and its messages | `ops/watchdog/src/watchdog.ts` (`runCheck`, the report) |
 | The cron handler, the Durable Object, the log line | `ops/watchdog/src/index.ts` |
-| Name, schedule, health address, bindings | `ops/watchdog/wrangler.jsonc` (Worker `angder-watchdog`, cron `* * * * *`, Durable Object `Watchdog` named `production`) |
+| Name, schedule, health address, bindings | `ops/watchdog/wrangler.jsonc` (Worker `angder-watchdog`, cron `* * * * *`, Durable Object `Watchdog` named `production`, R2 bucket `angder-backups`) |
 | Tests | `ops/watchdog/tests/watchdog.test.ts` (unit project); `pnpm typecheck` runs `tsc -p ops/watchdog` |
 | Deploy | `.github/workflows/watchdog.yml` (by hand, `production` environment; deploys, then `wrangler secret bulk`) |
 | Secrets | GitHub repository secrets `OPS_TELEGRAM_BOT_TOKEN`, `OPS_TELEGRAM_CHAT_ID` → copied to the Worker's secrets by each deploy |
 | The free outside check | `.github/workflows/platform-health.yml` (email only) |
 | Why it's built this way | [D223](../decisions.md#d223-platform-alerts-one-down-and-one-recovered-message-to-a-private-ops-chat-2026-10-29), [D224](../decisions.md#d224-the-alarm-is-a-watchdog-worker-not-a-github-schedule-2026-10-29) |
+
+#### When the watchdog says BACKUP
+
+Once a day, from 09:00 Cambodia time, the watchdog looks whether last night's `daily/` file is in `angder-backups` and isn't empty (D329). It asks for the file's size only: its code never reads, writes or deletes one. The backup and the watchdog take the file's name from the same place, `ops/backup/src/backup-keys.ts`.
+
+| Message | Meaning | Do |
+|---|---|---|
+| **BACKUP MISSING** | The night's copy isn't there. One message per missed night | Was there an **Angder backup FAILED** message? Follow [its steps](#when-angder-backup-failed-arrives). No message at all: the backup never started. Look at Workers & Pages → Workflows → `angder-backup`, then run **Deploy backup**, which also takes a copy now. A backup that is still retrying can also arrive later in the day |
+| **BACKUP NOT CHECKED** | Five looks in a row failed, so it doesn't know. It keeps trying every minute | Check the [status page](https://www.cloudflarestatus.com) for R2, then that the bucket still exists |
+| **BACKUP OK** | A new copy arrived after one of the messages above | Nothing |
+
+It proves that a file is there, not that it can be restored: that is the [restore drill](backup-restore-drill.md).
 
 #### When an alert arrives
 

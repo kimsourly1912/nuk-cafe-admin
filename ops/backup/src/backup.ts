@@ -1,6 +1,7 @@
 import { Encrypter } from 'age-encryption'
 import { BackupError, backupFailureReason, PermanentError } from './backup-errors'
 import type { BackupFailureCode } from './backup-errors'
+import { cambodiaDate } from './backup-keys'
 
 /**
  * The nightly backup (D225): production's D1 database exported as SQL, encrypted with age for the
@@ -80,30 +81,6 @@ async function request(fetchFn: SignedFetch, url: string, init: RequestInit, fai
 
 function discardBody(response: Response) {
   void response.body?.cancel().catch(() => {})
-}
-
-/** Cambodia's clock (UTC+7, no daylight saving): the date and its parts. */
-export function cambodiaDate(ms: number) {
-  const local = new Date(ms + 7 * 3_600_000)
-  return {
-    date: local.toISOString().slice(0, 10),
-    month: local.toISOString().slice(0, 7),
-    day: local.getUTCDate(),
-    weekday: local.getUTCDay() === 0 ? 7 : local.getUTCDay(),
-    label: `${local.toISOString().slice(0, 16).replace('T', ' ')} Cambodia time`,
-  }
-}
-
-/**
- * Where a run's copy goes: `daily/` every night, and `monthly/` too on the 1st (Cambodia's date),
- * so the bucket's rules can keep 30 nights and 12 months apart. From the run's own start time, so a
- * retry after midnight still writes the night it belongs to.
- */
-export function backupKeys(startedAt: number): string[] {
-  const { date, month, day } = cambodiaDate(startedAt)
-  const keys = [`daily/angder-${date}.sql.age`]
-  if (day === 1) keys.push(`monthly/angder-${month}.sql.age`)
-  return keys
 }
 
 interface ExportTask {
