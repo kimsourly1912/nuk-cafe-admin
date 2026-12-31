@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Orders at a minute boundary (2026-12-31)
+
+- [#469](https://github.com/kimsourly1912/nuk-cafe-admin/pull/469): an order whose save is stopped although nothing in it changed (the minute turned, something else was edited) is placed again, at most three tries, instead of 409 `ORDER_NOT_ORDERABLE` (D335). No migration.
+
 ### Shared phones and photos (2026-12-31)
 
 - [#468](https://github.com/kimsourly1912/nuk-cafe-admin/pull/468): a cart belongs to a visitor or an account and waits for its owner when a sign-in ends; posters are redrawn in the browser before the upload; a workspace tab that comes back checks its session, at most once a minute; two tabs with two accounts show the last sign-in (D334). No migration. Not checked: a real phone, Safari, Google sign-in in two tabs.
