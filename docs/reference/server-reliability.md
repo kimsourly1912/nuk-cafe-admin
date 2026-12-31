@@ -8,7 +8,7 @@ Implemented in D168 after the [architecture audit](../reviews/architecture-audit
 
 `readLimitedBody(event, maxBytes)` returns `Uint8Array<ArrayBuffer>`. `readLimitedMultipart(event, maxBytes)` limits the whole envelope before parsing and returns parts with `name`, `data`, optional `filename` and `type`. Routes still authorize before invoking these readers.
 
-Nitro 2's Cloudflare preset buffers the request before H3. `server/cloudflare-entry.ts` wraps the original preset entry to enforce the same caps first: 64 KB for APIs, the image limit plus 64 KB for `/api/c/<slug>/admin/media`, and `PHOTO_UPLOAD_MAX_BYTES` for `/admin/media/photos`. It forwards bounded bytes and all original headers to Nitro, and preserves the preset's other handlers. Retest this wrapper when upgrading Nitro; do not replace it with a route-only check while the adapter buffers unbounded input.
+Nitro 2's Cloudflare preset buffers the request before H3. `server/cloudflare-entry.ts` wraps the original preset entry to enforce the same caps first: 64 KB for APIs, the image limit plus 64 KB for `/api/c/<slug>/admin/media`, and `PHOTO_UPLOAD_MAX_BYTES` for `/admin/media/photos`. Nothing outside `/api/` takes a body (every file in `server/routes/` is a `.get.ts`), so there a request with a body is refused before any of it is read, whatever its `Content-Length` says: 405 with `Allow: GET, HEAD`, or 413 when the method is GET or HEAD. The entry forwards bounded bytes and all original headers to Nitro, and preserves the preset's other handlers. Retest this wrapper when upgrading Nitro; do not replace it with a route-only check while the adapter buffers unbounded input.
 
 ## Delivery ownership
 

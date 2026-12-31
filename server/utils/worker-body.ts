@@ -1,7 +1,10 @@
 import { IMAGE_UPLOAD_MAX_BYTES, PHOTO_UPLOAD_MAX_BYTES } from '#shared/contracts/media'
 import { LAYOUT_MAX_BODY_BYTES } from '#shared/contracts/shop-layout'
 
-/** Nitro 2's Cloudflare adapter buffers bodies before route handlers. Enforce the cap first. */
+/**
+ * Nitro 2's Cloudflare adapter buffers bodies before route handlers. Enforce the cap first.
+ * `undefined` outside `/api/`: nothing there takes a body.
+ */
 export function workerBodyLimit(path: string): number | undefined {
   if (!path.startsWith('/api/')) return undefined
   if (/^\/api\/c\/[^/]+\/admin\/media\/photos\/?$/.test(path)) return PHOTO_UPLOAD_MAX_BYTES
@@ -11,12 +14,22 @@ export function workerBodyLimit(path: string): number | undefined {
   return 64 * 1024
 }
 
+/** What a refused request is answered with. */
+const REFUSED_HEADERS = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
+
+/**
+ * The request Nitro may read, or the answer that refuses it. Pages and files (everything outside
+ * `/api/`) are only read, with GET or HEAD, so a body there is refused without reading any of it.
+ */
 export async function boundedWorkerRequest(request: Request): Promise<Request | Response> {
+  if (!request.body) return request
+  const refuse = () => Response.json({ statusCode: 413, message: 'The request is too large.', data: { code: 'PAYLOAD_TOO_LARGE' } }, { status: 413, headers: REFUSED_HEADERS })
   const maxBytes = workerBodyLimit(new URL(request.url).pathname)
-  if (maxBytes === undefined || !request.body) return request
-  const refuse = () => Response.json({ statusCode: 413, message: 'The request is too large.', data: { code: 'PAYLOAD_TOO_LARGE' } }, {
-    status: 413, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
-  })
+  if (maxBytes === undefined) {
+    await request.body.cancel().catch(() => {})
+    if (request.method === 'GET' || request.method === 'HEAD') return refuse()
+    return new Response('Method not allowed', { status: 405, headers: { ...REFUSED_HEADERS, 'allow': 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' } })
+  }
   if (Number(request.headers.get('content-length') ?? 0) > maxBytes) {
     await request.body.cancel().catch(() => {})
     return refuse()
