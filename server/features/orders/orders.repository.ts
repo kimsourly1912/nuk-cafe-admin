@@ -8,6 +8,7 @@ import { branches, organization, user } from '#server/db/tables'
 import type { Db, Statement } from '#server/utils/batch'
 import { insertAll, readInChunks, requireAtMost, requireCount } from '#server/utils/batch'
 import type { PageQuery } from '#server/utils/query'
+import { registeredAccount } from '#server/features/identity'
 import { accountLinkedTo } from '#server/features/platform'
 import { byId, captureSnapshotGuard, firstRow, inTenant, readPage } from '#server/utils/query'
 import { bakongTokens, counterPayments, exchangeRates, khqrCharges, khqrSettings, orderEvents, orderLines, orders } from './orders.schema'
@@ -124,31 +125,40 @@ export function requireUnpaidAtMost(db: Db, tenantId: string, customerId: string
 }
 
 /**
- * A guest's orders carry the guest's name; they lose it when they join an account (`guestBuyer`).
+ * Unpaid orders still due at one branch whose buyer has no confirmed email (D327, D333): a guest's,
+ * which carry the guest's name until they join an account (`guestBuyer`), and an unconfirmed account's.
  * Read from the branch's orders in play (`orders_active_queue_idx`): the fixed literals match that
  * index's condition, and each `+` keeps SQLite off an index over the cafe's or every cafe's orders.
+ * Only an order without a guest's name looks its account up, by its id.
  */
-const waitingGuestOrders = (tenantId: string, branchId: string, now: Date) => inTenant(
+const waitingUnconfirmed = (db: Db, tenantId: string, branchId: string, now: Date) => inTenant(
   orders,
   tenantId,
   eq(orders.branchId, branchId),
   sql`${orders.status} in ('awaiting_payment', 'preparing', 'ready')`,
   sql`+${orders.status} = 'awaiting_payment'`,
   sql`+${orders.paymentDueAt} > ${sql.param(now, orders.paymentDueAt)}`,
-  isNotNull(orders.guestName),
+  or(
+    isNotNull(orders.guestName),
+    exists(db.select({ one: sql`1` }).from(user).where(and(eq(user.id, orders.customerId), eq(user.emailVerified, false)))),
+  ),
 )
 
-/** Unpaid guest orders still due at one branch (D327). */
-export async function countWaitingGuestOrders(db: Db, tenantId: string, branchId: string, now: Date): Promise<number> {
-  return db.$count(orders, waitingGuestOrders(tenantId, branchId, now))
+/** What the limit counts for this buyer: 0 with a confirmed email, without looking at anyone's orders. */
+function waitingForBuyer(db: Db, tenantId: string, branchId: string, customerId: string | SQL, now: Date): SQL<number> {
+  const confirmed = exists(db.select({ one: sql`1` }).from(user).where(and(eq(user.id, customerId), registeredAccount, eq(user.emailVerified, true))))
+  return sql<number>`case when ${confirmed} then 0 else ${db.$count(orders, waitingUnconfirmed(db, tenantId, branchId, now))} end`
 }
 
-/**
- * A guard for a guest order's batch, after the insert: the branch has at most `max` of them waiting,
- * this one included.
- */
-export function requireWaitingGuestOrdersAtMost(db: Db, tenantId: string, branchId: string, now: Date, max: number): Statement {
-  return requireAtMost(db, db.$count(orders, waitingGuestOrders(tenantId, branchId, now)), max)
+/** How many the limit counts before this buyer's next order. */
+export async function countWaitingForBuyer(db: Db, tenantId: string, branchId: string, customerId: string | SQL, now: Date): Promise<number> {
+  const [row] = await db.select({ waiting: waitingForBuyer(db, tenantId, branchId, customerId, now) }).from(sql`(select 1)`)
+  return row!.waiting
+}
+
+/** A guard for an order's batch, after the insert: at most `max` of them wait at the branch, this one included. */
+export function requireWaitingForBuyerAtMost(db: Db, tenantId: string, branchId: string, customerId: string | SQL, now: Date, max: number): Statement {
+  return requireAtMost(db, waitingForBuyer(db, tenantId, branchId, customerId, now), max)
 }
 
 export interface OrderRow {

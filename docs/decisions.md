@@ -3985,3 +3985,16 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **The caller's own password first (D246)** for this reset and for the console's temporary password.
 - **Alternatives:** hiding the action on the page only: the server must decide. Looking at `emailVerified` alone: the console's temporary password clears it.
 - **Consequences:** an owner can't help a confirmed person who also lost their inbox; the platform team can, with a temporary password. The Staff page turns the action off and says why (`StaffMember.awaitingConfirmation`). No migration.
+
+### D333: Deploys only from the newest main, and confirmed buyers outside the waiting limit (2026-12-31)
+
+- **Context:** a review of the release steps, the waiting-order limit of D327, the plans of D328 and the Telegram links that cafes share (D138, D164).
+- **Decision** (owner; changes D327):
+  - **Only the head of main is deployed.** Every deploy job asks GitHub right before its first change and stops on another commit or no answer. Production has a **rollback** input for an older commit of main, with the same checks and approval. The smoke check runs right after the deploy, before the source maps.
+  - **The release check accepts only the settings it knows** and parses the built settings instead of running them.
+  - **Accounts without a confirmed email count with guests** in the 30 unpaid orders waiting at a branch, and are told to confirm it or order at the counter. A buyer with a confirmed email is never limited, nor the counter, payments and retries.
+  - **An order requires the version of the plan that decided its price**, also when the plan left the promotion out.
+  - **Saving a plan needs the super admin's password (D246)**, and a smaller one waits until what it locks could be checked.
+  - **The bot stays in a chat** that a cafe has connected or is confirming, and its rights are asked again at confirm. Only a promotion that ended or is gone, a pause or a plan without promotions cancels a planned post.
+- **Alternatives:** for the limit, a stored mark on each order: it needs a migration and goes stale when the email is confirmed. The lookup by account id read 130 rows instead of 100 at a branch with 100 orders in play, at the same speed, and a confirmed buyer's order reads one.
+- **Consequences:** when two merges land together the first staging run stops, red, and the second deploys. A production run must be started again when main moves before its approval. No migration.

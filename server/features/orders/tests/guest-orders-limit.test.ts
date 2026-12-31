@@ -1,7 +1,7 @@
 import { and, count, eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { PlaceOrderInput } from '#shared/contracts/orders'
-import { MAX_WAITING_GUEST_ORDERS } from '#shared/contracts/orders'
+import { MAX_WAITING_UNCONFIRMED_ORDERS } from '#shared/contracts/orders'
 import { session as sessionTable, user } from '#server/db/tables'
 import { updateBranchSettings } from '#server/features/branches'
 import type { Actor, BranchActor } from '#server/features/identity'
@@ -9,22 +9,23 @@ import { createCategory, createItem, publishItem } from '#server/features/menu'
 import { cancelOrderAtCounter, payOrder } from '#server/features/orders/counter.service'
 import { expireUnpaidOrders } from '#server/features/orders/expiry.service'
 import { addGuestOrders } from '#server/features/orders/guest-orders.service'
-import { countWaitingGuestOrders, requireWaitingGuestOrdersAtMost } from '#server/features/orders/orders.repository'
+import { countWaitingForBuyer, requireWaitingForBuyerAtMost } from '#server/features/orders/orders.repository'
 import { orders } from '#server/features/orders/orders.schema'
 import { cancelMyOrder, placeOrder } from '#server/features/orders/orders.service'
-import { createTestDb, createUser, ensureTenant, insertBranch, setPlan, TEST_TENANT } from '#server/tests/support/db'
+import { createTestDb, createUser, ensureTenant, insertBranch, setEmailConfirmed, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleavedBatch } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 
-/** The unpaid guest orders one branch may have waiting (D327): over all its guests, never an account's. */
+/** The unpaid orders of guests and accounts without a confirmed email one branch may have waiting (D327, D333). */
 
 const OTHER = 'tenant-2'
 const at = (time: string) => new Date(`2026-09-28T${time}+07:00`)
 const NOON = at('12:00:00')
 const ALL_DAY = [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, startMinute: 0, endMinute: 1440 }))
-const REFUSAL = 'This branch has many unpaid orders waiting right now. Sign in to place yours, or order at the counter.'
+const REFUSAL = 'This branch has many unpaid orders waiting right now. Sign in with a confirmed email to place yours, or order at the counter.'
+const CONFIRM = 'This branch has many unpaid orders waiting right now. Confirm your email to place yours, or order at the counter.'
 const key = () => crypto.randomUUID()
 
 let db: Db
@@ -52,10 +53,17 @@ async function cafe(tenantId: string) {
 /** A guest with a session: its own person, so no per-customer limit is in the way. */
 async function guest(tenantId = TEST_TENANT) {
   const guestId = (await createUser(db)).id
-  await db.update(user).set({ isAnonymous: true }).where(eq(user.id, guestId))
+  await db.update(user).set({ isAnonymous: true, emailVerified: false }).where(eq(user.id, guestId))
   const sessionId = newId()
   await db.insert(sessionTable).values({ id: sessionId, token: newId(), userId: guestId, expiresAt: new Date(Date.now() + 3600_000), createdAt: NOON, updatedAt: NOON })
   return { actor: { userId: guestId, tenantId, role: 'customer', guest: true } as Actor, proof: { guestId, sessionId } }
+}
+
+/** Someone with an account whose email isn't confirmed. */
+async function unconfirmed(tenantId = TEST_TENANT): Promise<Actor> {
+  const { id } = await createUser(db)
+  await setEmailConfirmed(db, id, false)
+  return { userId: id, tenantId, role: 'customer' }
 }
 
 const place = async (options: { who?: Actor, on?: Db, where?: PlaceOrderInput, key?: string, now?: Date } = {}) => {
@@ -74,7 +82,7 @@ async function fill(amount: number, where: { tenantId: string, branchId: string 
     })
   }
 }
-const waiting = (tenantId = TEST_TENANT, branchId = ours.branchId, now = NOON) => countWaitingGuestOrders(db, tenantId, branchId, now)
+const waiting = (tenantId = TEST_TENANT, branchId = ours.branchId, now = NOON) => countWaitingForBuyer(db, tenantId, branchId, 'nobody', now)
 const beforeWrite = (meanwhile: () => Promise<unknown>) => interleavedBatch(db, sql => sql.startsWith('insert into "idempotency_keys"'), meanwhile)
 
 beforeEach(async () => {
@@ -91,7 +99,7 @@ beforeEach(async () => {
 
 describe('unpaid guest orders waiting at one branch', () => {
   it('are at most 30: the next is refused in plain words, and nothing of it is stored', async () => {
-    expect(MAX_WAITING_GUEST_ORDERS).toBe(30)
+    expect(MAX_WAITING_UNCONFIRMED_ORDERS).toBe(30)
     await fill(29)
     await place()
     await expectApiError(() => place(), 409, 'GUEST_ORDERS_FULL', undefined, REFUSAL)
@@ -121,9 +129,40 @@ describe('unpaid guest orders waiting at one branch', () => {
   })
 
   it('more of them than the limit (it was lowered) stop no signed-in customer either', async () => {
-    await fill(MAX_WAITING_GUEST_ORDERS + 5)
+    await fill(MAX_WAITING_UNCONFIRMED_ORDERS + 5)
     await place({ who: { userId: (await createUser(db)).id, tenantId: TEST_TENANT, role: 'customer' } })
     await expectApiError(() => place(), 409, 'GUEST_ORDERS_FULL')
+  })
+
+  it('count an account without a confirmed email like a guest, and tell it to confirm or go to the counter (D333)', async () => {
+    await fill(28)
+    const sokha = await unconfirmed()
+    const same = key()
+    const first = await place({ who: sokha, key: same })
+    await place()
+    expect(await waiting()).toBe(30)
+    // Each is held up by the other's orders; a retry of the order that got in isn't.
+    await expectApiError(() => place(), 409, 'GUEST_ORDERS_FULL', undefined, REFUSAL)
+    await expectApiError(async () => place({ who: await unconfirmed() }), 409, 'EMAIL_NOT_CONFIRMED', undefined, CONFIRM)
+    expect(await place({ who: sokha, key: same })).toEqual({ orderId: first.orderId, replayed: true })
+    expect(await payOrder(db, ours.cashier, first.orderId, { version: 1, method: 'cash_usd' }, key(), NOON)).toMatchObject({ status: 'preparing' })
+  })
+
+  it('stop counting someone the moment their email is confirmed, and let them order', async () => {
+    await fill(29)
+    const sokha = await unconfirmed()
+    await place({ who: sokha })
+    await expectApiError(() => place({ who: sokha }), 409, 'EMAIL_NOT_CONFIRMED')
+    await setEmailConfirmed(db, sokha.userId)
+    expect(await waiting()).toBe(29)
+    await place({ who: sokha })
+    expect(await waiting()).toBe(29)
+  })
+
+  it('two at once for the last place, a guest and an unconfirmed account: one wins', async () => {
+    await fill(29)
+    await expectApiError(async () => place({ who: await unconfirmed(), on: beforeWrite(() => place()) }), 409, 'EMAIL_NOT_CONFIRMED')
+    expect(await waiting()).toBe(30)
   })
 
   it('a retry with the same key gets its order, also when the branch filled up meanwhile', async () => {
@@ -178,7 +217,7 @@ describe('unpaid guest orders waiting at one branch', () => {
     expect([await waiting(), await waiting(TEST_TENANT, ours.secondBranchId), await waiting(OTHER, theirs.branchId)]).toEqual([30, 1, 1])
     // Our branch's id asked for as the other cafe finds nothing.
     expect(await waiting(OTHER, ours.branchId)).toBe(0)
-    await db.batch([requireWaitingGuestOrdersAtMost(db, OTHER, ours.branchId, NOON, 0)])
+    await db.batch([requireWaitingForBuyerAtMost(db, OTHER, ours.branchId, 'nobody', NOON, 0)])
   })
 
   it.each([false, true])('are counted from the branch\'s orders in play only (statistics: %s)', async (analyzed) => {
@@ -186,8 +225,9 @@ describe('unpaid guest orders waiting at one branch', () => {
     await fill(3)
     const client = (db as unknown as { $client: { execute: (query: string | { sql: string, args: unknown[] }) => Promise<{ rows: { detail?: unknown }[] }> } }).$client
     if (analyzed) await client.execute('ANALYZE')
-    const { sql, params } = (requireWaitingGuestOrdersAtMost(db, TEST_TENANT, ours.branchId, NOON, 30) as unknown as { toSQL: () => { sql: string, params: unknown[] } }).toSQL()
-    const plan = (await client.execute({ sql: `EXPLAIN QUERY PLAN ${sql}`, args: params })).rows.map(row => String(row.detail)).filter(detail => detail.includes('orders'))
-    expect(plan).toEqual(['SEARCH orders USING INDEX orders_active_queue_idx (tenant_id=? AND branch_id=?)'])
+    const { sql, params } = (requireWaitingForBuyerAtMost(db, TEST_TENANT, ours.branchId, 'nobody', NOON, 30) as unknown as { toSQL: () => { sql: string, params: unknown[] } }).toSQL()
+    const plan = (await client.execute({ sql: `EXPLAIN QUERY PLAN ${sql}`, args: params })).rows.map(row => String(row.detail)).filter(detail => /^(?:SEARCH|SCAN) (?:orders|user)/.test(detail))
+    // The buyer and each account by id, never the whole table.
+    expect(plan).toEqual(['SEARCH user USING INDEX sqlite_autoindex_user_1 (id=?)', 'SEARCH orders USING INDEX orders_active_queue_idx (tenant_id=? AND branch_id=?)', 'SEARCH user USING INDEX sqlite_autoindex_user_1 (id=?)'])
   })
 })

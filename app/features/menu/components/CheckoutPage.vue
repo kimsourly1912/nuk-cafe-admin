@@ -285,9 +285,11 @@ useSeoMeta({ robots: 'noindex' })
                   ? [{ label: 'Your orders', color: 'neutral', variant: 'outline', to: tenantPath('/orders') }]
                   : failure.kind === 'account'
                     ? [{ label: 'Sign in', color: 'neutral', variant: 'outline', to: accountLink(ACCOUNT_PATHS.signIn, route.fullPath) }]
-                    : failure.kind === 'retry' || failure.kind === 'rateLimit' || failure.kind === 'check'
-                      ? [{ label: 'Try again', color: 'neutral', variant: 'outline', disabled: action.disabled || action.loading, onClick: submit }]
-                      : undefined"
+                    : failure.kind === 'confirmEmail'
+                      ? [{ label: 'Confirm email', color: 'neutral', variant: 'outline', to: accountLink(ACCOUNT_PATHS.verifyEmail, route.fullPath) }]
+                      : failure.kind === 'retry' || failure.kind === 'rateLimit' || failure.kind === 'check'
+                        ? [{ label: 'Try again', color: 'neutral', variant: 'outline', disabled: action.disabled || action.loading, onClick: submit }]
+                        : undefined"
             />
           </div>
           <UAlert

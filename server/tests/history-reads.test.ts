@@ -6,7 +6,7 @@ import { getPlatformProxy } from 'wrangler'
 import { countBannedAccounts } from '#server/features/identity'
 import { listAccounts } from '#server/features/identity/accounts.repository'
 import { idleGuests } from '#server/features/identity/guests.repository'
-import { counterQueueRows, countWaitingGuestOrders, customerOrderRows, finishedOrderRows, paidOrderCountsQuery } from '#server/features/orders/orders.repository'
+import { counterQueueRows, countWaitingForBuyer, customerOrderRows, finishedOrderRows, paidOrderCountsQuery } from '#server/features/orders/orders.repository'
 import { summaryRows } from '#server/features/orders/reports.repository'
 import { listTenants } from '#server/features/tenants/tenants.repository'
 import { accountsCreatedFor, listAuditEvents, outboxHealth } from '#server/features/platform'
@@ -89,7 +89,7 @@ it('reads few rows however long the history, with no, old, sampled and fresh pla
     // The Activity reads include its list of 20 actions, twice.
     const reads: { name: string, most: number, run: () => Promise<unknown>, only?: string }[] = [
       { name: 'counter queue', most: 20, run: () => counterQueueRows(db, 'busy', 'busy', TODAY, NOW) },
-      { name: 'waiting guest orders', most: 5, run: () => countWaitingGuestOrders(db, 'busy', 'busy', NOW) },
+      { name: 'waiting guest orders', most: 5, run: () => countWaitingForBuyer(db, 'busy', 'busy', 'idle', NOW) },
       { name: 'finished today', most: 50, run: () => finishedOrderRows(db, 'busy', 'busy', TODAY) },
       { name: 'your orders', most: 40, run: () => customerOrderRows(db, 'busy', customer.id, 20, page) },
       { name: 'staff list', most: 10, run: () => accountsCreatedFor(db, 'busy', [staff.id, customer.id]) },

@@ -13,8 +13,9 @@ export const OrderErrorCodes = {
   /** The total differs from the one the page showed. */
   PRICES_CHANGED: 'PRICES_CHANGED',
   TOO_MANY_UNPAID_ORDERS: 'TOO_MANY_UNPAID_ORDERS',
-  /** The branch has as many unpaid guest orders as it takes (D327); an account can still order. */
+  /** The branch has as many unpaid orders without a confirmed email as it takes (D327, D333): a guest's refusal, then an account's. */
   GUEST_ORDERS_FULL: 'GUEST_ORDERS_FULL',
+  EMAIL_NOT_CONFIRMED: 'EMAIL_NOT_CONFIRMED',
   /** The customer's online orders or cancellations of the day are used up (D325). */
   DAILY_LIMIT_REACHED: 'DAILY_LIMIT_REACHED',
   TABLE_UNAVAILABLE: 'TABLE_UNAVAILABLE',
@@ -59,7 +60,11 @@ export const tooManyUnpaidOrders = () =>
   apiError(409, OrderErrorCodes.TOO_MANY_UNPAID_ORDERS, `Pay for your waiting order first: you can have ${MAX_UNPAID_ORDERS} unpaid orders at a time.`)
 
 export const guestOrdersFull = () =>
-  apiError(409, OrderErrorCodes.GUEST_ORDERS_FULL, 'This branch has many unpaid orders waiting right now. Sign in to place yours, or order at the counter.')
+  apiError(409, OrderErrorCodes.GUEST_ORDERS_FULL, 'This branch has many unpaid orders waiting right now. Sign in with a confirmed email to place yours, or order at the counter.')
+
+/** The same limit, for an account whose email isn't confirmed yet (D333). */
+export const emailNotConfirmed = () =>
+  apiError(409, OrderErrorCodes.EMAIL_NOT_CONFIRMED, 'This branch has many unpaid orders waiting right now. Confirm your email to place yours, or order at the counter.')
 
 /** 429 without `Retry-After`: waiting a minute doesn't help, midnight does. */
 export const dailyOrdersReached = () =>
