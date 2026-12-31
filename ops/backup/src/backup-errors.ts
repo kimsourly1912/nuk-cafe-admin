@@ -12,6 +12,14 @@ const REASONS = {
   ENCRYPTION_FAILED: 'The backup could not encrypt the dump. Check the Workflow attempts.',
   R2_UPLOAD_REFUSED: 'The backup bucket refused the upload. Check the R2 endpoint, bucket and access key.',
   R2_UPLOAD_FAILED: 'The backup upload failed. Check R2 service status and the Workflow attempts.',
+  PHOTO_LIVE_READ_FAILED: 'The live photo bucket could not be listed or read. Check R2 service status and the Workflow attempts.',
+  PHOTO_FOLDER_LIST_REFUSED: 'The backup bucket refused to list the photo copies. Check the R2 endpoint, bucket and access key.',
+  PHOTO_FOLDER_LIST_FAILED: 'The photo copies in the backup bucket could not be listed. Check R2 service status and the Workflow attempts.',
+  PHOTO_COPY_MISSING: 'A photo was copied but is not in the backup bucket. Check the Workflow attempts.',
+  PHOTO_COPY_READ_FAILED: 'A photo copy could not be read from the backup bucket.',
+  PHOTO_SIZE_MISMATCH: 'At least one copy has another size than its photo. The other photos were copied.',
+  PHOTO_TOO_LARGE: 'At least one photo is over the size this backup copies. The other photos were copied.',
+  PHOTO_UNEXPECTED: 'The photo backup stopped unexpectedly. Check the failed Workflow step.',
   TELEGRAM_NOTIFICATION_FAILED: 'Telegram could not deliver the Ops notification. Check the bot and chat settings.',
   BACKUP_UNEXPECTED: 'The backup stopped unexpectedly. Check the failed Workflow step and the most recent stored copy.',
 } as const
@@ -31,10 +39,10 @@ export class PermanentError extends BackupError {
 }
 
 /** A Workflow error can cross the step boundary as a string. Decode only this finite vocabulary. */
-export function backupFailureReason(error: unknown): string {
+export function backupFailureReason(error: unknown, unknown: BackupFailureCode = 'BACKUP_UNEXPECTED'): string {
   const message = error instanceof Error ? error.message : error
   const match = typeof message === 'string' ? /^(?:(?:NonRetryableError|Error):\s*)?([A-Z][A-Z0-9_]*)( \(HTTP [1-5]\d{2}\))?$/.exec(message) : null
   const code = match?.[1] as BackupFailureCode | undefined
-  if (!code || !Object.hasOwn(REASONS, code)) return `BACKUP_UNEXPECTED. ${REASONS.BACKUP_UNEXPECTED}`
+  if (!code || !Object.hasOwn(REASONS, code)) return `${unknown}. ${REASONS[unknown]}`
   return `${code}${match?.[2] ?? ''}. ${REASONS[code]}`
 }
