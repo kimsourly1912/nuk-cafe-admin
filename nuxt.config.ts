@@ -1,4 +1,4 @@
-import { cpSync, existsSync, readdirSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -115,6 +115,8 @@ const STAGING = {
   region: 'aws:ap-southeast-1',
   r2Bucket: 'nuk-cafe-staging-media',
   mail: { from: 'staging@mail.angder.app', fromName: 'Angder (staging)' },
+  // Sentry's DSN (D330), public. Empty: error tracking is off and the browser's source maps aren't made.
+  sentryDsn: '',
 }
 
 /**
@@ -130,6 +132,8 @@ const PRODUCTION = {
   region: 'aws:ap-southeast-1',
   r2Bucket: 'nuk-cafe-production-media',
   mail: { from: 'no-reply@mail.angder.app', fromName: 'Angder' },
+  // Sentry's DSN (D330), public. Empty: error tracking is off and the browser's source maps aren't made.
+  sentryDsn: '',
 }
 
 /**
@@ -183,6 +187,18 @@ const PRODUCTION_RATE_LIMITS = RATE_LIMITS.map(limit => ({
   namespace_id: String(Number(limit.namespace_id) + 1000),
 }))
 
+/**
+ * Source maps for Sentry (D330): the server's as always; the browser's only with a DSN, without a link
+ * to them in the scripts. `moveBrowserSourceMaps` takes them out of what visitors can download.
+ */
+const sourceMaps = (sentryDsn: string) => ({ server: true, client: sentryDsn ? 'hidden' as const : false })
+function moveBrowserSourceMaps(publicDir: string) {
+  const [from, to] = [join(publicDir, '_nuxt'), join(publicDir, '..', 'source-maps', '_nuxt')]
+  const maps = existsSync(from) ? readdirSync(from).filter(name => name.endsWith('.map')) : []
+  if (maps.length) mkdirSync(to, { recursive: true })
+  for (const name of maps) renameSync(join(from, name), join(to, name))
+}
+
 /** How long one render of the customer menu page is reused (D122). */
 const MENU_PAGE_CACHE_SECONDS = 60
 /** How long one render of the platform's page at `/` is reused (D221). */
@@ -213,7 +229,8 @@ export default defineNuxtConfig({
     // Worker. `--envName prod` replaces `$production`, so the security headers are repeated here.
     // Never the Sample data variables (D94).
     prod: {
-      runtimeConfig: { humanCheck: { enabled: true }, public: { humanCheck: { enabled: true, siteKey: '0x4AAAAAAFm5duhYy7YUelxB' } } },
+      runtimeConfig: { humanCheck: { enabled: true }, public: { humanCheck: { enabled: true, siteKey: '0x4AAAAAAFm5duhYy7YUelxB' }, sentry: { environment: 'production' } } },
+      sourcemap: sourceMaps(PRODUCTION.sentryDsn),
       routeRules: deployedSecurityRules({ testerDocs: false }),
       nitro: {
         preset: 'cloudflare_module',
@@ -229,6 +246,7 @@ export default defineNuxtConfig({
             observability: WORKER_OBSERVABILITY,
             vars: {
               NUXT_PUBLIC_SITE_URL: PRODUCTION.siteUrl,
+              NUXT_PUBLIC_SENTRY_DSN: PRODUCTION.sentryDsn,
               NUXT_HUMAN_CHECK_ENABLED: 'true',
               NUXT_PUBLIC_HUMAN_CHECK_ENABLED: 'true',
               NUXT_PUBLIC_HUMAN_CHECK_SITE_KEY: '0x4AAAAAAFm5duhYy7YUelxB',
@@ -254,7 +272,8 @@ export default defineNuxtConfig({
     },
     staging: {
       extends: TESTER_DOCS_LAYER,
-      runtimeConfig: { humanCheck: { enabled: true }, public: { googleAuth: { enabled: true }, humanCheck: { enabled: true, siteKey: '0x4AAAAAAFm5caeAd9ORYnJa' } } },
+      runtimeConfig: { humanCheck: { enabled: true }, public: { googleAuth: { enabled: true }, humanCheck: { enabled: true, siteKey: '0x4AAAAAAFm5caeAd9ORYnJa' }, sentry: { environment: 'staging' } } },
+      sourcemap: sourceMaps(STAGING.sentryDsn),
       // `--envName staging` replaces `$production` (one environment block applies), so the security
       // headers are repeated here.
       routeRules: deployedSecurityRules({ testerDocs: true }),
@@ -275,6 +294,7 @@ export default defineNuxtConfig({
             // Public, not secret: Better Auth's base URL and the only trusted origin.
             vars: {
               NUXT_PUBLIC_SITE_URL: STAGING.siteUrl,
+              NUXT_PUBLIC_SENTRY_DSN: STAGING.sentryDsn,
               // Staging is configured by the owner. Keep its public rollout flag on redeploy.
               NUXT_PUBLIC_GOOGLE_AUTH_ENABLED: 'true',
               NUXT_HUMAN_CHECK_ENABLED: 'true',
@@ -384,6 +404,9 @@ export default defineNuxtConfig({
       // NUXT_PUBLIC_CONTACT_TELEGRAM: the platform's Telegram username, without the @ (D328). Empty: no
       // contact button anywhere. Deployed environments set it in `wrangler.vars`.
       contact: { telegram: '' },
+      // NUXT_PUBLIC_SENTRY_DSN: where unexpected errors are reported (D330). Empty: nothing is loaded or
+      // sent, and the content security policy doesn't name Sentry. Deployed: `sentryDsn` above.
+      sentry: { dsn: '', environment: 'local' },
       // NUXT_PUBLIC_CAFE_TIME_ZONE: the zone schedule times are in (one branch, D41).
       cafeTimeZone: 'Asia/Phnom_Penh',
       // The Sample data page (D94): on for the dev server and staging (NUXT_PUBLIC_SAMPLE_DATA_ENABLED,
@@ -489,6 +512,14 @@ export default defineNuxtConfig({
       const fromAuthModule = (path: string) => path.replaceAll('\\', '/').includes('/@nuxtjs/better-auth/')
       app.plugins = app.plugins.filter(plugin => !fromAuthModule(plugin.src))
       app.middleware = app.middleware.filter(middleware => !fromAuthModule(middleware.path))
+    },
+    // Sentry's code loads at the first error (D330): no hint for browsers to fetch it when idle.
+    'build:manifest'(manifest) {
+      for (const [id, file] of Object.entries(manifest)) if (id.endsWith('error-tracking.browser.ts')) file.prefetch = false
+    },
+    // After the copy, before the server's list of public files is made.
+    'nitro:build:public-assets'(nitro) {
+      moveBrowserSourceMaps(nitro.options.output.publicDir)
     },
     // Added through nitro:init, not `nitro.hooks`: a `compiled` key there replaces the Cloudflare
     // preset's own `compiled` hook, which writes wrangler.json (D53).

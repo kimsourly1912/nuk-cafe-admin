@@ -148,6 +148,13 @@ describe('GitHub Actions workflows (D244)', () => {
     })
   })
 
+  it.each(['staging', 'production'])('sends %s\'s source maps after the deploy, and a failure there never fails it (D330)', (environment) => {
+    const { steps } = load('ci.yml').jobs[`deploy-${environment}`]!
+    const upload = steps!.filter(step => secretsIn(step).includes('SENTRY_AUTH_TOKEN'))
+    expect(upload).toMatchObject([{ 'run': 'node scripts/upload-source-maps.mjs', 'continue-on-error': true }])
+    expect(steps!.indexOf(upload[0]!)).toBeGreaterThan(named({ steps }, 'Deploy the Worker'))
+  })
+
   it('production waits for the checks and its approval (D211)', () => {
     const { jobs } = load('ci.yml')
     expect(jobs['verified-release']!.needs).toEqual(['check', 'e2e'])

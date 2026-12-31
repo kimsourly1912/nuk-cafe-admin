@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Error tracking with Sentry (2026-12-31)
+
+- [#PRNUM](https://github.com/kimsourly1912/nuk-cafe-admin/pull/PRNUM) reports unexpected page, server and job errors to Sentry without their text (D330). Off until the owner sets a DSN ([steps](server/operations.md#error-tracking-d330)). No migration. Not checked with the real Sentry.
+
 ### Cafe plans 4/4: what is over the limits is locked (2026-12-31)
 
 - [#456](https://github.com/kimsourly1912/nuk-cafe-admin/pull/456) locks the branches and staff over the limits when a plan ends or gets smaller, worked out at each request and never stored (D328). Orders they have are still finished. No migration. Release together with steps 2 and 3 ([plan](plans/cafe-plans.md)).

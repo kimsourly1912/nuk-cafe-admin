@@ -241,6 +241,17 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
+      # Readable stack traces (D330). Skipped until the owner sets these. Only a wish: Sentry being away
+      # must not fail a deploy that already happened.
+      - name: Send the source maps to Sentry
+        continue-on-error: true
+        timeout-minutes: 7
+        run: node scripts/upload-source-maps.mjs
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+
       - name: Smoke check
         env:
           # A Cloudflare Access service token, once staging is behind Access (D244), so Access lets
@@ -411,6 +422,17 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # Readable stack traces (D330). Skipped until the owner sets these. Only a wish: Sentry being away
+      # must not fail a deploy that already happened.
+      - name: Send the source maps to Sentry
+        continue-on-error: true
+        timeout-minutes: 7
+        run: node scripts/upload-source-maps.mjs
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
 
       # No cafe-specific address: production may have no cafe yet.
       - name: Smoke check
