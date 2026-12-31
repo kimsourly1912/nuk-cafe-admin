@@ -68,6 +68,9 @@ server middleware, `defineNitroPlugin`, `useStorage`, `hubDatabase`, `hubKV`,
 `hubBlob`, `useRuntimeConfig(event)`, `event.context.cloudflare`, Better Auth
 setup (`betterAuth(`, `auth.handler`, `getSession`, plugins, cookie options),
 every import from `h3`, `nitropack`, `nitro`, `ofetch`, `unstorage`.
+**Local patch:** `patches/@better-auth__core@<version>.patch` takes one `console.error` out of
+`dist/db/adapter/factory.mjs`. Re-create it for a new version, or drop it once
+`server/features/identity/tests/auth-logging.test.ts` passes without it.
 
 ### E. Data layer (when upgrading Drizzle / D1 / NuxtHub)
 Drizzle schema files, `drizzle(` setup, query builder patterns used

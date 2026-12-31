@@ -1,0 +1,12 @@
+diff --git a/dist/db/adapter/factory.mjs b/dist/db/adapter/factory.mjs
+index 395b87a3b9562d3fe6b9b8e40ef3d8b37816f2dd..6b824bcbb38e2c279228c22e03aa2319c7c3cd8e 100644
+--- a/dist/db/adapter/factory.mjs
++++ b/dist/db/adapter/factory.mjs
+@@ -393,7 +393,6 @@ const createAdapterFactory = ({ adapter: customAdapter, config: cfg }) => (optio
+ 				where,
+ 				limit: joinConfig.limit
+ 			});
+-			console.error(error);
+ 			throw error;
+ 		}
+ 		return result;

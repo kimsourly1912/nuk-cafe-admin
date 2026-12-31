@@ -43,7 +43,11 @@ auditConfig:
 # so an error eases out when the value is fixed; the library removes it with a bare v-if, which no
 # theme class can animate. Re-create the patch on every @nuxt/ui upgrade (`pnpm patch @nuxt/ui`);
 # install fails loudly when it no longer applies. CSS: `.field-message-*` in app/assets/css/tailwind.css.
+# @better-auth/core: one line removed, a console.error of an error it throws on anyway, so a failed
+# query is written once, by our `log` (docs/server/security.md → Logging and privacy). Re-create it on
+# every Better Auth upgrade; server/features/identity/tests/auth-logging.test.ts says whether it is still needed.
 patchedDependencies:
+  '@better-auth/core@1.7.16': patches/@better-auth__core@1.7.16.patch
   '@nuxt/ui@4.13.1': patches/@nuxt__ui@4.13.1.patch
 # Supply chain (D292). pnpm's built-in one-day release age is not strict: a version younger than a
 # day that nothing older satisfies is added to minimumReleaseAgeExclude without asking. Set here, it

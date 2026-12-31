@@ -1,5 +1,6 @@
 /** Pure platform rules (no I/O). */
 import type { UsageKind } from './platform.schema'
+import { errorText } from '#server/utils/query-values'
 
 export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000
 
@@ -37,8 +38,7 @@ export async function hashRequest(request: unknown): Promise<string> {
   return [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** Error text stored on a message: short, one line (never a stack or a payload). */
+/** Error text stored on a message: short, one line (never a stack, a payload or a query's values). */
 export function describeError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  return message.replace(/\s+/g, ' ').slice(0, 500)
+  return errorText(error).replace(/\s+/g, ' ').slice(0, 500)
 }

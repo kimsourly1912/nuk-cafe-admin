@@ -75,7 +75,7 @@ export async function deliverDue(db: Db, api: Api, now: Date | undefined = undef
       if (await markDelivered(db, row.tenantId, row.id, token, row.destinationId, new Date())) report.sent++
     }
     catch (error) {
-      log('warn', 'Telegram: a notification was not delivered', { deliveryId: row.id, attempt, error: String(error) })
+      log('warn', 'Telegram: a notification was not delivered', { deliveryId: row.id, attempt, error })
       if (isBlockedError(error)) {
         if (await deliveryRepo.markFailed(db, row.tenantId, row.id, token, 'The bot was removed or blocked in this chat.')) {
           await repo.markBlocked(db, destination.chatId, current)

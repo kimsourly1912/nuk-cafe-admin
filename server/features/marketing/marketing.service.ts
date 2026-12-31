@@ -85,7 +85,7 @@ async function ensureChannelUpdates(api: Api, settings: TelegramSettings) {
     log('info', 'Telegram: the webhook now receives channel posts')
   }
   catch (error) {
-    log('warn', 'Telegram: could not check the webhook for channel posts', { error: String(error) })
+    log('warn', 'Telegram: could not check the webhook for channel posts', { error })
   }
 }
 
@@ -147,7 +147,7 @@ async function leaveQuietly(api: Api, chatId: string) {
     await api.leaveChat(chatId)
   }
   catch (error) {
-    log('warn', 'Telegram: could not leave a channel', { error: String(error) })
+    log('warn', 'Telegram: could not leave a channel', { error })
   }
 }
 
@@ -417,7 +417,7 @@ export async function deliverDuePosts(db: Db, api: Api, readObject: ReadObject, 
         if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: 'failed', reason: error.message })) report.failed++
         continue
       }
-      log('warn', 'Telegram: a post was not delivered', { postId: row.id, attempt, error: String(error) })
+      log('warn', 'Telegram: a post was not delivered', { postId: row.id, attempt, error })
       if (isRemovedError(error)) {
         if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: 'failed', reason: 'The bot is no longer an admin of this channel.' })) {
           await repo.markRemoved(db, channel.externalId, current)

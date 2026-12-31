@@ -66,7 +66,7 @@ async function reply(api: Api, chatId: number | string, text: string) {
     await api.sendMessage(chatId, text)
   }
   catch (error) {
-    log('warn', 'Telegram: could not reply to a customer', { error: String(error) })
+    log('warn', 'Telegram: could not reply to a customer', { error })
   }
 }
 
@@ -110,7 +110,7 @@ export async function useOrderReadyCode(db: Db, api: Api, message: Message, code
     if ((await orderAlert(db, row.tenantId, row.orderId))?.status === 'ready') await attemptOrderReady(db, api, row.tenantId, row.orderId, undefined, now, 'skip')
   }
   catch (error) {
-    log('warn', 'Telegram: a customer\'s ready message was not delivered; it will be retried', { orderId: row.orderId, error: String(error) })
+    log('warn', 'Telegram: a customer\'s ready message was not delivered; it will be retried', { orderId: row.orderId, error })
   }
   return true
 }
@@ -197,7 +197,7 @@ export async function deliverOrderReadyDue(db: Db, api: Api, cafeUrlOf: (tenantI
       if (await attemptOrderReady(db, api, due.tenantId, due.orderId, await cafeUrlOf(due.tenantId), now ?? new Date(), 'skip')) report.sent++
     }
     catch (error) {
-      log('warn', 'Telegram: a customer\'s ready message was not delivered; it will be retried', { orderId: due.orderId, error: String(error) })
+      log('warn', 'Telegram: a customer\'s ready message was not delivered; it will be retried', { orderId: due.orderId, error })
       report.failed++
     }
   }

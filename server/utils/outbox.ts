@@ -95,6 +95,6 @@ export function sendOrderEventsNow(event: H3Event, order: { tenantId: string, or
     .then((report) => {
       for (const failure of report.failures) log('warn', 'Order event will be retried by the scheduled run', failure, event)
     })
-    .catch(error => log('warn', 'Could not send order events now; the scheduled run will', { error: error instanceof Error ? error.message : String(error) }, event))
+    .catch(error => log('warn', 'Could not send order events now; the scheduled run will', { error }, event))
   event.waitUntil(work)
 }

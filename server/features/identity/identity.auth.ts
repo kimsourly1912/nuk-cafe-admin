@@ -135,6 +135,15 @@ function googleRefusal(flags: ProtectedAccountFlags): GoogleRefusal | undefined 
 }
 
 /**
+ * Better Auth's own log lines, written by `log` like ours. Of its details only an error is kept: the
+ * others can hold what a query was given.
+ */
+function logAuth(level: 'debug' | 'info' | 'warn' | 'error', message: unknown, ...details: unknown[]) {
+  const error = [message, ...details].find(one => one instanceof Error)
+  log(level, `Better Auth: ${message instanceof Error ? message.name : String(message)}`, error ? { error } : {})
+}
+
+/**
  * Our Better Auth configuration (docs/server/security.md, D45, D47). `server/auth.config.ts` passes
  * it to `defineServerAuth`; the identity tests run it against the real migration.
  */
@@ -142,7 +151,10 @@ export function identityAuthOptions({ db, secret, siteUrl, checkBreachedPassword
   return {
     // An OAuth failure without a usable state ignores errorCallbackURL. It must still end in the
     // popup's callback page, not Better Auth's error page or (in production) the home page.
-    onAPIError: { errorURL: '/google-callback' },
+    // `throw`: an unexpected error (a failed query) goes to our error handler, which logs it, reports
+    // it and answers like every other route. Better Auth's own refusals stay its answers.
+    onAPIError: { errorURL: '/google-callback', throw: true },
+    logger: { log: logAuth },
     socialProviders: google && accountProviders(google).google
       ? {
           google: {
@@ -340,7 +352,11 @@ export function identityAuthOptions({ db, secret, siteUrl, checkBreachedPassword
       // link (security.md → Staff onboarding). Only these routes: a password an admin sets stays
       // temporary.
       after: createAuthMiddleware(async (ctx) => {
-        if (isAPIError(ctx.context.returned)) return
+        if (isAPIError(ctx.context.returned)) {
+          // Its own 500 to a request: an answer, so the error handler never sees it.
+          if (ctx.request && ctx.context.returned.status === 'INTERNAL_SERVER_ERROR') logAuth('error', ctx.context.returned)
+          return
+        }
         await keepGuestProof(ctx)
         const userId = ctx.path === '/change-password'
           ? ctx.context.session?.user.id

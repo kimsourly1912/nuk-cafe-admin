@@ -3,6 +3,7 @@ import { readJobCursor, recordJobRun, saveJobCursor } from '#server/features/pla
 import { activeTenantPage } from '#server/features/identity'
 import { trackServerError } from '#server/utils/error-tracking'
 import { log } from '#server/utils/log'
+import { withoutValues } from '#server/utils/query-values'
 
 /**
  * Runs a scheduled job's work (D150): a failure is logged with its stack, recorded for System health
@@ -17,10 +18,11 @@ export async function runJob<T>(job: string, work: () => Promise<T>): Promise<T>
     return result
   }
   catch (error) {
-    log('error', 'Scheduled job failed', { job, error: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined })
+    log('error', 'Scheduled job failed', { job, error })
     await noteJobRun(job, 'failure')
     await trackServerError(error, { job })
-    throw error
+    // What a job throws, Cloudflare writes to the logs itself.
+    throw withoutValues(error)
   }
 }
 
@@ -30,7 +32,7 @@ async function noteJobRun(job: string, outcome: 'success' | 'failure') {
     await recordJobRun(useDb(), job, outcome, new Date())
   }
   catch (failure) {
-    log('warn', 'Could not record the job run', { job, outcome, error: failure instanceof Error ? failure.message : String(failure) })
+    log('warn', 'Could not record the job run', { job, outcome, error: failure })
   }
 }
 
@@ -48,7 +50,7 @@ export async function runTenantPage(db: Db, job: string, work: (tenant: { id: st
     }
     catch (error) {
       failures.push(tenant.id)
-      log('error', 'Scheduled tenant work failed', { job, tenantId: tenant.id, error: error instanceof Error ? error.message : String(error) })
+      log('error', 'Scheduled tenant work failed', { job, tenantId: tenant.id, error })
       await trackServerError(error, { job })
     }
   }
