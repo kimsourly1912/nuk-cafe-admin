@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import * as v from 'valibot'
 import { describe, expect, it } from 'vitest'
+import { toErrorResponse } from '#server/utils/errors'
 import { parseInput, readIdParam, readValidQuery } from '#server/utils/validation'
 import { failure } from '#server/tests/support/failure'
 
@@ -26,6 +27,19 @@ describe('parseInput', () => {
       expect(fieldErrors['variations.0.priceMinor']).toEqual(['Must be 0 or more'])
       expect(Object.keys(fieldErrors)).toContain('extra')
     }
+  })
+
+  it.each(['constructor', 'toString', '__proto__'])('answers 400 for an unknown field named %s, naming it', (name) => {
+    let error: unknown
+    try {
+      parseInput(v.strictObject({}), JSON.parse(`{ "${name}": 1 }`))
+    }
+    catch (e) {
+      error = e
+    }
+    const { status, body } = toErrorResponse(error)
+    expect(status).toBe(400)
+    expect(Object.entries(JSON.parse(JSON.stringify(body.data.fieldErrors)))).toEqual([[name, [expect.any(String)]]])
   })
 })
 

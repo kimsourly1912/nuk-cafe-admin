@@ -443,6 +443,10 @@ describe('pathParams', () => {
     expect(pathParams('/c/{slug}/admin/items/{itemId}', '/c/my%20cafe/admin/items/abc')).toEqual({ slug: 'my cafe', itemId: 'abc' })
     expect(pathParams('/platform/overview', '/platform/overview')).toEqual({})
   })
+
+  it('keeps a segment with a broken % code as it was sent: it names nothing', () => {
+    expect(pathParams('/c/{slug}/admin/items/{itemId}', '/c/nuk%zz/admin/items/%E0%A4%A')).toEqual({ slug: 'nuk%zz', itemId: '%E0%A4%A' })
+  })
 })
 
 describe('toApiError', () => {
@@ -459,6 +463,13 @@ describe('toApiError', () => {
     const error = toApiError(new ORPCError('BAD_REQUEST', { cause })) as { statusCode: number, data: unknown }
     expect(error.statusCode).toBe(400)
     expect(error.data).toEqual({ code: 'VALIDATION_FAILED', message: 'Some of the submitted data is invalid.', fieldErrors: { 'name': ['Required'], 'variations.0.name': ['Max 80 characters'] } })
+  })
+
+  it.each(['constructor', 'toString', '__proto__'])('answers 400 for a field named %s, naming it', (name) => {
+    const cause = new ValidationError({ message: 'Input validation failed', issues: [{ message: 'Unknown', path: [name] }] })
+    const error = toApiError(new ORPCError('BAD_REQUEST', { cause })) as { statusCode: number, data: { fieldErrors: object } }
+    expect(error.statusCode).toBe(400)
+    expect(Object.entries(error.data.fieldErrors)).toEqual([[name, ['Unknown']]])
   })
 
   it('leaves a broken output or a bug to answer 500', () => {

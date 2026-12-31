@@ -8,17 +8,23 @@ import { readLimitedBody } from './request-body'
 export const MAX_JSON_BYTES = 64 * 1024
 
 /**
+ * The messages per field path. A caller names the fields, so a path can be `constructor` or
+ * `__proto__`: never look one up on a plain object.
+ */
+export function groupFieldErrors(errors: readonly { path: string, message: string }[]): Record<string, string[]> {
+  const byPath = new Map<string, string[]>()
+  for (const { path, message } of errors) byPath.set(path, [...byPath.get(path) ?? [], message])
+  return Object.fromEntries(byPath)
+}
+
+/**
  * Validates input with a Valibot schema, or throws 400 VALIDATION_FAILED with the messages per
  * field path (`name`, `variations.0.priceMinor`).
  */
 export function parseInput<T extends v.GenericSchema>(schema: T, input: unknown): v.InferOutput<T> {
   const result = v.safeParse(schema, input)
   if (result.success) return result.output
-  const fieldErrors: Record<string, string[]> = {}
-  for (const issue of result.issues) {
-    const path = v.getDotPath(issue) ?? ''
-    ;(fieldErrors[path] ??= []).push(issue.message)
-  }
+  const fieldErrors = groupFieldErrors(result.issues.map(issue => ({ path: v.getDotPath(issue) ?? '', message: issue.message })))
   throw apiError(400, ErrorCodes.VALIDATION_FAILED, 'Some of the submitted data is invalid.', { fieldErrors })
 }
 
