@@ -1,7 +1,9 @@
 import { Encrypter } from 'age-encryption'
-import { BackupError, backupFailureReason, PermanentError } from './backup-errors'
-import type { BackupFailureCode } from './backup-errors'
-import { cambodiaDate } from './backup-keys'
+// With `.ts`, here and in photos.ts: the restore script runs these files in Node directly.
+import { BackupError, backupFailureReason, PermanentError } from './backup-errors.ts'
+import type { BackupFailureCode } from './backup-errors.ts'
+import { cambodiaDate } from './backup-keys.ts'
+import type { LivePhotos, PhotoFolder } from './photos.ts'
 
 /**
  * The nightly backup (D225): production's D1 database exported as SQL, encrypted with age for the
@@ -24,6 +26,8 @@ export interface BackupEnv {
   /** The backup bucket's R2 API token (Object Read & Write on that bucket only). */
   BACKUP_R2_ACCESS_KEY_ID?: string
   BACKUP_R2_SECRET_ACCESS_KEY?: string
+  /** Production's photo bucket (D330): the code can only list and read it. */
+  PHOTOS: LivePhotos
   /** The owner's age public keys (`age1…`), separated by spaces or commas. */
   BACKUP_AGE_RECIPIENTS?: string
   /** The Angder Ops chat (D223), for failures and the weekly "still running". */
@@ -46,9 +50,16 @@ const REQUIRED = [
   'OPS_TELEGRAM_CHAT_ID',
 ] as const satisfies readonly (keyof BackupEnv)[]
 
+/** What the photo part needs of them (D330): it also runs when only the database's settings are missing. */
+const REQUIRED_FOR_PHOTOS = [
+  'BACKUP_R2_ENDPOINT',
+  'BACKUP_R2_ACCESS_KEY_ID',
+  'BACKUP_R2_SECRET_ACCESS_KEY',
+] as const satisfies readonly (typeof REQUIRED)[number][]
+
 /** The names of the settings that are missing (never their values). */
-export function missingSettings(env: BackupEnv): string[] {
-  return REQUIRED.filter(name => !env[name]?.trim())
+export function missingSettings(env: BackupEnv, part: 'database' | 'photos' = 'database'): string[] {
+  return (part === 'photos' ? REQUIRED_FOR_PHOTOS : REQUIRED).filter(name => !env[name]?.trim())
 }
 
 /**
@@ -64,13 +75,13 @@ const TIMEOUT_MS = 60_000
 const MAX_CONTROL_BYTES = 16 * 1024
 
 /** Responses that indicate a D1 or R2 setup problem (D227). */
-const PERMANENT_STATUSES = new Set([400, 401, 403, 404])
+export const PERMANENT_STATUSES = new Set([400, 401, 403, 404])
 
 /** A request signed for the backup bucket's R2 (aws4fetch's AwsClient.fetch in the Worker). */
 export type SignedFetch = (url: string, init: RequestInit) => Promise<Response>
 
 /** Fetch exceptions can contain request URLs, including signed download URLs and bot tokens. */
-async function request(fetchFn: SignedFetch, url: string, init: RequestInit, failure: BackupFailureCode): Promise<Response> {
+export async function request(fetchFn: SignedFetch, url: string, init: RequestInit, failure: BackupFailureCode): Promise<Response> {
   try {
     return await fetchFn(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) })
   }
@@ -79,7 +90,7 @@ async function request(fetchFn: SignedFetch, url: string, init: RequestInit, fai
   }
 }
 
-function discardBody(response: Response) {
+export function discardBody(response: Response) {
   void response.body?.cancel().catch(() => {})
 }
 
@@ -195,15 +206,15 @@ async function readAtMost(body: ReadableStream<Uint8Array>, max: number, tooLarg
   return bytes
 }
 
-async function controlText(response: Response, failure: BackupFailureCode): Promise<string> {
+export async function controlText(response: Response, failure: BackupFailureCode, max = MAX_CONTROL_BYTES): Promise<string> {
   if (!response.body) return ''
   const invalid = () => new BackupError(failure, response.status)
-  if (Number(response.headers.get('content-length')) > MAX_CONTROL_BYTES) {
+  if (Number(response.headers.get('content-length')) > max) {
     discardBody(response)
     throw invalid()
   }
   try {
-    const bytes = await readAtMost(response.body, MAX_CONTROL_BYTES, invalid)
+    const bytes = await readAtMost(response.body, max, invalid)
     return new TextDecoder().decode(bytes)
   }
   catch {
@@ -259,16 +270,26 @@ export async function encryptDump(dump: Uint8Array, recipients: string): Promise
   return encrypted.buffer instanceof ArrayBuffer ? new Uint8Array(encrypted.buffer, encrypted.byteOffset, encrypted.byteLength) : encrypted.slice()
 }
 
+/** A bucket's S3 address. */
+export type BucketAddress = Pick<BackupEnv, 'BACKUP_R2_ENDPOINT' | 'BACKUP_R2_BUCKET'>
+
+export function bucketUrl(bucket: BucketAddress): string {
+  return `${bucket.BACKUP_R2_ENDPOINT!.replace(/\/+$/, '')}/${bucket.BACKUP_R2_BUCKET}`
+}
+
+export function objectUrl(bucket: BucketAddress, key: string): string {
+  return `${bucketUrl(bucket)}/${key.split('/').map(encodeURIComponent).join('/')}`
+}
+
 /**
  * Stores one copy, never replacing one: `If-None-Match: *` refuses an existing key, and the
  * bucket's lock refuses to overwrite a kept one (HTTP 409). Either way that night's copy is
  * already there, so a retried or repeated run answers `exists` instead of failing.
  */
-export async function storeCopy(signedFetch: SignedFetch, env: BackupEnv, key: string, body: Uint8Array<ArrayBuffer>): Promise<'stored' | 'exists'> {
-  const url = `${env.BACKUP_R2_ENDPOINT!.replace(/\/+$/, '')}/${env.BACKUP_R2_BUCKET}/${key}`
-  const response = await request(signedFetch, url, {
+export async function storeCopy(signedFetch: SignedFetch, bucket: BucketAddress, key: string, body: Uint8Array<ArrayBuffer>, contentType = 'application/octet-stream'): Promise<'stored' | 'exists'> {
+  const response = await request(signedFetch, objectUrl(bucket, key), {
     method: 'PUT',
-    headers: { 'content-type': 'application/octet-stream', 'if-none-match': '*' },
+    headers: { 'content-type': contentType, 'if-none-match': '*' },
     body,
   }, 'R2_UPLOAD_FAILED')
   if (response.status === 409) {
@@ -284,10 +305,11 @@ export async function storeCopy(signedFetch: SignedFetch, env: BackupEnv, key: s
   throw new BackupError('R2_UPLOAD_FAILED', response.status)
 }
 
-/** A short size: `12.3 KB`, `4.5 MB`. */
+/** A short size: `12.3 KB`, `4.5 MB`, `6.7 GB`. */
 export function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
 }
 
 export interface StoredBackup {
@@ -310,11 +332,24 @@ export function failureText(error: unknown, at: number): string {
   ].join('\n')
 }
 
-export function successText(backup: StoredBackup, weekly: boolean): string {
+/** The photos' own failure (D330): it says nothing about the database, which has its own messages. */
+export function photoFailureText(error: unknown, at: number): string {
+  return [
+    '🔴 PHOTO BACKUP FAILED',
+    `Tonight's copy of the menu photos isn't complete (${cambodiaDate(at).label}).`,
+    `Reason: ${backupFailureReason(error, 'PHOTO_UNEXPECTED')}`,
+    'Photos already copied stay. The next run copies what is missing; to try again now, run the Deploy backup workflow.',
+    RUNBOOK,
+  ].join('\n')
+}
+
+/** `photos` is `null` when the photo part failed: its own message says why. */
+export function successText(backup: StoredBackup, photos: PhotoFolder | null, weekly: boolean): string {
   return [
     weekly ? '🟢 Angder backups are running' : '🟢 Angder backup stored',
     ...backup.keys.map((key, i) => `${key}: ${backup.results[i] === 'stored' ? 'stored' : 'already there'} (${formatSize(backup.bytes)})`),
-    weekly ? 'This message comes every Monday; a missing one means the backup has stopped.' : 'Encrypted for the owner\'s key, kept in the backup bucket.',
+    photos ? `${photos.folder}: ${photos.files} photo files (${formatSize(photos.bytes)})` : 'Photos: not complete, see PHOTO BACKUP FAILED.',
+    weekly ? 'This message comes every Monday; a missing one means the backup has stopped.' : 'The database copy is encrypted for the owner\'s key.',
   ].join('\n')
 }
 
