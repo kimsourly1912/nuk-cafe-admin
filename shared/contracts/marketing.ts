@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { cafeSlugParam, idSchema, pathIdParam, versionSchema, withPath } from './common'
+import { cafeSlugParam, idSchema, pathIdParam, timestampSchema, versionSchema, withPath } from './common'
 import type { PromotionPhase } from './menu-promotions'
 
 /**
@@ -54,7 +54,7 @@ export const createPostsSchema = v.strictObject({
   channelIds: v.pipe(v.array(idSchema), v.minLength(1, 'Choose at least one channel'), v.maxLength(10), v.check(ids => new Set(ids).size === ids.length, 'Each channel once')),
   caption: v.pipe(v.string(), v.trim(), v.minLength(1, 'Write a caption'), v.maxLength(POST_CAPTION_MAX, `At most ${POST_CAPTION_MAX} characters`)),
   withPoster: v.optional(v.boolean(), true),
-  at: v.optional(v.nullable(v.pipe(v.string(), v.isoTimestamp('A date and time'))), null),
+  at: v.optional(v.nullable(timestampSchema('A date and time')), null),
 })
 export type CreatePostsInput = v.InferOutput<typeof createPostsSchema>
 

@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { cafeSlugParam, pathIdParam, withPath } from './common'
+import { cafeSlugParam, pathIdParam, timestampSchema, withPath } from './common'
 
 /**
  * Telegram (step 8.1c, docs/plans/reports.md, D112): the chats the cafe's messages go to, how an
@@ -72,7 +72,7 @@ export const reportPreviewInputSchema = v.object({
 export type ReportPreviewInput = v.InferInput<typeof reportPreviewInputSchema>
 
 const reportPreviewReceiptSchema = v.object({
-  asOf: v.pipe(v.string(), v.isoTimestamp()),
+  asOf: timestampSchema(),
   fingerprint: v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/)),
 })
 export type ReportPreviewReceipt = v.InferOutput<typeof reportPreviewReceiptSchema>

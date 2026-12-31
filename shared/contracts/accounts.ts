@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { nameSchema, nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pageSchema, pathIdParam, versionSchema, withPath } from './common'
+import { nameSchema, nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pageSchema, pathIdParam, timestampSchema, versionSchema, withPath } from './common'
 
 /**
  * The platform console's Accounts (step P1, D187): super admins see every registered account and
@@ -32,7 +32,7 @@ const reasonSchema = nameSchema(ACCOUNT_REASON_MAX, 'Reason')
 export const banAccountSchema = v.object({
   version: versionSchema,
   reason: reasonSchema,
-  until: v.optional(v.nullable(v.pipe(v.string(), v.isoTimestamp('Must be a date and time')))),
+  until: v.optional(v.nullable(timestampSchema())),
 })
 export type BanAccountInput = v.InferOutput<typeof banAccountSchema>
 

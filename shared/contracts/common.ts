@@ -1,6 +1,7 @@
 import type { AnySchema, Route } from '@orpc/contract'
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
+import { isCalendarDate } from '../utils/calendar-date'
 import type { PlanNeed } from './plans'
 
 /**
@@ -121,6 +122,18 @@ export const textSchema = (max = 500) => v.pipe(v.string(), v.trim(), v.maxLengt
  * because the body types are the schema's output and clients send a blank field as `null`.
  */
 export const optionalTextSchema = (max = 500) => v.nullable(v.pipe(textSchema(max), v.transform(text => text || null)))
+
+const NO_SUCH_DAY = 'Not a date in the calendar'
+
+/** A day (`YYYY-MM-DD`) that exists: `v.isoDate` alone lets 2027-02-31 through. */
+export const calendarDateSchema = (message: string) => v.pipe(v.string(), v.isoDate(message), v.check(isCalendarDate, NO_SUCH_DAY))
+
+/**
+ * A date and time with its time zone, on a day that exists. The day is checked as written, before
+ * its offset: 2026-10-01T02:00+07:00 is still September in UTC.
+ */
+export const timestampSchema = (message = 'Must be a date and time') =>
+  v.pipe(v.string(), v.isoTimestamp(message), v.check(timestamp => isCalendarDate(timestamp.slice(0, 10)), NO_SUCH_DAY))
 
 /**
  * The cafe in a contract path (`/c/{slug}/…`, D140). Only a string here: the server resolves it

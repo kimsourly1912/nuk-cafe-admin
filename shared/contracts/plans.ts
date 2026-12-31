@@ -1,21 +1,13 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { cafeSlugParam, nullableString, optionalTextSchema } from './common'
+import { cafeSlugParam, calendarDateSchema, nullableString, optionalTextSchema } from './common'
 import { MAX_EXTRA_BRANCHES, PLAN_FEATURES, PLAN_IDS, PLAN_STATES } from './plan-values'
 
 export * from './plan-values'
 
 /** The plans' schemas and the owner's plan route (D328). The plans themselves are in `plan-values.ts`. */
 
-/** A calendar date that exists: `v.isoDate` alone lets 2027-02-31 through. */
-const paidUntilSchema = v.pipe(
-  v.string(),
-  v.isoDate('A date like 2027-01-31'),
-  v.check((date) => {
-    const time = Date.parse(`${date}T00:00:00Z`)
-    return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === date
-  }, 'Not a date in the calendar'),
-)
+const paidUntilSchema = calendarDateSchema('A date like 2027-01-31')
 
 export const PLAN_NOTE_MAX = 200
 

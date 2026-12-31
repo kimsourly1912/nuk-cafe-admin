@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { cafeSlugParam, counterPath, deleteAtVersion, idempotent, MAX_WEEKLY_WINDOWS, nameSchema, optionalTextSchema, pathIdParam, textSchema, versionSchema, weeklyWindowOutputSchema, weeklyWindowSchema, withPath, withPathPipe } from './common'
+import { cafeSlugParam, counterPath, deleteAtVersion, idempotent, MAX_WEEKLY_WINDOWS, nameSchema, optionalTextSchema, pathIdParam, textSchema, timestampSchema, versionSchema, weeklyWindowOutputSchema, weeklyWindowSchema, withPath, withPathPipe } from './common'
 import { PAUSE_REASON_MAX } from './order-values'
 import { phoneSchema } from './phone'
 import { MAX_BRANCHES } from './plan-values'
@@ -294,7 +294,7 @@ export const counterPauseContract = {
     .output(branchPauseSchema),
   resume: oc
     .route({ method: 'POST', path: '/c/{slug}/counter/{branchId}/resume', tags: ['Counter: pause'], summary: 'Take online orders again' })
-    .input(withPath(counterPath, v.strictObject({ expectedUntil: v.pipe(v.string(), v.maxLength(32), v.isoTimestamp()) })))
+    .input(withPath(counterPath, v.strictObject({ expectedUntil: v.pipe(timestampSchema(), v.maxLength(32)) })))
     .output(branchPauseSchema),
 }
 
