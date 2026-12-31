@@ -1,5 +1,6 @@
 import type { OpenAPI } from '@orpc/contract'
 import { OpenAPIGenerator } from '@orpc/openapi'
+import type { SchemaConverter } from '@orpc/openapi'
 import { experimental_ValibotToJsonSchemaConverter as ValibotToJsonSchemaConverter } from '@orpc/valibot'
 import { getCookies } from 'better-auth/cookies'
 import { rateLimitRule } from '#server/utils/rate-limit'
@@ -8,15 +9,42 @@ import { apiContract } from '#shared/contracts/api'
 import { documentedOutputShape } from '#shared/contracts/common'
 
 const valibotConverter = new ValibotToJsonSchemaConverter()
-const generator = new OpenAPIGenerator({
-  schemaConverters: [
-    {
-      condition: (schema, options) => options.strategy === 'output' && Boolean(documentedOutputShape(schema)),
-      convert: (schema, options) => valibotConverter.convert(documentedOutputShape(schema)!, options),
-    },
-    valibotConverter,
-  ],
-})
+
+/** The document's generator; a recursive schema's definitions go to `definitions`. */
+function documentGenerator(definitions: Definitions) {
+  const convert: SchemaConverter['convert'] = (schema, options) => {
+    const [required, jsonSchema] = valibotConverter.convert(schema, options)
+    return [required, shareDefinitions(jsonSchema, definitions)]
+  }
+  return new OpenAPIGenerator({
+    schemaConverters: [
+      {
+        condition: (schema, options) => options.strategy === 'output' && Boolean(documentedOutputShape(schema)),
+        convert: (schema, options) => convert(documentedOutputShape(schema)!, options),
+      },
+      { condition: schema => valibotConverter.condition(schema), convert },
+    ],
+  })
+}
+
+type Definitions = Record<string, OpenAPI.SchemaObject>
+
+/**
+ * A recursive schema (a category in a category) converts to `$ref: "#/$defs/0"` with `$defs` beside
+ * it. Such a reference is read from the start of the document, where a schema inside it has no
+ * `$defs`, so the definitions move to `definitions` (the document's `components.schemas`) and the
+ * references follow them. Each schema is converted on its own, so every one starts at `0` again.
+ */
+export function shareDefinitions<T>(jsonSchema: T, definitions: Definitions): T {
+  if (typeof jsonSchema !== 'object' || jsonSchema === null || !('$defs' in jsonSchema)) return jsonSchema
+  const { $defs, ...schema } = jsonSchema as { $defs: Definitions }
+  const first = Object.keys(definitions).length + 1
+  const names = new Map(Object.keys($defs).map((key, index) => [`#/$defs/${key}`, `Recursive${first + index}`]))
+  const follow = <Node>(node: Node): Node => JSON.parse(JSON.stringify(node), (key, value: unknown) =>
+    key === '$ref' && typeof value === 'string' && names.has(value) ? `#/components/schemas/${names.get(value)}` : value) as Node
+  for (const [key, definition] of Object.entries($defs)) definitions[names.get(`#/$defs/${key}`)!] = follow(definition)
+  return follow(schema) as T
+}
 
 /** Our error body (`ApiErrorBody` in shared/contracts/common.ts), the same for every failure. */
 const errorBody = {
@@ -44,7 +72,8 @@ const errorBody = {
  * `/api/openapi.json` and shown at `/api/docs`. Built from the same schemas that validate requests.
  */
 export async function apiDocument(serverUrl: string) {
-  const document = await generator.generate(apiContract, {
+  const definitions: Definitions = {}
+  const document = await documentGenerator(definitions).generate(apiContract, {
     info: {
       title: 'NUK Cafe API',
       version: '0',
@@ -65,6 +94,8 @@ export async function apiDocument(serverUrl: string) {
       examples: errors.map(([code, message]) => ({ statusCode, message, data: { code, message } })),
     }),
   })
+
+  Object.assign(document.components!.schemas!, definitions)
 
   const errorContent = { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } }
   for (const [path, item] of Object.entries(document.paths ?? {})) {

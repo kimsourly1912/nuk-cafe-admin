@@ -476,6 +476,49 @@ describe('the OpenAPI document', () => {
     expect(operations.sort()).toEqual(all.map(entry => `${entry.method} ${entry.path}`).sort())
   })
 
+  /** Every `$ref` in a document that names nothing in it. */
+  function brokenReferences(document: unknown): string[] {
+    const found: string[] = []
+    const visit = (node: unknown) => {
+      if (typeof node !== 'object' || node === null) return
+      const reference = (node as { $ref?: unknown }).$ref
+      if (typeof reference === 'string') {
+        const target = reference.startsWith('#/')
+          ? reference.slice(2).split('/').reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[decodeURIComponent(key).replaceAll('~1', '/').replaceAll('~0', '~')], document)
+          : undefined
+        if (target === undefined) found.push(reference)
+      }
+      Object.values(node).forEach(visit)
+    }
+    visit(document)
+    return found
+  }
+
+  it('has no reference that leads nowhere, also in the menu\'s categories inside categories', async () => {
+    const { apiDocument } = await import('#server/orpc/openapi')
+    const document = await apiDocument('http://localhost')
+    expect(brokenReferences(document)).toEqual([])
+    expect(JSON.stringify(document)).not.toContain('$defs')
+    const menu = document.paths?.['/c/{slug}/public/menu']?.get?.responses?.['200']
+    const nested = 'content.application/json.schema.properties.categories.items.properties.categories.items.$ref'
+    const reference = nested.split('.').reduce<unknown>((at, key) => (at as Record<string, unknown>)[key], menu) as string
+    expect(reference).toMatch(/^#\/components\/schemas\/Recursive\d+$/)
+    expect(document.components?.schemas?.[reference.split('/').at(-1)!]).toMatchObject({ properties: { categories: { items: { $ref: reference } } } })
+    // The menu's definition is added, the shared error body stays.
+    expect(document.components?.schemas?.ApiError).toBeDefined()
+  })
+
+  it('keeps several recursive schemas apart, each converted on its own', async () => {
+    const { shareDefinitions } = await import('#server/orpc/openapi')
+    const recursive = (name: string) => ({ type: 'array', items: { $ref: '#/$defs/0' }, $defs: { 0: { title: name, items: { $ref: '#/$defs/1' } }, 1: { title: `${name} part`, items: { $ref: '#/$defs/0' } } } })
+    const schemas = {}
+    const document = { first: shareDefinitions(recursive('first'), schemas), second: shareDefinitions(recursive('second'), schemas), components: { schemas } }
+    expect(brokenReferences(document)).toEqual([])
+    expect(document.second).toEqual({ type: 'array', items: { $ref: '#/components/schemas/Recursive3' } })
+    expect(schemas).toMatchObject({ Recursive1: { title: 'first' }, Recursive2: { items: { $ref: '#/components/schemas/Recursive1' } }, Recursive3: { title: 'second' }, Recursive4: { items: { $ref: '#/components/schemas/Recursive3' } } })
+    expect(brokenReferences({ ...document, components: {} })).not.toEqual([])
+  })
+
   it('documents Staff list choices, empty role behavior, and integer pagination bounds and defaults', async () => {
     const { apiDocument } = await import('#server/orpc/openapi')
     const { paths } = await apiDocument('http://localhost')
