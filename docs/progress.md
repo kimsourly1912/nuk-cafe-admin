@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Order alerts, dates and backup checks (2026-12-31)
+
+- [#471](https://github.com/kimsourly1912/nuk-cafe-admin/pull/471): Telegram's new-order alert names each add-on once and always fits one message; the month's backup is looked for until settled; a day that doesn't exist is refused; steps before a restored database goes live; a faster restore tool; an order's last try finds the one already placed (D335). No migration. Not checked: a real Telegram chat, a real backup.
+
 ### Sign-in codes and small input fixes (2026-12-31)
 
 - [#470](https://github.com/kimsourly1912/nuk-cafe-admin/pull/470): a code at every two-step sign-in, whatever the browser holds, and none taken from a session that already has it on (D188); unusual field names answer 400 and broken addresses 404; CSV cells cover full-width signs; one unpaid order that fails no longer stops the later ones. No migration. Not checked: a real Google account, a spreadsheet app.
