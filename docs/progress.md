@@ -4,7 +4,7 @@
 
 ### Menu photos in the nightly backup (2026-12-31)
 
-- [#463](https://github.com/kimsourly1912/nuk-cafe-admin/pull/463), on top of #458: the nightly run also copies the photo bucket into `photos/<YYYY-MM>/`, with its own failure message and a restore script (D330). No migration. After the merge: the lock and lifecycle rules for `photos/`, then **Deploy backup**. No real bucket was used yet.
+- [#463](https://github.com/kimsourly1912/nuk-cafe-admin/pull/463): the nightly run also copies the photo bucket into `photos/<YYYY-MM>/`, with its own failure message and a restore script (D330). No migration. After the merge: the lock and lifecycle rules for `photos/`, then **Deploy backup**. No real bucket was used yet.
 
 ### Six small reliability points (2026-12-31)
 
