@@ -8,6 +8,7 @@ import { allowBrowserProblems } from './support/browser-problems'
 import { builtChunk } from './support/built-files'
 import type { MockHandler } from './support/mock-api'
 import { deferred, failures, MENU_COFFEE, MENU_TEA, menuCategoryOf, menuItemOf, menuItemSummaryOf, mockApi, MockFailure, paginatedHandler, setupE2e, toast, toastAction } from './support/mock-api'
+import { HIDDEN_PHOTO_DATA, photoWithHiddenData } from './support/uploads'
 
 // Menu items on the new API (D70): list, filters, state actions, and the form with an image, a
 // leaf category, the option sets' price grid, add-ons with the item's own rules and prices, and
@@ -932,6 +933,18 @@ describe('menu item form', () => {
     expect(edit.detail).toMatchObject({ zoom: 1, adjusted: false })
     expect(partOf(body, 'placeholder').toString()).toMatch(/^data:image\/(webp|jpeg);base64,/)
   }, 60_000)
+
+  it('none of the photo\'s files carries its hidden data (D334)', async () => {
+    const { page } = await open()
+    const uploads = await capturePhotoUpload(page)
+    const editor = await openPhotoEditor(await openNew(page))
+    // Small enough that nothing has to be resized.
+    await choosePhoto(editor, await photoWithHiddenData(page, 800, 600))
+    await editor.getByRole('button', { name: 'Use photo' }).click()
+    await editor.waitFor({ state: 'hidden' })
+    expect(await imageSizeOf(page, partOf(uploads[0]!, 'source'))).toEqual([800, 600])
+    expect(uploads[0]!.includes(HIDDEN_PHOTO_DATA)).toBe(false)
+  })
 
   it('a big photo is made smaller while it opens, the same shape (D160)', async () => {
     const { page } = await open()

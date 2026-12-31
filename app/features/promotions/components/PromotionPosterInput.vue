@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
  * The promotion's poster (M1, D163): an image designed elsewhere (Canva, an AI tool) and uploaded
- * finished. Shown portrait (4:5) as customers see it on the menu. A 4:5 design is uploaded as it
- * is, so its text stays sharp; only a file over the server's 5 MB is made smaller first (D122).
- * Any other shape (a square, a landscape) opens the crop modal (D180): the owner frames it 4:5 at
- * a high quality, or keeps it whole. The form holds the upload's `url` (the preview) and asset
+ * finished. Shown portrait (4:5) as customers see it on the menu. Any other shape (a square, a
+ * landscape) opens the crop modal (D180): the owner frames it 4:5, or keeps it whole. Every poster is
+ * drawn again in the browser at a high quality, so its text stays sharp and nothing the camera or app
+ * wrote in the file (place, device) is uploaded (D334). One still over the server's 5 MB is made
+ * smaller (D122). The form holds the upload's `url` (the preview) and asset
  * `id` (what's saved).
  */
 import { useClipboard, useFileDialog } from '@vueuse/core'
@@ -76,14 +77,25 @@ onChange(async (files) => {
     problem.value = `The image is larger than ${IMAGE_MAX_ORIGINAL_BYTES / 1024 / 1024} MB.`
     return
   }
-  let chosen = file
+  let chosen: File | undefined = file
   // A design that isn't portrait (a square 1080 × 1080 is fine) is cut to 4:5 on the menu: the
-  // owner frames it, or keeps it whole. A 4:5 design, or one the browser can't read, goes as it is.
+  // owner frames it, or keeps it whole.
   const size = await uprightSize(file)
   if (size && !isNearRatio(size, POSTER_RATIO)) {
     const framed = await frame(file)
     if (!framed) return
     chosen = framed
+  }
+  // Not framed: the picked file itself, never uploaded as it is.
+  if (chosen === file) {
+    preparing.value = true
+    chosen = await redrawPhoto(file, POSTER_MAX_EDGE, POSTER_QUALITY).catch(() => undefined).finally(() => {
+      preparing.value = false
+    })
+    if (!chosen) {
+      problem.value = 'This image can\'t be opened here. Save it as a JPEG or PNG, or choose another one.'
+      return
+    }
   }
   if (chosen.size > IMAGE_MAX_BYTES) {
     preparing.value = true

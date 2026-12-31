@@ -28,6 +28,8 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
   const identity = useSessionIdentity()
   const user = useState<T | null>(`${key}:user`, () => null)
   const checked = useState(`${key}:checked`, () => false)
+  /** When the server last answered who this is, for `plugins/session-return.client.ts`. */
+  const checkedAt = useState(`${key}:checked-at`, () => 0)
   const error = useState<ApiError | undefined>(`${key}:error`, () => undefined)
   /** Refused because the person is over the cafe's plan (D328): they stay signed in, and the sign-in page says so. */
   const locked = useState(`${key}:locked`, () => false)
@@ -38,6 +40,7 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
   function setUser(next: T | null) {
     user.value = next
     checked.value = true
+    checkedAt.value = Date.now()
     error.value = undefined
     locked.value = false
     if (next) identity.observe(next.userId, surface)
@@ -174,7 +177,7 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
     if (!moved && cleared) await nuxtApp.runWithContext(() => navigateTo(to))
   }
 
-  return { user, checked, error, locked, refuseLocked, signingOut, generation: identity.generation, setUser, reset, fetchSession, changePassword, supersede, leaveSignedOut, signOutRefused }
+  return { user, checked, checkedAt, error, locked, refuseLocked, signingOut, generation: identity.generation, setUser, reset, fetchSession, changePassword, supersede, leaveSignedOut, signOutRefused }
 }
 
 /** One sign-out at a time. Voluntary workspace sign-outs defer identity cleanup until their page swap. */

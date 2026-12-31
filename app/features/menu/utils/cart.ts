@@ -212,3 +212,33 @@ export function reorderLines(lines: PastLine[], items: PublicMenuItem[]): { line
   }
   return { lines: kept, skipped: [...skipped], needsAddOnChoices: [...needsAddOnChoices] }
 }
+
+/**
+ * Every order kept in this browser: a visitor's (signed out or a guest) by branch id, an account's by
+ * `<user id>/<branch id>`, so a sign-in that ends hides its order from the next person by itself.
+ */
+export type StoredCarts = Record<string, CartLine[]>
+
+export const cartKey = (branchId: string, userId: string | null) => (userId ? `${userId}/${branchId}` : branchId)
+
+const isVisitorKey = (key: string) => !key.includes('/')
+
+/** Whether an account's order for this branch waits here for its next sign-in. */
+export const hasAccountCart = (carts: StoredCarts, branchId: string) =>
+  Object.entries(carts).some(([key, lines]) => key.endsWith(`/${branchId}`) && lines.length > 0)
+
+/**
+ * The visitor signed in: their orders join the ones the account left here, within an order's limits.
+ * The same input gives the same result, so two tabs doing it at once add nothing twice.
+ */
+export function adoptCarts(carts: StoredCarts, userId: string): StoredCarts {
+  const visitor = Object.entries(carts).filter(([key]) => isVisitorKey(key))
+  if (!visitor.length) return carts
+  const next = Object.fromEntries(Object.entries(carts).filter(([key]) => !isVisitorKey(key)))
+  for (const [branchId, lines] of visitor) {
+    const key = cartKey(branchId, userId)
+    // Without lines of the account's, the visitor's keep their keys: a note being typed isn't lost.
+    next[key] = next[key]?.length ? lines.reduce((merged, { key: _key, ...line }) => addLine(merged, line), next[key]) : lines
+  }
+  return next
+}

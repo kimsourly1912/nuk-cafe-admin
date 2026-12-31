@@ -1,4 +1,4 @@
-import { useBroadcastChannel, useDocumentVisibility, useOnline } from '@vueuse/core'
+import { useBroadcastChannel, useDocumentVisibility, useEventListener, useOnline } from '@vueuse/core'
 
 /** Data loaded longer ago than this is refetched when the user returns to the tab. */
 const STALE_AFTER_MS = 5_000
@@ -18,6 +18,8 @@ interface DataChangedMessage {
  * 2. Tab visible again (`visibilitychange`, not `focus`, which also fires for dialogs, iframes and
  *    DevTools): refetch queries loaded more than `STALE_AFTER_MS` ago. Covers changes made on
  *    other devices by other staff.
+ *    A page the browser brings back from its back/forward cache refetches every query, however young:
+ *    the person may have signed out since, and nothing told a page that was frozen (D334).
  * 3. Connection back: refetch every loaded query. The offline banner is `components/OfflineBanner.vue`.
  *
  * Refetching keeps old rows on screen (`refreshing`); form input is never touched.
@@ -44,6 +46,10 @@ export default defineNuxtPlugin((nuxtApp) => {
     if (state === 'visible' && online.value) {
       nuxtApp.runWithContext(() => invalidateAll({ olderThanMs: STALE_AFTER_MS }))
     }
+  })
+
+  useEventListener(window, 'pageshow', (event) => {
+    if (event.persisted) nuxtApp.runWithContext(() => invalidateAll())
   })
 
   // 3. Reconnect

@@ -76,6 +76,14 @@ async function sql(statement: string, args: (string | number)[] = []) {
   }
 }
 
+const storedCarts = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('nuk-cafe:cart') ?? '{}') as Record<string, unknown[]>)
+
+/** This browser's session ends on the server, as an expiry does; the browser isn't told. */
+async function endSession(page: Page) {
+  const cookie = (await page.context().cookies()).find(c => c.name.endsWith('session_token'))!
+  await sql('delete from session where token = ?', [decodeURIComponent(cookie.value).split('.')[0]!])
+}
+
 const setMuffinPrice = (price: number) => sql(
   'update menu_item_variations set price_minor = ? where item_id in (select id from menu_items where name = ?)',
   [price, 'Blueberry Muffin'],
@@ -667,26 +675,15 @@ describe('placing an order', () => {
     expect(await page.locator(`a[href="${orderPath}"]`).count()).toBe(0)
   })
 
-  it('signing out empties every cafe\'s cart, in the other tabs too; a session that only ended keeps it (D317)', async () => {
+  it('signing out empties every cafe\'s cart and every account\'s, in the other tabs too (D317)', async () => {
     const { page } = await signedIn(seed.customers.shopperB)
-    const carts = () => page.evaluate(() => JSON.parse(localStorage.getItem('nuk-cafe:cart') ?? '{}') as Record<string, unknown[]>)
     await addToOrder(page, 'Banana Bread')
     await page.evaluate(() => {
       const kept = JSON.parse(localStorage.getItem('nuk-cafe:cart')!) as Record<string, unknown>
-      localStorage.setItem('nuk-cafe:cart', JSON.stringify({ ...kept, 'branch-of-another-cafe': Object.values(kept)[0] }))
+      const [lines] = Object.values(kept)
+      localStorage.setItem('nuk-cafe:cart', JSON.stringify({ ...kept, 'branch-of-another-cafe': lines, 'someone-else/branch': lines }))
     })
-
-    // This browser's session ends on the server.
-    const cookie = (await page.context().cookies()).find(c => c.name.endsWith('session_token'))!
-    await sql('delete from session where token = ?', [decodeURIComponent(cookie.value).split('.')[0]!])
     await reviewOrder(page)
-    await page.getByLabel('Your name').waitFor()
-    expect(Object.keys(await carts())).toHaveLength(2)
-
-    await page.getByRole('link', { name: 'Have an account? Sign in' }).click()
-    await page.waitForURL(at('/sign-in'))
-    await signIn(page, seed.customers.shopperB)
-    await page.waitForURL(at('/c/nuk/checkout'))
     await button(page, 'Place order · $2.25').waitFor()
     const [other] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void window.open('/c/nuk/checkout'))])
     await button(other, 'Place order · $2.25').waitFor()
@@ -695,22 +692,61 @@ describe('placing an order', () => {
     await button(page, 'Sign out').click()
     await heading(page, 'Your order is empty').waitFor()
     await heading(other, 'Your order is empty').waitFor()
-    expect(await carts()).toEqual({})
+    expect(await storedCarts(page)).toEqual({})
   })
 
-  it('a session that ends while checkout is open: the page comes back by itself with the cart, ready to order as a guest', async () => {
+  it('a sign-in that ended keeps its cart for that account only: not for the next visitor or account (D334)', { timeout: 90_000 }, async () => {
+    const { page } = await signedIn(seed.customers.shopperB, 390)
+    await addToOrder(page, 'Banana Bread')
+    await reviewOrder(page)
+    await button(page, 'Add a note').click()
+    await page.getByLabel('Note for Banana Bread').fill('For Chenda')
+    await expect.poll(async () => JSON.stringify(await storedCarts(page))).toContain('For Chenda')
+    // A reload keeps it.
+    await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
+    await button(page, 'Place order · $2.25').waitFor()
+
+    await endSession(page)
+    await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
+    await heading(page, 'Your order is empty').waitFor()
+    await page.getByText('Items added while signed in are kept for that account.', { exact: false }).waitFor()
+    expect(await page.getByText('Banana Bread').count()).toBe(0)
+    expect(await page.getByLabel('Note for Banana Bread').count()).toBe(0)
+
+    // The next visitor's own order goes with them into the account they sign in to, alone.
+    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    await addToOrder(page, 'Blueberry Muffin')
+    await page.goto(url('/sign-in?redirect=/c/nuk/checkout'), { waitUntil: 'hydration' })
+    await signIn(page, seed.customers.shopperA)
+    await page.waitForURL(at('/c/nuk/checkout'))
+    await page.getByRole('list', { name: 'Your order' }).getByText('Blueberry Muffin', { exact: true }).first().waitFor()
+    expect(await page.getByText('Banana Bread').count()).toBe(0)
+
+    // The first customer finds theirs again, and not the other account's.
+    await endSession(page)
+    await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
+    await page.getByRole('main').getByRole('link', { name: 'Sign in', exact: true }).click()
+    await page.waitForURL(at('/sign-in'))
+    await signIn(page, seed.customers.shopperB)
+    await page.waitForURL(at('/c/nuk/checkout'))
+    await expect.poll(() => page.getByLabel('Note for Banana Bread').inputValue()).toBe('For Chenda')
+    expect(await page.getByText('Blueberry Muffin').count()).toBe(0)
+  })
+
+  it('a session that ends while checkout is open: the order waits for its account, and is placed after signing in again', async () => {
     allowBrowserProblems(/\/api\/.* → 401/)
     const { page } = await signedIn(seed.customers.shopperB)
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
     await button(page, 'Place order · $2.25').waitFor()
 
-    const cookie = (await page.context().cookies()).find(c => c.name.endsWith('session_token'))!
-    await sql('delete from session where token = ?', [decodeURIComponent(cookie.value).split('.')[0]!])
+    await endSession(page)
     await button(page, 'Place order · $2.25').click()
-    await page.getByLabel('Your name').waitFor({ timeout: 10_000 })
-    await page.getByText('Banana Bread').first().waitFor()
-    await page.getByLabel('Your name').fill('Vanna')
+    await heading(page, 'Your order is empty').waitFor({ timeout: 10_000 })
+    await page.getByRole('main').getByRole('link', { name: 'Sign in', exact: true }).click()
+    await page.waitForURL(at('/sign-in'))
+    await signIn(page, seed.customers.shopperB)
+    await page.waitForURL(at('/c/nuk/checkout'))
     await button(page, 'Place order · $2.25').click()
     await page.waitForURL(onOrderPage)
   })

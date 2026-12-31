@@ -234,13 +234,24 @@ useSeoMeta({ robots: 'noindex' })
             Your order is empty
           </h2>
           <p class="max-w-sm text-muted">
-            Add some delicious items from our menu to get started.
+            {{ cart.waitsForAccount.value
+              ? 'Items added while signed in are kept for that account. Sign in again to see them.'
+              : 'Add some delicious items from our menu to get started.' }}
           </p>
-          <UButton
-            :to="tenantPath('/')"
-            icon="i-lucide-arrow-left"
-            label="Back to the menu"
-          />
+          <div class="flex flex-wrap justify-center gap-2">
+            <UButton
+              :to="tenantPath('/')"
+              icon="i-lucide-arrow-left"
+              label="Back to the menu"
+            />
+            <UButton
+              v-if="cart.waitsForAccount.value"
+              :to="accountLink(ACCOUNT_PATHS.signIn, route.fullPath)"
+              color="neutral"
+              variant="outline"
+              label="Sign in"
+            />
+          </div>
         </div>
       </UCard>
 

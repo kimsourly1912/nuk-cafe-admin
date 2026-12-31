@@ -1,8 +1,8 @@
-import { createSharedComposable, useDocumentVisibility, useIntervalFn, useLocalStorage, useMounted, useSessionStorage } from '@vueuse/core'
+import { createSharedComposable, tryOnMounted, useDocumentVisibility, useIntervalFn, useLocalStorage, useMounted, useSessionStorage } from '@vueuse/core'
 import type { PublicBranch, PublicTable } from '#shared/contracts/branches'
 import { LAST_ORDERS_MINUTES, ORDER_MAX_LINES } from '#shared/contracts/order-values'
-import type { CartLine } from '../utils/cart'
-import { addLine, canAddLine, parseLines, setLineNote, setLineQuantity } from '../utils/cart'
+import type { CartLine, StoredCarts } from '../utils/cart'
+import { addLine, adoptCarts, canAddLine, cartKey, hasAccountCart, parseLines, setLineNote, setLineQuantity } from '../utils/cart'
 
 /**
  * The customer site's state (D93): which branch's menu, the table a QR code named, the menu, and the
@@ -91,13 +91,16 @@ export function useShopBranch() {
   // An order in this browser keeps its branch when the default is another one (D315). Decided when
   // the page opens and when the default changes, not when the order does: emptying it never moves
   // the customer to another branch's menu.
-  const carts = useStoredCarts()
+  // Also when an account is known: its order may be at another branch than a visitor's.
+  const { carts, userId } = useStoredCarts()
   const mounted = useMounted()
   const orderBranchId = shallowRef<string>()
-  watch([mounted, defaultBranchId], ([ready, current], [, before]) => {
+  watch([mounted, defaultBranchId, userId], ([ready, current, user], [, before, previousUser]) => {
     if (!ready || !current) return
     const kept = [orderBranchId.value, before, current, ...branches.value.map(b => b.id)]
-      .find(id => isActive(id) && carts.value[id]?.length)
+      .find(id => isActive(id) && carts.value[cartKey(id, user)]?.length)
+    // Someone else without an order: the menu on screen stays.
+    if (!kept && user !== previousUser) return
     orderBranchId.value = kept === current ? undefined : kept
   })
 
@@ -153,44 +156,70 @@ export function usePublicMenu(branchId: Ref<string | undefined>) {
   )
 }
 
-/** Every branch's order, by branch id (a branch's menu decides what its lines mean). */
-const useStoredCarts = createSharedComposable(() => useLocalStorage<Record<string, CartLine[]>>('nuk-cafe:cart', {}, {
-  initOnMounted: true,
-  serializer: {
-    read: (raw) => {
-      try {
-        const value = JSON.parse(raw) as Record<string, unknown>
-        if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
-        return Object.fromEntries(Object.entries(value).map(([branch, lines]) => [branch, parseLines(lines)]))
-      }
-      catch {
-        return {}
-      }
+/**
+ * The orders in this browser, by whose and by branch (`cartKey`; a branch's menu decides what its
+ * lines mean). A visitor's join the account that signs in, on whatever page it does.
+ */
+const useStoredCarts = createSharedComposable(() => {
+  const carts = useLocalStorage<StoredCarts>('nuk-cafe:cart', {}, {
+    initOnMounted: true,
+    serializer: {
+      read: (raw) => {
+        try {
+          const value = JSON.parse(raw) as Record<string, unknown>
+          if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+          return Object.fromEntries(Object.entries(value).map(([key, lines]) => [key, parseLines(lines)]))
+        }
+        catch {
+          return {}
+        }
+      },
+      write: value => JSON.stringify(value),
     },
-    write: value => JSON.stringify(value),
-  },
-}))
+  })
+  const { userId } = useSessionIdentity()
+  // After the storage is read (registered after it), and at each sign-in from then on. Not at every
+  // change: a tab that still believes an ended sign-in must not take the next visitor's order.
+  const read = ref(false)
+  tryOnMounted(() => {
+    read.value = true
+  })
+  if (import.meta.client) {
+    watch([read, userId], ([ready, user]) => {
+      if (ready && user) carts.value = adoptCarts(carts.value, user)
+    }, { immediate: true, flush: 'sync' })
+  }
+  return { carts, userId }
+})
+
+/** For a plugin, once the page is mounted: an order joins its account also where no page shows it. */
+export function followCartOwner() {
+  useStoredCarts()
+}
 
 /**
  * Empties the orders kept in this browser with their notes, for every branch of every cafe. For a
  * hook, after the page is mounted (`initOnMounted`). Resolves once the storage is written.
  */
 export async function clearCarts() {
-  useStoredCarts().value = {}
+  useStoredCarts().carts.value = {}
   await nextTick()
 }
 
-/** The order for one branch: add, change a quantity (0 removes), empty. */
+/** This person's order for one branch: add, change a quantity (0 removes), empty. */
 export function useCart(branchId: Ref<string | undefined>) {
-  const carts = useStoredCarts()
-  const lines = computed(() => (branchId.value ? carts.value[branchId.value] ?? [] : []))
+  const { carts, userId } = useStoredCarts()
+  const key = computed(() => (branchId.value ? cartKey(branchId.value, userId.value) : undefined))
+  const lines = computed(() => (key.value ? carts.value[key.value] ?? [] : []))
   function update(next: CartLine[]) {
-    if (!branchId.value) return
-    carts.value = { ...carts.value, [branchId.value]: next }
+    if (!key.value) return
+    carts.value = { ...carts.value, [key.value]: next }
   }
   const toast = useToast()
   return {
     lines,
+    /** Signed out, and an account's order for this branch waits for it to sign in again. */
+    waitsForAccount: computed(() => Boolean(branchId.value && !userId.value && hasAccountCart(carts.value, branchId.value))),
     add: (line: Omit<CartLine, 'key'>) => {
       if (!canAddLine(lines.value, line)) {
         toast.add({ title: 'Your order is full', description: `An order can have up to ${ORDER_MAX_LINES} different items. Place this one first.`, color: 'warning', icon: 'i-lucide-triangle-alert' })

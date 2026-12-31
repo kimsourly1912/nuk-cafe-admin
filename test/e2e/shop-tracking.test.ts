@@ -140,7 +140,8 @@ describe('following an order', () => {
     await page.getByText('Added 2 items to your order at Riverside', { exact: true }).first().waitFor({ timeout: 5000 })
     await page.getByText('This menu is for Table K01 at Zeta Kiosk.', { exact: false }).first().waitFor()
     const carts = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('nuk-cafe:cart') ?? '{}')))
-    expect(carts).toEqual([seed.openBranchId])
+    // Kept as this account's (D334).
+    expect(carts).toEqual([expect.stringMatching(new RegExp(`^[^/]+/${seed.openBranchId}$`))])
 
     await button(page, 'Switch to pickup').click()
     const panel = page.getByRole('complementary', { name: 'Your order' })
