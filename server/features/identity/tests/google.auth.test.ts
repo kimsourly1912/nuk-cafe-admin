@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import { twoFactor } from 'better-auth/plugins'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as authSchema from '#auth/schema'
 import { customerProfiles } from '#server/features/customers/customers.schema'
@@ -18,10 +19,11 @@ import { addGuestOrders } from '#server/features/orders/guest-orders.service'
 
 let db: Db
 const google = { enabled: true, clientId: 'test-client', clientSecret: 'test-secret' }
-function createAuth() {
+function createAuth(plugins?: (configured: ReturnType<typeof identityAuthOptions>['plugins']) => ReturnType<typeof identityAuthOptions>['plugins']) {
   const options = identityAuthOptions({ db, siteUrl: SITE, checkBreachedPasswords: false, google })
   return betterAuth({
     ...options,
+    plugins: plugins?.(options.plugins) ?? options.plugins,
     // Better Auth skips origin checks in NODE_ENV=test unless explicitly enabled.
     // Exercise production HTTP protections without changing process-wide test settings.
     advanced: { ...options.advanced, disableOriginCheck: false, disableCSRFCheck: false },
@@ -315,6 +317,94 @@ describe('Google accounts', () => {
     expect(await auth.api.getSession({ headers: sessionHeaders(returning.headers) })).toBeNull()
     const recovered = await auth.api.verifyBackupCode({ headers: sessionHeaders(returning.headers), body: { code: setup.backupCodes[0]! }, returnHeaders: true })
     expect((await auth.api.getSession({ headers: sessionHeaders(recovered.headers) }))?.user.id).toBe(created.response.user.id)
+  })
+
+  describe('a code at every sign-in (D188)', () => {
+    const password = 'existing long password'
+    let backupCodes: string[]
+    let code: () => Promise<string>
+
+    const post = (on: Auth, path: string, body: object, headers = new Headers()) => {
+      headers = new Headers(headers)
+      headers.set('origin', SITE)
+      headers.set('content-type', 'application/json')
+      return on.handler(new Request(`${SITE}/api/auth${path}`, { method: 'POST', headers, body: JSON.stringify(body) }))
+    }
+    const trustRows = async () => (await db.select().from(authSchema.verification)).filter(row => row.identifier.startsWith('trust-device-'))
+    const cookieOf = (headers: Headers, name: string) => headers.getSetCookie().map(cookie => cookie.split(';')[0]!).find(cookie => cookie.split('=')[0]!.endsWith(name))
+
+    /** The first step of a sign-in: the challenge's headers, or `null` when no code was asked. */
+    async function firstStep(method: string, cookie?: string) {
+      if (method === 'password') {
+        const response = await post(auth, '/sign-in/email', { email, password }, new Headers(cookie ? { cookie } : {}))
+        return (await response.json() as { twoFactorRedirect?: boolean }).twoFactorRedirect ? sessionHeaders(response.headers) : null
+      }
+      const started = await start()
+      if (cookie) started.headers.set('cookie', `${started.headers.get('cookie')}; ${cookie}`)
+      const response = await callback(started)
+      return new URL(response.headers.get('location')!, SITE).searchParams.get('googleTwoFactor') === '1' ? sessionHeaders(response.headers) : null
+    }
+
+    beforeEach(async () => {
+      const created = await auth.api.signUpEmail({ body: { email, name: 'Existing Person', password }, returnHeaders: true })
+      const headers = sessionHeaders(created.headers)
+      const setup = await auth.api.enableTwoFactor({ headers, body: { password, method: 'totp' } })
+      if (setup.method !== 'totp') throw new Error('Expected TOTP')
+      backupCodes = setup.backupCodes
+      const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+      const bits = [...new URL(setup.totpURI).searchParams.get('secret')!.replace(/=+$/, '')].map(c => alphabet.indexOf(c).toString(2).padStart(5, '0')).join('')
+      const secret = String.fromCharCode(...bits.match(/.{8}/g)!.map(byte => Number.parseInt(byte, 2)))
+      code = async () => (await auth.api.generateTOTP({ body: { secret } })).code
+      // Turning it on for the first time works over HTTP.
+      expect((await post(auth, '/two-factor/verify-totp', { code: await code() }, headers)).status).toBe(200)
+      await db.update(authSchema.user).set({ emailVerified: true }).where(eq(authSchema.user.id, created.response.user.id))
+      await db.delete(authSchema.session)
+      await mockGoogle()
+    })
+
+    it.each([['password', 'totp'], ['password', 'backup-code'], ['google', 'totp'], ['google', 'backup-code']])('%s, then a %s code: signs in and remembers no device', async (method, kind) => {
+      const challenge = await firstStep(method)
+      const response = await post(auth, `/two-factor/verify-${kind}`, { code: kind === 'totp' ? await code() : backupCodes[0]!, trustDevice: true }, challenge!)
+      expect(response.status).toBe(200)
+      expect((await auth.api.getSession({ headers: sessionHeaders(response.headers) }))?.user.email).toBe(email)
+      expect(cookieOf(response.headers, 'trust_device')).toBeUndefined()
+      expect(await trustRows()).toEqual([])
+    })
+
+    it('asks for the code whatever device cookie the browser still has', async () => {
+      // A real cookie, from the library's own plugin on the same database and secret.
+      const library = createAuth(plugins => plugins.map(plugin => plugin.id === 'two-factor' ? twoFactor({ issuer: 'Angder' }) : plugin) as unknown as typeof plugins) as Auth
+      const trusted = await post(library, '/two-factor/verify-totp', { code: await code(), trustDevice: true }, (await firstStep('password'))!)
+      const cookie = cookieOf(trusted.headers, 'trust_device')!
+      expect(await trustRows()).toHaveLength(1)
+      await db.delete(authSchema.session)
+
+      for (const method of ['password', 'google']) {
+        // Among other cookies too, as a browser sends them.
+        for (const sent of [cookie, `theme=dark; ${cookie}; other=1`]) expect(await firstStep(method, sent), method).not.toBeNull()
+      }
+      expect(await db.select().from(authSchema.session)).toEqual([])
+      // The library's own plugin still takes it, so the cookie above was valid.
+      const accepted = await post(library, '/sign-in/email', { email, password }, new Headers({ cookie }))
+      expect(await accepted.json()).not.toHaveProperty('twoFactorRedirect')
+    })
+
+    it('refuses a code over HTTP from a signed-in session with two-step sign-in on; the server\'s own check still works', async () => {
+      const signedIn = await post(auth, '/two-factor/verify-totp', { code: await code() }, (await firstStep('password'))!)
+      const headers = sessionHeaders(signedIn.headers)
+      for (const [kind, right] of [['totp', await code()], ['backup-code', backupCodes[0]!]] as const) {
+        for (const sent of ['000000', right]) {
+          const response = await post(auth, `/two-factor/verify-${kind}`, { code: sent }, headers)
+          expect([response.status, (await response.json() as { code: string }).code]).toEqual([400, 'TOTP_ALREADY_ENABLED'])
+        }
+      }
+      expect((await auth.api.getSession({ headers }))?.user.email).toBe(email)
+      // As the support visit asks (support.procedures.ts).
+      const check = (value: string) => auth.api.verifyTOTP({ headers, body: { code: value } }).then(() => true, () => false)
+      expect([await check(await code()), await check('000000')]).toEqual([true, false])
+      // The backup code wasn't used up.
+      expect((await post(auth, '/two-factor/verify-backup-code', { code: backupCodes[0]! }, (await firstStep('password'))!)).status).toBe(200)
+    })
   })
 
   it('rejects missing, mismatched and replayed state without issuing a session', async () => {
