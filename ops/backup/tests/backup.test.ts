@@ -21,6 +21,8 @@ const env: BackupEnv = {
   BACKUP_AGE_RECIPIENTS: 'age1unused',
   OPS_TELEGRAM_BOT_TOKEN: '123:bot-secret',
   OPS_TELEGRAM_CHAT_ID: '-100',
+  // The photos have their own tests (photos.test.ts, D330).
+  PHOTOS: { list: async () => ({ objects: [], truncated: false }), get: async () => null },
 }
 const SECRETS = ['d1-secret-token', 'r2-secret', '123:bot-secret']
 
@@ -39,8 +41,9 @@ vi.mock('cloudflare:workflows', () => ({
 function stub(respond: (url: string, init?: RequestInit) => Response | Promise<Response>) {
   const calls: { url: string, init?: RequestInit }[] = []
   const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    calls.push({ url: String(input), init })
-    return respond(String(input), init)
+    const url = input instanceof Request ? input.url : String(input)
+    calls.push({ url, init })
+    return respond(url, init)
   }) as unknown as typeof fetch
   return { fetchFn, calls }
 }
@@ -398,11 +401,13 @@ describe('the ops chat', () => {
 
   it('reports a stored copy, and on Mondays that backups are still running', () => {
     const backup = { keys: ['daily/angder-2026-11-02.sql.age', 'monthly/angder-2026-11.sql.age'], bytes: 12_800, results: ['stored', 'exists'] as const }
-    const report = successText({ ...backup, results: [...backup.results] }, false)
+    const photos = { folder: 'photos/2026-11', files: 812, bytes: 5 * 1024 ** 3 }
+    const report = successText({ ...backup, results: [...backup.results] }, photos, false)
     expect(report).toContain('Angder backup stored')
     expect(report).toContain('daily/angder-2026-11-02.sql.age: stored (12.5 KB)')
     expect(report).toContain('monthly/angder-2026-11.sql.age: already there')
-    expect(successText({ ...backup, results: [...backup.results] }, true)).toContain('a missing one means the backup has stopped')
+    expect(report).toContain('photos/2026-11: 812 photo files (5.0 GB)')
+    expect(successText({ ...backup, results: [...backup.results] }, photos, true)).toContain('a missing one means the backup has stopped')
   })
 })
 
@@ -461,7 +466,9 @@ describe('the backup Workflow failure path', () => {
     const write = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { fetchFn, calls } = stub(url => url.endsWith('/export')
       ? Response.json({ success: false, errors: [{ code: 10000, message: PRIVATE_URL }] }, { status: 403 })
-      : Response.json({ ok: accepted, description: PRIVATE_URL }, { status: accepted ? 200 : 400 }))
+      : url.includes('list-type=2')
+        ? new Response('<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>')
+        : Response.json({ ok: accepted, description: PRIVATE_URL }, { status: accepted ? 200 : 400 }))
     vi.stubGlobal('fetch', fetchFn)
     const step: WorkflowStep = {
       async do(name, _config, run) {
@@ -481,7 +488,8 @@ describe('the backup Workflow failure path', () => {
     const failed = await new BackupWorkflow().run(event, step).catch((error: unknown) => error)
     expect(failed).toMatchObject({ message: 'D1_EXPORT_REFUSED (HTTP 403). D1 refused the export request. Check the database, export token and permissions.' })
     expect(failed).not.toHaveProperty('cause')
-    expect(calls).toHaveLength(2)
+    // The failure is told before the photo part's first request, its list (D330).
+    expect(calls.map(call => new URL(call.url).hostname)).toEqual(['api.cloudflare.com', 'api.telegram.org', 'backup-account.r2.cloudflarestorage.com'])
     const alert = JSON.parse(String(calls[1]?.init?.body)) as { text: string }
     expect(alert.text).toContain('Reason: D1_EXPORT_REFUSED (HTTP 403). D1 refused')
     expect(write).toHaveBeenCalledTimes(accepted ? 1 : 2)

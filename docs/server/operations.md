@@ -234,7 +234,7 @@ Never deploy production by hand from a laptop: the job above is the one path. Ro
 
 - **D1 Time Travel**: point-in-time restore for the retention window of the Cloudflare plan (checked on staging: `wrangler d1 time-travel info nuk-cafe-staging` gives the current bookmark). Note the bookmark before every production migration.
 - **Nightly backups (D225; production verification pending)**: production's database, encrypted for the owner's key, every night in the R2 bucket `angder-backups`; kept 30 nights and 12 months, and no key can delete them early. For what Time Travel can't undo: a deleted database, damage found after 30 days. **For now the bucket is in the production account (owner, 2026-10-29), so the backups don't survive losing that account**; a separate account comes later. [Below](#nightly-backups-d225); restore: [backup restore drill](backup-restore-drill.md).
-- **R2**: menu images are re-uploadable; no separate backup at launch.
+- **Menu photos (D330; not deployed yet)**: copied every night by the same Worker into `photos/<YYYY-MM>/` in the same bucket, and kept about two months. [Below](#menu-photos-d330).
 - **Restore drill** on staging before launch and then yearly: restore to a bookmark, check the app works, write down how long it took. Runbook below (step 10.4, D119).
 
 ### Restore drill (staging)
@@ -268,6 +268,8 @@ For production (8.2): note the bookmark before every migration (see Deploys); a 
 - `daily/angder-<YYYY-MM-DD>.sql.age` every night, kept **30 days**;
 - `monthly/angder-<YYYY-MM>.sql.age` on the 1st, kept **365 days**.
 
+Then it copies the menu photos to `photos/<YYYY-MM>/` ([below](#menu-photos-d330)), kept **62 days**.
+
 The bucket's **lock rules** stop a key, the Worker's own included, from deleting or overwriting a copy before then (an account administrator can still remove the rules: that's the gap a separate account closes); its **lifecycle rules** delete them a day after. The Worker holds only the public key: **only the owner's private key can read a backup.** Lose that key and every backup is unreadable. A failed night sends **🔴 Angder backup FAILED** to Angder Ops (D223's bot); every Monday it sends **🟢 Angder backups are running**. A night that never started is noticed by the [watchdog](#when-the-watchdog-says-backup) at 09:00 the same morning (D329). Runs: Workers & Pages → Workflows → `angder-backup` (production account).
 
 #### Setting it up
@@ -276,8 +278,8 @@ Once, by the owner, about 20 minutes, all in the **production account** except s
 
 1. **Protect the login**, since it now guards the backups too: two-step sign-in with an **authenticator app** (not SMS) on Cloudflare **and** on the email it uses, a unique password in the password manager, nobody else invited.
 2. **The bucket:** R2 → Create bucket → `angder-backups`. Then its **Settings**:
-   - **Bucket lock rules → Add rule:** name `daily-30-days`, prefix `daily/`, retain **30 days**; and `monthly-365-days`, prefix `monthly/`, retain **365 days**.
-   - **Object lifecycle rules → Add rule:** prefix `daily/`, delete objects after **31 days**; prefix `monthly/`, delete after **366 days**.
+   - **Bucket lock rules → Add rule:** name `daily-30-days`, prefix `daily/`, retain **30 days**; `monthly-365-days`, prefix `monthly/`, retain **365 days**; and `photos-61-days`, prefix `photos/`, retain **61 days**.
+   - **Object lifecycle rules → Add rule:** prefix `daily/`, delete objects after **31 days**; prefix `monthly/`, delete after **366 days**; prefix `photos/`, delete after **62 days**.
 3. **Its R2 key:** R2 → Manage API tokens → Create API token: **Object Read & Write**, applied to **`angder-backups` only**. Note the **Access Key ID**, the **Secret Access Key** and the **S3 endpoint** (`https://<account id>.r2.cloudflarestorage.com`, shown on the same page).
 4. **The owner's key** (on the owner's computer, with [age](https://age-encryption.org): `brew install age`, `winget install FiloSottile.age`, or the `age` package on Linux): `age-keygen -o angder-backup-key.txt`. It prints the **public key** (`age1…`). Keep `angder-backup-key.txt` in the password manager **and** an offline copy (USB stick or printed): it is the only way to read the backups, and it must not be lost with the laptop. Optionally make a second key the same way for a trusted spare; both public keys go in the secret below, separated by a space.
 5. **The export token** (production account): My Profile → API Tokens → Create Custom Token → permission **Account · D1 · Edit**, account resources: the production account. (**D1 · Read** isn't enough: the export was refused with HTTP 401, seen on December 31, 2026.)
@@ -300,6 +302,28 @@ Alerts and Workflow failures identify the stage with a fixed code and an HTTP st
 
 After fixing, **Deploy backup** again: it redeploys and takes a backup now (a night already stored stays as it was).
 
+#### Menu photos (D330)
+
+After the database part, the same nightly run copies production's photo bucket (`nuk-cafe-production-media`) into one folder a month, by Cambodia's date: `photos/<YYYY-MM>/<the photo's own key>`. Each night it copies what is in the live bucket and not yet in this month's folder. So the first night of a month copies everything, and the other nights only what is new.
+
+- **What is copied:** every file in the bucket, the private originals (`…/source/…`) included. One menu photo is up to four files, and the messages count files. An upload deleted before the night (unused for 24 hours) is not copied.
+- **How long:** nothing in the code deletes a copy. The lifecycle rule does, 62 days after the copy was made; the lock rule stops anyone's key before that. So last month's folder is still whole while a new one fills, and every nightly database copy (kept 30 days) has the photos of its night in the folder of its month. A `monthly/` database copy older than about two months has none.
+- **The two parts don't depend on each other.** The photos are copied when the database part failed, after its message. A photo failure sends its own message, and the run ends failed. The success message (after **Deploy backup**, and on Mondays) waits for the photos, because it says how many there are: some minutes on a first night with thousands of files. A database failure is told before the photos start.
+- **The live bucket is only listed and read.** An R2 binding can always write, so the code's type for it has only `list` and `get`, and `test/unit/backup-photos.test.ts` fails on anything else. The copies are written through the backup bucket's S3 address with its own key.
+- **Not encrypted with the owner's key,** unlike the database: they are as private as the live bucket is. Never make `angder-backups` public.
+- **Size:** one step copies at most 50 files, 4 at a time, and repeats at most itself after a crash. Cloudflare's limits used: [Workflows](https://developers.cloudflare.com/workflows/reference/limits/) (10,000 steps a run, 1 MiB per step result, 10,000 requests a run raised to 1,000,000 in `ops/backup/wrangler.jsonc`), [Workers](https://developers.cloudflare.com/workers/platform/limits/) (128 MB of memory, 6 open connections) and [R2](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/) (1,000 files per list). Room for about 400,000 files.
+- **The limit of this backup:** for now the copies are in the same Cloudflare account as the photos. They help after a deleted or damaged bucket or a bug, not after losing the account.
+
+**🔴 PHOTO BACKUP FAILED** says nothing about the database. The copies made so far stay, and the next night copies the rest, so one failed night loses nothing. Two in a row need a look at the **Reason**:
+
+- `PHOTO_FOLDER_LIST_REFUSED` or `R2_UPLOAD_REFUSED`: the backup bucket refused its key. Check setup step 3; the database part then fails too.
+- `PHOTO_LIVE_READ_FAILED`, `PHOTO_FOLDER_LIST_FAILED`, `R2_UPLOAD_FAILED` or `PHOTO_COPY_MISSING`: R2 was busy or unreachable for the step's 4 tries. Check the [status page](https://www.cloudflarestatus.com), then run **Deploy backup** or wait a night.
+- `PHOTO_SIZE_MISMATCH`: a copy has another size than its photo. Every other photo was copied. The lock keeps the wrong copy, so the message comes every night until the next month's folder. The Workflow's step results show which batch it is in.
+- `PHOTO_TOO_LARGE`: a file over 20 MB, which the app doesn't make (its limit is 5 MB). Find out where it came from.
+- `SETTINGS_MISSING` or `PHOTO_UNEXPECTED`: Workers Logs and the failed step.
+
+Restoring them: [the drill's photo steps](backup-restore-drill.md#menu-photos-d330).
+
 #### Restoring from a backup
 
 **Explicit owner approval is required before downloading or decrypting real data, creating a remote database or running the drill.** The step-by-step drill, its pass criteria, durations, cleanup and the known gaps are in the **[backup restore drill](backup-restore-drill.md)** runbook. In short: download the night's file from `angder-backups` → decrypt **the whole file** with `age -d` and keep it only if `age` exits 0 → reorder it with `node ops/backup/restore/order-dump.mjs` → restore it locally as the baseline → restore it into a **new, isolated** D1 database (never production, never the shared staging database) → compare → record → delete the drill database and every plaintext copy.
@@ -315,7 +339,7 @@ The restore has not been drilled against a real backup yet. Until it has, treat 
 The owner's plan once the app has many users (D225 follow-up). No code changes in the backup: the Worker uploads through R2's S3 address, so only the bucket and three secrets move.
 
 1. A new Cloudflare account for backups only: a **new mailbox** used for nothing else (not a `+alias` of the current one: a password reset would reach the same inbox), its own unique password, two-step sign-in with an authenticator app on both, nobody else invited.
-2. In it, setup steps 2 and 3 above (bucket `angder-backups` with the same lock and lifecycle rules, its R2 key).
+2. In it, setup steps 2 and 3 above (bucket `angder-backups` with the same lock and lifecycle rules, its R2 key). The photos fill this month's folder there on the first night.
 3. Replace `BACKUP_R2_ENDPOINT`, `BACKUP_R2_ACCESS_KEY_ID` and `BACKUP_R2_SECRET_ACCESS_KEY`, then **Deploy backup**: 🟢 means the new bucket works. The watchdog's look at the bucket (D329) works only inside one account: change it first (a small code change), or it reports every night as missing.
 4. Leave the old bucket until its copies expire (30 days for `daily/`, a year for `monthly/`), then remove its lock rules and delete it.
 
