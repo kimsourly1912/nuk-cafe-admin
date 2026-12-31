@@ -102,10 +102,15 @@ export const staffMemberSchema = v.object({
   /** Signs in with a code from an authenticator app too (two-step sign-in, D242). Shown, never changed here. */
   twoFactorEnabled: v.boolean(),
   /**
-   * The account was made for this cafe, so an admin can give it a new temporary password (D316).
-   * `false`: the person had it before, or there is no record; they reset it by email.
+   * The account was made for this cafe (D316). `false`: the person had it before, or there is no
+   * record; they reset their password by email.
    */
   createdHere: v.boolean(),
+  /**
+   * Made for this cafe and the person hasn't confirmed the email yet: an admin can give it a new
+   * temporary password. Once they confirm, they reset it by email (D332).
+   */
+  awaitingConfirmation: v.boolean(),
   /** Over the staff limit of the cafe's plan (D328): they can't use the counter until there is room. Never an owner. */
   locked: v.boolean(),
   /**
@@ -147,8 +152,8 @@ const memberPath = { ...cafePath, userId: pathIdParam }
 
 /**
  * The cafe's staff (D49): `staff:read`, `staff:create`, `staff:update`, `staff:disable`,
- * `staff:reset-password`. Giving someone admin access asks for the password again (D246, 403
- * `CONFIRMATION_REQUIRED`).
+ * `staff:reset-password`. Giving someone admin access, and resetting a password, ask for the
+ * password again (D246, 403 `CONFIRMATION_REQUIRED`).
  */
 export const adminStaffContract = {
   list: oc
@@ -171,7 +176,7 @@ export const adminStaffContract = {
     .input(withPath(memberPath, disableStaffSchema))
     .output(v.undefined()),
   resetPassword: oc
-    .route({ method: 'POST', path: '/c/{slug}/admin/staff/{userId}/reset-password', tags: STAFF, summary: 'A new temporary password, shown once; their sessions end' })
+    .route({ method: 'POST', path: '/c/{slug}/admin/staff/{userId}/reset-password', tags: STAFF, summary: 'A new temporary password, shown once; their sessions end', description: 'Needs a fresh password confirmation (403 `CONFIRMATION_REQUIRED`, D246). Only for an account made for this cafe (else 409 `STAFF_OWN_PASSWORD`) whose person hasn\'t confirmed the email yet (else 409 `STAFF_EMAIL_CONFIRMED`).' })
     .input(withPath(memberPath, resetStaffPasswordSchema))
     .output(staffPasswordResetSchema),
 }

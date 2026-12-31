@@ -224,10 +224,11 @@ describe('searching on real D1', { timeout: 60_000, tags: ['slow'] }, () => {
       expect(page.items.map(s => s.name), JSON.stringify(query)).toEqual(names)
       expect(page.total, JSON.stringify(query)).toBe(names.length)
       const reads = seen.filter(s => /from "user"/.test(s.sql))
-      expect(reads).toHaveLength(2)
+      // The page and the count; and who hasn't confirmed their email, of the people made here.
+      expect(reads).toHaveLength(names.length ? 3 : 2)
       for (const read of reads) {
         const plan = (await d1.prepare(`explain query plan ${read.sql}`).bind(...read.params).all()).results.map(r => String(r.detail))
-        expect(plan.filter(d => /^SCAN user\b/.test(d)), `${JSON.stringify(query)}: ${plan.join(' | ')}`).toEqual([])
+        expect(plan.filter(d => /^SCAN (user|audit_events)\b/.test(d)), `${JSON.stringify(query)}: ${plan.join(' | ')}`).toEqual([])
       }
     }
     // The other cafe sees none of them.

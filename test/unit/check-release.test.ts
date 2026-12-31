@@ -4,7 +4,7 @@ import { loadNuxtConfig } from 'nuxt/kit'
 import { describe, expect, it } from 'vitest'
 import { ACCOUNT_RATE_LIMIT_RULES, accountRateLimit, RATE_LIMIT_RULES, rateLimitRule } from '#server/utils/rate-limit'
 import { COST_GROUPS } from '#server/utils/cost-groups'
-import { builtSecrets, limitNames, wranglerProblems } from '../../scripts/check-release.mjs'
+import { builtRuntimeConfig, builtSecrets, featureProblems, limitNames, wranglerProblems } from '../../scripts/check-release.mjs'
 
 /** The check a deploy runs on its build (D327), here on the settings the build is made from. */
 const rootDir = fileURLToPath(new URL('../..', import.meta.url))
@@ -97,6 +97,77 @@ describe('the release check (D327)', () => {
 
   it('refuses a limit the app uses that its list does not have', () => {
     expect(wranglerProblems({ config: staging, environment: 'staging', limits: [...limits, 'RATE_LIMIT_NEW'] })).toEqual([expect.stringContaining('RATE_LIMIT_NEW is used by the app')])
+  })
+
+  describe('what is on and off', () => {
+    const settings = async (envName: string) => {
+      const config = await loadNuxtConfig({ cwd: rootDir, envName })
+      return { config: config.runtimeConfig as Record<string, unknown>, vars: { ...(config.nitro.cloudflare?.wrangler as unknown as { vars: Record<string, string> }).vars } }
+    }
+    const HUMAN_CHECK: [string, string][] = [['NUXT_HUMAN_CHECK_ENABLED', 'humanCheck.enabled'], ['NUXT_PUBLIC_HUMAN_CHECK_ENABLED', 'public.humanCheck.enabled']]
+    const OFF: [string, string][] = [
+      ['NUXT_PUBLIC_SAMPLE_DATA_ENABLED', 'public.sampleData.enabled'],
+      ['NUXT_PUBLIC_STUDIO', 'public.studio'],
+      ['NUXT_PUBLIC_EXPLORE', 'public.explore'],
+      ['NUXT_PUBLIC_SHOP_DESIGNER_SCENES', 'public.shopDesignerScenes'],
+      ['NUXT_PUBLIC_GOOGLE_AUTH_ENABLED', 'public.googleAuth.enabled'],
+      ['NUXT_AI_ENABLED', 'ai.enabled'],
+    ]
+    /** The config with one setting changed, as a slip in nuxt.config.ts would. */
+    function changed(config: Record<string, unknown>, path: string, value: unknown) {
+      const copy = structuredClone(config)
+      const keys = path.split('.')
+      const last = keys.pop()!
+      const parent = keys.reduce((at, key) => at[key] as Record<string, unknown>, copy)
+      parent[last] = value
+      return copy
+    }
+
+    it('passes each environment\'s own settings', async () => {
+      expect(featureProblems({ ...await settings('staging'), environment: 'staging' })).toEqual([])
+      expect(featureProblems({ ...await settings('prod'), environment: 'production' })).toEqual([])
+      // Staging has them all on, on purpose.
+      const { config, vars } = await settings('staging')
+      expect(featureProblems({ config, vars, environment: 'production' })).toEqual(['Human check has another site key than production\'s (public.humanCheck.siteKey)', ...OFF.map(([, path]) => expect.stringContaining(`is not off (${path})`))])
+    })
+
+    it.each(['staging', 'production'])('refuses %s without the human check, on the server or on the page', async (environment) => {
+      const { config, vars } = await settings(environment === 'production' ? 'prod' : 'staging')
+      for (const [name, path] of HUMAN_CHECK) {
+        const wanted = [expect.stringContaining(`is not on (${path})`)]
+        expect(featureProblems({ config, vars: { ...vars, [name]: 'false' }, environment })).toEqual(wanted)
+        // Not among the variables: the built value counts.
+        const { [name]: _, ...others } = vars
+        expect(featureProblems({ config, vars: others, environment })).toEqual([])
+        expect(featureProblems({ config: changed(config, path, false), vars: others, environment })).toEqual(wanted)
+      }
+      const key = featureProblems({ config, vars: { ...vars, NUXT_PUBLIC_HUMAN_CHECK_SITE_KEY: 'another-key' }, environment })
+      expect(key).toEqual([expect.stringContaining('another site key')])
+      expect(key.join()).not.toContain('another-key')
+    })
+
+    it.each(OFF)('refuses production with %s on, as a variable or built in', async (name, path) => {
+      const { config, vars } = await settings('prod')
+      const wanted = [expect.stringContaining(`is not off (${path})`)]
+      expect(featureProblems({ config, vars: { ...vars, [name]: 'true' }, environment: 'production' })).toEqual(wanted)
+      expect(featureProblems({ config, vars: { ...vars, [name.replace('NUXT_', 'NITRO_')]: 'true' }, environment: 'production' })).toEqual(wanted)
+      expect(featureProblems({ config: changed(config, path, true), vars, environment: 'production' })).toEqual(wanted)
+      // Never known to be off: a renamed setting must not pass.
+      expect(featureProblems({ config: changed(config, path, undefined), vars, environment: 'production' })).toEqual(wanted)
+    })
+
+    it('never prints a value', async () => {
+      const { config, vars } = await settings('prod')
+      const found = featureProblems({ config, vars: Object.fromEntries([...Object.keys(vars), ...OFF.map(([name]) => name)].map(name => [name, 'a-secret-value'])), environment: 'production' })
+      expect(found).toHaveLength(HUMAN_CHECK.length + 1 + OFF.length)
+      expect(found.join()).not.toContain('a-secret-value')
+    })
+
+    it('reads the runtime config from a built file, minified or not', () => {
+      expect(builtRuntimeConfig('const a={b:1};const c={app:{baseURL:"/",note:"a } and a \\" quote"},public:{studio:!1},ai:{enabled:!0}},d={e:{}}')).toEqual({ app: { baseURL: '/', note: 'a } and a " quote' }, public: { studio: false }, ai: { enabled: true } })
+      expect(builtRuntimeConfig('const c = {\n"app": {\n"baseURL": "/"\n},\n"ai": {"enabled": false}\n}')).toEqual({ app: { baseURL: '/' }, ai: { enabled: false } })
+      expect(builtRuntimeConfig('export const other = {}')).toBeUndefined()
+    })
   })
 
   it('refuses a built file that holds a secret, and names it without its value', () => {

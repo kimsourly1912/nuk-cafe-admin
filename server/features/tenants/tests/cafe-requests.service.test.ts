@@ -176,6 +176,50 @@ describe('asking for a cafe', () => {
     expect((await listMyCafeRequests(db, bea)).map(r => [r.slug, r.status])).toEqual([['brown-bean-2', 'pending'], ['brown-bean', 'withdrawn']])
   })
 
+  describe('at most 3 new requests a day', () => {
+    /** 23:00 in Phnom Penh; the next day starts an hour later. */
+    const EVENING = new Date('2026-11-28T16:00:00Z')
+    const NEXT_DAY = new Date('2026-11-28T17:00:00Z')
+    const ask = (as: SessionUser, slug: string, key: string = crypto.randomUUID(), now = EVENING, on = db) => createCafeRequest(on, as, input({ slug }), key, { now })
+    const withdraw = (as: SessionUser, request: { id: string, version: number }) => withdrawCafeRequest(db, as, request.id, { version: request.version })
+    /** Asks and withdraws `times` requests. */
+    async function used(as: SessionUser, times: number) {
+      for (let i = 0; i < times; i++) await withdraw(as, await ask(as, `asked-${i}`))
+    }
+
+    it('refuses the fourth until midnight in Phnom Penh, saving and sending nothing; another account isn\'t affected', async () => {
+      const bea = await account('bea@example.com')
+      await used(bea, 3)
+      const mails = (await mailsOf(CAFE_REQUEST_MAIL_KINDS.received)).length
+      await expectApiError(() => ask(bea, 'fourth'), 429, 'DAILY_LIMIT_REACHED')
+      expect(await listMyCafeRequests(db, bea)).toHaveLength(3)
+      expect(await mailsOf(CAFE_REQUEST_MAIL_KINDS.received)).toHaveLength(mails)
+      expect(await ask(await account('sam@example.com'), 'sams')).toMatchObject({ status: 'pending' })
+      expect(await ask(bea, 'fourth', crypto.randomUUID(), NEXT_DAY)).toMatchObject({ status: 'pending' })
+    })
+
+    it('two at once: only one takes the last place', async () => {
+      const bea = await account('bea@example.com')
+      await used(bea, 2)
+      // The other one is withdrawn again, so only the day's count can refuse this one.
+      const racing = interleaved(db, async () => withdraw(bea, await ask(bea, 'third')))
+      await expectApiError(() => ask(bea, 'fourth', crypto.randomUUID(), EVENING, racing), 429, 'DAILY_LIMIT_REACHED')
+      expect((await listMyCafeRequests(db, bea)).map(request => request.slug)).not.toContain('fourth')
+    })
+
+    it('a retry with the same key isn\'t a new one, and the last one can still be corrected and withdrawn', async () => {
+      const bea = await account('bea@example.com')
+      await used(bea, 2)
+      const key = crypto.randomUUID()
+      const last = await ask(bea, 'third', key)
+      for (let i = 0; i < 3; i++) expect(await ask(bea, 'third', key)).toEqual(last)
+      const corrected = await updateCafeRequest(db, admin, last.id, { version: 1, cafeName: 'Third Bean', slug: 'third', branchName: 'Main', timezone: 'Asia/Phnom_Penh' })
+      await expectApiError(() => ask(bea, 'fourth'), 409, 'CAFE_REQUEST_OPEN')
+      expect(await withdraw(bea, corrected)).toMatchObject({ status: 'withdrawn' })
+      expect(await ask(bea, 'third', key)).toMatchObject({ id: last.id, status: 'withdrawn' })
+    })
+  })
+
   it('refuses an address a cafe has or had, and an unknown time zone', async () => {
     const bea = await account('bea@example.com')
     await expectApiError(() => createCafeRequest(db, bea, input({ slug: 'nuk' }), crypto.randomUUID()), 409, 'SLUG_TAKEN', ['slug'])
@@ -236,7 +280,7 @@ describe('approving', () => {
     expect(await db.select({ name: branches.name, timezone: branches.timezone }).from(branches).where(eq(branches.tenantId, tenant.id))).toEqual([{ name: 'Bean Street', timezone: 'Asia/Phnom_Penh' }])
     expect(await db.select({ contactName: tenantNotes.contactName, contactPhone: tenantNotes.contactPhone }).from(tenantNotes).where(eq(tenantNotes.tenantId, tenant.id))).toEqual([{ contactName: 'Bea Brown', contactPhone: '+85512345678' }])
     expect((await db.select({ action: auditEvents.action }).from(auditEvents).where(eq(auditEvents.tenantId, tenant.id))).map(a => a.action).sort()).toEqual(['platform.cafe_request.approve', 'staff.create', 'tenant.create'])
-    expect(await mailsOf(CAFE_REQUEST_MAIL_KINDS.approved)).toEqual([{ payload: { to: 'bea@example.com', cafeName: 'Brown Bean', slug: 'brown-bean' } }])
+    expect(await mailsOf(CAFE_REQUEST_MAIL_KINDS.approved)).toEqual([{ payload: { to: 'bea@example.com', accountId: bea.id, cafeName: 'Brown Bean', slug: 'brown-bean' } }])
     // The applicant sees the cafe; they now own it, and only it.
     expect((await listMyCafeRequests(db, bea))[0]).toMatchObject({ status: 'approved', cafe: { slug: 'brown-bean' } })
     await expect(authorizeTenant(db, bea, tenant.id, { menu: ['write'] })).resolves.toMatchObject({ role: 'owner' })
@@ -338,7 +382,7 @@ describe('rejecting', () => {
     expect(seen).toMatchObject({ status: 'rejected', message: 'Please add your shop\'s photo.' })
     expect(JSON.stringify(seen)).not.toContain('Looks like a test')
     const [mail] = await mailsOf(CAFE_REQUEST_MAIL_KINDS.rejected)
-    expect(mail!.payload).toEqual({ to: 'bea@example.com', cafeName: 'Brown Bean', message: 'Please add your shop\'s photo.' })
+    expect(mail!.payload).toEqual({ to: 'bea@example.com', accountId: bea.id, cafeName: 'Brown Bean', message: 'Please add your shop\'s photo.' })
     expect(await db.select({ tenantId: auditEvents.tenantId }).from(auditEvents).where(eq(auditEvents.action, 'platform.cafe_request.reject'))).toEqual([{ tenantId: null }])
   })
 

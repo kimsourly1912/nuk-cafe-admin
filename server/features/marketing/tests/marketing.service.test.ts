@@ -29,6 +29,7 @@ import { getTenant, resumeTenant, suspendTenant } from '#server/features/tenants
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
+import { pngBytes } from '#server/tests/support/images'
 import { newId } from '#server/utils/ids'
 
 // Marketing channels and posts (M2a, D164) against the migrations and the real promotions, with
@@ -70,7 +71,7 @@ class FakeTelegram {
 const admin: Actor = { userId: '', tenantId: TEST_TENANT, role: 'owner' }
 const theirs: Actor = { userId: '', tenantId: OTHER, role: 'owner' }
 const store: ObjectStore = { put: async () => undefined, del: async () => undefined }
-const PNG = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, ...Array.from({ length: 32 }, (_, i) => i)])
+const PNG = pngBytes()
 /** The header of a 384 × 480 WebP: the poster's small copy, never the file that is posted (D310). */
 const SMALL_WEBP = new Uint8Array([...new TextEncoder().encode('RIFF\0\0\0\0WEBPVP8X'), 10, 0, 0, 0, 0, 0, 0, 0, 127, 1, 0, 223, 1, 0])
 const readObject = async () => new Uint8Array([1, 2, 3]) as Uint8Array<ArrayBuffer>

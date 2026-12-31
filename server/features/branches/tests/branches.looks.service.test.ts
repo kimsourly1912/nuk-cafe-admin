@@ -18,6 +18,7 @@ import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } fro
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
 import type { Db, Statement } from '#server/utils/batch'
+import { pngBytes } from '#server/tests/support/images'
 import { newId } from '#server/utils/ids'
 
 // A cafe's own table looks (D273, step 3a): cafe-wide, edited at a version, shared by the tables
@@ -229,7 +230,7 @@ describe('looks on the plan', () => {
 
 describe('a look\'s photo (step 3b)', () => {
   const store: ObjectStore = { put: async () => undefined, del: async () => undefined }
-  const PNG = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, ...Array.from({ length: 32 }, (_, i) => i)])
+  const PNG = pngBytes()
   const upload = (as = actor) => uploadImage(db, store, as, { type: 'image/png', data: PNG as Uint8Array<ArrayBuffer> })
   const stateOf = async (id: string) => (await db.select({ state: mediaAssets.state }).from(mediaAssets).where(eq(mediaAssets.id, id)))[0]?.state
 

@@ -351,7 +351,7 @@ export function identityAuthOptions({ db, secret, siteUrl, checkBreachedPassword
         if (userId && ctx.path === '/reset-password') {
           // Loaded here: the module reads this file to build the schema the repository imports.
           const { confirmByReset } = await import('./accounts.confirm')
-          await confirmByReset(db, userId)
+          await confirmByReset(db, userId, () => ctx.context.password.hash(ctx.body.newPassword))
         }
         // Setting up two-step sign-in (D188) ends the account's other sessions: a device signed in
         // before it, with the password alone, must not count as two-step. Only setup swaps the

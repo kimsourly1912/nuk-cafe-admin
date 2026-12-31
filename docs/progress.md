@@ -6,6 +6,10 @@
 
 - [#466](https://github.com/kimsourly1912/nuk-cafe-admin/pull/466): staging and production send errors to Sentry from their next deploy (D331); a failed query is logged with its SQL, reason and stack; `TRACE` to `/api/auth` answers 405; four build packages patched. No migration. Not checked with the real Sentry.
 
+### Nine reliability and account points (2026-12-31)
+
+- [#465](https://github.com/kimsourly1912/nuk-cafe-admin/pull/465): a cafe resets a password only until the person confirms their email (D332), 3 cafe requests a day, an end for their unsent mail, no bodies outside `/api/`, image size limits, one render for the public pages, a wider release check, the monthly copy in the watchdog, and the Privacy page's backup times. No migration. After the merge: run **Deploy watchdog**.
+
 ### Error tracking with Sentry (2026-12-31)
 
 - [#464](https://github.com/kimsourly1912/nuk-cafe-admin/pull/464) reports unexpected page, server and job errors to Sentry without their text (D331). Off until the owner sets a DSN ([steps](server/operations.md#error-tracking-d331)). No migration. Not checked with the real Sentry.

@@ -57,7 +57,7 @@ const le24 = (b: Uint8Array, i: number) => b[i]! | (b[i + 1]! << 8) | (b[i + 2]!
  */
 export function imageSize(bytes: Uint8Array, type: ImageType): { width: number, height: number } | undefined {
   if (type === 'image/png') {
-    if (bytes.length < 24) return undefined
+    if (bytes.length < 24 || String.fromCharCode(...bytes.slice(12, 16)) !== 'IHDR') return undefined
     return { width: be32(bytes, 16), height: be32(bytes, 20) }
   }
   if (type === 'image/webp') {

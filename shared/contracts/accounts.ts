@@ -134,7 +134,7 @@ export const platformAccountsContract = {
     .input(v.object(accountPath))
     .output(platformAccountDetailSchema),
   temporaryPassword: oc
-    .route({ method: 'POST', path: '/platform/accounts/{userId}/temporary-password', tags: ACCOUNTS, summary: 'Set a temporary password, returned once' })
+    .route({ method: 'POST', path: '/platform/accounts/{userId}/temporary-password', tags: ACCOUNTS, summary: 'Set a temporary password, returned once', description: 'Needs a fresh password confirmation (D246).' })
     .input(withPath(accountPath, accountPasswordSchema))
     .output(accountTemporaryPasswordSchema),
   turnOffTwoFactor: oc

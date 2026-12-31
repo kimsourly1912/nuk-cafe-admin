@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, lt, notExists, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, lt, not, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type { Db, Statement } from '#server/utils/batch'
@@ -88,6 +88,11 @@ export function accountCreationCount(db: Db, tenantId: string, userId: string): 
   return sql`${staff} + ${owners}`
 }
 
+/** Across cafes: the person confirmed the account's email at some time, whatever changed on the account since. Uses `audit_events_target_idx`. */
+export function confirmationRecorded(db: Db, userId: SQL | SQLiteColumn): SQL {
+  return exists(db.select({ one: sql`1` }).from(auditEvents).where(and(eq(auditEvents.targetType, 'user'), eq(auditEvents.targetId, userId), eq(auditEvents.action, EMAIL_CONFIRMED_ACTION))))
+}
+
 /**
  * Across cafes: an account is the platform's. Accounts made for someone else were once marked confirmed from the start. Their creation entry has
  * no `startsUnconfirmed`, so whether the person proved the email is known only from a later
@@ -101,7 +106,7 @@ export function confirmationUnknown(db: Db, userId: SQL | SQLiteColumn): SQL {
       made(and(eq(auditEvents.targetType, 'user'), eq(auditEvents.targetId, userId), eq(auditEvents.action, 'staff.create'), sql`json_extract(${auditEvents.metadata}, '$.existingAccount') = 0`)),
       made(and(eq(auditEvents.targetType, 'tenant'), inArray(auditEvents.action, ['tenant.owner.add', 'tenant.owner.transfer']), sql`json_extract(${auditEvents.metadata}, '$.newAccount') = 1`, eq(newOwnerId, userId))),
     ),
-    notExists(db.select({ one: sql`1` }).from(auditEvents).where(and(eq(auditEvents.targetType, 'user'), eq(auditEvents.targetId, userId), eq(auditEvents.action, EMAIL_CONFIRMED_ACTION)))),
+    not(confirmationRecorded(db, userId)),
   )!
 }
 

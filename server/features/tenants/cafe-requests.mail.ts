@@ -4,7 +4,9 @@ import type { OutboxHandler } from '#server/features/platform'
 /**
  * The emails of cafe requests (D288), queued in the same batch as the change and sent by
  * `platform:deliver-outbox` (at least once). Plain, short, English (Q21). A payload carries the
- * address and what the text needs, never the platform team's reason for a rejection.
+ * address and what the text needs, never the platform team's reason for a rejection. Mail to the
+ * applicant names their account too (`accountId`), so deleting the account clears what is unsent;
+ * mail to the platform team doesn't.
  */
 
 export const CAFE_REQUEST_MAIL_KINDS = {

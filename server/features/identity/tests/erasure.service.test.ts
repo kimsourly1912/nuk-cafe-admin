@@ -20,6 +20,7 @@ import { cafesWithOrderInProgress, requireNoOrderInProgress } from '#server/feat
 import { GUEST_LINK_ACTION } from '#server/features/platform'
 import { auditEvents, outboxMessages } from '#server/features/platform/platform.schema'
 import { cafeRequests } from '#server/features/tenants/tenants.schema'
+import { CAFE_REQUEST_MAIL_KINDS } from '#server/features/tenants/cafe-requests.mail'
 import { eraseApplicantStatements } from '#server/features/tenants/cafe-requests.service'
 import { createTestAuth, sessionHeaders, signIn } from '#server/tests/support/auth'
 import type { TestAuth } from '#server/tests/support/auth'
@@ -319,6 +320,35 @@ describe('deleting an account', () => {
       { status: 'withdrawn', contactPhone: null, note: null, applicantMessage: null },
     ])
     expect(rows.find(row => row.userId === other.id)).toMatchObject({ status: 'pending', contactPhone: '+85512345678', note: 'Near the market' })
+  })
+
+  it('clears the unsent mail to them about a cafe request, in the deletion\'s batch; nobody else\'s (D288)', async () => {
+    const sophal = await customer('sophal@example.com')
+    const other = await customer('other@example.com')
+    const { approved, rejected, received } = CAFE_REQUEST_MAIL_KINDS
+    const message = (id: string, kind: string, payload: Record<string, unknown>, status: 'pending' | 'failed' = 'pending') => ({ id, tenantId: null, kind, payload, status })
+    const queued = [
+      message('mine-waiting', approved, { to: 'sophal@example.com', accountId: sophal.id, cafeName: 'Bean', slug: 'bean' }),
+      message('mine-given-up', rejected, { to: 'sophal@example.com', accountId: sophal.id, cafeName: 'Bean', message: 'Send a photo' }, 'failed'),
+      message('team', received, { to: 'super@example.com', requestId: 'r-1', cafeName: 'Bean' }),
+      message('about-them', received, { to: 'super@example.com', accountId: sophal.id, requestId: 'r-2', cafeName: 'Bean' }),
+      message('other', approved, { to: 'other@example.com', accountId: other.id, cafeName: 'Tea', slug: 'tea' }),
+      // Queued before mail named its account: it ends by age, never by its address.
+      message('older', rejected, { to: 'sophal@example.com', cafeName: 'Bean', message: null }),
+    ]
+    await db.insert(outboxMessages).values(queued)
+    const now = async () => Object.fromEntries((await db.select().from(outboxMessages)).map(row => [row.id, { status: row.status, payload: row.payload }]))
+    const before = await now()
+
+    // A deletion that doesn't go through leaves them all.
+    await expectApiError(() => deleteAccount(interleaved(db, () => order(sophal.id, 'preparing')), sophal.sessionUser, { password: PASSWORD }, options(sophal)), 409, 'VERSION_CONFLICT')
+    expect(await now()).toEqual(before)
+    await db.update(orders).set({ status: 'completed' })
+
+    await remove(sophal)
+    const cleared = { status: 'failed', payload: {} }
+    expect(await now()).toMatchObject({ 'mine-waiting': cleared, 'mine-given-up': cleared, 'team': before.team, 'about-them': before['about-them'], 'other': before.other, 'older': before.older })
+    expect(Object.keys((await now())['mine-waiting']!.payload)).toEqual([])
   })
 
   it('signs the browser out for good, and the email is free for a new account', async () => {

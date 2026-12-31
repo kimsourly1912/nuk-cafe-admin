@@ -71,7 +71,8 @@ export const PRIVACY: LegalDocument = {
             ['A guest’s name and sign-in', 'Removed after 90 days without use. The order stays, without the name'],
             ['Your account', 'Until you delete it'],
             ['Telegram alert records', '90 days in Angder. The messages already sent stay in the cafe’s Telegram'],
-            ['Backups', 'Up to 30 days for nightly copies and up to one year for monthly copies'],
+            ['Backups of our database', 'About a month for nightly copies and about one year for monthly copies'],
+            ['Backups of menu photos', 'About two months'],
           ],
         },
       ],
@@ -98,7 +99,7 @@ export const PRIVACY: LegalDocument = {
     {
       heading: '8. Security',
       blocks: [
-        { type: 'text', text: 'Data is encrypted on its way to us, and backups are encrypted. Staff see only their own cafe. No system is perfect, so if a leak puts you at risk, we tell you and explain what to do.' },
+        { type: 'text', text: 'Data is encrypted on its way to us. Backups of our database are encrypted with a key that only we hold. Backups of menu photos are kept in private storage, but they aren’t encrypted with that key. Staff see only their own cafe. No system is perfect, so if a leak puts you at risk, we tell you and explain what to do.' },
       ],
     },
     {

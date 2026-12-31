@@ -12,6 +12,12 @@ export type ImageType = typeof IMAGE_TYPES[number]
 
 /** 5 MB (D45). */
 export const IMAGE_MAX_BYTES = 5 * 1024 * 1024
+/**
+ * The largest image taken, in pixels, read from its header: a browser needs memory for every pixel,
+ * however small the file. Phone photos fit: 48 and 50 megapixels, and wide panoramas.
+ */
+export const IMAGE_MAX_SIDE = 16_384
+export const IMAGE_MAX_PIXELS = 67_000_000
 
 /**
  * A poster's small copy (D310), for lists that show it about 80 px wide: a WebP made in the browser,

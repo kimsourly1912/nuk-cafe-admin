@@ -24,6 +24,7 @@ import { createTestDb, createUser, ensureTenant, insertBranch, setPlan, TEST_TEN
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved, interleavedRead } from '#server/tests/support/interleave'
 import type { Db, Statement } from '#server/utils/batch'
+import { pngBytes } from '#server/tests/support/images'
 import { newId } from '#server/utils/ids'
 
 // Promotions (M1, D163) against the real menu, branches, media and orders services and the
@@ -33,7 +34,7 @@ const OTHER = 'tenant-2'
 const admin: Actor = { userId: 'admin-1', tenantId: TEST_TENANT, role: 'owner' }
 const theirs: Actor = { userId: 'their-owner', tenantId: OTHER, role: 'owner' }
 const store: ObjectStore = { put: async () => undefined, del: async () => undefined }
-const PNG = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, ...Array.from({ length: 32 }, (_, i) => i)])
+const PNG = pngBytes()
 
 /** Thursday 2026-10-15, noon in Phnom Penh (UTC+7). */
 const at = (date: string, hhmm = '12:00') => new Date(`${date}T${hhmm}:00+07:00`)

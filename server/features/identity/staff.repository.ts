@@ -1,4 +1,4 @@
-import { and, asc, count, eq, exists, inArray, isNull, ne, sql } from 'drizzle-orm'
+import { and, asc, count, eq, exists, inArray, isNull, ne, not, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { BranchRoleName, StaffListQuery } from '#shared/contracts/staff'
 import type { Db, Statement } from '#server/utils/batch'
@@ -6,7 +6,7 @@ import { insertAll, readInChunks, requireAtMost, requireCount } from '#server/ut
 import { newId } from '#server/utils/ids'
 import { byName, firstRow, hasAny, inTenant, readPage, searchIn } from '#server/utils/query'
 import { activeBranch } from '#server/features/branches'
-import { accountCreationCount } from '#server/features/platform'
+import { accountCreationCount, confirmationRecorded } from '#server/features/platform'
 import { account, branches, branchStaff, member, session, user } from '#server/db/tables'
 import { couldSignIn, emailProven, ownerCanSignIn, registeredAccount } from './identity.repository'
 import { isBannedNow } from './staff.rules'
@@ -87,6 +87,12 @@ const workerIds = (db: Db, tenantId: string, branchId?: string, role?: BranchRol
  */
 const eligibleAccount = () => and(couldSignIn(new Date()), registeredAccount)
 
+/**
+ * The person has confirmed the email, now or before (D332): a temporary password from the platform
+ * asks for a new confirmation, but doesn't make the account a cafe's to reset again.
+ */
+const emailEverConfirmed = (db: Db) => or(confirmationRecorded(db, user.id), emailProven(db))!
+
 // --- Reads ---
 
 export async function findAccount(db: Db, userId: string): Promise<AccountRow | undefined> {
@@ -100,6 +106,12 @@ export async function emailConfirmed(db: Db, userId: string): Promise<boolean> {
 
 export async function findAccountByEmail(db: Db, email: string): Promise<AccountRow | undefined> {
   return firstRow(db.select(accountColumns).from(user).where(eq(user.email, email)))
+}
+
+/** Across cafes: of these accounts, the ones whose email the person has never confirmed (`emailEverConfirmed`). */
+export async function neverConfirmed(db: Db, userIds: string[]): Promise<Set<string>> {
+  const rows = await readInChunks(userIds, ids => db.select({ id: user.id }).from(user).where(and(inArray(user.id, ids), not(emailEverConfirmed(db)))))
+  return new Set(rows.map(row => row.id))
 }
 
 /** The owners among these accounts, in the tenant. */
@@ -240,6 +252,11 @@ export function requireEligibleAccount(db: Db, userId: string): Statement {
 /** Aborts the batch unless the cafe's own history says the account was made for it (D316). */
 export function requireCreatedHere(db: Db, tenantId: string, userId: string): Statement {
   return requireCount(db, sql`(${accountCreationCount(db, tenantId, userId)}) > 0`, 1)
+}
+
+/** Across cafes: aborts the batch if the person has confirmed the account's email: only they reset its password then (D332). */
+export function requireNeverConfirmed(db: Db, userId: string): Statement {
+  return requireCount(db, db.$count(user, and(eq(user.id, userId), emailEverConfirmed(db))), 0)
 }
 
 /** Across cafes: aborts the batch unless the person proved the account's email: an existing account becomes an owner only then (D316). */

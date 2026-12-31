@@ -3786,6 +3786,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternatives:** a new column for the cafe that created an account needs a migration and can't be filled in better than from the audit. The same goes for a column that says who confirmed an email: a missing `startsUnconfirmed` in the creation entry marks the earlier accounts. Asking for a confirmed email before anyone may order was already refused (D156).
 - **Consequences:** `audit_events` rows for `staff.create`, `tenant.owner.add`, `tenant.owner.transfer` and `identity.email.confirm` now decide something: never delete them or rename their metadata without moving this rule. Accounts with no such row can't be reset by the cafe. Someone who opens the confirmation link on another device signs in once first. Access given before this decision stays as it is.
 - **Follow-up, 2026-12-25** (owner): a temporary password set from the platform console also makes the email unconfirmed, as a cafe's reset does, until the person proves it again. "Forgot password?" then confirms it and turns off two-step sign-in, never a super admin's.
+- **Follow-up, 2026-12-31** (owner, D332): a cafe resets the password of an account it made only until the person confirms the email.
 
 ### D317: A guest's orders join an account only after a yes, and what leaving an account clears (2026-12-25)
 
@@ -3973,3 +3974,14 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **Source maps** go up in the deploy job, after the deploy, in the one step that holds `SENTRY_AUTH_TOKEN` (D327 stays true). Sentry matches them by release (Nuxt's build ID) and `app:///…` address, so the built files don't change. The build moves the browser's maps out of the public files, and the release check refuses a build that has one there.
 - **Alternatives:** sending through our own server: it hides the visitor's address from the connection, but adds a public route that spends Worker requests. Debug IDs in the files: Sentry's preferred way, but it adds code to every script a customer loads. Loading Sentry when the page is idle: it catches an error when the connection has just failed, at 7 kB for everyone.
 - **Consequences:** the limits don't bound the number of visitors or Worker instances: a bad release can use up the month's 5,000. The visitor's connection to Sentry shows it their address, although no report holds it; the project's own setting must refuse to store it. Not seen: a Worker stopped by Cloudflare (CPU, memory), something thrown that isn't an `Error`, and an error whose report code can't load. Follow-up to D149, D150 and D327.
+
+### D332: A cafe resets a password only until the person confirms their email (2026-12-31)
+
+- **Context:** D316 let a cafe reset the password of any account it had made, for as long as the person worked there. Once the person has confirmed the email, "Forgot password?" works for them, and the account is also their customer account.
+- **Decision** (owner, changes D316):
+  - **Once the person has confirmed their email, a cafe can't reset their password.** They use "Forgot password?". An account this cafe made and nobody confirmed yet can still be reset: that is how a new person who loses the first password gets help.
+  - **Confirmed once is enough.** The record is the `identity.email.confirm` entry, or a proven email. A temporary password from the platform console asks for a new confirmation, but doesn't give the reset back to the cafe. An account made before D316 without such an entry counts as not confirmed, as it does for joining another cafe.
+  - **The batch decides.** It checks first that the email was never confirmed, so a confirmation at the same moment wins. The person's own reset by email writes their new password again in the batch that confirms the email.
+  - **The caller's own password first (D246)** for this reset and for the console's temporary password.
+- **Alternatives:** hiding the action on the page only: the server must decide. Looking at `emailVerified` alone: the console's temporary password clears it.
+- **Consequences:** an owner can't help a confirmed person who also lost their inbox; the platform team can, with a temporary password. The Staff page turns the action off and says why (`StaffMember.awaitingConfirmation`). No migration.

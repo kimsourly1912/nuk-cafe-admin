@@ -56,7 +56,7 @@ export default {
     }
     const report = await response.json() as CheckReport
     const line = report.secrets ? 'Watchdog: checked' : 'Watchdog: OPS_TELEGRAM_BOT_TOKEN or OPS_TELEGRAM_CHAT_ID is not set; nothing checked'
-    const failed = !report.secrets || report.backup === 'failed' || report.messages.some(message => message.result !== 'sent')
+    const failed = !report.secrets || report.backup === 'failed' || report.monthlyBackup === 'failed' || report.messages.some(message => message.result !== 'sent')
     console[failed ? 'warn' : 'log'](line, report)
   },
   fetch: (): Response => new Response('Not found', { status: 404 }),

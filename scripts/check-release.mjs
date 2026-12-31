@@ -6,6 +6,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runInNewContext } from 'node:vm'
 
 const ENVIRONMENTS = {
   staging: {
@@ -14,6 +15,7 @@ const ENVIRONMENTS = {
     database: '33752107-bc40-4c31-8ff0-d3c50dc6a3a2',
     bucket: 'nuk-cafe-staging-media',
     region: 'aws:ap-southeast-1',
+    humanCheckKey: '0x4AAAAAAFm5caeAd9ORYnJa',
   },
   production: {
     worker: 'nuk-cafe-production',
@@ -21,6 +23,7 @@ const ENVIRONMENTS = {
     database: '755fb73c-36fc-4fb3-885a-9ea25117f019',
     bucket: 'nuk-cafe-production-media',
     region: 'aws:ap-southeast-1',
+    humanCheckKey: '0x4AAAAAAFm5duhYy7YUelxB',
   },
 }
 
@@ -45,6 +48,19 @@ const RATE_LIMITS = {
   RATE_LIMIT_UPLOADS: { staging: '1014', production: '2014', limit: 30, period: 60 },
   RATE_LIMIT_MESSAGES: { staging: '1015', production: '2015', limit: 30, period: 60 },
   RATE_LIMIT_SESSION: { staging: '1016', production: '2016', limit: 600, period: 60 },
+}
+
+/** On in both environments: the server's check and the page's. */
+const ALWAYS_ON = { 'Human check (server)': 'humanCheck.enabled', 'Human check (page)': 'public.humanCheck.enabled' }
+
+/** Off in production, on in staging on purpose (nuxt.config.ts → `$env`). */
+const OFF_IN_PRODUCTION = {
+  'Sample data': 'public.sampleData.enabled',
+  'Studio': 'public.studio',
+  'Explore': 'public.explore',
+  'Shop designer scenes': 'public.shopDesignerScenes',
+  'Google sign-in': 'public.googleAuth.enabled',
+  'AI assistant': 'ai.enabled',
 }
 
 /** Every limit `server/utils/rate-limit.ts` names, from its source: Node can't resolve its `#server` imports. */
@@ -87,6 +103,42 @@ export function wranglerProblems(options) {
   return problems
 }
 
+/** The runtime config a built file starts with, or `undefined`: a plain object literal, minified, so read as JavaScript. */
+export function builtRuntimeConfig(code) {
+  const start = code.search(/\{\s*"?app"?:\s*\{\s*"?baseURL"?:/)
+  if (start < 0) return undefined
+  let depth = 0
+  for (const token of code.slice(start).matchAll(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|[{}]/g)) {
+    if (token[0] === '{') depth++
+    else if (token[0] === '}') depth--
+    if (depth === 0) return runInNewContext(`(${code.slice(start, start + token.index + 1)})`, {}, { timeout: 1000 })
+  }
+  return undefined
+}
+
+/**
+ * What is wrong with the features this build turns on or off. The Worker's variables win over the
+ * built config, as in Nitro. Names the setting and never prints its value.
+ */
+export function featureProblems(options) {
+  const { config, vars = {}, environment } = options
+  const valueOf = (path) => {
+    const name = path.replaceAll(/[A-Z]/g, letter => `_${letter}`).replaceAll('.', '_').toUpperCase()
+    return vars[`NITRO_${name}`] ?? vars[`NUXT_${name}`] ?? path.split('.').reduce((value, key) => value?.[key], config)
+  }
+  const problems = []
+  for (const [feature, path] of Object.entries(ALWAYS_ON)) {
+    if (String(valueOf(path)) !== 'true') problems.push(`${feature} is not on (${path})`)
+  }
+  if (valueOf('public.humanCheck.siteKey') !== ENVIRONMENTS[environment].humanCheckKey) problems.push(`Human check has another site key than ${environment}'s (public.humanCheck.siteKey)`)
+  if (environment === 'production') {
+    for (const [feature, path] of Object.entries(OFF_IN_PRODUCTION)) {
+      if (String(valueOf(path)) !== 'false') problems.push(`${feature} is not off (${path})`)
+    }
+  }
+  return problems
+}
+
 /**
  * Secrets of the app's runtime config that a built file holds. They are Worker secrets, empty in a build;
  * but a module can copy one from the build's own environment. Names only, never the value.
@@ -104,14 +156,20 @@ export function publicSourceMaps(root) {
 export function checkRelease(options) {
   const { root, environment } = options
   const server = join(root, '.output/server')
+  const wrangler = JSON.parse(readFileSync(join(server, 'wrangler.json'), 'utf8'))
   const problems = wranglerProblems({
     environment,
-    config: JSON.parse(readFileSync(join(server, 'wrangler.json'), 'utf8')),
+    config: wrangler,
     limits: limitNames(readFileSync(join(root, 'server/utils/rate-limit.ts'), 'utf8')),
   })
+  let config
   for (const file of readdirSync(server, { recursive: true }).filter(name => name.endsWith('.mjs'))) {
-    for (const name of builtSecrets(readFileSync(join(server, file), 'utf8'))) problems.push(`${file} holds a value for ${name}`)
+    const code = readFileSync(join(server, file), 'utf8')
+    for (const name of builtSecrets(code)) problems.push(`${file} holds a value for ${name}`)
+    config ??= builtRuntimeConfig(code)
   }
+  if (config) problems.push(...featureProblems({ config, vars: wrangler.vars, environment }))
+  else problems.push('Found no runtime config in the build')
   return [...problems, ...publicSourceMaps(root)]
 }
 
