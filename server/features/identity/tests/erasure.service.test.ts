@@ -331,6 +331,7 @@ describe('deleting an account', () => {
       message('mine-waiting', approved, { to: 'sophal@example.com', accountId: sophal.id, cafeName: 'Bean', slug: 'bean' }),
       message('mine-given-up', rejected, { to: 'sophal@example.com', accountId: sophal.id, cafeName: 'Bean', message: 'Send a photo' }, 'failed'),
       message('team', received, { to: 'super@example.com', requestId: 'r-1', cafeName: 'Bean' }),
+      message('about-them', received, { to: 'super@example.com', accountId: sophal.id, requestId: 'r-2', cafeName: 'Bean' }),
       message('other', approved, { to: 'other@example.com', accountId: other.id, cafeName: 'Tea', slug: 'tea' }),
       // Queued before mail named its account: it ends by age, never by its address.
       message('older', rejected, { to: 'sophal@example.com', cafeName: 'Bean', message: null }),
@@ -346,7 +347,7 @@ describe('deleting an account', () => {
 
     await remove(sophal)
     const cleared = { status: 'failed', payload: {} }
-    expect(await now()).toMatchObject({ 'mine-waiting': cleared, 'mine-given-up': cleared, 'team': before.team, 'other': before.other, 'older': before.older })
+    expect(await now()).toMatchObject({ 'mine-waiting': cleared, 'mine-given-up': cleared, 'team': before.team, 'about-them': before['about-them'], 'other': before.other, 'older': before.older })
     expect(Object.keys((await now())['mine-waiting']!.payload)).toEqual([])
   })
 
