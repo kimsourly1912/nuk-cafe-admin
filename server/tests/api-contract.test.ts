@@ -157,6 +157,7 @@ describe('procedure files', () => {
   // Each admin procedure's own permission, as its file route had it: a weaker one fails here.
   const ADMIN_PERMISSIONS: Record<string, string> = {
     'admin.cafe.get': 'settings: [\'manage\']',
+    'admin.plan.get': 'plan: [\'read\']',
     'admin.cafe.update': 'settings: [\'manage\']',
     'admin.branches.options': 'branch: [\'read\']',
     'admin.branches.counts': 'branch: [\'read\']',

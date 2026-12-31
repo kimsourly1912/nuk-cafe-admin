@@ -1,6 +1,7 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
 import { cafeSlugParam } from './common'
+import { sessionPlanSchema } from './plans'
 
 /**
  * `GET /c/<slug>/admin/me`: the signed-in admin, for the admin app (D52). The cafe's owners use the
@@ -57,6 +58,8 @@ export const counterSessionSchema = v.object({
    * request itself.
    */
   branches: v.array(v.object({ id: v.string(), name: v.string(), role: v.picklist(['admin', 'manager', 'staff']), permissions: v.array(v.string()) })),
+  /** Which paid features the cafe's plan includes now (D328), nothing else about it. */
+  plan: v.pick(sessionPlanSchema, ['features']),
 })
 
 /** The counter's session check (`GET /c/{slug}/counter/me`, D102): answers on a temporary password too. */
@@ -89,6 +92,8 @@ export const adminSessionSchema = v.object({
   support: v.optional(v.object({ tenantId: v.string(), visitExpiresAt: v.string(), grantExpiresAt: v.string() })),
   /** Platform support is allowed until then (the owners' banner); `null` when it isn't. */
   supportAllowedUntil: v.nullable(v.string()),
+  /** What the cafe's plan includes now (D328). */
+  plan: sessionPlanSchema,
 })
 
 /**

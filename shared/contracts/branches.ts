@@ -3,9 +3,11 @@ import * as v from 'valibot'
 import { cafeSlugParam, counterPath, deleteAtVersion, idempotent, MAX_WEEKLY_WINDOWS, nameSchema, optionalTextSchema, pathIdParam, textSchema, versionSchema, weeklyWindowOutputSchema, weeklyWindowSchema, withPath, withPathPipe } from './common'
 import { PAUSE_REASON_MAX } from './order-values'
 import { phoneSchema } from './phone'
+import { MAX_BRANCHES } from './plan-values'
 import { publicExploreLayoutOutput } from './shop-layout'
 
 export { MAX_BRANCH_TABLES } from './common'
+export { MAX_BRANCHES } from './plan-values'
 
 /**
  * Branches, their settings and dining tables (`/api/admin/branches/{branchId}`, step 5.1, D91).
@@ -24,8 +26,6 @@ export const TABLE_AREA_MAX = 40
 export const TABLE_SEATS_MIN = 1
 export const TABLE_SEATS_MAX = 20
 export const TABLE_SEATS_DEFAULT = 2
-/** Active branches per cafe (D197; later the cafe's subscription sets it). */
-export const MAX_BRANCHES = 10
 /** Tables per branch, archived ones included. */
 
 /** `GET /api/c/<slug>/admin/branches/counts`: the cafe's active branches, and how many have opening hours (the Overview's setup step, D155). */

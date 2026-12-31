@@ -282,7 +282,7 @@ describe('admin app session', () => {
     expect(session.permissions).toEqual(expect.arrayContaining(['menu:write', 'staff:create', 'branch:read']))
     expect(session.permissions).not.toContain('member:create')
     // The procedure adds when platform support is allowed (the owners' banner).
-    expectOutput(apiContract.admin.session.get, { ...session, supportAllowedUntil: null })
+    expectOutput(apiContract.admin.session.get, { ...session, supportAllowedUntil: null, plan: { applies: 'free', state: 'active', features: [] } })
   })
 
   it('answers an owner on a temporary password, so the app can ask for a new one', async () => {

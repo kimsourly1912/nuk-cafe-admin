@@ -20,6 +20,7 @@ import { counterSoldOutContract } from './menu-sold-out'
 import { adminExchangeRatesContract, adminKhqrContract, counterOrdersContract, publicCheckoutContract, shopOrdersContract } from './orders'
 import { platformActivityContract, platformOverviewContract } from './platform-activity'
 import { platformHealthContract } from './platform-health'
+import { adminPlanContract } from './plans'
 import { publicMenuContract } from './public-menu'
 import { adminReportsContract, counterReportsContract } from './reports'
 import { adminSupportContract, platformSupportContract } from './support'
@@ -73,6 +74,7 @@ export const apiContract = {
   admin: {
     session: adminSessionContract,
     cafe: cafeContract,
+    plan: adminPlanContract,
     branches: adminBranchesContract,
     tables: adminTablesContract,
     layout: adminLayoutContract,

@@ -46,6 +46,7 @@ export const apiRouter = api.router({
   admin: {
     session: api.admin.session.lazy(() => identity().then(m => ({ default: m.adminSessionProcedures }))),
     cafe: api.admin.cafe.lazy(() => tenants().then(m => ({ default: m.cafeProcedures }))),
+    plan: api.admin.plan.lazy(() => tenants().then(m => ({ default: m.cafePlanProcedures }))),
     branches: api.admin.branches.lazy(() => branches().then(m => ({ default: m.adminBranchesProcedures }))),
     tables: api.admin.tables.lazy(() => branches().then(m => ({ default: m.adminTablesProcedures }))),
     layout: api.admin.layout.lazy(() => branches().then(m => ({ default: m.adminLayoutProcedures }))),

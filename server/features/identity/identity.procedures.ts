@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import { admin, api, confirmed, idempotencyKey, platform } from '#server/orpc/base'
 import { accountProviders, adminSession, banAccount, confirmIdentity, counterSession, createStaff, deleteAccount, disableStaff, endGuestSessionsStatement, forbidden, getPlatformAccount, getStaffMember, listStaff, resetStaffPassword, updateStaffAccess, keepSignedIn, listAccountSessions, listPlatformAccounts, passwordRange, platformSession, recordWorkspaceVisit, setTemporaryPassword, signedIn, signOutAccount, turnOffTwoFactor, unbanAccount } from '#server/features/identity'
 import { addGuestOrders, guestOrdersGone, placersOf, cafesWithOrderInProgress, requireNoOrderInProgress } from '#server/features/orders'
+import { sessionPlan } from '#server/features/plans'
 import { supportSession, tenantSupport } from '#server/features/support'
 import { endOrderReadyAlertsStatement, eraseOrderAlertNamesStatements } from '#server/features/notifications'
 import { eraseApplicantStatements } from '#server/features/tenants'
@@ -145,7 +146,7 @@ export const platformAccountsProcedures = api.platform.accounts.router({
  * The counter's session check (D102): the staff member and the branches they work at. Answers on a
  * temporary password too, so the app can ask for a new one; a day from sign-in (`workspaceSession`,
  * D243). Records the visit for the Staff page after letting the person in (D248); a failed record
- * never fails the check.
+ * never fails the check. Of the cafe's plan it says only which paid features are in it (D328).
  */
 export const counterSessionProcedures = api.counter.session.router({
   get: api.counter.session.get.handler(async ({ context }) => {
@@ -155,7 +156,8 @@ export const counterSessionProcedures = api.counter.session.router({
     const db = useDb()
     const session = await counterSession(db, user, tenant.id)
     await recordWorkspaceVisit(db, tenant.id, user!.id).catch(error => log('warn', 'Workspace visit not recorded', { error: String(error) }, event))
-    return session
+    const { features } = await sessionPlan(db, tenant.id)
+    return { ...session, plan: { features } }
   }),
 })
 
@@ -164,7 +166,8 @@ export const counterSessionProcedures = api.counter.session.router({
  * change a temporary password first; the only admin procedure that answers while one is in place.
  * A super admin on a support visit gets a read-only session (P5, D193); an owner sees until when
  * platform support is allowed. A day from sign-in at most (D243). Records the owner's visit for the
- * Staff page's "Last active here" (D248); a support visit isn't one.
+ * Staff page's "Last active here" (D248); a support visit isn't one. The plan joins here: plans
+ * knows no other feature, and the services stay about who is asking (D328).
  */
 export const adminSessionProcedures = api.admin.session.router({
   get: api.admin.session.get.handler(async ({ context }) => {
@@ -175,13 +178,13 @@ export const adminSessionProcedures = api.admin.session.router({
     try {
       const session = await adminSession(db, user, tenant.id)
       await recordWorkspaceVisit(db, tenant.id, user!.id).catch(error => log('warn', 'Workspace visit not recorded', { error: String(error) }, event))
-      return { ...session, supportAllowedUntil: (await tenantSupport(db, tenant.id))?.expiresAt ?? null }
+      return { ...session, supportAllowedUntil: (await tenantSupport(db, tenant.id))?.expiresAt ?? null, plan: await sessionPlan(db, tenant.id) }
     }
     catch (error) {
       if ((error as { statusCode?: number }).statusCode !== 403 || tenant.paused) throw error
       const support = await supportSession(db, await supportRequestOf(event, tenant.id))
       if (!support) throw error
-      return support
+      return { ...support, plan: await sessionPlan(db, tenant.id) }
     }
   }),
 })

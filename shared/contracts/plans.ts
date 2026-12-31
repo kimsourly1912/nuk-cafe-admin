@@ -1,62 +1,11 @@
+import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { MAX_BRANCHES } from './branches'
-import { nullableString, optionalTextSchema } from './common'
+import { cafeSlugParam, nullableString, optionalTextSchema } from './common'
+import { MAX_EXTRA_BRANCHES, PLAN_FEATURES, PLAN_IDS, PLAN_STATES } from './plan-values'
 
-/**
- * The plans a cafe can be on (D328, docs/plans/cafe-plans.md): the one place their limits, features
- * and prices are written. Prices are for people to read: no server rule may depend on one.
- */
+export * from './plan-values'
 
-export const PLAN_IDS = ['free', 'regular', 'business'] as const
-export type PlanId = typeof PLAN_IDS[number]
-
-export const PLAN_FEATURES = ['promotions', 'telegramAlerts', 'fullReports'] as const
-export type PlanFeature = typeof PLAN_FEATURES[number]
-
-export interface Plan {
-  name: string
-  /** US cents a month. Shown, never checked. */
-  priceMinor: number
-  branches: number
-  /** Without the cafe's one owner; a second owner counts. The limit is this times the branches allowed. */
-  staffPerBranch: number
-  /** `null`: no limit. */
-  ordersPerMonth: number | null
-  features: readonly PlanFeature[]
-}
-
-export const PLANS = {
-  free: { name: 'Free', priceMinor: 0, branches: 1, staffPerBranch: 2, ordersPerMonth: 300, features: [] },
-  regular: { name: 'Regular', priceMinor: 299, branches: 1, staffPerBranch: 10, ordersPerMonth: null, features: PLAN_FEATURES },
-  business: { name: 'Business', priceMinor: 499, branches: 3, staffPerBranch: 10, ordersPerMonth: null, features: PLAN_FEATURES },
-} as const satisfies Record<PlanId, Plan>
-
-/** US cents a month for each branch beyond Business's own. Shown, never checked. */
-export const EXTRA_BRANCH_PRICE_MINOR = 199
-/** Business only: `MAX_BRANCHES` stays the most any cafe can have. The database checks it too. */
-export const MAX_EXTRA_BRANCHES = MAX_BRANCHES - PLANS.business.branches
-/** Days after the last paid day in which the plan still applies. */
-export const EXTRA_DAYS = 7
-
-export interface PlanLimits {
-  branches: number
-  staff: number
-  ordersPerMonth: number | null
-}
-
-/** What a plan allows. Extra branches bring their own staff places. */
-export function planLimits(plan: PlanId, extraBranches: number): PlanLimits {
-  const { branches, staffPerBranch, ordersPerMonth } = PLANS[plan]
-  const allowed = branches + extraBranches
-  return { branches: allowed, staff: staffPerBranch * allowed, ordersPerMonth }
-}
-
-/**
- * A cafe's plan doesn't include what was asked: 403 with this code, and `data.plan` says which
- * feature or limit, so the app can show the plans. The role is checked first (D328).
- */
-export const PLAN_REQUIRED = 'PLAN_REQUIRED'
-export type PlanNeed = { feature: PlanFeature } | { limit: 'branches' | 'staff', max: number }
+/** The plans' schemas and the owner's plan route (D328). The plans themselves are in `plan-values.ts`. */
 
 /** A calendar date that exists: `v.isoDate` alone lets 2027-02-31 through. */
 const paidUntilSchema = v.pipe(
@@ -98,10 +47,6 @@ export const planValuesSchema = v.object({
 })
 export type PlanValues = v.InferOutput<typeof planValuesSchema>
 
-/** `extra_days`: past the last paid day, the same plan still applies. `ended`: Free's rules apply. */
-export const PLAN_STATES = ['active', 'extra_days', 'ended'] as const
-export type PlanState = typeof PLAN_STATES[number]
-
 /** A cafe's plan as it is now, by the server's clock. */
 export const tenantPlanSchema = v.object({
   ...planValuesSchema.entries,
@@ -120,11 +65,42 @@ export const tenantPlanSchema = v.object({
 })
 export type TenantPlan = v.InferOutput<typeof tenantPlanSchema>
 
+/** What a workspace's session says of the plan, to show what isn't in it. The server checks each request itself. */
+export const sessionPlanSchema = v.object({
+  /** The plan whose rules apply now. */
+  applies: v.picklist(PLAN_IDS),
+  state: v.picklist(PLAN_STATES),
+  features: v.array(v.picklist(PLAN_FEATURES)),
+})
+export type SessionPlan = v.InferOutput<typeof sessionPlanSchema>
+
+/** The cafe's own plan page (D328): for its owners only. The platform's note about the plan is never in it. */
+export const cafePlanSchema = v.object({
+  ...v.omit(tenantPlanSchema, ['renewUntil', 'version']).entries,
+  /** One of the last `ENDING_SOON_DAYS` paid days, today included. */
+  endingSoon: v.boolean(),
+  limits: v.object({ branches: v.number(), staff: v.number(), ordersPerMonth: v.nullable(v.number()) }),
+  usage: v.object({
+    /** Active branches. */
+    branches: v.number(),
+    /** As the limit counts them: everyone with access but one owner. */
+    staff: v.number(),
+    /** Paid since the 1st, in Phnom Penh. */
+    paidOrdersThisMonth: v.number(),
+  }),
+})
+export type CafePlanOverview = v.InferOutput<typeof cafePlanSchema>
+
+export const adminPlanContract = {
+  get: oc
+    .route({ method: 'GET', path: '/c/{slug}/admin/plan', tags: ['Admin: plan'], summary: 'The cafe\'s plan and what it uses', description: 'Owners only, never a support visit (D328).' })
+    .input(v.object({ slug: cafeSlugParam }))
+    .output(cafePlanSchema),
+}
+
 /**
  * The Cafes list's plan filter. `ending`: the last 7 paid days and the 7 extra days. `ended`: after
  * them. `over_orders`: more paid orders this month than Free allows, whatever the plan.
  */
 export const PLAN_FILTERS = ['ending', 'ended', 'over_orders'] as const
 export type PlanFilter = typeof PLAN_FILTERS[number]
-/** "Ending soon" starts this many days before the end, the last paid day included. */
-export const ENDING_SOON_DAYS = 7
