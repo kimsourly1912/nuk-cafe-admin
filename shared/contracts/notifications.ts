@@ -314,7 +314,7 @@ export const adminTelegramContract = {
       .output(telegramDestinationSchema),
   },
   setRule: oc
-    .route({ method: 'PUT', path: '/c/{slug}/admin/telegram/rules', tags: TELEGRAM, summary: 'One notification on or off for one chat' })
+    .route({ method: 'PUT', path: '/c/{slug}/admin/telegram/rules', tags: TELEGRAM, summary: 'One notification on or off for one chat', description: 'Turning on an order, payment or closing summary message needs a plan with Telegram alerts (403 `PLAN_REQUIRED`, D328); turning one off never does.' })
     .input(withPath(cafePath, setNotificationRuleSchema))
     .output(v.array(notificationRuleSchema)),
   deliveries: {
@@ -328,7 +328,7 @@ export const adminTelegramContract = {
       .output(deliverySnapshotSchema),
     /** A report's message also needs `report:export`, checked by the service. */
     retry: oc
-      .route({ method: 'POST', path: '/c/{slug}/admin/telegram/deliveries/{id}/retry', tags: TELEGRAM, summary: 'Send a failed message again now' })
+      .route({ method: 'POST', path: '/c/{slug}/admin/telegram/deliveries/{id}/retry', tags: TELEGRAM, summary: 'Send a failed message again now', description: 'A report, or an order, payment or closing summary message, needs a plan that includes it (403 `PLAN_REQUIRED`, D328).' })
       .input(v.object(idPath))
       .output(notificationDeliverySchema),
   },

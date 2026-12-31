@@ -51,6 +51,13 @@ export function planLimits(plan: PlanId, extraBranches: number): PlanLimits {
   return { branches: allowed, staff: staffPerBranch * allowed, ordersPerMonth }
 }
 
+/**
+ * A cafe's plan doesn't include what was asked: 403 with this code, and `data.plan` says which
+ * feature or limit, so the app can show the plans. The role is checked first (D328).
+ */
+export const PLAN_REQUIRED = 'PLAN_REQUIRED'
+export type PlanNeed = { feature: PlanFeature } | { limit: 'branches' | 'staff', max: number }
+
 /** A calendar date that exists: `v.isoDate` alone lets 2027-02-31 through. */
 const paidUntilSchema = v.pipe(
   v.string(),
@@ -103,7 +110,10 @@ export const tenantPlanSchema = v.object({
   applies: v.picklist(PLAN_IDS),
   /** The last of the extra days; `null` on Free. */
   extraDaysUntil: nullableString,
-  /** The date to suggest when renewing: a month after the last paid day, or after today when it ended. */
+  /**
+   * The date to suggest when renewing: a month after the last paid day, or after today when it
+   * ended. A plan paid to a month's last day is suggested the next month's last day.
+   */
   renewUntil: v.string(),
   /** Send it back with the next change; 0 when the cafe has no plan row. */
   version: v.number(),

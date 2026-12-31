@@ -10,6 +10,8 @@ import { toIso } from '#server/utils/time'
 import { profileStatement } from '#server/features/customers'
 import { accountsCreatedFor, auditStatement, withIdempotency } from '#server/features/platform'
 import type { AuditActor } from '#server/features/platform'
+import { planChanged, planMoved, planOf, planRequired, requirePlanVersion } from '#server/features/plans'
+import type { CafePlan } from '#server/features/plans'
 import type { Actor } from './identity.types'
 import { confirmationRequired } from './identity.errors'
 import { findTenantRole } from './identity.repository'
@@ -123,23 +125,46 @@ export async function getStaffMember(db: Db, actor: Actor, userId: string): Prom
  *
  * Once per `Idempotency-Key`: a retry after a lost answer finds the person already added. What is
  * stored with the key names the account, never its password, so the retry says `passwordLost`.
+ *
+ * The plan's staff limit (D328) is checked in the write, with the version of the plan it was read
+ * from; one owner isn't counted, a second one is. A plan changed meanwhile is read once more, then
+ * 409. Only here: a super admin making a cafe or adding an owner (`planStaffCreate`) isn't limited.
  */
 export async function createStaff(db: Db, actor: Actor, input: CreateStaffInput, key: string): Promise<CreatedStaff> {
   const { tenantId } = actor
   const scope = { tenantId, actorId: actor.userId, operation: 'staff.create', key }
   let plan: StaffCreatePlan | undefined
+  let cafePlan: CafePlan | undefined
   async function work() {
     await ensureActiveBranches(db, tenantId, input.memberships)
+    cafePlan = await planOf(db, tenantId)
     plan = await planStaffCreate(db, actor, tenantId, input)
-    return { statements: plan.statements, response: { userId: plan.userId, newAccount: plan.temporaryPassword !== null } }
+    return {
+      // Last: an existing account's own guards come first in its statements.
+      statements: [...plan.statements, repo.membersAtMost(db, tenantId, cafePlan.limits.staff + 1), requirePlanVersion(db, tenantId, cafePlan.version)],
+      response: { userId: plan.userId, newAccount: plan.temporaryPassword !== null },
+    }
+  }
+  /** Why the plan's guards stopped the batch, if they did. */
+  async function explainPlanLimit() {
+    if (!cafePlan) return
+    if (await planMoved(db, tenantId, cafePlan)) throw planChanged()
+    // A new account's batch has no other guard.
+    if (plan?.temporaryPassword || await repo.countMembers(db, tenantId) > cafePlan.limits.staff) throw planRequired({ limit: 'staff', max: cafePlan.limits.staff })
   }
   async function refused(error: unknown): Promise<never> {
-    if (plan) await explainCreateFailure(db, tenantId, plan, error)
+    if (plan) await explainCreateFailure(db, tenantId, plan, error, explainPlanLimit)
     throw error
   }
-  const { response, replayed } = await withIdempotency(db, scope, input, work)
+  const create = () => withIdempotency(db, scope, input, work)
     // The same request may have committed while this one was checked: the person then reads as added already.
-    .catch((error: unknown) => withIdempotency(db, scope, input, work, { replayOnly: () => error as Error }).catch(refused))
+    .catch((error: unknown) => withIdempotency(db, scope, input, work, { replayOnly: () => error as Error }))
+  const { response, replayed } = await create()
+    .catch(async (error: unknown) => {
+      if (isStaleWrite(error) && cafePlan && await planMoved(db, tenantId, cafePlan)) return create()
+      throw error
+    })
+    .catch(refused)
   return {
     staff: await loadStaffMember(db, tenantId, response.userId),
     temporaryPassword: replayed ? null : plan?.temporaryPassword ?? null,
@@ -197,15 +222,17 @@ export async function planStaffCreate(db: Db, by: AuditActor, tenantId: string, 
   }
 }
 
-/** Turns a failed create's batch into what stopped it; rethrows anything else. */
-async function explainCreateFailure(db: Db, tenantId: string, plan: StaffCreatePlan, error: unknown): Promise<never> {
+/** Turns a failed create's batch into what stopped it; rethrows anything else. `explainMore` throws for the caller's own guards. */
+async function explainCreateFailure(db: Db, tenantId: string, plan: StaffCreatePlan, error: unknown, explainMore?: () => Promise<void>): Promise<never> {
   // Someone created this account or granted it access meanwhile.
   if (isUniqueViolation(error)) throw staffAlreadyExists()
+  if (plan.temporaryPassword !== null && isStaleWrite(error)) await explainMore?.()
   if (plan.temporaryPassword === null && isStaleWrite(error)) {
     const current = await repo.findAccount(db, plan.userId)
     if (!current || current.anonymizedAt) throw staffNotFound()
     if (await findTenantRole(db, tenantId, plan.userId)) throw staffAlreadyExists()
     if (!await grantable(db, tenantId, plan.userId)) throw staffEmailNotConfirmed()
+    await explainMore?.()
     throw staffChanged()
   }
   throw error

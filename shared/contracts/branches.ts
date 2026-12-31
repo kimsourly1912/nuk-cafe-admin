@@ -343,7 +343,7 @@ export const adminBranchesContract = {
     .route({ method: 'GET', path: '/c/{slug}/admin/branches/counts', tags: BRANCHES, summary: 'Active branches, and how many have opening hours' })
     .input(v.object({ slug: cafeSlugParam }))
     .output(branchCountsSchema),
-  create: idempotent({ method: 'POST', path: '/c/{slug}/admin/branches', tags: BRANCHES, summary: 'Add a branch (owners)', description: `At most ${MAX_BRANCHES} active branches (D197).`, successStatus: 201 })
+  create: idempotent({ method: 'POST', path: '/c/{slug}/admin/branches', tags: BRANCHES, summary: 'Add a branch (owners)', description: `At most ${MAX_BRANCHES} active branches (D197). The cafe's plan may allow fewer (403 \`PLAN_REQUIRED\`, D328).`, successStatus: 201 })
     .input(withPath({ slug: cafeSlugParam }, createBranchSchema))
     .output(branchSettingsSchema),
   get: oc

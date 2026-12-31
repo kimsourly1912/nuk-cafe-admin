@@ -32,6 +32,7 @@ const errorBody = {
         code: { type: 'string', description: 'Machine-readable reason, e.g. `VALIDATION_FAILED`, `VERSION_CONFLICT`, `FORBIDDEN`.' },
         message: { type: 'string' },
         fieldErrors: { type: 'object', additionalProperties: { type: 'array', items: { type: 'string' } }, description: 'Messages per request field path (`name`, `variations.0.priceMinor`).' },
+        plan: { type: 'object', properties: { feature: { type: 'string' }, limit: { type: 'string' }, max: { type: 'integer' } }, description: 'Only with `PLAN_REQUIRED`: the feature or the limit the cafe\'s plan is missing.' },
         requestId: { type: 'string', description: 'Finds the server log line.' },
       },
     },

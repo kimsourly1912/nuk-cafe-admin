@@ -12,6 +12,8 @@ import { isInWindow, isKnownTimeZone, localDate, localTime, MINUTES_PER_WEEK, mi
 import type { Actor } from '#server/features/identity'
 import type { IdempotencyScope, IdempotentWork } from '#server/features/platform'
 import { auditStatement, withIdempotency } from '#server/features/platform'
+import { planChanged, planMoved, planOf, planRequired, requirePlanVersion } from '#server/features/plans'
+import type { CafePlan } from '#server/features/plans'
 import { branchArchived, branchChanged, branchClosedNow, branchHoursProblem, branchLimit, branchNameTaken, branchNoClosingTime, branchNotFound, tableArchived, tableChanged, tableHasOrders, tableLabelTaken, tableLimit, tableNotArchived, tableNotFound, timezoneLocked, unknownTimezone } from './branches.errors'
 import type { QrConfig } from './branches.qr'
 import { isTokenShaped, tableQrUrl, tableToken, tokenHash } from './branches.qr'
@@ -280,32 +282,45 @@ async function createdOnce(db: Db, scope: IdempotencyScope, request: unknown, wo
 
 /**
  * Adds a branch to the actor's cafe, never open until its hours are set (header `Idempotency-Key`: a
- * retry after a lost answer gets the branch already made, as it is now). The limit is a guard in the
- * insert's batch (two owners adding the last branch at once: one gets `branchLimit`); a name used
- * by another active branch, ignoring case, is `branchNameTaken` (the database's unique index).
+ * retry after a lost answer gets the branch already made, as it is now). The plan's limit is a guard
+ * in the insert's batch (two owners adding the last branch at once: one gets `PLAN_REQUIRED`, or
+ * `branchLimit` at the most any cafe can have), with the version of the plan it was read from: a plan
+ * changed meanwhile is read once more, then 409. A name used by another active branch, ignoring case,
+ * is `branchNameTaken` (the database's unique index).
  */
 export async function createBranch(db: Db, actor: Actor, input: CreateBranchInput, key: string): Promise<BranchSettings> {
   const { tenantId } = actor
   if (!isKnownTimeZone(input.timezone)) throw unknownTimezone(input.timezone)
+  let plan: CafePlan | undefined
   async function work() {
     const id = newId()
+    plan = await planOf(db, tenantId)
     return {
       statements: [
         repo.insertBranchStatement(db, { id, tenantId, name: input.name, timezone: input.timezone, now: new Date() }),
-        repo.activeBranchesAtMost(db, tenantId, MAX_BRANCHES),
+        repo.activeBranchesAtMost(db, tenantId, Math.min(plan.limits.branches, MAX_BRANCHES)),
+        requirePlanVersion(db, tenantId, plan.version),
         audit(db, actor, 'create', 'branch', id, { name: input.name, timezone: input.timezone }),
       ],
       response: { id },
     }
   }
+  const create = () => createdOnce(db, { tenantId, actorId: actor.userId, operation: 'branches.branch.create', key }, input, work)
+  const planChangedMeanwhile = async (error: unknown) => isStaleWrite(error) && plan !== undefined && await planMoved(db, tenantId, plan)
   try {
-    const id = await createdOnce(db, { tenantId, actorId: actor.userId, operation: 'branches.branch.create', key }, input, work)
+    const id = await create().catch(async (error: unknown) => {
+      if (await planChangedMeanwhile(error)) return create()
+      throw error
+    })
     return await getBranchSettings(db, tenantId, id)
   }
   catch (error) {
     if (isUniqueViolation(error)) throw branchNameTaken(input.name)
-    if (isStaleWrite(error)) throw branchLimit()
-    throw error
+    if (!isStaleWrite(error) || !plan) throw error
+    if (await planChangedMeanwhile(error)) throw planChanged()
+    // No plan allows more than the technical maximum: a larger one wouldn't help there.
+    if (await repo.countActiveBranches(db, tenantId) >= MAX_BRANCHES) throw branchLimit()
+    throw planRequired({ limit: 'branches', max: plan.limits.branches })
   }
 }
 

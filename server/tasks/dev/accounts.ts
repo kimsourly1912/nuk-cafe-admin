@@ -1,6 +1,7 @@
 import { listBranchOptions, seedDemoBranch } from '#server/features/branches'
 import { DEV_PASSWORD, resetDevAccount } from '#server/features/identity'
 import type { DevAccountSpec } from '#server/features/identity'
+import { changePlan } from '#server/features/plans'
 import { seedTenant } from '#server/features/tenants'
 import type { Db } from '#server/utils/batch'
 
@@ -25,7 +26,8 @@ export default defineTask({
     const timezone = config.public.cafeTimeZone
     const db = useDb()
 
-    const nuk = await cafeWithBranch(db, await seedTenant(db, { name: 'NUK Cafe', slug: 'nuk' }), timezone)
+    const nukTenant = await seedTenant(db, { name: 'NUK Cafe', slug: 'nuk' })
+    const nuk = await cafeWithBranch(db, nukTenant, timezone)
     // A second cafe, to see by hand that one cafe's people can't reach the other's data.
     const second = await cafeWithBranch(db, await seedTenant(db, { name: 'Second Cafe', slug: 'second' }), timezone)
 
@@ -41,6 +43,10 @@ export default defineTask({
     for (const { signIn, ...spec } of specs) {
       const account = await resetDevAccount(db, spec, { dev: import.meta.dev, password })
       const cafe = [nuk, second].find(c => c.id === spec.tenantId)
+      // The first run puts NUK Cafe on Business, so every feature shows (D328); Second Cafe stays on Free.
+      if (spec.role === 'superadmin' && nukTenant.created) {
+        await changePlan(db, { userId: account.userId }, nuk.id, { version: 1, plan: 'business', paidUntil: '2099-12-31', extraBranches: 0, note: 'Demo cafe' })
+      }
       accounts.push({ email: account.email, role: spec.role, cafe: cafe?.name ?? null, branch: spec.branchId ? cafe?.branch.name ?? null : null, signIn, created: account.created })
     }
 

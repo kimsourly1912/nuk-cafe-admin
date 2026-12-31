@@ -7,6 +7,7 @@ import { getBranchSettings } from '#server/features/branches'
 import { DELETED_ACCOUNT_NAME } from '#server/features/identity'
 import type { Actor } from '#server/features/identity'
 import { khqrReviewAlert, orderAlert, reportBranches, reportMessage } from '#server/features/orders'
+import { planIncludes, requirePlanFeature } from '#server/features/plans'
 import { auditStatement, retryDelayMs } from '#server/features/platform'
 import { pastPauses } from '#server/features/tenants'
 import type { Db, Statement } from '#server/utils/batch'
@@ -101,11 +102,11 @@ export async function deliverDue(db: Db, api: Api, now: Date | undefined = undef
 
 /**
  * An order's alert to every chat of its tenant that gets `kind`, saved as deliveries (a repeated
- * event adds nothing: one per chat and order). The tenant is the outbox message's (D138). Returns the new deliveries' ids, to send at once.
+ * event adds nothing: one per chat and order), or nothing when the cafe's plan has no alerts (D328). The tenant is the outbox message's (D138). Returns the new deliveries' ids, to send at once.
  */
 export async function queueOrderAlert(db: Db, tenantId: string, kind: Extract<NotificationKind, 'new_order' | 'payment'>, orderId: string, cafeUrl?: string, now = new Date()): Promise<string[]> {
   const targets = await repo.targetsOf(db, tenantId, kind)
-  if (!targets.length) return []
+  if (!targets.length || !await planIncludes(db, tenantId, 'telegramAlerts', now)) return []
   const alert = await orderAlert(db, tenantId, orderId)
   if (!alert) return []
   const dedupeKey = `${kind}:${orderId}`
@@ -283,13 +284,15 @@ function isSummaryDue(closing: Date, opens: Date, pauses: Pause[], now: Date): b
  * opening window ends, for 12 hours (not sent late after downtime), never on a closed day (R4).
  * The hours a pause of the cafe takes don't count, so one whose time passed meanwhile goes once
  * after Resume (D319); a business day paused from start to close has nothing to report.
+ * None while the cafe's plan has no alerts (D328): that time does count, so a renewal never sends
+ * the summaries of the days before beyond those 12 hours.
  * The Summary is read once and saved: a retry resends the same figures. Checked every minute; the
  * dedupe key keeps it to one per branch, business date and chat. One tenant's branches to its own
  * chats; the task calls it for every active tenant (D138).
  */
 export async function queueClosingSummaries(db: Db, tenantId: string, cafeUrl?: string, now = new Date()): Promise<string[]> {
   const targets = await repo.targetsOf(db, tenantId, 'closing_summary')
-  if (!targets.length) return []
+  if (!targets.length || !await planIncludes(db, tenantId, 'telegramAlerts', now)) return []
   const queued: string[] = []
   const pauses = await pastPauses(db, tenantId)
   for (const branch of await reportBranches(db, tenantId, now)) {
@@ -328,8 +331,15 @@ export async function listRules(db: Db, tenantId: string): Promise<NotificationR
   return notificationRulesOf(await repo.listRules(db, tenantId))
 }
 
-/** Turns one notification on or off for one chat (and a closing summary's CSV). */
+/** Whether a kind needs Telegram alerts in the cafe's plan (D328). The safety alerts don't: every plan has them. */
+const isPaidAlert = (kind: NotificationKind) => kind !== 'server_error'
+
+/**
+ * Turns one notification on or off for one chat (and a closing summary's CSV). Turning one on needs
+ * a plan that has it; turning one off never does.
+ */
 export async function setNotificationRule(db: Db, actor: Actor, input: SetNotificationRuleInput): Promise<NotificationRule[]> {
+  if (input.enabled && isPaidAlert(input.kind)) await requirePlanFeature(db, actor.tenantId, 'telegramAlerts')
   const destination = await repo.findDestination(db, actor.tenantId, input.destinationId)
   if (!destination || destination.status === 'disconnected') throw destinationNotFound()
   const statement = input.enabled
@@ -373,19 +383,21 @@ export async function deliverySnapshot(db: Db, tenantId: string, id: string): Pr
   return { id, subject: row.delivery.subject, text: plainText(message.html), attachment: message.document?.filename ?? null }
 }
 
-/** Retry: a failed delivery is sent again (its saved message, not a new one). */
+/** Retry: a failed delivery is sent again (its saved message, not a new one), when the cafe's plan still has its kind. */
 export async function retryDelivery(db: Db, api: Api, actor: Actor, id: string, now = new Date(), authorizeReport?: () => Promise<unknown>): Promise<NotificationDelivery> {
   const row = await deliveryRepo.findDelivery(db, actor.tenantId, id)
   if (!row) throw apiError(404, ErrorCodes.NOT_FOUND, 'This message was not found.')
   if (row.delivery.kind === 'report') {
     if (!authorizeReport) throw apiError(403, ErrorCodes.FORBIDDEN, 'You don\'t have permission to send reports.')
     await authorizeReport()
+    await requirePlanFeature(db, actor.tenantId, 'fullReports', now)
     if (row.delivery.status === 'sent') throw apiError(409, ErrorCodes.INVALID_STATE, 'This report was already sent.')
     await sendReservedReport(db, api, actor, id)
     const after = await deliveryRepo.findDelivery(db, actor.tenantId, id)
     if (!after) throw apiError(404, ErrorCodes.NOT_FOUND, 'This message was not found.')
     return deliveryOf(after.delivery, after.title)
   }
+  if (isPaidAlert(row.delivery.kind)) await requirePlanFeature(db, actor.tenantId, 'telegramAlerts', now)
   if (row.destinationStatus !== 'connected') throw destinationBlocked(row.title)
   await runBatch(db, [deliveryRepo.requeueFailedStatement(db, actor.tenantId, id, now), requireOneChange(db), auditStatement(db, actor, { action: 'notifications.delivery.retry', targetType: 'notification_delivery', targetId: id })], () => apiError(409, ErrorCodes.INVALID_STATE, 'This message isn\'t waiting for a retry: it was sent or is being tried already.'))
   await deliverDue(db, api, now, { ids: [id] })

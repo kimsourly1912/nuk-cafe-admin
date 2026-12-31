@@ -46,3 +46,6 @@ export const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(
 
 /** Why a post that came due during a pause of the cafe never went out: its owner reads it on the promotion. */
 export const PAUSED_POST_REASON = 'The cafe was paused when this post was due, so it didn\'t go out.'
+
+/** Why a post that came due after the cafe's plan ended never went out (D328). */
+export const PLAN_POST_REASON = 'The cafe\'s plan didn\'t include promotions when this post was due, so it didn\'t go out.'

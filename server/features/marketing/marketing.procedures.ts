@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { admin, api, telegram } from '#server/orpc/base'
+import { admin, api, includes, telegram } from '#server/orpc/base'
 import { cancelChannelLink, cancelPost, confirmChannelLink, createChannelLink, deliverDuePosts, disconnectChannel, getChannelLink, listChannels, listPosts, retryPost } from '#server/features/marketing'
 
 const codeIdOf = (event: H3Event) => readIdParam(event, 'id', 'This connect code')
@@ -33,6 +33,7 @@ export const adminMarketingProcedures = api.admin.marketing.router({
     links: {
       create: api.admin.marketing.channels.links.create
         .use(admin({ settings: ['manage'] }))
+        .use(includes('promotions'))
         .use(telegram())
         .handler(({ context }) => createChannelLink(useDb(), context.telegram.api, context.actor, context.telegram.settings)),
 
@@ -48,6 +49,7 @@ export const adminMarketingProcedures = api.admin.marketing.router({
 
       confirm: api.admin.marketing.channels.links.confirm
         .use(admin({ settings: ['manage'] }))
+        .use(includes('promotions'))
         .use(telegram())
         .handler(({ context }) => confirmChannelLink(useDb(), context.actor, codeIdOf(context.event))),
     },
@@ -61,6 +63,7 @@ export const adminMarketingProcedures = api.admin.marketing.router({
     /** Sent again now, before answering, so the answer says how it went. */
     retry: api.admin.marketing.posts.retry
       .use(admin({ menu: ['write'] }))
+      .use(includes('promotions'))
       .use(telegram())
       .handler(async ({ context, input: { slug: _s, postId: _p, ...input } }) => {
         const db = useDb()

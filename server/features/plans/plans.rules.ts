@@ -38,18 +38,28 @@ export function paidUntilRange(filter: 'ending' | 'ended', now: Date): { from?: 
   return { from: addDays(lastEnded, 1), to: addDays(today(now), ENDING_SOON_DAYS - 1) }
 }
 
+/** Days in a month, counted from 1. Day 0 of the month after is its last day. */
+const daysIn = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate()
+
 /** The same day next month, or that month's last day (31 January → 28 February). */
 export function addMonth(date: string): string {
   const [year, month, day] = date.split('-').map(Number) as [number, number, number]
-  // Day 0 of the month after next month is next month's last day.
-  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
-  return new Date(Date.UTC(year, month, Math.min(day, lastDay))).toISOString().slice(0, 10)
+  return new Date(Date.UTC(year, month, Math.min(day, daysIn(year, month + 1)))).toISOString().slice(0, 10)
 }
 
-/** The end to suggest when renewing: the days already paid are kept, a plan that ended starts today. */
+/**
+ * The end to suggest when renewing: the days already paid are kept, a plan that ended starts today.
+ * A plan paid to a month's last day goes to the next month's last day, so 31 January, 28 February,
+ * 31 March doesn't drift to the 28th. The day it began on isn't stored: one that began on the 29th or
+ * 30th moves to the month's end after a shorter month (30 January, 28 February, 31 March). That gives
+ * the cafe up to three days, never takes one, and the super admin can change the date.
+ */
 export function renewUntil(saved: Pick<PlanValues, 'plan' | 'paidUntil'>, now: Date): string {
-  const continues = saved.paidUntil !== null && planNow(saved, now).state !== 'ended'
-  return addMonth(continues ? saved.paidUntil! : today(now))
+  if (saved.paidUntil === null || planNow(saved, now).state === 'ended') return addMonth(today(now))
+  const [year, month, day] = saved.paidUntil.split('-').map(Number) as [number, number, number]
+  // The day before the first of the month after next.
+  if (day === daysIn(year, month)) return new Date(Date.UTC(year, month + 1, 0)).toISOString().slice(0, 10)
+  return addMonth(saved.paidUntil)
 }
 
 /** When this month's orders start counting: the 1st at midnight in Phnom Penh. */

@@ -1,8 +1,8 @@
-import { and, eq, exists, gte, inArray, lte } from 'drizzle-orm'
+import { and, eq, exists, gte, inArray, lte, sql } from 'drizzle-orm'
 import type { AnyColumn, SQL } from 'drizzle-orm'
 import type { PlanId, PlanValues } from '#shared/contracts/plans'
 import type { Db, Statement } from '#server/utils/batch'
-import { readInChunks } from '#server/utils/batch'
+import { readInChunks, requireCount } from '#server/utils/batch'
 import { firstRow, inTenant } from '#server/utils/query'
 import { paidUntilRange } from './plans.rules'
 import { tenantPlans } from './plans.schema'
@@ -49,6 +49,14 @@ export function findPlan(db: Db, tenantId: string): Promise<TenantPlanRow | unde
 /** Across cafes: these cafes' plans, for the console. */
 export function findPlans(db: Db, tenantIds: string[]): Promise<TenantPlanRow[]> {
   return readInChunks(tenantIds, ids => db.select(planColumns).from(tenantPlans).where(inArray(tenantPlans.tenantId, ids)))
+}
+
+// --- Guards ---
+
+/** Aborts the batch unless the cafe's plan is still the one read (0: no row): what it allows was worked out from that. */
+export function requirePlanVersion(db: Db, tenantId: string, version: number): Statement {
+  const current = db.select({ version: tenantPlans.version }).from(tenantPlans).where(inTenant(tenantPlans, tenantId))
+  return requireCount(db, sql`coalesce((${current}), 0)`, version)
 }
 
 // --- Write statements ---

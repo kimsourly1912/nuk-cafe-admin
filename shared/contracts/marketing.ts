@@ -183,7 +183,7 @@ export const adminMarketingContract = {
       .output(v.undefined()),
     links: {
       create: oc
-        .route({ method: 'POST', path: '/c/{slug}/admin/marketing/channels/links', tags: MARKETING, summary: 'A one-time /connect code to post in the channel (15 minutes)' })
+        .route({ method: 'POST', path: '/c/{slug}/admin/marketing/channels/links', tags: MARKETING, summary: 'A one-time /connect code to post in the channel (15 minutes)', description: 'Needs a plan with promotions (403 `PLAN_REQUIRED`, D328).' })
         .input(v.object(cafePath))
         .output(newChannelLinkSchema),
       get: oc
@@ -195,7 +195,7 @@ export const adminMarketingContract = {
         .input(v.object({ ...cafePath, id: pathIdParam }))
         .output(channelLinkSchema),
       confirm: oc
-        .route({ method: 'POST', path: '/c/{slug}/admin/marketing/channels/links/{id}/confirm', tags: MARKETING, summary: 'Connect the channel the code was posted in' })
+        .route({ method: 'POST', path: '/c/{slug}/admin/marketing/channels/links/{id}/confirm', tags: MARKETING, summary: 'Connect the channel the code was posted in', description: 'Needs a plan with promotions (403 `PLAN_REQUIRED`, D328).' })
         .input(v.object({ ...cafePath, id: pathIdParam }))
         .output(marketingChannelSchema),
     },
@@ -206,7 +206,7 @@ export const adminMarketingContract = {
       .input(withPath({ ...cafePath, postId: pathIdParam }, postVersionSchema))
       .output(marketingPostSchema),
     retry: oc
-      .route({ method: 'POST', path: '/c/{slug}/admin/marketing/posts/{postId}/retry', tags: MARKETING, summary: 'Send a failed post again now; the answer says how it went' })
+      .route({ method: 'POST', path: '/c/{slug}/admin/marketing/posts/{postId}/retry', tags: MARKETING, summary: 'Send a failed post again now; the answer says how it went', description: 'Needs a plan with promotions (403 `PLAN_REQUIRED`, D328).' })
       .input(withPath({ ...cafePath, postId: pathIdParam }, postVersionSchema))
       .output(marketingPostSchema),
   },

@@ -13,7 +13,7 @@ import { uploadPhoto } from '../../../server/features/media'
 import { saveBakongToken } from '../../../server/features/orders'
 import { loadSampleMenuStep } from '../../../server/features/sample-data'
 import { createTestAuth } from '../../../server/tests/support/auth'
-import { applyMigration, createAdmin, ensureTenant, insertBranch, migrationFiles, TEST_TENANT } from '../../../server/tests/support/db'
+import { applyMigration, createAdmin, ensureTenant, insertBranch, migrationFiles, setPlan, TEST_TENANT } from '../../../server/tests/support/db'
 import type { Db } from '../../../server/utils/batch'
 
 /**
@@ -204,6 +204,7 @@ async function seedPhotoLab(db: Db): Promise<ShopSeed['photoLab']> {
 async function seedLayoutLab(db: Db, qr: { secret: string, baseUrl: string }): Promise<ShopSeed['layoutLab']> {
   const cafe = { id: 'tenant-4', slug: 'layout-lab', name: 'Layout Lab' }
   await ensureTenant(db, cafe.id, cafe.slug)
+  await setPlan(db, 'business', { tenantId: cafe.id })
   await db.update(organization).set({ name: cafe.name }).where(eq(organization.id, cafe.id))
   const owner = await createAdmin(db, 'owner@layout-lab.example', cafe.id)
   const actor: Actor = { userId: owner.userId, tenantId: cafe.id, role: 'owner' }
@@ -238,6 +239,7 @@ function exploreLayout(tableId: string) {
 async function seedExploreTrail(db: Db, qr: { secret: string, baseUrl: string }): Promise<ShopSeed['exploreTrail']> {
   const cafe = { id: 'tenant-5', slug: 'tuk-trail', name: 'Tuk Trail' }
   await ensureTenant(db, cafe.id, cafe.slug)
+  await setPlan(db, 'business', { tenantId: cafe.id })
   await db.update(organization).set({ name: cafe.name }).where(eq(organization.id, cafe.id))
   const owner = await createAdmin(db, 'owner@tuk-trail.example', cafe.id)
   const actor: Actor = { userId: owner.userId, tenantId: cafe.id, role: 'owner' }
@@ -265,6 +267,7 @@ async function seedExploreTrail(db: Db, qr: { secret: string, baseUrl: string })
 async function seedSecondCafe(db: Db, qr: { secret: string, baseUrl: string }): Promise<ShopSeed['secondCafe']> {
   const cafe = { id: '00000000-0000-4000-8000-000000000002', slug: 'brown-bean', name: 'Brown Bean' }
   await ensureTenant(db, cafe.id, cafe.slug)
+  await setPlan(db, 'business', { tenantId: cafe.id })
   await db.update(organization).set({ name: cafe.name }).where(eq(organization.id, cafe.id))
   const owner = await createAdmin(db, 'owner@brown-bean.example', cafe.id)
   const actor: Actor = { userId: owner.userId, tenantId: cafe.id, role: 'owner' }
@@ -295,6 +298,8 @@ export async function seedShop(dbFile: string, qrSecret: string, bakong: { encry
 
   // The cafe (a tenant, D134) at NUK Cafe's address, the one the app works in (`nuk`, D140), and its owner.
   await ensureTenant(db, TEST_TENANT, 'nuk')
+  // Business (D328), like the other cafes here with a second branch or a paid feature; the rest are on Free.
+  await setPlan(db, 'business')
   await db.update(organization).set({ name: 'NUK Cafe' }).where(eq(organization.id, TEST_TENANT))
   // A cafe the platform paused (D142): its pages say so, by name (D143).
   await ensureTenant(db, 'tenant-3', 'quiet-corner')

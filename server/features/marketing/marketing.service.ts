@@ -9,6 +9,7 @@ import { cafeToday } from '#server/features/branches'
 import { getPromotion } from '#server/features/menu'
 import { telegramMembershipChangedAt } from '#server/features/notifications'
 import type { TelegramSettings } from '#server/features/notifications'
+import { planIncludes } from '#server/features/plans'
 import { auditStatement, retryDelayMs, withIdempotency } from '#server/features/platform'
 import type { Db } from '#server/utils/batch'
 import { isStaleWrite, requireOneChange, tryGuardedBatch, runBatch } from '#server/utils/batch'
@@ -21,7 +22,7 @@ import * as postRepo from './marketing.posts.repository'
 import * as linkRepo from './marketing.links.repository'
 import { channelChanged, channelLinkNotFound, channelLinkUnusable, channelNotFound, channelRemoved, postChanged, postNotFailed, postNotFound, postNotPending, postTimeInvalid, promotionNotRunning } from './marketing.errors'
 import * as repo from './marketing.repository'
-import { addBotUrl, connectCode, escapeHtml, hashChannelCode, isChannel, newChannelCode, PAUSED_POST_REASON, postUrl } from './marketing.rules'
+import { addBotUrl, connectCode, escapeHtml, hashChannelCode, isChannel, newChannelCode, PAUSED_POST_REASON, PLAN_POST_REASON, postUrl } from './marketing.rules'
 
 /**
  * Marketing (step M2a, D164): the cafe's Telegram channel, connected by posting a one-time code in
@@ -372,7 +373,7 @@ async function send(api: Api, chatId: string, message: postRepo.PostRow['message
 /**
  * Sends the posts that are due (`ids`: only those, e.g. right after Post now). Each is claimed
  * first, so overlapping runs never send one twice at once. Before sending, the cafe must not be
- * paused, the promotion must still be running and the channel connected. Never throws for Telegram's
+ * paused, its plan must include promotions, the promotion must still be running and the channel connected. Never throws for Telegram's
  * answers: they become the post's state. At least once: a lost answer after Telegram accepted a post can repeat it.
  */
 export async function deliverDuePosts(db: Db, api: Api, readObject: ReadObject, now: Date | undefined = undefined, options: { limit?: number, ids?: string[], budgetMs?: number } = {}): Promise<PostDeliveryReport> {
@@ -389,6 +390,11 @@ export async function deliverDuePosts(db: Db, api: Api, readObject: ReadObject, 
     // A paused cafe's customers can't order: nothing invites them (D319).
     if (!await activeTenantById(db, row.tenantId)) {
       if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: 'cancelled', reason: PAUSED_POST_REASON })) report.cancelled++
+      continue
+    }
+    // Without promotions in the cafe's plan, the post's price isn't the menu's anymore (D328).
+    if (!await planIncludes(db, row.tenantId, 'promotions', current)) {
+      if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: 'cancelled', reason: PLAN_POST_REASON })) report.cancelled++
       continue
     }
     const promotion = await getPromotion(db, row.tenantId, row.promotionId, current).catch(() => undefined)

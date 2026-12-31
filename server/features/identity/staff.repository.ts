@@ -2,7 +2,7 @@ import { and, asc, count, eq, exists, inArray, isNull, ne, sql } from 'drizzle-o
 import type { SQL } from 'drizzle-orm'
 import type { BranchRoleName, StaffListQuery } from '#shared/contracts/staff'
 import type { Db, Statement } from '#server/utils/batch'
-import { insertAll, readInChunks, requireCount } from '#server/utils/batch'
+import { insertAll, readInChunks, requireAtMost, requireCount } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { byName, firstRow, hasAny, inTenant, readPage, searchIn } from '#server/utils/query'
 import { activeBranch } from '#server/features/branches'
@@ -162,6 +162,13 @@ export async function countOwners(db: Db, tenantId: string): Promise<number> {
   return db.$count(member, and(eq(member.organizationId, tenantId), ownerCanSignIn(db)))
 }
 
+/** Everyone with access to the cafe: its owners and its branches' staff. */
+const members = (db: Db, tenantId: string) => db.$count(member, eq(member.organizationId, tenantId))
+
+export async function countMembers(db: Db, tenantId: string): Promise<number> {
+  return members(db, tenantId)
+}
+
 /** Across cafes: people with access per tenant (owners and branch staff are all members), for the platform console (D142). */
 export async function memberCounts(db: Db, tenantIds: string[]): Promise<{ tenantId: string, total: number }[]> {
   return readInChunks(tenantIds, ids => db.select({ tenantId: member.organizationId, total: count() }).from(member)
@@ -210,6 +217,11 @@ export async function ownedTenants(db: Db, userIds: string[]): Promise<{ userId:
 }
 
 // --- Guards ---
+
+/** Aborts the batch if the cafe would have more than `max` people with access. */
+export function membersAtMost(db: Db, tenantId: string, max: number): Statement {
+  return requireAtMost(db, members(db, tenantId), max)
+}
 
 /** Aborts the batch if it would leave the tenant without an owner who can sign in. */
 export function requireAnOwner(db: Db, tenantId: string): Statement {

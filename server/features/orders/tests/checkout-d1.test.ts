@@ -26,7 +26,7 @@ import { purgeDailyUsage } from '#server/features/platform'
 import { DAILY_LIMITS } from '#server/features/platform/platform.rules'
 import { auditEvents, idempotencyKeys, outboxMessages, usageDaily } from '#server/features/platform/platform.schema'
 import { suspendTenant } from '#server/features/tenants'
-import { createUser, insertBranch, migrationFiles } from '#server/tests/support/db'
+import { createUser, insertBranch, migrationFiles, setPlan } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { newId } from '#server/utils/ids'
 
@@ -166,6 +166,7 @@ describe('checkout on local workerd/D1 with every migration', { tags: ['slow'] }
 
   it('redacts a saved Telegram order alert in the account erasure batch on D1', async () => {
     const c = await cafe()
+    await setPlan(db, 'regular', { tenantId: c.owner.tenantId })
     const { orderId } = await placeOrder(db, c.customer, c.input, crypto.randomUUID(), noon)
     await db.update(orders).set({ status: 'completed' }).where(eq(orders.id, orderId))
     const destinationId = newId()

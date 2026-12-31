@@ -23,7 +23,7 @@ import { cafeRequests } from '#server/features/tenants/tenants.schema'
 import { eraseApplicantStatements } from '#server/features/tenants/cafe-requests.service'
 import { createTestAuth, sessionHeaders, signIn } from '#server/tests/support/auth'
 import type { TestAuth } from '#server/tests/support/auth'
-import { createAdmin, createTestDb, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { createAdmin, createTestDb, ensureTenant, insertBranch, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
@@ -42,6 +42,7 @@ let pickup = 0
 
 beforeEach(async () => {
   db = await createTestDb()
+  await setPlan(db, 'business')
   await ensureTenant(db)
   await ensureTenant(db, OTHER)
   auth = createTestAuth(db)

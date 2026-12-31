@@ -217,7 +217,7 @@ export const tenantSummarySchema = v.object({
   /** Send it back with every change (409 when someone changed the cafe meanwhile). */
   version: v.number(),
   usage: tenantUsageSchema,
-  /** The cafe's plan now (D328). Nothing is limited by it yet. */
+  /** The cafe's plan now (D328). */
   plan: tenantPlanSchema,
   /** Owners who can sign in (not banned); 0 = "No active owner" (D186, D189). */
   activeOwners: v.number(),

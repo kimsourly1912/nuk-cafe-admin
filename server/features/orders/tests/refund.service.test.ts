@@ -18,7 +18,7 @@ import { reportSummary } from '#server/features/orders/reports.service'
 import { suspendTenant } from '#server/features/tenants'
 import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
-import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { createTestDb, createUser, ensureTenant, insertBranch, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
@@ -85,6 +85,7 @@ async function written(id: string) {
 
 beforeEach(async () => {
   db = await createTestDb()
+  await setPlan(db, 'business')
   branchId = await addBranch('Riverside')
   otherBranchId = await addBranch('Zeta Kiosk')
   const category = await createCategory(db, admin, { name: 'Coffee', description: '', parentId: null, availabilityRuleIds: [] })

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * A cafe's plan on its page in the console (D328): which one, until when, whether it still applies
- * and this month's paid orders. The server says what applies now. Nothing is limited by it yet.
+ * and this month's paid orders. The server says what applies now.
  */
 import type { TenantDetail } from '#shared/contracts/tenants'
 import { useCafeMutations } from '../composables/useCafes'

@@ -85,6 +85,8 @@ Permissions are **statements** (`resource: [actions]`) defined once in `server/f
 
 The platform role grants only `tenant` (create, read, update, suspend; the platform console, T2), `account` (read, ban, sign-out, reset-password, two-factor-off; the console's Accounts, P1, D187, D247), `owner` (add, remove, transfer: a cafe's ownership, P2, D189) and `notes` (update: the platform's internal notes about a cafe, D189), `plan` (update: a cafe's plan, D328), `activity` (read: the console's Activity, the platform's own audit rows by action, D191) and `health` (read: System health, counts and dates, never a secret, D192) and `support` (open: a cafe its owner allowed support for, D193) and `cafeRequest` (read, review: cafe requests, edited, approved or rejected in the console, D288; approving also needs `tenant: ['create']`) to `superadmin`, and **nothing inside a tenant**. No role gets Better Auth's `user` / `session` admin endpoints (D187): they would write without our audit row or version guard, so accounts change only through `/api/platform/accounts/**`; impersonation stays off until there is a support process (QP1). The last row is Better Auth's own statements: no tenant role gets them, so nobody adds members or changes a tenant through Better Auth's endpoints; staff changes go through our admin routes. `server/features/identity/tests/identity.permissions.test.ts` asserts these tables, one row per grant.
 
+**The cafe's plan is a second yes (D328).** After the role check, a route of a paid feature adds `.use(includes('promotions'))` (or `telegramAlerts`, `fullReports`): 403 `PLAN_REQUIRED`. The plan is read for `actor.tenantId`, never from the request. [What each plan refuses](../plans/cafe-plans.md#what-the-server-refuses-step-2).
+
 A tenant's `owner` has every branch permission in every branch of that tenant: **our** `requireBranchPermission` grants that.
 
 **Checking** (`server/utils/access.ts`, auto-imported in routes; the decisions are `authorize*` in `server/features/identity/identity.service.ts`):
@@ -297,6 +299,7 @@ Never in the repo, never logged, never in error messages. `.env` is git-ignored;
 
 - [ ] It sits under the right surface (`public` / `shop` / `counter` / `admin`).
 - [ ] It checks the permission (or is deliberately public and read-only).
+- [ ] A cafe route is on the plan list (`server/tests/plan-routes.test.ts`): a paid feature asks for the plan after the role (D328).
 - [ ] The branch (counter) comes from the path and is checked against membership.
 - [ ] Params, query and body are validated with strict Valibot schemas, sizes bounded.
 - [ ] A list it answers is paged or has a written maximum ([architecture → Conventions](./architecture.md#conventions)).

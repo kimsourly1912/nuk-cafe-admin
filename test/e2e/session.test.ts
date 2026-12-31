@@ -1,8 +1,8 @@
 import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
-import { allowBrowserProblems, OFFLINE_MANIFEST_FETCH } from './support/browser-problems'
-import { ADMIN, beforeUnloadPrevented, categoryItem, menuCategoryOf, deferred, failures, gotoHydrated, MockFailure, mockApi, openTabs, setupE2e, MENU_TEA, toast } from './support/mock-api'
+import { allowBrowserProblems } from './support/browser-problems'
+import { ADMIN, beforeUnloadPrevented, categoryItem, goOffline, menuCategoryOf, deferred, failures, gotoHydrated, MockFailure, mockApi, openTabs, setupE2e, MENU_TEA, toast } from './support/mock-api'
 
 // The session-transition contract (plugins/session-boundary.client.ts, useAuth generation,
 // createApiFetch). Cases: docs/reference/app-behavior.md → "Session loss".
@@ -243,7 +243,7 @@ describe('switching users in the same browser', () => {
   })
 
   it('a list kept after a failed refresh is never shown to the next person (D150)', async () => {
-    allowBrowserProblems(/GET \/api\/c\/nuk\/admin\/menu\/categories\?status=all → 500/, OFFLINE_MANIFEST_FETCH)
+    allowBrowserProblems(/GET \/api\/c\/nuk\/admin\/menu\/categories\?status=all → 500/)
     const page = await createPage()
     let aliceSignedIn = true
     let failing = false
@@ -264,7 +264,7 @@ describe('switching users in the same browser', () => {
     // Alice's list is kept for her.
     failing = true
     const loads = api.calls.filter(c => c === LIST).length
-    await page.context().setOffline(true)
+    await goOffline(page)
     await page.context().setOffline(false)
     await expect.poll(() => api.calls.filter(c => c === LIST).length).toBeGreaterThan(loads)
     await page.waitForTimeout(300)
@@ -285,7 +285,7 @@ describe('switching users in the same browser', () => {
   })
 
   it('an open page whose refresh failed shows nothing of the previous person when another signs in elsewhere (D150)', async () => {
-    allowBrowserProblems(/GET \/api\/c\/nuk\/admin\/menu\/categories\?status=all → 500/, OFFLINE_MANIFEST_FETCH)
+    allowBrowserProblems(/GET \/api\/c\/nuk\/admin\/menu\/categories\?status=all → 500/)
     const [aliceTab, bobTab] = await openTabs(2)
     let who: 'alice' | 'bob' = 'alice'
     let failing = false
@@ -315,7 +315,7 @@ describe('switching users in the same browser', () => {
     // Alice's refresh fails (the server, on the connection coming back): her list is kept for her.
     failing = true
     const loads = api.calls.filter(c => c === LIST).length
-    await aliceTab!.context().setOffline(true)
+    await goOffline(aliceTab!)
     await aliceTab!.context().setOffline(false)
     await expect.poll(() => api.calls.filter(c => c === LIST).length).toBeGreaterThan(loads)
     await aliceTab!.waitForTimeout(300)

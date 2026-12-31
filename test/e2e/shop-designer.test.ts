@@ -7,7 +7,7 @@ import { afterEach, describe, expect, inject, it } from 'vitest'
 import type { DiningTable } from '#shared/contracts/branches'
 import { FIGURE_SIZES } from '#shared/contracts/shop-layout'
 import type { BranchLayout, CustomItemLook, CustomLook, Point } from '#shared/contracts/shop-layout'
-import { setupE2e } from './support/mock-api'
+import { goOffline, setupE2e } from './support/mock-api'
 import { asNewVisitor } from './support/client-address'
 import { allowBrowserProblems } from './support/browser-problems'
 
@@ -1906,7 +1906,7 @@ describe('the shop designer on saved layouts', () => {
     // The first device, with nothing unsaved, takes that save on its next refetch (here the
     // connection coming back): the same drawing with another scene is news, never kept as its own,
     // which its next save would put back over the other device's choice.
-    await page.context().setOffline(true)
+    await goOffline(page)
     await page.context().setOffline(false)
     await expect.poll(() => panel.getByRole('radio', { name: /No surroundings/ }).getAttribute('aria-checked')).toBe('true')
     expect(await saveButton(page).isDisabled()).toBe(true)

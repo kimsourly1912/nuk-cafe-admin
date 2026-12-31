@@ -2,7 +2,7 @@ import { paymentsCollected } from '#server/features/orders/reports.repository'
 import { eq, sql } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { PayOrderInput } from '#shared/contracts/orders'
-import { toRiel } from '#shared/contracts/orders'
+import { REFUND_DAYS, toRiel } from '#shared/contracts/orders'
 import { itemSalesQuerySchema, orderHistoryQuerySchema, reportPeriodQuerySchema } from '#shared/contracts/reports'
 import { updateBranchSettings } from '#server/features/branches'
 import type { Actor, BranchActor } from '#server/features/identity'
@@ -17,7 +17,7 @@ import { itemSalesExport, itemSalesReport, orderHistory, orderHistoryDetail, ord
 import { businessDateAt, paymentWindows, periodInstants, sameTimeDaysBefore } from '#server/features/orders/reports.rules'
 import { apiContract } from '#shared/contracts/api'
 import { expectOutput } from '#server/tests/support/contract'
-import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { createTestDb, createUser, ensureTenant, insertBranch, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
@@ -70,6 +70,7 @@ const period = (from: string, to = from) => parseInput(reportPeriodQuerySchema, 
 
 beforeEach(async () => {
   db = await createTestDb()
+  await setPlan(db, 'business')
   branchId = newId()
   await insertBranch(db, { id: branchId, name: 'Riverside', timezone: 'Asia/Phnom_Penh', status: 'active' })
   await updateBranchSettings(db, admin, branchId, { version: 1, hours })
@@ -264,6 +265,7 @@ describe('the summary (D110)', () => {
     await insertBranch(db, { id: airport, name: 'Airport', timezone: 'Asia/Phnom_Penh', status: 'active' })
     const elsewhere = newId()
     await insertBranch(db, { id: elsewhere, name: 'Elsewhere', timezone: 'Asia/Phnom_Penh', tenantId: 'other-cafe' })
+    await setPlan(db, 'business', { tenantId: 'other-cafe' })
     expect((await refunds(MON, WED, airport)).byMethod).toEqual(none)
     expect((await refunds(MON, WED, elsewhere, 'other-cafe')).byMethod).toEqual(none)
     await expectApiError(() => refunds(MON, WED, branchId, 'other-cafe'), 404, 'NOT_FOUND')
@@ -551,5 +553,73 @@ describe('Telegram message (8.1c, D112)', () => {
     expect(html).toContain('1. Tea &lt;b&gt;&amp;: 1 sold · $1.00')
     expect(html).toContain('…and 2 more.')
     expect(periodText({ from: MON, to: TUE })).toBe('28 – 29 Sep 2026')
+  })
+})
+
+describe('report dates without full reports (D328)', () => {
+  const day = (offset: number, from = TUE) => new Date(Date.parse(`${from}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10)
+  const refused = { statusCode: 403, data: { code: 'PLAN_REQUIRED', plan: { feature: 'fullReports' } } }
+  const NOW = at(TUE, '12:00')
+
+  beforeEach(async () => {
+    await setPlan(db, 'free')
+  })
+
+  // The counter's routes call these same functions with their own branch; plan-routes.test.ts asks both.
+  it.each([
+    ['summary', (query: { branchId: string, from: string, to: string }, now: Date) => reportSummary(db, TEST_TENANT, parseInput(reportPeriodQuerySchema, query), now)],
+    ['items', (query: { branchId: string, from: string, to: string }, now: Date) => itemSalesReport(db, TEST_TENANT, parseInput(itemSalesQuerySchema, query), now)],
+  ] as const)('%s: the branch\'s own today only', async (_report, readReport) => {
+    const read = (from: string, to: string, now = NOW) => readReport({ branchId, from, to }, now)
+    await read(TUE, TUE)
+    for (const [from, to] of [[MON, MON], [MON, TUE], [day(1), day(1)], [TUE, day(1)]] as const) await expect(read(from, to)).rejects.toMatchObject(refused)
+    // 03:59 is still Monday's business day.
+    await read(MON, MON, at(TUE, '03:59'))
+    await expect(read(TUE, TUE, at(TUE, '03:59'))).rejects.toMatchObject(refused)
+    // Their branch's today is another day: New York is still on Monday.
+    const newYork = newId()
+    await insertBranch(db, { id: newYork, name: 'New York', timezone: 'America/New_York', status: 'active' })
+    await readReport({ branchId: newYork, from: MON, to: MON }, NOW)
+    await expect(readReport({ branchId: newYork, from: TUE, to: TUE }, NOW)).rejects.toMatchObject(refused)
+  })
+
+  it('today keeps its comparison with yesterday', async () => {
+    await monday()
+    expect((await reportSummary(db, TEST_TENANT, period(TUE), NOW)).previousPaidSalesMinor).toBe(2350)
+  })
+
+  it(`the order list goes back ${REFUND_DAYS} days, no further`, async () => {
+    const list = (from: string, to = from) => orderHistory(db, TEST_TENANT, parseInput(orderHistoryQuerySchema, { branchId, from, to }), NOW)
+    await list(TUE)
+    await list(day(-REFUND_DAYS), TUE)
+    await expect(list(day(-REFUND_DAYS - 1))).rejects.toMatchObject(refused)
+    await expect(list(day(-REFUND_DAYS - 1), TUE)).rejects.toMatchObject(refused)
+    await expect(list(day(1))).rejects.toMatchObject(refused)
+  })
+
+  it('an old order\'s detail, the branch list and every branch\'s today stay', async () => {
+    const { a } = await monday()
+    const later = at('2027-06-01', '12:00')
+    expect((await orderHistoryDetail(db, TEST_TENANT, a.orderId)).id).toBe(a.orderId)
+    expect(await reportBranches(db, TEST_TENANT, later)).toHaveLength(1)
+    expect(await reportToday(db, TEST_TENANT, later)).toHaveLength(1)
+  })
+
+  it('the CSV and Telegram builders are not stopped by the dates: their routes ask for the feature', async () => {
+    await monday()
+    await summaryExport(db, TEST_TENANT, period(MON), NOW)
+    await reportMessage(db, TEST_TENANT, { kind: 'summary', query: period(MON) }, { attachCsv: true }, NOW)
+  })
+
+  it('Regular and Business read any date; another cafe\'s plan changes nothing', async () => {
+    for (const plan of ['regular', 'business'] as const) {
+      await setPlan(db, plan, { paidUntil: day(-7) })
+      // Seven extra days: the last one is today.
+      await reportSummary(db, TEST_TENANT, period(MON), NOW)
+      await expect(reportSummary(db, TEST_TENANT, period(MON), at(day(1), '12:00'))).rejects.toMatchObject(refused)
+    }
+    await setPlan(db, 'free')
+    await setPlan(db, 'business', { tenantId: 'tenant-2' })
+    await expect(reportSummary(db, TEST_TENANT, period(MON), NOW)).rejects.toMatchObject(refused)
   })
 })

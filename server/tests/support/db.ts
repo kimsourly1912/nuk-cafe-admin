@@ -4,8 +4,9 @@ import { createClient } from '@libsql/client'
 import type { Client, InStatement } from '@libsql/client'
 import { drizzle } from 'drizzle-orm/libsql'
 import type { Logger } from 'drizzle-orm/logger'
+import type { PlanId } from '#shared/contracts/plans'
 import type { Db } from '#server/utils/batch'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { inject } from 'vitest'
 import { trackClient } from './clients'
 import { branches, branchStaff, member, organization, user } from '#server/db/tables'
@@ -158,6 +159,18 @@ export async function ensureTenant(db: Db, id = TEST_TENANT, slug = id) {
   // On Free, as every new cafe is (D328).
   await db.insert(tenantPlans).values({ tenantId: id, plan: 'free' }).onConflictDoNothing()
   return id
+}
+
+/**
+ * Puts a tenant (`TEST_TENANT` unless named) on a plan, as a super admin's change does: the row's
+ * version moves. A test of a paid feature starts with `setPlan(db, 'business')`.
+ */
+export async function setPlan(db: Db, plan: PlanId, options: { tenantId?: string, paidUntil?: string, extraBranches?: number } = {}) {
+  const { tenantId = TEST_TENANT, paidUntil = '2099-12-31', extraBranches = 0 } = options
+  await ensureTenant(db, tenantId)
+  await db.update(tenantPlans)
+    .set({ plan, paidUntil: plan === 'free' ? null : paidUntil, extraBranches, version: sql`${tenantPlans.version} + 1` })
+    .where(eq(tenantPlans.tenantId, tenantId))
 }
 
 /** A branch of a tenant (`TEST_TENANT` unless named), creating the tenant if needed. */

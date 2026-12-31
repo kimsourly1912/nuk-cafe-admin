@@ -1,15 +1,16 @@
-import type { PlanValues, TenantPlan, UpdateTenantPlanInput } from '#shared/contracts/plans'
+import type { PlanFeature, PlanId, PlanLimits, PlanValues, TenantPlan, UpdateTenantPlanInput } from '#shared/contracts/plans'
+import { planLimits, PLANS } from '#shared/contracts/plans'
 import type { Db, Statement } from '#server/utils/batch'
 import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
 import { log } from '#server/utils/log'
 import { auditStatement } from '#server/features/platform'
-import { planChanged } from './plans.errors'
+import { planChanged, planRequired } from './plans.errors'
 import * as repo from './plans.repository'
 import { FREE_PLAN, planNow, renewUntil } from './plans.rules'
 
 /**
  * Which plan each cafe is on (D328). Other features ask here; this one asks none of them, so it
- * knows a cafe only by its id. Nothing is limited by a plan yet.
+ * knows a cafe only by its id: always the one an access check or a job found, never one a request names.
  */
 
 /** A new cafe's plan, for the batch that makes the cafe: put it after the cafe's own row. */
@@ -30,6 +31,37 @@ export async function plansOf(db: Db, tenantIds: string[], now: Date): Promise<M
   const missing = tenantIds.filter(id => !rows.has(id))
   if (missing.length) log('error', 'cafes without a plan row, treated as Free', { tenantIds: missing })
   return new Map(tenantIds.map(id => [id, toPlan(rows.get(id), now)]))
+}
+
+/** What a cafe may use now. */
+export interface CafePlan {
+  /** The plan whose rules apply: Free once a paid one ended. */
+  applies: PlanId
+  limits: PlanLimits
+  features: readonly PlanFeature[]
+  /** The plan row's version (0: no row), for `requirePlanVersion` in a write the limits decide. */
+  version: number
+}
+
+/** One cafe's plan now, in one read. Its extra branches count only while the plan that brought them applies. */
+export async function planOf(db: Db, tenantId: string, now = new Date()): Promise<CafePlan> {
+  const { applies, extraBranches, version } = (await plansOf(db, [tenantId], now)).get(tenantId)!
+  return { applies, limits: planLimits(applies, applies === 'business' ? extraBranches : 0), features: PLANS[applies].features, version }
+}
+
+/** Whether the cafe's plan includes `feature` now: for what runs without a person asking (jobs, prices). */
+export async function planIncludes(db: Db, tenantId: string, feature: PlanFeature, now = new Date()): Promise<boolean> {
+  return (await planOf(db, tenantId, now)).features.includes(feature)
+}
+
+/** Refuses with 403 `PLAN_REQUIRED` unless the cafe's plan includes `feature`. Call it after the role check. */
+export async function requirePlanFeature(db: Db, tenantId: string, feature: PlanFeature, now = new Date()): Promise<void> {
+  if (!await planIncludes(db, tenantId, feature, now)) throw planRequired({ feature })
+}
+
+/** Whether the plan changed since `plan` was read: why a batch with `requirePlanVersion` may have been stopped. */
+export async function planMoved(db: Db, tenantId: string, plan: Pick<CafePlan, 'version'>): Promise<boolean> {
+  return ((await repo.findPlan(db, tenantId))?.version ?? 0) !== plan.version
 }
 
 /**

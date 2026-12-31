@@ -12,7 +12,7 @@ import { notificationDeliveries, telegramDestinations } from '#server/features/n
 import { auditEvents } from '#server/features/platform/platform.schema'
 import { cancelLink, confirmLink, createLink, disconnectDestination, getLink, handleUpdate, listDestinations, purgeExpiredLinks, sendTestMessage, telegramOverview } from '#server/features/notifications/notifications.service'
 import type { TelegramSettings } from '#server/features/notifications/notifications.settings'
-import { createAdmin, createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { createAdmin, createTestDb, createUser, ensureTenant, insertBranch, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
@@ -65,6 +65,8 @@ async function connectGroup(admin: Actor, at: Date) {
 
 beforeEach(async () => {
   db = await createTestDb()
+  await setPlan(db, 'business')
+  await setPlan(db, 'business', { tenantId: OTHER })
   telegram = new FakeTelegram()
   ours = { userId: (await createAdmin(db)).userId, tenantId: TEST_TENANT, role: 'owner' }
   theirs = { userId: (await createAdmin(db, undefined, OTHER)).userId, tenantId: OTHER, role: 'owner' }

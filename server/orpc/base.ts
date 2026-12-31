@@ -1,8 +1,11 @@
 import type { H3Event } from 'h3'
 import { implement } from '@orpc/server'
 import { apiContract } from '#shared/contracts/api'
+import type { PlanFeature } from '#shared/contracts/plans'
 import type { BranchPermission, PlatformPermission, TenantPermission } from '#server/features/identity'
+import { requirePlanFeature } from '#server/features/plans'
 import { requireBranchPermission, requireConfirmation, requireCustomer, requirePermission, requirePlatformPermission, requireSignedIn, requireTenant } from '#server/utils/access'
+import { useDb } from '#server/utils/db'
 import { readIdempotencyKey } from '#server/utils/idempotency'
 import { requireTelegram } from '#server/utils/telegram'
 import { readIdParam } from '#server/utils/validation'
@@ -55,6 +58,21 @@ export function platform(permissions: PlatformPermission) {
 export function confirmed() {
   return api.middleware(async ({ context, next }) => {
     await requireConfirmation(context.event)
+    return next()
+  })
+}
+
+/** What `includes` needs from the access check before it. */
+const afterAccess = implement(apiContract).$context<ApiContext & { actor: { tenantId: string } }>()
+
+/**
+ * A paid feature (D328): the plan of the cafe the access check found must include it, else 403
+ * `PLAN_REQUIRED`. Use it right after `admin(…)` or `branch(…)`: someone whose role doesn't allow the
+ * action is refused for that first.
+ */
+export function includes(feature: PlanFeature) {
+  return afterAccess.middleware(async ({ context, next }) => {
+    await requirePlanFeature(useDb(), context.actor.tenantId, feature)
     return next()
   })
 }

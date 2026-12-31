@@ -1,6 +1,6 @@
 import type { PromotionResults } from '#shared/contracts/menu-promotions'
 import type { PaymentMethod } from '#shared/contracts/orders'
-import { PAYMENT_METHODS } from '#shared/contracts/orders'
+import { PAYMENT_METHODS, REFUND_DAYS } from '#shared/contracts/orders'
 import type { ReportMessageInput, ReportMessagePreview, ReportPreviewReceipt } from '#shared/contracts/notifications'
 import type { ItemSalesQuery, ItemSalesReport, ReportBranch, OrderHistory, OrderHistoryDetail, OrderHistoryQuery, OrderHistoryRow, ReportContext, ReportPeriodQuery, ReportSummary, ReportToday } from '#shared/contracts/reports'
 import { daysBetween, itemSalesQuerySchema, REPORT_BEST_SELLERS, reportPeriodQuerySchema } from '#shared/contracts/reports'
@@ -8,7 +8,9 @@ import { slicePage, toPage } from '#shared/contracts/common'
 import type { Db } from '#server/utils/batch'
 import { apiError, ErrorCodes, notFound } from '#server/utils/errors'
 import { toIso } from '#server/utils/time'
+import { addDays } from '#server/utils/weekly-windows'
 import { findBranchClock, listActiveBranchClocks } from '#server/features/branches'
+import { planIncludes, planRequired } from '#server/features/plans'
 import { hashRequest } from '#server/features/platform'
 import { parseInput } from '#server/utils/validation'
 import { orderNotFound, reportPreviewChanged } from './orders.errors'
@@ -39,6 +41,21 @@ async function context(db: Db, tenantId: string, query: ReportPeriodQuery, now: 
   }
 }
 
+/**
+ * Without full reports (D328) a page shows only the branch's business today, and the order list also
+ * the `daysBack` days before. Only what a person asks for is checked: the Overview's today, the
+ * closing summary and the exports (their routes ask the plan) read a report without it.
+ */
+async function requirePeriodInPlan(db: Db, ctx: Context, daysBack: number, now: Date) {
+  const today = businessDateAt(now, ctx.branch.timeZone)
+  const { from, to } = ctx.period
+  if (from >= addDays(today, -daysBack) && to <= today) return
+  if (await planIncludes(db, ctx.range.tenantId, 'fullReports', now)) return
+  throw planRequired({ feature: 'fullReports' }, daysBack
+    ? `This cafe's plan shows the orders of the last ${daysBack} days.`
+    : 'This cafe\'s plan shows today\'s report only.')
+}
+
 /** The branches reports can cover, each with today's business date in its own zone. */
 export async function reportBranches(db: Db, tenantId: string, now = new Date()): Promise<ReportBranch[]> {
   return (await listActiveBranchClocks(db, tenantId)).map(branch => ({ ...branch, today: businessDateAt(now, branch.timeZone) }))
@@ -53,14 +70,22 @@ const reportContext = ({ range: _, ...rest }: Context): ReportContext => rest
  */
 export async function reportToday(db: Db, tenantId: string, now = new Date()): Promise<ReportToday[]> {
   const branches = await reportBranches(db, tenantId, now)
-  return Promise.all(branches.map(async branch => ({
-    branch,
-    summary: await reportSummary(db, tenantId, { branchId: branch.id, from: branch.today, to: branch.today }, now),
-  })))
+  return Promise.all(branches.map(async (branch) => {
+    const query = { branchId: branch.id, from: branch.today, to: branch.today }
+    return { branch, summary: await summaryOf(db, await context(db, tenantId, query, now), query, now) }
+  }))
 }
 
+/** The Summary page: the plan decides which dates it may show. */
 export async function reportSummary(db: Db, tenantId: string, query: ReportPeriodQuery, now = new Date()): Promise<ReportSummary> {
   const ctx = await context(db, tenantId, query, now)
+  await requirePeriodInPlan(db, ctx, 0, now)
+  return summaryOf(db, ctx, query, now)
+}
+
+/** A Summary for any dates, for our own messages and files: a page asks `reportSummary`. */
+async function summaryOf(db: Db, ctx: Context, query: ReportPeriodQuery, now: Date): Promise<ReportSummary> {
+  const { tenantId } = ctx.range
   const previous = periodInstants(previousPeriod(query), ctx.branch.timeZone)
   const today = businessDateAt(now, ctx.branch.timeZone)
   const includesToday = query.from <= today && today <= query.to
@@ -106,6 +131,7 @@ export async function reportSummary(db: Db, tenantId: string, query: ReportPerio
 /** Sales by item: paid line totals and refunded ones per item, filtered, sorted, a page of them. */
 export async function itemSalesReport(db: Db, tenantId: string, query: ItemSalesQuery, now = new Date()): Promise<ItemSalesReport> {
   const ctx = await context(db, tenantId, query, now)
+  await requirePeriodInPlan(db, ctx, 0, now)
   const [paid, refunded] = await repo.itemSalesSnapshot(db, ctx.range)
   const all = itemSalesRows(paid, refunded)
   const { rows, totals } = itemSalesTable(all, query)
@@ -129,9 +155,10 @@ const historyRow = (row: repo.HistoryRow): OrderHistoryRow => ({
   totalMinor: row.totalMinor,
 })
 
-/** Orders placed in the business dates, with their payment and progress. */
+/** Orders placed in the business dates, with their payment and progress. Every plan reaches back as far as a refund can. */
 export async function orderHistory(db: Db, tenantId: string, query: OrderHistoryQuery, now = new Date()): Promise<OrderHistory> {
   const ctx = await context(db, tenantId, query, now)
+  await requirePeriodInPlan(db, ctx, REFUND_DAYS, now)
   const { rows, total } = await repo.orderHistory(db, tenantId, query)
   const { items, ...page } = toPage(rows.map(historyRow), query, total)
   return { ...reportContext(ctx), orders: items, ...page }
@@ -209,7 +236,7 @@ export const ORDER_EXPORT_MAX = 20_000
 export interface CsvFile { filename: string, csv: string }
 
 export async function summaryExport(db: Db, tenantId: string, query: ReportPeriodQuery, now = new Date()): Promise<CsvFile> {
-  const summary = await reportSummary(db, tenantId, query, now)
+  const summary = await summaryOf(db, await context(db, tenantId, query, now), query, now)
   return { filename: csvFilename(summary.branch.name, query, 'summary'), csv: summaryCsv(summary) }
 }
 
@@ -263,7 +290,7 @@ export async function reviewedTelegramReport(db: Db, tenantId: string, report: R
 export async function reportMessage(db: Db, tenantId: string, input: ReportMessageInput, options: { attachCsv: boolean, title?: string }, now = new Date()): Promise<ReportMessage> {
   if (input.kind === 'summary') {
     const query = parseInput(reportPeriodQuerySchema, input.query)
-    const summary = await reportSummary(db, tenantId, query, now)
+    const summary = await summaryOf(db, await context(db, tenantId, query, now), query, now)
     const html = summaryMessage(summary, options.title)
     return {
       subject: `${options.title ?? 'Summary'} · ${periodText(query)}`,

@@ -2,9 +2,9 @@ import { createPage, url } from '@nuxt/test-utils/e2e'
 import type { Page } from 'playwright-core'
 import { describe, expect, it } from 'vitest'
 import type { ReportBranch, ReportSummary, ReportToday } from '../../shared/contracts/reports'
-import { allowBrowserProblems, OFFLINE_MANIFEST_FETCH } from './support/browser-problems'
+import { allowBrowserProblems } from './support/browser-problems'
 import type { MockHandler } from './support/mock-api'
-import { ADMIN, failures, menuItemSummaryOf, mockApi, pageOf, RIVERSIDE, setupE2e, staffOf } from './support/mock-api'
+import { ADMIN, failures, goOffline, menuItemSummaryOf, mockApi, pageOf, RIVERSIDE, setupE2e, staffOf } from './support/mock-api'
 
 await setupE2e()
 
@@ -133,7 +133,7 @@ describe('dashboard', () => {
   })
 
   it('a refresh that fails says so and gives the time of the numbers still shown; Retry brings new ones', async () => {
-    allowBrowserProblems(OFFLINE_MANIFEST_FETCH, /GET \/api\/c\/nuk\/admin\/reports\/today → 500/)
+    allowBrowserProblems(/GET \/api\/c\/nuk\/admin\/reports\/today → 500/)
     const tokyo: ReportBranch = { ...BRANCH, id: 'branch-2', name: 'Tokyo', timeZone: 'Asia/Tokyo' }
     const at = (asOf: string, salesMinor: number): ReportToday[] => [BRANCH, tokyo].map(branch => ({ branch, summary: summary(branch, { asOf, paid: { salesMinor, orders: 25, averageMinor: 482 } }) }))
     const { page, api } = await open({ ...RUNNING, 'GET /admin/reports/today': () => at('2026-10-10T03:00:00.000Z', 12_050) })
@@ -147,7 +147,7 @@ describe('dashboard', () => {
       },
     })
     // The connection comes back: every query on screen is read again.
-    await page.context().setOffline(true)
+    await goOffline(page)
     await page.context().setOffline(false)
     await page.getByText('Couldn\'t update today\'s numbers').waitFor()
     await riverside.getByText('$120.50').waitFor()

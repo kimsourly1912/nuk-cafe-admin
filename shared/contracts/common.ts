@@ -1,6 +1,7 @@
 import type { AnySchema, Route } from '@orpc/contract'
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
+import type { PlanNeed } from './plans'
 
 /**
  * Shared API conventions (docs/server/architecture.md → Conventions):
@@ -31,12 +32,14 @@ export function documentedOutputShape(schema: AnySchema | undefined) {
  * docs/server/architecture.md → Errors). `code` is machine-readable (shared codes in
  * server/utils/errors.ts, feature codes in each feature's `*.errors.ts`); `message` is safe to
  * show to users; `fieldErrors` maps a request field path (`name`, `variations.0.priceMinor`) to
- * its messages; `requestId` finds the log line.
+ * its messages; `plan` says what the cafe's plan is missing (`PLAN_REQUIRED` only, D328);
+ * `requestId` finds the log line.
  */
 export interface ApiErrorBody {
   code: string
   message: string
   fieldErrors?: Record<string, string[]>
+  plan?: PlanNeed
   requestId?: string
 }
 

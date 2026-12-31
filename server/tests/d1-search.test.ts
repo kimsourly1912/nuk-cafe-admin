@@ -18,7 +18,7 @@ import { MAX_BRANCH_TABLES } from '#shared/contracts/branches'
 import { createItemLook, createLook, deleteItemLook, deleteLook, getLayout, listItemLooks, listLooks, saveLayout, updateLook } from '#server/features/branches'
 import { diningTables } from '#server/features/branches/branches.schema'
 import { jsonBytes, largestLayout } from '#server/tests/support/layouts'
-import { migrationFiles, addBranchStaff, createUser, ensureTenant, insertBranch, insertSoldLine } from '#server/tests/support/db'
+import { migrationFiles, addBranchStaff, createUser, ensureTenant, insertBranch, insertSoldLine, setPlan } from '#server/tests/support/db'
 import type { StaffListQuery } from '#shared/contracts/staff'
 import { auditEvents, branches, user } from '#server/db/tables'
 import { recordJobRun } from '#server/features/platform'
@@ -81,6 +81,7 @@ beforeAll(async () => {
     await createTenant(db, admin, { name, slug: `c-${Math.abs([...name].reduce((h, c) => (h * 31 + c.codePointAt(0)!) | 0, 7))}`, branchName: 'Main', timezone: 'Asia/Phnom_Penh', owner: { kind: 'new', name: 'Owner', email: `o${Math.abs([...name].reduce((h, c) => (h * 31 + c.codePointAt(0)!) | 0, 3))}@example.com` } }, crypto.randomUUID())
   }
 
+  await setPlan(db, 'business', { tenantId: ours })
   const owner = await seedFirstOwner(db, ours, { name: 'Our owner', email: 'owner@example.com' })
   const actor: Actor = { userId: owner!.staff.id, tenantId: ours, role: 'owner' }
   for (const [i, name] of [KHMER_17, ASCII_49, SYMBOLS].entries()) await createStaff(db, actor, { name, email: `staff${i}@example.com`, admin: false, memberships: [] }, crypto.randomUUID())

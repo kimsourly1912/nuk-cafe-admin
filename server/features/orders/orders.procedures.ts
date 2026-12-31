@@ -1,4 +1,4 @@
-import { admin, answerWithStatus, api, branch, confirmed, customer, idempotencyKey, publicCafe, signedIn, telegram } from '#server/orpc/base'
+import { admin, answerWithStatus, api, branch, confirmed, customer, idempotencyKey, includes, publicCafe, signedIn, telegram } from '#server/orpc/base'
 import { createOrderReadyLink, listDestinations, orderReadyAlert, sendReport } from '#server/features/notifications'
 import { checkKhqrAgain, getExchangeRates, getKhqrSettings, listKhqrReviews, recordKhqrReturn, removeBakongToken, saveBakongToken, saveKhqrSettings, setExchangeRate, testBakongConnection, cancelMyOrder, cancelOrderAtCounter, checkKhqrCharge, completeOrder, csvDownload, createKhqrCharge, getCheckoutQuote, getCounterOrder, getCounterOrderHistory, getOrder, itemSalesExport, itemSalesReport, listCounterQueue, listFinishedToday, listMyOrders, markOrderReady, orderHistory, orderHistoryDetail, orderHistoryExport, payOrder, placeOrder, previewTelegramReport, refundOrder, reportBranches, reportSummary, reportToday, reviewedTelegramReport, summaryExport } from '#server/features/orders'
 
@@ -162,7 +162,8 @@ export const counterReportsProcedures = api.counter.reports.router({
 
 /**
  * The admin's reports (step 8.1, D110, D111): any active branch of the cafe, named in the query.
- * `report:read` to read, `report:export` (owners) for CSV and Telegram (D112).
+ * `report:read` to read, `report:export` (owners) for CSV and Telegram (D112), which need a plan with
+ * full reports (D328). The pages' dates depend on the plan too: the service checks those.
  */
 export const adminReportsProcedures = api.admin.reports.router({
   branches: api.admin.reports.branches
@@ -204,20 +205,24 @@ export const adminReportsProcedures = api.admin.reports.router({
   csv: {
     summary: api.admin.reports.csv.summary
       .use(admin({ report: ['export'] }))
+      .use(includes('fullReports'))
       .handler(async ({ context, input: { slug: _slug, ...query } }) => csvDownload(await summaryExport(useDb(), context.actor.tenantId, query))),
 
     items: api.admin.reports.csv.items
       .use(admin({ report: ['export'] }))
+      .use(includes('fullReports'))
       .handler(async ({ context, input: { slug: _slug, ...query } }) => csvDownload(await itemSalesExport(useDb(), context.actor.tenantId, query))),
 
     orders: api.admin.reports.csv.orders
       .use(admin({ report: ['export'] }))
+      .use(includes('fullReports'))
       .handler(async ({ context, input: { slug: _slug, ...query } }) => csvDownload(await orderHistoryExport(useDb(), context.actor.tenantId, query))),
   },
 
   /** Not the Telegram page's settings permission: whoever may export may choose a chat. */
   destinations: api.admin.reports.destinations
     .use(admin({ report: ['export'] }))
+    .use(includes('fullReports'))
     .handler(async ({ context }) => {
       if (!useTelegram(context.event)) return { enabled: false, destinations: [] }
       return { enabled: true, destinations: await listDestinations(useDb(), context.actor.tenantId) }
@@ -226,6 +231,7 @@ export const adminReportsProcedures = api.admin.reports.router({
   telegramPreview: api.admin.reports.telegramPreview
     .use(telegram())
     .use(admin({ report: ['export'] }))
+    .use(includes('fullReports'))
     .handler(({ context, input: { slug: _slug, attachCsv, ...report } }) =>
       previewTelegramReport(useDb(), context.actor.tenantId, report, attachCsv)),
 
@@ -233,6 +239,7 @@ export const adminReportsProcedures = api.admin.reports.router({
   send: api.admin.reports.send
     .use(telegram())
     .use(admin({ report: ['export'] }))
+    .use(includes('fullReports'))
     .use(idempotencyKey())
     .handler(({ context, input: { slug: _slug, recover, preview, ...input } }) => {
       const db = useDb()
