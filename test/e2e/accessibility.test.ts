@@ -86,6 +86,7 @@ const ADMIN_PAGES: { path: string, ready: (page: Page) => Promise<unknown> }[] =
   { path: '/c/nuk/admin', ready: page => page.getByRole('heading', { level: 1 }).first().waitFor() },
   { path: '/c/nuk/admin/products', ready: page => page.getByRole('article', { name: 'Latte' }).first().waitFor() },
   { path: '/c/nuk/admin/categories', ready: page => page.getByRole('listitem', { name: 'Tea', exact: true }).waitFor() },
+  { path: '/c/nuk/admin/plan', ready: page => page.getByTestId('cafe-plan').waitFor() },
   { path: '/c/nuk/admin/staff', ready: page => page.getByText('Sophea').first().waitFor() },
   // The small libraries, empty: their empty states.
   { path: '/c/nuk/admin/options', ready: page => page.getByRole('button', { name: 'New option set' }).first().waitFor() },
@@ -139,6 +140,19 @@ describe('accessibility (axe, WCAG 2.1 AA)', () => {
         expect(await findings(page)).toEqual([])
       })
     }
+
+    it(`the plan window over a Free cafe's faded page (D328) at ${width}px`, async () => {
+      const page = await createPage()
+      await page.setViewportSize({ width, height: 900 })
+      await mockApi(page, { ...ADMIN_MOCKS, 'GET /admin/me': () => ({ ...ADMIN, plan: { applies: 'free', state: 'active', features: [] } }) })
+      await page.goto(url('/c/nuk/admin/promotions'), { waitUntil: 'hydration' })
+      const locked = page.getByRole('button', { name: 'New promotion, not in your plan' })
+      await locked.waitFor()
+      expect(await findings(page)).toEqual([])
+      await locked.click()
+      await page.getByTestId('plan-window').waitFor()
+      expect(await findings(page)).toEqual([])
+    })
 
     it(`Payments' Record return dialog (D266) at ${width}px`, async () => {
       const page = await createPage()
