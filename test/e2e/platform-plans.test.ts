@@ -7,7 +7,7 @@ import type { TenantPlan, UpdateTenantPlanInput } from '../../shared/contracts/p
 import type { TenantDetail } from '../../shared/contracts/tenants'
 import { allowBrowserProblems } from './support/browser-problems'
 import type { MockHandler } from './support/mock-api'
-import { failures, mockApi, setupE2e, toast } from './support/mock-api'
+import { failures, MockFailure, mockApi, setupE2e, toast } from './support/mock-api'
 import { FREE_PLAN } from './support/plans'
 
 await setupE2e()
@@ -40,13 +40,15 @@ async function open(path: string, handlers: Record<string, MockHandler>, width =
 }
 
 /** The cafe's page with a server that saves the plan at the version it was read at. */
-async function openCafe(plan: TenantPlan, options: { width?: number, answers?: boolean, preview?: MockHandler } = {}) {
+async function openCafe(plan: TenantPlan, options: { width?: number, answers?: boolean, preview?: MockHandler, refuse?: () => void, confirm?: MockHandler } = {}) {
   let cafe: TenantDetail = { ...CAFE, plan }
   const sent: UpdateTenantPlanInput[] = []
   const opened = await open('/platform/cafes/cafe-1', {
     'GET /platform/tenants/{id}': () => cafe,
+    ...(options.confirm && { 'POST /me/confirm': options.confirm }),
     [PREVIEW]: options.preview ?? (() => ({ branches: [], staff: [] })),
     [PUT]: ({ body }) => {
+      options.refuse?.()
       const input = body as UpdateTenantPlanInput
       sent.push(input)
       if (input.version !== cafe.plan.version) throw failures.conflict('VERSION_CONFLICT', 'Someone else changed this cafe\'s plan.')
@@ -58,6 +60,7 @@ async function openCafe(plan: TenantPlan, options: { width?: number, answers?: b
   return { ...opened, sent, change: (next: Partial<TenantPlan>) => (cafe = { ...cafe, plan: { ...cafe.plan, ...next, version: cafe.plan.version + 1 } }) }
 }
 
+const names = (...list: string[]) => list.map(name => ({ id: name, name }))
 const card = (page: Page) => page.getByTestId('plan-card')
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Change plan' })
 const save = (page: Page) => dialog(page).getByRole('button', { name: 'Save plan' })
@@ -106,7 +109,6 @@ describe('the Plan card and its form', () => {
 
   it.each([1440, 390])('shows what a smaller plan locks, with the names, before saving it, at %ipx', async (width) => {
     const asked: string[] = []
-    const names = (...list: string[]) => list.map(name => ({ id: name, name }))
     const { page, sent } = await openCafe(BUSINESS, {
       width,
       preview: ({ url: request }) => {
@@ -127,19 +129,52 @@ describe('the Plan card and its form', () => {
     expect(sent).toEqual([{ version: 4, plan: 'free', paidUntil: null, extraBranches: 0, note: null }])
   })
 
-  it('a preview that fails says so, and doesn\'t stop the save', async () => {
+  it('a preview that fails holds back a smaller plan until Try again worked, never a bigger one', async () => {
     allowBrowserProblems(/plan\/preview/)
+    let down = true
     const { page, sent } = await openCafe(BUSINESS, {
       preview: () => {
-        throw failures.server()
+        if (down) throw failures.server()
+        return { branches: names('Airport'), staff: [] }
       },
     })
     await openForm(page)
+    const warning = dialog(page).getByTestId('plan-over')
+    await dialog(page).getByRole('button', { name: 'Increase quantity of extra branches' }).click()
+    await warning.getByText('Could not check which branches and staff this locks.', { exact: true }).waitFor()
+    await expect.poll(() => save(page).isEnabled()).toBe(true)
+
     await dialog(page).getByRole('radio', { name: /Free/ }).click()
-    await dialog(page).getByTestId('plan-over').getByText('Could not check which branches and staff this locks.').waitFor()
+    await warning.getByText('Try again before you save this smaller plan.').waitFor()
+    expect(await save(page).isDisabled()).toBe(true)
+    down = false
+    await warning.getByRole('button', { name: 'Try again' }).click()
+    await warning.getByText('Branches: Airport.').waitFor()
     await save(page).click()
     await toast(page, 'Brown Bean is on Free').waitFor()
-    expect(sent).toHaveLength(1)
+    expect(sent.map(input => input.plan)).toEqual(['free'])
+  })
+
+  it('asks for the password again, then saves what was chosen', async () => {
+    let confirmed = false
+    const { page, sent } = await openCafe(FREE_PLAN, {
+      refuse: () => {
+        if (!confirmed) throw new MockFailure(403, 'CONFIRMATION_REQUIRED', 'Confirm it\'s you: enter your password to make this change.')
+      },
+      confirm: ({ body }) => {
+        expect(body).toEqual({ password: 'ops password' })
+        confirmed = true
+        return { confirmedUntil: new Date(Date.now() + 15 * 60_000).toISOString() }
+      },
+    })
+    await openForm(page)
+    await dialog(page).getByRole('radio', { name: /Regular/ }).click()
+    await save(page).click()
+    const confirm = page.getByRole('dialog', { name: 'Confirm it\'s you' })
+    await confirm.getByLabel('Your password').fill('ops password')
+    await confirm.getByRole('button', { name: 'Confirm' }).click()
+    await toast(page, 'Brown Bean is on Regular until 30 Jan 2027').waitFor()
+    expect(sent.map(input => input.plan)).toEqual(['regular'])
   })
 
   it('refused because someone else changed it: says so, keeps the choice, and the next try is accepted', async () => {

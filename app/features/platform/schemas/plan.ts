@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import type { PlanFilter, PlanId, PlanLocks, PlanState, PlanValues, TenantPlan, UpdateTenantPlanInput } from '#shared/contracts/plans'
+import type { PlanFeature, PlanFilter, PlanId, PlanLocks, PlanState, PlanValues, TenantPlan, UpdateTenantPlanInput } from '#shared/contracts/plans'
 import { EXTRA_BRANCH_PRICE_MINOR, EXTRA_DAYS, MAX_EXTRA_BRANCHES, PLAN_IDS, PLAN_NOTE_MAX, planLimits, PLANS } from '#shared/contracts/plans'
 import type { TenantDetail, TenantUsage } from '#shared/contracts/tenants'
 import { formatDate } from '~/utils/date-format'
@@ -21,6 +21,21 @@ export function planText(plan: PlanValues): string {
 }
 
 export const samePlan = (a: PlanValues, b: PlanValues) => a.plan === b.plan && a.paidUntil === b.paidUntil && a.extraBranches === b.extraBranches
+
+/**
+ * Whether `next` could allow less than `now`: fewer branches, staff, orders or features, or an earlier
+ * last day. Such a plan can lock something, so it is saved only once the server said what.
+ */
+export function smallerPlan(next: PlanValues, now: PlanValues): boolean {
+  const to = planLimits(next.plan, next.extraBranches)
+  const from = planLimits(now.plan, now.extraBranches)
+  const features: readonly PlanFeature[] = PLANS[next.plan].features
+  return to.branches < from.branches
+    || to.staff < from.staff
+    || (to.ordersPerMonth ?? Infinity) < (from.ordersPerMonth ?? Infinity)
+    || PLANS[now.plan].features.some(feature => !features.includes(feature))
+    || (next.paidUntil !== null && now.paidUntil !== null && next.paidUntil < now.paidUntil)
+}
 
 export const PLAN_STATE_BADGES: Record<PlanState, { label: string, color: 'success' | 'warning' | 'error' }> = {
   active: { label: 'Active', color: 'success' },

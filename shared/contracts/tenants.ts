@@ -356,7 +356,7 @@ export const platformTenantsContract = {
     .input(withPath(tenantPath, updateTenantNotesSchema))
     .output(tenantDetailSchema),
   updatePlan: oc
-    .route({ method: 'PUT', path: '/platform/tenants/{tenantId}/plan', tags: TENANTS, summary: 'Change a cafe\'s plan', description: 'Stores the plan and its history. Its features and limits apply at once: branches and staff over the limits are locked, nothing is deleted (D328).' })
+    .route({ method: 'PUT', path: '/platform/tenants/{tenantId}/plan', tags: TENANTS, summary: 'Change a cafe\'s plan', description: 'Stores the plan and its history. Its features and limits apply at once: branches and staff over the limits are locked, nothing is deleted (D328). Needs a fresh password confirmation (D246).' })
     .input(withPathPipe(tenantPath, updateTenantPlanSchema))
     .output(tenantDetailSchema),
   previewPlan: oc

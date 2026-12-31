@@ -105,13 +105,16 @@ export async function getPublicMenu(db: Db, tenantId: string, query: PublicMenuQ
   return (await getOrderMenu(db, tenantId, query, now, itemIds)).menu
 }
 
-/** The same menu with the plan that decided whether the branch takes orders, for the order's own batch (D328). */
+/**
+ * The same menu with the plan that decided whether the branch takes orders or what a promotion takes off,
+ * for the order's own batch (D328); absent when no plan could change either. One plan decides both.
+ */
 export async function getOrderMenu(db: Db, tenantId: string, query: PublicMenuQuery, now = new Date(), itemIds?: readonly string[]): Promise<{ menu: PublicMenu, plan: ShopBranch['plan'] }> {
-  const { branch, plan } = await getShopBranch(db, tenantId, query.branchId, now)
-  const [catalog, soldOut, promotions] = await Promise.all([
+  const { branch, plan: branchPlan } = await getShopBranch(db, tenantId, query.branchId, now)
+  const [catalog, soldOut, { promotions, plan }] = await Promise.all([
     loadCatalog(db, tenantId, itemIds),
     listSoldOutIds(db, tenantId, branch.id),
-    runningAt(db, tenantId, branch.id, localDate(now, branch.timezone), now),
+    runningAt(db, tenantId, branch.id, localDate(now, branch.timezone), now, branchPlan),
   ])
   // Prices after the promotions running at this branch today (M1, D163): the bigger discount wins.
   const priced = applyPromotions(menuAt(catalog, localTime(now, branch.timezone), soldOut), promotions)

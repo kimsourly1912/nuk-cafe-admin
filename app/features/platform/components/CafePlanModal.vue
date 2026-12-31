@@ -2,7 +2,8 @@
 /**
  * Change a cafe's plan (D328): the plan, its last paid day, extra branches and a note for the
  * platform's history. A renewal's date is suggested by the server. What the cafe has over the chosen
- * plan's limits, and the branches and staff that saving it would lock, are shown first. Saved at the
+ * plan's limits, and the branches and staff that saving it would lock, are shown first: a smaller plan
+ * can't be saved while that answer failed. Saving asks for the password again (D246). Saved at the
  * plan's own version: when another super admin saved first, the dialog keeps what was typed and
  * shows the plan as it is.
  */
@@ -10,7 +11,7 @@ import type { TenantDetail } from '#shared/contracts/tenants'
 import { MAX_EXTRA_BRANCHES, PLAN_NOTE_MAX } from '#shared/contracts/plans'
 import { useCafeMutations, usePlanPreview } from '../composables/useCafes'
 import type { PlanForm } from '../schemas/plan'
-import { extraBranchPrice, locksCount, locksNames, monthlyPrice, overLimits, planChoices, planFormSchema, planName, planText, samePlan, toPlanBody, toPlanForm } from '../schemas/plan'
+import { extraBranchPrice, locksCount, locksNames, monthlyPrice, overLimits, planChoices, planFormSchema, planName, planText, samePlan, smallerPlan, toPlanBody, toPlanForm } from '../schemas/plan'
 import { latestAfter } from '../utils/read-back'
 
 const props = defineProps<{ cafe: TenantDetail }>()
@@ -33,12 +34,18 @@ const over = computed(() => overLimits(current.value, body.value))
 // The server names what this plan would lock: the date counts too (a day long past means Free).
 const preview = usePlanPreview(props.cafe.id, body)
 const locks = computed(() => (preview.data.value ? locksCount(preview.data.value) : null))
+/** Nobody saw what this smaller plan locks: it waits for Try again. */
+const uncheckedSmaller = computed(() => Boolean(preview.error.value) && smallerPlan(body.value, current.value.plan))
 const locksNote = computed(() => {
   if (preview.pending.value) return 'Checking what this locks…'
-  if (preview.error.value) return 'Could not check which branches and staff this locks.'
+  if (preview.error.value) return `Could not check which branches and staff this locks.${uncheckedSmaller.value ? ' Try again before you save this smaller plan.' : ''}`
   return preview.data.value && locks.value
     ? `${locksNames(preview.data.value)} They stay locked until the plan has room again. Nothing is deleted.`
     : ''
+})
+const warning = computed(() => {
+  if (locks.value) return `This plan locks ${locks.value}`
+  return over.value.length ? `More than ${planName(state)} allows` : 'Not checked yet'
 })
 const renewUntil = computed(() => current.value.plan.renewUntil)
 
@@ -48,7 +55,7 @@ watch(() => state.plan, (plan) => {
 })
 
 async function onSubmit() {
-  if (saving.value) return
+  if (saving.value || uncheckedSmaller.value) return
   saving.value = true
   const result = await updatePlan.execute({ cafe: current.value, body: body.value })
   saving.value = false
@@ -148,8 +155,9 @@ async function onSubmit() {
           color="warning"
           variant="subtle"
           icon="i-lucide-triangle-alert"
-          :title="locks ? `This plan locks ${locks}` : `More than ${planName(state)} allows`"
+          :title="warning"
           :description="[over.length && `The cafe has ${over.join(', ')}. One owner isn't counted as staff.`, locksNote].filter(Boolean).join(' ')"
+          :actions="preview.error.value ? [{ label: 'Try again', color: 'neutral', variant: 'outline', loading: preview.pending.value, onClick: () => void preview.refresh() }] : undefined"
           data-testid="plan-over"
         />
       </UForm>
@@ -168,7 +176,7 @@ async function onSubmit() {
           form="plan-form"
           label="Save plan"
           :loading="saving"
-          :disabled="!changes || preview.pending.value"
+          :disabled="!changes || preview.pending.value || uncheckedSmaller"
         />
       </div>
     </template>

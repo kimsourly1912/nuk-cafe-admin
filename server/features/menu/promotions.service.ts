@@ -5,7 +5,8 @@ import { isStaleWrite, requireOneChange } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import type { Actor } from '#server/features/identity'
-import { planIncludes } from '#server/features/plans'
+import { planOf } from '#server/features/plans'
+import type { CafePlan } from '#server/features/plans'
 import { auditStatement, withIdempotency } from '#server/features/platform'
 import type { PosterUrls } from '#server/features/media'
 import { attachStatements, mediaNotAvailable, posterUrls, releaseStatement } from '#server/features/media'
@@ -290,17 +291,20 @@ export async function deletePromotion(db: Db, actor: Actor, id: string, input: P
 /**
  * The promotions running at `branchId` on `today` (that branch's date), as pricing needs them; none
  * when the cafe's plan at `now` doesn't include them (D328). They stay saved, and run again after a
- * renewal. The plan is read only when a promotion would run.
+ * renewal. The plan is read only when a promotion would run and the caller hasn't read it (`known`).
+ * It is answered whenever it decided, also when it left the promotions out: an order's batch requires it.
  */
-export async function runningAt(db: Db, tenantId: string, branchId: string, today: string, now: Date): Promise<LivePromotion[]> {
+export async function runningAt(db: Db, tenantId: string, branchId: string, today: string, now: Date, known?: CafePlan): Promise<{ promotions: LivePromotion[], plan?: CafePlan }> {
   const rows = await repo.runningPromotions(db, tenantId, branchId, today)
-  if (!rows.length || !await planIncludes(db, tenantId, 'promotions', now)) return []
+  if (!rows.length) return { promotions: [], plan: known }
+  const plan = known ?? await planOf(db, tenantId, now)
+  if (!plan.features.includes('promotions')) return { promotions: [], plan }
   const ids = rows.map(row => row.id)
   const [targets, posters] = await Promise.all([
     repo.targetIdsOf(db, tenantId, ids),
     posterUrls(db, tenantId, rows.flatMap(row => row.posterAssetId ? [row.posterAssetId] : [])),
   ])
-  return rows.map(row => ({
+  const promotions = rows.map(row => ({
     id: row.id,
     name: row.name,
     description: row.description,
@@ -311,4 +315,5 @@ export async function runningAt(db: Db, tenantId: string, branchId: string, toda
     endsOn: row.endsOn,
     poster: row.posterAssetId ? posters.get(row.posterAssetId) ?? null : null,
   }))
+  return { promotions, plan }
 }

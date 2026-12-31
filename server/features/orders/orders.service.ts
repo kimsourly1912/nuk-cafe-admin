@@ -55,9 +55,10 @@ function categoriesOfItems(categories: PublicMenuCategory[]): Map<string, { id: 
  * The last two are guards in the batch, so two orders placed at once can't both pass. Returns the
  * new order's id: its pickup number is computed in the insert, so the order is read back (`getOrder`).
  *
- * A branch that some plan could lock (D328) is guarded by the version of the plan read here, so a
- * smaller plan saved meanwhile lets no order through. When the new plan keeps the branch open, the
- * order is placed again from the start: a change that doesn't concern it never refuses it.
+ * When the cafe's plan could lock the branch or decided about a promotion (D328), the batch requires the
+ * version of the plan read here: a smaller plan saved meanwhile lets no order through, and none at the
+ * old plan's price. When the new plan changes neither, the order is placed again from the start: a
+ * change that doesn't concern it never refuses it.
  */
 export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, idempotencyKey: string, now?: Date, tries = PLAN_TRIES): Promise<{ orderId: string, replayed: boolean }> {
   let plan: CafePlan | undefined

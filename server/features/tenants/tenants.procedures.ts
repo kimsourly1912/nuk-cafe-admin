@@ -105,9 +105,10 @@ export const platformTenantsProcedures = api.platform.tenants.router({
     .use(platform({ plan: ['update'] }))
     .handler(({ context, input: { plan, paidUntil = null, extraBranches } }) => previewTenantPlan(useDb(), tenantId(context.event), { plan, paidUntil, extraBranches })),
 
-  /** The cafe's plan (D328): only the platform team changes it, never a cafe's own route. */
+  /** The cafe's plan (D328): only the platform team changes it, never a cafe's own route. The password first (D246). */
   updatePlan: api.platform.tenants.updatePlan
     .use(platform({ plan: ['update'] }))
+    .use(confirmed())
     .handler(({ context, input: { tenantId: _id, ...input } }) => updateTenantPlan(useDb(), context.actor, tenantId(context.event), input)),
 
   // Who owns a cafe: each change confirms the super admin's password first (D246).
