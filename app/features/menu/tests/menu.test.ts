@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PublicMenu, PublicMenuItem, PublicMenuModifierGroup } from '#shared/contracts/public-menu'
-import { addLine, canAddLine, lineKey, MAX_LINE_QUANTITY, parseLines, quantityOfItem, remainingQuantity, reorderLines, resolveCart, setLineNote, setLineQuantity, simpleLine } from '../utils/cart'
+import { addLine, adoptCarts, canAddLine, cartKey, hasAccountCart, lineKey, MAX_LINE_QUANTITY, parseLines, quantityOfItem, remainingQuantity, reorderLines, resolveCart, setLineNote, setLineQuantity, simpleLine } from '../utils/cart'
 import { hasChoices, highlightParts, menuItems, menuSections, priceOf, searchMenu } from '../utils/menu'
 import { openingText, pausedText } from '../utils/opening'
 import { chooseValue, chosenModifierIds, defaultSelection, groupRule, isValueOrderable, refreshSelection, selectionProblems, toggleModifier, unitPriceOf, variationOf } from '../utils/selection'
@@ -379,5 +379,33 @@ describe('Order again (step 6.5b, D114)', () => {
     ], [latte])
     expect(result.skipped).toEqual(['Banana Bread', 'Latte'])
     expect(result.lines.map(l => [l.variationId, l.modifierIds])).toEqual([['l-hot', ['Whole']]])
+  })
+})
+
+describe('whose cart it is (D334)', () => {
+  const lineOf = (name: string, quantity = 1, note?: string) => ({ key: name, itemId: name, variationId: 'v', modifierIds: [], quantity, name, ...(note ? { note } : {}) })
+
+  it('keeps an account\'s orders apart from a visitor\'s and from another account\'s', () => {
+    expect(cartKey('riverside', null)).toBe('riverside')
+    expect(new Set([cartKey('riverside', null), cartKey('riverside', 'a'), cartKey('riverside', 'b')]).size).toBe(3)
+  })
+
+  it('a visitor who signs in takes their orders along, once; other accounts\' stay theirs', () => {
+    const other = [lineOf('tea')]
+    const adopted = adoptCarts({ 'riverside': [lineOf('latte')], 'market': [lineOf('mocha')], 'b/riverside': other }, 'a')
+    expect(adopted).toEqual({ 'a/riverside': [lineOf('latte')], 'a/market': [lineOf('mocha')], 'b/riverside': other })
+    expect(adoptCarts(adopted, 'a')).toBe(adopted)
+    expect(adoptCarts(adopted, 'b')).toBe(adopted)
+  })
+
+  it('adds the visitor\'s lines to the ones the account left here', () => {
+    const adopted = adoptCarts({ 'a/riverside': [lineOf('latte', 2)], 'riverside': [lineOf('latte'), lineOf('tea', 1, 'Hot')] }, 'a')
+    expect(Object.keys(adopted)).toEqual(['a/riverside'])
+    expect(adopted['a/riverside']!.map(l => [l.itemId, l.quantity, l.note])).toEqual([['latte', 3, undefined], ['tea', 1, 'Hot']])
+  })
+
+  it('knows when an account\'s order waits at a branch', () => {
+    const carts = { 'a/riverside': [lineOf('latte')], 'a/market': [], 'airport': [lineOf('tea')] }
+    expect(['riverside', 'market', 'airport'].map(id => hasAccountCart(carts, id))).toEqual([true, false, false])
   })
 })

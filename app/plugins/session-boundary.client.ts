@@ -17,13 +17,14 @@
  *    the customer site: checkout then still warns before a second order.
  * 7. Every cafe's cart in this browser, with its notes, goes when the person chose to leave: signed
  *    out anywhere, deleted their account, or a guest's "Not you?" (D317). A session that only ended
- *    keeps it, and a guest who signs in keeps their own.
+ *    keeps it for that account, out of the next person's sight (D334), and a guest who signs in
+ *    keeps their own.
  *
  * Cases and tests: docs/reference/app-behavior.md → "Session loss", test/e2e/session.test.ts.
  */
 import { useAuth } from '~/features/auth'
 import { useCounterSession } from '~/features/counter'
-import { clearCarts, useCheckoutAttempt } from '~/features/menu'
+import { clearCarts, followCartOwner, useCheckoutAttempt } from '~/features/menu'
 import { usePlatformSession } from '~/features/platform'
 import { useReportAttempts } from '~/features/reports'
 
@@ -37,7 +38,8 @@ export default defineNuxtPlugin((nuxtApp) => {
   const reportAttempts = useReportAttempts()
 
   // The storage event empties the cart in the site's other open tabs.
-  nuxtApp.hook('app:visitor-left', () => clearCarts())
+  nuxtApp.hook('app:visitor-left', () => nuxtApp.runWithContext(() => clearCarts()))
+  onNuxtReady(() => void nuxtApp.runWithContext(followCartOwner))
   nuxtApp.hook('app:session-changed', ({ signedIn, source }) => nuxtApp.runWithContext(() => {
     checkoutAttempt.sessionChanged({ signedIn, source })
     reportAttempts.clear()
