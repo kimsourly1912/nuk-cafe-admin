@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Releases and money (2026-12-31)
+
+- [#467](https://github.com/kimsourly1912/nuk-cafe-admin/pull/467): only main's newest commit is deployed, with a rollback input for production; stricter release check; orders held to the plan their price came from; the password for saving a plan; accounts without a confirmed email in the waiting limit; safer planned posts and shared Telegram chats (D333). No migration. Not checked: the workflows on GitHub, the real Telegram.
+
 ### Error tracking on, and three small server changes (2026-12-31)
 
 - [#466](https://github.com/kimsourly1912/nuk-cafe-admin/pull/466): staging and production send errors to Sentry from their next deploy (D331); a failed query is logged with its SQL, reason and stack, inside Better Auth too; `TRACE` to `/api/auth` answers 405; four build packages patched. No migration. Not checked with the real Sentry.
