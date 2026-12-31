@@ -15,7 +15,7 @@ export interface BackupEnv {
   /** Production's account and its D1 database. */
   D1_ACCOUNT_ID?: string
   D1_DATABASE_ID: string
-  /** A production API token that may export D1 (D1 Read, or D1 Edit if the export refuses Read). */
+  /** A production API token that may export D1 (D1 Edit: the export refuses D1 Read). */
   D1_EXPORT_TOKEN?: string
   /** The backup bucket's R2 S3 endpoint, `https://<account id>.r2.cloudflarestorage.com`. */
   BACKUP_R2_ENDPOINT?: string
