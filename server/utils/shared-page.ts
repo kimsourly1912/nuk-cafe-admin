@@ -1,9 +1,10 @@
 /**
- * The address a cafe's menu page is rendered and cached under (D122, D321): `/c/<slug>` alone. The
- * page reads its query (`item`, `promo`, `src`, `explore`) in the browser, so one render serves
- * every link to that menu. `undefined` for any other path.
+ * The address a page that is the same for every visitor is rendered and cached under: a cafe's menu,
+ * `/c/<slug>` (D122, D321), and the platform's `/`, `/terms` and `/privacy`. Their query is never
+ * rendered (the menu reads its `item`, `promo`, `src` and `explore` in the browser), so one render
+ * serves every link to them. `undefined` for any other path.
  */
-export function menuPageAddress(path: string): string | undefined {
-  const slug = /^\/c\/([^/?#]+)\/?(?:[?#]|$)/.exec(path)?.[1]
-  return slug ? `/c/${slug}` : undefined
+export function sharedPageAddress(path: string): string | undefined {
+  if (/^\/(?:[?#]|$)/.test(path)) return '/'
+  return /^(\/terms|\/privacy|\/c\/[^/?#]+)\/?(?:[?#]|$)/.exec(path)?.[1]
 }
