@@ -12,7 +12,8 @@ const env = { HEALTH_URL: 'https://angder.app/api/health', OPS_TELEGRAM_BOT_TOKE
 /** Wednesday 2026-10-28 21:00 Cambodia time (no weekly message due). */
 const WEDNESDAY = Date.parse('2026-10-28T14:00:00Z')
 const minutes = (n: number) => WEDNESDAY + n * 60_000
-const RUNNING = { ...INITIAL_STATE, version: 'v1' }
+/** Running for a while: October's copy was found on the 1st. */
+const RUNNING = { ...INITIAL_STATE, version: 'v1', monthlyBackup: { ...INITIAL_STATE.monthlyBackup, settledOn: '2026-10' } }
 
 type Health = 'ok' | 'over-6-gb' | 'over-8-gb' | 'error' | 'down-json' | 'timeout' | 'unreachable'
 
@@ -351,6 +352,22 @@ describe('last night\'s backup (D329)', () => {
       expect(back.sent).toEqual([`MONTHLY BACKUP OK: this month's copy is in the bucket (${monthly}).`])
     })
 
+    it('is still looked for when the whole 1st was missed, and told once', async () => {
+      const early = await everyMinute(RUNNING, at('00:00', FIRST + 1), 5, bucket(nights))
+      expect(early.sent).toEqual([expect.stringMatching(/^MONTHLY BACKUP MISSING: .*monthly\/angder-2026-11\.sql\.age/)])
+      expect((await everyMinute(early.state, at('09:00', FIRST + 2), 10, bucket(nights))).sent).toEqual([])
+      const there = bucket({ ...nights, [monthly]: 5000 })
+      const found = await everyMinute(RUNNING, at('09:00', FIRST + 2), 10, there)
+      expect(found.sent).toEqual([])
+      expect(there.looked.filter(key => key === monthly)).toHaveLength(1)
+    })
+
+    it('is told the next day when Telegram refused it all through the 1st', async () => {
+      let { state } = await look(RUNNING, at('09:00', FIRST), bucket(nights), 'refuses')
+      state = (await look(state, at('23:59', FIRST), bucket(nights), 'refuses')).state
+      expect((await everyMinute(state, at('00:00', FIRST + 1), 10, bucket(nights))).sent).toEqual([expect.stringMatching(/^MONTHLY BACKUP MISSING/)])
+    })
+
     it('both missing: a message each, a minute apart', async () => {
       const { sent } = await everyMinute(RUNNING, at('09:00', FIRST), 60, bucket({}))
       expect(sent).toEqual([expect.stringMatching(/^BACKUP MISSING/), expect.stringMatching(/^MONTHLY BACKUP MISSING/)])
@@ -367,7 +384,7 @@ describe('last night\'s backup (D329)', () => {
 
     it('a message Telegram does not take is sent again a minute later', async () => {
       const lost = await look(RUNNING, at('09:00', FIRST), bucket(nights), 'refuses')
-      expect(lost.state.monthlyBackup).toMatchObject({ open: false, settledOn: null })
+      expect(lost.state.monthlyBackup).toMatchObject({ open: false, settledOn: '2026-10' })
       expect((await look(lost.state, at('09:01', FIRST), bucket(nights))).sent).toEqual([expect.stringMatching(/^MONTHLY BACKUP MISSING/)])
     })
 
@@ -389,7 +406,7 @@ describe('last night\'s backup (D329)', () => {
       await new Watchdog({ storage }, { ...env, BACKUPS: bucket({}).BACKUPS, VERSION: { id: version }, WATCHDOG: undefined as never }).fetch()
     }
     for (const [i, version] of ['v1', 'v1', 'v1', 'v2', 'v2', 'v2'].entries()) await run(at('09:00') + i * 60_000, version)
-    expect(w.sent.map(text => text.split(':')[0])).toEqual(['Watchdog started', 'BACKUP MISSING', 'Watchdog started'])
+    expect(w.sent.map(text => text.split(':')[0])).toEqual(['Watchdog started', 'BACKUP MISSING', 'MONTHLY BACKUP MISSING', 'Watchdog started'])
   })
 
   afterEach(() => {
