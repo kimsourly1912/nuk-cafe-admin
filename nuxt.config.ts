@@ -381,6 +381,9 @@ export default defineNuxtConfig({
       // Enable only after configuring the matching private Google OAuth credentials.
       googleAuth: { enabled: false },
       humanCheck: { enabled: false, siteKey: '' },
+      // NUXT_PUBLIC_CONTACT_TELEGRAM: the platform's Telegram username, without the @ (D328). Empty: no
+      // contact button anywhere. Deployed environments set it in `wrangler.vars`.
+      contact: { telegram: '' },
       // NUXT_PUBLIC_CAFE_TIME_ZONE: the zone schedule times are in (one branch, D41).
       cafeTimeZone: 'Asia/Phnom_Penh',
       // The Sample data page (D94): on for the dev server and staging (NUXT_PUBLIC_SAMPLE_DATA_ENABLED,

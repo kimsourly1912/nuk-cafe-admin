@@ -2,8 +2,9 @@
 /**
  * Change a cafe's plan (D328): the plan, its last paid day, extra branches and a note for the
  * platform's history. A renewal's date is suggested by the server. What the cafe has over the chosen
- * plan's limits is shown before saving; nothing is locked. Saved at the plan's own version: when
- * another super admin saved first, the dialog keeps what was typed and shows the plan as it is.
+ * plan's limits is shown before saving; the branches and staff already there stay. Saved at the
+ * plan's own version: when another super admin saved first, the dialog keeps what was typed and
+ * shows the plan as it is.
  */
 import type { TenantDetail } from '#shared/contracts/tenants'
 import { MAX_EXTRA_BRANCHES, PLAN_NOTE_MAX } from '#shared/contracts/plans'
@@ -138,7 +139,7 @@ async function onSubmit() {
           variant="subtle"
           icon="i-lucide-triangle-alert"
           :title="`More than ${planName(state)} allows`"
-          :description="`${over.join(', ')}. One owner isn't counted as staff. Nothing is locked yet: the cafe keeps everything it has.`"
+          :description="`${over.join(', ')}. One owner isn't counted as staff. The branches and staff already there stay, but nothing can be added over a limit.`"
           data-testid="plan-over"
         />
       </UForm>

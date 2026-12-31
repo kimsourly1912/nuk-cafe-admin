@@ -80,6 +80,7 @@ Permissions are **statements** (`resource: [actions]`) defined once in `server/f
 | report | read, export (the reports, their CSV and print, and sending them to Telegram; 8.1, D110) | ✔ | read, own branch (on the counter, D198; no CSV or Telegram) | |
 | audit | read | ✔ | own branch | |
 | assistant | use the AI assistant (phase 9, D107, D108) | ✔ | | |
+| plan | read: the cafe's plan, its days and usage, and the prices on screen (tenant permission, D328; never a support visit) | ✔ | | |
 | support | grant: allow the platform team a 24-hour support visit (tenant permission, D193) | ✔ | | |
 | Better Auth `organization` / `member` / `invitation` / `ac` endpoints | update, delete, add or remove members, invite | | | |
 

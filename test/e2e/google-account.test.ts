@@ -491,7 +491,7 @@ function workspaceHandlers(current: () => boolean): Record<string, MockHandler> 
   }
   return {
     'GET /admin/me': () => requireSession({ ...ADMIN, userId: 'google-user' }),
-    'GET /counter/me': () => requireSession({ userId: 'google-user', name: 'Google User', email: 'google@example.com', mustChangePassword: false, twoFactorEnabled: false, branches: [] }),
+    'GET /counter/me': () => requireSession({ userId: 'google-user', name: 'Google User', email: 'google@example.com', mustChangePassword: false, twoFactorEnabled: false, plan: { features: [] }, branches: [] }),
     'GET /platform/me': () => requireSession({ userId: 'google-user', name: 'Google User', email: 'google@example.com', mustChangePassword: false, twoFactorEnabled: true }),
     'GET /platform/overview': () => ({ cafes: { active: 1, suspended: 0 }, newCafesThisMonth: 0, quietCafes: 0, noActiveOwner: 0, bannedAccounts: 0, timeZone: 'Asia/Phnom_Penh' }),
   }

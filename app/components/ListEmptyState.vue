@@ -9,6 +9,8 @@
  *                   @create="openForm()" @clear="clearFilters()" />
  * </template>
  */
+import type { PlanNeed } from '#shared/contracts/plan-values'
+
 defineProps<{
   /** Plural, lower case: "categories". */
   noun: string
@@ -16,6 +18,8 @@ defineProps<{
   filtered: boolean
   /** Label of the create button. Omit for lists where users can't create. */
   createLabel?: string
+  /** What the cafe's plan is missing to create one (D328): the button is faded and says so. */
+  createNeed?: PlanNeed
 }>()
 
 const emit = defineEmits<{ create: [], clear: [] }>()
@@ -41,8 +45,9 @@ const emit = defineEmits<{ create: [], clear: [] }>()
       variant="outline"
       @click="emit('clear')"
     />
-    <UButton
+    <PlanButton
       v-else-if="createLabel"
+      :need="createNeed"
       class="mt-2"
       :label="createLabel"
       icon="i-lucide-plus"

@@ -31,6 +31,10 @@ function status(delivery: NotificationDelivery): { label: string, color: 'succes
   return { label: 'Pending', color: 'neutral' }
 }
 
+// Sending a paid alert or a report again needs a plan that has it (D328).
+const { needs } = usePlan()
+const retryNeed = (delivery: NotificationDelivery) => (delivery.kind === 'server_error' ? undefined : needs(delivery.kind === 'report' ? 'fullReports' : 'telegramAlerts'))
+
 const canRetry = (delivery: NotificationDelivery) => delivery.status === 'failed'
   || (delivery.kind === 'report' && delivery.status === 'pending' && delivery.attempts === 0)
 
@@ -125,8 +129,9 @@ const columns: TableColumn<NotificationDelivery>[] = [
             :aria-label="`View ${delivery.subject}`"
             @click="view(delivery)"
           />
-          <UButton
+          <PlanButton
             v-if="canRetry(delivery)"
+            :need="retryNeed(delivery)"
             label="Retry"
             color="neutral"
             variant="outline"
@@ -169,8 +174,9 @@ const columns: TableColumn<NotificationDelivery>[] = [
       </template>
       <template #actions-cell="{ row }">
         <div class="flex justify-end gap-1">
-          <UButton
+          <PlanButton
             v-if="canRetry(row.original)"
+            :need="retryNeed(row.original)"
             label="Retry"
             color="neutral"
             variant="outline"

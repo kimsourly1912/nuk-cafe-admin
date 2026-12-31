@@ -10,6 +10,7 @@ import menuItems from './menu-items.md'
 import menu from './menu.md'
 import options from './options.md'
 import payments from './payments.md'
+import plan from './plan.md'
 import promotions from './promotions.md'
 import reports from './reports.md'
 import sampleData from './sample-data.md'
@@ -34,6 +35,7 @@ export const HELP_PAGES = [
   { name: 'promotions', text: promotions },
   { name: 'channels', text: channels },
   { name: 'cafe-profile', text: cafeProfile },
+  { name: 'plan', text: plan },
   { name: 'staff', text: staff },
   { name: 'branch', text: branch },
   { name: 'payments', text: payments },

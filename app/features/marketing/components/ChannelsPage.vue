@@ -20,13 +20,17 @@ const channels = computed(() => (data.value?.channels ?? []).filter(c => !discon
 
 const connectModal = useOverlay().create(ChannelConnectModal)
 const connect = () => connectModal.open()
+// Connecting is a paid feature (D328); disconnecting never is.
+const { needs } = usePlan()
+const { lockedItem } = usePlanWindow()
+const need = computed(() => needs('promotions'))
 
 const followers = (count: number | null) => (count === null ? null : `${count.toLocaleString('en-US')} ${count === 1 ? 'subscriber' : 'subscribers'}`)
 
 function actions(channel: MarketingChannel): DropdownMenuItem[] {
   return [
     ...(channel.username ? [{ label: 'Open in Telegram', icon: 'i-lucide-external-link', to: `https://t.me/${channel.username}`, target: '_blank' }] : []),
-    ...(channel.status === 'removed' ? [{ label: 'Reconnect', icon: 'i-lucide-refresh-cw', onSelect: connect }] : []),
+    ...(channel.status === 'removed' ? [lockedItem({ label: 'Reconnect', icon: 'i-lucide-refresh-cw', onSelect: connect }, need.value)] : []),
     { label: 'Disconnect', icon: 'i-lucide-unlink', color: 'error' as const, onSelect: () => disconnect.execute(channel) },
   ]
 }
@@ -43,8 +47,9 @@ function actions(channel: MarketingChannel): DropdownMenuItem[] {
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
-          <UButton
+          <PlanButton
             v-if="enabled && channels.length"
+            :need="need"
             label="Connect a channel"
             icon="i-lucide-plus"
             @click="connect()"
@@ -109,7 +114,8 @@ function actions(channel: MarketingChannel): DropdownMenuItem[] {
               <p class="text-sm text-muted">
                 No channel yet. Connect your cafe's Telegram channel: you add our bot as an admin, post a short code there, and confirm here. It takes about a minute.
               </p>
-              <UButton
+              <PlanButton
+                :need="need"
                 label="Connect a channel"
                 icon="i-lucide-plus"
                 :disabled="!enabled"
@@ -167,8 +173,9 @@ function actions(channel: MarketingChannel): DropdownMenuItem[] {
                   v-else
                   class="flex shrink-0 items-center gap-1"
                 >
-                  <UButton
+                  <PlanButton
                     v-if="channel.status === 'removed'"
+                    :need="need"
                     label="Reconnect"
                     color="neutral"
                     variant="outline"

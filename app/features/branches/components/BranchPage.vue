@@ -33,7 +33,7 @@ const settingsTab = useTemplateRef('settingsTab')
 const tablesTab = useTemplateRef('tablesTab')
 const several = computed(() => (branches.value?.length ?? 0) > 1)
 // With one branch there is no list to add from (it opens this page): Add branch is here (D197).
-const { addBranch } = useAddBranch()
+const { addBranch, need } = useAddBranch()
 const title = computed(() => settings.value?.name ?? 'Branch')
 </script>
 
@@ -65,8 +65,9 @@ const title = computed(() => settings.value?.name ?? 'Branch')
           </span>
         </template>
         <template #right>
-          <UButton
+          <PlanButton
             v-if="branches?.length === 1 && settings"
+            :need="need"
             label="Add branch"
             icon="i-lucide-plus"
             color="neutral"

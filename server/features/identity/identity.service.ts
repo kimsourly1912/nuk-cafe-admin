@@ -152,7 +152,7 @@ function grantedBranchPermissions(role: BranchRole | 'owner'): string[] {
  * on a temporary password** (the app then shows the change-password page; every other admin route
  * refuses). Not signed in or banned: 401. Signed in, not an owner: 403 `NOT_ADMIN`.
  */
-export async function adminSession(db: Db, user: SessionUser | null | undefined, tenantId: string): Promise<AdminSession> {
+export async function adminSession(db: Db, user: SessionUser | null | undefined, tenantId: string): Promise<Omit<AdminSession, 'plan'>> {
   if (!user || user.banned) throw unauthenticated()
   if (tenantRoleOf(await repo.findTenantRole(db, tenantId, user.id)) !== 'owner') throw notAdmin()
   return {
@@ -173,7 +173,7 @@ export async function adminSession(db: Db, user: SessionUser | null | undefined,
  * password too (the app asks for a new one; every other counter route refuses). Not signed in or
  * banned: 401. No branch and not an owner: 403 `NOT_STAFF`.
  */
-export async function counterSession(db: Db, user: SessionUser | null | undefined, tenantId: string): Promise<CounterSession> {
+export async function counterSession(db: Db, user: SessionUser | null | undefined, tenantId: string): Promise<Omit<CounterSession, 'plan'>> {
   if (!user || user.banned) throw unauthenticated()
   const owner = tenantRoleOf(await repo.findTenantRole(db, tenantId, user.id)) === 'owner'
   const staff = await repo.listStaffBranches(db, tenantId, user.id)

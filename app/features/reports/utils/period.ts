@@ -1,4 +1,5 @@
 import { daysBetween, REPORT_MAX_DAYS } from '#shared/contracts/report-values'
+import { REFUND_DAYS } from '#shared/contracts/order-values'
 import type { ReportSummary } from '#shared/contracts/reports'
 
 /**
@@ -53,6 +54,12 @@ export function validPeriod(from: unknown, to: unknown, today: string): Period {
   if (from > to || to > today || daysBetween(from, to) >= REPORT_MAX_DAYS) return { from: today, to: today }
   return { from, to }
 }
+
+/** How far back a report goes without full reports (D328): today, and the order list its refund days. */
+export const freeDaysBack = (report: 'summary' | 'items' | 'orders') => (report === 'orders' ? REFUND_DAYS : 0)
+
+/** Whether a period stays within `daysBack` days before today, as the server checks it. */
+export const withinDaysBack = (period: Period, today: string, daysBack: number) => period.from >= addDays(today, -daysBack) && period.to <= today
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

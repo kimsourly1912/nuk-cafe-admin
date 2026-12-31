@@ -16,7 +16,11 @@ overrides:
   # cross-spawn 7.1.1 fixes GHSA-w3gc-668g-rf8f (high, command injection on Windows): 7.1.0 failed
   # the audit (2026-12-05). Its parents (execa, through @nuxtjs/better-auth and @nuxt/test-utils) pin 7.x.
   cross-spawn@7: 7.1.1
-  ws@8: 8.23.0
+  # ws 8.23.4 fixes four high advisories (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr,
+  # GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525: denial of service); js-yaml 4.3.3 fixes
+  # GHSA-2xrw-5p2q-h55j (high, resource exhaustion). The audit failed on both (2026-12-31).
+  ws@8: 8.23.4
+  js-yaml@4: ^4.3.3
   '@mapbox/node-pre-gyp@2.0.3>tar': 8.1.5
   # @nuxtjs/better-auth depends on @types/node 24, the rest of the tree on 26. Its types load in
   # every Nuxt TypeScript project, so both versions merged and broke node:net's Server (no `.on`).

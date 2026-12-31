@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { chartPoints } from '../utils/chart'
 import { changeText } from '~/utils/text'
 import { eventBy, eventReason, eventTitle, hourLabel, orderTypeText, paymentBadge } from '../utils/display'
-import { addDays, beyondRangeLimit, periodButtonLabel, periodLabel, presetOf, presetPeriod, previousLabel, validPeriod } from '../utils/period'
+import { addDays, beyondRangeLimit, freeDaysBack, periodButtonLabel, periodLabel, presetOf, presetPeriod, previousLabel, validPeriod, withinDaysBack } from '../utils/period'
 
 describe('report periods', () => {
   it('limits a range being chosen to REPORT_MAX_DAYS either side of its first day', () => {
@@ -14,6 +14,13 @@ describe('report periods', () => {
   })
 
   const today = '2026-09-30'
+
+  it('without full reports: today only, and the order list 30 days before it, as the server checks (D328)', () => {
+    const allowed = (report: 'summary' | 'items' | 'orders', from: string, to = today) => withinDaysBack({ from, to }, today, freeDaysBack(report))
+    for (const report of ['summary', 'items'] as const) expect([allowed(report, today), allowed(report, '2026-09-29'), allowed(report, '2026-09-29', '2026-09-29')]).toEqual([true, false, false])
+    expect([allowed('orders', '2026-08-31'), allowed('orders', '2026-08-30'), allowed('orders', '2026-09-24')]).toEqual([true, false, true])
+    expect(allowed('orders', today, '2026-10-01')).toBe(false)
+  })
 
   it('builds the presets from the branch\'s business date', () => {
     expect(presetPeriod('today', today)).toEqual({ from: today, to: today })

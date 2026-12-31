@@ -43,7 +43,7 @@ const EVERY_PLAN = [
   'counter.orders.complete', 'counter.orders.pay', 'counter.orders.cancel', 'counter.orders.khqr.create', 'counter.orders.khqr.check',
   'counter.tables.list', 'counter.tables.create', 'counter.tables.update', 'counter.tables.archive', 'counter.tables.restore',
   'counter.tables.rotateQr', 'counter.pause.get', 'counter.pause.pause', 'counter.pause.resume', 'counter.soldOut.list', 'counter.soldOut.set',
-  'counter.reports.branches', 'counter.reports.orders.get', 'admin.session.get', 'admin.cafe.get', 'admin.cafe.update', 'admin.branches.options',
+  'counter.reports.branches', 'counter.reports.orders.get', 'admin.session.get', 'admin.cafe.get', 'admin.cafe.update', 'admin.plan.get', 'admin.branches.options',
   'admin.branches.counts', 'admin.branches.get', 'admin.branches.update', 'admin.branches.resume', 'admin.tables.list', 'admin.tables.create',
   'admin.tables.update', 'admin.tables.archive', 'admin.tables.restore', 'admin.tables.rotateQr', 'admin.tables.delete', 'admin.layout.get',
   'admin.layout.save', 'admin.layout.history', 'admin.layout.version', 'admin.looks.list', 'admin.looks.create', 'admin.looks.update',

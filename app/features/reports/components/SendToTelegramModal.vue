@@ -164,6 +164,12 @@ async function submit() {
       else await preview.refresh()
       return
     }
+    // Not in the plan: nothing was sent, and the plan window says it (D328).
+    if (error.plan) {
+      if (previous?.state === 'sent') attempts.save(reportScope, previous)
+      else attempts.remove(reportScope)
+      return
+    }
     const state = error.code === REPORT_DELIVERY_UNCERTAIN
       ? 'uncertain'
       : error.code === REPORT_DELIVERY_IN_PROGRESS || error.retryable ? 'checking' : 'failed'

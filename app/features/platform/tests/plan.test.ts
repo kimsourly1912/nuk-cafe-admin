@@ -19,7 +19,7 @@ it('says which plan, until when and what applies', () => {
     .toEqual(['Until 31 Dec 2027', 'Extra days until 7 Jan 2028', 'Ended 7 Jan 2028', null])
   expect(planStateText(plan())).toBeNull()
   expect(planStateText(plan({ state: 'extra_days' }))).toContain('Business still applies until 7 Jan 2028')
-  expect(planStateText(plan({ state: 'ended' }))).toContain('nothing is locked yet')
+  expect(planStateText(plan({ state: 'ended' }))).toContain('paid features have stopped, and nothing can be added over a limit. The branches and staff already there stay.')
 })
 
 it('shows this month\'s orders against Free\'s limit only where Free applies', () => {

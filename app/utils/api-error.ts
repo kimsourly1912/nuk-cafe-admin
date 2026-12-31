@@ -1,4 +1,6 @@
 import type { FetchError } from 'ofetch'
+import type { PlanNeed } from '#shared/contracts/plan-values'
+import { PLAN_FEATURES, PLAN_REQUIRED } from '#shared/contracts/plan-values'
 
 /**
  * Duck-typed: `instanceof FetchError` is unreliable because Vite can load separate copies
@@ -72,6 +74,16 @@ interface ErrorInfo {
   message?: string
   fieldErrors?: Record<string, string[]>
   requestId?: string
+  plan?: PlanNeed
+}
+
+/** What the cafe's plan doesn't include, from a `PLAN_REQUIRED` answer's `data.plan` (D328). */
+function planNeedOf(plan: unknown): PlanNeed | undefined {
+  if (typeof plan !== 'object' || plan === null) return undefined
+  const { feature, limit, max } = plan as Record<string, unknown>
+  const known = PLAN_FEATURES.find(name => name === feature)
+  if (known) return { feature: known }
+  if ((limit === 'branches' || limit === 'staff') && typeof max === 'number') return { limit, max }
 }
 
 function errorInfoOf(body: unknown): ErrorInfo | undefined {
@@ -84,6 +96,7 @@ function errorInfoOf(body: unknown): ErrorInfo | undefined {
     message: typeof source.message === 'string' && source.message ? source.message : undefined,
     fieldErrors: typeof fieldErrors === 'object' && fieldErrors !== null ? fieldErrors as Record<string, string[]> : undefined,
     requestId: typeof source.requestId === 'string' ? source.requestId.trim() || undefined : undefined,
+    plan: source.code === PLAN_REQUIRED ? planNeedOf(source.plan) : undefined,
   }
 }
 
@@ -104,6 +117,8 @@ interface ApiErrorOptions {
   detail?: string
   /** Messages per request field path (`name`, `variantGroups.0.name`), for validation errors. */
   fieldErrors?: Record<string, string[]>
+  /** What the cafe's plan doesn't include (`PLAN_REQUIRED`, D328): the plan window explains it. */
+  plan?: PlanNeed
   cause?: unknown
 }
 
@@ -118,6 +133,7 @@ export class ApiError extends Error {
   readonly requestId?: string
   readonly detail?: string
   readonly fieldErrors?: Record<string, string[]>
+  readonly plan?: PlanNeed
 
   constructor(message: string, options: ApiErrorOptions) {
     super(message, { cause: options.cause })
@@ -128,6 +144,7 @@ export class ApiError extends Error {
     this.requestId = options.requestId
     this.detail = options.detail
     this.fieldErrors = options.fieldErrors
+    this.plan = options.plan
   }
 
   /** Worth offering a "Retry" button. */
@@ -151,6 +168,7 @@ export class ApiError extends Error {
       requestId: info?.requestId ?? (headerId || undefined),
       detail: info?.message ?? describeBody(body),
       fieldErrors: info?.fieldErrors,
+      plan: info?.plan,
       cause,
     })
   }
@@ -184,9 +202,12 @@ export class ApiError extends Error {
   }
 }
 
-/** Errors that must not produce a toast: cancelled on purpose, or handled by the session redirect. */
+/**
+ * Errors that must not produce a toast: cancelled on purpose, handled by the session redirect, or
+ * explained by the plan window (`plugins/api.ts`, D328).
+ */
 export function isSilentError(error: ApiError) {
-  return error.kind === 'aborted' || error.kind === 'unauthorized'
+  return error.kind === 'aborted' || error.kind === 'unauthorized' || error.plan !== undefined
 }
 
 /** User-safe message for any error, for toasts and inline alerts. */

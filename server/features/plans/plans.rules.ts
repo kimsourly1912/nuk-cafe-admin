@@ -31,6 +31,11 @@ export function planNow(saved: Pick<PlanValues, 'plan' | 'paidUntil'>, now: Date
   return { state: 'ended', applies: 'free', extraDaysUntil }
 }
 
+/** Whether today is one of the last `ENDING_SOON_DAYS` paid days, the very last included. */
+export function endingSoon(saved: Pick<PlanValues, 'plan' | 'paidUntil'>, now: Date): boolean {
+  return saved.paidUntil !== null && planNow(saved, now).state === 'active' && saved.paidUntil <= addDays(today(now), ENDING_SOON_DAYS - 1)
+}
+
 /** The last paid days (first to last) a plan has while the Cafes list's filter shows it. */
 export function paidUntilRange(filter: 'ending' | 'ended', now: Date): { from?: string, to: string } {
   const lastEnded = addDays(today(now), -EXTRA_DAYS - 1)

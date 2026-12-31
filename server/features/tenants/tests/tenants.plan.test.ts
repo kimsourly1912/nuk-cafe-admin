@@ -6,13 +6,13 @@ import type { Db } from '#server/utils/batch'
 import { auditEvents, organization, user } from '#server/db/tables'
 import { orders } from '#server/features/orders/orders.schema'
 import { tenantPlans } from '#server/features/plans/plans.schema'
-import { approveCafeRequest, createCafeRequest, createTenant, getTenant, listPlatformActivity, listTenants, seedTenant, suspendTenant, updateTenantPlan } from '#server/features/tenants'
+import { approveCafeRequest, createCafeRequest, createTenant, getCafePlan, getTenant, listPlatformActivity, listTenants, seedTenant, suspendTenant, updateTenantPlan } from '#server/features/tenants'
 import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleaved } from '#server/tests/support/interleave'
 
-// Cafe plans in the console (D328): a super admin sees and changes each cafe's plan. Nothing is
-// limited by one yet. Against SQLite built from the migrations.
+// Cafe plans in the console (D328): a super admin sees and changes each cafe's plan, and the cafe's
+// owner sees the same numbers on the plan page. Against SQLite built from the migrations.
 
 let db: Db
 const OTHER = 'tenant-2'
@@ -149,6 +149,9 @@ describe('the numbers and the list\'s filters', () => {
     const usage = Object.fromEntries((await list()).items.map(cafe => [cafe.slug, cafe.usage.paidOrdersThisMonth]))
     expect(usage).toEqual({ 'nuk': 3, 'brown-bean': 1 })
     expect((await getTenant(db, TEST_TENANT, NOW)).usage.paidOrdersThisMonth).toBe(3)
+    // The owner's page counts the same way, and only its own cafe.
+    expect((await getCafePlan(db, TEST_TENANT, NOW)).usage.paidOrdersThisMonth).toBe(3)
+    expect((await getCafePlan(db, OTHER, NOW)).usage.paidOrdersThisMonth).toBe(1)
   })
 
   it('Over 300 orders starts at the 301st, and only this month\'s paid ones count', async () => {

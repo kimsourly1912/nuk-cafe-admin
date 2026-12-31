@@ -40,7 +40,7 @@ export function planStateText(plan: TenantPlan): string | null {
   if (plan.state === 'active' || !plan.extraDaysUntil) return null
   return plan.state === 'extra_days'
     ? `The paid days are over. ${planName(plan)} still applies until ${day(plan.extraDaysUntil)}.`
-    : `${planName(plan)} applied until ${day(plan.extraDaysUntil)}. The cafe is on Free's rules now, but nothing is locked yet.`
+    : `${planName(plan)} applied until ${day(plan.extraDaysUntil)}. The cafe is on Free's rules now: paid features have stopped, and nothing can be added over a limit. The branches and staff already there stay.`
 }
 
 /** "212 of 300" where the plan that applies has a monthly limit, else the number. */

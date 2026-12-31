@@ -370,7 +370,7 @@ describe('account security for owners and staff (D242)', () => {
   })
 
   it('a cashier turns it on and off at the counter', async () => {
-    const cashier: CounterSession = { userId: 'cashier-1', email: 'cashier@example.com', name: 'Sophea', mustChangePassword: false, twoFactorEnabled: false, branches: [{ id: 'branch-1', name: 'Riverside', role: 'staff', permissions: [] }] }
+    const cashier: CounterSession = { userId: 'cashier-1', email: 'cashier@example.com', name: 'Sophea', mustChangePassword: false, twoFactorEnabled: false, plan: { features: [] }, branches: [{ id: 'branch-1', name: 'Riverside', role: 'staff', permissions: [] }] }
     let session = cashier
     const { page } = await open('/c/nuk/counter/account-security', {
       'GET /counter/me': () => session,

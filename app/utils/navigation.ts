@@ -8,6 +8,7 @@ import { marketingNavigation } from '~/features/marketing'
 import { modifierGroupsNavigation } from '~/features/modifier-groups'
 import { notificationsNavigation } from '~/features/notifications'
 import { optionSetsNavigation } from '~/features/option-sets'
+import { planNavigation } from '~/features/plan'
 import { productsNavigation } from '~/features/products'
 import { promotionsNavigation } from '~/features/promotions'
 import { reportsNavigation } from '~/features/reports'
@@ -45,6 +46,7 @@ export function navigationItems(options: { sampleData: boolean, studio: boolean 
     [
       { label: 'Cafe', type: 'label' },
       cafeNavigation,
+      planNavigation,
       branchesNavigation,
       ...(options.studio ? [{ label: 'Studio', icon: 'i-lucide-layout-dashboard', to: '/admin/studio' }] : []),
     ],

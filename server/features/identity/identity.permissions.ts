@@ -84,6 +84,8 @@ export const tenantStatements = {
   payment: ['review'],
   // The cafe's own table looks for the shop designer (D273): cafe-wide, owners only.
   furniture: ['manage'],
+  // The cafe's plan, its dates and what it uses (D328): owners only, never a support visit.
+  plan: ['read'],
 } as const
 
 export const tenantAc = createAccessControl(tenantStatements)
@@ -103,6 +105,7 @@ export const tenantRoles = {
     support: ['grant'],
     payment: ['review'],
     furniture: ['manage'],
+    plan: ['read'],
   }),
   // Works at some branches (branch_staff); nothing tenant-wide.
   member: tenantAc.newRole({}),

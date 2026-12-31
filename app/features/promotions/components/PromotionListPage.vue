@@ -42,13 +42,17 @@ const counts = computed(() => data.value && {
   ...Object.fromEntries(TABS.map(tab => [tab.value, matching.value.filter(p => p.phase === tab.value).length])),
 })
 
-const newPromotion = () => navigateTo(tenantPath('/admin/promotions/new'))
+// A cafe without promotions in its plan (D328) still reads, ends and deletes the saved ones.
+const { needs } = usePlan()
+const planWindow = usePlanWindow()
+const need = computed(() => needs('promotions'))
+const newPromotion = () => (need.value ? planWindow.open(need.value) : navigateTo(tenantPath('/admin/promotions/new')))
 
 function actions(promotion: Promotion): DropdownMenuItem[] {
-  const edit = { label: 'Edit', icon: 'i-lucide-pencil', to: tenantPath(`/admin/promotions/${promotion.id}/edit`) }
+  const edit: DropdownMenuItem = planWindow.lockedItem({ label: 'Edit', icon: 'i-lucide-pencil', to: tenantPath(`/admin/promotions/${promotion.id}/edit`) }, need.value)
   switch (promotion.phase) {
     case 'draft':
-      return [edit, { label: 'Publish', icon: 'i-lucide-send', onSelect: () => publish.execute(promotion) }, { type: 'separator' }, { label: 'Delete draft', icon: 'i-lucide-trash-2', color: 'error', onSelect: () => remove.execute(promotion) }]
+      return [edit, planWindow.lockedItem({ label: 'Publish', icon: 'i-lucide-send', onSelect: () => publish.execute(promotion) }, need.value), { type: 'separator' }, { label: 'Delete draft', icon: 'i-lucide-trash-2', color: 'error', onSelect: () => remove.execute(promotion) }]
     case 'live':
     case 'scheduled':
       return [edit, { type: 'separator' }, { label: 'End now', icon: 'i-lucide-circle-stop', color: 'error', onSelect: () => end.execute(promotion) }]
@@ -72,7 +76,8 @@ usePageShortcuts({ n: () => newPromotion() })
             text="New promotion"
             :kbds="['n']"
           >
-            <UButton
+            <PlanButton
+              :need="need"
               label="New promotion"
               icon="i-lucide-plus"
               @click="newPromotion()"
@@ -133,7 +138,8 @@ usePageShortcuts({ n: () => newPromotion() })
         <p class="max-w-md text-sm text-muted">
           Take a percent or an amount off chosen items, a category or the whole menu, for the days you choose. Add a poster you made in Canva or with AI, and customers see it on the menu.
         </p>
-        <UButton
+        <PlanButton
+          :need="need"
           label="New promotion"
           icon="i-lucide-plus"
           class="mt-2"
@@ -145,6 +151,7 @@ usePageShortcuts({ n: () => newPromotion() })
         v-else-if="!rows.length"
         noun="promotions"
         :filtered="isFiltered"
+        :create-need="need"
         create-label="New promotion"
         @create="newPromotion()"
         @clear="clearFilters()"

@@ -109,7 +109,7 @@ describe('the session check is refused for too many requests (D327)', () => {
 
   it.each([
     ['/c/nuk/admin/categories', 'GET /admin/me', ADMIN],
-    ['/c/nuk/counter', 'GET /counter/me', { userId: ADMIN.userId, name: ADMIN.name, email: ADMIN.email, mustChangePassword: false, twoFactorEnabled: false, branches: [{ id: 'branch-1', name: 'Main', role: 'staff', permissions: [] }, { id: 'branch-2', name: 'Second', role: 'staff', permissions: [] }] }],
+    ['/c/nuk/counter', 'GET /counter/me', { userId: ADMIN.userId, name: ADMIN.name, email: ADMIN.email, mustChangePassword: false, twoFactorEnabled: false, plan: { features: [] }, branches: [{ id: 'branch-1', name: 'Main', role: 'staff', permissions: [] }, { id: 'branch-2', name: 'Second', role: 'staff', permissions: [] }] }],
   ])('%s stays open', async (path, me, session) => {
     const page = await createPage()
     await mockApi(page, { [me]: () => session, 'GET /auth/get-session': () => Promise.reject(refusal()) })

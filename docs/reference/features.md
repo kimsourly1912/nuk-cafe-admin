@@ -28,6 +28,7 @@ Admin features also export the shell's registrations, not repeated in the table:
 | `errors` | `classifyError`, `PAGE_FORBIDDEN`, `ErrorKind`, `errorCopy`, `ErrorView`: what `app/error.vue` needs (D143). A new error page is a kind in `classifyError`, its words in `errorCopy` and its view in `ErrorView` |
 | `marketing` | `useMarketingChannels` (M2a, D164) |
 | `notifications` | Registrations only (navigation label "Telegram", D112) |
+| `plan` | `planNavigation`, `PlanReminderBar` with `planReminder` (the owner's reminder, mounted by the admin layout, D328). The plan window and `usePlan` are root building blocks |
 | `platform` | `usePlatformSession`, `isPlatformPath`, `platformRedirectTarget` and the console's paths (`PLATFORM_HOME`, `PLATFORM_SIGN_IN`, `PLATFORM_TWO_FACTOR`, `PLATFORM_CHANGE_PASSWORD`, `CAFES_PATH`, `ACTIVITY_PATH`, `HEALTH_PATH`, `REQUESTS_PATH`) for the shell (D142); `useCafeRequestCounts` (D288) |
 | `promotions` | Registrations only (M1, D163) |
 | `reports` | `useReportAttempts` (the saved manual Telegram sends, D287) |

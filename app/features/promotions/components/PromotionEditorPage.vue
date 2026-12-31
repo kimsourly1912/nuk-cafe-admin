@@ -241,6 +241,8 @@ function continueFrom(promotion: Promotion, sentForm: PromotionForm) {
 }
 
 function showError(error: ApiError) {
+  // The plan window says it (D328); what was typed stays.
+  if (isSilentError(error)) return
   const fieldErrors = Object.entries(error.fieldErrors ?? {})
     .flatMap(([field, messages]) => (messages[0] ? [{ name: fieldOf(field), message: messages[0] }] : []))
   form.value?.setErrors(fieldErrors)

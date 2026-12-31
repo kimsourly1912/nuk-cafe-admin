@@ -47,9 +47,10 @@ export function useBranchMutations() {
       // An earlier try's branch doesn't have these values: the form says so instead.
       successMessage: ({ record, earlier }) => (earlier ? false : `Branch "${record.name}" added`),
       errorMessage: ({ body }) => `Could not add "${body.name}"`,
-      invalidate: AFFECTED,
+      // The plan's page counts branches too.
+      invalidate: [...AFFECTED, 'plan'],
       onError: (error) => {
-        if (!isSilentError(error)) void nuxtApp.runWithContext(() => invalidate(...AFFECTED))
+        if (!isSilentError(error)) void nuxtApp.runWithContext(() => invalidate(...AFFECTED, 'plan'))
       },
     },
   )

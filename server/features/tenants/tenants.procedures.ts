@@ -1,6 +1,6 @@
 import { isError } from 'h3'
 import { admin, api, confirmed, idempotencyKey, platform } from '#server/orpc/base'
-import { addOwner, approveCafeRequest, changeTenantSlug, checkRequestSlug, checkSlug, countCafeRequests, countTenants, createCafeRequest, createTenant, currentSlugFor, getCafeProfile, getCafeRequest, getCafeSettings, getOwnerAccount, getPlatformHealth, getPlatformOverview, getTenant, listAccountCafes, listCafeRequests, listMyCafeRequests, listPlatformActivity, listTenants, rejectCafeRequest, removeOwner, resumeTenant, searchOwnerAccounts, suspendTenant, transferOwner, updateCafeRequest, updateCafeSettings, updateTenantNotes, updateTenantPlan, withdrawCafeRequest } from '#server/features/tenants'
+import { addOwner, approveCafeRequest, changeTenantSlug, checkRequestSlug, checkSlug, countCafeRequests, countTenants, createCafeRequest, createTenant, currentSlugFor, getCafePlan, getCafeProfile, getCafeRequest, getCafeSettings, getOwnerAccount, getPlatformHealth, getPlatformOverview, getTenant, listAccountCafes, listCafeRequests, listMyCafeRequests, listPlatformActivity, listTenants, rejectCafeRequest, removeOwner, resumeTenant, searchOwnerAccounts, suspendTenant, transferOwner, updateCafeRequest, updateCafeSettings, updateTenantNotes, updateTenantPlan, withdrawCafeRequest } from '#server/features/tenants'
 
 const sessionUser = async (event: Parameters<typeof accountSession>[0]) => (await accountSession(event)).user
 const requestIdOf = (event: { context: Record<string, unknown> }) => ({ requestId: event.context.requestId as string | undefined })
@@ -16,6 +16,13 @@ export const cafeProcedures = api.admin.cafe.router({
   update: api.admin.cafe.update
     .use(admin({ settings: ['manage'] }))
     .handler(({ context, input: { slug: _slug, ...changes } }) => updateCafeSettings(useDb(), context.actor, changes)),
+})
+
+/** The owner's plan page (D328). Reading only: the platform team changes a plan. */
+export const cafePlanProcedures = api.admin.plan.router({
+  get: api.admin.plan.get
+    .use(admin({ plan: ['read'] }))
+    .handler(({ context }) => getCafePlan(useDb(), context.actor.tenantId)),
 })
 
 /**

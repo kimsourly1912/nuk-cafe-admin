@@ -1,7 +1,7 @@
 import type { $Fetch } from 'ofetch'
 import { FetchError } from 'ofetch'
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError } from '../../app/utils/api-error'
+import { ApiError, isSilentError } from '../../app/utils/api-error'
 import { createApiFetch } from '../../app/utils/api-fetch'
 
 /** An ofetch stand-in: `respond` decides each call's outcome. */
@@ -243,5 +243,35 @@ describe('a dangerous change that needs the password again (D246)', () => {
     })
     const apiFetch = createApiFetch({ baseFetch: fetch, onSessionLost: vi.fn() })
     expect(await apiFetch('/admin/khqr').catch((e: unknown) => e)).toMatchObject({ kind: 'forbidden', code: 'CONFIRMATION_REQUIRED' })
+  })
+})
+
+describe('something the cafe\'s plan doesn\'t include (D328)', () => {
+  const refused = (plan: unknown) => httpError(403, { ...errorBody('PLAN_REQUIRED', 'Not in the plan.'), data: { code: 'PLAN_REQUIRED', message: 'Not in the plan.', plan } })
+  const send = (error: Error, onPlanRequired?: (need: unknown) => void) => {
+    const { fetch, calls } = fakeFetch(async () => {
+      throw error
+    })
+    const apiFetch = createApiFetch({ baseFetch: fetch, onSessionLost: vi.fn(), onPlanRequired })
+    return apiFetch('/admin/staff', { method: 'POST', body: {} }).catch((e: unknown) => e).then(failure => ({ failure: failure as ApiError, calls }))
+  }
+
+  it.each([{ feature: 'promotions' }, { limit: 'staff', max: 2 }])('asks for the plan window once with %o, and fails silently', async (need) => {
+    const open = vi.fn()
+    const { failure, calls } = await send(refused(need), open)
+    expect(open.mock.calls).toEqual([[need]])
+    expect(calls).toHaveLength(1)
+    expect(failure).toMatchObject({ kind: 'forbidden', code: 'PLAN_REQUIRED', plan: need })
+    expect(isSilentError(failure)).toBe(true)
+  })
+
+  it('an answer that doesn\'t say what, or another code that does, is an ordinary refusal with its message', async () => {
+    const open = vi.fn()
+    const other = httpError(403, { statusCode: 403, message: 'No.', data: { code: 'FORBIDDEN', message: 'No.', plan: { feature: 'promotions' } } })
+    for (const error of [refused(undefined), refused({ feature: 'rockets' }), refused({ limit: 'staff' }), other]) {
+      const { failure } = await send(error, open)
+      expect(isSilentError(failure)).toBe(false)
+    }
+    expect(open).not.toHaveBeenCalled()
   })
 })

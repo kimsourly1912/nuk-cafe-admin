@@ -21,6 +21,10 @@ const { data: promotion, error, refresh, loading } = usePromotion(props.id)
 const { data: results, error: resultsError, refresh: refreshResults } = usePromotionResults(props.id)
 const { publish, end, remove, isBusy } = usePromotionMutations()
 
+// Without promotions in the plan (D328) the page is read only, but End now and Delete draft still work.
+const { needs } = usePlan()
+const need = computed(() => needs('promotions'))
+
 const phase = computed(() => promotion.value && PHASES[promotion.value.phase])
 const busy = computed(() => isBusy(props.id))
 
@@ -56,8 +60,9 @@ const more = computed<DropdownMenuItem[]>(() => {
           v-if="promotion"
           #right
         >
-          <UButton
+          <PlanButton
             v-if="promotion.phase === 'draft'"
+            :need="need"
             :label="isCompact ? undefined : 'Publish'"
             aria-label="Publish"
             icon="i-lucide-send"
@@ -65,8 +70,9 @@ const more = computed<DropdownMenuItem[]>(() => {
             :disabled="busy"
             @click="publish.execute(promotion)"
           />
-          <UButton
+          <PlanButton
             v-if="promotion.phase !== 'ended'"
+            :need="need"
             :label="isCompact ? undefined : 'Edit'"
             aria-label="Edit"
             icon="i-lucide-pencil"
@@ -75,8 +81,9 @@ const more = computed<DropdownMenuItem[]>(() => {
             :to="tenantPath(`/admin/promotions/${promotion.id}/edit`)"
             :disabled="busy"
           />
-          <UButton
+          <PlanButton
             v-else
+            :need="need"
             :label="isCompact ? undefined : 'Run again'"
             aria-label="Run again"
             icon="i-lucide-copy"
@@ -165,6 +172,17 @@ const more = computed<DropdownMenuItem[]>(() => {
             >
               Results appear here once customers order at its price{{ promotion.phase === 'scheduled' ? `, from ${dateText(promotion.startsOn)}` : '' }}.
             </p>
+            <div
+              v-else-if="need"
+              class="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-accented p-4 text-sm text-muted"
+            >
+              Results are not in your plan.
+              <PlanButton
+                :need="need"
+                label="See results"
+                size="sm"
+              />
+            </div>
             <ApiErrorAlert
               v-else-if="resultsError"
               :error="resultsError"
@@ -197,7 +215,7 @@ const more = computed<DropdownMenuItem[]>(() => {
               />
             </dl>
             <p
-              v-if="promotion.phase === 'live' || promotion.phase === 'ended'"
+              v-if="!need && (promotion.phase === 'live' || promotion.phase === 'ended')"
               class="text-xs text-muted"
             >
               Orders paid and not cancelled or refunded, with at least one item at this promotion's price.<template v-if="results?.bySource.telegram">
@@ -321,8 +339,9 @@ const more = computed<DropdownMenuItem[]>(() => {
               <p class="text-sm text-muted">
                 No poster. Add one you made in Canva or with AI: customers see it on the menu.
               </p>
-              <UButton
+              <PlanButton
                 v-if="promotion.phase !== 'ended'"
+                :need="need"
                 label="Add a poster"
                 icon="i-lucide-image-plus"
                 color="neutral"

@@ -168,7 +168,8 @@ overrides:
   tinypool@2: ^2.1.2
   sharp@0.35: ^0.35.5
   cross-spawn@7: 7.1.1
-  ws@8: 8.23.0
+  ws@8: 8.23.4
+  js-yaml@4: ^4.3.3
   '@mapbox/node-pre-gyp@2.0.3>tar': 8.1.5
   '@nuxtjs/better-auth>@types/node': 26.6.2
   zod@3: ^4.6.6
@@ -218,13 +219,13 @@ importers:
         version: 1.16.7
       '@orpc/openapi':
         specifier: 1.16.7
-        version: 1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.0)
+        version: 1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.4)
       '@orpc/server':
         specifier: 1.16.7
-        version: 1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.0)
+        version: 1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.4)
       '@orpc/valibot':
         specifier: 1.16.7
-        version: 1.16.7(@orpc/contract@1.16.7)(@orpc/server@1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.0))(crossws@0.4.17(srvx@1.0.5))(valibot@1.5.0(typescript@6.0.3))(ws@8.23.0)
+        version: 1.16.7(@orpc/contract@1.16.7)(@orpc/server@1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.4))(crossws@0.4.17(srvx@1.0.5))(valibot@1.5.0(typescript@6.0.3))(ws@8.23.4)
       '@tanstack/charts':
         specifier: ^1.1.0
         version: 1.1.0(vue@3.5.46(typescript@6.0.3))
@@ -2394,7 +2395,7 @@ packages:
     resolution: {integrity: sha512-TnyYIx4zU/DhWgyJ/2YGPW+YIhtXb0N4bdrEsuBFt6GRGiyzwgyg9VhUJs1whoym79HFbUjUCU+FqXwN3sTxwg==}
     peerDependencies:
       crossws: '>=0.3.4'
-      ws: 8.23.0
+      ws: 8.23.4
     peerDependenciesMeta:
       crossws:
         optional: true
@@ -6695,8 +6696,8 @@ packages:
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
 
-  js-yaml@4.3.2:
-    resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
+  js-yaml@4.3.3:
+    resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
     hasBin: true
 
   jsdoc-type-pratt-parser@8.0.0:
@@ -9140,8 +9141,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.23.0:
-    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -9300,7 +9301,7 @@ snapshots:
   '@apidevtools/json-schema-ref-parser@14.2.1(@types/json-schema@7.0.15)':
     dependencies:
       '@types/json-schema': 7.0.15
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
 
   '@babel/code-frame@7.29.7':
     dependencies:
@@ -10451,7 +10452,7 @@ snapshots:
   '@libsql/isomorphic-ws@0.1.5':
     dependencies:
       '@types/ws': 8.18.1
-      ws: 8.23.0
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -10787,7 +10788,7 @@ snapshots:
       vite-plugin-inspect: 11.4.1(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.154.0)(rolldown@1.2.19)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.68.9)(vite@8.4.0(@types/node@26.6.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))))(vite@8.4.0(@types/node@26.6.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
       vite-plugin-vue-tracer: 1.5.0(vite@8.4.0(@types/node@26.6.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.46(typescript@6.0.3))
       which: 6.0.1
-      ws: 8.23.0
+      ws: 8.23.4
     transitivePeerDependencies:
       - '@azure/app-configuration'
       - '@azure/cosmos'
@@ -11864,13 +11865,13 @@ snapshots:
     transitivePeerDependencies:
       - '@opentelemetry/api'
 
-  '@orpc/openapi@1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.0)':
+  '@orpc/openapi@1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.4)':
     dependencies:
       '@orpc/client': 1.16.7
       '@orpc/contract': 1.16.7
       '@orpc/interop': 1.16.7
       '@orpc/openapi-client': 1.16.7
-      '@orpc/server': 1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.0)
+      '@orpc/server': 1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.4)
       '@orpc/shared': 1.16.7
       '@orpc/standard-server': 1.16.7
       json-schema-typed: 8.0.2
@@ -11881,7 +11882,7 @@ snapshots:
       - fastify
       - ws
 
-  '@orpc/server@1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.0)':
+  '@orpc/server@1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.4)':
     dependencies:
       '@orpc/client': 1.16.7
       '@orpc/contract': 1.16.7
@@ -11896,7 +11897,7 @@ snapshots:
       cookie: 1.1.1
     optionalDependencies:
       crossws: 0.4.17(srvx@1.0.5)
-      ws: 8.23.0
+      ws: 8.23.4
     transitivePeerDependencies:
       - '@opentelemetry/api'
       - fastify
@@ -11951,11 +11952,11 @@ snapshots:
     transitivePeerDependencies:
       - '@opentelemetry/api'
 
-  '@orpc/valibot@1.16.7(@orpc/contract@1.16.7)(@orpc/server@1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.0))(crossws@0.4.17(srvx@1.0.5))(valibot@1.5.0(typescript@6.0.3))(ws@8.23.0)':
+  '@orpc/valibot@1.16.7(@orpc/contract@1.16.7)(@orpc/server@1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.4))(crossws@0.4.17(srvx@1.0.5))(valibot@1.5.0(typescript@6.0.3))(ws@8.23.4)':
     dependencies:
       '@orpc/contract': 1.16.7
-      '@orpc/openapi': 1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.0)
-      '@orpc/server': 1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.0)
+      '@orpc/openapi': 1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.4)
+      '@orpc/server': 1.16.7(crossws@0.4.17(srvx@1.0.5))(ws@8.23.4)
       '@valibot/to-json-schema': 1.8.0(valibot@1.5.0(typescript@6.0.3))
       valibot: 1.5.0(typescript@6.0.3)
     transitivePeerDependencies:
@@ -14710,7 +14711,7 @@ snapshots:
       '@socket.io/component-emitter': 3.1.2
       debug: 4.4.3(supports-color@10.2.2)
       engine.io-parser: 5.2.3
-      ws: 8.23.0
+      ws: 8.23.4
       xmlhttprequest-ssl: 2.1.2
     transitivePeerDependencies:
       - bufferutil
@@ -15466,7 +15467,7 @@ snapshots:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.23.0
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -15883,7 +15884,7 @@ snapshots:
 
   js-tokens@4.0.0: {}
 
-  js-yaml@4.3.2:
+  js-yaml@4.3.3:
     dependencies:
       argparse: 2.0.1
 
@@ -16510,7 +16511,7 @@ snapshots:
       sharp: 0.35.5(@types/node@26.6.2)
       undici: 7.30.1
       workerd: 1.20260925.1
-      ws: 8.23.0
+      ws: 8.23.4
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
@@ -18913,7 +18914,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.23.0: {}
+  ws@8.23.4: {}
 
   wsl-utils@1.0.0:
     dependencies:

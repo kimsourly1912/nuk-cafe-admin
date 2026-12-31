@@ -20,7 +20,7 @@ watch(branches, (list) => {
 // Until we know there are several, this page looks like the Branch page it usually hands over to
 // (no "Branches" title, the branch skeleton), so the redirect doesn't flash a list first.
 const opening = computed(() => !error.value && (loading.value || branches.value?.length === 1))
-const { addBranch, full, limit } = useAddBranch()
+const { addBranch, full, need, limit } = useAddBranch()
 </script>
 
 <template>
@@ -37,7 +37,8 @@ const { addBranch, full, limit } = useAddBranch()
           v-if="!opening && !error"
           #right
         >
-          <UButton
+          <PlanButton
+            :need="need"
             label="Add branch"
             icon="i-lucide-plus"
             :disabled="full"

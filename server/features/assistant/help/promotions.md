@@ -1,5 +1,7 @@
 # Promotions
 
+On the Free plan, saved promotions can be seen and ended here; making, changing and posting them, and their results, are in Regular and Business (see the Plan page of this guide).
+
 **Marketing → Promotions** runs discounts on the menu. Customers see the lower price on the menu (the old price struck through and a badge like "20% off"), at checkout and on their order; the counter and Order history show it on each line. Each card shows the poster, the discount, what it covers and when it runs. Tabs **All**, **Live**, **Scheduled**, **Drafts**, **Ended**; search by promotion, item or category name.
 
 ## Rules

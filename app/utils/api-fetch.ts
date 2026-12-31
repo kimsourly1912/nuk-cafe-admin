@@ -1,4 +1,5 @@
 import type { $Fetch, FetchOptions } from 'ofetch'
+import type { PlanNeed } from '#shared/contracts/plan-values'
 import { API_ERROR_MESSAGES, ApiError } from './api-error'
 
 export type ApiFetchOptions = Omit<FetchOptions<'json'>, 'retry' | 'baseURL'> & {
@@ -62,6 +63,11 @@ interface CreateApiFetchOptions {
    * fails silently (`aborted`), leaving the form as it was.
    */
   onConfirmationRequired?: () => Promise<boolean>
+  /**
+   * Called when the cafe's plan doesn't include what was asked (403 `PLAN_REQUIRED`, D328): opens the
+   * plan window. The request still fails, silently (`isSilentError`): the window is the message.
+   */
+  onPlanRequired?: (need: PlanNeed) => void
 }
 
 /** The server's code for "confirm your password first" (D246). */
@@ -75,7 +81,7 @@ export const CONFIRMATION_REQUIRED = 'CONFIRMATION_REQUIRED'
  *   the session is over;
  * - responses from a previous identity are discarded.
  */
-export function createApiFetch({ baseFetch, onSessionLost, onPasswordChangeRequired, sessionGeneration = () => 0, onConfirmationRequired }: CreateApiFetchOptions): ApiFetch {
+export function createApiFetch({ baseFetch, onSessionLost, onPasswordChangeRequired, sessionGeneration = () => 0, onConfirmationRequired, onPlanRequired }: CreateApiFetchOptions): ApiFetch {
   async function send<T>(path: string, options: ApiFetchOptions | undefined, generation: number, mayAsk: boolean): Promise<T> {
     const stale = () => new ApiError(API_ERROR_MESSAGES.aborted, {
       kind: 'aborted',
@@ -94,6 +100,7 @@ export function createApiFetch({ baseFetch, onSessionLost, onPasswordChangeRequi
       const apiError = ApiError.from(error)
       if (apiError.kind === 'unauthorized' || apiError.code === 'NOT_ADMIN') onSessionLost(apiError)
       else if (apiError.code === 'PASSWORD_CHANGE_REQUIRED') onPasswordChangeRequired?.()
+      else if (apiError.plan) onPlanRequired?.(apiError.plan)
       else if (apiError.code === CONFIRMATION_REQUIRED && mayAsk && onConfirmationRequired) {
         const confirmed = await onConfirmationRequired()
         if (sessionGeneration() !== generation || obsolete()) throw stale()

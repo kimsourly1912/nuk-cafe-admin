@@ -328,7 +328,8 @@ describe('the cafe\'s admin during a visit', () => {
     const admin = await supportSession(db, request({ path: '/api/c/nuk/admin/me' }), minutes(2))
     expect(admin).toMatchObject({ userId: SUPER, role: 'support', mustChangePassword: false, support: { visitExpiresAt: minutes(61).toISOString(), grantExpiresAt: minutes(24 * 60).toISOString() } })
     expect(admin!.permissions).toContain('menu:read')
-    expectOutput(apiContract.admin.session.get, admin)
+    // The route adds the cafe's plan.
+    expectOutput(apiContract.admin.session.get, { ...admin, plan: { applies: 'free', state: 'active', features: [] } })
     expect(admin!.permissions.some(permission => /write|create|update:|disable|export|publish|upload|grant|use$/.test(permission) && permission !== 'branch:update')).toBe(false)
     expect(await supportSession(db, request({ tenantId: OTHER }), minutes(2))).toBeUndefined()
   })

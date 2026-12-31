@@ -2,7 +2,7 @@ import * as v from 'valibot'
 import { describe, expect, it } from 'vitest'
 import { MAX_BRANCHES } from '#shared/contracts/branches'
 import { EXTRA_DAYS, MAX_EXTRA_BRANCHES, planLimits, PLANS, updateTenantPlanSchema } from '#shared/contracts/plans'
-import { addMonth, planMonthStart, planNow, paidUntilRange, renewUntil } from '#server/features/plans/plans.rules'
+import { addMonth, endingSoon, planMonthStart, planNow, paidUntilRange, renewUntil } from '#server/features/plans/plans.rules'
 
 // Which plan applies now (D328): days are Phnom Penh's (UTC+7), so a day there starts at 17:00 UTC.
 
@@ -32,6 +32,18 @@ describe('which plan applies now', () => {
     expect(ended).toEqual({ to: '2027-01-12' })
     expect(planNow({ plan: 'regular', paidUntil: ending.from! }, now).state).toBe('extra_days')
     expect(planNow({ plan: 'regular', paidUntil: ended.to }, now).state).toBe('ended')
+  })
+})
+
+describe('ending soon', () => {
+  it.each([
+    ['the day before the last 7 paid days, its last second', '2027-01-24T16:59:59.999Z', false],
+    ['the first of the last 7 paid days, from midnight in Phnom Penh', '2027-01-24T17:00:00Z', true],
+    ['the last paid day, its last second', '2027-01-31T16:59:59.999Z', true],
+    ['the first extra day', '2027-01-31T17:00:00Z', false],
+  ])('%s: %s is %s', (_day, now, soon) => {
+    expect(endingSoon(regular, at(now))).toBe(soon)
+    expect(endingSoon(free, at(now))).toBe(false)
   })
 })
 

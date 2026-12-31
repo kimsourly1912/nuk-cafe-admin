@@ -1,4 +1,4 @@
-import type { PlanFeature, PlanId, PlanLimits, PlanValues, TenantPlan, UpdateTenantPlanInput } from '#shared/contracts/plans'
+import type { PlanFeature, PlanLimits, PlanValues, SessionPlan, TenantPlan, UpdateTenantPlanInput } from '#shared/contracts/plans'
 import { planLimits, PLANS } from '#shared/contracts/plans'
 import type { Db, Statement } from '#server/utils/batch'
 import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
@@ -6,7 +6,7 @@ import { log } from '#server/utils/log'
 import { auditStatement } from '#server/features/platform'
 import { planChanged, planRequired } from './plans.errors'
 import * as repo from './plans.repository'
-import { FREE_PLAN, planNow, renewUntil } from './plans.rules'
+import { endingSoon, FREE_PLAN, planNow, renewUntil } from './plans.rules'
 
 /**
  * Which plan each cafe is on (D328). Other features ask here; this one asks none of them, so it
@@ -33,10 +33,10 @@ export async function plansOf(db: Db, tenantIds: string[], now: Date): Promise<M
   return new Map(tenantIds.map(id => [id, toPlan(rows.get(id), now)]))
 }
 
-/** What a cafe may use now. */
-export interface CafePlan {
-  /** The plan whose rules apply: Free once a paid one ended. */
-  applies: PlanId
+/** A cafe's plan and what it may use now (`applies`: Free once a paid one ended). */
+export interface CafePlan extends Omit<TenantPlan, 'renewUntil'> {
+  /** One of the last paid days, for the owner's reminder. */
+  endingSoon: boolean
   limits: PlanLimits
   features: readonly PlanFeature[]
   /** The plan row's version (0: no row), for `requirePlanVersion` in a write the limits decide. */
@@ -45,8 +45,15 @@ export interface CafePlan {
 
 /** One cafe's plan now, in one read. Its extra branches count only while the plan that brought them applies. */
 export async function planOf(db: Db, tenantId: string, now = new Date()): Promise<CafePlan> {
-  const { applies, extraBranches, version } = (await plansOf(db, [tenantId], now)).get(tenantId)!
-  return { applies, limits: planLimits(applies, applies === 'business' ? extraBranches : 0), features: PLANS[applies].features, version }
+  const { renewUntil: _renewUntil, ...plan } = (await plansOf(db, [tenantId], now)).get(tenantId)!
+  const { applies, extraBranches } = plan
+  return { ...plan, endingSoon: endingSoon(plan, now), limits: planLimits(applies, applies === 'business' ? extraBranches : 0), features: PLANS[applies].features }
+}
+
+/** The part of a cafe's plan its admin app shows by; a session check adds it. */
+export async function sessionPlan(db: Db, tenantId: string, now = new Date()): Promise<SessionPlan> {
+  const { applies, state, features } = await planOf(db, tenantId, now)
+  return { applies, state, features: [...features] }
 }
 
 /** Whether the cafe's plan includes `feature` now: for what runs without a person asking (jobs, prices). */

@@ -2,7 +2,7 @@ import type { Page } from '#shared/contracts/common'
 import { toPage } from '#shared/contracts/common'
 import type { AccountCafe, CafeProfile, CafeSettings, UpdateCafeInput } from '#shared/contracts/cafe'
 import type { AddedOwner, AddOwnerInput, ChangeTenantSlugInput, CreatedTenant, CreateTenantInput, NewCafeOwner, OwnerChange, OwnerSearchQuery, PlatformOwner, RemoveOwnerInput, ResumeTenantInput, SlugAvailability, SuspendTenantInput, TenantCounts, TenantDetail, TenantListQuery, TenantNotes, TenantStatus, TenantSummary, TransferOwnerInput, UpdateTenantNotesInput } from '#shared/contracts/tenants'
-import type { UpdateTenantPlanInput } from '#shared/contracts/plans'
+import type { CafePlanOverview, UpdateTenantPlanInput } from '#shared/contracts/plans'
 import { TENANT_STATUSES } from '#shared/contracts/tenants'
 import type { Db, Statement } from '#server/utils/batch'
 import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
@@ -15,7 +15,7 @@ import type { Actor, OwnerAccount, OwnerAddPlan, SessionUser } from '#server/fea
 import { cancelDuePostsStatement } from '#server/features/marketing'
 import { assetUrls, attachStatements, mediaNotAvailable, releaseStatement } from '#server/features/media'
 import { orderActivity, paidOrderCounts } from '#server/features/orders'
-import { changePlan, newCafePlanStatement, planMonthStart, plansOf } from '#server/features/plans'
+import { changePlan, newCafePlanStatement, planMonthStart, planOf, plansOf } from '#server/features/plans'
 import { tenantSupport } from '#server/features/support'
 import { auditEntriesOf, auditStatement, creationMark, findCreation, requireFirstCreation } from '#server/features/platform'
 import type { AuditActor, CreationKey, CreationMark } from '#server/features/platform'
@@ -541,8 +541,32 @@ export async function updateTenantNotes(db: Db, actor: PlatformActor, tenantId: 
 }
 
 /**
- * Changes a cafe's plan, at the plan's own version (D328). Stored and shown only: no limit of the
- * new plan is enforced, so a smaller one takes nothing away.
+ * The cafe's own plan page (D328): what the console shows of its plan, counted the same way, for its
+ * owners. The platform's note about the plan isn't read here.
+ */
+export async function getCafePlan(db: Db, tenantId: string, now = new Date()): Promise<CafePlanOverview> {
+  const ids = [tenantId]
+  const [plan, branches, members, paidOrders] = await Promise.all([
+    planOf(db, tenantId, now),
+    activeBranchCounts(db, ids),
+    staffCounts(db, ids),
+    paidOrderCounts(db, ids, planMonthStart(now)),
+  ])
+  const { features: _features, version: _version, ...shown } = plan
+  return {
+    ...shown,
+    usage: {
+      branches: branches.get(tenantId) ?? 0,
+      // One owner isn't counted, as in the limit itself.
+      staff: Math.max(0, (members.get(tenantId) ?? 0) - 1),
+      paidOrdersThisMonth: paidOrders.get(tenantId) ?? 0,
+    },
+  }
+}
+
+/**
+ * Changes a cafe's plan, at the plan's own version (D328). It applies at once: with a smaller one paid
+ * features stop and nothing new is added over a limit, but the branches and staff already there stay.
  */
 export async function updateTenantPlan(db: Db, actor: PlatformActor, tenantId: string, input: UpdateTenantPlanInput, now = new Date()): Promise<TenantDetail> {
   if (!await repo.findTenant(db, tenantId)) throw tenantNotFound()

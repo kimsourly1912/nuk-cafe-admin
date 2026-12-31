@@ -125,12 +125,13 @@ const addedModal = overlay.create(StaffAddedModal)
 const attempt = props.attempt ?? newCreateAttempt<CreateStaffInput>()
 /** Nobody knows yet whether the last try was saved. */
 const uncertain = ref(attempt.unanswered.length > 0)
+const reopen = (draft: StaffForm) => void overlay.create(StaffFormModal, { destroyOnClose: true }).open({ member: baseline.value, draft, attempt })
 function reopenActions(draft: StaffForm) {
-  if (!closed) return []
-  return [{
-    label: 'Reopen',
-    onClick: () => overlay.create(StaffFormModal, { destroyOnClose: true }).open({ member: baseline.value, draft, attempt }),
-  }]
+  return closed ? [{ label: 'Reopen', onClick: () => reopen(draft) }] : []
+}
+/** Over the plan's limit after this form was closed: no toast offers Reopen then (the plan window says why, D328). */
+function keepRefused(result: { status: string, error?: ApiError }, draft: StaffForm) {
+  if (closed && result.status === 'error' && result.error?.plan) reopen(draft)
 }
 
 async function onSubmit({ data }: FormSubmitEvent<StaffForm>) {
@@ -144,6 +145,7 @@ async function onSubmit({ data }: FormSubmitEvent<StaffForm>) {
     const result = await updateAccess.execute({ member, body: toUpdateStaffAccessBody(data, member) }, overrides)
     saving.value = false
     if (!result.ok) {
+      keepRefused(result, draft)
       if (result.status === 'error' && !isSilentError(result.error)) {
         const error = result.error
         blocked.value = error.code === 'VERSION_CONFLICT' || error.status === 404 || error.retryable || error.kind === 'unknown'
@@ -157,6 +159,7 @@ async function onSubmit({ data }: FormSubmitEvent<StaffForm>) {
     const result = await create.execute({ body, ...attempt }, overrides)
     saving.value = false
     if (!result.ok) {
+      keepRefused(result, draft)
       if (result.status !== 'error' || isSilentError(result.error)) return
       uncertain.value = result.error.retryable
       if (uncertain.value) attempt.unanswered.push(body)
@@ -198,7 +201,10 @@ async function onSubmit({ data }: FormSubmitEvent<StaffForm>) {
           variant="subtle"
           :title="review"
         >
-          <template v-if="blocked && latest" #actions>
+          <template
+            v-if="blocked && latest"
+            #actions
+          >
             <UButton
               label="Reload saved access"
               type="button"

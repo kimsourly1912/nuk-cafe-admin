@@ -116,6 +116,7 @@ const SUPPORT_SESSION: AdminSession = {
   twoFactorEnabled: true,
   support: { tenantId: 'cafe-1', visitExpiresAt: '2026-10-19T06:10:00.000Z', grantExpiresAt: UNTIL },
   supportAllowedUntil: UNTIL,
+  plan: ADMIN.plan,
 }
 const SUPERADMIN: PlatformSession = { userId: 'super-1', email: 'ops@example.com', name: 'Ops', mustChangePassword: false, twoFactorEnabled: true }
 const CAFE: TenantDetail = {

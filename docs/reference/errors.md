@@ -33,12 +33,15 @@ Failures reach the app in a few shapes:
 ## `ApiError`
 
 ```ts signature
+import type { PlanNeed } from '#shared/contracts/plan-values'
+
 class ApiError extends Error {
   readonly kind: ApiErrorKind
   readonly status: number       // HTTP status; 0 = no response
   readonly code?: string        // server code, e.g. 'VERSION_CONFLICT'
   readonly requestId?: string   // server log correlation ID
   readonly fieldErrors?: Record<string, string[]> // per request field, for validation
+  readonly plan?: PlanNeed      // what the cafe's plan lacks, for PLAN_REQUIRED
   message: string               // ALWAYS safe to show to users
   readonly detail?: string      // raw technical text, for logs only
   get retryable(): boolean      // network | timeout | server
@@ -55,7 +58,7 @@ class ApiError extends Error {
 | `validation` | Bad input (HTTP 400, 413, 415, 422) | Server message, e.g. "Some of the submitted data is invalid." (details in `fieldErrors`) |
 | `not_found` | Item doesn't exist (HTTP 404) | Server message, e.g. "The category was not found. It may have been deleted." |
 | `conflict` | HTTP 409: stale `version`, record in use, order changed meanwhile | Server message, e.g. "This category was changed by someone else. Reload it and try again." |
-| `forbidden` | HTTP 403: not an admin (`NOT_ADMIN`, which also ends the session), a temporary password (`PASSWORD_CHANGE_REQUIRED`, which opens the change-password page), a dangerous change not confirmed yet (`CONFIRMATION_REQUIRED`: `apiFetch` asks for the password and repeats the request; only a second refusal reaches the caller, D246), something the cafe's plan doesn't include (`PLAN_REQUIRED`, D328), missing permission, cross-origin write | Server message, or "You don't have permission to do this." |
+| `forbidden` | HTTP 403: not an admin (`NOT_ADMIN`, which also ends the session), a temporary password (`PASSWORD_CHANGE_REQUIRED`, which opens the change-password page), a dangerous change not confirmed yet (`CONFIRMATION_REQUIRED`: `apiFetch` asks for the password and repeats the request; only a second refusal reaches the caller, D246), something the cafe's plan doesn't include (`PLAN_REQUIRED`, D328: `apiFetch` opens the plan window, and the error is silent), missing permission, cross-origin write | Server message, or "You don't have permission to do this." |
 | `business` | Other 4xx | Server message, or "The request could not be completed." |
 | `rate_limited` | HTTP 429 (sign-in attempts) | Server message, or "Too many attempts. Wait a moment and try again." |
 | `unauthorized` | No session (HTTP 401). Ends the session: the user goes to login | "Your session has expired…" (usually never shown) |
@@ -112,10 +115,10 @@ catch (e) { formError.value = getErrorMessage(e) }
 ## `isSilentError`
 
 ```ts signature
-function isSilentError(error: ApiError): boolean // kind is 'aborted' or 'unauthorized'
+function isSilentError(error: ApiError): boolean // 'aborted', 'unauthorized', or a plan refusal
 ```
 
-Errors that must not produce a toast: cancelled on purpose, or already handled by the session redirect. `useMutation` and `useNotify` apply this automatically.
+Errors that must not produce a toast: cancelled on purpose, already handled by the session redirect, or already explained by the plan window (`error.plan`, D328). `useMutation` and `useNotify` apply this automatically. A form that shows its failure inline skips silent errors too.
 
 ---
 

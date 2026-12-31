@@ -239,7 +239,7 @@ export async function supportActor(db: Db, request: SupportRequest, permissions:
 }
 
 /** `GET /api/c/<slug>/admin/me` during a visit: who is looking, read-only, and until when. `undefined` without one. */
-export async function supportSession(db: Db, request: SupportRequest, now = new Date()): Promise<AdminSession | undefined> {
+export async function supportSession(db: Db, request: SupportRequest, now = new Date()): Promise<Omit<AdminSession, 'plan'> | undefined> {
   const visit = await openVisitFor(db, request, now)
   if (!visit) return undefined
   await db.batch([requestAudit(db, request, visit)])
