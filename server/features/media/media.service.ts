@@ -1,11 +1,11 @@
 import type { ImageType, MediaAsset, MenuImage, PhotoEdit, PhotoForEdit, UploadedPhoto } from '#shared/contracts/media'
-import { IMAGE_MAX_BYTES, PHOTO_PLACEHOLDER_MAX_LENGTH, PHOTO_SIZES, PHOTO_SOURCE_MAX_EDGE, SMALL_COPY_MAX_BYTES, SMALL_COPY_MAX_EDGE } from '#shared/contracts/media'
+import { IMAGE_MAX_BYTES, IMAGE_MAX_PIXELS, IMAGE_MAX_SIDE, PHOTO_PLACEHOLDER_MAX_LENGTH, PHOTO_SIZES, PHOTO_SOURCE_MAX_EDGE, SMALL_COPY_MAX_BYTES, SMALL_COPY_MAX_EDGE } from '#shared/contracts/media'
 import type { Db, Statement } from '#server/utils/batch'
 import { requireOneChange, tryGuardedBatch } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import type { Actor } from '#server/features/identity'
 import { auditStatement } from '#server/features/platform'
-import { imageTooLarge, mediaNotAvailable, noFile, photoNotFound, photoRefused, smallCopyRefused, unsupportedImage } from './media.errors'
+import { imageTooLarge, imageTooManyPixels, mediaNotAvailable, noFile, photoNotFound, photoRefused, smallCopyRefused, unreadableImage, unsupportedImage } from './media.errors'
 import * as repo from './media.repository'
 import * as objectRepo from './media.objects.repository'
 import { imageSize, isImageType, isPlaceholder, mediaUrl, objectKeyFor, sha256Hex, sniffImageType, sourceKeyFor, TEMPORARY_TTL_MS } from './media.rules'
@@ -42,6 +42,13 @@ export function checkImage(file: UploadedFile | undefined): ImageType {
   return sniffed
 }
 
+/** A single image's (a logo, a poster) width, height and total pixels, from its header. A menu photo's files have their own sizes (`uploadPhoto`). */
+function checkPixels(data: Uint8Array, type: ImageType) {
+  const size = imageSize(data, type)
+  if (!size || size.width < 1 || size.height < 1) throw unreadableImage()
+  if (Math.max(size.width, size.height) > IMAGE_MAX_SIDE || size.width * size.height > IMAGE_MAX_PIXELS) throw imageTooManyPixels()
+}
+
 /** A poster's small copy (D310): a WebP of at most 480 px, both read from the bytes. */
 function checkSmallCopy(file: UploadedFile) {
   const type = checkImage(file)
@@ -60,8 +67,9 @@ function checkSmallCopy(file: UploadedFile) {
  */
 export async function uploadImage(db: Db, store: ObjectStore, actor: Actor, file: UploadedFile | undefined, smallCopy?: UploadedFile): Promise<MediaAsset> {
   const mimeType = checkImage(file)
-  const small = smallCopy && checkSmallCopy(smallCopy)
   const data = file!.data
+  checkPixels(data, mimeType)
+  const small = smallCopy && checkSmallCopy(smallCopy)
   const id = newId()
   const objectKey = objectKeyFor(actor.tenantId, mimeType)
   const now = new Date()

@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { IMAGE_MAX_BYTES } from '#shared/contracts/media'
+import { IMAGE_MAX_BYTES, IMAGE_MAX_PIXELS, IMAGE_MAX_SIDE } from '#shared/contracts/media'
 import type { Actor } from '#server/features/identity'
 import { auditEvents } from '#server/features/platform/platform.schema'
 import { mediaAssets, mediaObjectDeletions } from '#server/features/media/media.schema'
@@ -11,6 +11,7 @@ import { createTestDb, ensureTenant, TEST_TENANT } from '#server/tests/support/d
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
 import { isStaleWrite } from '#server/utils/batch'
+import { jpegBytes, pngBytes, webpBytes } from '#server/tests/support/images'
 import { interleaved } from '#server/tests/support/interleave'
 
 let db: Db
@@ -36,10 +37,9 @@ function memoryStore() {
 }
 let store: ReturnType<typeof memoryStore>
 
-const bytes = (...head: number[]) => new Uint8Array([...head, ...Array.from({ length: 32 }, (_, i) => i)])
-const PNG = bytes(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
-const JPEG = bytes(0xFF, 0xD8, 0xFF, 0xE0)
-const WEBP = new Uint8Array([...'RIFF'].map(c => c.charCodeAt(0)).concat([0, 0, 0, 0], [...'WEBPVP8 '].map(c => c.charCodeAt(0)), [1, 2, 3]))
+const PNG = pngBytes()
+const JPEG = jpegBytes()
+const WEBP = webpBytes()
 
 beforeEach(async () => {
   db = await createTestDb()
@@ -88,6 +88,37 @@ describe('uploading', () => {
     const big = new Uint8Array(IMAGE_MAX_BYTES + 1)
     big.set(PNG)
     await expectApiError(() => upload('image/png', big), 413, 'PAYLOAD_TOO_LARGE')
+    expect(store.objects.size).toBe(0)
+  })
+
+  it.each([
+    ['a 48 megapixel photo', jpegBytes(8064, 6048)],
+    ['a 50 megapixel photo', jpegBytes(8192, 6144)],
+    ['a wide panorama', jpegBytes(16_382, 3_900)],
+    ['the longest side', pngBytes(IMAGE_MAX_SIDE, 1)],
+    ['one pixel', webpBytes(1, 1)],
+  ])('takes %s', async (_, data) => {
+    await expect(upload(sniffImageType(data)!, data)).resolves.toMatchObject({ byteSize: data.length })
+  })
+
+  it.each([
+    ['too wide', pngBytes(IMAGE_MAX_SIDE + 1, 1)],
+    ['too high', jpegBytes(1, IMAGE_MAX_SIDE + 1)],
+    ['too large in all', webpBytes(10_000, IMAGE_MAX_PIXELS / 10_000 + 1)],
+  ])('refuses an image that is %s, says the limits, and stores nothing', async (_, data) => {
+    await expectApiError(() => upload(sniffImageType(data)!, data), 400, 'VALIDATION_FAILED', ['file'], 'This image has too many pixels. Use one of at most 16,384 px on each side and 67 megapixels.')
+    expect(store.objects.size).toBe(0)
+    expect(await db.select().from(mediaAssets)).toEqual([])
+  })
+
+  it.each([
+    ['a PNG cut after its first bytes', PNG.slice(0, 12)],
+    ['a PNG without its header chunk', new Uint8Array([...PNG.slice(0, 12), ...new Uint8Array(20)])],
+    ['a PNG of no width', pngBytes(0, 10)],
+    ['a JPEG without a frame', JPEG.slice(0, 8)],
+    ['a WebP of an unknown kind', new Uint8Array([...WEBP.slice(0, 12), ...new Uint8Array(20)])],
+  ])('refuses %s with a clear message, and stores nothing', async (_, data) => {
+    await expectApiError(() => upload(sniffImageType(data)!, data), 400, 'VALIDATION_FAILED', ['file'], 'This image can\'t be read. Try another one, or save it again as JPEG or PNG.')
     expect(store.objects.size).toBe(0)
   })
 

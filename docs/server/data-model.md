@@ -399,6 +399,7 @@ Built in step 3.2 (D57): `server/features/media/`, contract `shared/contracts/me
 | Bytes aren't JPEG/PNG/WebP, or don't match the claimed type (an SVG or HTML file renamed `.png`) | 415 `UNSUPPORTED_MEDIA`, nothing stored | ✔, real-server |
 | Over 5 MB | 413 `PAYLOAD_TOO_LARGE` (received bytes counted before parsing; header precheck and file validation too) | ✔, real-server |
 | No file, or an empty one | 400 `VALIDATION_FAILED` | ✔, real-server |
+| A single image over 16,384 px on a side or 67 megapixels, or whose header can't be read | 400 `VALIDATION_FAILED` on `file`, nothing stored | ✔ |
 | Storing the object fails | No row | ✔ |
 | Writing the row fails | The object is removed again | ✔ |
 | Two records attach the same upload at once | One wins; the other's batch fails its guard | ✔ (race) |
