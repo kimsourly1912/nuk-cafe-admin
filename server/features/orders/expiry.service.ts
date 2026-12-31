@@ -1,6 +1,7 @@
 import { PAYMENT_WINDOW_MINUTES } from '#shared/contracts/orders'
 import type { Db } from '#server/utils/batch'
 import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
+import { log } from '#server/utils/log'
 import { auditStatement } from '#server/features/platform'
 import * as repo from './orders.repository'
 
@@ -26,6 +27,7 @@ export interface ExpiryReport {
 
 export async function expireUnpaidOrders(db: Db, now = new Date()): Promise<ExpiryReport> {
   const report: ExpiryReport = { expired: 0, skipped: 0 }
+  const failures: { orderId: string, error: unknown }[] = []
   for (const order of await repo.findExpiredUnpaid(db, now, PER_RUN)) {
     try {
       await db.batch([
@@ -38,9 +40,14 @@ export async function expireUnpaidOrders(db: Db, now = new Date()): Promise<Expi
     }
     catch (error) {
       // The guard, or the event's unique version: someone else changed the order first.
-      if (!isStaleWrite(error) && !isUniqueViolation(error)) throw error
-      report.skipped++
+      if (isStaleWrite(error) || isUniqueViolation(error)) report.skipped++
+      else failures.push({ orderId: order.id, error })
     }
+  }
+  // One broken order never holds back the others, but the job still fails (`runJob` reports it).
+  if (failures.length) {
+    log('error', 'Some unpaid orders could not be expired', { ...report, orderIds: failures.map(failure => failure.orderId) })
+    throw failures[0]!.error
   }
   return report
 }
