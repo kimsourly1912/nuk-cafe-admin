@@ -13,12 +13,12 @@ import { log } from '#server/utils/log'
 import { maintenanceLimit } from '#server/utils/maintenance'
 import { toIso } from '#server/utils/time'
 import * as linkRepo from './notifications.links.repository'
-import { destinationBlocked, destinationNotFound, linkNotFound, linkUnusable } from './notifications.errors'
+import { botNotThere, destinationBlocked, destinationNotFound, linkNotFound, linkUnusable } from './notifications.errors'
 import * as repo from './notifications.repository'
 import { notificationRulesOf } from './notifications.delivery'
 import { sendStored } from './notifications.send'
 import { ORDER_CODE_PREFIX, useOrderReadyCode } from './notifications.customers'
-import { chatTitle, escapeHtml, hashLinkCode, isBlockedError, isGroup, linkUrl, newLinkCode, sendFailure, startCode, telegramMembershipChangedAt } from './notifications.rules'
+import { botMembership, canWriteInGroup, chatTitle, escapeHtml, hashLinkCode, isBlockedError, isGroup, linkUrl, newLinkCode, sendFailure, startCode, telegramMembershipChangedAt } from './notifications.rules'
 import type { TelegramSettings } from './notifications.settings'
 
 /**
@@ -127,11 +127,12 @@ export async function getLink(db: Db, actor: Actor, id: string, now = new Date()
   return linkOf(row, now)
 }
 
-/** The admin confirms the group a link brought: it's connected. */
-export async function confirmLink(db: Db, actor: Actor, id: string, now = new Date()): Promise<TelegramDestination> {
+/** The admin confirms the group a link brought: it's connected, if the bot can still write there. */
+export async function confirmLink(db: Db, api: Api, settings: TelegramSettings, actor: Actor, id: string, now = new Date()): Promise<TelegramDestination> {
   const row = await linkRepo.findLink(db, actor.tenantId, id)
   if (!row || row.createdBy !== actor.userId) throw linkNotFound()
-  if (row.status !== 'confirm' || !row.chatId || !row.chatTitle) throw linkUnusable()
+  if (row.status !== 'confirm' || row.expiresAt <= now || !row.chatId || !row.chatTitle) throw linkUnusable()
+  if (!canWriteInGroup(await botMembership(api, settings.botToken, row.chatId))) throw botNotThere(row.chatTitle)
   const destinationId = (await repo.findDestinationByChat(db, actor.tenantId, row.chatId))?.id ?? newId()
   // The chat first (the link points at it), then the link, guarded: a used or expired link undoes both.
   await runBatch(db, [
@@ -148,15 +149,14 @@ export async function cancelLink(db: Db, api: Api, actor: Actor, id: string, now
   const row = await linkRepo.findLink(db, actor.tenantId, id)
   if (!row || row.createdBy !== actor.userId) throw linkNotFound()
   const cancelled = await tryGuardedBatch(db, [linkRepo.cancelLinkStatement(db, actor.tenantId, id), requireOneChange(db)])
-  // The bot was added to that group for this link: it leaves, unless the group is connected anyway
-  // (by this cafe or another, D138).
-  if (cancelled && row.status === 'confirm' && row.chatId && !await repo.hasConnectedChatAcrossCafes(db, row.chatId)) {
-    await leaveQuietly(api, row.chatId)
-  }
+  // The bot was added to that group for this link.
+  if (cancelled && row.status === 'confirm' && row.chatId) await leaveUnlessUsed(db, api, row.chatId, now)
   return linkOf((await linkRepo.findLink(db, actor.tenantId, id))!, now)
 }
 
-async function leaveQuietly(api: Api, chatId: string) {
+/** The bot leaves a group unless a cafe has it connected or is about to confirm it: this one or another (D138). */
+async function leaveUnlessUsed(db: Db, api: Api, chatId: string, now: Date) {
+  if (await repo.hasConnectedChatAcrossCafes(db, chatId) || await linkRepo.isAwaitingConfirmAcrossCafes(db, chatId, now)) return
   try {
     await api.leaveChat(chatId)
   }
@@ -295,8 +295,8 @@ export async function sendTestMessage(db: Db, api: Api, actor: Actor, id: string
 }
 
 /**
- * Disconnect: nothing more goes there; the bot leaves a group unless another cafe still uses it
- * (D138). The row stays for the history.
+ * Disconnect: nothing more goes there; the bot leaves a group unless another cafe uses it or is
+ * about to (D138). The row stays for the history.
  */
 export async function disconnectDestination(db: Db, api: Api, actor: Actor, id: string, version: number, now = new Date()): Promise<void> {
   const row = await repo.findDestination(db, actor.tenantId, id)
@@ -306,5 +306,5 @@ export async function disconnectDestination(db: Db, api: Api, actor: Actor, id: 
     requireOneChange(db),
     auditStatement(db, actor, { action: repo.CHAT_DISCONNECT_ACTION, targetType: 'telegram_destination', targetId: id, metadata: { kind: row.kind } }),
   ], () => versionConflict('This Telegram chat'))
-  if (row.kind === 'group' && row.status === 'connected' && !await repo.hasConnectedChatAcrossCafes(db, row.chatId)) await leaveQuietly(api, row.chatId)
+  if (row.kind === 'group' && row.status === 'connected') await leaveUnlessUsed(db, api, row.chatId, now)
 }

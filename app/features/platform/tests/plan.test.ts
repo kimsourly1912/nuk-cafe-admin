@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { TenantPlan } from '#shared/contracts/plans'
 import { updateTenantPlanSchema } from '#shared/contracts/plans'
 import type { TenantDetail } from '#shared/contracts/tenants'
-import { locksCount, locksNames, ordersThisMonthText, overLimits, planChoices, planEndText, planFormSchema, planStateText, planText, toPlanBody, toPlanForm } from '../schemas/plan'
+import { locksCount, locksNames, ordersThisMonthText, overLimits, planChoices, planEndText, planFormSchema, planStateText, planText, smallerPlan, toPlanBody, toPlanForm } from '../schemas/plan'
 
 // A cafe's plan in the console (D328): the words, what is over a plan's limits, and the form.
 
@@ -27,6 +27,19 @@ it('shows this month\'s orders against Free\'s limit only where Free applies', (
   expect(ordersThisMonthText({ usage, plan: free })).toBe('212 of 300')
   expect(ordersThisMonthText({ usage, plan: plan({ state: 'ended', applies: 'free' }) })).toBe('212 of 300')
   expect(ordersThisMonthText({ usage, plan: plan() })).toBe('212')
+})
+
+it('a smaller plan allows less of something, or ends sooner', () => {
+  const values = { plan: 'business' as const, paidUntil: '2027-12-31', extraBranches: 2 }
+  const none = { plan: 'free' as const, paidUntil: null, extraBranches: 0 }
+  expect(smallerPlan(none, values)).toBe(true)
+  expect(smallerPlan({ ...values, plan: 'regular', extraBranches: 0 }, values)).toBe(true)
+  expect(smallerPlan({ ...values, extraBranches: 1 }, values)).toBe(true)
+  expect(smallerPlan({ ...values, paidUntil: '2027-12-30' }, values)).toBe(true)
+  expect(smallerPlan({ ...values, paidUntil: '2028-12-31' }, values)).toBe(false)
+  expect(smallerPlan({ ...values, extraBranches: 3 }, values)).toBe(false)
+  expect(smallerPlan(values, none)).toBe(false)
+  expect(smallerPlan(values, values)).toBe(false)
 })
 
 describe('what is over a plan\'s limits', () => {

@@ -51,7 +51,8 @@ async function confirm() {
     polling.pause()
     emit('close', true)
   }
-  else if (result.status === 'error') status.value = 'expired'
+  // Any other refusal (the bot can't post there anymore) keeps the channel here, to fix it and connect again.
+  else if (result.status === 'error' && result.error.code === 'CHANNEL_LINK_UNUSABLE') status.value = 'expired'
 }
 
 async function close() {

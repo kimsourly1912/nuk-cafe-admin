@@ -342,6 +342,18 @@ describe('placing an order', () => {
     expect(await page.getByText('Check Your orders for your earlier order.').count()).toBe(0)
   })
 
+  it('without a confirmed email at a full branch: says so and offers to confirm it, and keeps the cart (D333)', async () => {
+    const { page } = await open('/c/nuk')
+    await addToOrder(page, 'Banana Bread')
+    await reviewOrder(page)
+    await page.getByLabel('Your name').fill('Full branch')
+    await page.route('**/api/c/nuk/shop/orders', route => route.fulfill({ status: 409, json: { data: { code: 'EMAIL_NOT_CONFIRMED', message: 'This branch has many unpaid orders waiting right now. Confirm your email to place yours, or order at the counter.' } } }))
+    await button(page, 'Place order · $2.25').click()
+    const alert = page.getByRole('alert').filter({ hasText: 'Confirm your email to place yours, or order at the counter.' })
+    expect(await alert.getByRole('link', { name: 'Confirm email' }).getAttribute('href')).toMatch(/^\/verify-email\?/)
+    await page.getByRole('listitem', { name: 'Banana Bread' }).waitFor()
+  })
+
   it('gives changed guest input a new key, keeps the warning when the buyer signs in, and forgets it at sign-out', async () => {
     const { page } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')

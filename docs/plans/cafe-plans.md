@@ -58,10 +58,10 @@ What a cafe has over the limits of the plan that applies now stops working until
 | Counter | Only what a paused cafe's counter does: the counter part of `shared/contracts/paused-cafe.ts`. The rest is 403 `BRANCH_LOCKED` | 403 `STAFF_LOCKED` at every branch of this cafe. They stay signed in and read "Ask the cafe's owner". Another cafe is untouched |
 | Admin | Settings, tables and layout can be read, not changed. Reports and refunds go on as the plan allows | The owner can change or disable them; the next person then opens |
 
-- **Where it is asked:** in the access check after the role (`authorizeBranch`), `unlockedBranch()` on the admin's branch routes, the checkout and the default branch. An order is placed in one write with the plan row's version, so a plan made smaller in the same moment is seen; after an unrelated change it is tried again, not refused.
+- **Where it is asked:** in the access check after the role (`authorizeBranch`), `unlockedBranch()` on the admin's branch routes, the checkout and the default branch. An order is placed in one write with the plan row's version, so a plan made smaller in the same moment is seen, also when it only decided a promotion's price (D333); after an unrelated change it is tried again, not refused.
 - **Reads:** none extra for the first branch and the first two people in the cafe, whom even Free never locks; else one read of the plan. The public menu page may be 60 seconds old; the order's own check never is.
 - **Every cafe route is decided** for a locked branch and a locked person in `server/tests/plan-lock-routes.test.ts`: a new route fails there until someone decides.
-- **The screens:** the Plan page and the strip say what is locked; Branches and Staff mark it and say why; the console names what a plan would lock before saving it (`GET /api/platform/tenants/{id}/plan/preview`).
+- **The screens:** the Plan page and the strip say what is locked; Branches and Staff mark it and say why; the console names what a plan would lock before saving it (`GET /api/platform/tenants/{id}/plan/preview`). While that answer failed, a smaller plan can't be saved: **Try again** (D333).
 
 ## Steps
 

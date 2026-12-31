@@ -1,8 +1,8 @@
-import { and, asc, eq, getTableColumns, lt, ne } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, gt, lt, ne } from 'drizzle-orm'
 import type { ChannelLinkStatus } from '#shared/contracts/marketing'
 import type { Db, Statement } from '#server/utils/batch'
 import { deleteOldest } from '#server/utils/batch'
-import { byId, firstRow } from '#server/utils/query'
+import { byId, firstRow, hasAny } from '#server/utils/query'
 import { advanceConnectCodeStatement, cancellableConnectCode } from '#server/utils/connect-codes'
 import { marketingChannelLinks } from './marketing.schema'
 
@@ -23,6 +23,11 @@ export async function findLink(db: Db, tenantId: string, id: string): Promise<Li
 /** Across cafes: the webhook only knows the hashed code. */
 export async function findLinkByCode(db: Db, codeHash: string): Promise<LinkRow | undefined> {
   return firstRow(db.select(linkColumns).from(marketingChannelLinks).where(eq(marketingChannelLinks.codeHash, codeHash)))
+}
+
+/** Across cafes: whether any cafe is about to confirm this channel. Uses marketing_channel_links_expires_idx: only live codes are read. */
+export function isAwaitingConfirmAcrossCafes(db: Db, chatId: string, now: Date): Promise<boolean> {
+  return hasAny(db, marketingChannelLinks, and(gt(marketingChannelLinks.expiresAt, now), eq(marketingChannelLinks.status, 'confirm'), eq(marketingChannelLinks.chatId, chatId)))
 }
 
 // --- Write statements ---

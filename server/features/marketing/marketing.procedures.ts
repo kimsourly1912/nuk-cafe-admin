@@ -51,7 +51,7 @@ export const adminMarketingProcedures = api.admin.marketing.router({
         .use(admin({ settings: ['manage'] }))
         .use(includes('promotions'))
         .use(telegram())
-        .handler(({ context }) => confirmChannelLink(useDb(), context.actor, codeIdOf(context.event))),
+        .handler(({ context }) => confirmChannelLink(useDb(), context.telegram.api, context.telegram.settings, context.actor, codeIdOf(context.event))),
     },
   },
 

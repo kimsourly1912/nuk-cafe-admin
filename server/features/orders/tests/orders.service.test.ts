@@ -4,6 +4,7 @@ import type { CreateItemInput, MenuItem } from '#shared/contracts/menu-items'
 import type { ModifierGroup } from '#shared/contracts/menu-modifiers'
 import type { OrderLineInput, PlaceOrderInput } from '#shared/contracts/orders'
 import { archiveTable, createTable, pauseBranch, resumeBranch, updateBranchSettings } from '#server/features/branches'
+import { branches } from '#server/features/branches/branches.schema'
 import * as branchRepo from '#server/features/branches/branches.repository'
 import type { Actor, BranchActor } from '#server/features/identity'
 import { archiveItem, createAvailabilityRule, updateAvailabilityRule, updateModifier, updatePromotion, archiveModifier, archiveOptionValue, createPromotion, endPromotion, createCategory, createItem, createModifierGroup, createOptionSet, publishItem, setSoldOut, updateItem } from '#server/features/menu'
@@ -428,6 +429,37 @@ describe('checkout state at commit', () => {
     const fields = { name: 'Lunch', description: '', discount: { kind: 'percent' as const, percent: 20 }, scope: 'menu' as const, itemIds: [], categoryIds: [], branchIds: [branchId], startsOn: '2026-09-28', endsOn: null, posterId: null, publish: true }
     const promotion = await createPromotion(db, admin, fields, crypto.randomUUID(), NOON)
     await rejectAfter(() => updatePromotion(db, admin, promotion.id, { ...fields, version: promotion.version, discount: { kind: 'percent', percent: 30 } }, NOON), 'PRICES_CHANGED', { expectedTotalMinor: 820 })
+  })
+
+  describe('the cafe\'s plan changing with a promotion on (D328)', () => {
+    // One branch, which every plan keeps open: only the promotion's price depends on the plan.
+    beforeEach(async () => {
+      await db.update(branches).set({ status: 'archived' }).where(eq(branches.id, otherBranch))
+      await createPromotion(db, admin, { name: 'Lunch', description: '', discount: { kind: 'percent', percent: 20 }, scope: 'menu', itemIds: [], categoryIds: [], branchIds: [branchId], startsOn: '2026-09-28', endsOn: null, posterId: null, publish: true }, crypto.randomUUID(), NOON)
+    })
+
+    it('refuses the promotion\'s price when the new plan has no promotions', async () => {
+      await rejectAfter(() => setPlan(db, 'free'), 'PRICES_CHANGED', { expectedTotalMinor: 820 })
+    })
+
+    it('refuses the full price when the new plan brings the promotion back', async () => {
+      await setPlan(db, 'free')
+      await rejectAfter(() => setPlan(db, 'regular'), 'PRICES_CHANGED')
+    })
+
+    it('a renewal that keeps the price refuses nothing', async () => {
+      const on = beforeCheckoutCommit(() => setPlan(db, 'business', { paidUntil: '2098-12-31' }))
+      const { orderId } = await place(sokha, { expectedTotalMinor: 820 }, NOON, crypto.randomUUID(), on)
+      expect((await getOrder(db, sokha, orderId)).totalMinor).toBe(820)
+      expect(await orderCount()).toBe(1)
+    })
+
+    it('reads the plan once', async () => {
+      const client = (db as unknown as { $client: { execute: (query: { sql: string }) => Promise<unknown> } }).$client
+      const read = vi.spyOn(client, 'execute')
+      await place(sokha, { expectedTotalMinor: 820 })
+      expect(read.mock.calls.filter(([query]) => query.sql.includes('from "tenant_plans"'))).toHaveLength(1)
+    })
   })
 
   it('rolls back if time crosses the last-order minute before commit', async () => {

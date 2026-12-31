@@ -74,7 +74,7 @@ Times of day (happy hour), "buy one get one", a minimum order, codes customers t
 1. Marketing → **Channels** → **Connect a channel**: the dialog makes a one-time code (`/connect ABCD2345EF`, 15 minutes; only its hash is stored).
 2. **Open Telegram** (`https://t.me/<bot>?startchannel&admin=post_messages+delete_messages`): the admin picks the channel and adds the bot as an admin that can post. That link carries nothing back to us, hence the code.
 3. The admin posts the code in the channel. The webhook gets it as `channel_post`, checks the bot may post there (`getChatMember`), deletes the post and moves the code to **confirm** with the channel's title, @username and subscribers.
-4. **Connect channel** in the dialog. Closing at that point cancels it, and the bot leaves the channel.
+4. **Connect channel** in the dialog, which asks Telegram again whether the bot may post there (D333). Closing at that point cancels it, and the bot leaves the channel, unless a cafe has it connected or is confirming it.
 
 The webhook must receive `channel_post`: making a code adds it to the webhook's `allowed_updates` when it's missing (same address and secret).
 

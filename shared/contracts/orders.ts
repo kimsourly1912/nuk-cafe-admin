@@ -25,8 +25,8 @@ export const QUOTE_TTL_MINUTES = 10
 export const PAYMENT_WINDOW_MINUTES = 30
 /** Unpaid orders one customer may have at once (owner, 2026-09-29). */
 export const MAX_UNPAID_ORDERS = 2
-/** Unpaid guest orders one branch may have waiting at once, over all its guests (D327). */
-export const MAX_WAITING_GUEST_ORDERS = 30
+/** Unpaid orders of guests and of accounts without a confirmed email that one branch may have waiting at once (D327, D333). */
+export const MAX_WAITING_UNCONFIRMED_ORDERS = 30
 
 /**
  * An order's life (D45): placed and waiting for payment, then (at the counter, step 6.3) preparing,
@@ -764,7 +764,7 @@ export const shopOrdersContract = {
     path: '/c/{slug}/shop/orders',
     tags: SHOP,
     summary: 'Place an order',
-    description: 'A mismatch with `expectedTotalMinor` or the supplied `expectedUnitPricesMinor` is 409 `PRICES_CHANGED`. A customer\'s daily limit in this cafe is 429 `DAILY_LIMIT_REACHED`, without `Retry-After`: it resets at midnight in Phnom Penh. A guest\'s order at a branch with too many unpaid guest orders waiting is 409 `GUEST_ORDERS_FULL`: signing in or ordering at the counter still works.',
+    description: 'A mismatch with `expectedTotalMinor` or the supplied `expectedUnitPricesMinor` is 409 `PRICES_CHANGED`. A customer\'s daily limit in this cafe is 429 `DAILY_LIMIT_REACHED`, without `Retry-After`: it resets at midnight in Phnom Penh. At a branch with too many unpaid orders of guests and accounts without a confirmed email waiting, the next is 409: `GUEST_ORDERS_FULL` for a guest, `EMAIL_NOT_CONFIRMED` for an account. A customer with a confirmed email and the counter are never refused by it.',
     successStatus: 201,
     spec: operation => ({
       ...operation,

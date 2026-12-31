@@ -1,13 +1,15 @@
 import type { Api } from 'grammy'
 import { GrammyError, InputFile } from 'grammy'
-import type { Message, Update } from 'grammy/types'
+import { isError } from 'h3'
+import type { ChatMember, Message, Update } from 'grammy/types'
+import type { Promotion } from '#shared/contracts/menu-promotions'
 import type { ChannelLink, CreatePostsInput, MarketingChannel, MarketingPost, NewChannelLink, PostVersionInput } from '#shared/contracts/marketing'
 import { afterLastDayText, CHANNEL_LINK_MINUTES, POST_MAX_ATTEMPTS, POST_SCHEDULE_MAX_DAYS, postMenuUrl } from '#shared/contracts/marketing'
 import { activeTenantById } from '#server/features/identity'
 import type { Actor } from '#server/features/identity'
 import { cafeToday } from '#server/features/branches'
 import { getPromotion } from '#server/features/menu'
-import { telegramMembershipChangedAt } from '#server/features/notifications'
+import { botMembership, telegramMembershipChangedAt } from '#server/features/notifications'
 import type { TelegramSettings } from '#server/features/notifications'
 import { planIncludes } from '#server/features/plans'
 import { auditStatement, retryDelayMs, withIdempotency } from '#server/features/platform'
@@ -20,7 +22,7 @@ import { maintenanceLimit } from '#server/utils/maintenance'
 import { toIso } from '#server/utils/time'
 import * as postRepo from './marketing.posts.repository'
 import * as linkRepo from './marketing.links.repository'
-import { channelChanged, channelLinkNotFound, channelLinkUnusable, channelNotFound, channelRemoved, postChanged, postNotFailed, postNotFound, postNotPending, postTimeInvalid, promotionNotRunning } from './marketing.errors'
+import { botCannotPost, channelChanged, channelLinkNotFound, channelLinkUnusable, channelNotFound, channelRemoved, postChanged, postNotFailed, postNotFound, postNotPending, postTimeInvalid, promotionNotRunning } from './marketing.errors'
 import * as repo from './marketing.repository'
 import { addBotUrl, connectCode, escapeHtml, hashChannelCode, isChannel, newChannelCode, PAUSED_POST_REASON, PLAN_POST_REASON, postUrl } from './marketing.rules'
 
@@ -127,10 +129,14 @@ export async function getChannelLink(db: Db, actor: Actor, id: string, now = new
   return linkOf(await ownLink(db, actor, id), now)
 }
 
-/** The admin confirms the channel the code was posted in: it's connected. */
-export async function confirmChannelLink(db: Db, actor: Actor, id: string, now = new Date()): Promise<MarketingChannel> {
+/** Whether the bot may post in a channel. */
+const canPost = (bot: ChatMember | null) => bot?.status === 'administrator' && bot.can_post_messages !== false
+
+/** The admin confirms the channel the code was posted in: it's connected, if the bot can still post there. */
+export async function confirmChannelLink(db: Db, api: Api, settings: TelegramSettings, actor: Actor, id: string, now = new Date()): Promise<MarketingChannel> {
   const row = await ownLink(db, actor, id)
-  if (row.status !== 'confirm' || !row.chatId || !row.chatTitle) throw channelLinkUnusable()
+  if (row.status !== 'confirm' || row.expiresAt <= now || !row.chatId || !row.chatTitle) throw channelLinkUnusable()
+  if (!canPost(await botMembership(api, settings.botToken, row.chatId))) throw botCannotPost(row.chatTitle)
   const channelId = (await repo.findChannelByExternal(db, actor.tenantId, row.chatId))?.id ?? newId()
   // The channel first (the code points at it), then the code, guarded: a used or expired code undoes both.
   await runBatch(db, [
@@ -142,7 +148,9 @@ export async function confirmChannelLink(db: Db, actor: Actor, id: string, now =
   return channelOf((await repo.findChannel(db, actor.tenantId, channelId))!)
 }
 
-async function leaveQuietly(api: Api, chatId: string) {
+/** The bot leaves a channel unless a cafe has it connected or is about to confirm it: this one or another. */
+async function leaveUnlessUsed(db: Db, api: Api, chatId: string, now: Date) {
+  if (await repo.hasConnectedChannelAcrossCafes(db, chatId) || await linkRepo.isAwaitingConfirmAcrossCafes(db, chatId, now)) return
   try {
     await api.leaveChat(chatId)
   }
@@ -155,11 +163,11 @@ async function leaveQuietly(api: Api, chatId: string) {
 export async function cancelChannelLink(db: Db, api: Api, actor: Actor, id: string, now = new Date()): Promise<ChannelLink> {
   const row = await ownLink(db, actor, id)
   const cancelled = await tryGuardedBatch(db, [linkRepo.cancelLinkStatement(db, actor.tenantId, id), requireOneChange(db)])
-  if (cancelled && row.status === 'confirm' && row.chatId && !await repo.hasConnectedChannelAcrossCafes(db, row.chatId)) await leaveQuietly(api, row.chatId)
+  if (cancelled && row.status === 'confirm' && row.chatId) await leaveUnlessUsed(db, api, row.chatId, now)
   return linkOf((await linkRepo.findLink(db, actor.tenantId, id))!, now)
 }
 
-/** Nothing more is posted there; the bot leaves the channel unless another cafe still uses it. Its posts stay. */
+/** Nothing more is posted there; the bot leaves the channel unless another cafe uses it or is about to. Its posts stay. */
 export async function disconnectChannel(db: Db, api: Api, actor: Actor, id: string, version: number, now = new Date()): Promise<void> {
   const row = await repo.findChannel(db, actor.tenantId, id)
   if (!row || row.status === 'disconnected') throw channelNotFound()
@@ -168,19 +176,15 @@ export async function disconnectChannel(db: Db, api: Api, actor: Actor, id: stri
     requireOneChange(db),
     audit(db, actor, 'channel.disconnect', 'marketing_channel', id),
   ], channelChanged)
-  if (row.status === 'connected' && !await repo.hasConnectedChannelAcrossCafes(db, row.externalId)) await leaveQuietly(api, row.externalId)
+  if (row.status === 'connected') await leaveUnlessUsed(db, api, row.externalId, now)
 }
-
-/** The bot's own id is the token's first part (`123456:ABC…`). */
-const botIdOf = (settings: TelegramSettings) => Number(settings.botToken.split(':')[0])
 
 async function useCode(db: Db, api: Api, settings: TelegramSettings, post: Message, code: string, now: Date) {
   const chat = post.chat
   const link = await linkRepo.findLinkByCode(db, await hashChannelCode(code))
   if (!link || link.status !== 'waiting' || link.expiresAt <= now) return
   // The bot must be able to post there; otherwise the code waits (the dialog says what to check).
-  const rights = await api.getChatMember(chat.id, botIdOf(settings)).catch(() => null)
-  if (rights?.status !== 'administrator' || rights.can_post_messages === false) {
+  if (!canPost(await botMembership(api, settings.botToken, chat.id).catch(() => null))) {
     log('info', 'Telegram: a channel posted a connect code but the bot can\'t post there')
     return
   }
@@ -370,6 +374,26 @@ async function send(api: Api, chatId: string, message: postRepo.PostRow['message
   return api.sendMessage(chatId, message.html, { ...options, link_preview_options: { is_disabled: true } })
 }
 
+type PostCheck
+  = | { stop: 'cancelled' | 'failed', reason: string }
+    | { promotion: Promotion, channel: repo.ChannelRow }
+
+/** Whether a due post may still go out, and what it needs. Throws when something can't be read: that isn't an answer. */
+async function checkPost(db: Db, row: postRepo.PostJobRow, now: Date): Promise<PostCheck> {
+  // A paused cafe's customers can't order: nothing invites them (D319).
+  if (!await activeTenantById(db, row.tenantId)) return { stop: 'cancelled', reason: PAUSED_POST_REASON }
+  // Without promotions in the cafe's plan, the post's price isn't the menu's anymore (D328).
+  if (!await planIncludes(db, row.tenantId, 'promotions', now)) return { stop: 'cancelled', reason: PLAN_POST_REASON }
+  const promotion = await getPromotion(db, row.tenantId, row.promotionId, now).catch((error: unknown) => {
+    if (isError(error) && error.statusCode === 404) return undefined
+    throw error
+  })
+  if (!promotion || (promotion.phase !== 'live' && promotion.phase !== 'scheduled')) return { stop: 'cancelled', reason: 'The promotion ended before this post went out.' }
+  const channel = await repo.findChannel(db, row.tenantId, row.channelId)
+  if (channel?.status !== 'connected') return { stop: 'failed', reason: channel?.status === 'removed' ? 'The bot is no longer an admin of this channel.' : 'This channel was disconnected.' }
+  return { promotion, channel }
+}
+
 /**
  * Sends the posts that are due (`ids`: only those, e.g. right after Post now). Each is claimed
  * first, so overlapping runs never send one twice at once. Before sending, the cafe must not be
@@ -387,26 +411,23 @@ export async function deliverDuePosts(db: Db, api: Api, readObject: ReadObject, 
     if (!row) continue
     const token = row.claimToken
     const attempt = row.attempts
-    // A paused cafe's customers can't order: nothing invites them (D319).
-    if (!await activeTenantById(db, row.tenantId)) {
-      if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: 'cancelled', reason: PAUSED_POST_REASON })) report.cancelled++
+    let check: PostCheck
+    try {
+      check = await checkPost(db, row, current)
+    }
+    catch (error) {
+      // Our own trouble says nothing about the post, and Telegram wasn't asked: the try is given back.
+      // If this can't be saved either, the claim runs out and the post is due again.
+      log('warn', 'Telegram: a post could not be checked', { postId: row.id, error })
+      const retried = await postRepo.settlePost(db, row.tenantId, row.id, token, { attempts: attempt - 1, nextAttemptAt: new Date(current.getTime() + MINUTE) }).catch(() => false)
+      if (retried) report.retried++
       continue
     }
-    // Without promotions in the cafe's plan, the post's price isn't the menu's anymore (D328).
-    if (!await planIncludes(db, row.tenantId, 'promotions', current)) {
-      if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: 'cancelled', reason: PLAN_POST_REASON })) report.cancelled++
+    if ('stop' in check) {
+      if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: check.stop, reason: check.reason })) report[check.stop]++
       continue
     }
-    const promotion = await getPromotion(db, row.tenantId, row.promotionId, current).catch(() => undefined)
-    if (!promotion || (promotion.phase !== 'live' && promotion.phase !== 'scheduled')) {
-      if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: 'cancelled', reason: 'The promotion ended before this post went out.' })) report.cancelled++
-      continue
-    }
-    const channel = await repo.findChannel(db, row.tenantId, row.channelId)
-    if (!channel || channel.status !== 'connected') {
-      if (await postRepo.settlePost(db, row.tenantId, row.id, token, { status: 'failed', reason: channel?.status === 'removed' ? 'The bot is no longer an admin of this channel.' : 'This channel was disconnected.' })) report.failed++
-      continue
-    }
+    const { promotion, channel } = check
     try {
       const poster = row.message.photoKey ? await readPoster(readObject, promotion.poster?.url) : null
       const sent = await send(api, channel.externalId, row.message, poster)

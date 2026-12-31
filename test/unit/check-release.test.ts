@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { loadNuxtConfig } from 'nuxt/kit'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ACCOUNT_RATE_LIMIT_RULES, accountRateLimit, RATE_LIMIT_RULES, rateLimitRule } from '#server/utils/rate-limit'
 import { COST_GROUPS } from '#server/utils/cost-groups'
 import { builtRuntimeConfig, builtSecrets, featureProblems, limitNames, wranglerProblems } from '../../scripts/check-release.mjs'
@@ -25,7 +25,9 @@ async function built(envName: string): Promise<Wrangler> {
   const { hub } = config as unknown as { hub: { db: { connection: { databaseId: string } }, blob: { bucketName: string } } }
   return {
     ...config.nitro.cloudflare?.wrangler as unknown as Wrangler,
-    d1_databases: [{ binding: 'DB', database_id: hub.db.connection.databaseId }],
+    main: 'index.mjs',
+    assets: { binding: 'ASSETS', directory: '../public' },
+    d1_databases: [{ binding: 'DB', database_id: hub.db.connection.databaseId, migrations_table: '_hub_migrations', migrations_dir: 'db/migrations/sqlite/' }],
     r2_buckets: [{ binding: 'BLOB', bucket_name: hub.blob.bucketName }],
   }
 }
@@ -43,6 +45,22 @@ describe('the release check (D327)', () => {
         expect(wrong.some(problem => problem.includes(part)), part).toBe(true)
       }
     }
+  })
+
+  it('refuses a setting it does not know, and a command to run', () => {
+    expect(problems({ ...staging, build: { command: 'node anything.mjs' } })).toEqual(['Wrangler setting build is not in this check\'s list'])
+    expect(problems({ ...staging, services: [], env: {} })).toEqual(['Wrangler setting services is not in this check\'s list', 'Wrangler setting env is not in this check\'s list'])
+  })
+
+  it.each<[string, Partial<Wrangler>]>([
+    ['another Worker file', { main: '../other.mjs' }],
+    ['no Worker file', { main: undefined }],
+    ['other public files', { assets: { binding: 'ASSETS', directory: '../..' } }],
+    ['one more assets setting', { assets: { binding: 'ASSETS', directory: '../public', run_worker_first: true } }],
+    ['another migrations folder', { d1_databases: [{ ...(staging.d1_databases as object[])[0], migrations_dir: '../../other' }] }],
+    ['another migrations table', { d1_databases: [{ ...(staging.d1_databases as object[])[0], migrations_table: 'other' }] }],
+  ])('refuses %s', (_, change) => {
+    expect(problems({ ...staging, ...change })).toHaveLength(1)
   })
 
   it('finds every limit the rules use', () => {
@@ -167,6 +185,18 @@ describe('the release check (D327)', () => {
       expect(builtRuntimeConfig('const a={b:1};const c={app:{baseURL:"/",note:"a } and a \\" quote"},public:{studio:!1},ai:{enabled:!0}},d={e:{}}')).toEqual({ app: { baseURL: '/', note: 'a } and a " quote' }, public: { studio: false }, ai: { enabled: true } })
       expect(builtRuntimeConfig('const c = {\n"app": {\n"baseURL": "/"\n},\n"ai": {"enabled": false}\n}')).toEqual({ app: { baseURL: '/' }, ai: { enabled: false } })
       expect(builtRuntimeConfig('export const other = {}')).toBeUndefined()
+    })
+
+    it('never runs what a built file holds: a config that isn\'t only plain values is not read', () => {
+      const ran = vi.fn()
+      vi.stubGlobal('ran', ran)
+      for (const value of ['ran()', '(()=>{ran()})()', 'this.constructor.constructor("ran()")()', '`${ran()}`', '[...ran()]']) {
+        expect(builtRuntimeConfig(`const c={app:{baseURL:"/"},ai:${value}}`), value).toBeUndefined()
+      }
+      expect(builtRuntimeConfig('const c={app:{baseURL:"/"},get ai(){return ran()}}')).toBeUndefined()
+      expect(builtRuntimeConfig('const c={app:{baseURL:"/"},[ran()]:1}')).toBeUndefined()
+      expect(ran).not.toHaveBeenCalled()
+      vi.unstubAllGlobals()
     })
   })
 

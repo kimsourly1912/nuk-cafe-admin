@@ -1,7 +1,7 @@
 import { Api } from 'grammy'
 import type { Update } from 'grammy/types'
 import { eq } from 'drizzle-orm'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OrderSource } from '#shared/contracts/marketing'
 import type { CreatePromotionInput } from '#shared/contracts/menu-promotions'
 import { defaultCaption, postMenuUrl } from '#shared/contracts/marketing'
@@ -123,11 +123,18 @@ const promotionInput = (over: Partial<CreatePromotionInput> = {}): CreatePromoti
   ...over,
 })
 
+const confirm = (actor: Actor, id: string, at = NOW) => confirmChannelLink(db, telegram.api, SETTINGS, actor, id, at)
+/** The channel's code was posted: it waits for `actor` to confirm. */
+async function awaitingConfirm(actor: Actor, at = NOW) {
+  const link = await createChannelLink(db, telegram.api, actor, SETTINGS, at)
+  await handleChannelUpdate(db, telegram.api, SETTINGS, channelPost(link.command), at)
+  return link
+}
 /** Connects the test channel to `actor`'s cafe through the code flow. */
 async function connect(actor: Actor, chat: object = channel, at = NOW) {
   const link = await createChannelLink(db, telegram.api, actor, SETTINGS, at)
   await handleChannelUpdate(db, telegram.api, SETTINGS, channelPost(link.command, chat), at)
-  return confirmChannelLink(db, actor, link.id, at)
+  return confirm(actor, link.id, at)
 }
 
 const postInput = (channelIds: string[], over: Partial<{ caption: string, withPoster: boolean, at: string | null }> = {}) => ({ channelIds, caption: 'Coffee week: 20% off <3', withPoster: true, at: null, ...over })
@@ -190,12 +197,12 @@ describe('connecting a channel', () => {
     // Nothing is connected until the admin confirms.
     expect(await listChannels(db, TEST_TENANT)).toEqual([])
 
-    const connected = await confirmChannelLink(db, admin, link.id, NOW)
+    const connected = await confirm(admin, link.id)
     expect(connected).toMatchObject({ kind: 'telegram_channel', title: 'NUK Cafe News', username: 'nukcafe', subscriberCount: 1250, status: 'connected', connectedBy: 'Admin' })
     expect(await getChannelLink(db, admin, link.id, NOW)).toMatchObject({ status: 'connected', channelId: connected.id })
     expect(await listChannels(db, TEST_TENANT)).toHaveLength(1)
     // A code works once.
-    await expectApiError(() => confirmChannelLink(db, admin, link.id, NOW), 409, 'CHANNEL_LINK_UNUSABLE')
+    await expectApiError(() => confirm(admin, link.id), 409, 'CHANNEL_LINK_UNUSABLE')
   })
 
   it('leaves every cafe\'s old codes to the daily job: a Connect request deletes none (N9)', async () => {
@@ -235,12 +242,12 @@ describe('connecting a channel', () => {
     const link = await createChannelLink(db, telegram.api, admin, SETTINGS, NOW)
     const colleague: Actor = { userId: (await createAdmin(db)).userId, tenantId: TEST_TENANT, role: 'owner' }
     await expectApiError(() => getChannelLink(db, colleague, link.id, NOW), 404, 'NOT_FOUND')
-    await expectApiError(() => confirmChannelLink(db, { ...theirs }, link.id, NOW), 404, 'NOT_FOUND')
+    await expectApiError(() => confirm({ ...theirs }, link.id), 404, 'NOT_FOUND')
 
     await handleChannelUpdate(db, telegram.api, SETTINGS, channelPost(link.command), NOW)
     expect((await cancelChannelLink(db, telegram.api, admin, link.id, NOW)).status).toBe('cancelled')
     expect(telegram.of('leaveChat')).toHaveLength(1)
-    await expectApiError(() => confirmChannelLink(db, admin, link.id, NOW), 409, 'CHANNEL_LINK_UNUSABLE')
+    await expectApiError(() => confirm(admin, link.id), 409, 'CHANNEL_LINK_UNUSABLE')
   })
 
   it('marks the channel removed when the bot is removed or demoted, and reconnects it', async () => {
@@ -294,6 +301,45 @@ describe('connecting a channel', () => {
     expect(telegram.of('leaveChat')).toHaveLength(1)
     // Another cafe's channel is not found.
     await expectApiError(() => disconnectChannel(db, telegram.api, admin, theirsChannel.id, 1, NOW), 404, 'NOT_FOUND')
+  })
+
+  it('keeps the bot in a channel another cafe is still confirming, until its code runs out', async () => {
+    const ours = await connect(admin)
+    const link = await awaitingConfirm(admin)
+    const theirLink = await awaitingConfirm(theirs)
+    await disconnectChannel(db, telegram.api, admin, ours.id, ours.version, NOW)
+    await cancelChannelLink(db, telegram.api, admin, link.id, NOW)
+    expect(telegram.of('leaveChat')).toHaveLength(0)
+    expect(await confirm(theirs, theirLink.id)).toMatchObject({ status: 'connected' })
+
+    // Another channel, where their code ran out: nobody needs the bot there.
+    const elsewhere = { ...channel, id: -1009, title: 'Elsewhere', username: undefined }
+    const connected = await connect(admin, elsewhere)
+    const old = await createChannelLink(db, telegram.api, theirs, SETTINGS, NOW)
+    await handleChannelUpdate(db, telegram.api, SETTINGS, channelPost(old.command, elsewhere), NOW)
+    await disconnectChannel(db, telegram.api, admin, connected.id, connected.version, later(16))
+    expect(telegram.of('leaveChat').map(call => call.payload?.chat_id)).toEqual(['-1009'])
+  })
+
+  it('asks Telegram again at confirm: a bot that can\'t post connects nothing, and the code still works after it can', async () => {
+    const link = await awaitingConfirm(admin)
+    const user = { id: 777, is_bot: true, first_name: 'Bot' }
+    const answers: [Answer, number, string][] = [
+      [{ ok: true, result: { status: 'left', user } }, 409, 'CHANNEL_REMOVED'],
+      [{ ok: true, result: { status: 'member', user } }, 409, 'CHANNEL_REMOVED'],
+      [{ ok: true, result: { status: 'administrator', can_post_messages: false, user } }, 409, 'CHANNEL_REMOVED'],
+      [{ ok: false, error_code: 403, description: 'Forbidden: bot was kicked from the channel chat' }, 409, 'CHANNEL_REMOVED'],
+      // Telegram's own trouble says nothing about the bot.
+      [{ ok: false, error_code: 500, description: 'Internal Server Error' }, 424, 'TELEGRAM_UNAVAILABLE'],
+      [{ ok: false, error_code: 429, description: 'Too Many Requests: retry after 7', parameters: { retry_after: 7 } }, 429, 'TELEGRAM_RATE_LIMITED'],
+    ]
+    for (const [answer, status, code] of answers) {
+      telegram.answers.getChatMember = () => answer
+      await expectApiError(() => confirm(admin, link.id), status, code)
+    }
+    expect(await listChannels(db, TEST_TENANT)).toEqual([])
+    delete telegram.answers.getChatMember
+    expect(await confirm(admin, link.id)).toMatchObject({ status: 'connected' })
   })
 })
 
@@ -463,6 +509,22 @@ describe('delivery', () => {
     const failed = (await listPosts(db, TEST_TENANT, promotionId))[0]!
     expect(await retryPost(db, admin, post.id, { version: failed.version }, now)).toMatchObject({ status: 'pending', attempts: 0, reason: null })
     expect(await deliverDuePosts(db, telegram.api, readObject, now)).toMatchObject({ sent: 1 })
+  })
+
+  it.each(['organization', 'tenant_plans', 'menu_promotions', 'marketing_channels'])('a database error reading %s doesn\'t end a post: it goes out a minute later', async (table) => {
+    const { post } = await onePost()
+    let down = true
+    interface Client { execute: (this: Client, query: { sql: string }) => Promise<unknown> }
+    const client = (db as unknown as { $client: Client }).$client
+    const execute = (Object.getPrototypeOf(client) as Client).execute
+    vi.spyOn(client, 'execute').mockImplementation(async function (this: Client, query) {
+      if (down && new RegExp(`^select.* from "${table}"`).test(query.sql)) throw new Error('D1_ERROR: storage reset')
+      return execute.call(this, query)
+    })
+    expect(await deliverDuePosts(db, telegram.api, readObject, NOW)).toEqual({ sent: 0, retried: 1, failed: 0, cancelled: 0 })
+    expect(await stateOf(post.id)).toMatchObject({ status: 'pending', attempts: 0, nextAttemptAt: later(1) })
+    down = false
+    expect(await deliverDuePosts(db, telegram.api, readObject, later(1))).toMatchObject({ sent: 1 })
   })
 
   it('waits as long as Telegram asks without counting it as a try', async () => {

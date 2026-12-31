@@ -140,7 +140,7 @@ describe('procedure files', () => {
 
   // Dangerous changes ask for the password again (D246), after the permission check: a cafe's owners,
   // turning off someone's two-step sign-in, giving someone a temporary password, and where a cafe's payments go (KHQR).
-  const DANGEROUS = ['platform.tenants.owners.add', 'platform.tenants.owners.remove', 'platform.tenants.owners.transfer', 'platform.accounts.turnOffTwoFactor', 'platform.accounts.temporaryPassword', 'admin.staff.resetPassword', 'admin.khqr.save', 'admin.khqr.saveToken', 'admin.khqr.removeToken']
+  const DANGEROUS = ['platform.tenants.updatePlan', 'platform.tenants.owners.add', 'platform.tenants.owners.remove', 'platform.tenants.owners.transfer', 'platform.accounts.turnOffTwoFactor', 'platform.accounts.temporaryPassword', 'admin.staff.resetPassword', 'admin.khqr.save', 'admin.khqr.saveToken', 'admin.khqr.removeToken']
 
   it.each(DANGEROUS.map(name => [name]))('%s asks for a fresh confirmation after the permission check', (name) => {
     const source = chain(name)

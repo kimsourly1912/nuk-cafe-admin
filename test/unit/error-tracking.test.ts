@@ -109,6 +109,22 @@ describe('what is sent', () => {
     expect(headers).not.toHaveProperty('referer')
   })
 
+  it('ends when causes go in a circle, also of errors with the same stack', async () => {
+    const { report, reports } = await browserReporter()
+    const first = broken('Could not save')
+    const second = broken('Could not save', { cause: first })
+    first.cause = second
+    // A loop here would never end, so count how often a cause is asked for instead of waiting.
+    let asked = 0
+    Object.defineProperty(first, 'cause', { get: () => {
+      if (++asked > 100) throw new Error('The causes were followed without an end')
+      return second
+    } })
+    await report(first)
+    expect(reports).toHaveLength(1)
+    expect(asked).toBeLessThan(20)
+  })
+
   it('shows the cause behind an error, and one error for h3\'s wrapper around it', async () => {
     const { report, reports } = await browserReporter()
     const cause = broken('D1_ERROR: UNIQUE constraint failed: customers.phone: SQLITE_CONSTRAINT', { type: 'Error' })

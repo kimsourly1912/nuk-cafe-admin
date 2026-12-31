@@ -56,12 +56,14 @@ async function destination(tenantId: string, title: string, chatId: string) {
   return id
 }
 
-/** Connects the shared staff group to a cafe through its admin's link, as Telegram would. */
-async function connectGroup(admin: Actor, at: Date) {
+const confirm = (admin: Actor, id: string, at: Date) => confirmLink(db, telegram.api, SETTINGS, admin, id, at)
+/** The shared staff group follows a cafe's link, as Telegram would: it waits for that admin to confirm. */
+async function awaitingConfirm(admin: Actor, at: Date) {
   const link = await createLink(db, admin, SETTINGS, { kind: 'group' }, at)
   await handleUpdate(db, telegram.api, SETTINGS, groupMessage(`/start@NukCafeBot ${new URL(link.url).searchParams.get('startgroup')}`), at)
-  return confirmLink(db, admin, link.id, at)
+  return link
 }
+const connectGroup = async (admin: Actor, at: Date) => confirm(admin, (await awaitingConfirm(admin, at)).id, at)
 
 beforeEach(async () => {
   db = await createTestDb()
@@ -107,12 +109,12 @@ describe('telegram tenants', () => {
   it('keeps a cafe\'s links to it: another cafe\'s admin can\'t read, confirm or cancel them', async () => {
     const link = await createLink(db, ours, SETTINGS, { kind: 'group' }, now)
     await expectApiError(() => getLink(db, theirs, link.id, now), 404, 'NOT_FOUND')
-    await expectApiError(() => confirmLink(db, theirs, link.id, now), 404, 'NOT_FOUND')
+    await expectApiError(() => confirm(theirs, link.id, now), 404, 'NOT_FOUND')
     await expectApiError(() => cancelLink(db, telegram.api, theirs, link.id, now), 404, 'NOT_FOUND')
     // The same person as an owner of the other cafe: still not that cafe's link.
     const sameAccountElsewhere: Actor = { ...ours, tenantId: OTHER }
     await expectApiError(() => getLink(db, sameAccountElsewhere, link.id, now), 404, 'NOT_FOUND')
-    await expectApiError(() => confirmLink(db, sameAccountElsewhere, link.id, now), 404, 'NOT_FOUND')
+    await expectApiError(() => confirm(sameAccountElsewhere, link.id, now), 404, 'NOT_FOUND')
     expect((await getLink(db, ours, link.id, now)).status).toBe('waiting')
   })
 
@@ -150,6 +152,22 @@ describe('telegram tenants', () => {
     expect((await listDestinations(db, OTHER)).map(d => d.status)).toEqual(['connected'])
     // They disconnect it too: now the bot leaves.
     await disconnectDestination(db, telegram.api, theirs, forThem.id, forThem.version, later(4))
+    expect(telegram.left()).toEqual([String(group.id)])
+  })
+
+  it('keeps the bot in a group another cafe is still confirming, until its link runs out', async () => {
+    const forUs = await connectGroup(ours, later(1))
+    const ourLink = await awaitingConfirm(ours, later(2))
+    const theirLink = await awaitingConfirm(theirs, later(2))
+    await disconnectDestination(db, telegram.api, ours, forUs.id, forUs.version, later(3))
+    await cancelLink(db, telegram.api, ours, ourLink.id, later(3))
+    expect(telegram.left()).toEqual([])
+    const forThem = await confirm(theirs, theirLink.id, later(4))
+    expect(forThem.status).toBe('connected')
+
+    // Our link ran out unconfirmed: it holds the bot no more.
+    await awaitingConfirm(ours, later(5))
+    await disconnectDestination(db, telegram.api, theirs, forThem.id, forThem.version, later(60))
     expect(telegram.left()).toEqual([String(group.id)])
   })
 

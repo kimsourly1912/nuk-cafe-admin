@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm'
 import { isError } from 'h3'
 import type { H3Event } from 'h3'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { branches, user } from '#server/db/tables'
+import { branches, session as sessionTable, user } from '#server/db/tables'
 import { tenantPlans } from '#server/features/plans/plans.schema'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
@@ -88,7 +88,7 @@ it('an owner, a manager, a cashier, a customer and a visitor can\'t', async () =
   expect(await planNow()).toBe('free')
 })
 
-it('a super admin can, only with two-step sign-in, and a bad plan is 400', async () => {
+it('a super admin can, only with two-step sign-in and a password just given, and a bad plan is 400', async () => {
   const id = newId()
   await db.insert(user).values({ id, email: 'ops@example.com', name: 'Ops', role: 'superadmin', emailVerified: true })
   signIn(id, { role: 'superadmin', twoFactorEnabled: false })
@@ -100,6 +100,14 @@ it('a super admin can, only with two-step sign-in, and a bad plan is 400', async
   expect(await preview()).toEqual({ status: 200, body: { branches: [{ id: 'b-Annex', name: 'Annex' }], staff: [] } })
   expect(await preview('plan=business&paidUntil=2099-12-31&extraBranches=1')).toEqual({ status: 200, body: { branches: [], staff: [] } })
   expect(await preview('plan=gold')).toEqual({ status: 400, code: 'VALIDATION_FAILED' })
+  // Their open tab isn't enough: the password again, in the last 15 minutes (D246).
+  const now = new Date()
+  await db.insert(sessionTable).values({ id: `session-${id}`, token: newId(), userId: id, expiresAt: new Date(now.getTime() + 3600_000), createdAt: now, updatedAt: now })
+  expect(await changePlan()).toEqual({ status: 403, code: 'CONFIRMATION_REQUIRED' })
+  await db.update(sessionTable).set({ confirmedAt: new Date(now.getTime() - 16 * 60_000) })
+  expect(await changePlan()).toEqual({ status: 403, code: 'CONFIRMATION_REQUIRED' })
+  expect(await planNow()).toBe('free')
+  await db.update(sessionTable).set({ confirmedAt: now })
   expect(await changePlan({ paidUntil: null })).toEqual({ status: 400, code: 'VALIDATION_FAILED' })
   expect(await planNow()).toBe('free')
   expect(await changePlan()).toEqual({ status: 200, code: 'ok' })

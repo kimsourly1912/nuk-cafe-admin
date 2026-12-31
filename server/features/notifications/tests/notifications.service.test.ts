@@ -28,15 +28,21 @@ const SETTINGS: TelegramSettings = { botToken: '123:test', botUsername: 'NukCafe
 interface Call { method: string, payload: Record<string, unknown> | null }
 type Answer = { ok: true, result: unknown } | { ok: false, error_code: number, description: string, parameters?: Record<string, unknown> }
 
+/** The bot's id is the token's first part. */
+const BOT = { id: Number(SETTINGS.botToken.split(':')[0]), is_bot: true, first_name: 'Bot' }
+
 class FakeTelegram {
   calls: Call[] = []
   answers: Record<string, (payload: Record<string, unknown> | null) => Answer | Promise<Answer>> = {}
+  /** What Telegram says about the bot itself, in any chat. */
+  bot: Answer = { ok: true, result: { status: 'member', user: BOT } }
   readonly api = new Api(SETTINGS.botToken, {
     fetch: (async (url: string | URL, init?: { body?: unknown }) => {
       const method = String(url).split('/').pop()!
       const payload = typeof init?.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : null
       this.calls.push({ method, payload })
-      const answer = await this.answers[method]?.(payload) ?? { ok: true, result: method === 'getChatMemberCount' ? 8 : true }
+      const aboutBot = method === 'getChatMember' && payload?.user_id === BOT.id
+      const answer = aboutBot ? this.bot : await this.answers[method]?.(payload) ?? { ok: true, result: method === 'getChatMemberCount' ? 8 : true }
       return new Response(JSON.stringify(answer), { headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch,
   })
@@ -211,18 +217,40 @@ describe('connecting a group', () => {
     expect(await getLink(db, admin, link.id, later(2))).toMatchObject({ status: 'confirm', chat: { title: 'NUK Riverside Staff', memberCount: 8 } })
     expect(await db.select().from(telegramDestinations)).toHaveLength(0)
 
-    await expectApiError(() => confirmLink(db, otherAdmin, link.id, later(3)), 404, 'NOT_FOUND')
-    const destination = await confirmLink(db, admin, link.id, later(3))
+    await expectApiError(() => confirm(otherAdmin, link.id, later(3)), 404, 'NOT_FOUND')
+    const destination = await confirm(admin, link.id, later(3))
     expect(destination).toMatchObject({ kind: 'group', title: 'NUK Riverside Staff', status: 'connected' })
     expectOutput(apiContract.admin.telegram.links.confirm, destination)
-    await expectApiError(() => confirmLink(db, admin, link.id, later(3)), 409, 'TELEGRAM_LINK_UNUSABLE')
+    await expectApiError(() => confirm(admin, link.id, later(3)), 409, 'TELEGRAM_LINK_UNUSABLE')
   })
 
   it('a confirmation after the link expired is refused', async () => {
     const link = await createLink(db, admin, SETTINGS, { kind: 'group' }, now)
     telegram.answers.getChatMember = () => ({ ok: true, result: { status: 'creator', user: person } })
     await handleUpdate(db, telegram.api, SETTINGS, message(group, `/start@NukCafeBot ${codeOf(link.url)}`), later(1))
-    await expectApiError(() => confirmLink(db, admin, link.id, later(11)), 409, 'TELEGRAM_LINK_UNUSABLE')
+    await expectApiError(() => confirm(admin, link.id, later(11)), 409, 'TELEGRAM_LINK_UNUSABLE')
+  })
+
+  it('asks Telegram again at confirm: a bot that can\'t write there connects nothing, and the link still works after it can', async () => {
+    const link = await createLink(db, admin, SETTINGS, { kind: 'group' }, now)
+    telegram.answers.getChatMember = () => ({ ok: true, result: { status: 'creator', user: person } })
+    await handleUpdate(db, telegram.api, SETTINGS, message(group, `/start@NukCafeBot ${codeOf(link.url)}`), later(1))
+    const answers: [Answer, number, string][] = [
+      [{ ok: true, result: { status: 'left', user: BOT } }, 409, 'TELEGRAM_BLOCKED'],
+      [{ ok: true, result: { status: 'kicked', user: BOT, until_date: 0 } }, 409, 'TELEGRAM_BLOCKED'],
+      [{ ok: true, result: { status: 'restricted', user: BOT, is_member: true, can_send_messages: false } }, 409, 'TELEGRAM_BLOCKED'],
+      [{ ok: false, error_code: 403, description: 'Forbidden: bot was kicked from the supergroup chat' }, 409, 'TELEGRAM_BLOCKED'],
+      // Telegram's own trouble says nothing about the bot.
+      [{ ok: false, error_code: 500, description: 'Internal Server Error' }, 424, 'TELEGRAM_UNAVAILABLE'],
+      [{ ok: false, error_code: 429, description: 'Too Many Requests: retry after 7', parameters: { retry_after: 7 } }, 429, 'TELEGRAM_RATE_LIMITED'],
+    ]
+    for (const [answer, status, code] of answers) {
+      telegram.bot = answer
+      await expectApiError(() => confirm(admin, link.id, later(2)), status, code)
+    }
+    expect(await db.select().from(telegramDestinations)).toHaveLength(0)
+    telegram.bot = { ok: true, result: { status: 'restricted', user: BOT, is_member: true, can_send_messages: true } }
+    expect(await confirm(admin, link.id, later(3))).toMatchObject({ status: 'connected' })
   })
 
   it('cancelling a group waiting for confirmation makes the bot leave it', async () => {
@@ -234,11 +262,13 @@ describe('connecting a group', () => {
   })
 })
 
+const confirm = (actor: Actor, id: string, at: Date) => confirmLink(db, telegram.api, SETTINGS, actor, id, at)
+
 async function connectedGroup(actor = admin, at = later(2)) {
   const link = await createLink(db, actor, SETTINGS, { kind: 'group' }, at)
   telegram.answers.getChatMember = () => ({ ok: true, result: { status: 'creator', user: person } })
   await handleUpdate(db, telegram.api, SETTINGS, message(group, `/start@NukCafeBot ${codeOf(link.url)}`), at)
-  return confirmLink(db, actor, link.id, at)
+  return confirm(actor, link.id, at)
 }
 
 const botRemoved = (at: Date, chat = group): Update => ({

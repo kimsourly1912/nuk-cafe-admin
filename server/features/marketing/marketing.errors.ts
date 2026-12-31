@@ -22,6 +22,10 @@ export const channelRemoved = (title: string) =>
     fieldErrors: { channelIds: [`Reconnect "${title}" first`] },
   })
 
+/** Confirming a channel the bot can't post in anymore. The code stays, for when it can. */
+export const botCannotPost = (title: string) =>
+  apiError(409, MarketingErrorCodes.CHANNEL_REMOVED, `The bot can't post in "${title}" anymore. Make it an admin that can post messages again, then connect.`)
+
 /** Only a scheduled or live promotion can be posted: customers would open a menu without it. */
 export const promotionNotRunning = () =>
   apiError(409, MarketingErrorCodes.PROMOTION_NOT_RUNNING, 'Only a published promotion that hasn\'t ended can be posted.')

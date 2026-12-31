@@ -8,6 +8,8 @@
 # Setup follows https://pnpm.io/continuous-integration (decision D24). Deploy: D54; production: D211.
 # A deploy is two jobs (D327): one builds without any secret, the other downloads that build and
 # gives a secret only to the step that uses it (test/unit/ci-workflows.test.ts).
+# A deploy refuses when its run's commit isn't the newest on main. Older code reaches production only
+# through a new run with the "rollback" input (docs/server/operations.md → Deploys).
 name: CI
 
 on:
@@ -20,6 +22,13 @@ on:
         description: Deploy this main revision to production after every check passes (asks the production environment's reviewer first)
         type: boolean
         default: false
+      rollback:
+        description: Only to put older code back in production, with "production" ticked. The full commit id, from main. Empty deploys main as it is
+        type: string
+        default: ''
+
+# Seen on the approval page. Empty keeps GitHub's own name.
+run-name: ${{ inputs.rollback && format('Production ROLLBACK to {0}', inputs.rollback) || '' }}
 
 # The workflow token can only read the repository: no job writes to GitHub. Deploys use the
 # Cloudflare token instead, so a compromised step can't also push code or change releases (D244).
@@ -43,6 +52,8 @@ jobs:
         # No step uses git after checkout: keep the token out of .git/config (D292).
         with:
           persist-credentials: false
+          # Empty: the run's own commit.
+          ref: ${{ inputs.rollback }}
 
       - name: Read the project's Node.js requirement
         id: node
@@ -90,6 +101,8 @@ jobs:
         # history only: keep the token out of .git/config (D292).
         with:
           persist-credentials: false
+          # Empty: the run's own commit.
+          ref: ${{ inputs.rollback }}
           fetch-depth: 2
 
       # A docs-only pull request skips the steps below (D311). Steps, not the job: the ruleset waits
@@ -227,6 +240,17 @@ jobs:
       - name: Check the build is staging's
         run: node scripts/check-release.mjs staging
 
+      # Only the newest code of main is deployed, whenever this run started. Fails too when GitHub can't say.
+      - name: Refuse unless this run's commit is the newest on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [ "$GITHUB_SHA" != "$newest" ]; then
+            echo "::error::This run is for $GITHUB_SHA, but main is at $newest. Nothing was deployed. Start a new run on main."
+            exit 1
+          fi
+
       # Before the new Worker: migrations are backwards compatible (expand, then contract), so the
       # old Worker keeps working against the migrated database for the moment in between.
       - name: Apply database migrations
@@ -236,21 +260,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Deploy the Worker
+        id: deploy
         run: pnpm exec wrangler deploy --config .output/server/wrangler.json
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-      # Readable stack traces (D331). Skipped until the owner sets these. Only a wish: Sentry being away
-      # must not fail a deploy that already happened.
-      - name: Send the source maps to Sentry
-        continue-on-error: true
-        timeout-minutes: 7
-        run: node scripts/upload-source-maps.mjs
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
 
       - name: Smoke check
         env:
@@ -282,6 +296,19 @@ jobs:
           test "$(get --silent --output /dev/null --write-out '%{http_code}' "$STAGING_URL/api/c/nuk/admin/me")" = 401
           echo "Staging is up: $STAGING_URL"
 
+      # Readable stack traces (D331). Skipped until the owner sets these. Only a wish: Sentry being away
+      # must not fail a deploy that already happened. After the smoke check, which must not wait for it; sent
+      # when that check failed too, because then the traces are needed most.
+      - name: Send the source maps to Sentry
+        if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 7
+        run: node scripts/upload-source-maps.mjs
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+
   verified-release:
     # A promotion candidate exists only after this exact main revision passes every required job.
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
@@ -290,9 +317,23 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Before anything of that commit is built or deployed. Never a pull request's or a fork's commit.
+      - name: Check the rollback commit was on main
+        if: inputs.rollback
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROLLBACK: ${{ inputs.rollback }}
+          PRODUCTION: ${{ inputs.production }}
+        run: |
+          if [ "$PRODUCTION" != true ]; then echo '::error::A rollback needs "production" ticked.'; exit 1; fi
+          if ! [[ "$ROLLBACK" =~ ^[0-9a-f]{40}$ ]]; then echo '::error::Give the full commit id: 40 letters and digits.'; exit 1; fi
+          main="$(gh api "repos/$GITHUB_REPOSITORY/compare/$ROLLBACK...$GITHUB_SHA" --jq .status)"
+          if [ "$main" != ahead ]; then echo "::error::$ROLLBACK is not an older commit of main."; exit 1; fi
+          echo "This run puts production back to \`$ROLLBACK\`." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Record the checked revision
         env:
-          VERIFIED_SHA: ${{ github.sha }}
+          VERIFIED_SHA: ${{ inputs.rollback || github.sha }}
           VERIFIED_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python3 - <<'PY'
@@ -302,7 +343,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: verified-release-${{ github.sha }}
+          name: verified-release-${{ inputs.rollback || github.sha }}
           path: verified-release.json
           retention-days: 30
 
@@ -317,6 +358,8 @@ jobs:
         # No step uses git after checkout: keep the token out of .git/config (D292).
         with:
           persist-credentials: false
+          # Empty: the run's own commit.
+          ref: ${{ inputs.rollback }}
 
       - name: Read the project's Node.js requirement
         id: node
@@ -344,7 +387,7 @@ jobs:
       - name: Keep the build for the deploy job
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: production-build-${{ github.sha }}
+          name: production-build-${{ inputs.rollback || github.sha }}
           path: .output
           # `.output` is a hidden folder, which the action skips by default.
           include-hidden-files: true
@@ -375,6 +418,8 @@ jobs:
         # No step uses git after checkout: keep the token out of .git/config (D292).
         with:
           persist-credentials: false
+          # Empty: the run's own commit.
+          ref: ${{ inputs.rollback }}
 
       - name: Read the project's Node.js requirement
         id: node
@@ -395,7 +440,7 @@ jobs:
       - name: Download the build
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: production-build-${{ github.sha }}
+          name: production-build-${{ inputs.rollback || github.sha }}
           path: .output
 
       - name: Check the build is production's
@@ -411,6 +456,17 @@ jobs:
           pnpm exec wrangler d1 time-travel info DB --json --config .output/server/wrangler.json > bookmark.json
           echo "D1 Time Travel before this deploy: \`$(jq -r '.bookmark' bookmark.json)\`" >> "$GITHUB_STEP_SUMMARY"
 
+      # Only the newest code of main is deployed, whenever this run started. Fails too when GitHub can't say.
+      - name: Refuse unless this run's commit is the newest on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [ "$GITHUB_SHA" != "$newest" ]; then
+            echo "::error::This run is for $GITHUB_SHA, but main is at $newest. Nothing was deployed. Start a new run on main."
+            exit 1
+          fi
+
       - name: Apply database migrations
         run: pnpm db:migrate:production
         env:
@@ -418,21 +474,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Deploy the Worker
+        id: deploy
         run: pnpm exec wrangler deploy --config .output/server/wrangler.json
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-      # Readable stack traces (D331). Skipped until the owner sets these. Only a wish: Sentry being away
-      # must not fail a deploy that already happened.
-      - name: Send the source maps to Sentry
-        continue-on-error: true
-        timeout-minutes: 7
-        run: node scripts/upload-source-maps.mjs
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
 
       # No cafe-specific address: production may have no cafe yet.
       - name: Smoke check
@@ -445,3 +491,16 @@ jobs:
           # A protected platform route refuses without a session.
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$PRODUCTION_URL/api/platform/me")" = 401
           echo "Production is up: $PRODUCTION_URL"
+
+      # Readable stack traces (D331). Skipped until the owner sets these. Only a wish: Sentry being away
+      # must not fail a deploy that already happened. After the smoke check, which must not wait for it; sent
+      # when that check failed too, because then the traces are needed most.
+      - name: Send the source maps to Sentry
+        if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 7
+        run: node scripts/upload-source-maps.mjs
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}

@@ -96,7 +96,8 @@ describe('a refused order', () => {
   it('a table, the unpaid limit, the gates, and a lost answer', () => {
     expect(placeFailure(refused(409, 'TABLE_UNAVAILABLE')).kind).toBe('table')
     expect(placeFailure(refused(409, 'TOO_MANY_UNPAID_ORDERS')).kind).toBe('stop')
-    // Only guests are refused (D327): the page offers to sign in.
+    // A guest is offered to sign in (D327), an account without a confirmed email to confirm it (D333).
+    expect(placeFailure(refused(409, 'EMAIL_NOT_CONFIRMED')).kind).toBe('confirmEmail')
     expect(placeFailure(refused(409, 'GUEST_ORDERS_FULL')).kind).toBe('account')
     expect(placeFailure(ApiError.fromResponse(429, { data: { code: 'DAILY_LIMIT_REACHED', message: 'It resets at midnight.' } }))).toEqual({ kind: 'stop', message: 'It resets at midnight.' })
     expect(placeFailure(ApiError.fromResponse(401, {})).kind).toBe('signIn')

@@ -31,8 +31,10 @@ export interface ErrorReporterOptions {
 }
 
 const SEND_TIMEOUT_MS = 3000
-/** An error and the causes behind it. */
+/** An error and the causes behind it that are sent. */
 const MAX_CHAIN = 3
+/** How many causes are looked at: some are skipped below, and causes can point back at each other. */
+const MAX_CAUSES = 10
 const MAX_FRAMES = 50
 
 /** Lost connections, stopped requests and files of an older build: nobody can fix those in the code. */
@@ -72,7 +74,7 @@ const REQUEST_ID = /^(?:[0-9a-f]{16}(?:-[A-Z]{3})?|[0-9a-f]{8}(?:-[0-9a-f]{4}){3
 
 function errorChain(error: Error): Error[] {
   const chain = [error]
-  while (chain.length < MAX_CHAIN) {
+  for (let looked = 0; chain.length < MAX_CHAIN && looked < MAX_CAUSES; looked++) {
     const cause = chain.at(-1)!.cause
     if (!(cause instanceof Error) || chain.includes(cause)) break
     // h3 wraps what a route throws and gives the wrapper the same stack: one error, not two.

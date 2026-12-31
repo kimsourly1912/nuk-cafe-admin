@@ -347,7 +347,7 @@ Tests: e2e `shop-account.test.ts`; unit `app/features/account/tests/account.test
 | No answer, or a server error, while placing | "We couldn't confirm your order. Try again: you won't get a second order." Try again sends the same `Idempotency-Key`, so an order that was placed comes back instead of a second one. Any change to the order makes a new key |
 | Double click on Place order | One request: the controls are locked while placing |
 | Two unpaid orders already | The server's message; nothing else to do on the page |
-| 30 unpaid guest orders waiting at the branch, a guest orders (D327) | The server's message with **Sign in**, which comes back to Review order; the cart and the name stay. The counter can take the order too |
+| 30 unpaid orders without a confirmed email waiting at the branch (D327, D333) | A guest: the server's message with **Sign in**. An account without a confirmed email: the message with **Confirm email**. Both come back to Review order, and the cart and the name stay. The counter can take the order too. A confirmed account never sees this |
 | Too many requests while checking who is ordering (D327) | "Too many requests" with the wait; the cart and the name stay, and trying again uses the same guest |
 | Placed | The order in this browser is emptied; `/orders/<id>` (replacing `/checkout` in the history): the 3-digit number, "Waiting for payment", what to do next (a table order is collected at the counter too, D106), "Pay at the counter by …" with the minutes left, the lines with their notes. Tracking: below |
 | `/orders/<id>` reloaded, or opened in another tab | Read again from the server. Another account's order, or an unknown id: "This order wasn't found". Signed out: Sign in, then back |

@@ -1,7 +1,7 @@
 import type { CancelledBy, CancelMyOrderInput, CancelReason, OrderCancellation, CustomerOrders, CustomerOrdersQuery, Order, OrderSummary, PlaceOrderInput } from '#shared/contracts/orders'
 import type { PublicMenuCategory } from '#shared/contracts/public-menu'
 import { totalPages } from '#shared/contracts/common'
-import { MAX_UNPAID_ORDERS, MAX_WAITING_GUEST_ORDERS, PAYMENT_WINDOW_MINUTES } from '#shared/contracts/orders'
+import { MAX_UNPAID_ORDERS, MAX_WAITING_UNCONFIRMED_ORDERS, PAYMENT_WINDOW_MINUTES } from '#shared/contracts/orders'
 import { ORDER_EVENTS } from './orders.events'
 import type { Db, Statement } from '#server/utils/batch'
 import { requireCount } from '#server/utils/batch'
@@ -16,7 +16,7 @@ import { countDailyUsageStatements, dailyLimitReached, outboxStatement, withIdem
 import { planMoved, requirePlanVersion } from '#server/features/plans'
 import type { CafePlan } from '#server/features/plans'
 import { runOrderCommand } from './commands'
-import { cannotCancelNow, dailyCancelsReached, dailyOrdersReached, guestOrdersFull, orderNotFound, orderNotOrderable, tooManyUnpaidOrders } from './orders.errors'
+import { cannotCancelNow, dailyCancelsReached, dailyOrdersReached, emailNotConfirmed, guestOrdersFull, orderNotFound, orderNotOrderable, tooManyUnpaidOrders } from './orders.errors'
 import * as repo from './orders.repository'
 import { orderDetailRows } from './reports.repository'
 import { CheckoutChanged, validateCheckout } from './checkout.service'
@@ -55,9 +55,10 @@ function categoriesOfItems(categories: PublicMenuCategory[]): Map<string, { id: 
  * The last two are guards in the batch, so two orders placed at once can't both pass. Returns the
  * new order's id: its pickup number is computed in the insert, so the order is read back (`getOrder`).
  *
- * A branch that some plan could lock (D328) is guarded by the version of the plan read here, so a
- * smaller plan saved meanwhile lets no order through. When the new plan keeps the branch open, the
- * order is placed again from the start: a change that doesn't concern it never refuses it.
+ * When the cafe's plan could lock the branch or decided about a promotion (D328), the batch requires the
+ * version of the plan read here: a smaller plan saved meanwhile lets no order through, and none at the
+ * old plan's price. When the new plan changes neither, the order is placed again from the start: a
+ * change that doesn't concern it never refuses it.
  */
 export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, idempotencyKey: string, now?: Date, tries = PLAN_TRIES): Promise<{ orderId: string, replayed: boolean }> {
   let plan: CafePlan | undefined
@@ -128,8 +129,8 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
           ...repo.insertLinesStatements(db, actor.tenantId, orderId, lines),
           repo.eventStatement(db, { tenantId: actor.tenantId, orderId, toVersion: 1, actorId: actor.userId, fromStatus: null, toStatus: 'awaiting_payment', at }),
           repo.requireUnpaidAtMost(db, actor.tenantId, buyer.customerId, at, MAX_UNPAID_ORDERS),
-          // Guests only (D327): an account's order is never held up by other people's.
-          ...(guestName ? [repo.requireWaitingGuestOrdersAtMost(db, actor.tenantId, menu.branch.id, at, MAX_WAITING_GUEST_ORDERS)] : []),
+          // A buyer with a confirmed email is never held up by other people's orders (D327, D333).
+          repo.requireWaitingForBuyerAtMost(db, actor.tenantId, menu.branch.id, buyer.customerId, at, MAX_WAITING_UNCONFIRMED_ORDERS),
           ...countDailyUsageStatements(db, { tenantId: actor.tenantId, customerId: buyer.customerId, kind: 'orders', at }),
           // A neutral event for whoever listens (the Telegram alerts, D113): orders don't know them.
           outboxStatement(db, actor.tenantId, ORDER_EVENTS.placed, { orderId }),
@@ -149,7 +150,7 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
     const customerId = actor.guest ? repo.guestBuyer(db, actor.userId, '').customerId : actor.userId
     if (await dailyLimitReached(db, { tenantId: actor.tenantId, customerId, kind: 'orders', at })) throw dailyOrdersReached()
     if (await repo.countUnpaid(db, actor.tenantId, customerId, at) >= MAX_UNPAID_ORDERS) throw tooManyUnpaidOrders()
-    if (actor.guest && await repo.countWaitingGuestOrders(db, actor.tenantId, input.branchId, at) >= MAX_WAITING_GUEST_ORDERS) throw guestOrdersFull()
+    if (await repo.countWaitingForBuyer(db, actor.tenantId, input.branchId, customerId, at) >= MAX_WAITING_UNCONFIRMED_ORDERS) throw actor.guest ? guestOrdersFull() : emailNotConfirmed()
     if (plan && tries > 1 && await planMoved(db, actor.tenantId, plan)) return null
     throw orderNotOrderable()
   })
