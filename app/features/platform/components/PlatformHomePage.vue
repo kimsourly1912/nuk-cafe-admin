@@ -7,6 +7,7 @@
  * account (`HomeAccount`) is read in the browser. It brings its own header and footer, like the
  * customer site's pages (the `shop` layout is only the page).
  */
+import { EXTRA_DAYS } from '#shared/contracts/plan-values'
 import storefront from '~/assets/img/cafe-storefront.webp'
 import HomeAccount from './HomeAccount.vue'
 
@@ -148,6 +149,28 @@ const year = new Date().getFullYear()
               </li>
             </template>
           </ol>
+        </section>
+
+        <!-- The cafe plans (D328), from the one file that has them. The page is cached for everyone. -->
+        <section
+          aria-labelledby="home-plans"
+          class="space-y-6"
+        >
+          <USeparator>
+            <h2
+              id="home-plans"
+              class="font-semibold text-highlighted"
+            >
+              Plans for cafes
+            </h2>
+          </USeparator>
+          <PlanCards />
+          <div class="flex flex-col items-center gap-3 text-center">
+            <p class="max-w-xl text-sm text-muted">
+              Customers can always order, on every plan. A paid plan works for {{ EXTRA_DAYS }} more days after its last paid day, then the Free plan applies.
+            </p>
+            <PlanContactButton />
+          </div>
         </section>
       </UContainer>
     </main>

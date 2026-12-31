@@ -95,10 +95,10 @@ describe('the Plan card and its form', () => {
     expect(sent).toEqual([{ version: 4, plan: 'business', paidUntil: '2027-01-28', extraBranches: 0, note: null }])
   })
 
-  it('says an ended plan is over, and that nothing is locked', async () => {
+  it('says an ended plan is over, and what stops', async () => {
     const { page } = await openCafe({ ...BUSINESS, paidUntil: '2026-11-30', state: 'ended', applies: 'free', extraDaysUntil: '2026-12-07', renewUntil: '2027-01-30' })
     await card(page).getByText('Ended', { exact: true }).waitFor()
-    await card(page).getByText('nothing is locked yet').waitFor()
+    await card(page).getByText('paid features have stopped').waitFor()
     await card(page).getByText('212 of 300').waitFor()
   })
 
@@ -108,7 +108,7 @@ describe('the Plan card and its form', () => {
     expect(await dialog(page).getByTestId('plan-over').count()).toBe(0)
     await dialog(page).getByRole('radio', { name: /Free/ }).click()
     await dialog(page).getByTestId('plan-over').getByText('2 branches (1 allowed), 6 staff (2 allowed).').waitFor()
-    await dialog(page).getByTestId('plan-over').getByText('Nothing is locked yet').waitFor()
+    await dialog(page).getByTestId('plan-over').getByText('nothing can be added over a limit').waitFor()
     await save(page).click()
     await toast(page, 'Brown Bean is on Free').waitFor()
     expect(sent).toEqual([{ version: 4, plan: 'free', paidUntil: null, extraBranches: 0, note: null }])

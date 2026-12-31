@@ -23,7 +23,7 @@ void loadChart().catch(() => {})
 
 const surface = useReportSurface()
 
-const { branches, branch, period, scope, setPeriod, setBranch } = useReportScope()
+const { branches, branch, period, scope, setPeriod, setBranch } = useReportScope('summary')
 const summary = useReportSummary(scope)
 const download = useReportDownload()
 

@@ -131,6 +131,7 @@ export const COST_GROUPS: Record<SignedInProcedure, CostGroup> & Record<FileRout
   'admin.session.get': 'ordinary',
 
   'admin.cafe.get': 'ordinary',
+  'admin.plan.get': 'ordinary',
   'admin.cafe.update': 'save',
 
   'admin.branches.options': 'ordinary',

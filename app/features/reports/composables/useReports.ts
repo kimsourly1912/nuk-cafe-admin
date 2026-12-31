@@ -6,8 +6,8 @@ import type { RefundOrderInput } from '#shared/contracts/orders'
 import type { ApiFetchOptions } from '~/utils/api-fetch'
 import { orderNumber } from '../utils/display'
 import type { Period } from '../utils/period'
-import { validPeriod } from '../utils/period'
-import type { ReportApi } from './useReportSurface'
+import { freeDaysBack, validPeriod, withinDaysBack } from '../utils/period'
+import type { ReportApi, ReportPage } from './useReportSurface'
 import { useReportSurface } from './useReportSurface'
 
 /**
@@ -28,7 +28,8 @@ const text = (query: LocationQuery, key: string) => {
   return typeof value === 'string' && value ? value : undefined
 }
 
-export function useReportScope() {
+export function useReportScope(report: ReportPage) {
+  const { has } = usePlan()
   const route = useRoute()
   const router = useRouter()
   const path = route.path
@@ -44,9 +45,12 @@ export function useReportScope() {
   const period = computed<Period | undefined>(() => {
     if (!branch.value) return undefined
     const hasDates = text(route.query, 'from') !== undefined
-    return hasDates
-      ? validPeriod(text(route.query, 'from'), text(route.query, 'to'), branch.value.today)
-      : validPeriod(remembered.value.from, remembered.value.to, branch.value.today)
+    const { today } = branch.value
+    const asked = hasDates
+      ? validPeriod(text(route.query, 'from'), text(route.query, 'to'), today)
+      : validPeriod(remembered.value.from, remembered.value.to, today)
+    // Days that aren't in the cafe's plan (D328), from an old link or another report: today instead.
+    return has('fullReports') || withinDaysBack(asked, today, freeDaysBack(report)) ? asked : { from: today, to: today }
   })
   /** The branch and period to ask the server for; `undefined` while the branches load. */
   const scope = computed<ReportPeriodQuery | undefined>(() =>
@@ -208,7 +212,10 @@ function saveFile(blob: Blob, filename: string) {
  */
 export function useReportDestinations() {
   const { exports } = useReportSurface()
-  return useApiQuery('reports:destinations', request => apiClient.admin.reports.destinations(undefined, request), { immediate: exports })
+  const { has } = usePlan()
+  const asks = computed(() => exports && has('fullReports'))
+  // Without full reports (D328) the server refuses to say, so nobody asks: Send to Telegram is shown faded.
+  return useApiQuery('reports:destinations', async request => (asks.value ? await apiClient.admin.reports.destinations(undefined, request) : null), { immediate: asks.value, watch: [asks] })
 }
 
 /** The page's query as the URL has it: the server checks it with the report's own schema. */

@@ -33,6 +33,11 @@ const props = defineProps<{
 const emit = defineEmits<{ period: [period: Period], branch: [id: string], download: [], print: [], send: [] }>()
 
 const { isCompact } = useLayoutContext()
+const { needs } = usePlan()
+const { lockedItem } = usePlanWindow()
+/** Without full reports (D328): CSV and Send are faded. Whether Telegram is set up isn't known then. */
+const exportNeed = computed(() => needs('fullReports'))
+const showSend = computed(() => props.report !== 'orders' && (props.canSend || exportNeed.value))
 const updating = useRefreshIndicator(() => props.refreshing ?? false)
 const surface = useReportSurface()
 const tenantPath = useTenantPath()
@@ -53,8 +58,8 @@ const branchItems = computed(() => props.branches.map(b => ({ label: b.name, val
 
 const actions = computed<DropdownMenuItem[]>(() => [
   { label: 'Print', icon: 'i-lucide-printer', disabled: !props.branch, onSelect: () => emit('print') },
-  ...(surface.exports ? [{ label: 'Download CSV', icon: 'i-lucide-download', disabled: props.downloading || !props.branch, onSelect: () => emit('download') }] : []),
-  ...(props.canSend && surface.exports ? [{ label: 'Send to Telegram', icon: 'i-lucide-send', disabled: !props.branch, onSelect: () => emit('send') }] : []),
+  ...(surface.exports ? [lockedItem({ label: 'Download CSV', icon: 'i-lucide-download', disabled: props.downloading || !props.branch, onSelect: () => emit('download') }, exportNeed.value)] : []),
+  ...(showSend.value && surface.exports ? [lockedItem({ label: 'Send to Telegram', icon: 'i-lucide-send', disabled: !props.branch, onSelect: () => emit('send') }, exportNeed.value)] : []),
 ])
 </script>
 
@@ -92,8 +97,9 @@ const actions = computed<DropdownMenuItem[]>(() => [
         />
       </UDropdownMenu>
       <template v-else>
-        <UButton
+        <PlanButton
           v-if="surface.exports"
+          :need="exportNeed"
           label="Download CSV"
           icon="i-lucide-download"
           color="neutral"
@@ -110,8 +116,9 @@ const actions = computed<DropdownMenuItem[]>(() => [
           :disabled="!branch"
           @click="emit('print')"
         />
-        <UButton
-          v-if="canSend && surface.exports"
+        <PlanButton
+          v-if="showSend && surface.exports"
+          :need="exportNeed"
           label="Send to Telegram"
           icon="i-lucide-send"
           color="neutral"
@@ -148,6 +155,7 @@ const actions = computed<DropdownMenuItem[]>(() => [
         <ReportPeriodPicker
           :period="period"
           :today="branch.today"
+          :report="report"
           @change="emit('period', $event)"
         />
         <RecordSelect

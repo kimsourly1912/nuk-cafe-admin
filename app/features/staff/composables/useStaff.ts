@@ -4,6 +4,9 @@ import type { CreateOnceRequest } from '~/utils/create-once'
 
 export type { StaffListQuery }
 
+/** Who has access also counts toward the plan (D328). */
+const COUNTED = ['staff', 'plan']
+
 /** Updating, disabling and resetting one person must never overlap: all take this record lock. */
 const lockOf = (id: string) => `staff:${id}`
 
@@ -27,7 +30,7 @@ export function useStaffMutations() {
   const nuxtApp = useNuxtApp()
   function refreshAfterFailure(error: ApiError) {
     if (error.retryable || error.kind === 'unknown' || error.status === 404 || error.code === 'VERSION_CONFLICT') {
-      void nuxtApp.runWithContext(() => invalidate('staff'))
+      void nuxtApp.runWithContext(() => invalidate(...COUNTED))
     }
   }
 
@@ -43,7 +46,7 @@ export function useStaffMutations() {
         ? `Account for ${staff.name} created`
         : `${staff.name} already had an account and now has staff access`,
       errorMessage: ({ body }) => `Could not add ${body.email}`,
-      invalidate: ['staff'],
+      invalidate: COUNTED,
     },
   )
 
@@ -69,7 +72,7 @@ export function useStaffMutations() {
       lock: ({ member }) => lockOf(member.id),
       successMessage: (_, { member }) => `Access of ${member.name} updated`,
       errorMessage: ({ member }) => `Could not update ${member.name}`,
-      invalidate: ['staff'],
+      invalidate: COUNTED,
     },
   )
 
@@ -106,7 +109,7 @@ export function useStaffMutations() {
       }),
       successMessage: (_, member) => `${member.name} no longer has staff access`,
       errorMessage: member => `Could not disable ${member.name}`,
-      invalidate: ['staff'],
+      invalidate: COUNTED,
     },
   )
 

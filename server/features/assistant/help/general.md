@@ -14,7 +14,7 @@ If sign-in says **Could not check your session**, press **Retry**. A failed conn
 - **Menu**: Menu items, Categories, Options, Add-ons, Availability.
 - **Marketing**: Promotions.
 - **Reports**: Summary, Sales by item, Order history.
-- **Cafe**: Cafe profile (the business: name and logo) and Branches (each location: hours, time zone, tables).
+- **Cafe**: Cafe profile (the business: name and logo), Branches (each location: hours, time zone, tables) and Plan (the cafe's plan and what it uses). A faded item isn't in the plan: pressing it says why.
 - **Admin**: Staff, Payments, Telegram, and Sample data (test environments only).
 
 On a phone, open the sidebar with the menu button at the top left.

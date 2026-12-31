@@ -1,6 +1,6 @@
 # Telegram
 
-**Admin → Telegram** connects Telegram chats the cafe's messages go to: your **private chat** (for reports you send, and the closing summary) and a **staff group** (for new orders). Every admin sees every connected chat.
+**Admin → Telegram** connects Telegram chats the cafe's messages go to: your **private chat** (for reports you send, and the closing summary) and a **staff group** (for new orders). Every admin sees every connected chat. On the Free plan the messages for new orders, payments and the closing summary can be turned off but not on (see the Plan page of this guide).
 
 ## Connect your private chat
 

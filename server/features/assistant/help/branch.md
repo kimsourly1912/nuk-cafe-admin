@@ -11,7 +11,7 @@ Branches are your cafe's locations. They share one menu, one staff list and the 
 3. Press **Add branch**. Its page opens: set its **Weekly hours** (it takes no orders until then) and add its **Dining tables**.
 4. Under **Staff**, give managers and staff the new branch. Admins already work at every branch.
 
-A cafe can have up to 10 branches. Customers who haven't picked a branch start at the first one, by name, that has opening hours.
+How many branches a cafe can have depends on its plan (see the Plan page of this guide), 10 at most. Customers who haven't picked a branch start at the first one, by name, that has opening hours.
 
 ## Settings
 
@@ -126,4 +126,4 @@ In **2D**, with nothing selected, open **Explore settings** in **Properties**, c
 - **A customer says the table QR doesn't work**: the table may be archived, or someone pressed **New QR**. Check the table and print its current code.
 - **"There is already a table named … in this branch."**
 - **"There is already a branch named …"**: another branch uses that name (in any capitals). Choose another name.
-- **"A cafe can have at most 10 branches."**: **Add branch** is off at 10 branches.
+- **"A cafe can have at most 10 branches."**: no plan has more. "Your plan allows …" means the plan's limit: see **Cafe → Plan**.

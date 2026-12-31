@@ -46,7 +46,7 @@ function setup() {
   vi.stubGlobal('useSessionIdentity', useSessionIdentity)
   const identity = useSessionIdentity()
   const session = useWorkspaceSession('counter')
-  const person = (userId: string) => ({ userId, email: '', name: userId, branches: [], mustChangePassword: false, twoFactorEnabled: false })
+  const person = (userId: string) => ({ userId, email: '', name: userId, branches: [], plan: { features: [] }, mustChangePassword: false, twoFactorEnabled: false })
   session.setUser(person('alice'))
   return {
     confirm: useConfirmedSignOut(), add, check, send, navigate, callHook, session, identity, person,

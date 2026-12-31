@@ -21,11 +21,29 @@ const KINDS: { kind: NotificationKind, title: string, description: string, icon:
 const ruleOf = (kind: NotificationKind, destinationId: string) => props.rules.find(r => r.kind === kind && r.destinationId === destinationId)
 const pending = (kind: NotificationKind, destinationId: string) => setRule.isPending(`${kind}:${destinationId}`)
 
+// Turning a paid alert on needs a plan that has it (D328); turning one off never does, and the safety
+// messages are in every plan.
+const { needs } = usePlan()
+const planWindow = usePlanWindow()
+const needOf = (kind: NotificationKind) => (kind === 'server_error' ? undefined : needs('telegramAlerts'))
+/** The switch or box is off and can't be turned on. */
+const lockOf = (kind: NotificationKind, on: boolean) => (on ? undefined : needOf(kind))
+
+/** Under a chat's name; a switch that can't be turned on says so there, for a screen reader too. */
+function describe(kind: NotificationKind, destination: TelegramDestination) {
+  const chat = destination.status === 'blocked' ? 'Blocked: nothing is delivered until it\'s reconnected' : destination.kind === 'group' ? 'Group' : 'Private chat'
+  return lockOf(kind, Boolean(ruleOf(kind, destination.id))) ? `${chat} · Not in your plan` : chat
+}
+
 function toggle(kind: NotificationKind, destination: TelegramDestination, enabled: boolean) {
+  const need = lockOf(kind, !enabled)
+  if (need) return void planWindow.open(need)
   void setRule.execute({ kind, destinationId: destination.id, enabled, attachCsv: ruleOf(kind, destination.id)?.attachCsv ?? false })
 }
 
 function toggleCsv(destination: TelegramDestination, attachCsv: boolean) {
+  const need = needOf('closing_summary')
+  if (need) return void planWindow.open(need)
   void setRule.execute({ kind: 'closing_summary', destinationId: destination.id, enabled: true, attachCsv })
 }
 </script>
@@ -89,7 +107,8 @@ function toggleCsv(destination: TelegramDestination, attachCsv: boolean) {
             <USwitch
               :model-value="Boolean(ruleOf(item.kind, destination.id))"
               :label="destination.title"
-              :description="destination.status === 'blocked' ? 'Blocked: nothing is delivered until it\'s reconnected' : destination.kind === 'group' ? 'Group' : 'Private chat'"
+              :description="describe(item.kind, destination)"
+              :ui="{ label: lockOf(item.kind, Boolean(ruleOf(item.kind, destination.id))) && 'text-muted' }"
               :loading="pending(item.kind, destination.id)"
               :disabled="pending(item.kind, destination.id)"
               @update:model-value="(on: boolean) => toggle(item.kind, destination, on)"

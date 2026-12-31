@@ -15,6 +15,9 @@ const props = defineProps<{ promotion: Promotion }>()
 const { data: posts, error, loading, refresh } = usePromotionPosts(props.promotion.id)
 const { cancel, retry, isBusy } = usePostMutations()
 
+const { needs } = usePlan()
+const need = computed(() => needs('promotions'))
+
 const running = computed(() => props.promotion.phase === 'live' || props.promotion.phase === 'scheduled')
 const postModal = useOverlay().create(PostToChannelsModal)
 const post = () => postModal.open({ promotion: props.promotion })
@@ -45,8 +48,9 @@ function state(p: MarketingPost): { label: string, color: BadgeProps['color'], d
         >
           Posts
         </h2>
-        <UButton
+        <PlanButton
           v-if="running"
+          :need="need"
           label="Post to channels"
           icon="i-lucide-send"
           size="sm"
@@ -132,8 +136,9 @@ function state(p: MarketingPost): { label: string, color: BadgeProps['color'], d
             external
             :aria-label="`View post in ${p.channel.title}`"
           />
-          <UButton
+          <PlanButton
             v-else-if="p.status === 'failed' && running"
+            :need="need"
             label="Try again"
             color="neutral"
             variant="outline"

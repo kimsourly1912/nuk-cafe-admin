@@ -101,7 +101,13 @@ function openForm(member?: StaffMember) {
   formModal.open({ member })
 }
 
-usePageShortcuts({ n: () => openForm() })
+// At the plan's limit (D328): Add staff member opens the plan window. The server has the last word.
+const { atLimit } = useCafePlan()
+const planWindow = usePlanWindow()
+const need = computed(() => atLimit('staff'))
+const addStaff = () => (need.value ? void planWindow.open(need.value) : openForm())
+
+usePageShortcuts({ n: addStaff })
 </script>
 
 <template>
@@ -116,10 +122,11 @@ usePageShortcuts({ n: () => openForm() })
             text="Add staff member"
             :kbds="['n']"
           >
-            <UButton
+            <PlanButton
+              :need="need"
               label="Add staff member"
               icon="i-lucide-user-plus"
-              @click="openForm()"
+              @click="addStaff()"
             />
           </UTooltip>
         </template>
@@ -169,7 +176,8 @@ usePageShortcuts({ n: () => openForm() })
         noun="staff members"
         :filtered="isFiltered"
         create-label="Add staff member"
-        @create="openForm()"
+        :create-need="need"
+        @create="addStaff()"
         @clear="clearFilters()"
       />
 

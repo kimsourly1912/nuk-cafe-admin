@@ -50,7 +50,8 @@ async function onSubmit({ data }: FormSubmitEvent<NewBranchForm>) {
   const result = await create.execute({ body, key: createKey, unanswered })
   saving.value = false
   if (!result.ok) {
-    if (result.status !== 'error') return
+    // Over the plan's limit: the plan window says it, over this form as it was (D328).
+    if (result.status !== 'error' || isSilentError(result.error)) return
     if (result.error.retryable) {
       unanswered.push(body)
       uncertain.value = true

@@ -11,8 +11,8 @@ import type { AdminSearchResult, AdminSearchSource } from '~/types/admin-search'
  * fails says so in its group; the others still answer.
  */
 const props = defineProps<{
-  /** The sidebar's pages, inside the cafe (`navigationItems`). */
-  pages: { label: string, icon?: string, to: string }[]
+  /** The sidebar's pages, inside the cafe (`navigationItems`); one that isn't in the plan has no `to` (D328). */
+  pages: { label: string, icon?: string, to?: string, suffix?: string, onSelect?: () => void }[]
 }>()
 const emit = defineEmits<{ shortcuts: [] }>()
 /** Whether the palette is open, so the shell can react to it closing. */
@@ -79,7 +79,7 @@ const groups = computed<CommandPaletteGroup[]>(() => {
     {
       id: 'pages',
       label: 'Go to',
-      items: props.pages.map(page => ({ label: page.label, icon: page.icon, to: page.to })),
+      items: props.pages,
     },
   ]
 })

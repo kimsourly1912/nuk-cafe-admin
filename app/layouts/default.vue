@@ -1,18 +1,24 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
+import type { PlanFeature } from '#shared/contracts/plan-values'
 import { ShortcutsHelp } from '#components'
 import { useAssistant } from '~/features/assistant'
 import { useAuth } from '~/features/auth'
 import { CafeSwitcher } from '~/features/cafe'
+import { PlanReminderBar, planReminder } from '~/features/plan'
 import { SupportBanner } from '~/features/support'
 
-const { user, logout, can } = useAuth()
+const { user, logout, can, fetchSession } = useAuth()
 /** A support visit, or support allowed: the strip above the admin (P5, D193). */
 const supportStrip = computed(() => Boolean(user.value?.support || user.value?.supportAllowedUntil))
 /** The platform paused the cafe (D323): the strip says so, with the ways to what still works. */
 const cafePause = useCafePause()
 const cafePaused = computed(() => cafePause.paused.value && !user.value?.support)
-const strip = computed(() => supportStrip.value || cafePaused.value)
+/** The owner's plan (D328): its reminder, and a session that still has yesterday's plan is read again. */
+const { data: cafePlan } = useCafePlan()
+const reminder = computed(() => (cafePlan.value && !cafePaused.value ? planReminder(cafePlan.value) : null))
+watch(cafePlan, plan => plan && user.value && plan.applies !== user.value.plan.applies && void fetchSession())
+const strip = computed(() => supportStrip.value || cafePaused.value || Boolean(reminder.value))
 const { sampleData, studio } = useRuntimeConfig().public
 const allItems = navigationItems({ sampleData: sampleData.enabled, studio })
 const route = useRoute()
@@ -23,9 +29,29 @@ const opens = (to: string) => {
   const permission = router.resolve(tenantPath(to)).meta.permission
   return !permission || can(permission)
 }
+/** Pages of a paid feature: what a cafe without it saved there is reached from the plan window. */
+const PLAN_PAGES: Record<string, PlanFeature> = { '/admin/promotions': 'promotions', '/admin/channels': 'promotions' }
+const { needs } = usePlan()
+const planWindow = usePlanWindow()
 // Features name their pages inside the cafe (`/admin/products`); the sidebar links to this cafe's (D141).
 const sidebarItems = computed(() => withActiveItem(allowedNavigation(allItems, opens), splitTenantUrl(route.path)?.path ?? route.path)
-  .map(group => group.map(item => (typeof item.to === 'string' ? { ...item, to: tenantPath(item.to) } : item))))
+  .map(group => group.map((item) => {
+    const page = typeof item.to === 'string' ? item.to : undefined
+    if (!page) return item
+    // Not in the cafe's plan (D328): faded, and it opens the plan window instead of its page.
+    const need = PLAN_PAGES[page] && needs(PLAN_PAGES[page])
+    if (!need) return { ...item, to: tenantPath(page) }
+    return {
+      ...item,
+      'to': undefined,
+      'trailingIcon': 'i-lucide-lock',
+      'aria-label': `${item.label}, ${planLockText(need)}`,
+      'aria-haspopup': 'dialog',
+      'data-plan-locked': '',
+      'ui': { linkLeadingIcon: 'text-dimmed', linkTrailingIcon: 'text-dimmed' },
+      'onSelect': () => void planWindow.open(need),
+    }
+  })))
 // Ctrl/⌘+B collapses the desktop sidebar; below `lg` it opens or closes the phone menu.
 const { open, collapsed: sidebarCollapsed } = useSidebarShortcut()
 // The sidebar's phone menu is Nuxt UI's own slide-over: Back closes it (D201).
@@ -64,8 +90,12 @@ watch(searchOpen, (isOpen) => {
 })
 /** Every page in the sidebar, for the search (Ctrl/⌘+K, D152). */
 const searchPages = computed(() => sidebarItems.value.flat()
-  .filter((item): item is typeof item & { label: string, to: string } => typeof item.to === 'string' && typeof item.label === 'string')
-  .map(item => ({ label: item.label, icon: typeof item.icon === 'string' ? item.icon : undefined, to: item.to })))
+  .filter((item): item is typeof item & { label: string } => item.type !== 'label' && typeof item.label === 'string')
+  .map(item => ({
+    label: item.label,
+    icon: typeof item.icon === 'string' ? item.icon : undefined,
+    ...(typeof item.to === 'string' ? { to: item.to } : { suffix: 'Not in your plan', onSelect: () => item.onSelect?.(new Event('select')) }),
+  })))
 // The help assistant (D109): only where this server has it on.
 const assistant = useAssistant()
 
@@ -108,6 +138,10 @@ const userMenu = computed<DropdownMenuItem[]>(() => [
         />
       </template>
     </CafePausedBar>
+    <PlanReminderBar
+      v-if="reminder"
+      :text="reminder"
+    />
     <UDashboardGroup
       unit="rem"
       class="print:static print:block print:overflow-visible"

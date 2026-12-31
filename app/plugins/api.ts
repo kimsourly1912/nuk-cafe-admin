@@ -1,4 +1,5 @@
 import { ofetch } from 'ofetch'
+import type { PlanNeed } from '#shared/contracts/plan-values'
 import { changePasswordPath, isAdminPath, loginPath, useAuth } from '~/features/auth'
 import { counterChangePasswordPath, counterSignInPath, isCounterPath, useCounterSession } from '~/features/counter'
 import { isPlatformPath, PLATFORM_CHANGE_PASSWORD, PLATFORM_SIGN_IN, usePlatformSession } from '~/features/platform'
@@ -51,6 +52,17 @@ export default defineNuxtPlugin({
       return await overlay.create(ConfirmIdentityModal, { destroyOnClose: true }).open().result === true
     }
 
+    // What the cafe's plan doesn't include (D328): the plan window says why, once however many requests
+    // were refused. The screens believed the plan had it, so what they know of the plan is read again.
+    const planWindow = usePlanWindow()
+    function planRequired(need: PlanNeed) {
+      if (planWindow.isOpen.value) return
+      void planWindow.open(need)
+      const session = isCounterPath(router.currentRoute.value.path) ? counter : auth
+      void session.fetchSession()
+      void nuxtApp.runWithContext(() => invalidate('plan'))
+    }
+
     configureApi(createApiFetch({
       // Same engine as Nuxt's $fetch; created from ofetch directly for its types.
       // Fails as ApiError kind 'timeout' instead of hanging forever.
@@ -74,6 +86,7 @@ export default defineNuxtPlugin({
       // Any workspace's identity changing discards responses to older requests.
       sessionGeneration: () => identity.generation.value,
       onConfirmationRequired: confirmIdentity,
+      onPlanRequired: planRequired,
     }), tenant)
 
     // The cafe of the page on screen, for the redirects below (D141). They act only on a cafe's

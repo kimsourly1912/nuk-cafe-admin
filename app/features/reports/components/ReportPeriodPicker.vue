@@ -14,9 +14,9 @@ import type { DateValue } from '@internationalized/date'
 import { parseDate } from '@internationalized/date'
 import { REPORT_MAX_DAYS } from '#shared/contracts/report-values'
 import type { Period } from '../utils/period'
-import { beyondRangeLimit, dateLabel, periodButtonLabel, periodLabel, PRESETS, presetOf, presetPeriod } from '../utils/period'
+import { beyondRangeLimit, dateLabel, freeDaysBack, periodButtonLabel, periodLabel, PRESETS, presetOf, presetPeriod, withinDaysBack } from '../utils/period'
 
-const props = defineProps<{ period: Period, today: string }>()
+const props = defineProps<{ period: Period, today: string, report: 'summary' | 'items' | 'orders' }>()
 const emit = defineEmits<{ change: [period: Period] }>()
 
 const { isCompact, isExpanded } = useLayoutContext()
@@ -52,8 +52,21 @@ const isDateDisabled = (day: DateValue) => {
   return !!start && !end && beyondRangeLimit(start.toString(), day.toString())
 }
 
+// Days that aren't in the cafe's plan (D328): shown faded, and choosing them opens the plan window.
+const { needs } = usePlan()
+const planWindow = usePlanWindow()
+const needFor = (period: Period) => (withinDaysBack(period, props.today, freeDaysBack(props.report)) ? undefined : needs('fullReports'))
+const presets = computed(() => PRESETS.map(preset => ({ ...preset, need: needFor(presetPeriod(preset.id, props.today)) })))
+/** Its days outside the plan are faded; the hint (and this name) says why. */
+const limited = computed(() => Boolean(needs('fullReports')))
+const calendarName = computed(() => (limited.value ? 'Custom range, faded days are not in your plan' : 'Custom range'))
+/** No other day at all: Custom range has nothing to choose from. */
+const customNeed = computed(() => (freeDaysBack(props.report) ? undefined : needs('fullReports')))
+
 function choose(next: Period) {
   open.value = false
+  const need = needFor(next)
+  if (need) return void planWindow.open(need)
   if (next.from !== props.period.from || next.to !== props.period.to) emit('change', next)
 }
 
@@ -70,6 +83,10 @@ watch(range, (value) => {
 })
 
 function startCustom() {
+  if (customNeed.value) {
+    open.value = false
+    return void planWindow.open(customNeed.value)
+  }
   range.value = { start: undefined, end: undefined }
   // The branch's month, not the browser's: the business date comes from the server.
   view.value = parseDate(props.today)
@@ -82,7 +99,7 @@ function startCustom() {
     v-if="isCompact"
     v-model:open="open"
     :title="step === 'presets' ? 'Period' : 'Custom range'"
-    :description="step === 'presets' ? 'Choose the days to report on.' : `Choose the first and last day, at most ${REPORT_MAX_DAYS} days.`"
+    :description="step === 'presets' ? 'Choose the days to report on.' : limited ? 'Faded days are not in your plan.' : `Choose the first and last day, at most ${REPORT_MAX_DAYS} days.`"
     :ui="{ footer: 'flex-row gap-2' }"
   >
     <UButton
@@ -101,7 +118,7 @@ function startCustom() {
         class="divide-y divide-default"
       >
         <li
-          v-for="preset in PRESETS"
+          v-for="preset in presets"
           :key="preset.id"
         >
           <UButton
@@ -110,7 +127,9 @@ function startCustom() {
             variant="ghost"
             size="lg"
             block
-            :trailing-icon="active === preset.id ? 'i-lucide-check' : undefined"
+            :trailing-icon="preset.need ? 'i-lucide-lock' : active === preset.id ? 'i-lucide-check' : undefined"
+            :aria-label="preset.need && `${preset.label}, ${planLockText(preset.need)}`"
+            :ui="preset.need && { label: 'text-muted', trailingIcon: 'text-dimmed' }"
             :aria-pressed="active === preset.id"
             class="justify-between rounded-none px-1 py-3"
             @click="choose(presetPeriod(preset.id, today))"
@@ -123,7 +142,9 @@ function startCustom() {
             variant="ghost"
             size="lg"
             block
-            trailing-icon="i-lucide-chevron-right"
+            :trailing-icon="customNeed ? 'i-lucide-lock' : 'i-lucide-chevron-right'"
+            :aria-label="customNeed && `Custom range, ${planLockText(customNeed)}`"
+            :ui="customNeed && { label: 'text-muted', trailingIcon: 'text-dimmed' }"
             :aria-pressed="!active"
             class="justify-between rounded-none px-1 py-3"
             @click="startCustom"
@@ -153,9 +174,13 @@ function startCustom() {
           size="lg"
           :max-value="maxValue"
           :is-date-disabled="isDateDisabled"
-          aria-label="Custom range"
+          :aria-label="calendarName"
           class="w-full"
-        />
+        >
+          <template #day="{ day }">
+            <span :class="needFor({ from: day.toString(), to: day.toString() }) && 'text-muted'">{{ day.day }}</span>
+          </template>
+        </UCalendar>
       </div>
     </template>
 
@@ -200,13 +225,16 @@ function startCustom() {
           class="flex w-40 flex-col gap-1 border-e border-default p-2"
         >
           <li
-            v-for="preset in PRESETS"
+            v-for="preset in presets"
             :key="preset.id"
           >
             <UButton
               :label="preset.label"
               color="neutral"
               :variant="active === preset.id ? 'soft' : 'ghost'"
+              :trailing-icon="preset.need && 'i-lucide-lock'"
+              :aria-label="preset.need && `${preset.label}, ${planLockText(preset.need)}`"
+              :ui="preset.need && { label: 'text-muted', trailingIcon: 'ms-auto text-dimmed' }"
               :aria-pressed="active === preset.id"
               class="w-full"
               @click="choose(presetPeriod(preset.id, today))"
@@ -221,10 +249,14 @@ function startCustom() {
             :number-of-months="isExpanded ? 2 : 1"
             :max-value="maxValue"
             :is-date-disabled="isDateDisabled"
-            aria-label="Custom range"
-          />
+            :aria-label="calendarName"
+          >
+            <template #day="{ day }">
+              <span :class="needFor({ from: day.toString(), to: day.toString() }) && 'text-muted'">{{ day.day }}</span>
+            </template>
+          </UCalendar>
           <p class="px-2 pt-1 text-xs text-muted">
-            Choose the first and last day · at most {{ REPORT_MAX_DAYS }} days
+            {{ limited ? 'Faded days are not in your plan' : `Choose the first and last day · at most ${REPORT_MAX_DAYS} days` }}
           </p>
         </div>
       </div>

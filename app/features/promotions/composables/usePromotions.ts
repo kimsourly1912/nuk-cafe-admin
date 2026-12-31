@@ -19,7 +19,10 @@ export function usePromotion(id: string) {
 }
 
 export function usePromotionResults(id: string) {
-  return useApiQuery(`promotions:results:${id}`, request => apiClient.admin.promotions.results({ promotionId: id }, request))
+  const { has } = usePlan()
+  const asks = computed(() => has('promotions'))
+  // Results aren't in every plan (D328): without them the server refuses, so nobody asks.
+  return useApiQuery(`promotions:results:${id}`, async request => (asks.value ? await apiClient.admin.promotions.results({ promotionId: id }, request) : null), { immediate: asks.value, watch: [asks] })
 }
 
 /**

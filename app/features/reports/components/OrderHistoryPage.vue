@@ -20,7 +20,7 @@ import SortButton from './SortButton.vue'
 
 type Sort = 'placed' | 'total' | 'number'
 
-const { branches, branch, period, scope, setPeriod, setBranch } = useReportScope()
+const { branches, branch, period, scope, setPeriod, setBranch } = useReportScope('orders')
 const { isCompact } = useLayoutContext()
 const route = useRoute()
 const router = useRouter()

@@ -144,6 +144,8 @@ describe('request budget: admin', () => {
       '/cafes/nuk': 1,
       '/me/cafes': 1,
       '/admin/assistant': 1,
+      // The owner's plan reminder (D328): the days left and the month's orders.
+      '/admin/plan': 1,
       ...dashboard,
     })
     // Reference data (categories, the libraries, branch options) is read once and kept (D173);

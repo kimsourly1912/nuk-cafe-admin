@@ -16,7 +16,7 @@ import ReportPrintHeader from './ReportPrintHeader.vue'
 import SortButton from './SortButton.vue'
 import { periodButtonLabel, periodLabel } from '../utils/period'
 
-const { branches, branch, period, scope, setPeriod, setBranch } = useReportScope()
+const { branches, branch, period, scope, setPeriod, setBranch } = useReportScope('items')
 const { isCompact } = useLayoutContext()
 
 const { page, pageSize, filters, query } = usePaginatedQuery({

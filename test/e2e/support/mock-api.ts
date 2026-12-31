@@ -4,6 +4,9 @@ import { getBrowser, setup, url, waitForHydration } from '@nuxt/test-utils/e2e'
 import { afterEach, expect, inject } from 'vitest'
 import type { CafeProfile } from '../../../shared/contracts/cafe'
 import type { Page as ApiPage } from '../../../shared/contracts/common'
+import type { CafePlanOverview } from '#shared/contracts/plans'
+import type { PlanNeed } from '#shared/contracts/plan-values'
+import { PLAN_FEATURES } from '#shared/contracts/plan-values'
 import type { AdminSession } from '../../../shared/contracts/identity'
 import type { MenuCategory } from '../../../shared/contracts/menu-categories'
 import type { ItemCounts, MenuItem, MenuItemSummary } from '../../../shared/contracts/menu-items'
@@ -75,11 +78,19 @@ export const ADMIN: AdminSession = {
     'menu:read', 'menu:write', 'menu:publish', 'media:upload', 'branch:create', 'branch:read', 'branch:update',
     'staff:read', 'staff:create', 'staff:update', 'staff:disable', 'staff:reset-password', 'voucherTemplate:manage',
     'loyalty:adjust', 'settings:manage', 'report:read', 'report:export', 'audit:read', 'assistant:use', 'support:grant',
-    'payment:review', 'furniture:manage',
+    'payment:review', 'furniture:manage', 'plan:read',
   ],
   mustChangePassword: false,
   twoFactorEnabled: false,
   supportAllowedUntil: null,
+  plan: { applies: 'business', state: 'active', features: [...PLAN_FEATURES] },
+}
+
+/** The owner's plan page and reminder (`GET /admin/plan`, D328): Business far from its end, with room. */
+export const PLAN_OVERVIEW: CafePlanOverview = {
+  plan: 'business', paidUntil: '2030-12-31', extraBranches: 0, state: 'active', applies: 'business', extraDaysUntil: '2031-01-07', endingSoon: false,
+  limits: { branches: 3, staff: 30, ordersPerMonth: null },
+  usage: { branches: 1, staff: 1, paidOrdersThisMonth: 12 },
 }
 
 /** A category of the new menu API (`/api/admin/menu/categories`). */
@@ -152,6 +163,7 @@ export const DEFAULT_HANDLERS: Record<string, MockHandler> = {
   // The new-password checklist's leaked-password check (D210): nothing leaked unless a test says so.
   'GET /password-ranges/{prefix}': () => ({ suffixes: [] }),
   'GET /admin/me': () => ADMIN,
+  'GET /admin/plan': () => PLAN_OVERVIEW,
   'GET /admin/menu/categories': () => [MENU_TEA, MENU_COFFEE],
   'POST /admin/menu/categories': ({ body }) => menuCategoryOf('cat-3', String((body as { name?: string })?.name ?? 'New')),
   // The category and item forms' pickers and libraries.
@@ -205,6 +217,7 @@ export class MockFailure {
     public code: string,
     public message: string,
     public fieldErrors?: Record<string, string[]>,
+    public plan?: PlanNeed,
   ) {}
 }
 
@@ -223,6 +236,8 @@ export const failures = {
   notAdmin: () => new MockFailure(403, 'NOT_ADMIN', 'This account doesn\'t have access to the admin app.'),
   /** The /api/admin route gate's answer to a non-admin. */
   forbidden: () => new MockFailure(403, 'FORBIDDEN', 'You don\'t have permission to do this.'),
+  /** The cafe's plan doesn't include it (D328). */
+  planRequired: (plan: PlanNeed) => new MockFailure(403, 'PLAN_REQUIRED', 'This cafe\'s plan doesn\'t include this.', undefined, plan),
   passwordChangeRequired: () => new MockFailure(403, 'PASSWORD_CHANGE_REQUIRED', 'Change your temporary password to continue.'),
 }
 
@@ -379,7 +394,7 @@ export async function mockApi(page: Page, handlers: Record<string, MockHandler> 
     }
     catch (error) {
       if (!(error instanceof MockFailure)) throw error
-      const data = { code: error.code, message: error.message, ...(error.fieldErrors ? { fieldErrors: error.fieldErrors } : {}) }
+      const data = { code: error.code, message: error.message, ...(error.fieldErrors ? { fieldErrors: error.fieldErrors } : {}), ...(error.plan ? { plan: error.plan } : {}) }
       await route.fulfill({ status: error.status, json: { error: true, statusCode: error.status, message: error.message, data } })
     }
   })
