@@ -23,6 +23,8 @@ const cafe = inject('shopSeed').secondCafe
 
 const PAGES = [
   '/',
+  '/terms',
+  '/privacy',
   '/c/nuk',
   `/c/${cafe.slug}`,
   '/sign-in',

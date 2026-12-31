@@ -134,7 +134,7 @@ describe('a scheduled job', () => {
 describe('the content security policy', () => {
   async function policyWith(setting: string) {
     dsn = setting
-    const { default: middleware } = await import('#server/middleware/05.error-tracking-policy')
+    const { default: middleware } = await import('#server/middleware/06.error-tracking-policy')
     const app = createApp()
     app.use(eventHandler((event) => {
       setResponseHeader(event, 'content-security-policy', POLICY)

@@ -147,6 +147,8 @@ async function startApp(bakongUrl: string, telegramUrl?: string, settings: Recor
         NUXT_TELEGRAM_BOT_TOKEN: FAKE_TELEGRAM_TOKEN,
         NUXT_TELEGRAM_BOT_USERNAME: 'NukCafeFixtureBot',
         NUXT_TELEGRAM_WEBHOOK_SECRET: 'e2e-telegram-webhook-placeholder-safe',
+        // The Terms and Privacy pages with a contact email (legal.test.ts); the main server has none.
+        NUXT_PUBLIC_CONTACT_EMAIL: 'legal@cafe.test',
       }),
       NUXT_BAKONG_API_URL: bakongUrl,
       NUXT_BAKONG_ENCRYPTION_KEY: E2E_BAKONG_KEY,

@@ -260,7 +260,7 @@ Size: S is up to a day, M is 2–4 days, L is a week or more, for one developer.
 | A3 | Order and cancel budgets per customer: the first two kinds in `usage_daily` | 5, 6 | M | $0 | Two at once for the last place; counter exempt. **Built** (D325) |
 | A4 | Streamed backups and one real restore | 11 | M | Under $1 | A restored copy opens |
 | A5 | Database size alerts, spending and budget alerts | 7, 10 | S | $0 | Each alert received once |
-| A6 | CPU and subrequest limits | 1 | S | $0 | The slowest real work passes on staging |
+| A6 | CPU and subrequest limits | 1 | S | $0 | The slowest real work passes on staging. CPU limit **built** (D329), to be tried on staging; no subrequest limit: the largest legitimate job isn't known yet |
 | A7 | The owner checklist (D244) and GitHub's security settings | 1, 11 | S, owner | $0 | Dated boxes |
 
 ### Before opening to the public

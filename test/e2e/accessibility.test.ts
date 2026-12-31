@@ -172,6 +172,14 @@ describe('accessibility (axe, WCAG 2.1 AA)', () => {
       expect(await findings(page)).toEqual([])
     })
 
+    it.each([['/terms', 'Terms of use'], ['/privacy', 'Privacy']])(`%s at ${width}px`, async (path, title) => {
+      const page = await createPage()
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(url(path), { waitUntil: 'hydration' })
+      await page.getByRole('heading', { level: 1, name: title, exact: true }).waitFor()
+      expect(await findings(page)).toEqual([])
+    })
+
     it(`the customer menu at ${width}px`, async () => {
       const page = await createPage()
       await page.setViewportSize({ width, height: 900 })

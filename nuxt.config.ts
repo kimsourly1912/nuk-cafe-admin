@@ -153,6 +153,7 @@ function mailConfig(mail: { from: string, fromName: string }) {
  * rate-limit bindings, no custom domain needed. Generous, since the cafe's Wi-Fi is one address for
  * many customers: a person ordering makes a few quotes a minute, a script thousands. The namespace
  * ids only need to be unique in the Cloudflare account; a production Worker uses its own.
+ * Changing one means changing `scripts/check-release.mjs` too, which refuses the build otherwise (D329).
  */
 const RATE_LIMITS = [
   { name: 'RATE_LIMIT_QUOTE', namespace_id: '1001', simple: { limit: 120, period: 60 as const } },
@@ -186,6 +187,12 @@ const PRODUCTION_RATE_LIMITS = RATE_LIMITS.map(limit => ({
   ...limit,
   namespace_id: String(Number(limit.namespace_id) + 1000),
 }))
+
+/**
+ * The most CPU time one request or scheduled run may use (D329); waiting for D1, R2 or Telegram doesn't
+ * count. Cloudflare's default is 30 seconds. `scripts/check-release.mjs` checks it before a deploy.
+ */
+const WORKER_LIMITS = { cpu_ms: 10_000 }
 
 /**
  * Source maps for Sentry (D330): the server's as always; the browser's only with a DSN, without a link
@@ -244,6 +251,7 @@ export default defineNuxtConfig({
             workers_dev: false,
             preview_urls: false,
             observability: WORKER_OBSERVABILITY,
+            limits: WORKER_LIMITS,
             vars: {
               NUXT_PUBLIC_SITE_URL: PRODUCTION.siteUrl,
               NUXT_PUBLIC_SENTRY_DSN: PRODUCTION.sentryDsn,
@@ -291,6 +299,7 @@ export default defineNuxtConfig({
             preview_urls: false,
             // Workers Logs: the structured logs (docs/server/operations.md → Monitoring).
             observability: WORKER_OBSERVABILITY,
+            limits: WORKER_LIMITS,
             // Public, not secret: Better Auth's base URL and the only trusted origin.
             vars: {
               NUXT_PUBLIC_SITE_URL: STAGING.siteUrl,
@@ -403,7 +412,9 @@ export default defineNuxtConfig({
       humanCheck: { enabled: false, siteKey: '' },
       // NUXT_PUBLIC_CONTACT_TELEGRAM: the platform's Telegram username, without the @ (D328). Empty: no
       // contact button anywhere. Deployed environments set it in `wrangler.vars`.
-      contact: { telegram: '' },
+      // NUXT_PUBLIC_CONTACT_EMAIL: the address on the Terms and Privacy pages. Empty: they say it will be
+      // added. Deployed environments set it in `wrangler.vars` too.
+      contact: { telegram: '', email: '' },
       // NUXT_PUBLIC_SENTRY_DSN: where unexpected errors are reported (D330). Empty: nothing is loaded or
       // sent, and the content security policy doesn't name Sentry. Deployed: `sentryDsn` above.
       sentry: { dsn: '', environment: 'local' },
@@ -463,6 +474,9 @@ export default defineNuxtConfig({
     // The platform's page (D221): the same for everyone, no session and no data, so one render
     // serves every visitor; it changes only with a deploy, which starts a new cache.
     '/': { swr: PLATFORM_HOME_CACHE_SECONDS },
+    // The Terms and Privacy pages: the same.
+    '/terms': { swr: PLATFORM_HOME_CACHE_SECONDS },
+    '/privacy': { swr: PLATFORM_HOME_CACHE_SECONDS },
     // Session gate per surface (@nuxtjs/better-auth), a second line behind each route's own
     // requirePermission / requireBranchPermission / requireCustomer (docs/server/security.md). A
     // session only: who may use the admin is a role in the tenant (D135), which the gate can't see.

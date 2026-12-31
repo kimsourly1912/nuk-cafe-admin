@@ -2,9 +2,10 @@ import { createClient } from '@libsql/client'
 import { Decrypter, generateIdentity, identityToRecipient } from 'age-encryption'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WorkflowStep } from 'cloudflare:workers'
-import { backupKeys, downloadDump, encryptDump, exportDump, failureText, MAX_DUMP_BYTES, missingSettings, sendOps, storeCopy, successText } from '../src/backup'
+import { downloadDump, encryptDump, exportDump, failureText, MAX_DUMP_BYTES, missingSettings, sendOps, storeCopy, successText } from '../src/backup'
 import type { BackupEnv } from '../src/backup'
 import { backupFailureReason, PermanentError } from '../src/backup-errors'
+import { backupKeys } from '../src/backup-keys'
 import { BackupWorkflow } from '../src/index'
 
 // The nightly backup's steps (D225) with stand-ins for Cloudflare's API, the backup bucket and Telegram.

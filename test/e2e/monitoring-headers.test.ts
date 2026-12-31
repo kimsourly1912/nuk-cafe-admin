@@ -44,3 +44,20 @@ describe('analytics and sensitive-page headers', () => {
     expect(cache).toContain('no-store')
   })
 })
+
+describe('addresses that lead nowhere', () => {
+  const visit = (path: string) => fetch(`${host}${path}`, { headers: { accept: 'text/html' } })
+
+  it('answers another software\'s address with a short plain 404', async () => {
+    const response = await visit('/index.php')
+    expect(response.status).toBe(404)
+    expect(response.headers.get('content-type')).toContain('text/plain')
+    expect(await response.text()).toBe('Not found')
+  })
+
+  it('keeps the app\'s own page for an ordinary wrong address', async () => {
+    const response = await visit('/no-such-page')
+    expect(response.status).toBe(404)
+    expect(response.headers.get('content-type')).toContain('text/html')
+  })
+})

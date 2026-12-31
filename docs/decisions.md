@@ -3937,6 +3937,17 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternatives:** a Better Auth billing plugin or Stripe: payment is KHQR by hand. Columns on `organization`: members could be answered them, and they would share the cafe's version. A nightly job that ends plans: a missed run would leave a wrong plan.
 - **Consequences:** paid orders per cafe and month need an index, `orders_tenant_paid_idx`: one more index write for each paid order. The migration reads every order once to build it: deploy outside cafe hours. Answers QT2; follow-up to D134, D142 and D322.
 
+### D329: The watchdog looks for last night's backup, and the release check compares every limit (2026-12-31)
+
+- **Context:** the backup reports its own failures, so a run that never starts was noticed only by a missing Monday message. The owner also asked for a CPU limit, and for a release check that knows each limit's exact value.
+- **Decision:**
+  - **The watchdog looks once a day, from 09:00 Cambodia time,** whether the night's file is in the bucket and not empty, through an R2 binding used only for `head`. One message per missed night, one when a copy is there again. An R2 error is never "missing": after five failed looks it says it can't check. The state is in its Durable Object. The look waits for a minute without another message, so it never delays DOWN.
+  - **One file names the backup's files** (`ops/backup/src/backup-keys.ts`), imported by both Workers.
+  - **10 seconds of CPU** per request or scheduled run in both environments; the heaviest path measured needs about 0.4. No subrequest limit: nothing shows yet what the largest job needs.
+  - **The release check has its own list** of every rate limit's value, period and namespace, and the CPU limit. Any difference stops the deploy.
+- **Alternatives:** a read-only R2 key over S3: it can't write even by mistake, but it is one more secret to keep and renew; the bucket's lock rules already stop early deletion. Looking right after 03:17: the backup's own retries can take hours. R2 event notifications: they can't report a file that never came.
+- **Consequences:** a changed limit needs two edits. The watchdog must be deployed again by hand. The binding works only while the bucket is in the same Cloudflare account. Follow-up to D224, D225 and D327.
+
 ### D330: Unexpected errors go to Sentry, without their text (2026-12-31)
 
 - **Context:** the owner wants one grouped issue with a stack trace in our own source when a page or the server breaks. Workers Logs have the errors (D149), but nobody is told and nothing is grouped. The plan is Sentry's free one: one user, 5,000 errors a month.
