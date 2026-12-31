@@ -4,7 +4,7 @@
 
 ### Cafe plans 3/4: the owner's screens and prices (2026-12-31)
 
-- [#PRNUM](https://github.com/kimsourly1912/nuk-cafe-admin/pull/PRNUM) fades what a cafe's plan doesn't include and explains it in one plan window, adds the owner's Plan page and reminder strip, and shows the prices on the home page (D328). No migration. Release together with step 2; the contact username is still to be set ([plan](plans/cafe-plans.md)).
+- [#455](https://github.com/kimsourly1912/nuk-cafe-admin/pull/455) fades what a cafe's plan doesn't include and explains it in one plan window, adds the owner's Plan page and reminder strip, and shows the prices on the home page (D328). No migration. Release together with step 2; the contact username is still to be set ([plan](plans/cafe-plans.md)).
 
 ### Cafe plans 2/4: the server checks the plan (2026-12-30)
 
