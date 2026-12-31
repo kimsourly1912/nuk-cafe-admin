@@ -106,7 +106,7 @@ export async function listCounterQueue(db: Db, actor: BranchActor, now = new Dat
   const khqr = context.khqr?.enabled
     ? { currencies: context.khqr.currencies.split(',') as KhqrCurrency[], automaticCheck: automaticCheck ?? context.hasBakongToken }
     : null
-  return { orders: counterOrders(rows, lines, payments), khrRate: context.rate ? toRate(context.rate) : null, khqr, serverTime: now.toISOString(), finishedToday, pause, opening }
+  return { orders: counterOrders(rows, lines, payments), khrRate: context.rate ? toRate(context.rate) : null, khqr, serverTime: now.toISOString(), finishedToday, pause, opening, branchLocked: actor.branchLocked ?? false }
 }
 
 /**

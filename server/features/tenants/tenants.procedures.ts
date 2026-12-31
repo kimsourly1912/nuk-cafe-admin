@@ -1,6 +1,6 @@
 import { isError } from 'h3'
 import { admin, api, confirmed, idempotencyKey, platform } from '#server/orpc/base'
-import { addOwner, approveCafeRequest, changeTenantSlug, checkRequestSlug, checkSlug, countCafeRequests, countTenants, createCafeRequest, createTenant, currentSlugFor, getCafePlan, getCafeProfile, getCafeRequest, getCafeSettings, getOwnerAccount, getPlatformHealth, getPlatformOverview, getTenant, listAccountCafes, listCafeRequests, listMyCafeRequests, listPlatformActivity, listTenants, rejectCafeRequest, removeOwner, resumeTenant, searchOwnerAccounts, suspendTenant, transferOwner, updateCafeRequest, updateCafeSettings, updateTenantNotes, updateTenantPlan, withdrawCafeRequest } from '#server/features/tenants'
+import { addOwner, approveCafeRequest, changeTenantSlug, checkRequestSlug, checkSlug, countCafeRequests, countTenants, createCafeRequest, createTenant, currentSlugFor, getCafePlan, getCafeProfile, getCafeRequest, getCafeSettings, getOwnerAccount, getPlatformHealth, getPlatformOverview, getTenant, listAccountCafes, listCafeRequests, listMyCafeRequests, listPlatformActivity, listTenants, previewTenantPlan, rejectCafeRequest, removeOwner, resumeTenant, searchOwnerAccounts, suspendTenant, transferOwner, updateCafeRequest, updateCafeSettings, updateTenantNotes, updateTenantPlan, withdrawCafeRequest } from '#server/features/tenants'
 
 const sessionUser = async (event: Parameters<typeof accountSession>[0]) => (await accountSession(event)).user
 const requestIdOf = (event: { context: Record<string, unknown> }) => ({ requestId: event.context.requestId as string | undefined })
@@ -99,6 +99,11 @@ export const platformTenantsProcedures = api.platform.tenants.router({
   updateNotes: api.platform.tenants.updateNotes
     .use(platform({ notes: ['update'] }))
     .handler(({ context, input: { tenantId: _id, ...input } }) => updateTenantNotes(useDb(), context.actor, tenantId(context.event), input)),
+
+  /** What a plan would lock, before it is saved (D328): for whoever may save it. */
+  previewPlan: api.platform.tenants.previewPlan
+    .use(platform({ plan: ['update'] }))
+    .handler(({ context, input: { plan, paidUntil = null, extraBranches } }) => previewTenantPlan(useDb(), tenantId(context.event), { plan, paidUntil, extraBranches })),
 
   /** The cafe's plan (D328): only the platform team changes it, never a cafe's own route. */
   updatePlan: api.platform.tenants.updatePlan

@@ -1,6 +1,7 @@
 import type { OrderStatus } from '#shared/contracts/orders'
 import { REPORT_PREVIEW_CHANGED } from '#shared/contracts/notifications'
 import { MAX_UNPAID_ORDERS } from '#shared/contracts/orders'
+import { BRANCH_LOCKED } from '#shared/contracts/plans'
 import { apiError, ErrorCodes, notFound, versionConflict } from '#server/utils/errors'
 
 /** Error codes of placing and reading orders (step 6.2, D99). */
@@ -44,6 +45,9 @@ export const OrderErrorCodes = {
 } as const
 
 export const orderingClosed = (message: string) => apiError(409, OrderErrorCodes.ORDERING_CLOSED, message)
+
+/** The branch is over the cafe's plan (D328). The customer reads only that it takes no online orders. */
+export const onlineOrdersOff = (message: string) => apiError(409, BRANCH_LOCKED, message)
 
 export const orderNotOrderable = () =>
   apiError(409, OrderErrorCodes.ORDER_NOT_ORDERABLE, 'Something in your order can\'t be ordered right now. Check your order and try again.')

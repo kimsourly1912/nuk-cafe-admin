@@ -137,7 +137,7 @@ export function useOrderingStatus(shop: ReturnType<typeof useShopBranch>, curren
     const branch = current()
     if (!branch || shop.error.value) return
     const latest = shop.branches.value.find(item => item.id === branch.id)
-    if (latest && (latest.openNow !== branch.openNow || latest.pausedUntil !== branch.pausedUntil
+    if (latest && (latest.openNow !== branch.openNow || latest.onlineOrdersOff !== branch.onlineOrdersOff || latest.pausedUntil !== branch.pausedUntil
       || latest.pausedThroughCutoff !== branch.pausedThroughCutoff || lastOrdersPassed(latest) !== lastOrdersPassed(branch))) void refresh()
   }, 30_000)
 }

@@ -5,6 +5,7 @@ import { cafeSlugParam, counterPath, deleteAtVersion, idempotencyErrors, idempot
 import { ORDER_SOURCES } from './marketing'
 import { orderReadyAlertSchema, orderReadyLinkSchema } from './notifications'
 import { promotionTagSchema } from './menu-promotions'
+import { BRANCH_LOCKED } from './plan-values'
 import { CANCEL_NOTE_MAX, GUEST_NAME_MAX, LINE_MAX_QUANTITY, LINE_NOTE_MAX, ORDER_MAX_LINES } from './order-values'
 
 /**
@@ -122,10 +123,10 @@ export type QuoteLine = v.InferOutput<typeof quoteLineSchema>
 
 /**
  * Why the order as a whole can't be placed now (its lines' problems are on the lines):
- * `BRANCH_CLOSED`, `ORDERING_PAUSED` (open, but the counter paused online orders, D199), or
+ * `BRANCH_LOCKED` (it takes no online orders at all, D328), `BRANCH_CLOSED`, `ORDERING_PAUSED` (open, but the counter paused online orders, D199), or
  * `LAST_ORDERS_PASSED` (open, but closing within `LAST_ORDERS_MINUTES`).
  */
-export const QUOTE_PROBLEM_CODES = ['BRANCH_CLOSED', 'ORDERING_PAUSED', 'LAST_ORDERS_PASSED'] as const
+export const QUOTE_PROBLEM_CODES = [BRANCH_LOCKED, 'BRANCH_CLOSED', 'ORDERING_PAUSED', 'LAST_ORDERS_PASSED'] as const
 export type QuoteProblemCode = typeof QUOTE_PROBLEM_CODES[number]
 
 export const checkoutQuoteResultSchema = v.object({
@@ -670,6 +671,8 @@ export const counterQueueSchema = v.object({
   pause: branchPauseSchema,
   /** Whether the branch is open now, so a counter open since before opening time follows it (D310). */
   opening: branchOpeningSchema,
+  /** Over the cafe's plan (D328): the counter only finishes these. Read with every refresh, so a renewal shows by itself. */
+  branchLocked: v.boolean(),
 })
 
 /** Today's business day's orders that left the queue, the most recently finished first (step 10.2, D117). */

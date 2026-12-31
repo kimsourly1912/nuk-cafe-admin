@@ -13,6 +13,7 @@ const member: StaffMember = {
   mustChangePassword: true,
   twoFactorEnabled: false,
   createdHere: true,
+  locked: false,
   lastActiveAt: null,
   version: 1790000000000,
   createdAt: '2026-09-27T00:00:00.000Z',

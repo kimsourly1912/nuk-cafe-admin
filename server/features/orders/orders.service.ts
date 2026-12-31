@@ -13,6 +13,8 @@ import { checkoutBuyerGuard, guestNameStatement, requireCheckoutEligibility } fr
 import type { Actor } from '#server/features/identity'
 import { captureCheckoutMenuGuard } from '#server/features/menu'
 import { countDailyUsageStatements, dailyLimitReached, outboxStatement, withIdempotency } from '#server/features/platform'
+import { planMoved, requirePlanVersion } from '#server/features/plans'
+import type { CafePlan } from '#server/features/plans'
 import { runOrderCommand } from './commands'
 import { cannotCancelNow, dailyCancelsReached, dailyOrdersReached, guestOrdersFull, orderNotFound, orderNotOrderable, tooManyUnpaidOrders } from './orders.errors'
 import * as repo from './orders.repository'
@@ -30,6 +32,8 @@ import { toOrderLine } from './order-lines'
  */
 
 const MINUTE = 60_000
+/** How often an order is tried while the cafe's plan keeps changing under it. */
+const PLAN_TRIES = 3
 
 /** The branch's business day at an instant: the local date, the day starting at 4:00 (Q39). */
 export { businessDateAt }
@@ -50,9 +54,14 @@ function categoriesOfItems(categories: PublicMenuCategory[]): Map<string, { id: 
  * shown; a table that doesn't work; more orders than the day allows (D325); a third unpaid order.
  * The last two are guards in the batch, so two orders placed at once can't both pass. Returns the
  * new order's id: its pickup number is computed in the insert, so the order is read back (`getOrder`).
+ *
+ * A branch that some plan could lock (D328) is guarded by the version of the plan read here, so a
+ * smaller plan saved meanwhile lets no order through. When the new plan keeps the branch open, the
+ * order is placed again from the start: a change that doesn't concern it never refuses it.
  */
-export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, idempotencyKey: string, now?: Date): Promise<{ orderId: string, replayed: boolean }> {
-  const { response, replayed } = await withIdempotency(
+export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, idempotencyKey: string, now?: Date, tries = PLAN_TRIES): Promise<{ orderId: string, replayed: boolean }> {
+  let plan: CafePlan | undefined
+  const placed = await withIdempotency(
     db,
     { tenantId: actor.tenantId, actorId: actor.userId, operation: 'orders.place', key: idempotencyKey },
     input,
@@ -67,7 +76,9 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
       // Capture before ANY validation reads, including branch, catalog and dynamic state.
       const { guard: menuGuard } = await captureCheckoutMenuGuard(db, actor.tenantId, input.branchId, input.lines.map(line => line.itemId))
       const { guard: branchGuard } = await captureCheckoutBranchGuard(db, actor.tenantId, input.branchId)
-      const { menu, quote, table } = await validateCheckout(db, actor.tenantId, input, at)
+      const checked = await validateCheckout(db, actor.tenantId, input, at)
+      const { menu, quote, table } = checked
+      plan = checked.plan
 
       const orderId = newId()
       // Adding a guest's orders to an account at the same moment: this one follows them, whichever commits first.
@@ -110,6 +121,7 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
       return {
         statements: [
           checkoutCafeGuard(db, actor.tenantId), checkoutBuyerGuard(db, actor.userId), ...(guestName ? [checkoutBuyerGuard(db, buyer.customerId)] : []), menuGuard, branchGuard,
+          ...(plan ? [requirePlanVersion(db, actor.tenantId, plan.version)] : []),
           // Prefill the guest's next checkout. The order keeps its own name.
           ...(guestName ? [guestNameStatement(db, actor.userId, guestName, at)] : []),
           repo.insertOrderStatement(db, order),
@@ -138,9 +150,11 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
     if (await dailyLimitReached(db, { tenantId: actor.tenantId, customerId, kind: 'orders', at })) throw dailyOrdersReached()
     if (await repo.countUnpaid(db, actor.tenantId, customerId, at) >= MAX_UNPAID_ORDERS) throw tooManyUnpaidOrders()
     if (actor.guest && await repo.countWaitingGuestOrders(db, actor.tenantId, input.branchId, at) >= MAX_WAITING_GUEST_ORDERS) throw guestOrdersFull()
+    if (plan && tries > 1 && await planMoved(db, actor.tenantId, plan)) return null
     throw orderNotOrderable()
   })
-  return { orderId: response.orderId, replayed }
+  if (!placed) return placeOrder(db, actor, input, idempotencyKey, now, tries - 1)
+  return { orderId: placed.response.orderId, replayed: placed.replayed }
 }
 
 /**

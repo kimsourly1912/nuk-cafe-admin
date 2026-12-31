@@ -38,4 +38,6 @@ export interface BranchActor extends Actor {
   branchId: string
   /** Their role at that branch; absent for an owner who isn't on its staff. */
   branchRole?: BranchRole
+  /** The branch is over the cafe's plan (D328): only a route that finishes orders gets this far. */
+  branchLocked?: boolean
 }

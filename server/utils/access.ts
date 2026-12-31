@@ -126,12 +126,13 @@ export async function requirePermission(event: H3Event, permissions: TenantPermi
  * `/api/counter/{branchId}`: works at that branch of the tenant with a role that grants the
  * actions (or owns the tenant). Pass the branch id from the path (`readIdParam(event, 'branchId',
  * 'The branch')`), never from the body. Unknown, archived, other tenants' and other people's
- * branches are 404.
+ * branches are 404. A person or a branch over the cafe's plan is refused after the role (D328); a locked
+ * branch still answers the routes that finish existing orders, the ones of a paused cafe (D323).
  */
 export async function requireBranchPermission(event: H3Event, branchId: string, permissions: BranchPermission): Promise<BranchActor> {
   const tenant = await requireTenant(event)
   const { user } = await workspaceSession(event)
-  return { ...await authorizeBranch(useDb(), user, tenant.id, branchId, permissions), requestId: requestIdOf(event) }
+  return { ...await authorizeBranch(useDb(), user, tenant.id, branchId, permissions, { finishesOrders: event.context.worksWhilePaused === true }), requestId: requestIdOf(event) }
 }
 
 /**

@@ -2,20 +2,20 @@ import type { Page } from '#shared/contracts/common'
 import { toPage } from '#shared/contracts/common'
 import type { AccountCafe, CafeProfile, CafeSettings, UpdateCafeInput } from '#shared/contracts/cafe'
 import type { AddedOwner, AddOwnerInput, ChangeTenantSlugInput, CreatedTenant, CreateTenantInput, NewCafeOwner, OwnerChange, OwnerSearchQuery, PlatformOwner, RemoveOwnerInput, ResumeTenantInput, SlugAvailability, SuspendTenantInput, TenantCounts, TenantDetail, TenantListQuery, TenantNotes, TenantStatus, TenantSummary, TransferOwnerInput, UpdateTenantNotesInput } from '#shared/contracts/tenants'
-import type { CafePlanOverview, UpdateTenantPlanInput } from '#shared/contracts/plans'
+import type { CafePlanOverview, PlanLocks, PlanValues, UpdateTenantPlanInput } from '#shared/contracts/plans'
 import { TENANT_STATUSES } from '#shared/contracts/tenants'
 import type { Db, Statement } from '#server/utils/batch'
 import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
 import { notFound } from '#server/utils/errors'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
-import { activeBranchCounts, firstBranchStatement } from '#server/features/branches'
-import { accountForEmail, accountWorkspaces, activeOwnerCounts, emailConfirmed, otherOwnerCanSignIn, ownerCandidates, ownershipFacts, planExistingOwner, planNewOwner, planOwnerRemoval, planStaffCreate, requireAnOwner, requireEligibleAccount, staffCounts, tenantOwners } from '#server/features/identity'
+import { activeBranchCounts, branchesInAddedOrder, firstBranchStatement } from '#server/features/branches'
+import { accountForEmail, accountWorkspaces, activeOwnerCounts, emailConfirmed, otherOwnerCanSignIn, ownerCandidates, ownershipFacts, planExistingOwner, planNewOwner, planOwnerRemoval, planStaffCreate, requireAnOwner, requireEligibleAccount, staffCounts, staffInAddedOrder, tenantOwners } from '#server/features/identity'
 import type { Actor, OwnerAccount, OwnerAddPlan, SessionUser } from '#server/features/identity'
 import { cancelDuePostsStatement } from '#server/features/marketing'
 import { assetUrls, attachStatements, mediaNotAvailable, releaseStatement } from '#server/features/media'
 import { orderActivity, paidOrderCounts } from '#server/features/orders'
-import { changePlan, newCafePlanStatement, planMonthStart, planOf, plansOf } from '#server/features/plans'
+import { changePlan, locksWith, newCafePlanStatement, planMonthStart, planOf, plansOf } from '#server/features/plans'
 import { tenantSupport } from '#server/features/support'
 import { auditEntriesOf, auditStatement, creationMark, findCreation, requireFirstCreation } from '#server/features/platform'
 import type { AuditActor, CreationKey, CreationMark } from '#server/features/platform'
@@ -546,27 +546,45 @@ export async function updateTenantNotes(db: Db, actor: PlatformActor, tenantId: 
  */
 export async function getCafePlan(db: Db, tenantId: string, now = new Date()): Promise<CafePlanOverview> {
   const ids = [tenantId]
-  const [plan, branches, members, paidOrders] = await Promise.all([
+  const [plan, added, paidOrders] = await Promise.all([
     planOf(db, tenantId, now),
-    activeBranchCounts(db, ids),
-    staffCounts(db, ids),
+    addedToCafe(db, tenantId),
     paidOrderCounts(db, ids, planMonthStart(now)),
   ])
   const { features: _features, version: _version, ...shown } = plan
   return {
     ...shown,
     usage: {
-      branches: branches.get(tenantId) ?? 0,
+      branches: added.branches.length,
       // One owner isn't counted, as in the limit itself.
-      staff: Math.max(0, (members.get(tenantId) ?? 0) - 1),
+      staff: Math.max(0, added.owners + added.staff.length - 1),
       paidOrdersThisMonth: paidOrders.get(tenantId) ?? 0,
     },
+    locked: planLocks(plan, added, now),
   }
+}
+
+/** The cafe's branches and people, in the order its plan's limits count them. */
+async function addedToCafe(db: Db, tenantId: string) {
+  const [branches, people] = await Promise.all([branchesInAddedOrder(db, tenantId), staffInAddedOrder(db, tenantId)])
+  return { branches, ...people }
+}
+
+/** What a plan locks of them, by name. */
+function planLocks(values: PlanValues, added: Awaited<ReturnType<typeof addedToCafe>>, now: Date): PlanLocks {
+  const locked = locksWith(values, { branches: added.branches.map(branch => branch.id), owners: added.owners, staff: added.staff.map(person => person.id) }, now)
+  return { branches: added.branches.filter(branch => locked.branches.has(branch.id)), staff: added.staff.filter(person => locked.staff.has(person.id)) }
+}
+
+/** What saving this plan now would lock, for the console to show first (D328). Saves nothing. */
+export async function previewTenantPlan(db: Db, tenantId: string, values: PlanValues, now = new Date()): Promise<PlanLocks> {
+  if (!await repo.findTenant(db, tenantId)) throw tenantNotFound()
+  return planLocks(values, await addedToCafe(db, tenantId), now)
 }
 
 /**
  * Changes a cafe's plan, at the plan's own version (D328). It applies at once: with a smaller one paid
- * features stop and nothing new is added over a limit, but the branches and staff already there stay.
+ * features stop, and the branches and staff over its limits are locked. Nothing of theirs is changed.
  */
 export async function updateTenantPlan(db: Db, actor: PlatformActor, tenantId: string, input: UpdateTenantPlanInput, now = new Date()): Promise<TenantDetail> {
   if (!await repo.findTenant(db, tenantId)) throw tenantNotFound()

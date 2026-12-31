@@ -6,7 +6,7 @@ import { MAX_BRANCH_TABLES, MAX_BRANCHES } from '#shared/contracts/branches'
 import { branches, organization, user } from '#server/db/tables'
 import type { Actor } from '#server/features/identity'
 import { auditEvents } from '#server/features/platform/platform.schema'
-import { archiveTable, branchCounts, createBranch, createTable, createTableOnce, deleteTable, getBranchPause, getBranchSettings, getDefaultBranchId, listBranchOptions, pauseBranch, resumeBranch, getPublicBranch, listPublicBranches, listTables, resolveTableToken, restoreTable, rotateTableQr, scanTableToken, updateBranchSettings, updateTable } from '#server/features/branches/branches.service'
+import { archiveTable, branchCounts, createBranch, createTable, createTableOnce, deleteTable, getBranchPause, getBranchSettings, getShopBranch, listBranchOptions, pauseBranch, resumeBranch, getPublicBranch, listPublicBranches, listTables, resolveTableToken, restoreTable, rotateTableQr, scanTableToken, updateBranchSettings, updateTable } from '#server/features/branches/branches.service'
 import { orders } from '#server/features/orders/orders.schema'
 import { branchHours, diningTables } from '#server/features/branches/branches.schema'
 import { deleteTableStatement } from '#server/features/branches/branches.repository'
@@ -612,38 +612,39 @@ describe('branches for customers (D93)', () => {
 // The branch a customer sees before picking one (D315): the menu reads it, the public list marks it.
 describe('the customers\' default branch', () => {
   const ALL_WEEK = [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, startMinute: 420, endMinute: 1320 }))
+  const defaultBranchId = async (db: Db, tenantId: string) => (await getShopBranch(db, tenantId, undefined)).branch.id
   const marked = async () => (await listPublicBranches(db, TEST_TENANT)).filter(b => b.isDefault).map(b => b.id)
 
   it('stays at the branch with hours when one without them is added before it by name', async () => {
     await updateBranchSettings(db, actor, branch, { version: 1, name: 'Bean Street', hours: ALL_WEEK })
     const airport = await createBranch(db, actor, { name: 'Airport', timezone: 'Asia/Phnom_Penh' }, crypto.randomUUID())
-    expect(await getDefaultBranchId(db, TEST_TENANT)).toBe(branch)
+    expect(await defaultBranchId(db, TEST_TENANT)).toBe(branch)
     expect(await marked()).toEqual([branch])
     // With hours too, it's the first by name.
     await updateBranchSettings(db, actor, airport.id, { version: 1, hours: ALL_WEEK })
-    expect(await getDefaultBranchId(db, TEST_TENANT)).toBe(airport.id)
+    expect(await defaultBranchId(db, TEST_TENANT)).toBe(airport.id)
     expect(await marked()).toEqual([airport.id])
   })
 
   it('is the first by name when none has hours, never an archived one, and none without a branch', async () => {
     await updateBranchSettings(db, actor, branch, { version: 1, name: 'Bean Street', hours: [] })
     const airport = await createBranch(db, actor, { name: 'Airport', timezone: 'Asia/Phnom_Penh' }, crypto.randomUUID())
-    expect(await getDefaultBranchId(db, TEST_TENANT)).toBe(airport.id)
+    expect(await defaultBranchId(db, TEST_TENANT)).toBe(airport.id)
     expect(await marked()).toEqual([airport.id])
     await updateBranchSettings(db, actor, airport.id, { version: 1, hours: ALL_WEEK })
     await db.update(branches).set({ status: 'archived' }).where(eq(branches.id, airport.id))
-    expect(await getDefaultBranchId(db, TEST_TENANT)).toBe(branch)
+    expect(await defaultBranchId(db, TEST_TENANT)).toBe(branch)
     expect(await marked()).toEqual([branch])
     await db.update(branches).set({ status: 'archived' }).where(eq(branches.id, branch))
-    expect(await getDefaultBranchId(db, TEST_TENANT)).toBeUndefined()
+    await expectApiError(() => getShopBranch(db, TEST_TENANT, undefined), 404, 'NOT_FOUND')
   })
 
   it('reads only its own cafe', async () => {
     await insertBranch(db, { id: 'their-airport', name: 'Airport', timezone: 'Asia/Phnom_Penh', tenantId: 'tenant-2' })
     await db.insert(branchHours).values({ tenantId: 'tenant-2', branchId: 'their-airport', weekday: 1, startMinute: 0, endMinute: 1440 })
     await updateBranchSettings(db, actor, branch, { version: 1, hours: [] })
-    expect(await getDefaultBranchId(db, TEST_TENANT)).toBe(branch)
-    expect(await getDefaultBranchId(db, 'tenant-2')).toBe('their-airport')
+    expect(await defaultBranchId(db, TEST_TENANT)).toBe(branch)
+    expect(await defaultBranchId(db, 'tenant-2')).toBe('their-airport')
   })
 })
 

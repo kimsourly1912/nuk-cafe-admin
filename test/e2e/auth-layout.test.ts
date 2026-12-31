@@ -48,7 +48,7 @@ describe('auth layouts at the required review widths', () => {
       },
       'GET /counter/me': () => {
         if (current.endsWith('/sign-in')) throw failures.unauthorized()
-        return { ...ADMIN, branches: [{ id: 'branch-1', name: 'Main', role: 'staff', permissions: [] }, { id: 'branch-2', name: 'Airport', role: 'staff', permissions: [] }] }
+        return { ...ADMIN, branches: [{ id: 'branch-1', name: 'Main', role: 'staff', permissions: [], locked: false }, { id: 'branch-2', name: 'Airport', role: 'staff', permissions: [], locked: false }] }
       },
       'GET /platform/me': () => {
         if (current.endsWith('/sign-in')) throw failures.unauthorized()

@@ -60,6 +60,13 @@ export function planLimits(plan: PlanId, extraBranches: number): PlanLimits {
 export const PLAN_REQUIRED = 'PLAN_REQUIRED'
 export type PlanNeed = { feature: PlanFeature } | { limit: 'branches' | 'staff', max: number }
 
+/**
+ * Over the limits of the plan that applies now, so locked until a renewal or until there is room
+ * (D328). Worked out at each request, never stored. The messages never name a price.
+ */
+export const BRANCH_LOCKED = 'BRANCH_LOCKED'
+export const STAFF_LOCKED = 'STAFF_LOCKED'
+
 /** `extra_days`: past the last paid day, the same plan still applies. `ended`: Free's rules apply. */
 export const PLAN_STATES = ['active', 'extra_days', 'ended'] as const
 export type PlanState = typeof PLAN_STATES[number]

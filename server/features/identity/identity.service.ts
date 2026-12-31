@@ -2,9 +2,10 @@ import type { Workspace } from '#shared/contracts/account'
 import type { AdminSession, CounterSession } from '#shared/contracts/identity'
 import type { PlatformSession } from '#shared/contracts/tenants'
 import type { Db } from '#server/utils/batch'
-import { listBranchOptions } from '#server/features/branches'
+import { branchesInAddedOrder, branchLocked, listBranchOptions } from '#server/features/branches'
+import { locksOf } from '#server/features/plans'
 import { findActiveTenant, findTenant, findTenantBySlug, listActiveTenantPage } from '#server/features/tenants'
-import { branchNotFound, forbidden, notAdmin, notPlatformAdmin, notStaff, passwordChangeRequired, tenantNotFound, tenantSuspended, twoFactorRequired, unauthenticated } from './identity.errors'
+import { branchNotFound, forbidden, notAdmin, notPlatformAdmin, notStaff, passwordChangeRequired, staffLocked, tenantNotFound, tenantSuspended, twoFactorRequired, unauthenticated } from './identity.errors'
 import { branchRoles, branchStatements, platformRoles, tenantRoles, tenantStatements } from './identity.permissions'
 import type { BranchPermission, BranchRole, PlatformPermission, PlatformRole, TenantPermission, TenantRole } from './identity.permissions'
 import * as repo from './identity.repository'
@@ -114,18 +115,37 @@ export function authorizePlatform(user: SessionUser | null | undefined, permissi
  * grants every requested action, or be an owner of the tenant (who holds every branch permission).
  * An unknown or archived branch, another tenant's, or one the caller doesn't work at, is 404: the
  * caller learns nothing about branches they can't use. Staff without the permission get 403.
+ *
+ * After the role, the cafe's plan (D328): a person over its staff limit is 403 `STAFF_LOCKED` at every
+ * branch, and a branch over its limit 403 `BRANCH_LOCKED`, for an owner too, unless the route only
+ * finishes orders it already has (`finishesOrders`: the list of a paused cafe, D323).
  */
-export async function authorizeBranch(db: Db, user: SessionUser | null | undefined, tenantId: string, branchId: string, permissions: BranchPermission): Promise<BranchActor> {
+export async function authorizeBranch(db: Db, user: SessionUser | null | undefined, tenantId: string, branchId: string, permissions: BranchPermission, options: { finishesOrders?: boolean, now?: Date } = {}): Promise<BranchActor> {
   const actor = await authorizeSignedIn(db, user, tenantId)
   const access = await repo.findBranchAccess(db, tenantId, branchId, actor.userId)
   if (!access || access.status !== 'active') throw branchNotFound()
 
   const branchRole = access.staffRole && access.staffRole in branchRoles ? access.staffRole as BranchRole : undefined
-  if (actor.role === 'owner') return { ...actor, branchId, ...(branchRole && { branchRole }) }
-  if (!branchRole) throw branchNotFound()
-  if (!branchRoles[branchRole].authorize(permissions).success) throw forbidden()
-  return { ...actor, branchId, branchRole }
+  if (actor.role !== 'owner') {
+    if (!branchRole) throw branchNotFound()
+    if (!branchRoles[branchRole].authorize(permissions).success) throw forbidden()
+  }
+  // `access.staff` is empty for an owner: they never lock.
+  const locked = await locksOf(db, tenantId, access, options.now)
+  if (locked.staff.has(actor.userId)) throw staffLocked()
+  const isLocked = locked.branches.has(branchId)
+  if (isLocked && !options.finishesOrders) throw branchLocked()
+  return { ...actor, branchId, ...(branchRole && { branchRole }), ...(isLocked && { branchLocked: true }) }
 }
+
+/** The cafe's people over its plan's staff limit now (D328); never an owner. */
+export async function lockedStaffIds(db: Db, tenantId: string, now = new Date()): Promise<ReadonlySet<string>> {
+  const { owners, staff } = await repo.staffInAddedOrder(db, tenantId)
+  return (await locksOf(db, tenantId, { owners, staff: staff.map(person => person.id) }, now)).staff
+}
+
+/** The cafe's people in the order the plan's limit counts them. */
+export const staffInAddedOrder = repo.staffInAddedOrder
 
 /** Every `resource:action` the role grants, from the statements (for the app to hide what's not allowed). */
 function grantedPermissions(role: TenantRole): string[] {
@@ -171,24 +191,28 @@ export async function adminSession(db: Db, user: SessionUser | null | undefined,
  * The counter app's session check (`GET /api/counter/me`, D102): the tenant's branches this account
  * works at, with its role there; an owner works at every active branch. Answers on a temporary
  * password too (the app asks for a new one; every other counter route refuses). Not signed in or
- * banned: 401. No branch and not an owner: 403 `NOT_STAFF`.
+ * banned: 401. No branch and not an owner: 403 `NOT_STAFF`. Over the plan's staff limit: 403
+ * `STAFF_LOCKED` (D328), whatever the branch. A branch over its limit is marked `locked`.
  */
-export async function counterSession(db: Db, user: SessionUser | null | undefined, tenantId: string): Promise<Omit<CounterSession, 'plan'>> {
+export async function counterSession(db: Db, user: SessionUser | null | undefined, tenantId: string, now = new Date()): Promise<Omit<CounterSession, 'plan'>> {
   if (!user || user.banned) throw unauthenticated()
   const owner = tenantRoleOf(await repo.findTenantRole(db, tenantId, user.id)) === 'owner'
   const staff = await repo.listStaffBranches(db, tenantId, user.id)
   const roleOf = new Map(staff.filter(m => m.role in branchRoles).map(m => [m.id, m.role as BranchRole]))
+  if (!staff.some(m => roleOf.has(m.id)) && !owner) throw notStaff()
+  const [added, people] = await Promise.all([branchesInAddedOrder(db, tenantId), repo.staffUpTo(db, tenantId, user.id)])
+  const locked = await locksOf(db, tenantId, { ...people, branches: added.map(branch => branch.id) }, now)
+  if (locked.staff.has(user.id)) throw staffLocked()
   const branches = owner
     ? (await listBranchOptions(db, tenantId)).map(branch => ({ ...branch, role: roleOf.get(branch.id) ?? 'admin' as const, permissions: grantedBranchPermissions('owner') }))
     : staff.filter(m => roleOf.has(m.id)).map(m => ({ id: m.id, name: m.name, role: roleOf.get(m.id)!, permissions: grantedBranchPermissions(roleOf.get(m.id)!) }))
-  if (!branches.length && !owner) throw notStaff()
   return {
     userId: user.id,
     email: user.email ?? '',
     name: user.name ?? '',
     mustChangePassword: Boolean(user.mustChangePassword),
     twoFactorEnabled: Boolean(user.twoFactorEnabled),
-    branches,
+    branches: branches.map(branch => ({ ...branch, locked: locked.branches.has(branch.id) })),
   }
 }
 

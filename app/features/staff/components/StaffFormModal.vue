@@ -47,7 +47,7 @@ const schema = (isEdit ? staffAccessFormSchema : staffCreateFormSchema) as typeo
 const branches = useBranchOptions()
 // A branch the person still has but that's no longer active stays listed, so it can be unticked.
 const branchItems = computed(() => {
-  const items = (branches.data.value ?? []).map(b => ({ label: b.name, value: b.id }))
+  const items = (branches.data.value ?? []).map(b => ({ label: b.locked ? `${b.name} (locked)` : b.name, value: b.id }))
   const gone = (props.member?.memberships ?? []).filter(m => !items.some(i => i.value === m.branchId))
   return [...items, ...gone.map(m => ({ label: m.branchName, value: m.branchId }))]
 })

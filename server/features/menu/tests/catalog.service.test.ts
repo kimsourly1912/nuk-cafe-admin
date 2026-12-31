@@ -13,7 +13,7 @@ import { archiveItem, countItems, createItem, publishItem, restoreItem, updateIt
 import { archiveModifier, archiveModifierGroup, createModifierGroup } from '#server/features/menu/modifiers.service'
 import { archiveOptionValue, createOptionSet } from '#server/features/menu/options.service'
 import { setSoldOut } from '#server/features/menu/soldout.service'
-import { createTestDb, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { createTestDb, insertBranch, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
@@ -34,6 +34,8 @@ async function addBranch(status = 'active') {
 
 beforeEach(async () => {
   db = await createTestDb()
+  // Two branches, both open: Free allows one (D328).
+  await setPlan(db, 'business')
   branchId = await addBranch()
   otherBranch = await addBranch()
   drinks = (await createCategory(db, admin, { name: 'Drinks', description: 'All day', parentId: null, availabilityRuleIds: [] })).id

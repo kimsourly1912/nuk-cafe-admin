@@ -1,12 +1,13 @@
 import type { PlanFeature, PlanLimits, PlanValues, SessionPlan, TenantPlan, UpdateTenantPlanInput } from '#shared/contracts/plans'
-import { planLimits, PLANS } from '#shared/contracts/plans'
+import { PLANS } from '#shared/contracts/plans'
 import type { Db, Statement } from '#server/utils/batch'
 import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
 import { log } from '#server/utils/log'
 import { auditStatement } from '#server/features/platform'
 import { planChanged, planRequired } from './plans.errors'
 import * as repo from './plans.repository'
-import { endingSoon, FREE_PLAN, planNow, renewUntil } from './plans.rules'
+import type { AddedInOrder, Locked } from './plans.rules'
+import { endingSoon, FREE_PLAN, limitsNow, lockedBy, planNow, renewUntil } from './plans.rules'
 
 /**
  * Which plan each cafe is on (D328). Other features ask here; this one asks none of them, so it
@@ -43,11 +44,32 @@ export interface CafePlan extends Omit<TenantPlan, 'renewUntil'> {
   version: number
 }
 
-/** One cafe's plan now, in one read. Its extra branches count only while the plan that brought them applies. */
+/** One cafe's plan now, in one read. */
 export async function planOf(db: Db, tenantId: string, now = new Date()): Promise<CafePlan> {
   const { renewUntil: _renewUntil, ...plan } = (await plansOf(db, [tenantId], now)).get(tenantId)!
-  const { applies, extraBranches } = plan
-  return { ...plan, endingSoon: endingSoon(plan, now), limits: planLimits(applies, applies === 'business' ? extraBranches : 0), features: PLANS[applies].features }
+  return { ...plan, endingSoon: endingSoon(plan, now), limits: limitsNow(plan, now), features: PLANS[plan.applies].features }
+}
+
+export interface CafeLocks extends Locked {
+  /** The plan it was worked out from, for a write that depends on it; absent when no plan locks any of these. */
+  plan?: CafePlan
+}
+
+/**
+ * What the cafe's plan locks now (D328), of the branches and people given. Every plan allows at least
+ * what Free does, so a cafe within that is answered without reading its plan. To ask about one branch
+ * or person, give only those added up to that one: most requests then read nothing more.
+ */
+export async function locksOf(db: Db, tenantId: string, added: AddedInOrder, now = new Date()): Promise<CafeLocks> {
+  const onFree = lockedBy(limitsNow(FREE_PLAN, now), added)
+  if (!onFree.branches.size && !onFree.staff.size) return onFree
+  const plan = await planOf(db, tenantId, now)
+  return { ...lockedBy(plan.limits, added), plan }
+}
+
+/** What this plan would lock if it were saved now: for the console, before saving. */
+export function locksWith(values: PlanValues, added: AddedInOrder, now = new Date()): Locked {
+  return lockedBy(limitsNow(values, now), added)
 }
 
 /** The part of a cafe's plan its admin app shows by; a session check adds it. */

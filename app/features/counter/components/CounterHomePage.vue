@@ -85,12 +85,21 @@ watchEffect(() => {
           :to="tenantPath(`/counter/${branch.id}`)"
           :label="branch.name"
           :trailing-icon="'i-lucide-chevron-right'"
+          :icon="branch.locked ? 'i-lucide-lock' : undefined"
           color="neutral"
           variant="outline"
           size="lg"
           block
           class="justify-between"
+          :aria-describedby="branch.locked ? `locked-${branch.id}` : undefined"
         />
+        <p
+          v-if="branch.locked"
+          :id="`locked-${branch.id}`"
+          class="mt-1 text-sm text-muted"
+        >
+          Locked by the cafe's plan: finish its orders only.
+        </p>
       </li>
     </ul>
 

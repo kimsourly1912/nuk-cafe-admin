@@ -1,5 +1,5 @@
 import { captureSnapshotGuard } from '#server/utils/query'
-import type { BranchCounts, BranchOpening, BranchPause, BranchSettings, CreateBranchInput, PauseBranchInput, PauseChoice, CreateTableInput, DiningTable, PublicBranch, PublicBranchListEntry, PublicTable, ScannedTable, TableListQuery, TableVersionInput, UpdateBranchSettingsInput, UpdateTableInput } from '#shared/contracts/branches'
+import type { BranchCounts, BranchOpening, BranchOption, BranchPause, BranchSettings, CreateBranchInput, PauseBranchInput, PauseChoice, CreateTableInput, DiningTable, PublicBranch, PublicBranchListEntry, PublicTable, ScannedTable, TableListQuery, TableVersionInput, UpdateBranchSettingsInput, UpdateTableInput } from '#shared/contracts/branches'
 import { MAX_BRANCH_TABLES, MAX_BRANCHES } from '#shared/contracts/branches'
 import type { WeeklyWindow } from '#shared/contracts/common'
 import { LAST_ORDERS_MINUTES } from '#shared/contracts/orders'
@@ -12,9 +12,9 @@ import { isInWindow, isKnownTimeZone, localDate, localTime, MINUTES_PER_WEEK, mi
 import type { Actor } from '#server/features/identity'
 import type { IdempotencyScope, IdempotentWork } from '#server/features/platform'
 import { auditStatement, withIdempotency } from '#server/features/platform'
-import { planChanged, planMoved, planOf, planRequired, requirePlanVersion } from '#server/features/plans'
-import type { CafePlan } from '#server/features/plans'
-import { branchArchived, branchChanged, branchClosedNow, branchHoursProblem, branchLimit, branchNameTaken, branchNoClosingTime, branchNotFound, tableArchived, tableChanged, tableHasOrders, tableLabelTaken, tableLimit, tableNotArchived, tableNotFound, timezoneLocked, unknownTimezone } from './branches.errors'
+import { locksOf, planChanged, planMoved, planOf, planRequired, requirePlanVersion } from '#server/features/plans'
+import type { CafeLocks, CafePlan } from '#server/features/plans'
+import { branchArchived, branchChanged, branchClosedNow, branchHoursProblem, branchLimit, branchLocked, branchNameTaken, branchNoClosingTime, branchNotFound, tableArchived, tableChanged, tableHasOrders, tableLabelTaken, tableLimit, tableNotArchived, tableNotFound, timezoneLocked, unknownTimezone } from './branches.errors'
 import type { QrConfig } from './branches.qr'
 import { isTokenShaped, tableQrUrl, tableToken, tokenHash } from './branches.qr'
 import * as layoutRepo from './branches.layout.repository'
@@ -67,14 +67,34 @@ export async function branchCounts(db: Db, tenantId: string): Promise<BranchCoun
   return repo.activeBranchHoursCounts(db, tenantId)
 }
 
-/** Active branches (id and name), for pickers such as the staff form's. */
+/** Active branches (id and name) by name. */
 export async function listBranchOptions(db: Db, tenantId: string): Promise<{ id: string, name: string }[]> {
   return (await repo.listActiveBranches(db, tenantId)).map(({ id, name }) => ({ id, name }))
 }
 
-/** The branch customers see before they pick one (D315); `undefined` when the cafe has no active branch. */
-export async function getDefaultBranchId(db: Db, tenantId: string): Promise<string | undefined> {
-  return repo.findDefaultBranchId(db, tenantId)
+/** Active branches by name for the admin's pickers and lists, each with whether the plan locks it (D328). */
+export async function listAdminBranchOptions(db: Db, tenantId: string, now = new Date()): Promise<BranchOption[]> {
+  const [options, locked] = await Promise.all([listBranchOptions(db, tenantId), lockedBranchIds(db, tenantId, now)])
+  return options.map(option => ({ ...option, locked: locked.has(option.id) }))
+}
+
+/**
+ * The cafe's branches over its plan's limit now (D328): they take no new online orders, their counter
+ * finishes what it has, and their settings are for reading. Worked out each time; nothing is stored.
+ */
+export async function lockedBranchIds(db: Db, tenantId: string, now = new Date()): Promise<ReadonlySet<string>> {
+  return (await locksOf(db, tenantId, { branches: (await repo.branchesInAddedOrder(db, tenantId)).map(branch => branch.id) }, now)).branches
+}
+
+/** The cafe's active branches in the order the plan's limit counts them. */
+export const branchesInAddedOrder = repo.branchesInAddedOrder
+
+/** Refuses a change to a branch that is over the plan's limit: its settings and tables are for reading (D328). */
+export async function requireUnlockedBranch(db: Db, tenantId: string, id: string, now = new Date()): Promise<void> {
+  const branch = await repo.findAddedBranch(db, tenantId, id)
+  // An unknown branch, or another cafe's, is the service's 404.
+  if (!branch) return
+  if ((await locksOf(db, tenantId, { branches: branch.addedUpTo }, now)).branches.has(id)) throw branchLocked()
 }
 
 /** A branch and its clock (its time zone): what another feature needs to date its work. */
@@ -111,8 +131,8 @@ export async function getBranchOpening(db: Db, tenantId: string, branch: Pick<Br
   return openingAt(await repo.hoursOf(db, tenantId, branch.id), localTime(now, branch.timeZone))
 }
 
-/** The branch as customers see it at `now`: open by its hours on its own clock, or when it opens. */
-function toPublicBranch(branch: BranchRow, hours: WeeklyWindow[], now: Date): PublicBranch {
+/** The branch as customers see it at `now`: open by its hours on its own clock, or when it opens. `locked`: it takes no online orders (D328). */
+function toPublicBranch(branch: BranchRow, hours: WeeklyWindow[], now: Date, locked: boolean): PublicBranch {
   const at = localTime(now, branch.timezone)
   const { openNow, closesInMinutes, nextOpening: opensNext } = openingAt(hours, at)
   const pausedUntil = openNow ? activePause(branch, now) : null
@@ -135,6 +155,7 @@ function toPublicBranch(branch: BranchRow, hours: WeeklyWindow[], now: Date): Pu
     nextOpening,
     pausedUntil,
     ...(pausedThroughCutoff && { pausedThroughCutoff: true }),
+    ...(locked && { onlineOrdersOff: true }),
   }
 }
 
@@ -143,11 +164,50 @@ function activePause(branch: Pick<BranchRow, 'pausedUntil'>, now: Date): string 
   return branch.pausedUntil && branch.pausedUntil > now ? toIso(branch.pausedUntil) : null
 }
 
+/**
+ * The one rule for the customers' default branch (D315): of the branches that take online orders (D328),
+ * the first by name that has opening hours, else the first by name. `options` are by name.
+ */
+function defaultOf<T extends { id: string, hasHours: boolean }>(options: T[], locked: ReadonlySet<string>): T | undefined {
+  const open = options.filter(option => !locked.has(option.id))
+  return open.find(option => option.hasHours) ?? open[0]
+}
+
+export interface ShopBranch {
+  branch: PublicBranch
+  /** The plan that decided whether the branch takes orders; absent when no plan could lock it. An order's batch requires its version. */
+  plan?: CafePlan
+}
+
+/**
+ * The branch a menu or an order is for: the one named, or the customers' default. Unknown and archived
+ * ones are 404, and so is a cafe without a branch. A locked one still answers, with `onlineOrdersOff`.
+ */
+export async function getShopBranch(db: Db, tenantId: string, id: string | undefined, now = new Date()): Promise<ShopBranch> {
+  let branch: BranchRow | undefined
+  let locks: CafeLocks | undefined
+  if (id === undefined) {
+    const { options, added } = await repo.defaultBranchRows(db, tenantId)
+    locks = await locksOf(db, tenantId, { branches: added }, now)
+    branch = defaultOf(options, locks.branches)
+  }
+  else {
+    const found = await repo.findAddedBranch(db, tenantId, id)
+    if (found?.status === 'active') {
+      branch = found
+      locks = await locksOf(db, tenantId, { branches: found.addedUpTo }, now)
+    }
+  }
+  if (!branch || !locks) throw notFound('This branch')
+  return {
+    branch: toPublicBranch(branch, await repo.hoursOf(db, tenantId, branch.id), now, locks.branches.has(branch.id)),
+    plan: locks.plan,
+  }
+}
+
 /** An active branch for customers (the menu's header, D93); unknown and archived ones are 404. */
 export async function getPublicBranch(db: Db, tenantId: string, id: string, now = new Date()): Promise<PublicBranch> {
-  const branch = await repo.findBranch(db, tenantId, id)
-  if (!branch || branch.status !== 'active') throw notFound('This branch')
-  return toPublicBranch(branch, await repo.hoursOf(db, tenantId, id), now)
+  return (await getShopBranch(db, tenantId, id, now)).branch
 }
 
 /** The labels of a branch's active tables (no QR links: for counts and sample data, D94). */
@@ -158,14 +218,16 @@ export async function activeTableLabels(db: Db, tenantId: string, branchId: stri
 
 /** Every active branch for customers, by name (launch has one, D45). */
 export async function listPublicBranches(db: Db, tenantId: string, now = new Date(), exploreEnabled = true): Promise<PublicBranchListEntry[]> {
-  const { options, hours } = await repo.publicBranchRows(db, tenantId)
+  const { options, hours, added } = await repo.publicBranchRows(db, tenantId)
+  const { branches: locked } = await locksOf(db, tenantId, { branches: added }, now)
   const hoursByBranch = Map.groupBy(hours, window => window.branchId)
+  const defaultId = defaultOf(options.map(({ id }) => ({ id, hasHours: hoursByBranch.has(id) })), locked)?.id
   return options.map(branch => ({
-    ...toPublicBranch(branch, hoursByBranch.get(branch.id) ?? [], now),
+    ...toPublicBranch(branch, hoursByBranch.get(branch.id) ?? [], now, locked.has(branch.id)),
     latitude: branch.latitude,
     longitude: branch.longitude,
     hasExplore: exploreEnabled && branch.hasExplore,
-    isDefault: branch.isDefault,
+    isDefault: branch.id === defaultId,
   }))
 }
 

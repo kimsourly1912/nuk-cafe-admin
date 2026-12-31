@@ -160,6 +160,8 @@ export const publicBranchSchema = v.object({
   closesInMinutes: v.nullable(v.number()),
   /** True if online orders cannot resume before the current opening ends. */
   pausedThroughCutoff: v.optional(v.boolean()),
+  /** The branch takes no online orders at all, whatever its hours; its menu still opens. Absent: it does. */
+  onlineOrdersOff: v.optional(v.boolean()),
   nextOpening: v.nullable(nextOpeningSchema),
   /**
    * While open: online orders paused until then (ISO; D199), `null` when not paused. Who paused and
@@ -325,8 +327,8 @@ export const branchSettingsSchema = v.object({
   version: v.number(),
 })
 
-/** An active branch for pickers (`BranchOption`). */
-export const branchOptionSchema = v.object({ id: v.string(), name: v.string() })
+/** An active branch for pickers (`BranchOption`). `locked`: over the branch limit of the cafe's plan (D328). */
+export const branchOptionSchema = v.object({ id: v.string(), name: v.string(), locked: v.boolean() })
 export type BranchOption = v.InferOutput<typeof branchOptionSchema>
 
 const BRANCHES = ['Admin: branches']

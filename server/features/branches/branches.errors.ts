@@ -1,5 +1,6 @@
 import { MAX_BRANCH_TABLES, MAX_BRANCHES } from '#shared/contracts/branches'
 import { MAX_CUSTOM_ITEM_LOOKS, MAX_CUSTOM_LOOKS, MAX_LAYOUT_GROUPS } from '#shared/contracts/shop-layout'
+import { BRANCH_LOCKED } from '#shared/contracts/plans'
 import { apiError, ErrorCodes, notFound, versionConflict } from '#server/utils/errors'
 
 export const BranchErrorCodes = {
@@ -29,6 +30,10 @@ export const branchChanged = () => versionConflict('This branch')
 
 export const branchArchived = () =>
   apiError(409, ErrorCodes.INVALID_STATE, 'This branch is archived.')
+
+/** Over the cafe's plan (D328). No price: a manager reads it too. */
+export const branchLocked = () =>
+  apiError(403, BRANCH_LOCKED, 'This branch is locked: the cafe\'s plan has fewer branches. Orders it already has can still be finished.')
 
 export const branchLimit = () =>
   apiError(409, BranchErrorCodes.BRANCH_LIMIT, `A cafe can have at most ${MAX_BRANCHES} branches.`)

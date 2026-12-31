@@ -106,6 +106,8 @@ export const staffMemberSchema = v.object({
    * `false`: the person had it before, or there is no record; they reset it by email.
    */
   createdHere: v.boolean(),
+  /** Over the staff limit of the cafe's plan (D328): they can't use the counter until there is room. Never an owner. */
+  locked: v.boolean(),
   /**
    * When they last opened **this cafe's** admin or counter, to the hour (D248); `null`: not since it
    * was recorded. Never their sign-in at another cafe or as a customer.

@@ -17,6 +17,8 @@ const props = withDefaults(defineProps<{
   branchId: string
   /** The counter's API for a manager (D198); the admin's by default. */
   surface?: TablesSurface
+  /** The branch is over the cafe's plan (D328): its tables and codes show, nothing can be changed. */
+  locked?: boolean
 }>(), { surface: 'admin' })
 
 const TABS = [
@@ -54,6 +56,7 @@ const formModal = overlay.create(TableFormModal)
 const qrModal = overlay.create(TableQrModal)
 
 function openNew() {
+  if (props.locked) return
   formModal.open({ branchId: props.branchId, surface: props.surface })
 }
 function openEdit(table: DiningTable) {
@@ -164,7 +167,7 @@ defineExpose({ openNew, activeCount: computed(() => tables.value.filter(t => t.s
       v-else-if="!shown.length"
       noun="tables"
       :filtered="isFiltered && tables.length > 0"
-      create-label="New table"
+      :create-label="locked ? undefined : 'New table'"
       @create="openNew()"
       @clear="clearFilters()"
     />
@@ -181,6 +184,7 @@ defineExpose({ openNew, activeCount: computed(() => tables.value.filter(t => t.s
           :key="table.id"
           :table="table"
           :actions="actions(table)"
+          :read-only="locked"
           :busy="isBusy(table.id) || isOutdated(table)"
           @view="viewQr(table)"
           @rotate="rotateQr(table)"

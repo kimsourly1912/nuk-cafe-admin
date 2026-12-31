@@ -1,5 +1,7 @@
 import type { CounterSession } from '#shared/contracts/identity'
+import { STAFF_LOCKED } from '#shared/contracts/plan-values'
 import type { OtherAccess } from '~/utils/account-cafes'
+import { NO_OTHER_ACCESS } from '~/utils/account-cafes'
 
 /**
  * The counter workspace (`/counter/**`, step 6.3b, D102). Branch staff, managers and admins sign
@@ -44,7 +46,7 @@ export function useCounterSession() {
   // Captured now: the hooks below run after an `await`, where the Nuxt context is gone.
   const nuxtApp = useNuxtApp()
   const identity = useSessionIdentity()
-  const { user, checked, error: sessionError, generation, signingOut, setUser, reset, fetchSession, changePassword: submitPassword, supersede, leaveSignedOut, signOutRefused } = useWorkspaceSession('counter')
+  const { user, checked, error: sessionError, locked, refuseLocked, generation, signingOut, setUser, reset, fetchSession, changePassword: submitPassword, supersede, leaveSignedOut, signOutRefused } = useWorkspaceSession('counter')
   const isSignedIn = computed(() => user.value !== null)
   const mustChangePassword = computed(() => user.value?.mustChangePassword ?? false)
 
@@ -88,6 +90,11 @@ export function useCounterSession() {
         throw new WorkspaceRefusedError(null, error)
       }
       identity.assertCurrent(startedIn)
+      // Works here, over the cafe's plan (D328): stays signed in, and the page says whom to ask.
+      if (apiError.code === STAFF_LOCKED) {
+        locked.value = true
+        throw new WorkspaceRefusedError({ ...(access ?? NO_OTHER_ACCESS), locked: true }, error)
+      }
       if (access) throw new WorkspaceRefusedError(access, error)
       await signOutRefused(startedIn, () => authFetch('/sign-out'), error)
       throw new ApiError(NO_COUNTER_ACCESS, { kind: 'forbidden', status: 403, code: apiError.code, cause: error })
@@ -141,7 +148,21 @@ export function useCounterSession() {
     return user.value?.branches.find(branch => branch.id === branchId)?.permissions.includes(permission) ?? false
   }
 
+  /** The branch is over the cafe's plan (D328): its counter only finishes the orders it has. */
+  function isBranchLocked(branchId: string) {
+    return user.value?.branches.find(branch => branch.id === branchId)?.locked ?? false
+  }
+
+  /** What the queue's answer says of its branch, so a lock or a renewal shows without a new session check. */
+  function noteBranchLock(branchId: string, isLocked: boolean) {
+    if (!user.value || isBranchLocked(branchId) === isLocked) return
+    user.value = { ...user.value, branches: user.value.branches.map(branch => branch.id === branchId ? { ...branch, locked: isLocked } : branch) }
+  }
+
   return {
+    refuseLocked,
+    isBranchLocked,
+    noteBranchLock,
     user: readonly(user),
     checked: readonly(checked),
     sessionError: readonly(sessionError),

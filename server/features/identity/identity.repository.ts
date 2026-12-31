@@ -1,19 +1,29 @@
-import { and, asc, eq, exists, gt, inArray, isNull, lte, not, or, sql } from 'drizzle-orm'
+import { and, asc, eq, exists, gt, inArray, isNull, lt, lte, ne, not, or, sql } from 'drizzle-orm'
 import type { AnyColumn, SQL } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 import type { Db, Statement } from '#server/utils/batch'
 import { requireCount } from '#server/utils/batch'
 import { firstRow, inTenant } from '#server/utils/query'
 import type { GuestProof } from './guest-proof'
 import { branches, branchStaff, member, organization, session, user } from '#server/db/tables'
-import { activeBranch } from '#server/features/branches'
+import { activeBranch, branchesAddedUpTo } from '#server/features/branches'
 import { confirmationUnknown } from '#server/features/platform'
 import { activeCafe } from '#server/features/tenants'
 
 // --- Row types ---
 
-export interface BranchAccessRow {
+/** The cafe's people as the plan's staff limit counts them (D328). */
+export interface AddedStaff {
+  owners: number
+  /** Everyone else with access, the ones added first in front. */
+  staff: string[]
+}
+
+export interface BranchAccessRow extends AddedStaff {
   status: string
   staffRole: string | null
+  /** The cafe's active branches added up to this one, itself last. */
+  branches: string[]
 }
 
 export interface WorkspaceRoleRow {
@@ -95,9 +105,63 @@ export async function findTenantRole(db: Db, tenantId: string, userId: string): 
     .where(and(eq(member.organizationId, tenantId), eq(member.userId, userId)))))?.role
 }
 
-/** The branch's status and the user's role there; another cafe's branch is absent. */
+const isOwner = eq(member.role, 'owner')
+
+/**
+ * The order the plan's staff limit counts people in (D328): when they joined this cafe, then the
+ * account's id. `member.created_at` is that date: a changed role or branch keeps it.
+ */
+const addedOrder = (table: Record<'createdAt' | 'userId', AnyColumn>) => [asc(table.createdAt), asc(table.userId)]
+
+const ownerCount = (db: Db, tenantId: string) => db.$count(member, and(eq(member.organizationId, tenantId), isOwner))
+
+/**
+ * The cafe's people who aren't owners, up to this one (itself last); none when they are an owner or
+ * have no access. Uses member_organizationId_idx.
+ */
+function staffAddedUpTo(db: Db, tenantId: string, userId: string): SQL<string[]> {
+  const self = alias(member, 'self')
+  const rows = db.select({ id: sql`${member.userId}`.as('id') }).from(member)
+    .innerJoin(self, and(eq(self.organizationId, member.organizationId), eq(self.userId, userId), ne(self.role, 'owner')))
+    .where(and(
+      eq(member.organizationId, tenantId),
+      not(isOwner),
+      or(lt(member.createdAt, self.createdAt), and(eq(member.createdAt, self.createdAt), lte(member.userId, self.userId))),
+    ))
+    .orderBy(...addedOrder(member))
+  return sql`(select json_group_array(id) from (${rows}))`.mapWith((ids: string) => JSON.parse(ids) as string[])
+}
+
+/** Everyone with access to the cafe, for the plan's staff limit. */
+export async function staffInAddedOrder(db: Db, tenantId: string): Promise<{ owners: number, staff: { id: string, name: string }[] }> {
+  const rows = await db.select({ id: member.userId, name: user.name, role: member.role }).from(member)
+    .innerJoin(user, eq(user.id, member.userId))
+    .where(eq(member.organizationId, tenantId)).orderBy(...addedOrder(member))
+  const staff = rows.filter(row => row.role !== 'owner').map(({ id, name }) => ({ id, name }))
+  return { owners: rows.length - staff.length, staff }
+}
+
+/** The people of the cafe up to this one: what decides whether the plan locks them. */
+export async function staffUpTo(db: Db, tenantId: string, userId: string): Promise<AddedStaff> {
+  const [row] = await db.select({
+    owners: sql<number>`${ownerCount(db, tenantId)}`.mapWith(Number),
+    staff: staffAddedUpTo(db, tenantId, userId),
+  }).from(sql`(select 1)`)
+  return row!
+}
+
+/**
+ * The branch's status and the user's role there, with what the plan's limits need to know of both
+ * (D328) in the same read; another cafe's branch is absent.
+ */
 export function findBranchAccess(db: Db, tenantId: string, branchId: string, userId: string): Promise<BranchAccessRow | undefined> {
-  return firstRow(db.select({ status: branches.status, staffRole: branchStaff.role }).from(branches)
+  return firstRow(db.select({
+    status: branches.status,
+    staffRole: branchStaff.role,
+    branches: branchesAddedUpTo(db, tenantId).as('branches_up_to'),
+    owners: sql<number>`${ownerCount(db, tenantId)}`.mapWith(Number).as('owners'),
+    staff: staffAddedUpTo(db, tenantId, userId).as('staff_up_to'),
+  }).from(branches)
     .leftJoin(branchStaff, and(
       eq(branchStaff.tenantId, branches.tenantId),
       eq(branchStaff.branchId, branches.id),

@@ -136,7 +136,7 @@ describe('adding a branch (D197)', () => {
       'GET /admin/branches/{id}': ({ url }) => (url.pathname.endsWith(NEW.id) ? NEW : SETTINGS),
       'POST /admin/branches': ({ body }) => {
         sent = body
-        branches.push({ id: NEW.id, name: NEW.name })
+        branches.push({ id: NEW.id, name: NEW.name, locked: false })
         return NEW
       },
     }).handlers)
@@ -174,7 +174,7 @@ describe('adding a branch (D197)', () => {
     allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/branches → (503|422)/)
     const branches = [RIVERSIDE]
     const server = addsOnce((body) => {
-      branches.push({ id: NEW.id, name: body.name as string })
+      branches.push({ id: NEW.id, name: body.name as string, locked: false })
       return { ...NEW, name: body.name as string }
     })
     const { page } = await open(backend({
@@ -199,7 +199,7 @@ describe('adding a branch (D197)', () => {
   })
 
   it('with several, adds from the list, which explains branches; at the limit the button is off', async () => {
-    const several = Array.from({ length: 10 }, (_, i) => ({ id: `branch-${i + 1}`, name: `Branch ${i + 1}` }))
+    const several = Array.from({ length: 10 }, (_, i) => ({ id: `branch-${i + 1}`, name: `Branch ${i + 1}`, locked: false }))
     const { page } = await open(backend({}, [RIVERSIDE, AIRPORT]).handlers, undefined, '/c/nuk/admin/branches')
     await page.getByText('Branches are your cafe\'s locations.', { exact: false }).waitFor()
     await page.getByRole('button', { name: 'Add branch' }).click()

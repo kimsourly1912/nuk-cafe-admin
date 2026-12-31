@@ -55,9 +55,10 @@ export const counterSessionSchema = v.object({
   /**
    * `permissions`: what the session may do at that branch, as `resource:action` (`table:manage`); an
    * owner's are all of them (D240). For the app to show only what opens: the server checks every
-   * request itself.
+   * request itself. `locked`: over the cafe's plan (D328), so its counter only finishes the orders it
+   * already has.
    */
-  branches: v.array(v.object({ id: v.string(), name: v.string(), role: v.picklist(['admin', 'manager', 'staff']), permissions: v.array(v.string()) })),
+  branches: v.array(v.object({ id: v.string(), name: v.string(), role: v.picklist(['admin', 'manager', 'staff']), permissions: v.array(v.string()), locked: v.boolean() })),
   /** Which paid features the cafe's plan includes now (D328), nothing else about it. */
   plan: v.pick(sessionPlanSchema, ['features']),
 })

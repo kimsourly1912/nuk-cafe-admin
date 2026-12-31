@@ -2,6 +2,7 @@ import { useDocumentVisibility, useIntervalFn, useLocalStorage } from '@vueuse/c
 import type { CounterOrder } from '#shared/contracts/orders'
 import type { OrderSeen } from '../utils/counter'
 import { NEW_FOR_MS, trackQueueOrders } from '../utils/counter'
+import { useCounterSession } from './useCounterSession'
 import { useCounterSound } from './useCounterSound'
 
 /** The new-order sound, on or off in this browser (the header's user menu, on every counter page). */
@@ -28,6 +29,7 @@ export function useCounterQueueQuery(branchId: MaybeRefOrGetter<string>) {
  */
 export function useCounterQueue(branchId: MaybeRefOrGetter<string>) {
   const query = useCounterQueueQuery(branchId)
+  const { noteBranchLock } = useCounterSession()
 
   const visibility = useDocumentVisibility()
   useIntervalFn(() => {
@@ -59,6 +61,7 @@ export function useCounterQueue(branchId: MaybeRefOrGetter<string>) {
   watch(() => query.data.value?.orders, () => {
     const queue = query.data.value
     if (!queue) return
+    noteBranchLock(toValue(branchId), queue.branchLocked)
     offset.value = Date.parse(queue.serverTime) - Date.now()
     tick.value = Date.now()
     updatedAt.value = new Date().toISOString()

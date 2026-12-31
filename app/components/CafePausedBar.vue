@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /**
  * The bar on a staff page of a cafe the platform has paused (D323, `useCafePause`): what the pause
- * means here (the default slot) and, at the end, links to what still works (`actions`).
+ * means here (the default slot) and, at the end, links to what still works (`actions`). The counter of
+ * a branch over the cafe's plan (D328) shows it too, with its own icon.
  */
+const { icon = 'i-lucide-circle-pause' } = defineProps<{ icon?: string }>()
 </script>
 
 <template>
@@ -13,7 +15,7 @@
   >
     <span class="flex items-start gap-2">
       <UIcon
-        name="i-lucide-circle-pause"
+        :name="icon"
         class="mt-0.5 size-4 shrink-0"
       />
       <span><slot /></span>

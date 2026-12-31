@@ -12,7 +12,7 @@ import { addGuestOrders } from '#server/features/orders/guest-orders.service'
 import { countWaitingGuestOrders, requireWaitingGuestOrdersAtMost } from '#server/features/orders/orders.repository'
 import { orders } from '#server/features/orders/orders.schema'
 import { cancelMyOrder, placeOrder } from '#server/features/orders/orders.service'
-import { createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
+import { createTestDb, createUser, ensureTenant, insertBranch, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import { interleavedBatch } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
@@ -79,6 +79,8 @@ const beforeWrite = (meanwhile: () => Promise<unknown>) => interleavedBatch(db, 
 
 beforeEach(async () => {
   db = await createTestDb()
+  // Two branches, both open: Free allows one (D328).
+  await setPlan(db, 'business')
   pickup = 0
   await ensureTenant(db)
   await ensureTenant(db, OTHER)

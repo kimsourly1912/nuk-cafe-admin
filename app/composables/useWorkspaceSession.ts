@@ -1,4 +1,5 @@
 import type { RouteLocationRaw } from 'vue-router'
+import { STAFF_LOCKED } from '#shared/contracts/plan-values'
 import type { ApiFetchOptions } from '~/utils/api-fetch'
 import type { SessionSurface } from './useSessionIdentity'
 
@@ -28,6 +29,8 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
   const user = useState<T | null>(`${key}:user`, () => null)
   const checked = useState(`${key}:checked`, () => false)
   const error = useState<ApiError | undefined>(`${key}:error`, () => undefined)
+  /** Refused because the person is over the cafe's plan (D328): they stay signed in, and the sign-in page says so. */
+  const locked = useState(`${key}:locked`, () => false)
   const revision = useState(`${key}:revision`, () => 0)
   const confirmSignOut = useConfirmedSignOut()
   const signingOut = useState(`${key}:signing-out`, () => false)
@@ -36,6 +39,7 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
     user.value = next
     checked.value = true
     error.value = undefined
+    locked.value = false
     if (next) identity.observe(next.userId, surface)
   }
 
@@ -44,6 +48,7 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
     user.value = null
     checked.value = signedOut
     error.value = undefined
+    locked.value = false
   }
 
   async function fetchSession() {
@@ -57,10 +62,18 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
     catch (cause) {
       if (read !== revision.value || startedIn !== identity.generation.value) return user.value
       const failure = ApiError.from(cause)
-      if (failure.kind === 'unauthorized' || failure.status === 403) setUser(null)
+      if (failure.code === STAFF_LOCKED) refuseLocked()
+      else if (failure.kind === 'unauthorized' || failure.status === 403) setUser(null)
       else if (failure.kind !== 'aborted') error.value = failure
     }
     return user.value
+  }
+
+  /** The server refused the person as over the plan, here or on any of the workspace's routes. */
+  function refuseLocked() {
+    revision.value++
+    setUser(null)
+    locked.value = true
   }
 
   /** An optimistic password/2FA update supersedes every earlier read, even for the same user. */
@@ -161,7 +174,7 @@ export function useWorkspaceSession<S extends WorkspaceSurface>(surface: S) {
     if (!moved && cleared) await nuxtApp.runWithContext(() => navigateTo(to))
   }
 
-  return { user, checked, error, signingOut, generation: identity.generation, setUser, reset, fetchSession, changePassword, supersede, leaveSignedOut, signOutRefused }
+  return { user, checked, error, locked, refuseLocked, signingOut, generation: identity.generation, setUser, reset, fetchSession, changePassword, supersede, leaveSignedOut, signOutRefused }
 }
 
 /** One sign-out at a time. Voluntary workspace sign-outs defer identity cleanup until their page swap. */

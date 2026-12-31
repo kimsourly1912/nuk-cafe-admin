@@ -1,5 +1,5 @@
 // Public API of the tenants feature: the platform console (step T2a, D142). Other code imports only from here.
-export { addOwner, changeTenantSlug, checkSlug, countTenants, createTenant, currentSlugFor, getCafePlan, getCafeProfile, getCafeSettings, getOwnerAccount, getTenant, listAccountCafes, listTenants, pastPauses, removeOwner, resumeTenant, searchOwnerAccounts, seedTenant, suspendTenant, transferOwner, updateCafeSettings, updateTenantNotes, updateTenantPlan } from './tenants.service'
+export { addOwner, changeTenantSlug, checkSlug, countTenants, createTenant, currentSlugFor, getCafePlan, getCafeProfile, getCafeSettings, getOwnerAccount, getTenant, listAccountCafes, listTenants, pastPauses, previewTenantPlan, removeOwner, resumeTenant, searchOwnerAccounts, seedTenant, suspendTenant, transferOwner, updateCafeSettings, updateTenantNotes, updateTenantPlan } from './tenants.service'
 export type { PlatformActor } from './tenants.service'
 export { getPlatformOverview, listPlatformActivity, QUIET_DAYS } from './activity.service'
 export { TenantErrorCodes } from './tenants.errors'

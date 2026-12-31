@@ -1,4 +1,5 @@
 import type { $Fetch, FetchOptions } from 'ofetch'
+import { BRANCH_LOCKED, STAFF_LOCKED } from '#shared/contracts/plan-values'
 import type { PlanNeed } from '#shared/contracts/plan-values'
 import { API_ERROR_MESSAGES, ApiError } from './api-error'
 
@@ -68,6 +69,11 @@ interface CreateApiFetchOptions {
    * plan window. The request still fails, silently (`isSilentError`): the window is the message.
    */
   onPlanRequired?: (need: PlanNeed) => void
+  /**
+   * Called when the person or the branch is over the cafe's plan (403 `STAFF_LOCKED`, `BRANCH_LOCKED`,
+   * D328). The request still fails with the server's message.
+   */
+  onLocked?: (code: typeof STAFF_LOCKED | typeof BRANCH_LOCKED) => void
 }
 
 /** The server's code for "confirm your password first" (D246). */
@@ -81,7 +87,7 @@ export const CONFIRMATION_REQUIRED = 'CONFIRMATION_REQUIRED'
  *   the session is over;
  * - responses from a previous identity are discarded.
  */
-export function createApiFetch({ baseFetch, onSessionLost, onPasswordChangeRequired, sessionGeneration = () => 0, onConfirmationRequired, onPlanRequired }: CreateApiFetchOptions): ApiFetch {
+export function createApiFetch({ baseFetch, onSessionLost, onPasswordChangeRequired, sessionGeneration = () => 0, onConfirmationRequired, onPlanRequired, onLocked }: CreateApiFetchOptions): ApiFetch {
   async function send<T>(path: string, options: ApiFetchOptions | undefined, generation: number, mayAsk: boolean): Promise<T> {
     const stale = () => new ApiError(API_ERROR_MESSAGES.aborted, {
       kind: 'aborted',
@@ -101,6 +107,7 @@ export function createApiFetch({ baseFetch, onSessionLost, onPasswordChangeRequi
       if (apiError.kind === 'unauthorized' || apiError.code === 'NOT_ADMIN') onSessionLost(apiError)
       else if (apiError.code === 'PASSWORD_CHANGE_REQUIRED') onPasswordChangeRequired?.()
       else if (apiError.plan) onPlanRequired?.(apiError.plan)
+      else if (apiError.status === 403 && (apiError.code === STAFF_LOCKED || apiError.code === BRANCH_LOCKED)) onLocked?.(apiError.code)
       else if (apiError.code === CONFIRMATION_REQUIRED && mayAsk && onConfirmationRequired) {
         const confirmed = await onConfirmationRequired()
         if (sessionGeneration() !== generation || obsolete()) throw stale()

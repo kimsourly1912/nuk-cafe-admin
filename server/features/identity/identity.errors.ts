@@ -1,3 +1,4 @@
+import { STAFF_LOCKED } from '#shared/contracts/plans'
 import { apiError, ErrorCodes, notFound } from '#server/utils/errors'
 
 export const unauthenticated = () => apiError(401, ErrorCodes.UNAUTHENTICATED, 'Sign in to continue.')
@@ -71,6 +72,10 @@ export const branchNotFound = () => notFound('The branch')
 
 export const notStaff = () =>
   apiError(403, IdentityErrorCodes.NOT_STAFF, 'This account doesn\'t work at any branch, so it can\'t use the counter.')
+
+/** Added after the last staff place of the cafe's plan (D328). They stay signed in: nothing is wrong with the account. */
+export const staffLocked = () =>
+  apiError(403, STAFF_LOCKED, 'You can\'t use this cafe\'s counter at the moment. Ask the cafe\'s owner.')
 
 /** No tenant with that address (or, for the tasks' default, an empty database). D134, D140. */
 export const tenantNotFound = () => notFound('The cafe')

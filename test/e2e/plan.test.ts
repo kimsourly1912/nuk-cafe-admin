@@ -162,11 +162,49 @@ describe('a Free cafe\'s owner', () => {
     const { page: branches } = await openAs('/c/nuk/admin/branches', {
       'GET /admin/me': () => ADMIN,
       'GET /admin/plan': () => ({ ...PLAN_OVERVIEW, usage: { ...PLAN_OVERVIEW.usage, branches: 3 } }),
-      'GET /admin/branches/options': () => [RIVERSIDE, AIRPORT, { id: 'branch-3', name: 'Old market' }],
+      'GET /admin/branches/options': () => [RIVERSIDE, AIRPORT, { id: 'branch-3', name: 'Old market', locked: false }],
     })
     await branches.getByRole('button', { name: 'Add branch, at your plan\'s limit' }).click()
     await planWindow(branches).getByText('Your plan allows 3 branches.').waitFor()
     await branches.close()
+  })
+})
+
+describe('over the plan\'s limits', () => {
+  const OVER: CafePlanOverview = {
+    ...FREE, plan: 'business', state: 'ended', paidUntil: '2027-01-31', extraDaysUntil: '2027-02-07', usage: { branches: 2, staff: 3, paidOrdersThisMonth: 12 },
+    locked: { branches: [{ id: AIRPORT.id, name: 'Airport' }], staff: [{ id: 'sok', name: 'Sok Late' }] },
+  }
+
+  it.each([1440, 390])('at %ipx: the plan page names what is locked, and the lists mark it', async (width) => {
+    const person = (id: string, name: string, isLocked: boolean) => ({ id, name, email: `${id}@example.com`, admin: false, mustChangePassword: false, twoFactorEnabled: false, lastActiveAt: null, createdHere: true, version: 1, memberships: [{ branchId: RIVERSIDE.id, branchName: 'Riverside', role: 'staff' }], locked: isLocked })
+    const handlers: Record<string, MockHandler> = {
+      'GET /admin/plan': () => OVER,
+      'GET /admin/branches/options': () => [RIVERSIDE, { ...AIRPORT, locked: true }],
+      'GET /admin/staff': () => ({ items: [person('dara', 'Dara Early', false), person('sok', 'Sok Late', true)], page: 1, pageSize: 20, total: 2, totalPages: 1 }),
+    }
+    const { page } = await openAs('/c/nuk/admin/plan', handlers, width)
+    const note = page.getByTestId('plan-locked')
+    await note.getByText('Locked now: 1 branch and 1 staff').waitFor()
+    await note.getByText('Branches: Airport.').waitFor()
+    await note.getByText('Staff: Sok Late.').waitFor()
+    await page.getByTestId('plan-reminder').getByText('Locked now: 1 branch and 1 staff. Orders never stop at an open branch.').waitFor()
+    expect(await fits(page)).toBe(true)
+
+    await page.goto(url('/c/nuk/admin/staff'), { waitUntil: 'hydration' })
+    await page.getByTestId('staff-locked').getByText('1 person is locked').waitFor()
+    const row = (name: string) => page.getByRole(width >= 640 ? 'row' : 'listitem').filter({ hasText: name })
+    await row('Sok Late').getByText('Locked', { exact: true }).waitFor()
+    expect(await row('Dara Early').getByText('Locked', { exact: true }).count()).toBe(0)
+    expect(await fits(page)).toBe(true)
+
+    await page.goto(url('/c/nuk/admin/branches'), { waitUntil: 'hydration' })
+    await page.getByTestId('branch-locked').getByText('The cafe\'s plan has 1 branch').waitFor()
+    const list = page.getByRole('list', { name: 'Branches' })
+    await list.getByRole('link', { name: 'Airport Locked' }).waitFor()
+    await list.getByRole('link', { name: 'Riverside', exact: true }).waitFor()
+    expect(await fits(page)).toBe(true)
+    await page.close()
   })
 })
 
@@ -217,7 +255,7 @@ describe('the server\'s refusal', () => {
 
   it('at the counter: the reason and who to ask, never a price', async () => {
     const { page } = await openAs('/c/nuk/counter/branch-1/reports/summary', {
-      'GET /counter/me': () => ({ userId: 'manager-1', name: 'Dara', email: 'dara@example.com', mustChangePassword: false, twoFactorEnabled: false, plan: { features: [] }, branches: [{ id: 'branch-1', name: 'Riverside', role: 'manager', permissions: ['report:read'] }] }),
+      'GET /counter/me': () => ({ userId: 'manager-1', name: 'Dara', email: 'dara@example.com', mustChangePassword: false, twoFactorEnabled: false, plan: { features: [] }, branches: [{ id: 'branch-1', name: 'Riverside', role: 'manager', permissions: ['report:read'], locked: false }] }),
       'GET /counter/{id}/reports/branches': () => [BRANCH],
       'GET /counter/{id}/reports/summary': ({ url: u }) => summaryOf(u.searchParams.get('from')!, u.searchParams.get('to')!),
     }, 1024)

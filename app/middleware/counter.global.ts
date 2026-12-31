@@ -1,4 +1,5 @@
 import { counterChangePasswordPath, counterHomePath, counterSignInPath, counterRedirectTarget, isCounterPath, useCounterSession } from '~/features/counter'
+import { pageOpensWhilePaused } from '#shared/contracts/paused-cafe'
 import { PAGE_FORBIDDEN } from '~/features/errors'
 
 /**
@@ -13,7 +14,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const slug = splitTenantUrl(to.path)?.slug
   if (!slug || !isCounterPath(to.path)) return
 
-  const { user, isSignedIn, checked, mustChangePassword, sessionError, fetchSession, can, signingOut } = useCounterSession()
+  const { user, isSignedIn, checked, mustChangePassword, sessionError, fetchSession, can, isBranchLocked, signingOut } = useCounterSession()
   if (!checked.value && !sessionError.value) {
     if (!to.meta.public) preloadPage(to)
     await fetchSession()
@@ -39,4 +40,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (permission && knownBranch && !can(branchId, permission)) {
     return abortNavigation(createError({ status: 403, statusText: 'No access to this page', data: { code: PAGE_FORBIDDEN }, fatal: true }))
   }
+
+  // A branch over the cafe's plan (D328) keeps the pages of a paused cafe: its queue says why.
+  if (isBranchLocked(branchId) && !pageOpensWhilePaused(to.path)) return navigateTo(`${counterHomePath(slug)}/${branchId}`, { replace: true })
 })

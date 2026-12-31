@@ -1,10 +1,10 @@
 import * as v from 'valibot'
-import type { PlanFilter, PlanId, PlanState, PlanValues, TenantPlan, UpdateTenantPlanInput } from '#shared/contracts/plans'
+import type { PlanFilter, PlanId, PlanLocks, PlanState, PlanValues, TenantPlan, UpdateTenantPlanInput } from '#shared/contracts/plans'
 import { EXTRA_BRANCH_PRICE_MINOR, EXTRA_DAYS, MAX_EXTRA_BRANCHES, PLAN_IDS, PLAN_NOTE_MAX, planLimits, PLANS } from '#shared/contracts/plans'
 import type { TenantDetail, TenantUsage } from '#shared/contracts/tenants'
 import { formatDate } from '~/utils/date-format'
 import { formatMinor } from '~/utils/money'
-import { pluralize } from '~/utils/text'
+import { pluralize, previewList } from '~/utils/text'
 
 /** A cafe's plan in the console, in words, and its form (D328). What applies now comes from the server. */
 
@@ -40,7 +40,7 @@ export function planStateText(plan: TenantPlan): string | null {
   if (plan.state === 'active' || !plan.extraDaysUntil) return null
   return plan.state === 'extra_days'
     ? `The paid days are over. ${planName(plan)} still applies until ${day(plan.extraDaysUntil)}.`
-    : `${planName(plan)} applied until ${day(plan.extraDaysUntil)}. The cafe is on Free's rules now: paid features have stopped, and nothing can be added over a limit. The branches and staff already there stay.`
+    : `${planName(plan)} applied until ${day(plan.extraDaysUntil)}. The cafe is on Free's rules now: paid features have stopped, and the branches and staff over its limits are locked until a renewal. Nothing is deleted.`
 }
 
 /** "212 of 300" where the plan that applies has a monthly limit, else the number. */
@@ -73,6 +73,23 @@ export function overLimits(cafe: Pick<TenantDetail, 'usage' | 'owners'>, plan: P
     ...(staff > limits.staff ? [`${staff} staff (${limits.staff} allowed)`] : []),
     ...(limits.ordersPerMonth !== null && orders > limits.ordersPerMonth ? [`${orders} orders this month (${limits.ordersPerMonth} allowed)`] : []),
   ]
+}
+
+/** "2 branches, 6 staff": what saving a plan would lock; `null` when nothing. */
+export function locksCount({ branches, staff }: PlanLocks): string | null {
+  return [
+    ...(branches.length ? [pluralize(branches.length, ['branch', 'branches'])] : []),
+    ...(staff.length ? [`${staff.length} staff`] : []),
+  ].join(', ') || null
+}
+
+/** Which ones: "Branches: Riverside. Staff: Dara, Sok and 4 more." */
+export function locksNames({ branches, staff }: PlanLocks): string {
+  const names = (list: { name: string }[]) => previewList(list.map(item => item.name))
+  return [
+    ...(branches.length ? [`Branches: ${names(branches)}.`] : []),
+    ...(staff.length ? [`Staff: ${names(staff)}.`] : []),
+  ].join(' ')
 }
 
 // --- The form ---

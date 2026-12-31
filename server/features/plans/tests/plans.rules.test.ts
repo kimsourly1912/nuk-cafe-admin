@@ -1,8 +1,8 @@
 import * as v from 'valibot'
 import { describe, expect, it } from 'vitest'
 import { MAX_BRANCHES } from '#shared/contracts/branches'
-import { EXTRA_DAYS, MAX_EXTRA_BRANCHES, planLimits, PLANS, updateTenantPlanSchema } from '#shared/contracts/plans'
-import { addMonth, endingSoon, planMonthStart, planNow, paidUntilRange, renewUntil } from '#server/features/plans/plans.rules'
+import { EXTRA_DAYS, MAX_EXTRA_BRANCHES, PLAN_IDS, planLimits, PLANS, updateTenantPlanSchema } from '#shared/contracts/plans'
+import { addMonth, endingSoon, limitsNow, lockedBy, planMonthStart, planNow, paidUntilRange, renewUntil } from '#server/features/plans/plans.rules'
 
 // Which plan applies now (D328): days are Phnom Penh's (UTC+7), so a day there starts at 17:00 UTC.
 
@@ -109,5 +109,38 @@ describe('the plan file', () => {
     expect(field({ paidUntil: '2027-02-31' })).toEqual(['paidUntil'])
     expect(field({ plan: 'regular', extraBranches: 1 })).toEqual(['extraBranches'])
     for (const extraBranches of [-1, 1.5, 8]) expect(field({ extraBranches })).toEqual(['extraBranches'])
+  })
+})
+
+describe('what the limits lock', () => {
+  const limits = { branches: 1, staff: 2, ordersPerMonth: 300 }
+  const locked = (added: Parameters<typeof lockedBy>[1]) => {
+    const { branches, staff } = lockedBy(limits, added)
+    return { branches: [...branches], staff: [...staff] }
+  }
+
+  it('the last ones added; nothing at the limit, one over it', () => {
+    expect(locked({ branches: ['b1'], owners: 1, staff: ['p1', 'p2'] })).toEqual({ branches: [], staff: [] })
+    expect(locked({ branches: ['b1', 'b2'], owners: 1, staff: ['p1', 'p2', 'p3'] })).toEqual({ branches: ['b2'], staff: ['p3'] })
+  })
+
+  it('every plan allows at least what Free does: a cafe within that is answered without reading its plan', () => {
+    const free = planLimits('free', 0)
+    for (const plan of PLAN_IDS) {
+      const { branches, staff } = planLimits(plan, 0)
+      expect(branches).toBeGreaterThanOrEqual(free.branches)
+      expect(staff).toBeGreaterThanOrEqual(free.staff)
+    }
+  })
+
+  it('one owner isn\'t counted, each further one takes a place, and owners alone over the limit lock everyone else', () => {
+    const staff = ['p1', 'p2', 'p3']
+    expect([0, 1, 2, 3, 9].map(owners => locked({ owners, staff }).staff)).toEqual([[], ['p3'], ['p2', 'p3'], staff, staff])
+  })
+
+  it('the 7 extra days keep the plan\'s own limits', () => {
+    const business = { plan: 'business' as const, paidUntil: '2027-01-31', extraBranches: 2 }
+    expect(limitsNow(business, at('2027-02-07T16:59:59.999Z'))).toMatchObject({ branches: 5, staff: 50 })
+    expect(limitsNow(business, at('2027-02-07T17:00:00Z'))).toMatchObject({ branches: 1, staff: 2 })
   })
 })

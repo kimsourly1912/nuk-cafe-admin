@@ -43,7 +43,7 @@ const locationNote = computed(() => {
 })
 
 function opening(branch: ExploreBranch): string {
-  if (branch.openNow) return branch.pausedUntil ? 'Open · not taking online orders' : 'Open now'
+  if (branch.openNow) return branch.pausedUntil || branch.onlineOrdersOff ? 'Open · not taking online orders' : 'Open now'
   return openingText(branch) ?? 'Closed'
 }
 

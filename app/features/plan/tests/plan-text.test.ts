@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CafePlanOverview } from '#shared/contracts/plans'
-import { planReminder, planStateDetail, planTitle, usageText } from '../utils/plan-text'
+import { lockedCount, lockedLines, planReminder, planStateDetail, planTitle, usageText } from '../utils/plan-text'
 
 // The owner's reminder and plan page in words (D328). Which day is which is the server's, tested at each
 // edge in Phnom Penh time by server/tests/plan-screens.test.ts.
@@ -9,6 +9,7 @@ const plan = (overrides: Partial<CafePlanOverview> = {}): CafePlanOverview => ({
   plan: 'business', paidUntil: '2027-01-31', extraBranches: 0, state: 'active', applies: 'business', extraDaysUntil: '2027-02-07', endingSoon: false,
   limits: { branches: 3, staff: 30, ordersPerMonth: null },
   usage: { branches: 1, staff: 1, paidOrdersThisMonth: 9000 },
+  locked: { branches: [], staff: [] },
   ...overrides,
 })
 const freeWith = (paidOrdersThisMonth: number, overrides: Partial<CafePlanOverview> = {}) => plan({
@@ -58,6 +59,18 @@ describe('the plan page', () => {
     expect([planStateDetail(plan()), planStateDetail(freeWith(301))]).toEqual([null, null])
     expect(planStateDetail(plan({ endingSoon: true }))).toContain('Business still works for 7 extra days')
     expect(planStateDetail(plan({ state: 'extra_days' }))).toContain('Everything in Business still works through the last extra day')
-    expect(planStateDetail(ended())).toBe('Paid features have stopped, and nothing can be added over the Free plan\'s limits. The branches and staff already there stay. Orders never stop.')
+    expect(planStateDetail(ended())).toBe('Paid features have stopped, and the branches and staff over the Free plan\'s limits are locked. Nothing is deleted: a renewal opens everything at once. Orders never stop at an open branch.')
+  })
+
+  it('says what is locked, which ones, why and what opens them', () => {
+    const people = (...names: string[]) => names.map(name => ({ id: name, name }))
+    const over = ended()
+    over.locked = { branches: people('Airport', 'Riverside'), staff: people('Dara', 'Sok', 'Bopha', 'Vanna', 'Mony', 'Kanha') }
+    expect([lockedCount(ended()), lockedCount(over)]).toEqual([null, '2 branches and 6 staff'])
+    expect(lockedLines(ended())).toEqual([])
+    const [branches, staff] = lockedLines(over)
+    expect(branches).toBe('Branches: Airport, Riverside. They take no new orders, and their counters only finish the orders they have. The plan has 1 branch; the ones added first stay open.')
+    expect(staff).toBe('Staff: Dara, Sok, Bopha, Vanna, Mony and 1 more. They can\'t use the counter. The plan has 2 staff; the people added first stay. Disable someone on the Staff page and the next person opens.')
+    expect(planReminder(over)).toBe('Business ended on Sun 7 Feb 2027. The cafe is on the Free plan now. Locked now: 2 branches and 6 staff. Orders never stop at an open branch.')
   })
 })

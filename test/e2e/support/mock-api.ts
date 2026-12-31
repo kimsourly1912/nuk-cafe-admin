@@ -12,6 +12,7 @@ import type { MenuCategory } from '../../../shared/contracts/menu-categories'
 import type { ItemCounts, MenuItem, MenuItemSummary } from '../../../shared/contracts/menu-items'
 import type { BranchOption } from '../../../shared/contracts/branches'
 import type { StaffMember } from '../../../shared/contracts/staff'
+import { pendingCount } from './browser-problems'
 import { captureFailures } from './failure-capture'
 
 /** Requests no handler answered, across every `mockApi` of the current test. */
@@ -91,6 +92,7 @@ export const PLAN_OVERVIEW: CafePlanOverview = {
   plan: 'business', paidUntil: '2030-12-31', extraBranches: 0, state: 'active', applies: 'business', extraDaysUntil: '2031-01-07', endingSoon: false,
   limits: { branches: 3, staff: 30, ordersPerMonth: null },
   usage: { branches: 1, staff: 1, paidOrdersThisMonth: 12 },
+  locked: { branches: [], staff: [] },
 }
 
 /** A category of the new menu API (`/api/admin/menu/categories`). */
@@ -124,8 +126,8 @@ export function menuItemOf(id: string, name: string, overrides: Partial<MenuItem
   }
 }
 
-export const RIVERSIDE: BranchOption = { id: 'branch-1', name: 'Riverside' }
-export const AIRPORT: BranchOption = { id: 'branch-2', name: 'Airport' }
+export const RIVERSIDE: BranchOption = { id: 'branch-1', name: 'Riverside', locked: false }
+export const AIRPORT: BranchOption = { id: 'branch-2', name: 'Airport', locked: false }
 
 export function staffOf(id: string, name: string, overrides: Partial<StaffMember> = {}): StaffMember {
   return {
@@ -137,6 +139,7 @@ export function staffOf(id: string, name: string, overrides: Partial<StaffMember
     mustChangePassword: false,
     twoFactorEnabled: false,
     createdHere: true,
+    locked: false,
     lastActiveAt: null,
     version: 1790000000000,
     createdAt: STAMP,
@@ -472,15 +475,23 @@ export async function gotoHydrated(page: Page, path: string) {
 /**
  * Cuts the network of the page's window, once every tab in it has loaded what it fetches by itself.
  * An idle page fetches the files of other pages ahead (Nuxt moves their links from a template into
- * the head) and its app manifest; cut off halfway, those requests fail, which is not what a test of
- * the app's own offline handling is about.
+ * the head), its app manifest and Nuxt Icon's own code; cut off halfway, those requests fail, which
+ * is not what a test of the app's own offline handling is about.
+ *
+ * `networkidle` can't tell: once reached it stays reached, also for what an idle moment starts
+ * later on a busy machine. Idle callbacks run in order, so one of our own comes after Nuxt's.
  */
 export async function goOffline(page: Page) {
   const context = page.context()
   await Promise.all(context.pages().map(async (tab) => {
     await tab.waitForFunction(() => !document.querySelector<HTMLTemplateElement>('template[data-nuxt-prefetch]')?.content.querySelector('link'))
-    await tab.waitForLoadState('networkidle')
+    await tab.evaluate(() => new Promise<void>(resolve => requestIdleCallback(() => resolve())))
   }))
+  let quietSince = Date.now()
+  await expect.poll(() => {
+    if (pendingCount(context) > 0) quietSince = Date.now()
+    return Date.now() - quietSince
+  }, { timeout: 15_000 }).toBeGreaterThan(500)
   await context.setOffline(true)
 }
 

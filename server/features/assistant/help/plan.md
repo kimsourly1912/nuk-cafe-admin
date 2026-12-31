@@ -16,8 +16,16 @@ A button or link that looks faded is not in the cafe's plan. It can still be pre
 | Turning on Telegram messages for new orders, payments and the closing summary | Turning one off, the safety messages, "your order is ready" |
 | Reports for other days, orders older than 30 days, CSV, **Send to Telegram** | Today's reports, one order's details and its refund |
 
-**Add branch** and **Add staff member** open the same window when the cafe is at its plan's limit. The branches and staff already there stay. A manager at the counter sees the reason and "Ask the cafe's owner", never prices.
+**Add branch** and **Add staff member** open the same window when the cafe is at its plan's limit. A manager at the counter sees the reason and "Ask the cafe's owner", never prices.
+
+## What is locked
+
+When a plan ends (after the 7 extra days) or gets smaller, the branches and staff over its limits are **locked**. Nothing is deleted: renewing the plan opens everything at once.
+
+- **Branches:** the ones added first stay open. A locked branch takes no new orders. Its counter can still finish, cancel and refund the orders it has, and its settings and tables can be read, not changed.
+- **Staff:** admins are never locked. After them, the people added first stay. A locked person can't use the counter at any branch and reads "Ask the cafe's owner".
+- **To make room:** disable someone you no longer need on the **Staff** page, and the next person opens by themselves. The Plan page names everything that is locked.
 
 ## The reminder at the top
 
-A line shows in the last 7 paid days, in the 7 extra days, after the plan ended, and on Free from 240 paid orders in a month. **Orders never stop**, whatever the plan.
+A line shows in the last 7 paid days, in the 7 extra days, after the plan ended, and on Free from 240 paid orders in a month. **Orders never stop** at an open branch, whatever the plan.

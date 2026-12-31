@@ -7,7 +7,7 @@ await setupE2e()
 
 const USER = { id: 'account-1', name: 'Account One', email: 'account@example.test', emailVerified: true, mustChangePassword: false }
 const SESSION = { user: USER, session: { id: 'session-1' } }
-const COUNTER = { userId: USER.id, name: USER.name, email: USER.email, mustChangePassword: false, twoFactorEnabled: false, plan: { features: [] }, branches: [{ id: 'branch-1', name: 'Main', role: 'staff', permissions: [] }],
+const COUNTER = { userId: USER.id, name: USER.name, email: USER.email, mustChangePassword: false, twoFactorEnabled: false, plan: { features: [] }, branches: [{ id: 'branch-1', name: 'Main', role: 'staff', permissions: [], locked: false }],
 }
 const PLATFORM = { userId: USER.id, email: USER.email, name: USER.name, mustChangePassword: false, twoFactorEnabled: true }
 
@@ -30,7 +30,7 @@ describe('auth state consistency', () => {
           await held.promise
           throw failures.server()
         }
-        const other = { id: 'branch-2', name: read === 1 ? 'Original' : 'Updated', role: 'staff', permissions: [] }
+        const other = { id: 'branch-2', name: read === 1 ? 'Original' : 'Updated', role: 'staff', permissions: [], locked: false }
         return { ...COUNTER, branches: [...COUNTER.branches, other] }
       },
     })

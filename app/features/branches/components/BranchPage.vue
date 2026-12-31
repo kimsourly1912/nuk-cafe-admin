@@ -3,6 +3,7 @@ import { useAuth } from '~/features/auth'
 import { useAddBranch } from '../composables/useAddBranch'
 import { useBranchOptions } from '../composables/useBranchOptions'
 import { useBranchSettings, useBranchTables } from '../composables/useBranches'
+import BranchLockedAlert from './BranchLockedAlert.vue'
 import BranchSkeleton from './BranchSkeleton.vue'
 import BranchSettingsTab from './BranchSettingsTab.vue'
 import BranchTablesTab from './BranchTablesTab.vue'
@@ -34,6 +35,8 @@ const tablesTab = useTemplateRef('tablesTab')
 const several = computed(() => (branches.value?.length ?? 0) > 1)
 // With one branch there is no list to add from (it opens this page): Add branch is here (D197).
 const { addBranch, need } = useAddBranch()
+/** Over the cafe's plan (D328): read only. The server refuses a change too. */
+const locked = computed(() => Boolean(branches.value?.find(branch => branch.id === props.id)?.locked))
 const title = computed(() => settings.value?.name ?? 'Branch')
 </script>
 
@@ -76,7 +79,7 @@ const title = computed(() => settings.value?.name ?? 'Branch')
             @click="addBranch(settings.timezone)"
           />
           <UTooltip
-            v-if="tab === 'settings' && settings"
+            v-if="tab === 'settings' && settings && !locked"
             text="Save changes"
             :kbds="['meta', 'enter']"
           >
@@ -90,7 +93,7 @@ const title = computed(() => settings.value?.name ?? 'Branch')
             />
           </UTooltip>
           <UTooltip
-            v-else-if="tab === 'tables'"
+            v-else-if="tab === 'tables' && !locked"
             text="New table"
             :kbds="['n']"
           >
@@ -114,7 +117,7 @@ const title = computed(() => settings.value?.name ?? 'Branch')
           class="flex shrink-0 items-center gap-3"
         >
           <UButton
-            v-if="can('branch:update')"
+            v-if="can('branch:update') && !locked"
             :to="{ path: tenantPath(`/admin/studio/${id}`), query: { from: 'tables' } }"
             label="Open Studio"
             icon="i-lucide-layout-dashboard"
@@ -146,16 +149,22 @@ const title = computed(() => settings.value?.name ?? 'Branch')
         v-else-if="!settings"
       />
       <template v-else>
+        <BranchLockedAlert
+          v-if="locked"
+          one
+        />
         <BranchSettingsTab
           v-show="tab === 'settings'"
           ref="settingsTab"
           :settings="settings"
+          :locked="locked"
           @saved="value => settings = value"
         />
         <BranchTablesTab
           v-show="tab === 'tables'"
           ref="tablesTab"
           :branch-id="id"
+          :locked="locked"
         />
       </template>
     </template>

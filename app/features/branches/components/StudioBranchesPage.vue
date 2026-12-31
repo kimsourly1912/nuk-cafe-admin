@@ -47,7 +47,15 @@ watch(branches, (list) => {
           class="flex items-center justify-between gap-3 p-4"
         >
           <span class="min-w-0 break-words font-medium text-highlighted">{{ branch.name }}</span>
+          <UBadge
+            v-if="branch.locked"
+            label="Locked"
+            icon="i-lucide-lock"
+            color="warning"
+            variant="subtle"
+          />
           <UButton
+            v-else
             :to="{ path: tenantPath(`/admin/studio/${branch.id}`), query: { from: 'picker' } }"
             :aria-label="`Open Studio for ${branch.name}`"
             label="Open Studio"

@@ -1,5 +1,6 @@
 import type { CheckoutQuote, OrderLineInput, QuoteLine } from '#shared/contracts/orders'
 import { TENANT_SUSPENDED } from '#shared/contracts/cafe'
+import { BRANCH_LOCKED } from '#shared/contracts/plan-values'
 import { ApiError } from '~/utils/api-error'
 import type { CartLine } from './cart'
 import { lineKey } from './cart'
@@ -103,6 +104,7 @@ export function placeFailure(error: unknown): CheckoutFailure {
       return { kind: 'requote', message: apiError.message }
     case 'ORDER_NOT_ORDERABLE':
     case 'ORDERING_CLOSED':
+    case BRANCH_LOCKED:
       return { kind: 'requote', message: apiError.message, untilOrderable: true }
     case 'TABLE_UNAVAILABLE':
       return { kind: 'table', message: apiError.message }
