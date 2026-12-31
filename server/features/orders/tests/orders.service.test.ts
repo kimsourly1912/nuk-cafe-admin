@@ -347,6 +347,26 @@ function beforeCheckoutCommit(meanwhile: () => Promise<unknown>): Db {
   return on
 }
 
+/** Runs `meanwhile` before every try to save the order, and keeps what became of each. */
+function everyCheckoutCommit(meanwhile: (attempt: number) => Promise<unknown>) {
+  const on = Object.create(db) as Db
+  const tries: ('refused' | 'saved')[] = []
+  on.batch = (async (statements: Parameters<Db['batch']>[0]) => {
+    const query = (statements[0] as unknown as { toSQL: () => { sql: string } }).toSQL().sql
+    if (!query.startsWith('insert into "idempotency_keys"')) return db.batch(statements)
+    const attempt = tries.push('refused')
+    await meanwhile(attempt)
+    const result = await db.batch(statements)
+    tries[attempt - 1] = 'saved'
+    return result
+  }) as unknown as Db['batch']
+  return { on, tries }
+}
+
+/** One millisecond before 12:01; with `pastTheMinute` the save lands after it (the logical clock uses real elapsed time). */
+const JUST_BEFORE = new Date(NOON.getTime() + 59_999)
+const pastTheMinute = () => new Promise(resolve => setTimeout(resolve, 30))
+
 async function checkoutRows() {
   return Promise.all([orders, orderLines, orderEvents, counterPayments, idempotencyKeys, auditEvents, outboxMessages].map(table => db.select({ count: sql<number>`count(*)` }).from(table)))
 }
@@ -399,8 +419,15 @@ describe('checkout state at commit', () => {
     await rejectAfter(() => updateBranchSettings(db, admin, branchId, { version: 2, hours: [] }), 'ORDERING_CLOSED')
   })
 
-  it('refuses an order dated by a time zone changed after validation (D315)', async () => {
-    await rejectAfter(() => updateBranchSettings(db, admin, branchId, { version: 2, timezone: 'Asia/Tokyo' }), 'ORDER_NOT_ORDERABLE')
+  it('never dates an order by a time zone changed after validation (D315): it is placed again in the new one', async () => {
+    // Monday 10:00 in Phnom Penh is Sunday 20:00 in Los Angeles: open in both, on different days.
+    const { on, tries } = everyCheckoutCommit(async (attempt) => {
+      if (attempt === 1) await updateBranchSettings(db, admin, branchId, { version: 2, timezone: 'America/Los_Angeles' })
+    })
+    const { orderId } = await place(sokha, {}, monday('10:00'), crypto.randomUUID(), on)
+    expect(tries).toEqual(['refused', 'saved'])
+    expect((await getOrder(db, sokha, orderId)).businessDate).toBe('2026-09-27')
+    expect(await orderCount()).toBe(1)
   })
 
   it('refuses a table archived after validation, preserving dine-in intent', async () => {
@@ -462,12 +489,94 @@ describe('checkout state at commit', () => {
     })
   })
 
-  it('rolls back if time crosses the last-order minute before commit', async () => {
-    const on = beforeCheckoutCommit(() => new Promise(resolve => setTimeout(resolve, 30)))
+  it('refuses with last orders, and saves nothing, when the save crosses the last-order minute', async () => {
+    const { on, tries } = everyCheckoutCommit(pastTheMinute)
     const before = await checkoutRows()
-    // Just before 20:45; the shifted logical clock uses actual elapsed database time.
-    await expectApiError(() => place(sokha, {}, new Date(monday('20:45').getTime() - 1), crypto.randomUUID(), on), 409, 'ORDER_NOT_ORDERABLE')
+    // Just before 20:45. The guard stops the save; the fresh check, now past 20:45, says why.
+    await expectApiError(() => place(sokha, {}, new Date(monday('20:45').getTime() - 1), crypto.randomUUID(), on), 409, 'ORDERING_CLOSED')
+    expect(tries).toEqual(['refused'])
     expect(await checkoutRows()).toEqual(before)
+  })
+
+  describe('a save refused although the order is still right (D335)', () => {
+    it('is placed again, once, when it only crossed a minute', async () => {
+      const { on, tries } = everyCheckoutCommit(attempt => attempt === 1 ? pastTheMinute() : Promise.resolve())
+      const key = crypto.randomUUID()
+      const { orderId, replayed } = await place(sokha, {}, JUST_BEFORE, key, on)
+      expect(replayed).toBe(false)
+      expect(tries).toEqual(['refused', 'saved'])
+      expect(await orderCount()).toBe(1)
+      const order = await getOrder(db, sokha, orderId)
+      expect(order.totalMinor).toBe(1000)
+      // The new try has the new minute, not the one its first save missed.
+      expect(new Date(order.placedAt).getTime()).toBeGreaterThanOrEqual(monday('12:01').getTime())
+      // The reply was lost: the same key still answers with this order.
+      expect(await place(sokha, {}, JUST_BEFORE, key)).toEqual({ orderId, replayed: true })
+      expect(await orderCount()).toBe(1)
+    })
+
+    it('is placed again when the menu changed somewhere else', async () => {
+      const { on, tries } = everyCheckoutCommit(async (attempt) => {
+        if (attempt === 1) await createCategory(db, admin, { name: 'Tea', description: '', parentId: null, availabilityRuleIds: [] })
+      })
+      const { orderId } = await place(sokha, {}, NOON, crypto.randomUUID(), on)
+      expect(tries).toEqual(['refused', 'saved'])
+      expect((await getOrder(db, sokha, orderId)).totalMinor).toBe(1000)
+      expect(await orderCount()).toBe(1)
+    })
+
+    it.each([
+      ['the price', 'PRICES_CHANGED', () => updateItem(db, admin, bread.id, { version: bread.version, variations: [{ valueIds: [], priceMinor: 400, status: 'active' }] })],
+      ['the stock', 'ORDER_NOT_ORDERABLE', () => setSoldOut(db, staff(), { variationIds: [large()], soldOut: true })],
+    ] as const)('is refused when %s changed as the minute did', async (_, code, change) => {
+      const { on, tries } = everyCheckoutCommit(async () => {
+        await change()
+        await pastTheMinute()
+      })
+      await expectApiError(() => place(sokha, {}, JUST_BEFORE, crypto.randomUUID(), on), 409, code)
+      expect(tries).toEqual(['refused'])
+      expect(await orderCount()).toBe(0)
+    })
+
+    it('stops after three tries, saves nothing, and the same key can place it later', async () => {
+      const { on, tries } = everyCheckoutCommit(attempt => createCategory(db, admin, { name: `Tea ${attempt}`, description: '', parentId: null, availabilityRuleIds: [] }))
+      const key = crypto.randomUUID()
+      await expectApiError(() => place(sokha, {}, NOON, key, on), 409, 'ORDER_NOT_ORDERABLE')
+      expect(tries).toEqual(['refused', 'refused', 'refused'])
+      for (const table of [orders, orderLines, orderEvents, idempotencyKeys]) expect(await db.select().from(table)).toEqual([])
+      expect(await place(sokha, {}, NOON, key)).toMatchObject({ replayed: false })
+      expect(await orderCount()).toBe(1)
+    })
+
+    it('makes one order for one key sent twice across the minute', async () => {
+      const key = crypto.randomUUID()
+      const send = () => place(sokha, {}, JUST_BEFORE, key, everyCheckoutCommit(attempt => attempt === 1 ? pastTheMinute() : Promise.resolve()).on)
+      const [one, two] = await Promise.all([send(), send()])
+      expect(one.orderId).toBe(two.orderId)
+      expect([one.replayed, two.replayed].sort()).toEqual([false, true])
+      expect(await orderCount()).toBe(1)
+    })
+
+    it('answers with the order the same key placed meanwhile, not with the limit that order reached', async () => {
+      await place(sokha)
+      const key = crypto.randomUUID()
+      let other: Awaited<ReturnType<typeof place>> | undefined
+      const on = Object.create(db) as Db
+      on.batch = (async (statements: Parameters<Db['batch']>[0]) => {
+        const query = (statements[0] as unknown as { toSQL: () => { sql: string } }).toSQL().sql
+        if (other || !query.startsWith('insert into "idempotency_keys"')) return db.batch(statements)
+        await pastTheMinute()
+        try {
+          return await db.batch(statements)
+        }
+        finally {
+          // The second unpaid order, which is the most a customer can have.
+          other = await place(sokha, {}, monday('12:01'), key)
+        }
+      }) as unknown as Db['batch']
+      expect(await place(sokha, {}, JUST_BEFORE, key, on)).toEqual({ orderId: other!.orderId, replayed: true })
+      expect(await orderCount()).toBe(2)
+    })
   })
 
   it('does not reject another branch sold-out change', async () => {
