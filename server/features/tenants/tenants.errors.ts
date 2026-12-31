@@ -13,6 +13,8 @@ export const TenantErrorCodes = {
   OWN_ACCOUNT: 'OWN_ACCOUNT',
   /** The account has a request waiting already: one at a time (D288). */
   CAFE_REQUEST_OPEN: 'CAFE_REQUEST_OPEN',
+  /** The account sent the day's most new requests: resets at midnight in Phnom Penh (D325). */
+  DAILY_LIMIT_REACHED: 'DAILY_LIMIT_REACHED',
   /** This account can't ask for a cafe: a guest, or a super admin (who uses New cafe) (D288). */
   CAFE_REQUEST_NOT_ALLOWED: 'CAFE_REQUEST_NOT_ALLOWED',
   /** Asking for a cafe needs a verified email (D288), and so does an existing account becoming an owner (D316). */
@@ -98,6 +100,10 @@ export const cafeRequestChanged = () => versionConflict('This request')
 
 export const cafeRequestOpen = () =>
   apiError(409, TenantErrorCodes.CAFE_REQUEST_OPEN, 'You already have a request waiting. Withdraw it first to ask again.')
+
+/** No `Retry-After`: it resets at midnight in Phnom Penh. */
+export const cafeRequestDailyLimit = () =>
+  apiError(429, TenantErrorCodes.DAILY_LIMIT_REACHED, 'You\'ve sent the most cafe requests for one day. You can ask again tomorrow.')
 
 export const cafeRequestNotAllowed = () =>
   apiError(403, TenantErrorCodes.CAFE_REQUEST_NOT_ALLOWED, 'This account can\'t ask for a cafe.')

@@ -99,6 +99,22 @@ export function insertOutboxStatement(db: Db, tenantId: string | null, kind: str
   return db.insert(outboxMessages).values({ id: newId(), tenantId, kind, payload })
 }
 
+/**
+ * Across cafes: a deleted account's unsent mail of these kinds loses its address and content and is
+ * no longer tried. Only rows whose payload names the account (`accountId`): an older row without one
+ * ends by age (`redactExpiredMail`), and nobody else's mail is found by an address.
+ */
+export function redactAccountMailStatement(db: Db, accountId: string, kinds: string[]): Statement {
+  return db.update(outboxMessages)
+    .set({ payload: {}, status: 'failed', lastError: 'The account was deleted before delivery completed.', claimToken: null, lockedUntil: null })
+    .where(and(
+      // Written out for `outbox_messages_unsent_idx`; a sent row holds no payload.
+      sql`${outboxMessages.status} in ('pending', 'failed')`,
+      inArray(outboxMessages.kind, kinds),
+      sql`json_extract(${outboxMessages.payload}, '$.accountId') = ${accountId}`,
+    ))
+}
+
 // --- Background-task writes ---
 
 /**
@@ -137,7 +153,7 @@ export async function markFailed(db: Db, id: string, token: string, error: strin
   return rows.length === 1
 }
 
-/** Across cafes: expired one-time email links, and a deleted account's address, have no reason to remain in failed/pending payloads. */
+/** Across cafes: expired one-time email links, a deleted account's address and an old cafe request's mail have no reason to remain in failed/pending payloads. */
 export async function redactExpiredMail(db: Db, now: Date, limit: number): Promise<number> {
   const expired = or(
     and(
@@ -153,6 +169,11 @@ export async function redactExpiredMail(db: Db, now: Date, limit: number): Promi
       eq(outboxMessages.kind, 'identity.account-deleted'),
       lt(outboxMessages.createdAt, new Date(now.getTime() - 86400_000)),
     ),
+    // A cafe request's mail (D288), to the platform team or the applicant: the same day.
+    and(
+      inArray(outboxMessages.kind, ['tenants.cafe-request-received', 'tenants.cafe-request-approved', 'tenants.cafe-request-rejected']),
+      lt(outboxMessages.createdAt, new Date(now.getTime() - 86400_000)),
+    ),
   )
   const ids = db.select({ id: outboxMessages.id }).from(outboxMessages)
     .where(and(
@@ -160,7 +181,7 @@ export async function redactExpiredMail(db: Db, now: Date, limit: number): Promi
       sql`${outboxMessages.payload} <> '{}'`,
       unclaimed(now),
     )).orderBy(asc(outboxMessages.createdAt), asc(outboxMessages.id)).limit(limit)
-  const rows = await db.update(outboxMessages).set({ payload: {}, status: 'failed', lastError: 'The account link expired before delivery completed.', claimToken: null, lockedUntil: null })
+  const rows = await db.update(outboxMessages).set({ payload: {}, status: 'failed', lastError: 'The message expired before delivery completed.', claimToken: null, lockedUntil: null })
     .where(inArray(outboxMessages.id, ids)).returning({ id: outboxMessages.id })
   return rows.length
 }

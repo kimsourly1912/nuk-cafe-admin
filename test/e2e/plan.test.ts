@@ -177,7 +177,7 @@ describe('over the plan\'s limits', () => {
   }
 
   it.each([1440, 390])('at %ipx: the plan page names what is locked, and the lists mark it', async (width) => {
-    const person = (id: string, name: string, isLocked: boolean) => ({ id, name, email: `${id}@example.com`, admin: false, mustChangePassword: false, twoFactorEnabled: false, lastActiveAt: null, createdHere: true, version: 1, memberships: [{ branchId: RIVERSIDE.id, branchName: 'Riverside', role: 'staff' }], locked: isLocked })
+    const person = (id: string, name: string, isLocked: boolean) => ({ id, name, email: `${id}@example.com`, admin: false, mustChangePassword: false, twoFactorEnabled: false, lastActiveAt: null, createdHere: true, awaitingConfirmation: true, version: 1, memberships: [{ branchId: RIVERSIDE.id, branchName: 'Riverside', role: 'staff' }], locked: isLocked })
     const handlers: Record<string, MockHandler> = {
       'GET /admin/plan': () => OVER,
       'GET /admin/branches/options': () => [RIVERSIDE, { ...AIRPORT, locked: true }],

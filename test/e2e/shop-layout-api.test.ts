@@ -5,6 +5,7 @@ import { LAYOUT_MAX_BODY_BYTES } from '#shared/contracts/shop-layout'
 import { jsonBytes, largestLayout } from '../../server/tests/support/layouts'
 import { expectHttpError } from './support/api-errors'
 import { setupE2e } from './support/mock-api'
+import { pngBytes } from '../../server/tests/support/images'
 import { clientHeaders } from './support/client-address'
 
 await setupE2e()
@@ -120,7 +121,7 @@ describe('the shop layout over HTTP', () => {
     expect((await send('PATCH', `${looks}/${look.id}`, owner, { version: 1, ...input })).status).toBe(409)
 
     // A photo (step 3b): an upload of the cafe's, served from this origin, one look's only.
-    const PNG = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, ...Array.from({ length: 32 }, (_, i) => i)])
+    const PNG = pngBytes()
     const form = new FormData()
     form.append('file', new Blob([PNG], { type: 'image/png' }), 'booth.png')
     const uploaded = await fetch(url(`/api/c/${bean.slug}/admin/media`), { method: 'POST', headers: { origin, cookie: owner }, body: form })

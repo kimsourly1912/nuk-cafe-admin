@@ -5,7 +5,7 @@ import type { Db, Statement } from '#server/utils/batch'
 import { readInChunks, requireCount } from '#server/utils/batch'
 import { byName, firstRow, readPage, searchIn } from '#server/utils/query'
 import { auditStatement, EMAIL_CONFIRMED_ACTION } from '#server/features/platform'
-import { member, organization, session, twoFactor, user } from '#server/db/tables'
+import { account, member, organization, session, twoFactor, user } from '#server/db/tables'
 import { accountCanSignIn, couldSignIn, emailProven, ownerCanSignIn, registeredAccount } from './identity.repository'
 
 // --- Row types ---
@@ -224,10 +224,11 @@ export function deleteTwoFactorStatement(db: Db, userId: string): Statement {
 /**
  * Across cafes: after a password reset by email, for an account whose email wasn't proven yet (D316): the email is
  * confirmed, and any session from before ends. Two-step sign-in ends too, except for an account
- * already marked confirmed and a super admin's, which is reset by hand only (D188). Each statement
+ * already marked confirmed and a super admin's, which is reset by hand only (D188). The person's new
+ * password is written again: a cafe's reset since Better Auth saved it doesn't stay (D332). Each statement
  * applies only while the email is unproven, so the ones that confirm it come last.
  */
-export function confirmByResetStatements(db: Db, userId: string, now: Date): [Statement, ...Statement[]] {
+export function confirmByResetStatements(db: Db, userId: string, passwordHash: string, now: Date): [Statement, ...Statement[]] {
   const unproven = and(eq(user.id, userId), not(emailProven(db)))
   const losesTwoFactor = and(unproven, eq(user.emailVerified, false), sql`instr(coalesce(${user.role}, ''), 'superadmin') = 0`)
   const accountIn = (condition: SQL | undefined) => db.select({ id: user.id }).from(user).where(condition)
@@ -235,7 +236,8 @@ export function confirmByResetStatements(db: Db, userId: string, now: Date): [St
     db.delete(twoFactor).where(inArray(twoFactor.userId, accountIn(losesTwoFactor))),
     db.delete(session).where(inArray(session.userId, accountIn(unproven))),
     db.update(user).set({ twoFactorEnabled: false }).where(losesTwoFactor),
-    db.update(user).set({ emailVerified: true, updatedAt: now }).where(unproven),
+    db.update(account).set({ password: passwordHash, updatedAt: now }).where(and(inArray(account.userId, accountIn(unproven)), eq(account.providerId, 'credential'))),
+    db.update(user).set({ emailVerified: true, mustChangePassword: false, updatedAt: now }).where(unproven),
     emailConfirmedAudit(db, userId),
   ]
 }

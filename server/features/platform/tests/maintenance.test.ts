@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import { expireIdempotencyKeys, maintainOutbox, outboxStatement } from '#server/features/platform'
 import { idempotencyKeys, outboxMessages } from '#server/features/platform/platform.schema'
@@ -33,6 +33,30 @@ describe('bounded platform maintenance', () => {
     expect(await maintainOutbox(db, { now })).toEqual({ redacted: 1, removed: 0 })
     const payloads = (await db.select().from(outboxMessages)).map(row => row.payload)
     expect(payloads.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))).toEqual([{ to: 'recent@example.com' }, {}])
+  })
+
+  it('scrubs a cafe request\'s unsent mail after a day, waiting or given up, with or without an account id (D288)', async () => {
+    const db = await createTestDb()
+    const now = new Date()
+    const kinds = ['received', 'approved', 'rejected'].map(step => `tenants.cafe-request-${step}`)
+    for (const kind of kinds) {
+      await db.batch([
+        outboxStatement(db, null, kind, { to: 'old@example.com', message: 'waiting' }),
+        outboxStatement(db, null, kind, { to: 'old@example.com', message: 'given up', accountId: 'bea' }),
+      ])
+    }
+    await db.update(outboxMessages).set({ createdAt: new Date(now.getTime() - 24 * 3600_000 - 1) })
+    await db.update(outboxMessages).set({ status: 'failed' }).where(sql`json_extract(${outboxMessages.payload}, '$.message') = 'given up'`)
+    await db.batch([
+      outboxStatement(db, null, kinds[0]!, { to: 'recent@example.com' }),
+      outboxStatement(db, null, 'tenants.other', { to: 'other@example.com' }),
+    ])
+    await db.update(outboxMessages).set({ createdAt: new Date(now.getTime() - 48 * 3600_000) }).where(eq(outboxMessages.kind, 'tenants.other'))
+
+    expect(await maintainOutbox(db, { now })).toEqual({ redacted: 6, removed: 0 })
+    const rows = await db.select().from(outboxMessages)
+    expect(rows.filter(row => row.payload.to).map(row => [row.payload.to, row.status]).sort()).toEqual([['other@example.com', 'pending'], ['recent@example.com', 'pending']])
+    expect(rows.filter(row => !row.payload.to).every(row => row.status === 'failed' && Object.keys(row.payload).length === 0)).toBe(true)
   })
 
   it('deletes what was sent over 30 days ago in batches, never unsent or failed messages (D322)', async () => {

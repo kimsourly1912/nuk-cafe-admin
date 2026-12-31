@@ -1,4 +1,4 @@
-import { dailyKey } from '../../backup/src/backup-keys'
+import { backupKeys, dailyKey } from '../../backup/src/backup-keys'
 
 /**
  * The watchdog (D224): once a minute, is production healthy? It tells the ops Telegram chat once
@@ -8,13 +8,26 @@ import { dailyKey } from '../../backup/src/backup-keys'
  * next check: the state only moves on once the chat has been told. It also says once when the
  * database passes 6 GB and once at 8 GB (D322): it stops taking orders at 10 GB.
  * Every morning it looks whether last night's backup is in the bucket (D329): the backup tells the
- * chat when it fails, but not when it never starts.
+ * chat when it fails, but not when it never starts. On the 1st of a month it looks for that month's
+ * copy too, on its own: one can be there without the other.
  */
 
 /** What `/api/health` says of the database's size, smallest first; nothing below 6 GB. */
 const DATABASE_LEVELS = ['ok', 'over-6-gb', 'over-8-gb'] as const
 type DatabaseLevel = typeof DATABASE_LEVELS[number]
 const DATABASE_SIZES = { 'over-6-gb': '6 GB', 'over-8-gb': '8 GB' }
+
+/** What the chat knows about one kind of copy. A period is a Cambodia date (nightly) or month (monthly). */
+export interface CopyWatch {
+  /** The period whose copy needs no more looking: it is there, or the chat was told it is missing. */
+  settledOn: string | null
+  /** The chat was told about a copy (missing, or impossible to check) and none was seen since. */
+  open: boolean
+  /** Looks at the bucket that failed in a row. */
+  lookFailures: number
+  /** The period the chat was last told the bucket can't be checked. */
+  uncheckedOn: string | null
+}
 
 export interface WatchState {
   status: 'up' | 'down'
@@ -38,6 +51,8 @@ export interface WatchState {
   backupLookFailures: number
   /** Cambodia date the chat was last told the bucket can't be checked. */
   backupUncheckedOn: string | null
+  /** The same for the month's copy. */
+  monthlyBackup: CopyWatch
 }
 
 export const INITIAL_STATE: WatchState = {
@@ -52,6 +67,7 @@ export const INITIAL_STATE: WatchState = {
   backupOpen: false,
   backupLookFailures: 0,
   backupUncheckedOn: null,
+  monthlyBackup: { settledOn: null, open: false, lookFailures: 0, uncheckedOn: null },
 }
 
 /** All the watchdog uses of the backup bucket: what a file is, never its content, and no way to change one. */
@@ -97,11 +113,13 @@ export const BACKUP_LOOKS_BEFORE_ALERT = 5
 const RUNBOOK = 'What to do: docs/server/operations.md → When an alert arrives.'
 const BACKUP_RUNBOOK = 'What to do: docs/server/operations.md → When the watchdog says BACKUP.'
 
-/** Cambodia's clock (UTC+7, no daylight saving): the date, the weekday (1 = Monday) and the hour. */
+/** Cambodia's clock (UTC+7, no daylight saving): the date and its parts, the weekday (1 = Monday) and the hour. */
 export function cambodiaTime(ms: number) {
   const local = new Date(ms + 7 * 3_600_000)
   return {
     date: local.toISOString().slice(0, 10),
+    month: local.toISOString().slice(0, 7),
+    day: local.getUTCDate(),
     label: `${local.toISOString().slice(0, 16).replace('T', ' ')} Cambodia time`,
     weekday: local.getUTCDay() === 0 ? 7 : local.getUTCDay(),
     hour: local.getUTCHours(),
@@ -163,6 +181,8 @@ export interface CheckReport {
   healthMs: number | null
   /** What the look for last night's backup found; `null` when it wasn't due. */
   backup: BackupLook | null
+  /** The same for the month's copy. */
+  monthlyBackup: BackupLook | null
   /** Each message this check tried, and what Telegram did with it. */
   messages: { kind: string, result: string, ms: number }[]
   status: WatchState['status']
@@ -203,7 +223,7 @@ export async function sendToOpsChat(fetchFn: typeof fetch, env: WatchEnv, text: 
 /** One check: asks production, tells the chat what changed; returns the state to keep and a report. */
 export async function runCheck(options: CheckOptions): Promise<{ state: WatchState, report: CheckReport }> {
   const { env, now, version, fetch: fetchFn } = options
-  const report: CheckReport = { secrets: false, health: null, healthMs: null, backup: null, messages: [], status: options.state.status }
+  const report: CheckReport = { secrets: false, health: null, healthMs: null, backup: null, monthlyBackup: null, messages: [], status: options.state.status }
   if (!env.OPS_TELEGRAM_BOT_TOKEN || !env.OPS_TELEGRAM_CHAT_ID) return { state: options.state, report }
   report.secrets = true
   const send = async (kind: string, text: string) => {
@@ -254,7 +274,8 @@ export async function runCheck(options: CheckOptions): Promise<{ state: WatchSta
 
   // Last, and only in a minute without another message: it never holds up DOWN, and a check stays
   // short enough to end before the next one starts.
-  if (report.messages.length === 0) state = await checkBackup({ state, env, now, report, send })
+  if (report.messages.length === 0) state = await checkDailyBackup({ state, env, now, report, send })
+  if (report.messages.length === 0) state = await checkMonthlyBackup({ state, env, now, report, send })
   report.status = state.status
   return { state, report }
 }
@@ -271,25 +292,86 @@ interface BackupCheckOptions {
  * Is last night's backup in the bucket? Looks once from 09:00 Cambodia time, and every minute while
  * something the chat was told is still open. Says so once per missed night, and once when a copy is there again.
  */
-async function checkBackup(options: BackupCheckOptions): Promise<WatchState> {
+async function checkDailyBackup(options: BackupCheckOptions): Promise<WatchState> {
   const { state, env, now, report, send } = options
   const { date, hour } = cambodiaTime(now)
-  const due = hour >= BACKUP_DUE_HOUR && state.backupSettledOn !== date
-  if (!due && !state.backupOpen) return state
-
   const key = dailyKey(now)
-  const look = await lookForBackup(env.BACKUPS, key)
+  const { watch, look } = await checkCopy({
+    watch: { settledOn: state.backupSettledOn, open: state.backupOpen, lookFailures: state.backupLookFailures, uncheckedOn: state.backupUncheckedOn },
+    period: date,
+    due: hour >= BACKUP_DUE_HOUR && state.backupSettledOn !== date,
+    env,
+    key,
+    kind: 'backup',
+    texts: {
+      unchecked: `BACKUP NOT CHECKED: the watchdog can't read the backup bucket, so it doesn't know whether last night's backup (${key}) is there. It keeps trying. ${BACKUP_RUNBOOK}`,
+      found: `BACKUP OK: a new backup is in the bucket (${key}).`,
+      missing: `BACKUP MISSING: last night's backup (${key}) is not in the bucket, or it is empty. You'll get one message when a new copy arrives. ${BACKUP_RUNBOOK}`,
+    },
+    send,
+  })
   report.backup = look
+  return { ...state, backupSettledOn: watch.settledOn, backupOpen: watch.open, backupLookFailures: watch.lookFailures, backupUncheckedOn: watch.uncheckedOn }
+}
+
+/**
+ * Is this month's copy in the bucket? The backup writes it on the 1st, so it's looked for from 09:00
+ * that day; a month the chat was told about is looked for until its copy is there.
+ */
+async function checkMonthlyBackup(options: BackupCheckOptions): Promise<WatchState> {
+  const { state, env, now, report, send } = options
+  const { month, day, hour } = cambodiaTime(now)
+  const { settledOn, open } = state.monthlyBackup
+  // The name the backup gives it: the second file of its run on the 1st.
+  const key = backupKeys(Date.parse(`${month}-01T00:00:00+07:00`))[1]!
+  const { watch, look } = await checkCopy({
+    watch: state.monthlyBackup,
+    period: month,
+    due: settledOn !== month && (day === 1 ? hour >= BACKUP_DUE_HOUR : open),
+    env,
+    key,
+    kind: 'monthly-backup',
+    texts: {
+      unchecked: `MONTHLY BACKUP NOT CHECKED: the watchdog can't read the backup bucket, so it doesn't know whether this month's copy (${key}) is there. It keeps trying. ${BACKUP_RUNBOOK}`,
+      found: `MONTHLY BACKUP OK: this month's copy is in the bucket (${key}).`,
+      missing: `MONTHLY BACKUP MISSING: this month's copy (${key}) is not in the bucket, or it is empty. You'll get one message when it arrives. ${BACKUP_RUNBOOK}`,
+    },
+    send,
+  })
+  report.monthlyBackup = look
+  return { ...state, monthlyBackup: watch }
+}
+
+interface CopyCheckOptions {
+  watch: CopyWatch
+  /** The night or month looked for. */
+  period: string
+  /** The copy should be there by now, and the chat hasn't been told that it isn't. */
+  due: boolean
+  env: WatchEnv
+  key: string
+  /** The messages' kind in the report. */
+  kind: 'backup' | 'monthly-backup'
+  texts: { unchecked: string, found: string, missing: string }
+  send: BackupCheckOptions['send']
+}
+
+/** Looks for one copy when it's due or still open, and says once per period what it learned. */
+async function checkCopy(options: CopyCheckOptions): Promise<{ watch: CopyWatch, look: BackupLook | null }> {
+  const { watch, period, due, env, key, kind, texts, send } = options
+  if (!due && !watch.open) return { watch, look: null }
+
+  const look = await lookForBackup(env.BACKUPS, key)
   if (look === 'failed') {
-    const failures = state.backupLookFailures + 1
-    const told = due && failures >= BACKUP_LOOKS_BEFORE_ALERT && state.backupUncheckedOn !== date
-      && await send('backup-unchecked', `BACKUP NOT CHECKED: the watchdog can't read the backup bucket, so it doesn't know whether last night's backup (${key}) is there. It keeps trying. ${BACKUP_RUNBOOK}`)
-    return { ...state, backupLookFailures: failures, ...(told && { backupUncheckedOn: date, backupOpen: true }) }
+    const lookFailures = watch.lookFailures + 1
+    const told = due && lookFailures >= BACKUP_LOOKS_BEFORE_ALERT && watch.uncheckedOn !== period && await send(`${kind}-unchecked`, texts.unchecked)
+    return { look, watch: { ...watch, lookFailures, ...(told && { uncheckedOn: period, open: true }) } }
   }
+  const checked = { ...watch, lookFailures: 0 }
   if (look === 'found') {
-    if (state.backupOpen && !await send('backup-found', `BACKUP OK: a new backup is in the bucket (${key}).`)) return { ...state, backupLookFailures: 0 }
-    return { ...state, backupLookFailures: 0, backupOpen: false, backupSettledOn: date }
+    if (watch.open && !await send(`${kind}-found`, texts.found)) return { look, watch: checked }
+    return { look, watch: { ...checked, open: false, settledOn: period } }
   }
-  const told = due && await send('backup-missing', `BACKUP MISSING: last night's backup (${key}) is not in the bucket, or it is empty. You'll get one message when a new copy arrives. ${BACKUP_RUNBOOK}`)
-  return { ...state, backupLookFailures: 0, ...(told && { backupOpen: true, backupSettledOn: date }) }
+  const told = due && await send(`${kind}-missing`, texts.missing)
+  return { look, watch: { ...checked, ...(told && { open: true, settledOn: period }) } }
 }

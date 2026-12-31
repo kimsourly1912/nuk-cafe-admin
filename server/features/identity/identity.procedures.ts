@@ -127,9 +127,10 @@ export const platformAccountsProcedures = api.platform.accounts.router({
     .use(platform({ account: ['sign-out'] }))
     .handler(({ context }) => signOutAccount(useDb(), context.actor, readIdParam(context.event, 'userId', 'The account'))),
 
-  /** A new temporary password, returned once. */
+  /** A new temporary password, returned once. The super admin confirms their own password first (D246). */
   temporaryPassword: api.platform.accounts.temporaryPassword
     .use(platform({ account: ['reset-password'] }))
+    .use(confirmed())
     .handler(({ context, input: { userId: _id, ...input } }) => setTemporaryPassword(useDb(), context.actor, readIdParam(context.event, 'userId', 'The account'), input)),
 
   /**
@@ -224,5 +225,6 @@ export const adminStaffProcedures = api.admin.staff.router({
 
   resetPassword: api.admin.staff.resetPassword
     .use(admin({ staff: ['reset-password'] }))
+    .use(confirmed())
     .handler(({ context, input: { slug: _s, userId: _u, ...input } }) => resetStaffPassword(useDb(), context.actor, userIdOf(context.event), input)),
 })

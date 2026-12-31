@@ -185,13 +185,13 @@ describe('started, weekly and secrets (D224)', () => {
     const w = world('error')
     const { state, report } = await runCheck({ state: RUNNING, env: { HEALTH_URL: env.HEALTH_URL, BACKUPS: BACKED_UP }, now: minutes(0), version: 'v1', fetch: w.fetchFn })
     expect(state).toEqual(RUNNING)
-    expect(report).toEqual({ secrets: false, health: null, healthMs: null, backup: null, messages: [], status: 'up' })
+    expect(report).toEqual({ secrets: false, health: null, healthMs: null, backup: null, monthlyBackup: null, messages: [], status: 'up' })
     expect(w.urls).toEqual([])
   })
 
   it('reports what it did: the health answer, and for each message what Telegram said, with timings', async () => {
     const ok = await check(INITIAL_STATE, minutes(0), 'ok')
-    expect(ok.report).toEqual({ secrets: true, health: 'ok', healthMs: expect.any(Number), backup: null, messages: [{ kind: 'started', result: 'sent', ms: expect.any(Number) }], status: 'up' })
+    expect(ok.report).toEqual({ secrets: true, health: 'ok', healthMs: expect.any(Number), backup: null, monthlyBackup: null, messages: [{ kind: 'started', result: 'sent', ms: expect.any(Number) }], status: 'up' })
     const refused = await check({ ...RUNNING, failures: 1, failingSince: minutes(0) }, minutes(1), 'error', 'refuses')
     expect(refused.report).toMatchObject({ health: 'it answered HTTP 500', messages: [{ kind: 'down', result: 'refused 400: Bad Request: chat not found' }], status: 'up' })
     const silent = await check({ ...RUNNING, failures: 1, failingSince: minutes(0) }, minutes(1), 'error', 'unreachable')
@@ -320,6 +320,61 @@ describe('last night\'s backup (D329)', () => {
     expect(down.sent).toEqual([expect.stringMatching(/^DOWN/)])
     expect(missing.looked).toEqual([])
     expect((await look(down.state, at('09:01'), missing, 'ok', 'error')).sent).toEqual([expect.stringMatching(/^BACKUP MISSING/)])
+  })
+
+  describe('on the 1st of a month, the month\'s copy too', () => {
+    /** Sunday 2026-11-01 is three days after `at`'s Thursday. */
+    const FIRST = 3
+    const monthly = backupKeys(at('03:17', FIRST))[1]!
+    const nights = Object.fromEntries([0, 1, 2, 3].map(days => [nightly(FIRST + days), 5000]))
+
+    it('looks once from 09:00 for the file the backup writes, and says nothing when it is there', async () => {
+      expect(monthly).toBe('monthly/angder-2026-11.sql.age')
+      const there = bucket({ ...nights, [monthly]: 5000 })
+      const early = await look(RUNNING, at('08:59', FIRST), there)
+      expect(early.report.monthlyBackup).toBeNull()
+      const day = await everyMinute(early.state, at('09:00', FIRST), 30, there)
+      expect(day.sent).toEqual([])
+      expect(there.looked).toEqual([nightly(FIRST), monthly])
+      // The next day only the night's copy is due.
+      await everyMinute(day.state, at('09:00', FIRST + 1), 5, there)
+      expect(there.looked).toEqual([nightly(FIRST), monthly, nightly(FIRST + 1)])
+    })
+
+    it.each([['missing', {}], ['empty', { [monthly]: 0 }]])('one that is %s is told once while the night\'s copy is fine, and once when it arrives days later', async (_, files) => {
+      const missing = await everyMinute(RUNNING, at('09:00', FIRST), 60, bucket({ ...nights, ...files }))
+      expect(missing.sent).toEqual([expect.stringMatching(/^MONTHLY BACKUP MISSING: .*monthly\/angder-2026-11\.sql\.age/)])
+      expect(missing.state).toMatchObject({ backupOpen: false, monthlyBackup: { open: true, settledOn: '2026-11' } })
+      const later = await everyMinute(missing.state, at('09:00', FIRST + 2), 10, bucket(nights))
+      expect(later.sent).toEqual([])
+      const back = await everyMinute(later.state, at('12:00', FIRST + 3), 10, bucket({ ...nights, [monthly]: 5000 }))
+      expect(back.sent).toEqual([`MONTHLY BACKUP OK: this month's copy is in the bucket (${monthly}).`])
+    })
+
+    it('both missing: a message each, a minute apart', async () => {
+      const { sent } = await everyMinute(RUNNING, at('09:00', FIRST), 60, bucket({}))
+      expect(sent).toEqual([expect.stringMatching(/^BACKUP MISSING/), expect.stringMatching(/^MONTHLY BACKUP MISSING/)])
+    })
+
+    it('a bucket it can\'t read is said once for each, and the month\'s is looked for until it knows', async () => {
+      const unread = await everyMinute(RUNNING, at('09:00', FIRST), 60, bucket({}, true))
+      expect(unread.sent).toEqual([expect.stringMatching(/^BACKUP NOT CHECKED/), expect.stringMatching(/^MONTHLY BACKUP NOT CHECKED/)])
+      const stillUnread = await everyMinute(unread.state, at('00:00', FIRST + 1), 60, bucket({}, true))
+      expect(stillUnread.sent).toEqual([])
+      const answered = await everyMinute(stillUnread.state, at('02:00', FIRST + 1), 10, bucket({ [nightly(FIRST + 1)]: 5000 }))
+      expect(answered.sent).toEqual([expect.stringMatching(/^BACKUP OK/), expect.stringMatching(/^MONTHLY BACKUP MISSING/)])
+    })
+
+    it('a message Telegram does not take is sent again a minute later', async () => {
+      const lost = await look(RUNNING, at('09:00', FIRST), bucket(nights), 'refuses')
+      expect(lost.state.monthlyBackup).toMatchObject({ open: false, settledOn: null })
+      expect((await look(lost.state, at('09:01', FIRST), bucket(nights))).sent).toEqual([expect.stringMatching(/^MONTHLY BACKUP MISSING/)])
+    })
+
+    it('a state kept by an earlier version, without the month\'s fields, still works', async () => {
+      const { monthlyBackup: _, ...older } = { ...RUNNING, backupSettledOn: '2026-10-31' }
+      expect((await everyMinute(older as WatchState, at('09:00', FIRST), 5, bucket({ ...nights, [monthly]: 5000 }))).sent).toEqual([])
+    })
   })
 
   it('remembers what it told across a redeploy, in the Durable Object\'s storage', async () => {

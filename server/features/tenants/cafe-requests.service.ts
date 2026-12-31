@@ -4,17 +4,17 @@ import type { Page } from '#shared/contracts/common'
 import { toPage } from '#shared/contracts/common'
 import type { SlugAvailability } from '#shared/contracts/tenants'
 import type { Db, Statement } from '#server/utils/batch'
-import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
+import { isStaleWrite, isUniqueViolation, requireAtMost, requireOneChange } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import { isKnownTimeZone } from '#server/utils/weekly-windows'
 import { accountIdentities, isSuperadmin, ownerCandidates, platformTeamEmails, requireCafeApplicant, signedIn } from '#server/features/identity'
 import type { SessionUser } from '#server/features/identity'
-import { auditStatement, creationMark, findCreation, outboxStatement, requireFirstCreation } from '#server/features/platform'
+import { auditStatement, creationMark, findCreation, outboxStatement, redactAccountMailStatement, requireFirstCreation, usageDayStart } from '#server/features/platform'
 import { CAFE_REQUEST_MAIL_KINDS } from './cafe-requests.mail'
 import * as repo from './cafe-requests.repository'
 import type { CafeRequestRow } from './cafe-requests.repository'
-import { cafeRequestChanged, cafeRequestDecided, cafeRequestEmailNotVerified, cafeRequestNotAllowed, cafeRequestNotFound, cafeRequestOpen, cafeRequestSignedOut, cafeRequestUnknownTimezone, ownCafeRequest, slugTaken } from './tenants.errors'
+import { cafeRequestChanged, cafeRequestDailyLimit, cafeRequestDecided, cafeRequestEmailNotVerified, cafeRequestNotAllowed, cafeRequestNotFound, cafeRequestOpen, cafeRequestSignedOut, cafeRequestUnknownTimezone, ownCafeRequest, slugTaken } from './tenants.errors'
 import * as tenantsRepo from './tenants.repository'
 import type { PlatformActor } from './tenants.service'
 import { getTenant, planTenantCreate, withCafes } from './tenants.service'
@@ -25,6 +25,13 @@ import { getTenant, planTenantCreate, withCafes } from './tenants.service'
  * plus the request's pending-and-version guard, the cafe's contact notes, the audit rows and the
  * applicant's email, in one batch. A request never reserves its address. Nothing is automatic.
  */
+
+/**
+ * New requests per account a day, from midnight in Phnom Penh like the other daily limits (D325).
+ * `usage_daily` counts per cafe and a request has none yet, so its own rows are counted: they are
+ * never deleted, so a withdrawn one still counts.
+ */
+export const CAFE_REQUESTS_PER_DAY = 3
 
 /** Options for an applicant's write. */
 export interface ApplicantOptions {
@@ -101,7 +108,8 @@ export async function checkRequestSlug(db: Db, user: SessionUser | null | undefi
  * the database's unique index even when two arrive at once. The platform team is emailed.
  *
  * Once per `Idempotency-Key` of this account: a retry after a lost answer gets the request the
- * first one made, as it is now, and nothing is sent again.
+ * first one made, as it is now, and nothing is sent again. At most `CAFE_REQUESTS_PER_DAY` new ones a
+ * day: the batch counts them, so two at once can't both take the last place; a retry isn't a new one.
  */
 export async function createCafeRequest(db: Db, user: SessionUser | null | undefined, input: CreateCafeRequestInput, key: string, options: ApplicantOptions = {}): Promise<MyCafeRequest> {
   const { requestId, now = new Date() } = options
@@ -118,6 +126,7 @@ export async function createCafeRequest(db: Db, user: SessionUser | null | undef
   if (await tenantsRepo.findSlugOwner(db, input.slug)) throw slugTaken()
 
   const id = newId()
+  const today = usageDayStart(now)
   const recipients = await platformTeamEmails(db)
   const statements: Statement[] = [
     repo.insertCafeRequestStatement(db, {
@@ -133,6 +142,8 @@ export async function createCafeRequest(db: Db, user: SessionUser | null | undef
     }),
     // Banned, turned guest or promoted since the session was read: nothing is saved.
     requireCafeApplicant(db, me.id),
+    // With this one, the day's requests are within the limit.
+    requireAtMost(db, repo.ownCafeRequestsSince(me.id, today), CAFE_REQUESTS_PER_DAY),
     auditStatement(db, { userId: me.id, tenantId: null, requestId }, { action: 'cafe_request.create', targetType: 'cafe_request', targetId: id, metadata: { slug: input.slug, creation: creation.mark } }),
     requireFirstCreation(db, creation),
     ...recipients.map(to => outboxStatement(db, null, CAFE_REQUEST_MAIL_KINDS.received, { to, requestId: id, cafeName: input.cafeName })),
@@ -145,7 +156,9 @@ export async function createCafeRequest(db: Db, user: SessionUser | null | undef
     const concurrent = await sentEarlier()
     if (concurrent) return concurrent
     if (isUniqueViolation(error)) throw cafeRequestOpen()
-    if (isStaleWrite(error)) throw cafeRequestNotAllowed()
+    if (isStaleWrite(error)) {
+      throw await repo.countOwnCafeRequestsSince(db, me.id, today) >= CAFE_REQUESTS_PER_DAY ? cafeRequestDailyLimit() : cafeRequestNotAllowed()
+    }
     throw error
   }
   const row = await repo.findOwnCafeRequest(db, me.id, id)
@@ -169,9 +182,12 @@ export async function withdrawCafeRequest(db: Db, user: SessionUser | null | und
   return toMine(updated!, new Map())
 }
 
-/** Account erasure's statements (D237): the pending request withdrawn, personal fields cleared. */
+/** Account erasure's statements (D237): the pending request withdrawn, personal fields and unsent mail to the applicant cleared. */
 export function eraseApplicantStatements(db: Db, userId: string, now = new Date()): Statement[] {
-  return repo.eraseApplicantStatements(db, userId, now)
+  return [
+    ...repo.eraseApplicantStatements(db, userId, now),
+    redactAccountMailStatement(db, userId, [CAFE_REQUEST_MAIL_KINDS.approved, CAFE_REQUEST_MAIL_KINDS.rejected]),
+  ]
 }
 
 // --- The platform console (`/api/platform/cafe-requests`) ---
@@ -303,7 +319,7 @@ export async function approveCafeRequest(db: Db, actor: PlatformActor, id: strin
     requireOneChange(db),
     tenantsRepo.insertNotesStatement(db, plan.tenantId, { contactName: plan.ownerName, contactPhone: row.contactPhone, notes: null, updatedBy: actor.userId, now }),
     platformAudit(db, actor, plan.tenantId, 'platform.cafe_request.approve', id, { applicantId: row.userId }),
-    outboxStatement(db, null, CAFE_REQUEST_MAIL_KINDS.approved, { to: plan.ownerEmail, cafeName: row.cafeName, slug: row.requestedSlug }),
+    outboxStatement(db, null, CAFE_REQUEST_MAIL_KINDS.approved, { to: plan.ownerEmail, accountId: row.userId, cafeName: row.cafeName, slug: row.requestedSlug }),
   ]
   try {
     await db.batch(statements as [Statement, ...Statement[]])
@@ -326,7 +342,7 @@ export async function rejectCafeRequest(db: Db, actor: PlatformActor, id: string
     repo.rejectCafeRequestStatement(db, id, input.version, { reason: input.reason, message: input.message, decidedBy: actor.userId }, now),
     requireOneChange(db),
     platformAudit(db, actor, null, 'platform.cafe_request.reject', id, { reason: input.reason, applicantId: row.userId }),
-    ...(applicant ? [outboxStatement(db, null, CAFE_REQUEST_MAIL_KINDS.rejected, { to: applicant.email, cafeName: row.cafeName, message: input.message })] : []),
+    ...(applicant ? [outboxStatement(db, null, CAFE_REQUEST_MAIL_KINDS.rejected, { to: applicant.email, accountId: row.userId, cafeName: row.cafeName, message: input.message })] : []),
   ])
   return getCafeRequest(db, id)
 }

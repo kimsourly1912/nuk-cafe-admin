@@ -139,7 +139,7 @@ export const cafeRequestsContract = {
   mine: oc
     .route({ method: 'GET', path: '/me/cafe-requests', tags: ['Cafe requests'], summary: 'The account\'s own cafe requests, newest first' })
     .output(v.array(myCafeRequestSchema)),
-  create: idempotent({ method: 'POST', path: '/me/cafe-requests', tags: ['Cafe requests'], summary: 'Ask for a cafe', description: '409 `CAFE_REQUEST_OPEN` while another one is waiting. A retry with the same key gets the request it made.', successStatus: 201 })
+  create: idempotent({ method: 'POST', path: '/me/cafe-requests', tags: ['Cafe requests'], summary: 'Ask for a cafe', description: '409 `CAFE_REQUEST_OPEN` while another one is waiting. The account\'s limit of 3 new requests a day is 429 `DAILY_LIMIT_REACHED`, without `Retry-After`: it resets at midnight in Phnom Penh. A retry with the same key gets the request it made.', successStatus: 201 })
     .input(createCafeRequestSchema)
     .output(myCafeRequestSchema),
   withdraw: oc

@@ -13,6 +13,7 @@ import { countMenuData, deleteAllMenuStatements } from '#server/features/menu/re
 import { listSoldOut, setSoldOut } from '#server/features/menu/soldout.service'
 import { createTestDb, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
+import { pngBytes } from '#server/tests/support/images'
 import type { Db, Statement } from '#server/utils/batch'
 
 /**
@@ -23,7 +24,7 @@ import type { Db, Statement } from '#server/utils/batch'
 const OTHER = 'tenant-2'
 const ours: Actor = { userId: 'our-owner', tenantId: TEST_TENANT, role: 'owner', requestId: 'req-1' }
 const theirs: Actor = { userId: 'their-owner', tenantId: OTHER, role: 'owner', requestId: 'req-2' }
-const PNG = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, ...Array.from({ length: 32 }, (_, i) => i)])
+const PNG = pngBytes()
 const store: ObjectStore = { put: async () => undefined, del: async () => undefined }
 
 let db: Db

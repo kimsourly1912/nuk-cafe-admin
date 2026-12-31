@@ -1,4 +1,4 @@
-import { IMAGE_MAX_BYTES } from '#shared/contracts/media'
+import { IMAGE_MAX_BYTES, IMAGE_MAX_PIXELS, IMAGE_MAX_SIDE } from '#shared/contracts/media'
 import { apiError, ErrorCodes, notFound } from '#server/utils/errors'
 
 export const MediaErrorCodes = {
@@ -10,6 +10,13 @@ export const unsupportedImage = () =>
 
 export const imageTooLarge = () =>
   apiError(413, ErrorCodes.PAYLOAD_TOO_LARGE, `The image is larger than ${IMAGE_MAX_BYTES / 1024 / 1024} MB.`, { fieldErrors: { file: [`At most ${IMAGE_MAX_BYTES / 1024 / 1024} MB`] } })
+
+/** The header doesn't say how large the image is: a damaged file, or not really an image. */
+export const unreadableImage = () =>
+  apiError(400, ErrorCodes.VALIDATION_FAILED, 'This image can\'t be read. Try another one, or save it again as JPEG or PNG.', { fieldErrors: { file: ['Not a readable image'] } })
+
+export const imageTooManyPixels = () =>
+  apiError(400, ErrorCodes.VALIDATION_FAILED, `This image has too many pixels. Use one of at most ${IMAGE_MAX_SIDE.toLocaleString('en-US')} px on each side and ${IMAGE_MAX_PIXELS / 1_000_000} megapixels.`, { fieldErrors: { file: ['Too many pixels'] } })
 
 export const noFile = () =>
   apiError(400, ErrorCodes.VALIDATION_FAILED, 'Choose an image to upload.', { fieldErrors: { file: ['Required'] } })

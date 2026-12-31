@@ -139,6 +139,7 @@ export function staffOf(id: string, name: string, overrides: Partial<StaffMember
     mustChangePassword: false,
     twoFactorEnabled: false,
     createdHere: true,
+    awaitingConfirmation: true,
     locked: false,
     lastActiveAt: null,
     version: 1790000000000,
