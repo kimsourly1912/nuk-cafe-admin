@@ -47,6 +47,7 @@ async function openAs(path: string, handlers: Record<string, MockHandler> = {}, 
   return { page, api }
 }
 
+const CONTACT = 'Contact us on Telegram'
 const planWindow = (page: Page) => page.getByRole('dialog').filter({ has: page.getByTestId('plan-window') })
 const locked = (page: Page, name: string) => page.getByRole('button', { name: `${name}, not in your plan`, exact: true }).filter({ visible: true })
 const toasts = (page: Page) => page.locator('[data-slot="viewport"] li')
@@ -70,6 +71,7 @@ describe('a Free cafe\'s owner', () => {
     expect(await opened.getByText('Current plan').count()).toBe(1)
     // The setting for the contact is empty: no button, and no link to Telegram anywhere.
     expect(await page.locator('a[href*="t.me"]').count()).toBe(0)
+    expect(await opened.getByText(CONTACT).count()).toBe(0)
 
     await opened.getByRole('link', { name: 'Saved promotions' }).click()
     await page.waitForURL(u => u.pathname === '/c/nuk/admin/promotions')
@@ -269,11 +271,13 @@ describe('the plan page and the reminder', () => {
     let orders = 212
     const { page } = await openAs('/c/nuk/admin/plan', { 'GET /admin/plan': () => ({ ...FREE, usage: { ...FREE.usage, paidOrdersThisMonth: orders } }) })
     await page.getByText('212 of 300', { exact: true }).waitFor()
+    expect(await page.getByText(CONTACT).count()).toBe(0)
     expect(await page.getByTestId('plan-reminder').count()).toBe(0)
     orders = 240
     await page.goto(url('/c/nuk/admin/categories'), { waitUntil: 'hydration' })
     const strip = page.getByTestId('plan-reminder')
     await strip.getByText('240 of 300 paid orders this month on the Free plan. Orders never stop.').waitFor()
+    expect(await strip.getByText(CONTACT).count()).toBe(0)
     await strip.getByRole('link', { name: 'See your plan' }).click()
     await page.waitForURL(u => u.pathname === '/c/nuk/admin/plan')
     await page.close()
@@ -285,7 +289,7 @@ describe('the home page', () => {
     const html = await (await fetch(url('/'))).text()
     for (const text of ['Plans for cafes', '$2.99', '$4.99', '$1.99 a month each', '300 paid orders a month']) expect(html).toContain(text)
     const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'))
-    expect(main).not.toMatch(/Current plan|t\.me|studio|assistant/i)
+    expect(main).not.toMatch(/Current plan|t\.me|Contact us|studio|assistant/i)
   })
 
   it.each([320, 768, 1440])('fits at %ipx', async (width) => {

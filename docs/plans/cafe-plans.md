@@ -32,13 +32,26 @@ A person needs two yeses: the role, asked first, and the cafe's plan, read from 
 - **Every cafe route is on one reviewed list**, `server/tests/plan-routes.test.ts`: a new route fails there until someone decides its plan.
 - **Renewing** suggests the same day next month, and from a month's last day the next month's last day. The day a plan began isn't stored, so one from the 29th or 30th moves to the month's end after February (up to three days more, never fewer); the super admin can change the date.
 
+## What the screens show (step 3)
+
+The screens explain and never decide: every refusal above stays the server's.
+
+- **What the app knows:** the admin's session answer holds the plan that applies, its state and its features; the counter's holds the features only. No answer holds a price or the super admin's note.
+- **One plan window** (`PlanWindowModal`): the three plans from the plans file, the current one marked, and one line on why it opened. A faded button or link opens it (`PlanButton`), and so does any `PLAN_REQUIRED` answer, handled once in `app/plugins/api.ts`: no toast, and a form keeps what was typed.
+- **Prices are for the cafe's owner** (the permission `plan:read`). A manager, the counter and a support visit see the reason and "Ask the cafe's owner".
+- **Faded, not hidden:** Promotions and Channels in the navigation, other days in reports, CSV, Send to Telegram, the paid alerts, and Add branch or Add staff member at the limit. The window leads to the saved promotions and connected channels.
+- **The Plan page** (`/admin/plan`, `GET /api/c/<slug>/admin/plan`): plan, last paid day, extra days, and what is used. Read only.
+- **The reminder strip** (owner, admin only): the last 7 paid days, the 7 extra days, after the end until a renewal, and on Free from 240 paid orders in the month. It always says that orders never stop.
+- **The home page** shows the same three plans to everyone.
+- **Contact:** `NUXT_PUBLIC_CONTACT_TELEGRAM` is the platform's Telegram username. Empty until the owner decides it: every contact button stays hidden.
+
 ## Steps
 
 | Step | What | Status |
 |---|---|---|
 | 1 | Plans stored; the console shows and changes them. Nothing is locked | Built |
 | 2 | Server checks of the limits and the paid features (above). Released together with step 3 | Built |
-| 3 | The owner's screens and prices on the home page | Next |
-| 4 | Locking what is over the limits when a plan ends | Later |
+| 3 | The owner's screens and prices on the home page (below) | Built |
+| 4 | Locking what is over the limits when a plan ends | Next |
 
 Cafes that existed before step 1 have Business until 2027-12-31 with 7 extra branches, so nothing changes for them. A new cafe starts on Free.
