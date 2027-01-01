@@ -4,7 +4,9 @@ import { describe, expect, inject, it } from 'vitest'
 import { allowBrowserProblems } from './support/browser-problems'
 import { asNewVisitor } from './support/client-address'
 import { e2eDatabase } from './support/database'
+import { signInHttp } from './support/http-auth'
 import { setupE2e } from './support/mock-api'
+import { sharedAs } from './support/share'
 
 await setupE2e()
 
@@ -70,6 +72,53 @@ async function ownerAt(path: string) {
   await button(page, 'Sign in').click()
   return page
 }
+
+describe('a link or code made before the cafe moved (D339)', { timeout: 90_000 }, () => {
+  it('a printed menu code opens the menu at the newest address', async () => {
+    const printed = `/c/${slug}`
+    await changeAddress()
+    await changeAddress()
+    const response = await fetch(url(printed), { redirect: 'manual' })
+    expect([response.status, response.headers.get('location')]).toEqual([302, `/c/${slug}`])
+    const page = await open(printed)
+    expect(pathOf(page)).toBe(`/c/${slug}`)
+    await button(page, `Add ${cafe.itemName} to order`).first().waitFor()
+  })
+
+  it('a shared link shows a PNG logo, open to anyone; a WebP one leaves the app\'s picture', async () => {
+    const earlier = `/c/${slug}`
+    await changeAddress()
+    const page = await open(`/c/${slug}`)
+    const cookie = await signInHttp(cafe.owner)
+    const api = (path: string, init: RequestInit = {}) => fetch(url(`/api/c/${slug}${path}`), { ...init, headers: { origin: new URL(url('/')).origin, cookie, ...init.headers } })
+    async function saveLogo(type: 'image/png' | 'image/webp') {
+      const bytes = await page.evaluate(async (type) => {
+        const canvas = Object.assign(document.createElement('canvas'), { width: 256, height: 256 })
+        canvas.getContext('2d')!.fillRect(0, 0, 200, 200)
+        const blob = await new Promise<Blob>(resolve => canvas.toBlob(made => resolve(made!), type))
+        return [...new Uint8Array(await blob.arrayBuffer())]
+      }, type)
+      const body = new FormData()
+      body.append('file', new Blob([new Uint8Array(bytes)], { type }), 'logo')
+      const uploaded = await api('/admin/media', { method: 'POST', body })
+      expect(uploaded.status).toBe(201)
+      const logo = await uploaded.json() as { id: string, url: string }
+      const { version, name } = await (await api('/admin/cafe')).json() as { version: number, name: string }
+      const saved = await api('/admin/cafe', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ version, name, logoAssetId: logo.id }) })
+      expect(saved.status).toBe(200)
+      return logo.url
+    }
+
+    const logo = await saveLogo('image/png')
+    // Shared by its earlier address, it's followed to the newest.
+    expect(await sharedAs(url(earlier))).toMatchObject({ 'og:url': url(`/c/${slug}`), 'og:image': url(logo) })
+    const signedOut = await fetch(url(logo))
+    expect([signedOut.status, signedOut.headers.get('content-type')]).toEqual([200, 'image/png'])
+
+    await saveLogo('image/webp')
+    expect(await sharedAs(url(`/c/${slug}`))).toMatchObject({ 'og:image': url('/pwa/icon-512.png') })
+  })
+})
 
 describe('a page left open when the cafe\'s address changes', { timeout: 90_000 }, () => {
   it('the customer\'s order page goes on at the new address and keeps following the order', async () => {

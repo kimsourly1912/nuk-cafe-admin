@@ -6,6 +6,7 @@ import { clientHeaders } from './support/client-address'
 import { allowBrowserProblems } from './support/browser-problems'
 import { builtFile } from './support/built-files'
 import { setupE2e, toast } from './support/mock-api'
+import { sharedAs } from './support/share'
 
 await setupE2e()
 
@@ -81,6 +82,20 @@ async function inViewBelowHeader(page: Page, name: string) {
 }
 
 describe('the customer menu, server-rendered', () => {
+  it('sends a picture and the page\'s address for a shared link, whichever address was shared (D339)', async () => {
+    for (const shared of ['/c/nuk', '/c/nuk?utm_source=telegram']) {
+      expect(await sharedAs(url(shared))).toMatchObject({
+        'og:title': 'NUK Cafe menu',
+        'og:type': 'website',
+        'og:url': url('/c/nuk'),
+        'og:image': url('/pwa/icon-512.png'),
+        'twitter:card': 'summary',
+      })
+    }
+    const picture = await fetch(url('/pwa/icon-512.png'))
+    expect([picture.status, picture.headers.get('content-type')]).toEqual([200, 'image/png'])
+  })
+
   it('sends the menu in the page itself: readable without JavaScript', async () => {
     const html = await (await fetch(url('/c/nuk'))).text()
     expect(html).toContain('Khmer Iced Coffee')

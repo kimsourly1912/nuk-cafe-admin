@@ -34,6 +34,14 @@ const { archive, restore, rotate, remove, isBusy, isRemoved, isOutdated } = useT
 /** Delete permanently is the owners' (D200): the counter's managers archive only. */
 const canDelete = computed(() => props.surface === 'admin')
 
+const tenantPath = useTenantPath()
+const hasActive = computed(() => tables.value.some(table => table.status === 'active'))
+/** Without a table there is still the menu's code to print: a pickup-only cafe has no other way there. */
+const printLink = computed(() => ({
+  path: tenantPath(props.surface === 'counter' ? `/counter/${props.branchId}/print-qr` : `/admin/branches/${props.branchId}/print-qr`),
+  query: hasActive.value ? {} : { show: 'menu' },
+}))
+
 const status = ref<string>('active')
 const search = ref('')
 
@@ -125,13 +133,23 @@ defineExpose({ openNew, activeCount: computed(() => tables.value.filter(t => t.s
 
 <template>
   <div class="space-y-4">
-    <div>
-      <h2 class="text-lg font-semibold text-highlighted">
-        Dining tables
-      </h2>
-      <p class="text-sm text-muted">
-        Create and manage the QR code on each table. Customers scan it to order for that table.
-      </p>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 class="text-lg font-semibold text-highlighted">
+          Dining tables
+        </h2>
+        <p class="text-sm text-muted">
+          Create and manage the QR code on each table. Customers scan it to order for that table.
+        </p>
+      </div>
+      <UButton
+        v-if="data"
+        :to="printLink"
+        :label="hasActive ? 'Print QR codes' : 'Print menu QR'"
+        icon="i-lucide-printer"
+        color="neutral"
+        variant="outline"
+      />
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-3">

@@ -1,14 +1,17 @@
 <script setup lang="ts">
 /**
  * A table's QR code, large enough to scan from the screen, with its link and downloads for
- * printing (D91). The QR is the same every time until it's rotated. Full screen on phones.
+ * printing, with the cafe's and the table's names (D91, D339). The QR is the same every time until it's rotated. Full screen on phones.
  */
 import { useClipboard } from '@vueuse/core'
 import type { DiningTable } from '#shared/contracts/branches'
-import { downloadQrPng, downloadQrSvg } from '../utils/qr'
+import { downloadQrPng, downloadQrSvg, qrFileName } from '../utils/qr'
 
 const props = defineProps<{ table: DiningTable & { qrUrl: string } }>()
 defineEmits<{ close: [] }>()
+
+const { name: cafeName, loading: cafeLoading } = useCafe()
+const label = computed(() => ({ value: props.table.qrUrl, above: cafeName.value, below: props.table.label }))
 
 const { isCompact: fullscreen } = useLayoutContext()
 const { copy, copied } = useClipboard({ legacy: true })
@@ -55,12 +58,14 @@ const { copy, copied } = useClipboard({ legacy: true })
           icon="i-lucide-download"
           color="neutral"
           variant="outline"
-          @click="downloadQrSvg(props.table.qrUrl, props.table.label)"
+          :disabled="cafeLoading"
+          @click="downloadQrSvg(label, qrFileName(props.table.label))"
         />
         <UButton
           label="Download PNG"
           icon="i-lucide-download"
-          @click="downloadQrPng(props.table.qrUrl, props.table.label)"
+          :disabled="cafeLoading"
+          @click="downloadQrPng(label, qrFileName(props.table.label))"
         />
       </div>
     </template>

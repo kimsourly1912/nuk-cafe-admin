@@ -21,9 +21,3 @@ export function qrImage(value: string): QrImage {
   const path = data.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : ''))).join('')
   return { size, path }
 }
-
-/** The QR as a standalone SVG file (black on white), for printing at any size. */
-export function qrSvg(value: string): string {
-  const { size, path } = qrImage(value)
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><rect width="${size}" height="${size}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`
-}

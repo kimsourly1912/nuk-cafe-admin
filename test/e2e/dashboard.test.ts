@@ -34,7 +34,7 @@ const summary = (branch: ReportBranch, overrides: Partial<ReportSummary> = {}): 
 /** A cafe that takes orders: hours, a published item, the riel rate; KHQR, staff and a logo left. */
 const RUNNING: Record<string, MockHandler> = {
   'GET /admin/reports/today': (): ReportToday[] => [{ branch: BRANCH, summary: summary(BRANCH) }],
-  'GET /admin/branches/counts': () => ({ active: 1, withHours: 1 }),
+  'GET /admin/branches/counts': () => ({ active: 1, withHours: 1, activeTables: 0 }),
   'GET /admin/menu/items': () => pageOf([menuItemSummaryOf('item-1', 'Latte', { status: 'active' })]),
   'GET /admin/exchange-rates': () => ({ version: 1, current: { khrPerUsd: 4100, effectiveFrom: '2026-10-01T00:00:00.000Z', setBy: { name: 'Alice' } }, history: [] }),
   'GET /admin/staff': () => pageOf([staffOf(ADMIN.userId, 'alice')]),
@@ -55,13 +55,16 @@ describe('dashboard', () => {
   it('a new cafe sees what to do, required steps first, each opening its page; nothing to hide yet', async () => {
     const { page } = await open()
     await checklist(page).waitFor()
-    await checklist(page).getByText('0 of 7 done').waitFor()
+    await checklist(page).getByText('0 of 8 done').waitFor()
     const rows = checklist(page).getByRole('listitem')
     expect(await rows.nth(0).textContent()).toContain('Set your opening hours')
     expect(await rows.nth(1).textContent()).toContain('Publish your first menu item')
     expect(await stepRow(page, 'Set your opening hours').getByRole('link', { name: 'Open: Set your opening hours' }).getAttribute('href')).toBe('/c/nuk/admin/branches')
     // Photos (D160): the published items without one, from the step.
     expect(await stepRow(page, 'Add a photo to each published item').getByRole('link').getAttribute('href')).toBe('/c/nuk/admin/products?status=active&photo=missing')
+    // Optional: a pickup-only cafe has no tables.
+    await stepRow(page, 'Add tables and print their QR codes').getByText('Optional', { exact: true }).waitFor()
+    expect(await stepRow(page, 'Add tables and print their QR codes').getByRole('link').getAttribute('href')).toBe('/c/nuk/admin/branches?tab=tables')
     // Telegram isn't set up on this server: not offered.
     expect(await stepRow(page, 'Telegram').count()).toBe(0)
     expect(await checklist(page).getByRole('button', { name: 'Hide' }).count()).toBe(0)
@@ -84,7 +87,7 @@ describe('dashboard', () => {
 
   it('only optional steps left: they come after today and can be hidden, for good on this browser', async () => {
     const { page } = await open(RUNNING)
-    await checklist(page).getByText('3 of 7 done').waitFor()
+    await checklist(page).getByText('3 of 8 done').waitFor()
     await checklist(page).getByRole('button', { name: 'Hide' }).click()
     await expect.poll(() => checklist(page).count()).toBe(0)
     await page.goto(url('/c/nuk/admin'), { waitUntil: 'hydration' })
@@ -107,11 +110,17 @@ describe('dashboard', () => {
     expect(await checklist(page).count()).toBe(0)
 
     // The last branch's hours were cleared elsewhere: setup comes first again, with every step.
-    api.set({ 'GET /admin/branches/counts': () => ({ active: 1, withHours: 0 }) })
+    api.set({ 'GET /admin/branches/counts': () => ({ active: 1, withHours: 0, activeTables: 0 }) })
     await page.goto(url('/c/nuk/admin'), { waitUntil: 'hydration' })
-    await checklist(page).getByText('2 of 7 done').waitFor()
+    await checklist(page).getByText('2 of 8 done').waitFor()
     await stepRow(page, 'Set your opening hours').getByText('To do:', { exact: false }).waitFor()
     await stepRow(page, 'Take KHQR payments').waitFor()
+  })
+
+  it('an active table does the tables step', async () => {
+    const { page } = await open({ ...RUNNING, 'GET /admin/branches/counts': () => ({ active: 1, withHours: 1, activeTables: 1 }) })
+    await checklist(page).getByText('4 of 8 done').waitFor()
+    await stepRow(page, 'Add tables and print their QR codes').getByText('Done:', { exact: false }).waitFor()
   })
 
   it('a published item customers can\'t see leaves the menu step to do', async () => {

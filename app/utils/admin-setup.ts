@@ -1,4 +1,4 @@
-import { branchesSetup } from '~/features/branches'
+import { branchesSetup, tablesSetup } from '~/features/branches'
 import { cafeSetup } from '~/features/cafe'
 import { khqrSetup, rielRateSetup } from '~/features/exchange-rates'
 import { telegramSetup } from '~/features/notifications'
@@ -11,5 +11,5 @@ import type { AdminSetupStep } from '~/types/admin-setup'
  * exports its own step from its index.ts; this file only decides which and in what order.
  */
 export function adminSetupSteps(): AdminSetupStep[] {
-  return [branchesSetup, menuItemsSetup, rielRateSetup, khqrSetup, menuPhotosSetup, telegramSetup, staffSetup, cafeSetup]
+  return [branchesSetup, menuItemsSetup, rielRateSetup, tablesSetup, khqrSetup, menuPhotosSetup, telegramSetup, staffSetup, cafeSetup]
 }

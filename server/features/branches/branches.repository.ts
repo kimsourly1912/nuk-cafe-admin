@@ -246,6 +246,14 @@ export async function countTables(db: Db, tenantId: string, branchId: string): P
   return row?.n ?? 0
 }
 
+/** Active tables at the cafe's active branches. Uses dining_tables_branch_id_idx and branches_tenant_id_unique. */
+export async function countActiveTables(db: Db, tenantId: string): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(diningTables)
+    .innerJoin(branches, and(eq(branches.tenantId, diningTables.tenantId), eq(branches.id, diningTables.branchId), activeBranch))
+    .where(inTenant(diningTables, tenantId, eq(diningTables.status, 'active')))
+  return row?.n ?? 0
+}
+
 /** Across cafes: the table whose QR token hashes to `hash`, with its branch and tenant (a QR names both, D134). */
 export async function findTableByTokenHash(db: Db, hash: string): Promise<ScannedTableRow | undefined> {
   return firstRow(db.select({
