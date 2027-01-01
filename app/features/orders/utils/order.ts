@@ -156,6 +156,14 @@ export function placedText(placedAt: string, now: number): string {
   return sameYear ? formatShortDate(time) : formatDate(time)
 }
 
+/** What a past order was (D339): "Iced latte, Croissant +2 more"; its count when no name came with it. */
+export function itemNamesText(order: Pick<OrderSummary, 'itemCount' | 'itemNames'>): string {
+  const names = order.itemNames ?? []
+  if (!names.length) return itemsText(order.itemCount)
+  const rest = names.length - 2
+  return `${names.slice(0, 2).join(', ')}${rest > 0 ? ` +${rest} more` : ''}`
+}
+
 /** "1 item", "3 items". */
 export const itemsText = (count: number) => pluralize(count, ['item', 'items'])
 
