@@ -2,6 +2,7 @@ import { and, asc, eq, exists, gt, gte, inArray, isNull, lt, not, or, sql } from
 import type { SQL, SQLWrapper } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
 import { account, session, user } from '#server/db/tables'
+import { notWalkIn } from './walk-in'
 
 /** The name an emptied guest keeps (Better Auth's own for a new guest, D156). */
 export const EMPTIED_GUEST_NAME = 'Guest'
@@ -16,6 +17,8 @@ function idleGuest(db: Db, cutoff: Date): SQL {
   return and(
     // The condition of `user_guests_idx` (migration 0073), written out so SQLite can use it (D322).
     sql`${user.isAnonymous} = 1 and ${user.anonymizedAt} is null`,
+    // A cafe's walk-in account is nobody's: emptying it would clear the names on its counter orders (D339).
+    notWalkIn,
     lt(user.updatedAt, cutoff),
     not(exists(db.select({ id: session.id }).from(session).where(and(eq(session.userId, user.id), gte(session.updatedAt, cutoff))))),
   )!

@@ -98,7 +98,7 @@ function ordersPlacedQuery(db: Db, range: DateRange) {
 function cancelledUnpaidQuery(db: Db, range: DateRange) {
   // The original guest can differ from the current owner after account linking.
   const placed = alias(orderEvents, 'placed_event')
-  const by = sql<'system' | 'customer' | 'cafe'>`case when ${orderEvents.actorId} is null then 'system' when ${orderEvents.actorId} = ${orders.customerId} or ${orderEvents.actorId} = ${placed.actorId} then 'customer' else 'cafe' end`
+  const by = sql<'system' | 'customer' | 'cafe'>`case when ${orderEvents.actorId} is null then 'system' when ${orders.placedBy} is null and (${orderEvents.actorId} = ${orders.customerId} or ${orderEvents.actorId} = ${placed.actorId}) then 'customer' else 'cafe' end`
   return db.select({ by, n: count() })
     .from(orders)
     .innerJoin(orderEvents, and(eq(orderEvents.tenantId, orders.tenantId), eq(orderEvents.orderId, orders.id), eq(orderEvents.toStatus, 'cancelled')))
@@ -149,6 +149,8 @@ export interface HistoryRow {
   method: PaymentMethod | null
   paymentId: string | null
   returnedAt: Date | null
+  /** The staff member who made it at the counter (D339). */
+  placedBy: string | null
 }
 
 /** Whether the history's filters read the payment (the total then joins it too). */
@@ -193,6 +195,7 @@ export function orderHistory(db: Db, tenantId: string, query: OrderHistoryQuery)
     // Read in one D1 batch: the payment's id needs its own SQL name, or it replaces the order's (D170).
     paymentId: sql<string | null>`${counterPayments.id}`.as('payment_id'),
     returnedAt: counterPayments.returnedAt,
+    placedBy: orders.placedBy,
   })
     .from(orders)
     .leftJoin(counterPayments, payment)
@@ -252,10 +255,12 @@ export async function orderDetailRows(db: Db, tenantId: string, orderId: string,
   ])
   // Classify history only. Access still depends on the scoped order read above.
   const order = rows[0]
-  const placedBy = events.find(event => event.fromStatus === null && event.toStatus === 'awaiting_payment')?.actorId
+  const placer = events.find(event => event.fromStatus === null && event.toStatus === 'awaiting_payment')?.actorId
+  // Every step of a counter order is the staff's or the system's: its customer never takes one (D339).
+  const isOnline = order?.placedBy === null
   const history = events.map(event => ({
     ...event,
-    isCustomer: event.actorId !== null && (event.actorId === order?.customerId || event.actorId === placedBy),
+    isCustomer: isOnline && event.actorId !== null && (event.actorId === order?.customerId || event.actorId === placer),
   }))
   return { order, lines, payment: payments[0], events: history, returnedBy: returned[0]?.name ?? null }
 }

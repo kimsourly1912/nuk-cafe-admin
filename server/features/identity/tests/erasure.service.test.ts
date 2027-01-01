@@ -10,6 +10,7 @@ import { deleteAccount } from '#server/features/identity/erasure.service'
 import type { DeleteAccountOptions } from '#server/features/identity/erasure.service'
 import { MAIL_KINDS } from '#server/features/identity/identity.mail'
 import type { SessionUser } from '#server/features/identity/identity.types'
+import { walkInAccount } from '#server/features/identity/walk-in'
 import { deliverDue, endOrderReadyAlertsStatement, eraseOrderAlertNamesStatements, queueOrderAlert, setNotificationRule } from '#server/features/notifications'
 import * as deliveryRepo from '#server/features/notifications/notifications.deliveries.repository'
 import { notificationDeliveries, orderReadyAlerts, telegramDestinations } from '#server/features/notifications/notifications.schema'
@@ -187,6 +188,20 @@ describe('deleting an account', () => {
     expect(send).toHaveBeenCalledOnce()
     expect(send.mock.calls[0]?.[1]).toContain('Pickup · Deleted account')
     expect(send.mock.calls[0]?.[1]).not.toContain('Sophal')
+  })
+
+  it('a cashier\'s orders made at the counter stay as they were, with the customer\'s typed name (D339)', async () => {
+    const dara = await customer('dara@example.com')
+    const walkIn = walkInAccount(db, TEST_TENANT)
+    await db.batch([walkIn.statement])
+    const id = await order(walkIn.id, 'preparing')
+    await db.update(orders).set({ placedBy: dara.id, guestName: 'Srey Mom' }).where(eq(orders.id, id))
+    await db.insert(orderEvents).values({ tenantId: TEST_TENANT, orderId: id, toVersion: 1, actorId: dara.id, fromStatus: null, toStatus: 'awaiting_payment', at: NOW })
+    // It's the cafe's order, not theirs: still being made, it doesn't hold up the deletion.
+    await remove(dara)
+    expect(await userRow(dara.id)).toMatchObject({ name: 'Deleted account' })
+    expect((await db.select().from(orders).where(eq(orders.id, id)))[0]).toMatchObject({ customerId: walkIn.id, placedBy: dara.id, guestName: 'Srey Mom', status: 'preparing' })
+    expect(await userRow(walkIn.id)).toMatchObject({ name: 'Customer', anonymizedAt: null })
   })
 
   it('empties it in every cafe: who it was replaced, signed out, profiles anonymised, orders kept, one email, an audit entry', async () => {

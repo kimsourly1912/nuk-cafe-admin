@@ -76,6 +76,10 @@ export const dailyCancelsReached = () =>
 export const tableUnavailable = () =>
   apiError(409, OrderErrorCodes.TABLE_UNAVAILABLE, 'This table\'s QR code doesn\'t work anymore. Switch to pickup to order.')
 
+/** The same at the counter, where the table was picked from a list (D339). */
+export const counterTableUnavailable = () =>
+  apiError(409, OrderErrorCodes.TABLE_UNAVAILABLE, 'This table can\'t be used any more. Choose another table or pickup.')
+
 export const guestOrdersGone = () =>
   apiError(409, OrderErrorCodes.GUEST_ORDERS_GONE, 'The orders from this device can\'t be added any more. Check Your orders.')
 

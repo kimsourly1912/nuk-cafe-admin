@@ -311,7 +311,7 @@ describe('delete procedures', () => {
 describe('update procedures', () => {
   /** Makes a new record: there was nothing to read before it. */
   const CREATES = [
-    'cafeRequests.create', 'platform.tenants.create', 'platform.support.open', 'shop.orders.place', 'counter.tables.create',
+    'cafeRequests.create', 'platform.tenants.create', 'platform.support.open', 'shop.orders.place', 'counter.orders.create', 'counter.tables.create',
     ...['branches', 'tables', 'looks', 'itemLooks', 'layoutGroups', 'categories', 'items', 'optionSets', 'modifierGroups', 'availabilityRules', 'promotions', 'promotions.posts', 'staff', 'telegram.links', 'marketing.channels.links'].map(name => `admin.${name}.create`),
     // Each support grant and sent report is a row of its own; the earlier ones stay.
     'admin.support.allow', 'admin.reports.send',
@@ -726,7 +726,7 @@ describe('idempotent procedures', () => {
     ).sort()
     expect(all.filter(entry => entry.requiresIdempotencyKey).map(entry => entry.name).sort()).toEqual(requiringKey)
     expect(documented).toEqual(requiringKey)
-    expect(requiringKey).toEqual(['admin.branches.create', 'admin.items.create', 'admin.khqr.reviews.recordReturn', 'admin.promotions.create', 'admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'admin.staff.create', 'admin.tables.create', 'cafeRequests.create', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.pay', 'counter.orders.ready', 'counter.tables.create', 'platform.tenants.create', 'platform.tenants.owners.add', 'platform.tenants.owners.transfer', 'shop.orders.cancel', 'shop.orders.place'])
+    expect(requiringKey).toEqual(['admin.branches.create', 'admin.items.create', 'admin.khqr.reviews.recordReturn', 'admin.promotions.create', 'admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'admin.staff.create', 'admin.tables.create', 'cafeRequests.create', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.create', 'counter.orders.pay', 'counter.orders.ready', 'counter.tables.create', 'platform.tenants.create', 'platform.tenants.owners.add', 'platform.tenants.owners.transfer', 'shop.orders.cancel', 'shop.orders.place'])
   })
 
   it.each(requiringKey.map(name => [name]))('%s reads the key after the access check', (name) => {

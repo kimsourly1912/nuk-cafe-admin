@@ -153,6 +153,7 @@ const historyRow = (row: repo.HistoryRow): OrderHistoryRow => ({
   payment: { state: paymentState(row.status, row.paymentId ? { returnedAt: row.returnedAt } : null), method: row.method },
   status: row.status,
   totalMinor: row.totalMinor,
+  madeAtCounter: row.placedBy !== null,
 })
 
 /** Orders placed in the business dates, with their payment and progress. Every plan reaches back as far as a refund can. */
@@ -184,6 +185,7 @@ export async function orderHistoryDetail(db: Db, tenantId: string, id: string, o
     orderType: order.orderType,
     tableLabel: order.tableLabel,
     customerFirstName: firstName(order.customerName),
+    madeAtCounter: order.placedBy !== null,
     status: order.status,
     version: order.version,
     totalMinor: order.totalMinor,

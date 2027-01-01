@@ -110,7 +110,7 @@ it('bounds customer reads and preserves the atomic unpaid limit on local D1', { 
 
     const race = await createUser(db, 'race-index@example.com', 'Racer')
     const placement = (id: string, branchId: string) => {
-      const order = { ...base, id, branchId, customerId: race.id, source: null, tableId: null, tableLabel: null, placedAt: now, paymentDueAt: new Date(now.getTime() + 1) }
+      const order = { ...base, id, branchId, customerId: race.id, placedBy: null, source: null, tableId: null, tableLabel: null, placedAt: now, paymentDueAt: new Date(now.getTime() + 1) }
       return db.batch([
         insertOrderStatement(db, order),
         eventStatement(db, { tenantId: base.tenantId, orderId: id, toVersion: 1, actorId: race.id, fromStatus: null, toStatus: 'awaiting_payment', at: now }),
