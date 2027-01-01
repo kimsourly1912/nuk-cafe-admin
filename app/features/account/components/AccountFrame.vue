@@ -43,7 +43,7 @@ const message = computed(() => !!(props.icon || props.illustration))
         <AccountBrand />
         <UColorModeButton />
       </div>
-      <!-- Phones: a back arrow beside the title, so the form starts higher (D339) -->
+      <!-- Phones: a back arrow beside the title, so the form starts higher (D341) -->
       <div :class="!message && 'max-sm:flex max-sm:items-start max-sm:gap-1'">
         <UButton
           v-if="back"

@@ -27,7 +27,7 @@ withDefaults(defineProps<{ fields: number, cafe?: boolean, message?: boolean, ac
         <USkeleton class="h-6 w-40" />
       </div>
       <template v-else>
-        <!-- On a customer's phone the back link is an arrow beside the title (D339). -->
+        <!-- On a customer's phone the back link is an arrow beside the title (D341). -->
         <USkeleton class="mb-2 h-5 w-28 phone:hidden" />
         <div :class="message ? 'flex flex-col items-center phone:pt-11' : 'phone:ps-9 phone:pt-2'">
           <USkeleton

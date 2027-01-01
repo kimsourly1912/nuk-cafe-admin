@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { isTextEntry } from '../../app/utils/bottom-bar'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isTextEntry, setBottomRoom } from '../../app/utils/bottom-bar'
 import type { FocusTarget } from '../../app/utils/bottom-bar'
 
 function element(tagName: string, attributes: Record<string, string> = {}, isContentEditable = false): FocusTarget {
@@ -26,5 +26,27 @@ describe('isTextEntry', () => {
     expect(isTextEntry(element('A'))).toBe(false)
     expect(isTextEntry(element('BODY'))).toBe(false)
     expect(isTextEntry(null)).toBe(false)
+  })
+})
+
+describe('setBottomRoom (D341)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('adds the bars up in any order, and gives the container its own padding back with the last one', () => {
+    const style = { paddingBottom: '', scrollPaddingBottom: '' }
+    const container = { style } as HTMLElement
+    vi.stubGlobal('getComputedStyle', () => ({ paddingBottom: '16px' }))
+
+    setBottomRoom(container, 'nav', 56)
+    expect(style).toEqual({ paddingBottom: 'calc(16px + 56px)', scrollPaddingBottom: '56px' })
+    setBottomRoom(container, 'action', 72)
+    expect(style.scrollPaddingBottom).toBe('128px')
+    setBottomRoom(container, 'nav', null)
+    expect(style).toEqual({ paddingBottom: 'calc(16px + 72px)', scrollPaddingBottom: '72px' })
+    setBottomRoom(container, 'action', null)
+    expect(style).toEqual({ paddingBottom: '', scrollPaddingBottom: '' })
+    // Already gone: nothing to give back.
+    setBottomRoom(container, 'action', null)
+    expect(style.paddingBottom).toBe('')
   })
 })

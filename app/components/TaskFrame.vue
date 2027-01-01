@@ -9,7 +9,7 @@
  * CSS only (one card, restyled below `sm`), so a server-rendered page and the browser agree (D95).
  * The layout gives it the height: a flex parent at least the screen tall (`auth`, `account`).
  *
- * On a customer's phone (D339, `phone:`) the three parts are one plain surface, without lines.
+ * On a customer's phone (D341, `phone:`) the three parts are one plain surface, without lines.
  *
  * The submit button lives in the footer, outside the form: give the `UForm` an `id` and the button
  * `form="<id>"`, so Enter still submits.

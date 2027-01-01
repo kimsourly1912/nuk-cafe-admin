@@ -6,7 +6,7 @@
  * complete the button says what's missing ("Choose Milk") and takes the customer there. Values
  * that only lead to sold-out versions are disabled. Adding is refused while the branch is closed.
  *
- * On a customer's phone (D339, `useCustomerPhone`): the photo is small, beside the name and price in
+ * On a customer's phone (D341, `useCustomerPhone`): the photo is small, beside the name and price in
  * the sheet's header; pick-one groups are tiles (full rows when they are many or long) that say what
  * they cost more than the cheapest; add-ons are flat rows; a group's rule shows only while it matters.
  */

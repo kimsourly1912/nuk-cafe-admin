@@ -217,7 +217,7 @@ const UNDO_MS = 6_000
 
 /**
  * This person's order for one branch: add, change a quantity (0 removes), empty. On a phone "−"
- * removes at 1, so a removed line can be taken back for a few seconds (D339).
+ * removes at 1, so a removed line can be taken back for a few seconds (D341).
  */
 export function useCart(branchId: Ref<string | undefined>) {
   const { carts, userId } = useStoredCarts()

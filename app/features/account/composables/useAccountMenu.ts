@@ -4,7 +4,7 @@ import { useAccountActions } from './useCustomerAccount'
 
 /**
  * What a signed-in account can do on a cafe's pages: its menu in the header (`AccountMenuContent`) and
- * its page on a phone (`AccountPage`, D339) show the same.
+ * its page on a phone (`AccountPage`, D341) show the same.
  */
 export function useAccountMenu(account: () => CustomerAccount) {
   const tenantPath = useTenantPath()

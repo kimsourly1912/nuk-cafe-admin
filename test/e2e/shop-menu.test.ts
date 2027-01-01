@@ -721,15 +721,25 @@ describe('the header at every width (D124)', () => {
     }
   })
 
-  it('below lg, Appearance is in the account menu, also signed out', async () => {
-    const { page } = await open(390)
-    expect(await page.getByRole('button', { name: /Switch to (dark|light) mode/ }).filter({ visible: true }).count()).toBe(0)
-    await visible(page.getByRole('button', { name: 'Account' })).click()
-    await page.getByRole('link', { name: 'Create account' }).waitFor()
-    await page.getByRole('button', { name: 'Dark' }).click()
-    await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true)
-    await page.getByRole('button', { name: 'Light' }).click()
-    await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(false)
+  it('below lg, Appearance is in the account menu, also signed out; on a phone, on the account page (D341)', async () => {
+    const isDark = (page: Page) => page.evaluate(() => document.documentElement.classList.contains('dark'))
+    for (const width of [768, 390]) {
+      const { page } = await open(width)
+      expect(await page.getByRole('button', { name: /Switch to (dark|light) mode/ }).filter({ visible: true }).count()).toBe(0)
+      if (width < 640) {
+        expect(await visible(page.getByRole('button', { name: 'Account' })).count()).toBe(0)
+        await visible(page.getByRole('link', { name: 'Account' })).click()
+      }
+      else {
+        await visible(page.getByRole('button', { name: 'Account' })).click()
+      }
+      await page.getByRole('link', { name: 'Create account' }).waitFor()
+      await page.getByRole('button', { name: 'Dark' }).click()
+      await expect.poll(() => isDark(page)).toBe(true)
+      await page.getByRole('button', { name: 'Light' }).click()
+      await expect.poll(() => isDark(page)).toBe(false)
+      await page.close()
+    }
   })
 })
 
@@ -762,7 +772,7 @@ describe('the customer menu on a phone', () => {
     await page.addInitScript(([branch, line]) => localStorage.setItem('nuk-cafe:cart', JSON.stringify({ [branch]: [line] })), [seed.openBranchId, { itemId: stored.id, variationId: stored.variations[0]!.id, modifierIds: [], quantity: 2, name: stored.name }] as const)
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
-    await page.getByRole('toolbar', { name: 'Your order' }).getByText('2 items').waitFor()
+    await visible(page.getByRole('toolbar', { name: 'Your order' }).getByText('2 items')).waitFor()
 
     // Not brought to life yet: Vue has put no handler on its button. Clicked in the page, so nothing scrolls first.
     const before = await card(page, tapped.name).evaluate((element) => {
@@ -772,19 +782,19 @@ describe('the customer menu on a phone', () => {
       return ready
     })
     expect(before).toBe(false)
-    await page.getByRole('toolbar', { name: 'Your order' }).getByText('3 items').waitFor()
+    await visible(page.getByRole('toolbar', { name: 'Your order' }).getByText('3 items')).waitFor()
 
     await card(page, stored.name).scrollIntoViewIfNeeded()
-    await visible(card(page, stored.name).getByRole('button', { name: `Decrease quantity of ${stored.name}` })).waitFor()
+    await visible(card(page, stored.name).getByRole('button', { name: `Change quantity of ${stored.name}, 2 in order` })).waitFor()
     await page.close()
   })
 
-  it('rows with "Add"; the order bar appears after the first add and opens the order', async () => {
+  it('rows with a round button; the order bar appears after the first add and opens the order', async () => {
     const { page } = await open(390)
     expect(await page.getByRole('toolbar', { name: 'Your order' }).count()).toBe(0)
     await visible(card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' })).click()
     const bar = page.getByRole('toolbar', { name: 'Your order' })
-    await bar.getByText('1 item').waitFor()
+    await visible(bar.getByText('1 item')).waitFor()
     await bar.getByRole('button', { name: 'View order' }).click()
     await dialog(page).getByText('$2.25').first().waitFor()
   })

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * `/orders`, "Your orders" (step 6.5b, D114, the owner's frame): orders in progress as cards, then
- * past ones as rows (number, when, status, total), 20 more with Load more. On phones (D339): flat
+ * past ones as rows (number, when, status, total), 20 more with Load more. On phones (D341): flat
  * rows, past ones by what was in them, with Order again (`PastOrderRow`). Opened from the account
  * menu and the menu's order bar. Browser-only, like the order page; signed out, it asks to sign in.
  * A guest (D156) is told their orders are kept on this device, with Create account to keep them and

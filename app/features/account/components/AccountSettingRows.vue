@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The account page's rows for everyone, signed in or not (D339): Appearance, Terms and Privacy. */
+/** The account page's rows for everyone, signed in or not (D341): Appearance, Terms and Privacy. */
 import AccountRow from './AccountRow.vue'
 import AppearanceChoice from './AppearanceChoice.vue'
 </script>

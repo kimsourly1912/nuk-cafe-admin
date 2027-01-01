@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The round button on a phone row's photo (D339). "+" adds an item with nothing to choose, or opens
+ * The round button on a phone row's photo (D341). "+" adds an item with nothing to choose, or opens
  * the choices. Once the item is in the order it shows how many: tapped, an item with choices opens
  * them, a simple one shows − n + in its place until the customer taps elsewhere, leaves it with the
  * keyboard or presses Escape. 44px to tap, 36px to see, so the photo stays visible. Shown only for

@@ -119,7 +119,7 @@ export function unitPriceOf(item: PublicMenuItem, selection: Selection): number 
 }
 
 /**
- * What one option set's values cost more than its cheapest orderable one (D339), by value id, for the
+ * What one option set's values cost more than its cheapest orderable one (D341), by value id, for the
  * version each would give now: with the other sets' current choices (moved where they don't go
  * together, like `chooseValue`) and at promotion prices. Nothing for a value that can't be ordered.
  */
@@ -132,7 +132,7 @@ export function priceDifferences(item: PublicMenuItem, selection: Selection, set
 }
 
 /**
- * A group's rule said only when it matters, for the phone's sheet (D339): "Choose 1" while a choice
+ * A group's rule said only when it matters, for the phone's sheet (D341): "Choose 1" while a choice
  * is missing, "Up to 3" once no more can be added.
  */
 export function pendingRule(group: PublicMenuModifierGroup, chosen: string[]): string | undefined {
@@ -145,7 +145,7 @@ export function pendingRule(group: PublicMenuModifierGroup, chosen: string[]): s
 /** Names longer than this make a half-width tile too tall: the group shows full rows instead. */
 const TILE_NAME_LENGTH = 24
 const MAX_TILES = 6
-/** Whether a pick-one group fits as tiles in two columns on a phone (D339). */
+/** Whether a pick-one group fits as tiles in two columns on a phone (D341). */
 export const fitsTiles = (names: string[]) => names.length <= MAX_TILES && names.every(name => name.length <= TILE_NAME_LENGTH)
 
 /** The chosen add-on ids, in menu order. */

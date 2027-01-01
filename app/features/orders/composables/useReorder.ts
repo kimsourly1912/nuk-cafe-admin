@@ -3,7 +3,7 @@ import { useOrderAgain } from '~/features/menu'
 import { tableName } from '../utils/order'
 
 /**
- * Order again (D114), from the order's page and from a row of Your orders (D339, which first reads the
+ * Order again (D114), from the order's page and from a row of Your orders (D341, which first reads the
  * order's lines): what's still sold goes into the order in this browser, a message says what didn't,
  * and the menu opens. `reordering` is the order it's working on.
  */

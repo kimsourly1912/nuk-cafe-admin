@@ -6,7 +6,7 @@
  * success panel and "Ready: 042" as the tab title). While unpaid: Cancel order (a confirm sheet).
  * Completed: Order again, and the owner's refund if there was one (D234). Cancelled: why.
  *
- * On phones (D339) flat sections under a back arrow: the number, what to do now with the minutes left,
+ * On phones (D341) flat sections under a back arrow: the number, what to do now with the minutes left,
  * the four steps, then Telegram, the items and the total; Cancel order is a quiet line at the end. The
  * bottom bar has the menu and Your orders.
  *

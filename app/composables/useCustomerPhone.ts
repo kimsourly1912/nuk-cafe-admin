@@ -1,5 +1,5 @@
 /**
- * The phone style of the customer's screens (D339, ui.md → Customer phone screens). `phone:` classes
+ * The phone style of the customer's screens (D341, ui.md → Customer phone screens). `phone:` classes
  * (tailwind.css) apply below `sm` while the page is marked `data-customer`; the mark is on `<html>`,
  * so sheets and messages, which live outside the page, get it too. Called once per shell (`app.vue`,
  * `error.vue`).

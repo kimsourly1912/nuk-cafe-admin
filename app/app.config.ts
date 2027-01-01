@@ -7,14 +7,14 @@
  * *invisible* hit area below `sm` (an `after:` inset): their 16–20px box is hard to hit, and nothing
  * changes visually. Classes here are added to Nuxt UI's own (tailwind-merge), per component.
  *
- * Customer phone screens (D339, ui.md §6a) are the exception: `phone:` classes (tailwind.css) make main
+ * Customer phone screens (D341, ui.md §6a) are the exception: `phone:` classes (tailwind.css) make main
  * buttons and fields 48px high with 16px text, and round controls 44px. They never reach the
  * workspaces, or any screen from `sm`.
  */
 /** A checked control's indicator (checkbox box, radio dot): pops in, shrinks out (D264). */
 const POP = 'motion-safe:data-[state=checked]:animate-pop-in motion-safe:data-[state=indeterminate]:animate-pop-in motion-safe:data-[state=unchecked]:animate-pop-out'
 
-/** A field on a customer's phone: 48px, and 16px text, so iPhones don't zoom in on it (D339). */
+/** A field on a customer's phone: 48px, and 16px text, so iPhones don't zoom in on it (D341). */
 const PHONE_FIELD = 'phone:min-h-12 phone:rounded-xl phone:text-base'
 
 export default defineAppConfig({
@@ -121,7 +121,7 @@ export default defineAppConfig({
           variant: ['solid', 'outline', 'soft', 'subtle', 'ghost'],
           class: { base: 'transition-[color,background-color,border-color,text-decoration-color,fill,stroke,scale] motion-safe:not-disabled:not-aria-disabled:active:scale-[0.97]' },
         },
-        // Customer phone screens (D339). Order matters: an icon-only button ends as the round one.
+        // Customer phone screens (D341). Order matters: an icon-only button ends as the round one.
         { variant: ['solid', 'outline', 'soft', 'subtle', 'ghost'], size: ['md', 'lg', 'xl'], class: { base: 'phone:min-h-12 phone:rounded-xl phone:px-4 phone:text-base' } },
         { variant: ['solid', 'outline', 'soft', 'subtle', 'ghost'], size: ['xs', 'sm'], class: { base: 'phone:min-h-10 phone:rounded-lg phone:px-3 phone:text-sm' } },
         { variant: 'link', size: ['sm', 'md', 'lg'], class: { base: 'phone:min-h-10' } },

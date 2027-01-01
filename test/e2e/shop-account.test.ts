@@ -262,8 +262,9 @@ describe('deleting the account (D237)', () => {
     await signIn(page, leaver)
     await page.waitForURL(url('/c/nuk'))
     await page.evaluate(() => localStorage.setItem('nuk-cafe:cart', JSON.stringify({ 'branch-of-another-cafe': [{ itemId: 'i', variationId: 'v', modifierIds: [], quantity: 1, name: 'Latte', note: 'For Kanha' }] })))
-    await button(page, 'KL, account: Kanha Leav').click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Delete account' }).click()
+    // On a phone the account is a page of its own, from the bottom bar (D341).
+    await page.getByRole('navigation', { name: 'Cafe' }).getByRole('link', { name: 'Account' }).click()
+    await button(page, 'Delete account').click()
     const dialog = page.getByRole('dialog', { name: 'Delete your account?' })
     await dialog.getByText('The cafes keep your past orders for their records, without your name.').waitFor()
 
@@ -287,10 +288,11 @@ describe('deleting the account (D237)', () => {
     await toast(page, 'Your account was deleted').waitFor()
     expect(await sql('select name from user where id = ?', [guestId])).toEqual([{ name: 'Guest' }])
     expect(await sql('select chat_id from order_ready_alerts where order_id = ?', [order.id])).toEqual([{ chat_id: null }])
-    // Signed out: on a phone the header's account icon (D124), no initials.
-    await button(page, 'Account').waitFor()
-    expect(await button(page, 'KL, account: Kanha Leav').count()).toBe(0)
-    expect(new URL(page.url()).pathname).toBe('/c/nuk')
+    // Signed out, on the menu; the account page offers Sign in, without the name.
+    await page.waitForURL(url('/c/nuk'))
+    await page.getByRole('navigation', { name: 'Cafe' }).getByRole('link', { name: 'Account' }).click()
+    await page.getByRole('link', { name: 'Create account' }).waitFor()
+    expect(await page.getByText('Kanha Leav').count()).toBe(0)
     // The carts and their notes left this browser with the account (D317).
     expect(await page.evaluate(() => localStorage.getItem('nuk-cafe:cart'))).toBe('{}')
 
@@ -671,13 +673,13 @@ describe('creating an account', () => {
 })
 
 describe('on a phone', () => {
-  it('the account pages fill the screen with the action at the bottom; the header\'s account icon opens Sign in (D124)', async () => {
+  it('the account pages fill the screen with the action at the bottom; the bottom bar\'s Account opens Sign in (D124, D341)', async () => {
     const { page, problems } = await open('/sign-in', 390)
     const submit = button(page, 'Sign in')
     const box = (await submit.boundingBox())!
     expect(box.y + box.height).toBeGreaterThan(844 - 120)
     await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
-    await page.getByRole('button', { name: 'Account', exact: true }).click()
+    await page.getByRole('navigation', { name: 'Cafe' }).getByRole('link', { name: 'Account' }).click()
     await page.getByRole('link', { name: 'Create account' }).waitFor()
     await page.getByRole('link', { name: 'Sign in' }).click()
     await heading(page, 'Sign in').waitFor()

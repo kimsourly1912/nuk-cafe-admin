@@ -17,7 +17,7 @@
  *   the new total is on the button, so pressing it accepts them. A refused order says why, on the
  *   page; a lost answer offers Try again with the same key (never a second order).
  *
- * **Phones** (D339): a back arrow for a header, flat sections with thin lines between them, the name
+ * **Phones** (D341): a back arrow for a header, flat sections with thin lines between them, the name
  * after the lines, and the total on the one button at the bottom.
  *
  * Browser-only (`routeRules`, D100): everything on it is this visitor's own.

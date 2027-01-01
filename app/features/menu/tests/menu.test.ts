@@ -217,7 +217,7 @@ describe('choices in the item detail', () => {
     expect(selectionProblems(latte, { ...old, modifiers: { Milk: ['Gone'] } })[0]?.target).toBe('Milk')
   })
 
-  // Size × Temperature, where what a value adds depends on the other set and on promotions (D339).
+  // Size × Temperature, where what a value adds depends on the other set and on promotions (D341).
   const version = (size: string, temp: string, priceMinor: number, soldOut = false, regularPriceMinor: number | null = null) =>
     ({ id: `${size}-${temp}`, valueIds: [size, temp], label: '', priceMinor, soldOut, regularPriceMinor, promotion: regularPriceMinor === null ? null : { id: 'p', name: 'House week', label: '$1.00 off' } })
 

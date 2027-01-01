@@ -13,7 +13,7 @@ export const PAST_PAGE_SIZE = 20
 export type OrdersSignal = 'ready' | 'progress' | null
 
 /**
- * The orders in progress as last read, for the dot in the phone's bottom bar (D339). Whoever reads the
+ * The orders in progress as last read, for the dot in the phone's bottom bar (D341). Whoever reads the
  * list or one order leaves it here (`note…`); the bar only looks, so it never makes a request.
  */
 export function useOrdersSignal() {

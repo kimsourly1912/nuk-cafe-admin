@@ -5,7 +5,7 @@
  * "Add a note" on the left and the trash and `<QuantityStepper>` on the right (from 1: removing is
  * the trash's job, so "−" can't remove a line by accident). A line whose item left the menu or sold
  * out says so, doesn't count, and can only be removed. The panel or sheet around it keeps its header
- * and totals in view. The note travels with the line to Review order. On phones (D339): flat lines
+ * and totals in view. The note travels with the line to Review order. On phones (D341): flat lines
  * with a thin line between them and no trash, "−" at 1 removes (the order offers Undo, `useCart`).
  *
  * Motion (D263, D268): a line added fades in and is brought into view; a line removed fades out while

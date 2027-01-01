@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** One flat row of the account page (D339): an icon, its words and, for a link, an arrow. */
+/** One flat row of the account page (D341): an icon, its words and, for a link, an arrow. */
 defineProps<{ label: string, icon: string, to?: string, external?: boolean, danger?: boolean }>()
 </script>
 

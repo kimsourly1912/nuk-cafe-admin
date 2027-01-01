@@ -23,7 +23,7 @@ const siteName = computed(() => {
 // The counter's panels keep Confirm payment and the next step at the bottom, where messages show by default.
 const toaster = computed(() => (isCounterPath(route.path)
   ? { position: 'top-center' as const }
-  // Above a phone's bottom bars, never over them (D339).
+  // Above a phone's bottom bars, never over them (D341).
   : { ui: { viewport: 'phone:bottom-[calc(1rem+var(--bottom-bars,0px))]' } }))
 const isWorkspace = computed(() => isAdminPath(route.path) || isCounterPath(route.path) || isPlatformPath(route.path))
 const rechecking = useState('session-identity:rechecking', () => false)

@@ -43,7 +43,9 @@ const onOrderPage = (u: URL) => u.pathname.startsWith('/c/nuk/orders/')
 async function addToOrder(page: Page, name: string) {
   await heading(page, 'Coffee').waitFor()
   await visible(card(page, name).getByRole('button', { name: `Add ${name} to order` })).click()
-  await expect.poll(() => visible(card(page, name).getByRole('textbox', { name: `Quantity of ${name}` })).inputValue()).toBe('1')
+  // On a phone the round button carries the count (D341).
+  if (page.viewportSize()!.width < 640) await visible(card(page, name).getByRole('button', { name: `Change quantity of ${name}, 1 in order` })).waitFor()
+  else await expect.poll(() => visible(card(page, name).getByRole('textbox', { name: `Quantity of ${name}` })).inputValue()).toBe('1')
 }
 
 async function signIn(page: Page, customer: Pick<SeedCustomer, 'email' | 'password'>) {
@@ -1073,13 +1075,17 @@ describe('dine-in', () => {
 })
 
 describe('on a phone', () => {
-  it('the total and the button are in the bottom bar; the name is asked above the order, its error shown there', async () => {
+  it('the one button says the total, in the bottom bar; the name is asked after the lines, its error shown there (D341)', async () => {
     const { page, problems } = await open('/c/nuk', 1440)
     await addToOrder(page, 'Banana Bread')
     await page.setViewportSize({ width: 390, height: 844 })
     await reviewOrder(page)
     const bar = page.getByRole('toolbar', { name: 'Place your order' })
-    await bar.getByText('$2.25', { exact: true }).waitFor()
+    await bar.getByRole('button', { name: 'Place order · $2.25' }).waitFor()
+    const lines = (await page.getByRole('list', { name: 'Your order' }).boundingBox())!
+    expect((await page.getByLabel('Your name').boundingBox())!.y).toBeGreaterThan(lines.y + lines.height)
+    // Checkout is a step of its own: no Menu, Orders, Account.
+    expect(await page.getByRole('navigation', { name: 'Cafe' }).count()).toBe(0)
     expect(await page.getByRole('complementary', { name: 'Order summary' }).isVisible()).toBe(false)
     const box = (await bar.boundingBox())!
     expect(Math.round(box.y + box.height)).toBe(844)

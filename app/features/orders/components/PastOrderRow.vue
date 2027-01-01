@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * One past order on a phone (D339): what was in it, when, and the total; "Order again" beside a
+ * One past order on a phone (D341): what was in it, when, and the total; "Order again" beside a
  * completed one. The rest of the row opens the order.
  */
 import type { OrderSummary } from '#shared/contracts/orders'

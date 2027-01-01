@@ -2,7 +2,7 @@
 const usePlaces = () => useState<Record<string, number>>('menu:place', () => ({}))
 
 /**
- * Menu, Orders, Menu on a phone keeps the place in the menu (D339): the bottom bar's links are plain
+ * Menu, Orders, Menu on a phone keeps the place in the menu (D341): the bottom bar's links are plain
  * links, which start a page at its top. Left alone from `sm`, where nothing changed.
  */
 export function useMenuPlace() {

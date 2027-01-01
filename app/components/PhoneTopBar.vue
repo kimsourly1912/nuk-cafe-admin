@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The top of a customer's page on a phone, in place of the site's header (D339): a back arrow, the
+ * The top of a customer's page on a phone, in place of the site's header (D341): a back arrow, the
  * page's title, and room for one action. Hidden from `sm`, where the page keeps its own header.
  * The title is the page's heading: a page that also shows one from `sm` hides that one on phones.
  */

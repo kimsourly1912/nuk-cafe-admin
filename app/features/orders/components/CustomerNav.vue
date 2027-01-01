@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * A phone's bottom bar on a cafe's pages (D339): Menu, Orders, Account. Plain links, the same for
+ * A phone's bottom bar on a cafe's pages (D341): Menu, Orders, Account. Plain links, the same for
  * every visitor, so the server's cached menu carries it. Orders has a dot while an order is in
  * progress, green and a check when one is ready, from what the pages already read (`useOrdersSignal`):
  * the bar asks the server nothing. A paused cafe has no menu to go to (D323).

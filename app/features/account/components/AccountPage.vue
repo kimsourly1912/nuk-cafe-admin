@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * `/account` in a cafe (D339): on a phone, the page behind the bottom bar's Account, with what the
+ * `/account` in a cafe (D341): on a phone, the page behind the bottom bar's Account, with what the
  * header's account menu has on wider screens, as flat rows. Signed in: who, Your cafe request, the
  * workspaces, Appearance, the legal pages, Sign out, and Delete account apart at the end. Signed
  * out: Sign in, Create account, Appearance, the legal pages; for a guest (D156) also "Not you?".

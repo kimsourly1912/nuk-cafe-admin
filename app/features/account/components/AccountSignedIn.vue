@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The account page's rows for a signed-in account (D339); the header's menu is `AccountMenuContent`. */
+/** The account page's rows for a signed-in account (D341); the header's menu is `AccountMenuContent`. */
 import type { CustomerAccount } from '#shared/contracts/account'
 import { useAccountMenu, useDeleteAccountDialog } from '../composables/useAccountMenu'
 import { CAFES_PATH } from '~/utils/account-cafes'

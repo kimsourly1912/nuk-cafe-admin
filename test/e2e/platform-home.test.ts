@@ -136,7 +136,12 @@ describe('the platform\'s page (D221)', () => {
     await page.waitForURL(u => u.pathname === '/cafes')
     await page.getByRole('heading', { name: 'Thida Tea' }).waitFor()
 
-    // At a cafe, the customer's account menu leads there too.
+    // At a cafe, the customer's account menu leads there too; on a phone, the account page (D341).
+    await page.goto(url('/c/nuk/account'), { waitUntil: 'hydration' })
+    const onPhone = page.getByRole('link', { name: 'Your cafe request Waiting for review' })
+    await onPhone.waitFor()
+    expect(await onPhone.getAttribute('href')).toBe('/cafes')
+    await page.setViewportSize({ width: 768, height: 900 })
     await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
     await page.getByRole('button', { name: /account: Thida Nhem/ }).click()
     const inCafe = page.getByRole('link', { name: 'Your cafe request: Waiting for review' })

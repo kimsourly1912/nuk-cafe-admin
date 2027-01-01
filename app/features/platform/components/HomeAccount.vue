@@ -21,7 +21,7 @@ const { account, known, error, refresh } = useAccountSession()
     v-if="!account"
     :to="REQUEST_CAFE_PATH"
     label="Request a cafe"
-    class="whitespace-nowrap phone:min-h-10 phone:px-3 phone:text-sm"
+    class="whitespace-nowrap phone:min-h-10 phone:px-2.5 phone:text-sm"
   />
   <UButton
     v-if="error && !known"
@@ -46,7 +46,7 @@ const { account, known, error, refresh } = useAccountSession()
     label="Sign in"
     color="neutral"
     variant="outline"
-    class="whitespace-nowrap phone:min-h-10 phone:px-3 phone:text-sm"
+    class="whitespace-nowrap phone:min-h-10 phone:px-2.5 phone:text-sm"
   />
   <HomeAccountSignedIn
     v-else

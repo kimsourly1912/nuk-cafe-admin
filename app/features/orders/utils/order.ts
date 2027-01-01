@@ -156,7 +156,7 @@ export function placedText(placedAt: string, now: number): string {
   return sameYear ? formatShortDate(time) : formatDate(time)
 }
 
-/** What a past order was (D339): "Iced latte, Croissant +2 more"; its count when no name came with it. */
+/** What a past order was (D341): "Iced latte, Croissant +2 more"; its count when no name came with it. */
 export function itemNamesText(order: Pick<OrderSummary, 'itemCount' | 'itemNames'>): string {
   const names = order.itemNames ?? []
   if (!names.length) return itemsText(order.itemCount)

@@ -33,7 +33,7 @@ const rooms = new WeakMap<HTMLElement, BottomRoom>()
 /**
  * Makes room at the end of a scroll container for a bar fixed over it, so the last content is never
  * under it. Several bars add up, and may come and go in any order (an action bar above the page's
- * navigation, D339); the container's own padding returns with the last one. `null`: the bar is gone.
+ * navigation, D341); the container's own padding returns with the last one. `null`: the bar is gone.
  */
 export function setBottomRoom(container: HTMLElement, bar: string, height: number | null) {
   let room = rooms.get(container)

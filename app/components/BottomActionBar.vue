@@ -11,7 +11,7 @@
  *   `pinned` sticks to the bottom of the panel (place it last in the body), `hidden` isn't shown (the
  *   page has the action elsewhere, e.g. in the navbar).
  * - **Only one bar shows at a time**: the most recently opened one.
- * - **`nav`** (D339): the page's own navigation instead of actions, a `<nav>` on phones only, always at
+ * - **`nav`** (D341): the page's own navigation instead of actions, a `<nav>` on phones only, always at
  *   the very bottom. An action bar sits above it. Both step aside for the keyboard, and their height
  *   together is `--bottom-bars`, which messages and notices stay above.
  *

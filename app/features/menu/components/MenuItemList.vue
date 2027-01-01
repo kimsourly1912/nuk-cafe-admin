@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Items of one section (or one search group): flat rows with a thin line between them on phones
- * (D339); cards from `sm` in a grid laid out by the column's own width (one, two or three per
+ * (D341); cards from `sm` in a grid laid out by the column's own width (one, two or three per
  * row; D93). CSS only, so the server's page and the browser's agree (D95). On the server's page a
  * card comes to life when it's near the screen (`LazyMenuItemCard`).
  */

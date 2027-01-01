@@ -5,7 +5,7 @@
  * Escape or Back: a phone's Back or edge swipe closes it and stays on the page (D201). Use it for
  * every drawer and bottom sheet; `UDrawer` itself is a lint error outside this file.
  *
- * `handle` (D339, the customer's bottom sheets): on a phone, a small handle at the top that pulls
+ * `handle` (D341, the customer's bottom sheets): on a phone, a small handle at the top that pulls
  * the sheet down; still only the handle. Off by default: the workspaces' drawers have none. While the
  * sheet isn't `dismissible` the handle stays but doesn't answer.
  *

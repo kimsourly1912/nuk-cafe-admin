@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Who is signed in (D97, D124): the name, the email and whether it's verified, with Resend, and the
- * member code to copy. In the header's account menu and on a phone's account page (D339).
+ * member code to copy. In the header's account menu and on a phone's account page (D341).
  */
 import { useClipboard } from '@vueuse/core'
 import type { CustomerAccount } from '#shared/contracts/account'

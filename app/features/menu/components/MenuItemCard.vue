@@ -2,7 +2,7 @@
 /**
  * One item on the customer menu (D93, revised in D124). From `sm`: a white card on the page's gray,
  * the photo on the left and the text on the right; under a line, "N in order" (an item with
- * choices) and the price on the left, the add slot on the right. On phones (D339): a flat row, the
+ * choices) and the price on the left, the add slot on the right. On phones (D341): a flat row, the
  * text with its price on the left, the photo on the right with a round button on its corner
  * (`MenuRoundButton`), none while the item can't be ordered; without a photo, a small quiet
  * placeholder. The name opens the detail; so does the whole card (a stretched button), except the

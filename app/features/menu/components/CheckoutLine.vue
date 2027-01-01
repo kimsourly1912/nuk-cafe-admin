@@ -3,7 +3,7 @@
  * One line of Review order (D100, the owner's mockups): the item as the server priced it, its
  * quantity (1–20) and Remove, a note for the counter ("Add a note", at most 140 characters), and
  * what's wrong with it when it can't be ordered. A price that changed since the customer saw it is
- * shown struck through next to the new one. On phones "−" at 1 removes it, with Undo (D339).
+ * shown struck through next to the new one. On phones "−" at 1 removes it, with Undo (D341).
  */
 import type { QuoteLine } from '#shared/contracts/orders'
 import { LINE_NOTE_MAX } from '#shared/contracts/order-values'

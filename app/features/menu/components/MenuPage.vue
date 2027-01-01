@@ -9,7 +9,7 @@
  *   tree follow the section being read (`useScrollSpy`) and scroll to the one chosen.
  * - **Search** replaces the sections with the matches, grouped by where they are, in the same cards.
  * - **Items**: cards from `sm`, whose add slot changes in place (`MenuAddControl`); flat rows with a
- *   round button on phones (`MenuRoundButton`, D339). The name opens the detail (`MenuItemDetail`).
+ *   round button on phones (`MenuRoundButton`, D341). The name opens the detail (`MenuItemDetail`).
  *   A phone's Orders or Account and back keeps the place in the menu (`useMenuPlace`).
  * - **An order in progress** (signed in): a bar above the sections to its page (step 6.5b, D114).
  * - **The order**: a panel beside the menu from `lg`; below it a bottom bar once something is in
@@ -436,7 +436,7 @@ watch(detailOpen, (open) => {
             </UPopover>
             <!-- Below lg, Appearance is in the account menu (D124) -->
             <UColorModeButton class="max-lg:hidden" />
-            <!-- A phone has Account in its bottom bar (D339) -->
+            <!-- A phone has Account in its bottom bar (D341) -->
             <div class="contents max-sm:hidden">
               <AccountButton />
             </div>
@@ -683,7 +683,7 @@ watch(detailOpen, (open) => {
       :open="cart.lines.length > 0"
       expanded="hidden"
     >
-      <!-- Phones: one wide button (D339) -->
+      <!-- Phones: one wide button (D341) -->
       <UButton
         block
         class="justify-between sm:hidden"

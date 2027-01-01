@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * "Removed Latte · Undo" on a phone, where "−" at 1 removes a line (D339). Beside the order's main
+ * "Removed Latte · Undo" on a phone, where "−" at 1 removes a line (D341). Beside the order's main
  * button instead of a toast: a toast is out of a screen reader's and the keyboard's reach while the
  * order's sheet is open, and would cover that button. The place stays, so the words are announced.
  */
