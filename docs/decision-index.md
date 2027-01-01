@@ -8,12 +8,13 @@ History lookup only; do not read the full index or decisions log at startup. Sea
 |---|---|
 | Replaced Spring/SPA/SDK | D1–D5; superseded by D39, D43, D71, D95 |
 | API/server architecture and integrity | D39–D45, D52, D71, D116, D194, D200; version, idempotency, guard, audit, repository, shared owner conditions, token queues, connect codes, joined snapshots and JSON-bound sets, archive and permanent delete |
-| App queries, mutations, sessions | D22, D28–D30, D97, D102, D142, D149–D153, D173, D202–D204, D334, D337, D338; new version, reload offline, Khmer text and search, in-app browser, shared phone, whose cart, session check on return; installable app, PWA, manifest, service worker, platform logo, favicon |
+| App queries, mutations, sessions | D22, D28–D30, D97, D102, D142, D149–D153, D173, D202–D204, D334, D337, D338, D339; setup checklist, link preview, og:image, new version, reload offline, Khmer text and search, in-app browser, shared phone, whose cart, session check on return; installable app, PWA, manifest, service worker, platform logo, favicon |
 | UI and responsive workflows | D74–D90, D126–D129, D152, D165–D166, D256, D263, D264, D268, D269, D270, D271, D273, D274, D278, D279, D280, D281, D282, D283, D284, D285; counter board layout; motion, animation, transitions, easing curves; shop designer, floor plan, 3D view, scenes, surroundings |
 | Tenancy and permissions | D134–D146, D186–D193, D239–D243, D245–D248, D272, D286, D288, D299, D316, D317, D318, D319, D323, D325, D328, D332; cafe plans, organization, tenant, branch, platform console, Better Auth endpoint allowlist, cafe requests, staff password reset, confirmed email |
 | Orders, payment and KHQR | D98–D106, D114–D115, D130–D132, D148, D156–D157, D222, D250, D257, D265, D266, D289, D307, D325, D327, D333, D335, D338; cash change in dollars and riel, scanned table's age, KHQR recovery, review cases, Bakong cooldown, customer order index, daily order limit, waiting guest orders |
 | Reports/Telegram/marketing | D110–D113, D157, D163–D164, D287 |
 | AI assistant | D107–D109, D254 |
+| Dining tables and QR codes | D91, D198, D328, D338, D339; printing, menu QR, names on downloads, table labels |
 | Operations/tests/deploy | D42, D53–D54, D83, D103, D120–D123, D133, D147, D172, D174, D175, D176, D177, D211, D212, D214, D244, D249, D251, D252, D253, D255, D256, D292, D293, D308, D309, D310, D311, D312, D313, D314, D321, D322, D325, D327, D329, D330, D331; error tracking, Sentry, source maps, backup check, photo backup, CPU limit, image sizes, photo loading order, small poster copy, page preload, menu limits, Worker placement, latency, production, CI pinning, e2e failure evidence, browser problems, hydration, Chrome DevTools MCP, bundle and Worker size, speed on a phone, lazy hydration, rate limits, cost groups, Nuxt Hints, HTML validation, domains, email, bot protection |
 | Documentation loading | D167, D295, D296, D300, D301, D302, D303, D304, D306, D320; tester docs, plans index, docs check |
 
@@ -122,7 +123,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D88](decisions.md#d88-the-add-ons-library-on-the-ui-standard-phase-b-step-5d-2026-09-28) | The Add-ons library on the UI standard (Phase B step 5d), 2026-09-28 | |
 | [D89](decisions.md#d89-the-menu-items-list-on-the-ui-standard-phase-b-step-5e-part-1-2026-09-28) | The Menu items list on the UI standard (Phase B step 5e, part 1), 2026-09-28 | |
 | [D90](decisions.md#d90-the-menu-item-editor-route-phase-b-step-5e-part-2-2026-09-28) | The Menu item editor route (Phase B step 5e, part 2), 2026-09-28 | |
-| [D91](decisions.md#d91-branch-settings-and-dining-tables-on-the-server-step-51a-2026-09-29) | Branch settings and dining tables on the server (step 5.1a), 2026-09-29. Corrected environment key rotation and reissue procedure, 2026-12-04. | |
+| [D91](decisions.md#d91-branch-settings-and-dining-tables-on-the-server-step-51a-2026-09-29) | Branch settings and dining tables on the server (step 5.1a), 2026-09-29. Corrected environment key rotation and reissue procedure, 2026-12-04. | D339 |
 | [D92](decisions.md#d92-the-branch-pages-step-51b-2026-09-29) | The Branch pages (step 5.1b), 2026-09-29 | |
 | [D93](decisions.md#d93-the-customer-menu-and-the-admin-workspace-under-admin-step-53a-2026-09-29) | The customer menu, and the admin workspace under `/admin` (step 5.3a), 2026-09-29 | |
 | [D94](decisions.md#d94-the-sample-data-page-test-data-from-the-admin-2026-09-29) | The Sample data page (test data from the admin), 2026-09-29 | |
@@ -186,7 +187,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D152](decisions.md#d152-the-ux-pack-undo-instead-of-asking-ctrlk-search-a-sold-out-switch-that-moves-at-once-an-accessibility-check-2026-10-10) | The UX pack: Undo instead of asking, Ctrl/⌘+K search, a sold-out switch that moves at once, an accessibility check, 2026-10-10. Archiving an add-on group in use asks first, 2026-12-24. | |
 | [D153](decisions.md#d153-someone-else-saved-first-reload-keeps-your-input-on-top-part-by-part-2026-10-10) | Someone else saved first: Reload keeps your input on top, part by part, 2026-10-10. Categories, availability rules, add-ons and changed option values, 2026-12-24. | |
 | [D154](decisions.md#d154-duplicate-a-menu-item-2026-10-10) | Duplicate a menu item, 2026-10-10 | |
-| [D155](decisions.md#d155-the-admins-home-page-today-set-up-your-cafe-shortcuts-2026-10-10) | The admin's home page: today, "Set up your cafe", shortcuts, 2026-10-10. Comparison up to the same time and the time of kept numbers, 2026-12-24. | |
+| [D155](decisions.md#d155-the-admins-home-page-today-set-up-your-cafe-shortcuts-2026-10-10) | The admin's home page: today, "Set up your cafe", shortcuts, 2026-10-10. Comparison up to the same time and the time of kept numbers, 2026-12-24. | D339 |
 | [D156](decisions.md#d156-customers-order-without-an-account-guests-and-without-verifying-their-email-2026-10-10) | Customers order without an account (guests) or email verification, 2026-10-10. A guest order keeps the name entered for it, 2026-12-14. | D317 (orders join after a yes); D321 |
 | [D157](decisions.md#d157-your-order-is-ready-on-telegram-for-customers-2026-10-10) | "Your order is ready" on Telegram, for customers, 2026-10-10 | D319; D323 |
 | [D158](decisions.md#d158-menu-photos-a-photo-editor-a-square-and-a-43-file-blurred-placeholders-2026-10-10) | Menu photos: a photo editor, a square and a 4:3 file, blurred placeholders, 2026-10-10 | |
@@ -229,7 +230,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D195](decisions.md#d195-one-date-and-time-style-the-day-first-the-12-hour-clock-2026-10-21) | One date and time style: the day first, the 12-hour clock, 2026-10-21 | |
 | [D196](decisions.md#d196-staff-access-is-one-choice-owners-will-add-branches-at-most-10-2026-10-23) | Staff access is one choice; owners will add branches, at most 10, 2026-10-23 | D198 |
 | [D197](decisions.md#d197-owners-add-branches-at-most-10-active-per-cafe-names-unique-step-b-of-d196-2026-10-23) | Owners add branches, at most 10 active per cafe, names unique (step B of D196), 2026-10-23 | |
-| [D198](decisions.md#d198-manager-tools-on-the-counter-tables-and-qr-codes-branch-reports-step-1-the-server-2026-10-23) | Manager tools on the counter: tables and QR codes, branch reports (step 1, the server), 2026-10-23 | |
+| [D198](decisions.md#d198-manager-tools-on-the-counter-tables-and-qr-codes-branch-reports-step-1-the-server-2026-10-23) | Manager tools on the counter: tables and QR codes, branch reports (step 1, the server), 2026-10-23 | D339 |
 | [D199](decisions.md#d199-pause-online-orders-a-branch-state-set-from-the-counter-never-past-closing-step-1-the-server-2026-10-23) | Pause online orders: a branch state set from the counter, never past closing (step 1, the server), 2026-10-23 | |
 | [D200](decisions.md#d200-delete-permanently-only-without-history-archive-stays-the-bin-menu-items-first-2026-10-24) | Delete permanently only without history; Archive stays the bin; menu items first, 2026-10-24 | |
 | [D201](decisions.md#d201-back-closes-the-overlay-on-top-not-the-page-2026-10-24) | Back closes the overlay on top, not the page, 2026-10-24 | |
@@ -387,3 +388,4 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D336](decisions.md#d336-google-sign-in-is-on-in-production-2027-01-01) | Google sign-in is on in production (2027-01-01) | |
 | [D337](decisions.md#d337-angders-logo-2027-01-01) | Angder's logo (2027-01-01) | |
 | [D338](decisions.md#d338-ready-for-the-first-cafe-in-cambodia-2027-01-01) | Ready for the first cafe in Cambodia (2027-01-01) | |
+| [D339](decisions.md#d339-table-qr-codes-ready-to-print-2027-01-01) | Table QR codes ready to print (2027-01-01) | |

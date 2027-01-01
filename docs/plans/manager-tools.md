@@ -10,6 +10,7 @@ The counter already knows each person's role at each branch (`GET /api/counter/m
 Counter (signed in, role at this branch)
   └─ Manage (managers and owners; never staff)
        ├─ Tables & QR   /c/<slug>/counter/<branchId>/tables
+       │    └─ Print QR codes   /c/<slug>/counter/<branchId>/print-qr (D339)
        └─ Reports       /c/<slug>/counter/<branchId>/reports
                 ↓
 /api/c/<slug>/counter/<branchId>/…  requireBranchPermission(branch from the path)

@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Table QR codes ready to print (2027-01-01)
+
+- [#478](https://github.com/kimsourly1912/nuk-cafe-admin/pull/478): names on downloaded codes; Print QR codes, 1 to 12 cards to an A4 page, for the admin and a manager; a menu QR; an optional setup step; a picture on shared links (D339). No migration. Not checked: real paper, a real phone, Facebook, Telegram.
+
 ### Ready for the first cafe in Cambodia (2027-01-01)
 
 - [#477](https://github.com/kimsourly1912/nuk-cafe-admin/pull/477): privacy, points and confirmation email wording; a new version loads only when the server answers; Khmer search, names and phone digits; whole names, riel change and dated rates at the counter; a note in place of Google's button in other apps' browsers; an old table scan is asked about (D338, QV2 closed). No migration. Not checked: a real phone, tablet or Khmer keyboard.
