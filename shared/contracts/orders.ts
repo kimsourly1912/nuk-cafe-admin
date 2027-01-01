@@ -1,7 +1,7 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
 import { branchOpeningSchema, branchPauseSchema, publicBranchSchema } from './branches'
-import { cafeSlugParam, counterPath, deleteAtVersion, idempotencyErrors, idempotent, idSchema, nullableString, pageQuerySchema, pageSchema, pathIdParam, withPath } from './common'
+import { cafeSlugParam, counterPath, deleteAtVersion, idempotencyErrors, idempotent, idSchema, nullableString, pageQuerySchema, pageSchema, pathIdParam, timestampSchema, withPath } from './common'
 import { ORDER_SOURCES } from './marketing'
 import { orderReadyAlertSchema, orderReadyLinkSchema } from './notifications'
 import { promotionTagSchema } from './menu-promotions'
@@ -475,7 +475,7 @@ export const recordKhqrReturnSchema = v.strictObject({
   method: v.picklist(RETURN_METHODS, 'Choose how the money went back'),
   currency: v.picklist(KHQR_CURRENCIES, 'Choose the currency given back'),
   amount: v.pipe(v.number('Enter the amount given back'), v.integer('Enter whole cents or riel'), v.minValue(1, 'Enter the amount given back')),
-  returnedAt: v.pipe(v.string(), v.isoTimestamp('Enter when the money went back')),
+  returnedAt: timestampSchema('Enter when the money went back'),
   reference: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(KHQR_RETURN_REFERENCE_MAX, `At most ${KHQR_RETURN_REFERENCE_MAX} characters`))), null),
   note: v.pipe(v.string(), v.trim(), v.nonEmpty('Say why and how the money went back'), v.maxLength(KHQR_RETURN_NOTE_MAX, `At most ${KHQR_RETURN_NOTE_MAX} characters`)),
 })

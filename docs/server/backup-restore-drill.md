@@ -148,6 +148,8 @@ rm -rf "$DRILL"                                          # local baseline and co
 
 Also empty the download folder and the trash if the browser saved a copy. Put the private key back where it lives. Don't leave it in `$DRILL` or Downloads.
 
+The drill never goes live. In a real recovery, the restored database first needs [the steps before it goes live](operations.md#before-a-restored-database-goes-live).
+
 ## Menu photos (D330)
 
 The nightly run copies the photo bucket into `photos/<YYYY-MM>/` ([how](operations.md#menu-photos-d330)). `ops/backup/restore/restore-photos.mjs` copies one month's folder back into a bucket you name. It needs the same **owner approval** as the rest of the drill: the folder holds the cafes' private originals.

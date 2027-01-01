@@ -1,6 +1,7 @@
 import { daysBetween, REPORT_MAX_DAYS } from '#shared/contracts/report-values'
 import { REFUND_DAYS } from '#shared/contracts/order-values'
 import type { ReportSummary } from '#shared/contracts/reports'
+import { isCalendarDate } from '#shared/utils/calendar-date'
 
 /**
  * A report's period: business dates `from` to `to` inclusive (`YYYY-MM-DD`, 04:00 to 04:00 in the
@@ -17,8 +18,6 @@ export const PRESETS: { id: PresetId, label: string }[] = [
   { id: 'last7', label: 'Last 7 days' },
   { id: 'thisMonth', label: 'This month' },
 ]
-
-const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /** A business date moved by whole days: `addDays('2026-10-01', -1)` → `'2026-09-30'`. */
 export function addDays(date: string, days: number): string {
@@ -49,8 +48,7 @@ export function presetOf(period: Period, today: string): PresetId | undefined {
  * `REPORT_MAX_DAYS` days, not after today. Anything else falls back to today.
  */
 export function validPeriod(from: unknown, to: unknown, today: string): Period {
-  if (typeof from !== 'string' || typeof to !== 'string' || !DATE.test(from) || !DATE.test(to)) return { from: today, to: today }
-  if (Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return { from: today, to: today }
+  if (typeof from !== 'string' || typeof to !== 'string' || !isCalendarDate(from) || !isCalendarDate(to)) return { from: today, to: today }
   if (from > to || to > today || daysBetween(from, to) >= REPORT_MAX_DAYS) return { from: today, to: today }
   return { from, to }
 }

@@ -8,7 +8,7 @@ import { backupKeys, dailyKey } from '../../backup/src/backup-keys'
  * next check: the state only moves on once the chat has been told. It also says once when the
  * database passes 6 GB and once at 8 GB (D322): it stops taking orders at 10 GB.
  * Every morning it looks whether last night's backup is in the bucket (D329): the backup tells the
- * chat when it fails, but not when it never starts. On the 1st of a month it looks for that month's
+ * chat when it fails, but not when it never starts. From the 1st of a month it looks for that month's
  * copy too, on its own: one can be there without the other.
  */
 
@@ -315,19 +315,19 @@ async function checkDailyBackup(options: BackupCheckOptions): Promise<WatchState
 }
 
 /**
- * Is this month's copy in the bucket? The backup writes it on the 1st, so it's looked for from 09:00
- * that day; a month the chat was told about is looked for until its copy is there.
+ * Is this month's copy in the bucket? The backup writes it on the 1st, so it's due from 09:00 that day
+ * until the month is settled, also when the watchdog or Telegram was down on the 1st. A month the chat
+ * was told about is looked for until its copy is there.
  */
 async function checkMonthlyBackup(options: BackupCheckOptions): Promise<WatchState> {
   const { state, env, now, report, send } = options
   const { month, day, hour } = cambodiaTime(now)
-  const { settledOn, open } = state.monthlyBackup
   // The name the backup gives it: the second file of its run on the 1st.
   const key = backupKeys(Date.parse(`${month}-01T00:00:00+07:00`))[1]!
   const { watch, look } = await checkCopy({
     watch: state.monthlyBackup,
     period: month,
-    due: settledOn !== month && (day === 1 ? hour >= BACKUP_DUE_HOUR : open),
+    due: state.monthlyBackup.settledOn !== month && (day > 1 || hour >= BACKUP_DUE_HOUR),
     env,
     key,
     kind: 'monthly-backup',

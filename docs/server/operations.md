@@ -336,9 +336,125 @@ Restoring them: [the drill's photo steps](backup-restore-drill.md#menu-photos-d3
 
 Two corrections to the earlier steps here (found 2026-12-03 on a local D1, [drill findings](backup-restore-drill.md#findings) F1): loading the decrypted `.sql` directly with `wrangler d1 execute --file` fails (`no such table`), because D1's dump puts some rows before their parent table and creates indexes last. Local D1 also refuses `PRAGMA integrity_check`, so the drill uses `PRAGMA quick_check` and `PRAGMA foreign_key_check`.
 
-The drill stops at the check. Production cutover or copying recovered rows is a separate recovery operation that the owner approves. **Only if separately approved:** to replace production (the database is gone or ruined), set `PRODUCTION.d1DatabaseId` in `nuxt.config.ts` (and `ops/backup/wrangler.jsonc`) to the restored database's id and deploy. The restored data is only fully usable with production's `NUXT_BETTER_AUTH_SECRET`, `NUXT_BAKONG_ENCRYPTION_KEY` and `NUXT_QR_SECRET` (drill F3). To recover a few rows, copy them from the restored database instead. Anything written after that night's backup is lost; Time Travel may still have it if the old database exists.
+The drill stops at the check. Production cutover or copying recovered rows is a separate recovery operation that the owner approves. **Only if separately approved:** to replace production (the database is gone or ruined), set `PRODUCTION.d1DatabaseId` in `nuxt.config.ts` (and `ops/backup/wrangler.jsonc`) to the restored database's id and deploy, after the steps in [Before a restored database goes live](#before-a-restored-database-goes-live). The restored data is only fully usable with production's `NUXT_BETTER_AUTH_SECRET`, `NUXT_BAKONG_ENCRYPTION_KEY` and `NUXT_QR_SECRET` (drill F3). To recover a few rows, copy them from the restored database instead. Anything written after that night's backup is lost; Time Travel may still have it if the old database exists.
 
 The restore has not been drilled against a real backup yet. Until it has, treat these steps as untested.
+
+##### Before a restored database goes live
+
+A restored database is the whole app as it was that night: who was signed in, and who had access. Do these four steps after the drill's checks pass and **before** the `d1DatabaseId` deploy. They never delete an account, a two-step secret or an order, and each can be run again. `wr` is the drill's [Wrangler shortcut](backup-restore-drill.md#prerequisites-owner); `<restored>` and `<old>` are database names. Run each block with `wr d1 execute <database> --remote --command="$(cat step.sql)"` (with the `=`: a block may start with `--`; `--file` prints no rows from a remote database). The lists hold personal data: keep them in the drill's folder and delete them with it.
+
+**1. End every session and every pending request**, on the restored database:
+
+```sql
+DELETE FROM session;
+DELETE FROM verification;
+```
+
+`verification` holds password-reset links, sign-ins waiting for a two-step code and unfinished Google sign-ins. Everyone signs in again; a guest starts as a new guest and no longer sees their earlier orders. An email queued before the backup may still arrive with a reset link that no longer works.
+
+**2. Read what changed after the backup**, on the old database if it still answers. Put the file's date in place of `2026-01-31` everywhere; it starts at that day's midnight in Cambodia, so a change from just before the backup may be listed too, which is harmless.
+
+```sql
+-- Bans in force now.
+SELECT id AS user_id, email, ban_reason, ban_expires FROM user
+WHERE banned = 1 AND (ban_expires IS NULL OR ban_expires > unixepoch() * 1000);
+
+-- Staff and owners removed, or their access changed. access_now is empty for someone removed.
+SELECT c.cafe_id, c.user_id, c.action, m.role AS access_now FROM (
+  SELECT tenant_id AS cafe_id, target_id AS user_id, action, at FROM audit_events
+  WHERE action IN ('staff.disable', 'staff.access.update')
+  UNION ALL
+  SELECT target_id, json_extract(metadata, CASE action WHEN 'tenant.owner.remove' THEN '$.ownerId' ELSE '$.fromId' END), action, at FROM audit_events
+  WHERE action IN ('tenant.owner.remove', 'tenant.owner.transfer')
+) c LEFT JOIN member m ON m.organization_id = c.cafe_id AND m.user_id = c.user_id
+WHERE c.at >= unixepoch('2026-01-31 00:00:00', '-7 hours') * 1000 ORDER BY c.at;
+
+-- Passwords reset or changed.
+SELECT user_id FROM account
+WHERE provider_id = 'credential' AND updated_at >= unixepoch('2026-01-31 00:00:00', '-7 hours') * 1000
+  AND created_at < unixepoch('2026-01-31 00:00:00', '-7 hours') * 1000 + 86400000;
+
+-- Accounts deleted, their earlier guests included.
+SELECT id AS user_id FROM user WHERE anonymized_at >= unixepoch('2026-01-31 00:00:00', '-7 hours') * 1000;
+```
+
+**If the old database can't be read:** take the bans from the platform team, and ask every cafe's owner to check **Staff** before their team signs in. Cloudflare's Email Sending log has the addresses that got a password reset or an account-deleted email (an account with an unconfirmed email got none). This finds their ids on the restored database, guests that joined the account included:
+
+```sql
+SELECT id AS user_id, email FROM user WHERE email IN ('<email>', '<email>')
+UNION
+SELECT g.id, u.email FROM user u
+JOIN audit_events a ON a.actor_id = u.id AND a.action = 'identity.guest.link'
+JOIN user g ON g.id = a.target_id AND g.is_anonymous = 1
+WHERE u.email IN ('<email>', '<email>');
+```
+
+That log doesn't show a password changed while signed in or given by a manager. If the list may be incomplete, clear every password: the **Passwords** statement in step 3 without its `AND user_id IN (…)`.
+
+**3. Repeat them on the restored database**, with the ids from step 2. Leave out a statement whose list is empty. An id that isn't there changes nothing.
+
+```sql
+-- Bans: one statement per person. The end is in milliseconds, or NULL.
+UPDATE user SET banned = 1, ban_reason = '<reason>', ban_expires = <end or NULL>, updated_at = unixepoch() * 1000
+WHERE id = '<banned user id>';
+
+-- Staff and owners: all their access to that cafe.
+DELETE FROM branch_staff WHERE (tenant_id, user_id) IN (VALUES ('<cafe id>', '<staff user id>'), ('<cafe id>', '<staff user id>'));
+DELETE FROM member WHERE (organization_id, user_id) IN (VALUES ('<cafe id>', '<staff user id>'), ('<cafe id>', '<staff user id>'));
+
+-- Passwords: the one from the backup stops working. The account stays.
+UPDATE account SET password = NULL, updated_at = unixepoch() * 1000
+WHERE provider_id = 'credential' AND user_id IN ('<reset user id>', '<reset user id>');
+
+-- Deleted accounts: emptied again. The account's row and its orders stay.
+UPDATE user SET name = CASE WHEN is_anonymous = 1 THEN 'Guest' ELSE 'Deleted account' END,
+  email = CASE WHEN is_anonymous = 1 THEN email ELSE 'deleted-' || id || '@anonymous.invalid' END,
+  email_verified = 0, image = NULL, anonymized_at = unixepoch() * 1000, updated_at = unixepoch() * 1000
+WHERE anonymized_at IS NULL AND id IN ('<deleted user id>', '<deleted user id>');
+```
+
+Then this block, as it is. It finishes the deletions for every account marked deleted:
+
+```sql
+UPDATE account SET account_id = 'deleted-' || id, password = NULL, access_token = NULL, refresh_token = NULL, id_token = NULL, updated_at = unixepoch() * 1000
+WHERE user_id IN (SELECT id FROM user WHERE anonymized_at IS NOT NULL);
+DELETE FROM branch_staff WHERE user_id IN (SELECT id FROM user WHERE anonymized_at IS NOT NULL);
+DELETE FROM member WHERE user_id IN (SELECT id FROM user WHERE anonymized_at IS NOT NULL);
+DELETE FROM workspace_visits WHERE user_id IN (SELECT id FROM user WHERE anonymized_at IS NOT NULL);
+DELETE FROM usage_daily WHERE scope = 'customer' AND scope_id IN (SELECT id FROM user WHERE anonymized_at IS NOT NULL);
+UPDATE customer_profiles SET phone = NULL, marketing_opt_in = 0, anonymized_at = unixepoch() * 1000
+WHERE anonymized_at IS NULL AND user_id IN (SELECT id FROM user WHERE anonymized_at IS NOT NULL);
+UPDATE cafe_requests SET status = 'withdrawn', version = version + 1, updated_at = unixepoch() * 1000
+WHERE status = 'pending' AND user_id IN (SELECT id FROM user WHERE anonymized_at IS NOT NULL);
+UPDATE cafe_requests SET contact_phone = NULL, note = NULL, applicant_message = NULL
+WHERE user_id IN (SELECT id FROM user WHERE anonymized_at IS NOT NULL);
+UPDATE order_ready_alerts SET chat_id = NULL, code_hash = NULL, subscription_id = NULL, claim_token = NULL, claim_until = NULL, retry_at = NULL
+WHERE order_id IN (SELECT o.id FROM orders o JOIN user u ON u.id = o.customer_id WHERE u.anonymized_at IS NOT NULL);
+UPDATE notification_deliveries SET message = json_set(message, '$.html', 'Order of a deleted account')
+WHERE kind IN ('new_order', 'payment') AND substr(dedupe_key, length(kind) + 2) IN
+  (SELECT o.id FROM orders o JOIN user u ON u.id = o.customer_id WHERE u.anonymized_at IS NOT NULL);
+```
+
+**4. Check** on the restored database. Every number must be 0:
+
+```sql
+SELECT (SELECT count(*) FROM session) AS sessions,
+  (SELECT count(*) FROM verification) AS pending_requests,
+  (SELECT count(*) FROM account a JOIN user u ON u.id = a.user_id WHERE u.anonymized_at IS NOT NULL AND (a.password IS NOT NULL OR a.account_id <> 'deleted-' || a.id)) AS deleted_with_sign_in,
+  (SELECT count(*) FROM member m JOIN user u ON u.id = m.user_id WHERE u.anonymized_at IS NOT NULL) AS deleted_with_access,
+  (SELECT count(*) FROM orders o JOIN user u ON u.id = o.customer_id WHERE u.anonymized_at IS NOT NULL AND o.guest_name IS NOT NULL) AS deleted_with_guest_name,
+  (SELECT count(*) FROM user WHERE anonymized_at IS NULL AND id IN ('<deleted user id>', '<deleted user id>')) AS not_deleted,
+  (SELECT count(*) FROM user WHERE coalesce(banned, 0) = 0 AND id IN ('<banned user id>')) AS not_banned,
+  (SELECT count(*) FROM member WHERE (organization_id, user_id) IN (VALUES ('<cafe id>', '<staff user id>'), ('<cafe id>', '<staff user id>'))) AS not_removed,
+  (SELECT count(*) FROM account WHERE provider_id = 'credential' AND password IS NOT NULL AND user_id IN ('<reset user id>', '<reset user id>')) AS old_password;
+```
+
+Then deploy. If the old app still answered while you worked, run step 2 on the old database once more after the deploy and repeat step 3 for the new names (a session of theirs ends with `DELETE FROM session WHERE user_id = '<user id>'`).
+
+By hand afterwards: someone whose password was cleared uses **Forgot password**, or a manager gives them a new one. Someone whose access only changed (`access_now` isn't empty) is given it again in **Staff**. A cafe left without an owner gets one in the console, which is also where to lift the ban of anyone unbanned since the backup and to look at two-step sign-in someone turned off or set up again since.
+
+The SQL was checked on 2026-12-31 on a local D1 made from the migrations, with made-up rows. It has not run on a real backup.
 
 #### Moving the backups to a separate account (later)
 
@@ -572,7 +688,7 @@ Included in Workers Paid; nothing extra (checked against Cloudflare's pricing on
 
 Once a day, from 09:00 Cambodia time, the watchdog looks whether last night's `daily/` file is in `angder-backups` and isn't empty (D329). It asks for the file's size only: its code never reads, writes or deletes one. The backup and the watchdog take the file's name from the same place, `ops/backup/src/backup-keys.ts`.
 
-On the 1st of a month it looks from 09:00 for that month's `monthly/` file too, on its own: either copy can be there without the other. Its messages start with **MONTHLY** and mean the same, once per month. Once told, it keeps looking until the month's copy is there.
+From 09:00 on the 1st of a month until it has an answer, it looks for that month's `monthly/` file too, on its own: either copy can be there without the other. Its messages start with **MONTHLY** and mean the same, once per month. Once told, it keeps looking until the month's copy is there.
 
 | Message | Meaning | Do |
 |---|---|---|

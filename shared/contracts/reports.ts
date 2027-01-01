@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { cafeSlugParam, counterPath, idempotencyErrors, idempotent, nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pathIdParam, textFileDownload, withPath, withPathPipe } from './common'
+import { cafeSlugParam, calendarDateSchema, counterPath, idempotencyErrors, idempotent, nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pathIdParam, textFileDownload, withPath, withPathPipe } from './common'
 import { REPORT_DESTINATION_UNAVAILABLE, REPORT_PREVIEW_CHANGED, reportMessagePreviewSchema, reportPreviewInputSchema, reportSentSchema, sendReportSchema, telegramDestinationSchema } from './notifications'
 import { CANCEL_REASONS as CANCEL_REASON_VALUES, ORDER_STATUSES, ORDER_TYPES, PAYMENT_METHODS, recordedKhqrAmountSchema, REFUND_DAYS, refundOrderSchema, RETURN_METHODS } from './orders'
 import { daysBetween, REPORT_MAX_DAYS } from './report-values'
@@ -16,7 +16,7 @@ export * from './report-values'
 /** How many best sellers the Summary lists. */
 export const REPORT_BEST_SELLERS = 5
 
-const businessDate = v.pipe(v.string(), v.isoDate('A date like 2026-09-30'))
+const businessDate = calendarDateSchema('A date like 2026-09-30')
 
 /** The branch and the business dates, `from` to `to` inclusive. */
 const periodEntries = {

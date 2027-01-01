@@ -557,6 +557,24 @@ describe('checkout state at commit', () => {
       expect(await orderCount()).toBe(1)
     })
 
+    it('answers with the order the same key placed during the last try', async () => {
+      const key = crypto.randomUUID()
+      let other: Awaited<ReturnType<typeof place>> | undefined
+      const { on, tries } = everyCheckoutCommit(attempt => createCategory(db, admin, { name: `Tea ${attempt}`, description: '', parentId: null, availabilityRuleIds: [] }))
+      const batch = on.batch.bind(on)
+      on.batch = (async (statements: Parameters<Db['batch']>[0]) => {
+        try {
+          return await batch(statements)
+        }
+        finally {
+          if (tries.length === 3) other ??= await place(sokha, {}, NOON, key)
+        }
+      }) as unknown as Db['batch']
+      expect(await place(sokha, {}, NOON, key, on)).toEqual({ orderId: other!.orderId, replayed: true })
+      expect(tries).toEqual(['refused', 'refused', 'refused'])
+      expect(await orderCount()).toBe(1)
+    })
+
     it('answers with the order the same key placed meanwhile, not with the limit that order reached', async () => {
       await place(sokha)
       const key = crypto.randomUUID()

@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { cafeSlugParam, deleteAtVersion, idempotent, idSchema, nameSchema, pathIdParam, textSchema, versionSchema, withPath, withPathPipe } from './common'
+import { cafeSlugParam, calendarDateSchema, deleteAtVersion, idempotent, idSchema, nameSchema, pathIdParam, textSchema, versionSchema, withPath, withPathPipe } from './common'
 import type { OrderSource } from './marketing'
 import { createPostsSchema, marketingPostSchema } from './marketing'
 
@@ -90,7 +90,7 @@ export const publicPromotionSchema = v.object({
 })
 export type PublicPromotion = v.InferOutput<typeof publicPromotionSchema>
 
-const date = v.pipe(v.string(), v.isoDate('A date like 2026-10-15'))
+const date = calendarDateSchema('A date like 2026-10-15')
 
 const discountSchema = v.variant('kind', [
   v.strictObject({

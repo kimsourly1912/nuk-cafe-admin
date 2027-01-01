@@ -47,6 +47,9 @@ describe('report periods', () => {
     expect(validPeriod('2026-06-29', today, today)).toEqual({ from: today, to: today }) // 94 days
     expect(validPeriod('2026-06-30', today, today)).toEqual({ from: '2026-06-30', to: today }) // 93 days
     expect(validPeriod('30/09/2026', today, today)).toEqual({ from: today, to: today })
+    // 31 September isn't a day; `Date` would read it as 1 October.
+    expect(validPeriod('2026-09-31', '2026-10-05', '2026-10-05')).toEqual({ from: '2026-10-05', to: '2026-10-05' })
+    expect(validPeriod('2026-09-01', '2026-09-31', '2026-10-05')).toEqual({ from: '2026-10-05', to: '2026-10-05' })
   })
 
   it('says what the change compares with', () => {

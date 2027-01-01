@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pageSchema } from './common'
+import { calendarDateSchema, nullableString, optionalEnumParam, optionalParam, pageQuerySchema, pageSchema } from './common'
 import { planValuesSchema } from './plans'
 import { cafeRefSchema, tenantCountsSchema } from './tenants'
 
@@ -38,7 +38,7 @@ export const PLATFORM_ACTIONS = [
 ] as const
 export type PlatformAction = typeof PLATFORM_ACTIONS[number]
 
-const isoDate = v.pipe(v.string(), v.isoDate('A date like 2026-10-19'))
+const day = calendarDateSchema('A date like 2026-10-19')
 
 /**
  * `GET /api/platform/activity`: newest first. `from` and `to` are dates in the platform's time
@@ -49,8 +49,8 @@ export const activityQuerySchema = v.pipe(v.object({
   actorId: optionalParam(v.pipe(v.string(), v.uuid())),
   tenantId: optionalParam(v.pipe(v.string(), v.maxLength(64))),
   action: optionalEnumParam(PLATFORM_ACTIONS),
-  from: optionalParam(isoDate),
-  to: optionalParam(isoDate),
+  from: optionalParam(day),
+  to: optionalParam(day),
 }), v.check(query => !query.from || !query.to || query.from <= query.to, 'The start must not be after the end'))
 export type ActivityQuery = v.InferOutput<typeof activityQuerySchema>
 
