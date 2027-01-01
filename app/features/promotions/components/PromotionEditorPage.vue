@@ -32,8 +32,10 @@ const today = localToday()
 const { create, update } = usePromotionMutations()
 const { data: list } = usePromotionList()
 const { data: branches } = useBranchOptions()
-const { data: menuItems, loading: itemsLoading } = usePromotionMenuItems()
-const { data: categories } = useCategoryOptions()
+const itemsQuery = usePromotionMenuItems()
+const { data: menuItems } = itemsQuery
+const categoriesQuery = useCategoryOptions()
+const { data: categories } = categoriesQuery
 
 /** The saved promotion this draft is based on (its version is what Save names); none for a new one. */
 const saved = shallowRef<Promotion>()
@@ -83,8 +85,18 @@ const itemsById = computed(() => new Map((menuItems.value ?? []).map(i => [i.id,
 const chosenCategories = computed(() => state.categoryIds.map(id => ({ id, name: categoryNames.value.get(id) ?? saved.value?.categories.find(c => c.id === id)?.name ?? 'Unknown category' })))
 const chosenItems = computed(() => state.itemIds.map(id => ({ id, name: itemsById.value.get(id)?.name ?? saved.value?.items.find(i => i.id === id)?.name ?? 'Unknown item' })))
 
+// The picker keeps only what it can see, so it opens on two whole lists or not at all: from half of
+// them, Done would drop chosen items. What was really removed from the menu still drops out.
+const listsReady = computed(() => itemsQuery.status.value === 'success' && categoriesQuery.status.value === 'success')
+const listsLoading = computed(() => itemsQuery.pending.value || categoriesQuery.pending.value)
+const listsError = computed(() => itemsQuery.error.value ?? categoriesQuery.error.value)
+function retryLists() {
+  for (const query of [itemsQuery, categoriesQuery]) if (query.error.value) void query.refresh()
+}
+
 const targetsModal = useOverlay().create(PromotionTargetsModal)
 async function chooseTargets() {
+  if (!listsReady.value) return
   const chosen = await targetsModal.open({ tree: tree.value, itemIds: state.itemIds, categoryIds: state.categoryIds }).result
   if (!chosen) return
   state.itemIds = chosen.itemIds
@@ -534,6 +546,13 @@ useSubmitShortcut(() => submit(!isDraft.value))
                   v-if="state.scope === 'selected'"
                   name="itemIds"
                 >
+                  <ApiErrorAlert
+                    v-if="listsError"
+                    :error="listsError"
+                    title="Could not load the menu to choose from"
+                    class="mb-3"
+                    @retry="retryLists()"
+                  />
                   <div
                     v-if="!chosenCategories.length && !chosenItems.length"
                     class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-accented p-6 text-center"
@@ -544,7 +563,8 @@ useSubmitShortcut(() => submit(!isDraft.value))
                     <UButton
                       label="Choose items"
                       icon="i-lucide-list-checks"
-                      :loading="itemsLoading"
+                      :loading="listsLoading"
+                      :disabled="!listsReady"
                       @click="chooseTargets()"
                     />
                   </div>
@@ -600,7 +620,8 @@ useSubmitShortcut(() => submit(!isDraft.value))
                       icon="i-lucide-list-checks"
                       color="neutral"
                       variant="outline"
-                      :loading="itemsLoading"
+                      :loading="listsLoading"
+                      :disabled="!listsReady"
                       @click="chooseTargets()"
                     />
                   </div>

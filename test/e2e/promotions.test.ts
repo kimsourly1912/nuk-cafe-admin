@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { MarketingPost } from '../../shared/contracts/marketing'
 import type { Promotion, PromotionResults } from '../../shared/contracts/menu-promotions'
 import { AIRPORT, failures, MENU_COFFEE, MENU_TEA, menuItemSummaryOf, mockApi, MockFailure, pageOf, RIVERSIDE, setupE2e, toast } from './support/mock-api'
+import type { MockHandler } from './support/mock-api'
 import { allowBrowserProblems } from './support/browser-problems'
 import { HIDDEN_PHOTO_DATA, photoWithHiddenData, uploadedImage } from './support/uploads'
 
@@ -58,6 +59,9 @@ interface Options {
   posts?: MarketingPost[]
   /** The first create: saved with its reply lost, or never reaching the server. */
   firstCreate?: 'reply-lost' | 'not-received'
+  /** The menu the picker chooses from, when it isn't there at once. */
+  items?: MockHandler
+  categories?: MockHandler
 }
 
 async function open(path: string, options: Options = {}) {
@@ -129,7 +133,8 @@ async function open(path: string, options: Options = {}) {
       store.delete(idOf(u))
       return null
     },
-    'GET /admin/menu/items': () => pageOf([LATTE, GREEN], 1, 100),
+    'GET /admin/menu/items': options.items ?? (() => pageOf([LATTE, GREEN], 1, 100)),
+    ...(options.categories && { 'GET /admin/menu/categories': options.categories }),
     'GET /admin/branches/options': () => [RIVERSIDE],
     'POST /admin/media': () => ({ id: 'asset-9', url: '/media/asset-9.png', mimeType: 'image/png', byteSize: 100 }),
   })
@@ -535,6 +540,56 @@ describe('Promotions', () => {
     await toast(page, 'Draft "Tea time" deleted').waitFor()
     expect(sent).toEqual([{ method: 'DELETE', path: 'promo-3', version: '1', body: null }])
     await expect.poll(() => card(page, 'Tea time').count()).toBe(0)
+  })
+
+  describe('choosing items before the menu is there', () => {
+    const CHOSEN = promotionOf('promo-5', 'Morning deal', { status: 'draft', phase: 'draft', items: [{ id: LATTE.id, name: 'Latte', status: 'active' }], categories: [{ id: MENU_TEA.id, name: 'Tea', status: 'active' }] })
+    const change = (page: Page) => page.getByRole('button', { name: 'Change', exact: true })
+
+    it('a list that failed says so with Retry, and the picker opens only after it, with everything chosen', async () => {
+      allowBrowserProblems(/GET \/api\/c\/nuk\/admin\/menu\/items\?.* → 500/)
+      let down = true
+      const { page } = await open('/admin/promotions/promo-5/edit', {
+        promotions: [CHOSEN],
+        items: () => {
+          if (down) throw failures.server()
+          return pageOf([LATTE, GREEN], 1, 100)
+        },
+      })
+      await page.getByText('Could not load the menu to choose from').waitFor()
+      expect(await change(page).isDisabled()).toBe(true)
+      down = false
+      await page.getByRole('button', { name: 'Retry' }).click()
+      await change(page).click()
+      const picker = page.getByRole('dialog', { name: 'Choose what\'s included' })
+      await picker.getByRole('button', { name: 'Done' }).click()
+      await picker.waitFor({ state: 'hidden' })
+      const included = page.getByRole('list', { name: 'Included' })
+      await included.getByText('Latte').waitFor()
+      await included.getByText('Tea').waitFor()
+      expect(await page.getByText('Could not load the menu to choose from').count()).toBe(0)
+    })
+
+    it('waits for the categories', async () => {
+      const loaded = Promise.withResolvers<undefined>()
+      const { page } = await open('/admin/promotions/promo-5/edit', {
+        promotions: [CHOSEN],
+        categories: async () => {
+          await loaded.promise
+          return [MENU_COFFEE, MENU_TEA]
+        },
+      })
+      try {
+        await change(page).waitFor()
+        await page.waitForLoadState('load')
+        expect(await change(page).isDisabled()).toBe(true)
+      }
+      finally {
+        loaded.resolve(undefined)
+      }
+      await change(page).click()
+      await page.getByRole('dialog', { name: 'Choose what\'s included' }).getByText('2 items included · 1 whole category').waitFor()
+    })
   })
 
   it('asks before leaving the editor with changes', async () => {
