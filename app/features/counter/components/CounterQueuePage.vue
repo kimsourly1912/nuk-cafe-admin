@@ -11,6 +11,8 @@
  * tap says so (D150). An order arriving, moving to another column or leaving slides in and out
  * (D263); searching, changing tab or branch shows the new cards at once.
  *
+ * New order (D339) makes one for a customer at the counter; it comes back here with the payment open.
+ *
  * From `sm` the board fills the screen and each column scrolls under its title and count, so all
  * three stay in sight (D269); on phones the page scrolls and the tabs stick under the header.
  *
@@ -25,6 +27,7 @@ import { useCounterQueue } from '../composables/useCounterQueue'
 import { useCounterSession } from '../composables/useCounterSession'
 import type { ColumnId } from '../utils/counter'
 import { COLUMNS, lastUpdatedText, matchesSearch, queueLongStale, queueTitle, repeatedNumbers } from '../utils/counter'
+import { newOrderBlocked } from '../utils/new-order'
 import CounterCancelModal from './CounterCancelModal.vue'
 import CounterHeader from './CounterHeader.vue'
 import CounterOrderCard from './CounterOrderCard.vue'
@@ -58,6 +61,14 @@ const pauseDetail = computed(() => [pause.value?.pausedByName && `By ${pause.val
 // The platform paused the whole cafe (D323), or the branch is over its plan (D328): the header says so; no order can arrive.
 const { paused: cafePaused } = useCafePause()
 const finishing = computed(() => cafePaused.value || isBranchLocked(branchId.value))
+
+// An order for a customer without a phone (D339). Online orders being paused doesn't stop it.
+const newOrderReason = computed(() => newOrderBlocked({
+  cafePaused: cafePaused.value,
+  locked: isBranchLocked(branchId.value),
+  openNow: opening.value?.openNow ?? null,
+  opensText: closedNote.value,
+}))
 
 const { isCompact } = useLayoutContext()
 const actions = useCounterActions(branchId, () => queue.value?.orders ?? [])
@@ -166,7 +177,30 @@ useSeoMeta({ robots: 'noindex' })
         :branch-id="branchId"
         current="queue"
         :finished-count="queue?.finishedToday ?? null"
-      />
+      >
+        <template
+          v-if="can(branchId, 'order:create')"
+          #actions
+        >
+          <p
+            v-if="newOrderReason"
+            id="new-order-reason"
+            class="text-sm text-muted"
+          >
+            {{ newOrderReason }}
+          </p>
+          <!-- Outlined: on the queue the solid primary is the card's Take payment (ui §9). -->
+          <UButton
+            :to="newOrderReason || !queue ? undefined : tenantPath(`/counter/${branchId}/new`)"
+            label="New order"
+            icon="i-lucide-plus"
+            variant="outline"
+            :disabled="!!newOrderReason || !queue"
+            :aria-describedby="newOrderReason ? 'new-order-reason' : undefined"
+            class="justify-center max-sm:flex-1"
+          />
+        </template>
+      </CounterViewSwitch>
       <div
         v-if="opening && !opening.openNow"
         class="px-4 pt-3"

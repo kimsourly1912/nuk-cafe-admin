@@ -33,7 +33,7 @@ import { useCounterAttempts } from '../composables/useCounterAttempts'
 import type { CommandFailure } from '../utils/counter'
 import { khqrAmountText, khqrReceivedText } from '../utils/khqr'
 import CounterKhqr from './CounterKhqr.vue'
-import { changeDue, commandFailure, customerName, dollarChangeText, dollarsReceived, orderNumber, orderTypeText, PAYMENT_METHOD_LABELS, paymentText, rateSetText, rielQuickAmounts, settlesEarlierTry, usdQuickAmounts } from '../utils/counter'
+import { changeDue, commandFailure, customerName, dollarChangeText, dollarsReceived, orderKindText, orderNumber, orderTypeText, PAYMENT_METHOD_LABELS, paymentText, rateSetText, rielQuickAmounts, settlesEarlierTry, usdQuickAmounts } from '../utils/counter'
 
 const props = defineProps<{
   actions: ReturnType<typeof useCounterActions>
@@ -330,7 +330,7 @@ const busy = computed(() => (props.order ? props.actions.isBusy(props.order) : f
     v-model:open="open"
     v-bind="overlayProps"
     :title="order ? `Order ${orderNumber(order)}` : 'Order'"
-    :description="order ? `${orderTypeText(order)} · ${order.customer.name}` : undefined"
+    :description="order ? `${orderKindText(order)} · ${order.customer.name}` : undefined"
     :ui="{ body: 'space-y-5', footer: 'flex-col items-stretch gap-2' }"
   >
     <template #title>
@@ -348,6 +348,7 @@ const busy = computed(() => (props.order ? props.actions.isBusy(props.order) : f
         class="flex flex-wrap gap-x-1"
       >
         <span class="max-w-full truncate">{{ customerName(order.customer.name) }}</span>
+        <span v-if="order.madeAtCounter">· Counter order</span>
         <span>· placed {{ formatTime(order.placedAt) }}</span>
         <span v-if="showBusinessDate">· Business day · {{ order.businessDate }}</span>
       </span>

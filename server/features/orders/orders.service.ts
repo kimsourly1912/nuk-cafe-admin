@@ -1,4 +1,3 @@
-import type { SQL } from 'drizzle-orm'
 import type { OrderSource } from '#shared/contracts/marketing'
 import type { CancelledBy, CancelMyOrderInput, CancelReason, OrderCancellation, CustomerOrders, CreateCounterOrderInput, CustomerOrdersQuery, Order, OrderSummary, PlaceOrderInput } from '#shared/contracts/orders'
 import type { PublicMenuCategory } from '#shared/contracts/public-menu'
@@ -59,8 +58,8 @@ function categoriesOfItems(categories: PublicMenuCategory[]): Map<string, { id: 
 
 /** What a try's batch needs to know about whose order it is, and the statements only that kind has. */
 interface Buyer {
-  customerId: string | SQL<string>
-  guestName: string | SQL<string | null> | null
+  customerId: repo.NewOrder['customerId']
+  guestName: repo.NewOrder['guestName']
   placedBy: string | null
   /** Before the order is inserted. */
   before: Statement[]

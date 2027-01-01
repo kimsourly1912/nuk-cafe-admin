@@ -19,7 +19,11 @@ import type { ResolvedCart } from '../utils/cart'
 import { MAX_LINE_QUANTITY } from '../utils/cart'
 import AnimatedHeight from './AnimatedHeight.vue'
 
-const props = defineProps<{ cart: ResolvedCart }>()
+const props = withDefaults(defineProps<{
+  cart: ResolvedCart
+  /** At the counter the order is a customer's, not the reader's (D339). */
+  emptyTitle?: string
+}>(), { emptyTitle: 'Your order is empty' })
 const emit = defineEmits<{
   'set-quantity': [key: string, quantity: number]
   'set-note': [key: string, note: string]
@@ -96,7 +100,7 @@ function removeNote(line: ResolvedCart['lines'][number]) {
           class="size-8 text-dimmed"
         />
         <p class="font-medium text-highlighted">
-          Your order is empty
+          {{ emptyTitle }}
         </p>
         <p class="text-sm text-muted">
           Add items from the menu.

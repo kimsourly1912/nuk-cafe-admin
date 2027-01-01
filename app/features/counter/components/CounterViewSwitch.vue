@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Queue | Finished today (24) (step 10.2, D117, the owner's frames): two links, one per page, so
- * each view has its own address and Back works. The business day's start is noted beside it.
+ * each view has its own address and Back works. The business day's start is noted beside it, where
+ * there's room; the queue adds New order (`actions`, D339).
  */
 const tenantPath = useTenantPath()
 
@@ -36,8 +37,11 @@ const views = computed(() => [
         class="justify-center max-sm:flex-1"
       />
     </nav>
-    <p class="text-sm text-muted max-sm:hidden">
-      Today · Business day starts at 4:00 AM
-    </p>
+    <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 max-sm:w-full">
+      <p class="text-sm text-muted max-lg:hidden">
+        Today · Business day starts at 4:00 AM
+      </p>
+      <slot name="actions" />
+    </div>
   </div>
 </template>

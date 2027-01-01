@@ -3,6 +3,7 @@ import type { CounterOrder, CounterPayment, ExchangeRate, OrderStatus, PaymentMe
 import { roundUpRiel, toRiel } from '#shared/contracts/order-values'
 import { ApiError } from '~/utils/api-error'
 import { formatDate, formatDateTime, formatTime } from '~/utils/date-format'
+import { foldText } from '~/utils/text'
 
 /**
  * The counter's pure rules (step 6.3b, D102): the board's columns, what a card says, the change
@@ -31,6 +32,10 @@ export const COLUMNS: Column[] = [
 export const orderNumber = (order: Pick<CounterOrder, 'pickupNumber'>) => String(order.pickupNumber).padStart(3, '0')
 
 /** "Pickup" or "Dine-in · Table T01". */
+/** The order type, after "Counter order" for one staff made (D339). */
+export const orderKindText = (order: Pick<CounterOrder, 'orderType' | 'table' | 'madeAtCounter'>) =>
+  order.madeAtCounter ? `Counter order · ${orderTypeText(order)}` : orderTypeText(order)
+
 export function orderTypeText(order: Pick<CounterOrder, 'orderType' | 'table'>): string {
   if (order.orderType !== 'dine_in' || !order.table) return 'Pickup'
   return `Dine-in · ${/^table\b/i.test(order.table.label) ? order.table.label : `Table ${order.table.label}`}`
@@ -91,18 +96,22 @@ export interface OrderSeen {
   keepUntil: number
 }
 
-/** Update only on a successful, complete queue snapshot. Never age out an order still on screen. */
-export function trackQueueOrders(previous: ReadonlyMap<string, OrderSeen> | null, orders: CounterOrder[], now: number) {
+/**
+ * Update only on a successful, complete queue snapshot. Never age out an order still on screen.
+ * `madeHere`: orders this device made itself (D339), which are neither new nor announced on it.
+ */
+export function trackQueueOrders(previous: ReadonlyMap<string, OrderSeen> | null, orders: CounterOrder[], now: number, madeHere: ReadonlySet<string> = new Set()) {
   const history = new Map<string, OrderSeen>()
   let arrived = false
   for (const order of orders) {
     const seen = previous?.get(order.id)
     const unpaid = order.status === 'awaiting_payment'
-    if (previous && !seen && unpaid) arrived = true
+    const isNews = previous !== null && !madeHere.has(order.id)
+    if (isNews && !seen && unpaid) arrived = true
     // A briefly missing card keeps its original badge time. An unpaid order can reappear in
     // To pay only until its deadline, so suppress a second chime throughout that window.
     history.set(order.id, {
-      firstSeen: seen?.firstSeen ?? (previous ? now : 0),
+      firstSeen: seen?.firstSeen ?? (isNews ? now : 0),
       keepUntil: unpaid ? Math.max(now + NEW_FOR_MS, Date.parse(order.paymentDueAt)) : now + NEW_FOR_MS,
     })
   }
@@ -127,9 +136,9 @@ export function repeatedNumbers(orders: Pick<CounterOrder, 'pickupNumber'>[]) {
 
 /** Matches an order by its number ("42", "042") or the customer's name. */
 export function matchesSearch(order: Pick<CounterOrder, 'pickupNumber' | 'customer'>, query: string): boolean {
-  const q = query.trim().toLowerCase()
+  const q = foldText(query).trim()
   if (!q) return true
-  if (order.customer.name.toLowerCase().includes(q)) return true
+  if (foldText(order.customer.name).includes(q)) return true
   return /^\d+$/.test(q) && (order.pickupNumber === Number(q) || orderNumber(order).includes(q))
 }
 

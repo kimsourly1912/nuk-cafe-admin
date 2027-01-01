@@ -11,7 +11,7 @@ import type { OrderStatus, OrderType, PaymentMethod } from '#shared/contracts/or
 import type { OrderHistoryRow, PaymentState } from '#shared/contracts/reports'
 import { useOrderHistory, useReportDownload, useReportScope } from '../composables/useReports'
 import { useReportSurface } from '../composables/useReportSurface'
-import { METHOD_LABELS, orderNumber, orderTypeText, PAYMENT_LABELS, paymentBadge, PROGRESS_LABELS, progressBadge, stampIn, TYPE_LABELS } from '../utils/display'
+import { METHOD_LABELS, orderNumber, orderKindText, PAYMENT_LABELS, paymentBadge, PROGRESS_LABELS, progressBadge, stampIn, TYPE_LABELS } from '../utils/display'
 import OrderDetailPanel from './OrderDetailPanel.vue'
 import ReportDefinitions from './ReportDefinitions.vue'
 import ReportHeader from './ReportHeader.vue'
@@ -301,7 +301,7 @@ const zone = computed(() => data.value?.branch.timeZone ?? branch.value?.timeZon
                 <span class="flex w-full min-w-0 items-start justify-between gap-3">
                   <span class="flex min-w-0 flex-col gap-1">
                     <span class="font-semibold text-highlighted tabular-nums">{{ orderNumber(order.pickupNumber) }}
-                      <span class="font-normal text-muted">· {{ orderTypeText(order) }}</span>
+                      <span class="font-normal text-muted">· {{ orderKindText(order) }}</span>
                     </span>
                     <span class="text-xs font-normal text-muted">{{ stampIn(order.placedAt, zone) }}</span>
                     <span class="flex flex-wrap gap-1">
@@ -375,7 +375,7 @@ const zone = computed(() => data.value?.branch.timeZone ?? branch.value?.timeZon
               {{ stampIn(row.original.placedAt, zone) }}
             </template>
             <template #orderType-cell="{ row }">
-              {{ orderTypeText(row.original) }}
+              {{ orderKindText(row.original) }}
             </template>
             <template #payment-cell="{ row }">
               <UBadge
