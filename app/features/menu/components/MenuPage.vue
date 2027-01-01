@@ -317,7 +317,7 @@ watch(detailOpen, (open) => {
       ref="header"
       class="sticky top-0 z-30 border-b border-default bg-default"
     >
-      <div class="mx-auto flex h-16 max-w-7xl items-center max-sm:h-14 gap-2 px-4 sm:gap-3">
+      <div class="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 max-sm:h-14 sm:gap-3">
         <template v-if="searching">
           <UButton
             icon="i-lucide-arrow-left"
@@ -356,7 +356,7 @@ watch(detailOpen, (open) => {
               >
                 <button
                   type="button"
-                  class="flex max-w-full items-center gap-1.5 text-xs text-muted sm:hidden"
+                  class="relative flex max-w-full items-center gap-1.5 text-xs text-muted after:absolute after:-inset-x-2 after:-top-1 after:-bottom-3 sm:hidden"
                   :aria-label="`${orderType} at ${branch.name}${ordering ? '' : `, ${closedLabel.toLowerCase()}`}: change order type or branch`"
                 >
                   <span

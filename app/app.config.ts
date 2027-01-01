@@ -133,6 +133,7 @@ export default defineAppConfig({
     },
     input: { compoundVariants: [{ variant: ['outline', 'soft', 'subtle'], class: { base: PHONE_FIELD } }] },
     textarea: { compoundVariants: [{ variant: ['outline', 'soft', 'subtle'], class: { base: PHONE_FIELD } }] },
+    selectMenu: { compoundVariants: [{ variant: ['outline', 'soft', 'subtle'], class: { base: PHONE_FIELD } }] },
     select: { compoundVariants: [{ variant: ['outline', 'soft', 'subtle'], class: { base: PHONE_FIELD } }] },
     pinInput: { slots: { base: 'phone:h-12 phone:w-11 phone:rounded-xl phone:text-lg' } },
   },

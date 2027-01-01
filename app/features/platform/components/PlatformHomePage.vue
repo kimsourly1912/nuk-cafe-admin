@@ -27,7 +27,7 @@ const steps = [
             <p class="text-sm text-muted">
               Welcome to Angder
             </p>
-            <h1 class="text-3xl font-semibold text-highlighted">
+            <h1 class="text-3xl font-semibold text-highlighted max-sm:text-2xl">
               A better way to order from your cafe
             </h1>
             <p class="max-w-xl text-muted">

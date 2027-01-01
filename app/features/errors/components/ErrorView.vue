@@ -42,7 +42,7 @@ function goBack() {
       <img
         :src="copy.illustration"
         alt=""
-        class="mx-auto size-64 lg:size-96"
+        class="mx-auto size-64 lg:size-96 phone:size-35"
       >
       <div class="flex flex-col items-center gap-4 text-center lg:items-start lg:text-left">
         <UBadge
@@ -79,12 +79,12 @@ function goBack() {
       <img
         :src="copy.illustration"
         alt=""
-        :class="kind === 'page-forbidden' ? 'h-40 w-56 sm:h-48 sm:w-64' : 'h-40 w-44 sm:h-48 sm:w-52'"
+        :class="kind === 'page-forbidden' ? 'h-40 w-56 sm:h-48 sm:w-64 phone:h-35 phone:w-49' : 'h-40 w-44 sm:h-48 sm:w-52 phone:h-35 phone:w-39'"
       >
       <p class="text-sm tracking-widest text-muted">
         {{ kind === 'page-forbidden' ? '403' : '404' }}
       </p>
-      <h1 class="text-3xl font-semibold text-highlighted">
+      <h1 class="text-3xl font-semibold text-highlighted phone:text-2xl">
         {{ copy.title }}
       </h1>
       <p class="max-w-sm text-muted">
@@ -116,12 +116,12 @@ function goBack() {
       <img
         :src="copy.illustration"
         alt=""
-        class="size-48 sm:size-56"
+        class="size-48 sm:size-56 phone:size-35"
       >
       <p class="text-sm tracking-widest text-primary">
         PAUSED
       </p>
-      <h1 class="text-3xl font-semibold text-highlighted">
+      <h1 class="text-3xl font-semibold text-highlighted phone:text-2xl">
         {{ copy.title }}
       </h1>
       <p class="max-w-sm text-muted">
@@ -154,12 +154,12 @@ function goBack() {
       <img
         :src="copy.illustration"
         alt=""
-        class="h-40 w-56 sm:h-48 sm:w-64"
+        class="h-40 w-56 sm:h-48 sm:w-64 phone:h-35 phone:w-49"
       >
       <p class="text-sm tracking-widest text-primary">
         ERROR
       </p>
-      <h1 class="text-3xl font-semibold text-highlighted">
+      <h1 class="text-3xl font-semibold text-highlighted phone:text-2xl">
         {{ copy.title }}
       </h1>
       <p class="max-w-sm text-muted">
