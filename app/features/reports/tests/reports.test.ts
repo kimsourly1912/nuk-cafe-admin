@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { chartPoints } from '../utils/chart'
 import { changeText } from '~/utils/text'
-import { eventBy, eventReason, eventTitle, hourLabel, orderTypeText, paymentBadge } from '../utils/display'
+import { eventBy, eventReason, eventTitle, hourLabel, lineOptions, orderTypeText, paymentBadge } from '../utils/display'
 import { addDays, beyondRangeLimit, freeDaysBack, periodButtonLabel, periodLabel, presetOf, presetPeriod, previousLabel, validPeriod, withinDaysBack } from '../utils/period'
 
 describe('report periods', () => {
@@ -80,6 +80,15 @@ describe('report display', () => {
     expect(changeText(11_200, 10_000)).toEqual({ text: '+12%', up: true })
     expect(changeText(9_200, 10_000)).toEqual({ text: '−8%', up: false })
     expect(changeText(100, 0)).toBeNull()
+  })
+
+  it('names each add-on once, with its price: the saved detail already has their names', () => {
+    const oat = { name: 'Oat milk', priceDeltaMinor: 50 }
+    const ice = { name: 'Less ice', priceDeltaMinor: 0 }
+    expect(lineOptions({ detail: 'Large · Oat milk, Less ice', modifiers: [oat, ice] })).toBe('Large · Oat milk +$0.50 · Less ice')
+    expect(lineOptions({ detail: 'Oat milk', modifiers: [oat] })).toBe('Oat milk +$0.50')
+    expect(lineOptions({ detail: 'Large', modifiers: [] })).toBe('Large')
+    expect(lineOptions({ detail: '', modifiers: [] })).toBe('')
   })
 
   it('names only who actually took each step', () => {

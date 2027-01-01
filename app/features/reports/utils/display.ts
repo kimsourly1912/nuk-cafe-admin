@@ -1,7 +1,7 @@
 import { formatShortDateTime, formatTime } from '~/utils/date-format'
 import type { CancelReason, OrderStatus, OrderType, PaymentMethod, ReturnMethod } from '#shared/contracts/orders'
 import { BUSINESS_DAY_START_MINUTE } from '#shared/contracts/order-values'
-import type { OrderHistoryEvent, OrderHistoryRow, PaymentState } from '#shared/contracts/reports'
+import type { OrderHistoryDetail, OrderHistoryEvent, OrderHistoryRow, PaymentState } from '#shared/contracts/reports'
 import { formatClock } from '~/utils/clock'
 import { formatMinor } from '~/utils/money'
 
@@ -58,6 +58,18 @@ export const orderNumber = (pickupNumber: number) => `#${String(pickupNumber).pa
 /** "Pickup", "Dine-in · T4". */
 export const orderTypeText = (order: Pick<OrderHistoryRow, 'orderType' | 'tableLabel'>) =>
   order.orderType === 'dine_in' && order.tableLabel ? `Dine-in · ${order.tableLabel}` : TYPE_LABELS[order.orderType]
+
+/**
+ * A line's version, then each add-on with its price: "Large · Oat milk +$0.50". The saved `detail`
+ * already ends with the add-ons' names ("Large · Oat milk", `quoteLine`), so they are taken off it.
+ */
+export function lineOptions(line: Pick<OrderHistoryDetail['lines'][number], 'detail' | 'modifiers'>): string {
+  const names = line.modifiers.map(m => m.name).join(', ')
+  const version = names && line.detail.endsWith(names) ? line.detail.slice(0, -names.length).replace(/ · $/, '') : line.detail
+  return [version, ...line.modifiers.map(m => (m.priceDeltaMinor ? `${m.name} +${formatMinor(m.priceDeltaMinor)}` : m.name))]
+    .filter(Boolean)
+    .join(' · ')
+}
 
 /** "9:02 AM" in the branch's zone. */
 export const clockIn = (iso: string, timeZone: string) => formatTime(iso, { timeZone })
