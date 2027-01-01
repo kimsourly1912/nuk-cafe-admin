@@ -31,9 +31,10 @@ interface BottomRoom { padding: string, scrollPadding: string, bars: Map<string,
 const rooms = new WeakMap<HTMLElement, BottomRoom>()
 
 /**
- * Makes room at the end of a scroll container for a bar fixed over it, so the last content is never
- * under it. Several bars add up, and may come and go in any order (an action bar above the page's
- * navigation, D341); the container's own padding returns with the last one. `null`: the bar is gone.
+ * Makes room at the end of a scroll container for an action bar fixed over it, so the last content is
+ * never under it. Bars that take over from each other may come and go in any order; the container's
+ * own padding returns with the last one. `null`: the bar is gone. The customer navigation's room is
+ * CSS (tailwind.css, D341).
  */
 export function setBottomRoom(container: HTMLElement, bar: string, height: number | null) {
   let room = rooms.get(container)
@@ -54,5 +55,5 @@ export function setBottomRoom(container: HTMLElement, bar: string, height: numbe
   const total = [...room.bars.values()].reduce((sum, value) => sum + value, 0)
   // The container's own padding (Nuxt UI's, per width) plus the bars.
   container.style.paddingBottom = `calc(${getComputedStyle(container).paddingBottom} + ${total}px)`
-  container.style.scrollPaddingBottom = `${total}px`
+  container.style.scrollPaddingBottom = `calc(var(--bottom-nav, 0px) + ${total}px)`
 }

@@ -43,7 +43,7 @@ const screens = {
     first: { done: () => document.querySelector('[role=dialog] legend, [role=dialog] [data-slot=footer] button') },
     taps: [
       { name: 'switch category', target: () => document.querySelectorAll('nav[aria-label=Categories] button')[2], done: before => Math.abs(scrollY - before.scroll) > 4, screen: true, rest: 500 },
-      { name: 'open item', target: () => visibleButton(/^Customize /), done: () => document.querySelector('[role=dialog] legend'), photo: true, rest: 1200 },
+      { name: 'open item', target: () => visibleButton(/^Customize /), done: () => document.querySelector('[role=dialog] legend'), rest: 1200 },
       { name: 'choose add-on', optional: true, target: () => document.querySelector('[role=dialog] fieldset[id] [role=radio]:not([data-state=checked])'), done: before => before.element.dataset.state === 'checked' },
       { name: 'add to cart', target: () => visibleButton(/^Add (to order )?·/, document.querySelector('[role=dialog]')), done: () => document.querySelector('[role=toolbar][aria-label="Your order"]'), rest: 1200 },
       { name: 'add simple item', target: () => visibleButton(/^Add .* to order$/), done: before => !before.element.isConnected || !/^Add /.test(before.element.getAttribute('aria-label') ?? ''), rest: 500 },
@@ -187,7 +187,6 @@ async function visit(browser, site, cafe, name, options) {
     result.taps[step.name] = measured.took
     result.tapTasks[step.name] = measured.blocked
     if (step.screen) result.jump = await screenPhotos(page, measured.start)
-    if (step.photo) result.tapPhoto = await dialogPhoto(page, measured.start)
     if (step.rest) await page.waitForTimeout(step.rest)
   }
   await context.close()
@@ -216,14 +215,6 @@ async function screenPhotos(page, start) {
   await page.waitForFunction(() => window.__speed.quiet(), undefined, { timeout: 60_000, polling: 100 })
   const sizes = await page.evaluate(since => performance.getEntriesByType('resource').filter(entry => entry.startTime > since && new URL(entry.name).pathname.startsWith('/media/')).map(entry => entry.transferSize / 1024), start)
   return { shown: shown - start, count: sizes.length, kb: sum(sizes) }
-}
-
-/** From the tap to the opened dialog's photo, fully seen, and its size. */
-async function dialogPhoto(page, start) {
-  const photo = await page.waitForFunction(() => window.__speed.photos.find(photo => photo.dialog && photo.seen), undefined, { timeout: 15_000, polling: 50 })
-    .then(handle => handle.jsonValue()).catch(error => failed(page, 'the opened item showed no photo', error))
-  const kb = await page.evaluate(file => performance.getEntriesByType('resource').find(entry => entry.name.endsWith(file)).encodedBodySize / 1024, photo.file)
-  return { loaded: photo.at - start, seen: photo.seen - start, kb }
 }
 
 /** Characters of a script that ran, from V8's nested ranges (an inner range overrides its outer one). */

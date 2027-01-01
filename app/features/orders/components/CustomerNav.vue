@@ -7,6 +7,9 @@
  */
 import { useOrdersSignal } from '../composables/useOrders'
 
+// The page's end makes room for it, in the server's HTML too (tailwind.css).
+useHead({ htmlAttrs: { 'data-bottom-nav': '' } })
+
 const tenantPath = useTenantPath()
 const route = useRoute()
 const { paused } = useCafePause()
@@ -37,7 +40,7 @@ function current(to: string) {
       :key="link.label"
       :to="link.to"
       :aria-current="current(link.to)"
-      class="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+      class="flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
       :class="current(link.to) ? 'text-primary' : 'text-muted'"
     >
       <span

@@ -12,8 +12,9 @@
  *   page has the action elsewhere, e.g. in the navbar).
  * - **Only one bar shows at a time**: the most recently opened one.
  * - **`nav`** (D341): the page's own navigation instead of actions, a `<nav>` on phones only, always at
- *   the very bottom. An action bar sits above it. Both step aside for the keyboard, and their height
- *   together is `--bottom-bars`, which messages and notices stay above.
+ *   the very bottom. An action bar sits above it. Both step aside for the keyboard. Its height is
+ *   fixed, so CSS makes the room for it (`data-bottom-nav` in tailwind.css) and nothing is measured:
+ *   the menu's first load stays fast.
  *
  * `max-lg:m-0`: a parent's `space-y-*` margin would otherwise lift the fixed bar off the bottom edge.
  * It adds no colors, radius, shadows or button styles of its own beyond Nuxt UI's surface tokens.
@@ -78,7 +79,7 @@ const shown = computed(() => active.value && !(fixed.value && typing.value))
 
 // While it's fixed, its scroll container makes room for it. The room stays while the bar steps aside
 // for the keyboard (height 0), so the content doesn't jump under the user's finger.
-const { height } = useElementSize(bar, undefined, { box: 'border-box' })
+const { height } = useElementSize(() => (props.nav ? null : bar.value), undefined, { box: 'border-box' })
 /** The container the bar makes room in, while it does. */
 let container: HTMLElement | undefined
 
@@ -98,28 +99,27 @@ function makeRoom(barHeight: number) {
   if (container) setBottomRoom(container, id, barHeight)
 }
 watch([active, fixed, height], ([isActive, isFixed, barHeight]) => {
+  if (props.nav) return
   if (!isActive || !isFixed) releaseRoom()
   else if (barHeight > 0) makeRoom(barHeight)
-  // The navigation is hidden by CSS from `sm` (and by `v-show` while typing, which keeps its room).
-  else if (props.nav && shown.value) releaseRoom()
 }, { flush: 'post' })
 onBeforeUnmount(releaseRoom)
 
-// What the bars cover now, for what stays above them: an action bar above the navigation, messages.
-const heights = useState<{ nav: number, bar: number }>('bottom-action-bar:heights', () => ({ nav: 0, bar: 0 }))
-const mine = computed(() => (props.nav ? 'nav' : 'bar'))
+// What an action bar covers now: messages stay above it (`--bottom-bars` in tailwind.css, D341).
 watch([active, fixed, height], ([isActive, isFixed, barHeight]) => {
   if (isActive) setHeight(isFixed ? barHeight : 0)
   // Another action bar took over: it says its own.
-  else if (props.nav || !stack.value.length) setHeight(0)
+  else if (!stack.value.length) setHeight(0)
 })
+// Only when it changes: a new value on `<html>` restyles the whole page.
 function setHeight(value: number) {
-  heights.value = { ...heights.value, [mine.value]: value }
-  document.documentElement.style.setProperty('--bottom-nav', `${heights.value.nav}px`)
-  document.documentElement.style.setProperty('--bottom-bars', `${heights.value.nav + heights.value.bar}px`)
+  const { style } = document.documentElement
+  if (props.nav || (Number.parseFloat(style.getPropertyValue('--action-bar')) || 0) === value) return
+  if (value) style.setProperty('--action-bar', `${value}px`)
+  else style.removeProperty('--action-bar')
 }
 onBeforeUnmount(() => {
-  if (props.nav || !stack.value.length) setHeight(0)
+  if (!stack.value.length) setHeight(0)
 })
 </script>
 
@@ -134,7 +134,7 @@ onBeforeUnmount(() => {
     class="fixed inset-x-0 z-30 border-t border-default bg-default"
     :class="nav
       ? 'bottom-0 flex pb-[env(safe-area-inset-bottom)] sm:hidden'
-      : ['max-lg:m-0 flex flex-wrap items-center gap-2 px-4 pt-3', heights.nav ? 'bottom-(--bottom-nav) pb-3' : 'bottom-0 pb-[max(env(safe-area-inset-bottom),0.75rem)]', {
+      : ['max-lg:m-0 bottom-(--bottom-nav,0px) flex flex-wrap items-center gap-2 px-4 pt-3 pb-(--bottom-bar-end,max(env(safe-area-inset-bottom),0.75rem))', {
         'lg:static lg:z-auto lg:rounded-lg lg:border lg:bg-elevated/40 lg:px-3 lg:py-2': expanded === 'inline',
         'lg:sticky lg:bottom-4 lg:mx-auto lg:w-fit lg:rounded-lg lg:border lg:px-3 lg:py-2': expanded === 'pinned',
         'lg:hidden': expanded === 'hidden',

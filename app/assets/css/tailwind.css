@@ -14,6 +14,23 @@
   }
 }
 
+/*
+ * The customer's bottom bar on phones (`CustomerNav`, D341): its room at the page's end, known without
+ * measuring. An action bar above it says its own height (`--action-bar`, `BottomActionBar`).
+ */
+html {
+  --bottom-bars: calc(var(--bottom-nav, 0px) + var(--action-bar, 0px));
+}
+@media (width < 40rem) {
+  html[data-bottom-nav] {
+    --bottom-nav: calc(3.5rem + 1px + env(safe-area-inset-bottom, 0px));
+    /* The safe area is under the bar below, not under an action bar. */
+    --bottom-bar-end: 0.75rem;
+    padding-bottom: var(--bottom-nav);
+    scroll-padding-bottom: var(--bottom-nav);
+  }
+}
+
 @layer base {
   button:not(:disabled),
   [role='button']:not(:disabled) {
