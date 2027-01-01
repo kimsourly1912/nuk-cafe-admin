@@ -68,7 +68,7 @@ Reference for the shared building blocks of the NUK Cafe admin portal: the compo
 | `useCenteredTab` | composable | [UI helpers](./ui-helpers.md#usecenteredtab) | A scrolling tab row keeps its active tab in the middle (D128) |
 | `<ListPagination>` | component | [UI helpers](./ui-helpers.md#listpagination) | "Page [3] of 10 · Rows per page" and the page numbers; every paginated list (D128) |
 | `<QuantityStepper>` | component | [UI helpers](./ui-helpers.md#quantitystepper) | − n + in a pill, no keyboard on touch screens (D128) |
-| `<QrCode>`, `qrImage`, `qrSvg` | component, util | [UI helpers](./ui-helpers.md#qrcode) | A QR code (a table's link, a KHQR), dark on light in both themes (D130) |
+| `<QrCode>`, `qrImage` | component, util | [UI helpers](./ui-helpers.md#qrcode) | A QR code (a table's link, a KHQR), dark on light in both themes (D130) |
 | `<ImageInput>`, `<ImageCropModal>`, `useImageUpload`, `shrinkImage` | component, composable, util | [UI helpers](./ui-helpers.md#imageinput) | An image for a record (the cafe's logo): shrunk, uploaded on pick, Replace and Remove (D143); optional crop to a shape (D180) |
 | `<MenuItemImage>` | component | [UI helpers](./ui-helpers.md#menuitemimage) | A menu item's photo by usage (`card` square, `detail` 4:3 with two sizes), blurred placeholder, lazy, `later` below a phone's first screen (D158, D314) |
 | `useAccountCafes`, `<CafeSwitcher>`, `otherCafes`, `workspaceUrl` | composable, component, utils | [UI helpers](./ui-helpers.md#your-cafes-and-the-switcher) | The account's cafes, Your cafes and the switcher; another cafe is a full page load (D144) |
@@ -89,6 +89,8 @@ Reference for the shared building blocks of the NUK Cafe admin portal: the compo
 | `useModalUnsavedChanges` | composable | [Forms](./forms.md#usemodalunsavedchanges) | Same, plus asking before the modal closes |
 | `useLeaveGuard` | composable | [Forms](./forms.md#useleaveguard) | App-wide "discard unsaved changes?" check |
 | `usePageShortcuts`, `useSubmitShortcut` | composable | [UI helpers](./ui-helpers.md#keyboard-shortcuts) | Keyboard shortcuts; Ctrl/⌘+Enter to save |
+| `useSiteAddress` | composable | [UI helpers](./ui-helpers.md#usesiteaddress-and-usesharepreview) | A page's public address for what leaves the app: a printed QR code, a shared link (D339) |
+| `useSharePreview`, `sharePicture` | composable, util | [UI helpers](./ui-helpers.md#usesiteaddress-and-usesharepreview) | What Facebook and Telegram show for a link to a server-rendered page (D339) |
 | `useTenantPath`, `useTenantSlug`, `useOptionalTenantSlug`, `tenantUrl`, `splitTenantUrl` | composable, util | [App-wide behavior](./app-behavior.md#cafe-addresses) | A cafe's page address: `tenantPath('/admin/products')` → `/c/nuk/admin/products` (D141) |
 | `loginRedirectTarget` | util (auth) | [Auth](./auth.md#loginredirecttarget) | Safe post-login redirect (this cafe's admin pages only) |
 | `useAuth` | composable | [Auth](./auth.md#useauth) | Session user, login, logout |

@@ -42,7 +42,9 @@ When Explore is enabled, use **Explore map pin** to save the branch latitude and
 Each table has a QR code. A customer who scans it orders for that table (dine-in); without it, orders are for pickup.
 
 - **New table**: a **Name** (for example "T1", unique in the branch), an optional **Area** (for example "Terrace") and its **Seats** (how many people sit there, 1 to 20; 2 unless you change it), then **Add table**. Its QR code is ready at once. Changing a table's name, area or seats keeps its QR code.
-- **View QR**: shows the code and its link. **Download SVG** (best for printing at any size) or **Download PNG**, print it and put it on the table. The files are named after the table.
+- **View QR**: shows the code and its link. **Download SVG** (best for printing at any size) or **Download PNG**, print it and put it on the table. The picture has the cafe's name above the code and the table's name below it. The files are named after the table.
+- **Print QR codes** (above the list, once the branch has an active table): every active table's code on A4 paper, each on a card with the cafe's logo and name, the table's name and area, and "Scan to order". Choose 1, 4, 6 or 12 cards to a page (6 at first), untick the tables you don't need, then **Print**; the browser's own dialog opens. Cut along the light lines. Codes are read again each time the page opens; if that fails, press **Retry**, because an old code may no longer work.
+- **Menu QR** (a tab on the same page; **Print menu QR** when the branch has no active table): one card that opens the cafe's menu without naming a table, for the door or the pickup counter. Print it, or use **Download PNG** or **Download SVG**. It keeps working if the cafe's web address changes.
 - **Edit**: change the name, area or seats; the QR code stays the same. If someone else changed the table meanwhile, press **Reload**: their changes come in and what you typed stays.
 - **New QR**: makes a new code and **stops the old one at once**. Use it if a code was copied or misused, then print the new one and replace it on the table.
 - **"No answer from the server"** while adding a table or a branch: press the button again. It finds the one already made and never adds a second.
@@ -123,7 +125,7 @@ In **2D**, with nothing selected, open **Explore settings** in **Properties**, c
 - **"Closed every day"**: no day is switched on, so nobody can order. Switch on the days it opens.
 - **Two times on one day overlap**: the error shows on that time; fix it and save again.
 - **"Someone else changed these settings"**: press **Reload**; your input stays. Check it and save again.
-- **A customer says the table QR doesn't work**: the table may be archived, or someone pressed **New QR**. Check the table and print its current code.
+- **A customer says the table QR doesn't work**: the table may be archived, or someone pressed **New QR**. Check the table and print its current code (**View QR**, or **Print QR codes** with only that table ticked).
 - **"There is already a table named … in this branch."**
 - **"There is already a branch named …"**: another branch uses that name (in any capitals). Choose another name.
 - **"A cafe can have at most 10 branches."**: no plan has more. "Your plan allows …" means the plan's limit: see **Cafe → Plan**.

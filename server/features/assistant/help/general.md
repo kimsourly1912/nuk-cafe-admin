@@ -28,7 +28,7 @@ The cafe's name at the top of the sidebar is a menu: **View menu** opens your cu
 The first page shows:
 
 - **Today** for each branch: paid sales (with the change against yesterday), orders, orders waiting for payment, and orders being prepared or ready. **Summary** opens today's report, **Open counter** opens the counter in a new tab.
-- **Set up your cafe**, until it's done: opening hours, a published menu item and the riel rate first, then optional steps (KHQR payments, a photo on each published item, staff, your logo, Telegram). **Open** goes to the page where each is done; done steps move to **Completed** with a **Manage** link; it's ticked off the next time you open the Overview. Once only optional steps are left you can use **Hide checklist** (on this browser).
+- **Set up your cafe**, until it's done: opening hours, a published menu item and the riel rate first, then optional steps (tables and their printed QR codes, KHQR payments, a photo on each published item, staff, your logo, Telegram). **Open** goes to the page where each is done; done steps move to **Completed** with a **Manage** link; it's ticked off the next time you open the Overview. Once only optional steps are left you can use **Hide checklist** (on this browser).
 - **Shortcuts**: New menu item, Sold out, Reports, View menu.
 
 ## Saving your work

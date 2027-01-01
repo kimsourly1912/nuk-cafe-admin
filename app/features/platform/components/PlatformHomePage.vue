@@ -11,6 +11,12 @@ import { EXTRA_DAYS } from '#shared/contracts/plan-values'
 import storefront from '~/assets/img/cafe-storefront.webp'
 import SiteFrame from './SiteFrame.vue'
 
+useSharePreview(() => ({
+  title: 'Angder',
+  description: 'Each cafe has its own ordering page. Open its link or scan its QR code to see the menu and place an order.',
+  address: '/',
+}))
+
 const steps = [
   { icon: 'i-lucide-link', title: 'Open the cafe link', text: 'Use the link or QR code shared by your cafe.' },
   { icon: 'i-lucide-file-text', title: 'Explore the menu', text: 'Choose the items you\'d like to order.' },

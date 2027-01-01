@@ -4,6 +4,7 @@ import type { MyCafeRequest } from '#shared/contracts/cafe-requests'
 import { describe, expect, inject, it } from 'vitest'
 import { setupE2e } from './support/mock-api'
 import { asNewVisitor, clientHeaders } from './support/client-address'
+import { sharedAs } from './support/share'
 
 await setupE2e()
 
@@ -24,6 +25,16 @@ async function signInCookie(person: { email: string, password: string }) {
 const linksOf = (page: Page) => page.locator('a[href]').evaluateAll(links => links.map(link => link.getAttribute('href') ?? ''))
 
 describe('the platform\'s page (D221)', () => {
+  it('sends a picture and its address for a shared link (D339)', async () => {
+    expect(await sharedAs(url('/'))).toMatchObject({
+      'og:title': 'Angder',
+      'og:type': 'website',
+      'og:url': url('/'),
+      'og:image': url('/pwa/icon-512.png'),
+      'twitter:card': 'summary',
+    })
+  })
+
   it('is one server-rendered page for everyone: no cafe, no session, nothing set', async () => {
     const cashier = seed.customers.cashier
     for (const cookie of [undefined, await signInCookie(cashier)]) {

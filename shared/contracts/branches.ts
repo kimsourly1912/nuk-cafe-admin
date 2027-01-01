@@ -28,7 +28,7 @@ export const TABLE_SEATS_MAX = 20
 export const TABLE_SEATS_DEFAULT = 2
 /** Tables per branch, archived ones included. */
 
-/** `GET /api/c/<slug>/admin/branches/counts`: the cafe's active branches, and how many have opening hours (the Overview's setup step, D155). */
+/** `GET /api/c/<slug>/admin/branches/counts`: the cafe's active branches, how many have opening hours, and their active tables (the Overview's setup steps, D155). */
 export type BranchCounts = v.InferOutput<typeof branchCountsSchema>
 
 /** A branch's settings and weekly hours, and whether it's open now (D91). */
@@ -301,6 +301,8 @@ export const counterPauseContract = {
 export const branchCountsSchema = v.object({
   active: v.number(),
   withHours: v.number(),
+  /** Active dining tables at those branches (each has a QR code to print). */
+  activeTables: v.number(),
 })
 
 export const branchSettingsSchema = v.object({
@@ -342,7 +344,7 @@ export const adminBranchesContract = {
     .input(v.object({ slug: cafeSlugParam }))
     .output(v.array(branchOptionSchema)),
   counts: oc
-    .route({ method: 'GET', path: '/c/{slug}/admin/branches/counts', tags: BRANCHES, summary: 'Active branches, and how many have opening hours' })
+    .route({ method: 'GET', path: '/c/{slug}/admin/branches/counts', tags: BRANCHES, summary: 'Active branches, how many have opening hours, and their active tables' })
     .input(v.object({ slug: cafeSlugParam }))
     .output(branchCountsSchema),
   create: idempotent({ method: 'POST', path: '/c/{slug}/admin/branches', tags: BRANCHES, summary: 'Add a branch (owners)', description: `At most ${MAX_BRANCHES} active branches (D197). The cafe's plan may allow fewer (403 \`PLAN_REQUIRED\`, D328).`, successStatus: 201 })
