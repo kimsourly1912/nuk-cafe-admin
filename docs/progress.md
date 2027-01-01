@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### The nightly backup's date (2027-01-01)
+
+- [#472](https://github.com/kimsourly1912/nuk-cafe-admin/pull/472): a scheduled backup takes its date from the schedule, not from Cloudflare's `event.timestamp`, which was earlier on 2026-12-31, so January 1's copies were not saved (D225). No migration. **After the merge: run Deploy backup**; only a run on January 1 (Cambodia) makes January's `monthly/` copy. Not checked: a real scheduled run.
+
 ### Order alerts, dates and backup checks (2026-12-31)
 
 - [#471](https://github.com/kimsourly1912/nuk-cafe-admin/pull/471): Telegram's new-order alert names each add-on once and always fits one message; the month's backup is looked for until settled; a day that doesn't exist is refused; steps before a restored database goes live; a faster restore tool; an order's last try finds the one already placed (D335). No migration. Not checked: a real Telegram chat, a real backup.

@@ -15,6 +15,8 @@ declare module 'cloudflare:workers' {
     payload: Readonly<T> | undefined
     timestamp: Date
     instanceId: string
+    /** Only on runs made by the binding's schedule; `scheduledTime` is in ms. */
+    schedule?: { cron: string, scheduledTime: number }
   }
 
   export abstract class WorkflowEntrypoint<Env = unknown, T = unknown> {

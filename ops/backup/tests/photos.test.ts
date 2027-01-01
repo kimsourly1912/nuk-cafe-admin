@@ -271,6 +271,38 @@ describe('the nightly run', () => {
   const run = (step: WorkflowStep, at = night, report = true) =>
     new BackupWorkflow().run({ timestamp: new Date(at), instanceId: 'fixture', payload: { report } }, step)
 
+  const runScheduled = (step: WorkflowStep, scheduled: string, timestamp: string) =>
+    new BackupWorkflow().run({ timestamp: new Date(timestamp), instanceId: 'fixture', payload: undefined, schedule: { cron: '17 20 * * *', scheduledTime: Date.parse(scheduled) } }, step)
+
+  it('a scheduled run takes its date from the schedule, not from an earlier timestamp', async () => {
+    const files = photos(3)
+    const { s3 } = world({ live: fakeLive(files).live, copies: { 'daily/angder-2026-12-31.sql.age': 'last night' } })
+    // Production, 2026-12-31 20:17 UTC: 1 January in Cambodia, with a timestamp of the day before.
+    const result = await runScheduled(engine().step, '2026-12-31T20:17:00Z', '2026-12-30T20:17:00Z')
+    const keys = ['daily/angder-2027-01-01.sql.age', 'monthly/angder-2027-01.sql.age']
+    expect(result).toMatchObject({ keys, results: ['stored', 'stored'], photos: { folder: 'photos/2027-01', files: 3 } })
+    expect([...s3.stored.get('angder-backups')!.keys()].sort()).toEqual(['daily/angder-2026-12-31.sql.age', ...keys, ...Object.keys(inFolder(files, 'photos/2027-01'))].sort())
+  })
+
+  it('a run started by hand takes its date from the timestamp', async () => {
+    world({ live: fakeLive(photos(1)).live })
+    expect(await run(engine().step, '2026-12-31T20:17:00Z')).toMatchObject({
+      keys: ['daily/angder-2027-01-01.sql.age', 'monthly/angder-2027-01.sql.age'],
+      photos: { folder: 'photos/2027-01' },
+    })
+  })
+
+  it('the weekly message follows the scheduled day', async () => {
+    const { messages } = world({ live: fakeLive({}).live })
+    // Scheduled for Monday 4 January in Cambodia, with Sunday's timestamp; then Tuesday with Monday's.
+    await runScheduled(engine().step, '2027-01-03T20:17:00Z', '2027-01-02T20:17:00Z')
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toContain('🟢 Angder backups are running')
+    expect(messages[0]).toContain('daily/angder-2027-01-04.sql.age: stored')
+    await runScheduled(engine().step, '2027-01-04T20:17:00Z', '2027-01-03T20:17:00Z')
+    expect(messages).toHaveLength(1)
+  })
+
   it('fills a new month\'s folder completely on its first night, and leaves the last month\'s alone', async () => {
     const files = photos(120)
     const old = inFolder(files, 'photos/2026-11')
