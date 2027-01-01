@@ -7,7 +7,8 @@ import type { ActivityEntry, PlatformOverview } from '../../shared/contracts/pla
 import type { PlatformAccountSummary } from '../../shared/contracts/accounts'
 import type { PlatformSession, TenantDetail } from '../../shared/contracts/tenants'
 import type { MockHandler } from './support/mock-api'
-import { mockApi, paginatedHandler, setupE2e } from './support/mock-api'
+import { allowBrowserProblems } from './support/browser-problems'
+import { failures, mockApi, paginatedHandler, setupE2e } from './support/mock-api'
 import { FREE_PLAN } from './support/plans'
 
 await setupE2e()
@@ -106,6 +107,24 @@ describe('the overview', () => {
   it('says when nothing needs attention', async () => {
     const { page } = await open('/platform', { 'GET /platform/overview': () => QUIET_OVERVIEW })
     await page.getByText('Nothing needs the platform team right now.').waitFor()
+  })
+
+  it('doesn\'t say that nothing needs attention while the number of cafe requests isn\'t known', async () => {
+    allowBrowserProblems(/GET \/api\/platform\/cafe-requests\/counts → 500/)
+    let down = true
+    const { page } = await open('/platform', {
+      'GET /platform/overview': () => QUIET_OVERVIEW,
+      'GET /platform/cafe-requests/counts': () => {
+        if (down) throw failures.server()
+        return { pending: 0 }
+      },
+    })
+    await page.getByText('The number of waiting cafe requests isn\'t available').waitFor()
+    expect(await page.getByText('Nothing needs the platform team right now.').count()).toBe(0)
+    down = false
+    await page.getByRole('button', { name: 'Retry' }).click()
+    await page.getByText('Nothing needs the platform team right now.').waitFor()
+    expect(await page.getByText('The number of waiting cafe requests isn\'t available').count()).toBe(0)
   })
 
   it('an old link to the Cafes list (before the Overview) opens the list with its filters', async () => {

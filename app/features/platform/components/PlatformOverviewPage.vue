@@ -116,6 +116,14 @@ const attention = computed(() => {
               Needs attention
             </h2>
           </template>
+          <!-- Without this count nobody can say that nothing needs attention. -->
+          <ApiErrorAlert
+            v-if="requests.error.value"
+            :error="requests.error.value"
+            title="The number of waiting cafe requests isn't available"
+            :class="attention.length && 'mb-3'"
+            @retry="requests.refresh()"
+          />
           <ul
             v-if="attention.length"
             class="divide-y divide-default"
@@ -139,8 +147,12 @@ const attention = computed(() => {
               </UButton>
             </li>
           </ul>
+          <USkeleton
+            v-else-if="!requests.error.value && !requests.data.value"
+            class="h-5 w-full max-w-64"
+          />
           <p
-            v-else
+            v-else-if="!requests.error.value"
             class="text-sm text-muted"
           >
             Nothing needs the platform team right now.
