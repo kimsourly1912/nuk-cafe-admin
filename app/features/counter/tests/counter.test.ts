@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CounterOrder } from '#shared/contracts/orders'
 import { ApiError } from '~/utils/api-error'
-import { changeDue, commandFailure, firstName, itemCount, itemNames, lastUpdatedText, matchesSearch, orderTypeText, payBySoon, queueLongStale, queueTitle, repeatedNumbers, rielQuickAmounts, timeAgo, trackQueueOrders, usdQuickAmounts } from '../utils/counter'
+import { changeDue, commandFailure, firstName, itemCount, itemNames, lastUpdatedText, matchesSearch, orderTypeText, payBySoon, queueLongStale, queueTitle, repeatedNumbers, rielQuickAmounts, settlesEarlierTry, timeAgo, trackQueueOrders, usdQuickAmounts } from '../utils/counter'
 
 const order = (over: Partial<CounterOrder> = {}): CounterOrder => ({
   id: 'o1', version: 1, pickupNumber: 42, businessDate: '2026-09-29', status: 'awaiting_payment', orderType: 'pickup', table: null,
@@ -112,6 +112,13 @@ describe('a refused command', () => {
     expect(commandFailure(new TypeError('fetch failed'), 'payment')).toEqual({ kind: 'retry', message: 'We couldn\'t confirm the payment. Try again: it won\'t be recorded twice.' })
     expect(commandFailure(refused('INTERNAL', 500), 'cancellation').kind).toBe('retry')
     expect(commandFailure(refused('VALIDATION_FAILED', 400), 'cancellation').kind).toBe('other')
+  })
+
+  it('only an answer about the order settles an earlier try whose answer was lost', () => {
+    for (const code of ['ORDER_CHANGED', 'EXCHANGE_RATE_CHANGED', 'PAYMENT_EXPIRED', 'OWN_ORDER_PAYMENT']) expect(settlesEarlierTry(refused(code)), code).toBe(true)
+    expect(settlesEarlierTry(refused('RATE_LIMITED', 429))).toBe(false)
+    expect(settlesEarlierTry(refused('FORBIDDEN', 403))).toBe(false)
+    expect(settlesEarlierTry(new TypeError('fetch failed'))).toBe(false)
   })
 })
 

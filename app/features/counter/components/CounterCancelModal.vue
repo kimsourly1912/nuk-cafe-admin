@@ -3,14 +3,17 @@
  * "Cancel order 042?" (D102, the owner's frames): a reason (words required with "Other"). A paid
  * order being prepared also records how the money went back, cash or KHQR; the amount is the full
  * payment, shown as text (the server always returns all of it, Q36). A dialog; a bottom sheet on
- * phones. A changed order asks for Reload. After a lost reply, Try again sends the original request.
+ * phones. A changed order asks for Reload. After a lost reply, Try again sends the original request,
+ * also when the dialog was closed in between (`useCounterAttempts`): it then says that the first try
+ * may have worked, and never asks to give the money back again.
  */
 import { formatRecordedPayment } from '~/utils/money'
 import type { CancelOrderInput, CancelReason, CounterOrder, ReturnMethod } from '#shared/contracts/orders'
 import { CANCEL_NOTE_MAX } from '#shared/contracts/order-values'
 import { useCounterActions } from '../composables/useCounterActions'
+import { useCounterAttempts } from '../composables/useCounterAttempts'
 import type { CommandFailure } from '../utils/counter'
-import { commandFailure, orderNumber } from '../utils/counter'
+import { commandFailure, orderNumber, settlesEarlierTry } from '../utils/counter'
 
 const props = defineProps<{ order: CounterOrder | null, currentOrder: CounterOrder | null, branchId: string }>()
 const open = defineModel<boolean>('open', { required: true })
@@ -35,26 +38,34 @@ const returnItems: { value: ReturnMethod, label: string }[] = [
 const reason = ref<CancelReason>('customer_changed_mind')
 const note = ref('')
 const returnMethod = ref<ReturnMethod>('cash')
-const attempt = shallowRef<{ order: CounterOrder, input: CancelOrderInput, key: string } | null>(null)
-const returnTabs = computed(() => returnItems.map(item => ({ ...item, disabled: attempt.value !== null })))
-const submitting = ref(false)
-const failure = ref<{ kind: CommandFailure, message: string } | null>(null)
+const attempts = useCounterAttempts<CancelOrderInput>('cancellation', () => props.branchId)
+/** This order's cancellation that has no answer yet: the form shows it as sent, locked. */
+const attempt = computed(() => attempts.get(props.order?.id))
+const returnTabs = computed(() => returnItems.map(item => ({ ...item, disabled: attempt.value !== undefined })))
+const submitting = computed(() => attempt.value?.sending ?? false)
+/** Why the server refused the last press, for the order on screen. */
+const refusal = ref<{ kind: CommandFailure, message: string } | null>(null)
+const failure = computed(() => refusal.value ?? attempt.value?.lost ?? null)
 const noteError = ref<string>()
 
 watch([open, () => props.branchId, () => props.order?.id], ([isOpen]) => {
-  attempt.value = null
   if (!isOpen) return
-  reason.value = 'customer_changed_mind'
-  note.value = ''
-  returnMethod.value = props.order?.payment?.method === 'khqr' ? 'khqr' : 'cash'
-  failure.value = null
+  const sent = attempt.value?.input
+  reason.value = sent?.reason ?? 'customer_changed_mind'
+  note.value = sent?.note ?? ''
+  returnMethod.value = sent?.returnMethod ?? (props.order?.payment?.method === 'khqr' ? 'khqr' : 'cash')
+  refusal.value = null
   noteError.value = undefined
 })
+let disposed = false
 onScopeDispose(() => {
-  attempt.value = null
+  disposed = true
 })
+const isShown = (order: CounterOrder) => !disposed && open.value && props.order?.id === order.id
 
-const paid = computed(() => props.order?.status === 'preparing')
+/** A sent cancellation is about the order as it was then. */
+const target = computed(() => attempt.value?.order ?? props.order)
+const paid = computed(() => target.value?.status === 'preparing')
 const changedMeanwhile = computed(() => {
   const order = props.order
   const current = props.currentOrder
@@ -67,7 +78,7 @@ const changedMeanwhile = computed(() => {
   return 'This order changed. Review it before cancelling.'
 })
 const refund = computed(() => {
-  const payment = props.order?.payment
+  const payment = target.value?.payment
   if (!payment) return ''
   return formatRecordedPayment(payment)
 })
@@ -85,12 +96,19 @@ async function submit() {
     return
   }
 
-  const request = attempt.value ??= { order, input, key: crypto.randomUUID() }
-  submitting.value = true
-  failure.value = null
+  const previous = attempt.value
+  const request = previous
+    ? { ...previous, sending: true, lost: null }
+    : { branchId: props.branchId, order, input, key: crypto.randomUUID(), sending: true, lost: null }
+  /** The branch or the session changed meanwhile: the answer is nobody's here anymore. */
+  const isKept = () => attempts.get(order.id)?.key === request.key
+  attempts.save(request)
+  refusal.value = null
   try {
     const cancelled = await actions.cancel(request.order, request.input, request.key)
-    if (attempt.value !== request) return
+    if (!isKept()) return
+    attempts.remove(order.id)
+    if (disposed) return
     const payment = cancelled.payment
     toast.add({
       title: `Order ${orderNumber(cancelled)} cancelled`,
@@ -100,21 +118,27 @@ async function submit() {
       color: 'neutral',
       icon: 'i-lucide-circle-x',
     })
+    if (!isShown(order)) return
     open.value = false
     emit('cancelled')
   }
   catch (error) {
-    if (attempt.value !== request) return
-    failure.value = commandFailure(error, 'cancellation')
-    if (failure.value.kind !== 'retry') attempt.value = null
-  }
-  finally {
-    submitting.value = false
+    if (!isKept()) return
+    const problem = commandFailure(error, 'cancellation')
+    if (problem.kind === 'retry') attempts.save({ ...request, sending: false, lost: problem })
+    else if (previous && !settlesEarlierTry(error)) attempts.save(previous)
+    else attempts.remove(order.id)
+    if (isShown(order)) {
+      if (problem.kind !== 'retry') refusal.value = problem
+    }
+    else if (!isSilentError(ApiError.from(error))) {
+      attempts.notify(order, problem)
+    }
   }
 }
 
 function reload() {
-  failure.value = null
+  refusal.value = null
   open.value = false
   emit('reload')
 }
@@ -151,6 +175,7 @@ function reload() {
             variant="subtle"
             icon="i-lucide-circle-alert"
             :title="failure.message"
+            :description="attempt ? (paid ? 'The first try may have worked. Don\'t give the money back a second time.' : 'The first try may have worked.') : undefined"
             :actions="failure.kind === 'changed' ? [{ label: 'Reload', color: 'neutral', variant: 'outline', onClick: reload }] : undefined"
           />
         </div>
@@ -220,7 +245,7 @@ function reload() {
       />
       <UButton
         v-if="!changedMeanwhile"
-        :label="failure?.kind === 'retry' ? 'Try again' : paid ? `Cancel and return ${refund}` : 'Cancel order'"
+        :label="attempt && !submitting ? 'Try again' : paid ? `Cancel and return ${refund}` : 'Cancel order'"
         color="error"
         :loading="submitting"
         class="max-sm:flex-1 max-sm:justify-center"

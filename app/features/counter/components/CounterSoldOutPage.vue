@@ -35,7 +35,7 @@ watch(category, () => nextTick(() => {
 }), { flush: 'post' })
 const categories = computed(() => [{ id: 'all', name: 'All' }, ...soldOutCategories(rows.value ?? [])])
 const shown = computed(() => filterSoldOutRows(rows.value ?? [], { search: search.value, category: category.value, onlySoldOut: onlySoldOut.value, keep: keep.value }))
-const groups = computed(() => groupSoldOutRows(shown.value))
+const groups = computed(() => groupSoldOutRows(shown.value, rows.value ?? []))
 const soldOutIn = (rows: SoldOutRow[]) => rows.filter(row => row.soldOut).length
 const stateLabel = (rows: SoldOutRow[]) => {
   const n = soldOutIn(rows)
@@ -180,8 +180,8 @@ useSeoMeta({ robots: 'noindex' })
                     </p>
                   </div>
                   <UBadge
-                    :label="stateLabel(group.rows)"
-                    :color="soldOutIn(group.rows) ? 'error' : 'neutral'"
+                    :label="stateLabel(group.versions)"
+                    :color="soldOutIn(group.versions) ? 'error' : 'neutral'"
                     variant="subtle"
                     class="shrink-0"
                   />

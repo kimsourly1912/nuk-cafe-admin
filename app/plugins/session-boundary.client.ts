@@ -15,6 +15,7 @@
  *
  * 6. A checkout attempt whose answer never came is forgotten, except when a guest signs in or up on
  *    the customer site: checkout then still warns before a second order.
+ *    The counter's payments and cancellations without an answer are forgotten on every change.
  * 7. Every cafe's cart in this browser, with its notes, goes when the person chose to leave: signed
  *    out anywhere, deleted their account, or a guest's "Not you?" (D317). A session that only ended
  *    keeps it for that account, out of the next person's sight (D334), and a guest who signs in
@@ -23,7 +24,7 @@
  * Cases and tests: docs/reference/app-behavior.md → "Session loss", test/e2e/session.test.ts.
  */
 import { useAuth } from '~/features/auth'
-import { useCounterSession } from '~/features/counter'
+import { clearCounterAttempts, useCounterSession } from '~/features/counter'
 import { clearCarts, followCartOwner, useCheckoutAttempt } from '~/features/menu'
 import { usePlatformSession } from '~/features/platform'
 import { useReportAttempts } from '~/features/reports'
@@ -43,6 +44,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   nuxtApp.hook('app:session-changed', ({ signedIn, source }) => nuxtApp.runWithContext(() => {
     checkoutAttempt.sessionChanged({ signedIn, source })
     reportAttempts.clear()
+    clearCounterAttempts()
     if (source !== 'admin') auth.resetSession(!signedIn)
     if (source !== 'counter') counter.resetSession(!signedIn)
     if (source !== 'platform') platform.resetSession(!signedIn)

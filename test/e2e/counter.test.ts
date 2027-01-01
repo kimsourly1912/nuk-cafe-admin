@@ -3,6 +3,7 @@ import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it, onTestFinished } from 'vitest'
 import type { CheckoutQuote, CounterOrder, CounterQueue, Order } from '#shared/contracts/orders'
 import type { PublicMenu } from '#shared/contracts/public-menu'
+import type { SoldOutList } from '#shared/contracts/menu-sold-out'
 import { allowBrowserProblems } from './support/browser-problems'
 import type { SeedCustomer } from './support/seed'
 import { asNewVisitor, clientHeaders } from './support/client-address'
@@ -1107,6 +1108,194 @@ describe('the counter', () => {
     }
   })
 
+  describe('an answer lost or refused while the cashier looks at another order', { timeout: 60_000 }, () => {
+    interface Sent { key: string | undefined, body: unknown }
+    const openToPay = (page: Page, order: Order) => page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+    const orderPanel = (page: Page, order: Order) => page.getByRole('dialog', { name: new RegExp(number(order)) })
+    const cancelDialog = (page: Page, order: Order) => page.getByRole('dialog', { name: `Cancel order ${number(order)}?`, exact: true })
+    async function openToCancel(page: Page, order: Order) {
+      await column(page, 'Preparing').getByRole('button', { name: `Open order ${number(order)}` }).click()
+      await panel(page).getByRole('button', { name: 'Cancel order' }).click()
+      await cancelDialog(page, order).waitFor()
+    }
+    /** Closes what is open, the cancel dialog first. */
+    async function closeAll(page: Page) {
+      // Also the panel under a dialog, which its role alone doesn't find while the dialog is open.
+      const dialogs = page.locator('[role="dialog"]')
+      for (let open = await dialogs.count(); open > 0; open--) {
+        await page.keyboard.press('Escape')
+        await expect.poll(() => dialogs.count()).toBeLessThan(open)
+      }
+    }
+
+    /** Holds the first `action` on `order` until `answer` is called with how it ends. Later ones reach the server. */
+    async function holdFirst(page: Page, order: Order, action: 'pay' | 'cancel') {
+      const sent: Sent[] = []
+      const arrived = Promise.withResolvers<undefined>()
+      const ending = Promise.withResolvers<'lost' | 'refused'>()
+      onTestFinished(() => ending.resolve('lost'))
+      await page.route(`**/orders/${order.id}/${action}`, async (route) => {
+        sent.push({ key: route.request().headers()['idempotency-key'], body: route.request().postDataJSON() })
+        if (sent.length > 1) return route.continue()
+        arrived.resolve(undefined)
+        if (await ending.promise === 'lost') return route.abort()
+        const message = 'This order changed. Reload it and try again.'
+        await route.fulfill({ status: 409, json: { statusCode: 409, message, data: { code: 'ORDER_CHANGED', message } } })
+      })
+      return { sent, arrived: arrived.promise, answer: ending.resolve }
+    }
+
+    it('a lost payment: a message names the order, and its panel offers the same payment again with the same key', async () => {
+      allowBrowserProblems(/request failed: POST \/api\/c\/nuk\/counter\/[\w-]+\/orders\/[\w-]+\/pay \(net::ERR_FAILED\)/)
+      const first = await placeOrder(seed.customers.counterShopperA)
+      const second = await placeOrder(seed.customers.counterShopperB)
+      const { page } = await cashierAtCounter()
+      const pay = await holdFirst(page, first, 'pay')
+      await openToPay(page, first)
+      await panel(page).getByRole('tab', { name: 'KHQR' }).click()
+      await panel(page).getByRole('textbox').fill('REF-77')
+      await panel(page).getByRole('button', { name: /^Confirm/ }).click()
+      await pay.arrived
+      await closeAll(page)
+      await openToPay(page, second)
+      await orderPanel(page, second).waitFor()
+
+      pay.answer('lost')
+      await toast(page, `Order ${number(first)}: payment not confirmed`).waitFor()
+      // The order on screen has nothing to do with it.
+      expect(await orderPanel(page, second).getByRole('button', { name: 'Try again' }).count()).toBe(0)
+      await closeAll(page)
+
+      // Back on the first order, twice: the alert and the payment as it was sent are still there.
+      for (let visit = 0; visit < 2; visit++) {
+        await openToPay(page, first)
+        await panel(page).getByText('We couldn\'t confirm the payment.', { exact: false }).waitFor()
+        await expect.poll(() => panel(page).getByRole('textbox').inputValue()).toBe('REF-77')
+        if (visit === 0) await closeAll(page)
+      }
+      await panel(page).getByRole('button', { name: 'Try again', exact: true }).click()
+      await toast(page, `Order ${number(first)} paid`).waitFor()
+      await expect.poll(() => toast(page, `Order ${number(first)}: payment not confirmed`).count()).toBe(0)
+      expect(pay.sent).toHaveLength(2)
+      expect(pay.sent[0]!.key).toBeTruthy()
+      expect(pay.sent[1]).toEqual(pay.sent[0])
+    })
+
+    it('Confirm payment pressed again on the reopened order is the same payment, not a second one', async () => {
+      allowBrowserProblems(/request failed: POST \/api\/c\/nuk\/counter\/[\w-]+\/orders\/[\w-]+\/pay \(net::ERR_FAILED\)/)
+      const order = await placeOrder(seed.customers.counterShopperA)
+      const { page } = await cashierAtCounter()
+      const pay = await holdFirst(page, order, 'pay')
+      await openToPay(page, order)
+      await panel(page).getByRole('button', { name: 'Confirm payment · $2.25' }).click()
+      await pay.arrived
+      await closeAll(page)
+      pay.answer('lost')
+      await toast(page, `Order ${number(order)}: payment not confirmed`).waitFor()
+      await openToPay(page, order)
+      await panel(page).getByRole('button', { name: 'Confirm payment · $2.25' }).click()
+      await toast(page, `Order ${number(order)} paid`).waitFor()
+      expect(pay.sent[1]).toEqual(pay.sent[0])
+    })
+
+    it('a refused payment: a message names the order, and its panel starts a new payment', async () => {
+      allowBrowserProblems(/POST \/api\/c\/nuk\/counter\/[\w-]+\/orders\/[\w-]+\/pay → 409/)
+      const first = await placeOrder(seed.customers.counterShopperA)
+      const second = await placeOrder(seed.customers.counterShopperB)
+      const { page } = await cashierAtCounter()
+      const pay = await holdFirst(page, first, 'pay')
+      await openToPay(page, first)
+      await panel(page).getByRole('button', { name: 'Confirm payment · $2.25' }).click()
+      await pay.arrived
+      await closeAll(page)
+      await openToPay(page, second)
+      pay.answer('refused')
+      await toast(page, `Order ${number(first)}: payment not recorded`).waitFor()
+      await closeAll(page)
+
+      await openToPay(page, first)
+      const confirm = panel(page).getByRole('button', { name: 'Confirm payment · $2.25' })
+      await confirm.waitFor()
+      expect(await panel(page).getByRole('button', { name: 'Try again' }).count()).toBe(0)
+      await confirm.click()
+      await toast(page, `Order ${number(first)} paid`).waitFor()
+      expect(pay.sent).toHaveLength(2)
+      expect(pay.sent[1]!.key).not.toBe(pay.sent[0]!.key)
+    })
+
+    it('a lost cancellation: reopened, it says the first try may have worked and sends the same one again', async () => {
+      allowBrowserProblems(/request failed: POST \/api\/c\/nuk\/counter\/[\w-]+\/orders\/[\w-]+\/cancel \(net::ERR_FAILED\)/)
+      const first = await placeOrder(seed.customers.counterShopperA)
+      const second = await placeOrder(seed.customers.counterShopperB)
+      await command(first, 'pay', { version: 1, method: 'cash_usd' })
+      await command(second, 'pay', { version: 1, method: 'cash_usd' })
+      const { page } = await cashierAtCounter()
+      const cancel = await holdFirst(page, first, 'cancel')
+      await openToCancel(page, first)
+      await cancelDialog(page, first).getByRole('tab', { name: 'KHQR' }).click()
+      await cancelDialog(page, first).getByRole('button', { name: 'Cancel and return $2.25' }).click()
+      await cancel.arrived
+      cancel.answer('lost')
+      await cancelDialog(page, first).getByRole('button', { name: 'Try again', exact: true }).waitFor()
+      await closeAll(page)
+
+      // Another order's cancellation is its own.
+      await openToCancel(page, second)
+      await cancelDialog(page, second).getByRole('button', { name: 'Cancel and return $2.25' }).waitFor()
+      expect(await cancelDialog(page, second).getByText('The first try may have worked.', { exact: false }).count()).toBe(0)
+      await closeAll(page)
+
+      await openToCancel(page, first)
+      const dialog = cancelDialog(page, first)
+      await dialog.getByText('The first try may have worked. Don\'t give the money back a second time.').waitFor()
+      expect(await dialog.getByText('Give back', { exact: false }).count()).toBe(0)
+      expect(await dialog.getByRole('button', { name: /^Cancel and return/ }).count()).toBe(0)
+      // As it was sent, and it can't be changed.
+      const khqr = dialog.getByRole('tab', { name: 'KHQR' })
+      expect(await khqr.getAttribute('aria-selected')).toBe('true')
+      expect(await dialog.getByRole('tab', { name: 'Cash' }).isDisabled()).toBe(true)
+      await dialog.getByRole('button', { name: 'Try again', exact: true }).click()
+      await toast(page, `Order ${number(first)} cancelled`).waitFor()
+      expect(cancel.sent).toHaveLength(2)
+      expect(cancel.sent[0]!.key).toBeTruthy()
+      expect(cancel.sent[0]!.body).toMatchObject({ returnMethod: 'khqr' })
+      expect(cancel.sent[1]).toEqual(cancel.sent[0])
+    })
+
+    it.each([
+      ['lost', 'cancellation not confirmed', /request failed: POST \/api\/c\/nuk\/counter\/[\w-]+\/orders\/[\w-]+\/cancel \(net::ERR_FAILED\)/],
+      ['refused', 'not cancelled', /POST \/api\/c\/nuk\/counter\/[\w-]+\/orders\/[\w-]+\/cancel → 409/],
+    ] as const)('a cancellation %s after the cashier left the queue: a message names the order', async (ending, title, problem) => {
+      allowBrowserProblems(problem)
+      const order = await placeOrder(seed.customers.counterShopperB)
+      await command(order, 'pay', { version: 1, method: 'cash_usd' })
+      const { page } = await cashierAtCounter()
+      // Sold out first, to go back to it: the dialog can't be closed before its answer, but the page can be left.
+      await page.getByRole('link', { name: 'Sold out' }).click()
+      await page.waitForURL(u => u.pathname.endsWith('/sold-out'))
+      const queue = page.getByRole('link', { name: 'Queue' }).first()
+      await queue.click()
+      await page.waitForURL(u => u.pathname === `/c/nuk/counter/${seed.openBranchId}`)
+      const cancel = await holdFirst(page, order, 'cancel')
+      await openToCancel(page, order)
+      await cancelDialog(page, order).getByRole('button', { name: 'Cancel and return $2.25' }).click()
+      await cancel.arrived
+      // A long press on Back: past the dialog and the panel, each an entry of its own (D201).
+      await page.evaluate(() => history.go(-3))
+      await page.getByRole('heading', { name: 'Sold out', exact: true }).waitFor()
+      cancel.answer(ending)
+      await toast(page, `Order ${number(order)}: ${title}`).waitFor()
+
+      await queue.click()
+      await openToCancel(page, order)
+      // Lost: the same request. Refused: nothing was saved, so it starts again with its own key.
+      await cancelDialog(page, order).getByRole('button', { name: ending === 'lost' ? 'Try again' : 'Cancel and return $2.25', exact: true }).click()
+      await toast(page, `Order ${number(order)} cancelled`).waitFor()
+      expect(cancel.sent).toHaveLength(2)
+      expect(cancel.sent[1]!.key === cancel.sent[0]!.key).toBe(ending === 'lost')
+    })
+  })
+
   it.each(['reply lost after commit', 'request dropped before commit'])('retries the original paid cancellation after a %s', async (scenario) => {
     allowBrowserProblems(/request failed: POST \/api\/c\/nuk\/counter\/[\w-]+\/orders\/[\w-]+\/cancel \(net::ERR_FAILED\)/)
     const order = await placeOrder(seed.customers.counterShopperB)
@@ -1444,6 +1633,21 @@ describe('sold out at the counter (D105)', () => {
     await page.getByRole('button', { name: /^Sold out \d+$/ }).click()
     await expect.poll(() => row.count()).toBe(0)
     expect(problems).toEqual([])
+  })
+
+  it('an item with one of its versions sold out never says "All sold out", also when only the sold-out ones show', async () => {
+    const { page } = await cashierAtCounter()
+    const item = await coconut()
+    expect(item.variations.length).toBeGreaterThan(1)
+    const list: SoldOutList = { branchId: seed.openBranchId, variations: [{ variationId: item.variations[0]!.id, itemId: item.id, itemName: item.name, label: item.variations[0]!.label, updatedAt: new Date().toISOString(), updatedBy: 'u1', updatedByName: 'Sophea Keo' }] }
+    await page.route('**/api/c/nuk/counter/*/sold-out', route => route.fulfill({ json: list }))
+    await page.goto(url(`/c/nuk/counter/${seed.openBranchId}/sold-out`), { waitUntil: 'hydration' })
+    const badge = `1 of ${item.variations.length} sold out`
+    await page.getByText(badge, { exact: true }).waitFor()
+    await page.getByRole('button', { name: /^Sold out \d+$/ }).click()
+    await expect.poll(() => page.getByRole('listitem').filter({ hasText: 'Latte' }).count()).toBe(0)
+    await page.getByText(badge, { exact: true }).waitFor()
+    expect(await page.getByText('All sold out').count()).toBe(0)
   })
 
   it('a switch moves at once, and goes back with the reason when the server refuses (D152)', async () => {

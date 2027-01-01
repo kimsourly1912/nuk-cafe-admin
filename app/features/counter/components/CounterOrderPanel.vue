@@ -14,7 +14,9 @@
  * - **Cancel order** (not once ready): the cancel dialog.
  *
  * A refused payment says why here: changed meanwhile (Reload), the 30 minutes over, or no answer
- * (Try again with the same key while the order still awaits payment).
+ * (Try again with the same key while the order still awaits payment). A payment without an answer is
+ * kept with its order (`useCounterAttempts`): opening another order, closing the panel or looking at
+ * Finished today loses nothing, and a message names the order when its answer fails meanwhile.
  *
  * The queue refreshes underneath an open panel. If the order moves on meanwhile (another cashier
  * paid it or marked it ready), the panel says so and offers the next action only after OK:
@@ -24,10 +26,12 @@
 import type { CounterOrder, ExchangeRate, KhqrCharge, KhqrCheck, KhqrCurrency, OrderStatus, PaymentMethod, PayOrderInput } from '#shared/contracts/orders'
 import { savingsOf, toRiel } from '#shared/contracts/order-values'
 import type { useCounterActions } from '../composables/useCounterActions'
+import type { CounterAttempt } from '../composables/useCounterAttempts'
+import { useCounterAttempts } from '../composables/useCounterAttempts'
 import type { Change, CommandFailure } from '../utils/counter'
 import { khqrAmountText, khqrReceivedText } from '../utils/khqr'
 import CounterKhqr from './CounterKhqr.vue'
-import { changeDue, commandFailure, firstName, orderNumber, orderTypeText, PAYMENT_METHOD_LABELS, paymentText, rielQuickAmounts, usdQuickAmounts } from '../utils/counter'
+import { changeDue, commandFailure, firstName, orderNumber, orderTypeText, PAYMENT_METHOD_LABELS, paymentText, rielQuickAmounts, settlesEarlierTry, usdQuickAmounts } from '../utils/counter'
 
 const props = defineProps<{
   actions: ReturnType<typeof useCounterActions>
@@ -59,23 +63,28 @@ const receivedKhr = ref<number | null>(null)
 const reference = ref('')
 /** The QR on screen (KHQR set up), which the payment names. */
 const khqrCharge = ref<KhqrCharge | null>(null)
-const pendingPayments = reactive(new Set<string>())
-const submitting = computed(() => props.order !== null && pendingPayments.has(props.order.id))
-interface PaymentAttempt {
-  orderId: string
-  input: PayOrderInput
-  key: string
-}
-const failure = ref<{ kind: CommandFailure, message: string, attempt?: PaymentAttempt } | null>(null)
+type PaymentAttempt = CounterAttempt<PayOrderInput>
+const attempts = useCounterAttempts<PayOrderInput>('payment', () => props.branchId)
+/** This order's payment that has no answer yet. */
+const attempt = computed(() => attempts.get(props.order?.id))
+const submitting = computed(() => attempt.value?.sending ?? false)
+/** Why the server refused the last press, for the order on screen. */
+const refusal = ref<{ kind: CommandFailure, message: string } | null>(null)
+const failure = computed(() => refusal.value ?? attempt.value?.lost ?? null)
 
-// A new order in the panel starts a new form.
+// A new order in the panel starts a new form, or the one its unanswered payment was sent with.
 watch([() => props.branchId, () => props.orderId], () => {
-  method.value = 'cash_usd'
+  const sent = attempts.get(props.orderId ?? undefined)?.input
+  method.value = sent?.method ?? 'cash_usd'
   receivedUsd.value = null
   receivedKhr.value = null
-  reference.value = ''
+  reference.value = sent?.method === 'khqr' ? sent.reference ?? '' : ''
   khqrCharge.value = null
-  failure.value = null
+  refusal.value = null
+})
+// The queue shows the order paid or cancelled: nothing is left to find out.
+watch(() => props.order?.status !== 'awaiting_payment' && !submitting.value && attempt.value, (settled) => {
+  if (settled) attempts.remove(settled.order.id)
 })
 
 watch([open, method], ([visible, paymentMethod]) => {
@@ -95,6 +104,8 @@ onScopeDispose(() => {
   disposed = true
 })
 const isCurrentPanel = (revision: number) => !disposed && open.value && revision === panelRevision
+/** Also after the panel was closed and opened again on the same order. */
+const isShown = (order: CounterOrder) => !disposed && open.value && props.order?.id === order.id
 const changedMeanwhile = computed(() => {
   const order = props.order
   if (!order || seenStatus.value === null || order.status === seenStatus.value) return null
@@ -130,8 +141,8 @@ watch([open, paymentDeadline, () => props.serverOffset, () => props.order?.id], 
 const paymentExpired = computed(() => deadlinePassed.value || failure.value?.kind === 'expired')
 
 const deadlineMessage = computed(() => {
-  if (failure.value?.attempt) {
-    return failure.value.attempt.input.method === 'khqr'
+  if (attempt.value) {
+    return attempt.value.input.method === 'khqr'
       ? 'Check the original KHQR payment before asking the customer to pay again.'
       : 'Check the original cash payment before taking more money or placing another order.'
   }
@@ -156,12 +167,6 @@ const body = computed<PayOrderInput | null>(() => {
   if (props.khqr && !khqrCharge.value) return null
   return { version: order.version, method: 'khqr', chargeId: khqrCharge.value?.id ?? null, reference: reference.value.trim() || null }
 })
-/** One key per payment as sent: Try again reuses it; any change makes a new one. */
-const key = ref(crypto.randomUUID())
-watch(() => JSON.stringify([props.order?.id, body.value]), () => {
-  key.value = crypto.randomUUID()
-})
-
 const confirmLabel = computed(() => {
   if (method.value === 'cash_khr') return totalKhr.value === null ? 'Confirm payment' : `Confirm payment · ${formatRiel(totalKhr.value)}`
   if (method.value === 'khqr' && props.khqr) {
@@ -179,23 +184,32 @@ async function confirmPayment() {
     deadlinePassed.value = true
     return
   }
-  await submitPayment(order, { orderId: order.id, input, key: key.value })
+  // One key per payment as sent: the same payment again keeps it, a changed one gets its own. If
+  // the earlier one was saved after all, the server refuses the changed one (the order moved on).
+  const previous = attempt.value
+  const same = previous && isSameFormValue(previous.input, input)
+  await submitPayment({ branchId: props.branchId, order, input, key: same ? previous.key : crypto.randomUUID(), sending: true, lost: null })
 }
 
 // Only replay an uncertain request. Never build a new payment from the form after pay-by.
 async function checkPayment() {
   const order = props.order
-  const attempt = failure.value?.attempt
-  if (!open.value || !order || order.status !== 'awaiting_payment' || !attempt || attempt.orderId !== order.id || submitting.value) return
-  await submitPayment(order, attempt)
+  if (!open.value || order?.status !== 'awaiting_payment' || !attempt.value || submitting.value) return
+  await submitPayment({ ...attempt.value, sending: true, lost: null })
 }
 
-async function submitPayment(order: CounterOrder, attempt: PaymentAttempt) {
+async function submitPayment(sent: PaymentAttempt) {
+  const { order } = sent
   const revision = panelRevision
-  pendingPayments.add(order.id)
-  failure.value = null
+  const previous = attempts.get(order.id)
+  /** The branch or the session changed meanwhile: the answer is nobody's here anymore. */
+  const isKept = () => attempts.get(order.id)?.key === sent.key
+  attempts.save(sent)
+  refusal.value = null
   try {
-    const paid = await props.actions.pay(order, attempt.input, attempt.key)
+    const paid = await props.actions.pay(order, sent.input, sent.key)
+    if (!isKept()) return
+    attempts.remove(order.id)
     if (disposed) return
     // A same-key retry reads the current order, which may already have been refunded.
     const returned = paid.payment?.returnMethod
@@ -223,18 +237,23 @@ async function submitPayment(order: CounterOrder, attempt: PaymentAttempt) {
     }
   }
   catch (error) {
-    if (isCurrentPanel(revision)) {
-      const problem = commandFailure(error, 'payment')
-      failure.value = problem.kind === 'retry' ? { ...problem, attempt } : problem
+    if (!isKept()) return
+    const problem = commandFailure(error, 'payment')
+    if (problem.kind === 'retry') attempts.save({ ...sent, sending: false, lost: problem })
+    else if (previous?.lost && !settlesEarlierTry(error)) attempts.save(previous)
+    else attempts.remove(order.id)
+    if (isShown(order)) {
+      if (problem.kind !== 'retry') refusal.value = problem
     }
-  }
-  finally {
-    pendingPayments.delete(order.id)
+    else if (!isSilentError(ApiError.from(error))) {
+      attempts.notify(order, problem)
+    }
   }
 }
 
 /** Bakong confirmed the QR and the server recorded the payment as this cashier (10.15b, D131). */
 function onKhqrPaid(paid: CounterOrder) {
+  attempts.remove(paid.id)
   seenStatus.value = 'preparing'
   toast.add({ title: `Order ${orderNumber(paid)} paid`, description: 'Bakong confirmed the KHQR payment. It\'s now being prepared.', color: 'success', icon: 'i-lucide-circle-check' })
   open.value = false
@@ -259,7 +278,7 @@ function onKhqrRefund(check: Extract<KhqrCheck, { status: 'refund_needed' | 'ref
 async function reload() {
   if (!open.value || !props.order) return
   const revision = panelRevision
-  failure.value = null
+  refusal.value = null
   // Acknowledge the status from this reload. Later queue changes still need OK.
   const status = await props.reloadOrder(props.order.id)
   if (status && isCurrentPanel(revision)) seenStatus.value = status
@@ -337,9 +356,9 @@ const busy = computed(() => (props.order ? props.actions.isBusy(props.order) : f
             variant="subtle"
             icon="i-lucide-circle-alert"
             :title="failure.message"
-            :actions="failure.kind === 'retry'
-              ? [{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: confirmPayment }]
-              : failure.kind === 'changed' ? [{ label: 'Reload', color: 'neutral', variant: 'outline', onClick: reload }] : undefined"
+            :actions="failure.kind === 'changed'
+              ? [{ label: 'Reload', color: 'neutral', variant: 'outline', onClick: reload }]
+              : attempt ? [{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: checkPayment }] : undefined"
           />
         </div>
 
@@ -564,7 +583,7 @@ const busy = computed(() => (props.order ? props.actions.isBusy(props.order) : f
         icon="i-lucide-clock"
         title="The 30 minutes to pay are over"
         :description="deadlineMessage"
-        :actions="failure?.attempt ? [{ label: 'Check payment', color: 'neutral', variant: 'outline', onClick: checkPayment }] : []"
+        :actions="attempt ? [{ label: 'Check payment', color: 'neutral', variant: 'outline', onClick: checkPayment }] : []"
       />
       <UButton
         v-if="order.status === 'awaiting_payment'"
