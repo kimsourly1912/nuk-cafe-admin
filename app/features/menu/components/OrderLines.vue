@@ -20,7 +20,11 @@ import type { ResolvedCart } from '../utils/cart'
 import { MAX_LINE_QUANTITY } from '../utils/cart'
 import AnimatedHeight from './AnimatedHeight.vue'
 
-const props = defineProps<{ cart: ResolvedCart }>()
+const props = withDefaults(defineProps<{
+  cart: ResolvedCart
+  /** At the counter the order is a customer's, not the reader's (D340). */
+  emptyTitle?: string
+}>(), { emptyTitle: 'Your order is empty' })
 const emit = defineEmits<{
   'set-quantity': [key: string, quantity: number]
   'set-note': [key: string, note: string]
@@ -98,7 +102,7 @@ function removeNote(line: ResolvedCart['lines'][number]) {
           class="size-8 text-dimmed"
         />
         <p class="font-medium text-highlighted">
-          Your order is empty
+          {{ emptyTitle }}
         </p>
         <p class="text-sm text-muted">
           Add items from the menu.
@@ -108,7 +112,7 @@ function removeNote(line: ResolvedCart['lines'][number]) {
       <TransitionGroup
         v-else
         tag="ul"
-        class="relative flex flex-col gap-3 max-sm:gap-0"
+        class="relative flex flex-col gap-3 phone:gap-0"
         aria-label="Items in your order"
         v-bind="listTransition"
         @before-leave="onLineLeaving"
@@ -119,12 +123,12 @@ function removeNote(line: ResolvedCart['lines'][number]) {
           v-for="line in cart.lines"
           :key="line.key"
           :aria-label="line.name"
-          class="scroll-my-4 border-default max-sm:border-b max-sm:py-3 max-sm:first:pt-0 max-sm:last:border-b-0 max-sm:last:pb-0"
+          class="scroll-my-4 border-default phone:border-b phone:py-3 phone:first:pt-0 phone:last:border-b-0 phone:last:pb-0"
         >
           <UCard
             variant="subtle"
-            class="max-sm:rounded-none max-sm:bg-transparent max-sm:ring-0"
-            :ui="{ body: 'p-3 max-sm:p-0 sm:p-3' }"
+            class="phone:rounded-none phone:bg-transparent phone:ring-0"
+            :ui="{ body: 'p-3 phone:p-0 sm:p-3' }"
           >
             <div class="flex gap-3">
               <MenuItemImage
@@ -175,9 +179,9 @@ function removeNote(line: ResolvedCart['lines'][number]) {
               </div>
             </div>
 
-            <USeparator class="my-3 max-sm:hidden" />
+            <USeparator class="my-3 phone:hidden" />
 
-            <div class="flex items-center justify-between gap-2 max-sm:-mt-2 max-sm:ps-17">
+            <div class="flex items-center justify-between gap-2 phone:-mt-2 phone:ps-17">
               <UButton
                 v-if="line.available && !line.note && !notesOpen.has(line.key)"
                 label="Add a note"

@@ -12,7 +12,7 @@ import type { TableColumn } from '@nuxt/ui'
 import type { CounterOrder } from '#shared/contracts/orders'
 import { useCounterSession } from '../composables/useCounterSession'
 import { useFinishedToday, useOrderHistory } from '../composables/useFinishedToday'
-import { customerName, matchesSearch, orderNumber, orderTypeText } from '../utils/counter'
+import { customerName, matchesSearch, orderNumber, orderKindText } from '../utils/counter'
 import type { FinishedFilter } from '../utils/finished'
 import { filterFinished, finishedAt, historyBadge, itemSummary, paymentNote } from '../utils/finished'
 import CounterHeader from './CounterHeader.vue'
@@ -224,7 +224,7 @@ useSeoMeta({ robots: 'noindex' })
                       {{ customerName(order.customer.name) }}
                     </p>
                     <p class="truncate text-sm text-muted">
-                      {{ orderTypeText(order) }}
+                      {{ orderKindText(order) }}
                     </p>
                   </div>
                   <div class="flex shrink-0 flex-col items-end gap-1">
@@ -269,7 +269,7 @@ useSeoMeta({ robots: 'noindex' })
               <template #details-cell="{ row }">
                 <div class="min-w-0 space-y-0.5 whitespace-normal">
                   <p class="font-medium text-highlighted">
-                    {{ orderTypeText(row.original) }} · {{ customerName(row.original.customer.name) }}
+                    {{ orderKindText(row.original) }} · {{ customerName(row.original.customer.name) }}
                   </p>
                   <p class="text-highlighted">
                     {{ itemSummary(row.original) }}

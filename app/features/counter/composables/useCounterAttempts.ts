@@ -51,8 +51,9 @@ export function useCounterAttempts<TInput>(action: keyof typeof KEYS, branchId: 
 
   function save(attempt: CounterAttempt<TInput>) {
     attempts.value = { ...attempts.value, [attempt.order.id]: attempt }
-    // Being tried again: the message about the earlier try is out of date.
-    if (attempt.sending) toast.remove(noticeId(attempt.order.id))
+    // Being tried again: the message about the earlier try is out of date. Not `toast.remove`: it takes
+    // the message away 200 ms later, by its id, and with it the one a quick answer has shown meanwhile.
+    if (attempt.sending) toast.toasts.value = toast.toasts.value.filter(({ id }) => id !== noticeId(attempt.order.id))
   }
 
   function remove(orderId: string) {

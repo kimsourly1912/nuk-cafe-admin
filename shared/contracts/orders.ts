@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
-import { branchOpeningSchema, branchPauseSchema, publicBranchSchema } from './branches'
+import { branchOpeningSchema, branchPauseSchema, orderTableSchema, publicBranchSchema } from './branches'
 import { cafeSlugParam, counterPath, deleteAtVersion, idempotencyErrors, idempotent, idSchema, nullableString, pageQuerySchema, pageSchema, pathIdParam, timestampSchema, withPath } from './common'
 import { ORDER_SOURCES } from './marketing'
 import { orderReadyAlertSchema, orderReadyLinkSchema } from './notifications'
@@ -176,6 +176,24 @@ export const placeOrderSchema = v.strictObject({
   source: v.optional(v.picklist(ORDER_SOURCES)),
 })
 export type PlaceOrderInput = v.InferOutput<typeof placeOrderSchema>
+
+/**
+ * `POST /api/c/{slug}/counter/{branchId}/orders` (header `Idempotency-Key`): staff make an order for a
+ * customer at the counter (D340). Priced and refused as `placeOrderSchema`; the branch is the path's,
+ * the table comes as an id, and the customer's name is optional.
+ */
+export const createCounterOrderSchema = v.strictObject({
+  /** An active table of the branch; `null` for pickup. */
+  tableId: v.optional(v.nullable(idSchema), null),
+  customerName: v.optional(v.pipe(
+    v.nullable(v.pipe(v.string(), v.transform(trimInvisible), v.maxLength(GUEST_NAME_MAX, `At most ${GUEST_NAME_MAX} characters`))),
+    v.transform(name => name || null),
+  ), null),
+  lines: checkoutQuoteSchema.entries.lines,
+  expectedTotalMinor: placeOrderSchema.entries.expectedTotalMinor,
+  expectedUnitPricesMinor: placeOrderSchema.entries.expectedUnitPricesMinor.wrapped,
+})
+export type CreateCounterOrderInput = v.InferOutput<typeof createCounterOrderSchema>
 
 export type OrderLine = v.InferOutput<typeof orderLineSchema>
 
@@ -635,7 +653,10 @@ export const counterOrderSchema = v.object({
   status: v.picklist(ORDER_STATUSES),
   orderType: v.picklist(ORDER_TYPES),
   table: tableRefSchema,
+  /** The name typed for the order, or the account's; "Customer" for a counter order without one. */
   customer: v.object({ name: v.string() }),
+  /** Staff made it at the counter (D340). Older responses omit it. */
+  madeAtCounter: v.optional(v.boolean()),
   lines: v.array(orderLineSchema),
   totalMinor: v.number(),
   placedAt: v.string(),
@@ -823,6 +844,35 @@ export const counterOrdersContract = {
     .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/orders/finished', tags: COUNTER, summary: 'Today\'s finished orders' })
     .input(v.object({ ...counterPath, cursor: v.optional(v.pipe(v.string(), v.regex(/^\d{1,15}:[\w-]{1,128}$/))) }))
     .output(counterFinishedOrdersSchema),
+  /** For whoever may create an order: managing the tables is `counter.tables`. */
+  tables: oc
+    .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/orders/tables', tags: COUNTER, summary: 'The active tables an order can be for' })
+    .input(v.object(counterPath))
+    .output(v.array(orderTableSchema)),
+  create: idempotent({
+    method: 'POST',
+    path: '/c/{slug}/counter/{branchId}/orders',
+    tags: COUNTER,
+    summary: 'Create an order for a customer at the counter',
+    description: 'Priced as a customer\'s order; a mismatch with the expected prices is 409 `PRICES_CHANGED`. Only while the branch is open, also while online orders are paused and after last orders. The customer limits don\'t apply.',
+    successStatus: 201,
+    spec: operation => ({
+      ...operation,
+      responses: {
+        ...operation.responses,
+        200: { ...operation.responses?.['201'], description: 'The original order, replayed with the same Idempotency-Key.' },
+      },
+    }),
+  })
+    .input(withPath(counterPath, createCounterOrderSchema))
+    .errors({
+      ...idempotencyErrors,
+      PRICES_CHANGED: { status: 409, message: 'Prices have changed since you checked. Check the new total and place your order again.' },
+      ORDERING_CLOSED: { status: 409, message: 'Riverside is closed now.' },
+      ORDER_NOT_ORDERABLE: { status: 409, message: 'Something in your order can\'t be ordered right now. Check your order and try again.' },
+      TABLE_UNAVAILABLE: { status: 409, message: 'This table can\'t be used any more. Choose another table or pickup.' },
+    })
+    .output(counterOrderSchema),
   get: oc
     .route({ method: 'GET', path: '/c/{slug}/counter/{branchId}/orders/{orderId}', tags: COUNTER, summary: 'One order' })
     .input(v.object(counterOrderPath))

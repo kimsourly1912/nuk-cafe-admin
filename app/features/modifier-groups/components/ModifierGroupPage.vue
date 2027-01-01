@@ -214,9 +214,9 @@ function addOnActions(modifier: Modifier): AddOnAction[] {
 
 const addOnSearch = ref('')
 const shownAddOns = computed(() => {
-  const term = addOnSearch.value.trim().toLowerCase()
+  const term = foldText(addOnSearch.value).trim()
   const rows = shownGroup.value ? activeModifiers(shownGroup.value) : []
-  return term ? rows.filter(m => m.name.toLowerCase().includes(term)) : rows
+  return term ? rows.filter(m => foldText(m.name).includes(term)) : rows
 })
 const showArchived = ref(false)
 

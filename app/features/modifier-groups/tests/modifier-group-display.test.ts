@@ -48,6 +48,11 @@ describe('searching groups', () => {
     expect(searchModifierGroup(SYRUPS, 'vanilla')).toEqual({ addOns: ['Vanilla', 'Vanilla bean'] })
   })
 
+  it('ignores the zero-width spaces a Khmer keyboard adds', () => {
+    expect(searchModifierGroup({ ...SYRUPS, name: 'ស៊ី\u200Bរ៉ូ' }, 'ស៊ីរ៉ូ')).toEqual({ addOns: [] })
+    expect(searchModifierGroup(SYRUPS, 'cara\u200Bmel')).toEqual({ addOns: ['Caramel'] })
+  })
+
   it('ignores archived add-ons and non-matches', () => {
     expect(searchModifierGroup(SYRUPS, 'hazel')).toBeNull()
     expect(searchModifierGroup(SYRUPS, 'milk')).toBeNull()

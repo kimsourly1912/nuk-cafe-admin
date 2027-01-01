@@ -1,4 +1,5 @@
 import type { OptionSet } from '#shared/contracts/menu-options'
+import { foldText } from '~/utils/text'
 
 /**
  * What the Options page and editor show in words (D73). Pure, so the wording is unit-tested once.
@@ -10,10 +11,10 @@ import type { OptionSet } from '#shared/contracts/menu-options'
  * Archived values don't match: they aren't on the card either.
  */
 export function searchOptionSet(set: OptionSet, search: string): { values: string[] } | null {
-  const term = search.trim().toLowerCase()
+  const term = foldText(search).trim()
   if (!term) return { values: [] }
-  const values = set.values.filter(value => value.status === 'active' && value.name.toLowerCase().includes(term)).map(value => value.name)
-  if (!values.length && !set.name.toLowerCase().includes(term)) return null
+  const values = set.values.filter(value => value.status === 'active' && foldText(value.name).includes(term)).map(value => value.name)
+  if (!values.length && !foldText(set.name).includes(term)) return null
   return { values }
 }
 

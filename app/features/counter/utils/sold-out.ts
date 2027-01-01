@@ -1,5 +1,6 @@
 import type { SoldOutList } from '#shared/contracts/menu-sold-out'
 import type { PublicMenu, PublicMenuCategory } from '#shared/contracts/public-menu'
+import { foldText } from '~/utils/text'
 
 /**
  * The counter's Sold out page (step 6.3c, D105): one row per version of every item the branch's
@@ -75,11 +76,11 @@ export interface SoldOutFilter {
 }
 
 export function filterSoldOutRows(rows: SoldOutRow[], filter: SoldOutFilter): SoldOutRow[] {
-  const q = filter.search.trim().toLowerCase()
+  const q = foldText(filter.search).trim()
   return rows.filter(row =>
     (filter.category === 'all' || row.categoryId === filter.category)
     && (!filter.onlySoldOut || row.soldOut || Boolean(filter.keep?.has(row.variationId)))
-    && (!q || rowName(row).toLowerCase().includes(q)))
+    && (!q || foldText(rowName(row)).includes(q)))
 }
 
 /** An item's rows as shown: its versions together under the item's name. */

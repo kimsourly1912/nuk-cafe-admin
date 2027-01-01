@@ -392,6 +392,8 @@ describe('sales by item (D110)', () => {
     expect(bySales.items.map(row => row.name)).toEqual(['Croissant'])
     expect(bySales).toMatchObject({ total: 2, totalPages: 2, totals: { items: 2, salesMinor: 4100 } })
     expect((await itemSalesReport(db, TEST_TENANT, query({ search: 'crois' }))).totals).toEqual({ items: 1, quantity: 2, salesMinor: 600, refundedMinor: 0 })
+    // A zero-width space, as Khmer keyboards add, changes nothing.
+    expect((await itemSalesReport(db, TEST_TENANT, query({ search: 'cro\u200Bis' }))).totals.items).toBe(1)
     expect((await itemSalesReport(db, TEST_TENANT, query({ categoryId: coffeeId }))).items.map(row => row.name)).toEqual(['Iced Latte'])
     expect((await itemSalesReport(db, TEST_TENANT, query({ sort: 'name', direction: 'asc' }))).items.map(row => row.name)).toEqual(['Croissant', 'Iced Latte'])
   })

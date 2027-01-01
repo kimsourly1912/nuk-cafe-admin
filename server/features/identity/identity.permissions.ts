@@ -121,7 +121,8 @@ export const branchStatements = {
   // `pause`: pause and resume online orders (D199).
   branch: ['read', 'pause'],
   table: ['manage', 'rotateQr'],
-  order: ['read', 'ready', 'complete', 'cancel'],
+  // `create`: an order made at the counter for a customer (D340).
+  order: ['create', 'read', 'ready', 'complete', 'cancel'],
   payment: ['collect', 'refund'],
   voucher: ['lookup', 'redeem', 'issue'],
   loyalty: ['adjust'],
@@ -137,7 +138,7 @@ export const branchRoles = {
     menu: ['read', 'setSoldOut'],
     branch: ['read', 'pause'],
     table: ['manage', 'rotateQr'],
-    order: ['read', 'ready', 'complete', 'cancel'],
+    order: ['create', 'read', 'ready', 'complete', 'cancel'],
     payment: ['collect'],
     voucher: ['lookup', 'redeem', 'issue'],
     loyalty: ['adjust'],
@@ -147,7 +148,7 @@ export const branchRoles = {
   staff: branchAc.newRole({
     menu: ['read', 'setSoldOut'],
     branch: ['read'],
-    order: ['read', 'ready', 'complete', 'cancel'],
+    order: ['create', 'read', 'ready', 'complete', 'cancel'],
     payment: ['collect'],
     voucher: ['lookup', 'redeem'],
   }),

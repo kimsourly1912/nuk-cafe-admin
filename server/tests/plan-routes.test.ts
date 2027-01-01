@@ -39,7 +39,7 @@ const NEEDS_PLAN: Record<string, PlanNeed> = Object.fromEntries([
 const EVERY_PLAN = [
   'public.branches.list', 'public.branches.explore', 'public.menu.get', 'public.checkout.quote', 'shop.me.get', 'shop.orders.list',
   'shop.orders.place', 'shop.orders.get', 'shop.orders.cancel', 'shop.orders.telegram.status', 'shop.orders.telegram.link', 'counter.session.get',
-  'counter.orders.queue', 'counter.orders.finished', 'counter.orders.get', 'counter.orders.history', 'counter.orders.ready',
+  'counter.orders.queue', 'counter.orders.finished', 'counter.orders.tables', 'counter.orders.create', 'counter.orders.get', 'counter.orders.history', 'counter.orders.ready',
   'counter.orders.complete', 'counter.orders.pay', 'counter.orders.cancel', 'counter.orders.khqr.create', 'counter.orders.khqr.check',
   'counter.tables.list', 'counter.tables.create', 'counter.tables.update', 'counter.tables.archive', 'counter.tables.restore',
   'counter.tables.rotateQr', 'counter.pause.get', 'counter.pause.pause', 'counter.pause.resume', 'counter.soldOut.list', 'counter.soldOut.set',

@@ -11,7 +11,7 @@ History lookup only; do not read the full index or decisions log at startup. Sea
 | App queries, mutations, sessions | D22, D28–D30, D97, D102, D142, D149–D153, D173, D202–D204, D334, D337, D338, D339; setup checklist, link preview, og:image, new version, reload offline, Khmer text and search, in-app browser, shared phone, whose cart, session check on return; installable app, PWA, manifest, service worker, platform logo, favicon |
 | UI and responsive workflows | D74–D90, D126–D129, D152, D165–D166, D256, D263, D264, D268, D269, D270, D271, D273, D274, D278, D279, D280, D281, D282, D283, D284, D285; counter board layout; motion, animation, transitions, easing curves; shop designer, floor plan, 3D view, scenes, surroundings |
 | Tenancy and permissions | D134–D146, D186–D193, D239–D243, D245–D248, D272, D286, D288, D299, D316, D317, D318, D319, D323, D325, D328, D332; cafe plans, organization, tenant, branch, platform console, Better Auth endpoint allowlist, cafe requests, staff password reset, confirmed email |
-| Orders, payment and KHQR | D98–D106, D114–D115, D130–D132, D148, D156–D157, D222, D250, D257, D265, D266, D289, D307, D325, D327, D333, D335, D338; cash change in dollars and riel, scanned table's age, KHQR recovery, review cases, Bakong cooldown, customer order index, daily order limit, waiting guest orders |
+| Orders, payment and KHQR | D98–D106, D114–D115, D130–D132, D148, D156–D157, D222, D250, D257, D265, D266, D289, D307, D325, D327, D333, D335, D338, D340; counter orders, cash change in dollars and riel, scanned table's age, KHQR recovery, review cases, Bakong cooldown, customer order index, daily order limit, waiting guest orders |
 | Reports/Telegram/marketing | D110–D113, D157, D163–D164, D287 |
 | AI assistant | D107–D109, D254 |
 | Dining tables and QR codes | D91, D198, D328, D338, D339; printing, menu QR, names on downloads, table labels |
@@ -389,4 +389,5 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D337](decisions.md#d337-angders-logo-2027-01-01) | Angder's logo (2027-01-01) | |
 | [D338](decisions.md#d338-ready-for-the-first-cafe-in-cambodia-2027-01-01) | Ready for the first cafe in Cambodia (2027-01-01) | |
 | [D339](decisions.md#d339-table-qr-codes-ready-to-print-2027-01-01) | Table QR codes ready to print (2027-01-01) | |
+| [D340](decisions.md#d340-staff-create-orders-at-the-counter-2027-01-01) | Staff create orders at the counter: who, when and at what price; `orders.placed_by` and one hidden walk-in account per cafe (2027-01-01) | |
 | [D341](decisions.md#d341-the-customers-phone-screens-feel-like-a-phone-app-2027-01-01) | The customer's phone screens feel like a phone app: 48px controls, a handle on sheets, flat rows, a bottom bar and an account page (2027-01-01) | |

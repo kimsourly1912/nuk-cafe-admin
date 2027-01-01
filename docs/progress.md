@@ -6,6 +6,10 @@
 
 - [#PRNUM](https://github.com/kimsourly1912/nuk-cafe-admin/pull/PRNUM): every customer screen feels like a phone app below `sm`: round add button, choices as tiles, flat rows, a bottom bar, an account page, names and Order again in Your orders (D341). No migration. Not checked: a real iPhone or Android phone, a real screen reader.
 
+### Orders created at the counter (2027-01-01)
+
+- [#479](https://github.com/kimsourly1912/nuk-cafe-admin/pull/479): **New order** on the counter's queue, with the customer menu's items and prices, then the payment (D340); the remaining searches ignore the invisible Khmer space; an account name needs a visible character; leaving a counter page with unsaved input asks first. Migration `0076`. Not checked: a real tablet, a real Telegram alert.
+
 ### Table QR codes ready to print (2027-01-01)
 
 - [#478](https://github.com/kimsourly1912/nuk-cafe-admin/pull/478): names on downloaded codes; Print QR codes, 1 to 12 cards to an A4 page, for the admin and a manager; a menu QR; an optional setup step; a picture on shared links (D339). No migration. Not checked: real paper, a real phone, Facebook, Telegram.

@@ -66,6 +66,33 @@ describe('0052_member_unique', () => {
   })
 })
 
+describe('0076_counter_orders', () => {
+  it('keeps every order as a customer\'s own, takes the old code\'s inserts, and holds the staff member\'s account', async () => {
+    const client = await createTestClient()
+    const files = migrationFiles()
+    const position = files.indexOf('0076_counter_orders.sql')
+    expect(position).toBeGreaterThan(0)
+    for (const file of files.slice(0, position)) await applyMigration(client, file)
+    const order = (id: string, number: number) => `insert into orders (id, tenant_id, branch_id, customer_id, business_date, pickup_number, order_type, subtotal_minor, total_minor, placed_at, payment_due_at) values ('${id}', 't1', 'b1', 'sokha', '2026-12-31', ${number}, 'pickup', 250, 250, 1, 2)`
+    await client.batch([
+      `insert into user (id, name, email) values ('sokha', 'Sokha', 'sokha@example.com'), ('dara', 'Dara', 'dara@example.com')`,
+      `insert into organization (id, name, slug, created_at) values ('t1', 'Cafe', 'cafe', 1)`,
+      `insert into branches (id, tenant_id, name, timezone, created_at) values ('b1', 't1', 'Riverside', 'Asia/Phnom_Penh', 1)`,
+      order('before', 1),
+    ], 'write')
+    await applyMigration(client, files[position]!)
+    await client.execute(order('old-code', 2))
+    await client.execute(`update orders set placed_by = 'dara' where id = 'old-code'`)
+    const rows = await client.execute('select id, customer_id, placed_by, total_minor from orders order by id')
+    expect(rows.rows.map(row => ({ ...row }))).toEqual([
+      { id: 'before', customer_id: 'sokha', placed_by: null, total_minor: 250 },
+      { id: 'old-code', customer_id: 'sokha', placed_by: 'dara', total_minor: 250 },
+    ])
+    await expect(client.execute(`delete from user where id = 'dara'`)).rejects.toThrow(/FOREIGN KEY/)
+    await expect(client.execute(`update orders set placed_by = 'nobody' where id = 'before'`)).rejects.toThrow(/FOREIGN KEY/)
+  })
+})
+
 describe('0040_order_ready_delivery', () => {
   it('keeps an old subscribed row and a row written by the old code, with no delivery work invented', async () => {
     const client = await createTestClient()

@@ -17,6 +17,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ go: [id: string] }>()
 
+/** The counter's New order has this bar too (D340); only a customer's sheet has a handle (D341). */
+const customer = isCustomerPath(useRoute().path)
 const sheetOpen = ref(false)
 const popoverOpen = ref(false)
 const motion = usePreferredReducedMotion()
@@ -79,7 +81,7 @@ watch(() => props.sections, async () => {
     <AppDrawer
       v-model:open="sheetOpen"
       title="Categories"
-      handle
+      :handle="customer"
       :content="{ onCloseAutoFocus: keepFocus }"
       :ui="{ content: 'max-h-[70dvh]' }"
     >

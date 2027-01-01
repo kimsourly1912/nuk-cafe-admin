@@ -100,6 +100,8 @@ export const COST_GROUPS: Record<SignedInProcedure, CostGroup> & Record<FileRout
 
   'counter.orders.queue': 'counter',
   'counter.orders.finished': 'counter',
+  'counter.orders.tables': 'counter',
+  'counter.orders.create': 'counter',
   'counter.orders.get': 'counter',
   'counter.orders.history': 'counter',
   'counter.orders.ready': 'counter',

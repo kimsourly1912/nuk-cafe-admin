@@ -194,7 +194,7 @@ export function newOrderMessage(alert: OrderAlert, cafeUrl?: string): StoredMess
 function newOrderHtml(alert: OrderAlert, shown: OrderAlert['lines']): string {
   const leftOut = alert.lines.length - shown.length
   return [
-    `🧾 <b>New order ${orderNumber(alert.pickupNumber)} · ${escapeHtml(alert.branch.name)}</b>`,
+    `🧾 <b>${alert.madeAtCounter ? 'Counter' : 'New'} order ${orderNumber(alert.pickupNumber)} · ${escapeHtml(alert.branch.name)}</b>`,
     escapeHtml(who(alert)),
     '',
     ...shown.flatMap(orderLine),
@@ -213,7 +213,7 @@ export function paymentMessage(alert: OrderAlert, cafeUrl?: string): StoredMessa
     : money(alert.totalMinor)
   return {
     html: [
-      `✅ <b>Paid ${orderNumber(alert.pickupNumber)} · ${escapeHtml(alert.branch.name)}</b>`,
+      `✅ <b>Paid${alert.madeAtCounter ? ' · Counter order' : ''} ${orderNumber(alert.pickupNumber)} · ${escapeHtml(alert.branch.name)}</b>`,
       `${escapeHtml(who(alert))} · ${paid}`,
       'Preparation can start.',
     ].join('\n'),
@@ -221,8 +221,8 @@ export function paymentMessage(alert: OrderAlert, cafeUrl?: string): StoredMessa
   }
 }
 
-export const alertSubject = (kind: Extract<NotificationKind, 'new_order' | 'payment'>, alert: Pick<OrderAlert, 'pickupNumber'>) =>
-  `${kind === 'new_order' ? 'New order' : 'Paid'} ${orderNumber(alert.pickupNumber)}`
+export const alertSubject = (kind: Extract<NotificationKind, 'new_order' | 'payment'>, alert: Pick<OrderAlert, 'pickupNumber' | 'madeAtCounter'>) =>
+  `${kind === 'payment' ? 'Paid' : alert.madeAtCounter ? 'Counter order' : 'New order'} ${orderNumber(alert.pickupNumber)}`
 
 /** ISO weekday of a `YYYY-MM-DD` date: 1 = Monday … 7 = Sunday. */
 const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay() || 7

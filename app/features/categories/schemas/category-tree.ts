@@ -1,5 +1,6 @@
 import type { MenuCategory, ReorderCategoriesInput } from '#shared/contracts/menu-categories'
 import { mergeOrder } from '~/utils/merge-order'
+import { foldText } from '~/utils/text'
 import { bySortOrder } from './category-sort'
 
 /**
@@ -38,9 +39,9 @@ export interface TreeFilters {
 }
 
 function matches(category: MenuCategory, { search, status }: TreeFilters) {
-  const text = search?.trim().toLowerCase()
+  const text = foldText(search ?? '').trim()
   // The name or the description (D72): "latte" finds the category described "Lattes and flat whites".
-  if (text && !category.name.toLowerCase().includes(text) && !category.description.toLowerCase().includes(text)) return false
+  if (text && !foldText(category.name).includes(text) && !foldText(category.description).includes(text)) return false
   // Only a real status narrows; "all" (`ANY`) or none doesn't.
   if ((status === 'active' || status === 'archived') && category.status !== status) return false
   return true

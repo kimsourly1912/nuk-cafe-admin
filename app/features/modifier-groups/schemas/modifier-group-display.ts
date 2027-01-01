@@ -1,5 +1,6 @@
 import type { ModifierGroup } from '#shared/contracts/menu-modifiers'
 import { formatMinor } from '~/utils/money'
+import { foldText } from '~/utils/text'
 
 /**
  * What the Add-ons pages (and the menu-item form) show in words (D75). Pure, so the wording is
@@ -48,9 +49,9 @@ export function usageLabel(itemCount: number) {
  * ignored). `addOns` are the active add-ons that match, for the card's "Matches" line.
  */
 export function searchModifierGroup(group: ModifierGroup, search: string): { addOns: string[] } | null {
-  const term = search.trim().toLowerCase()
+  const term = foldText(search).trim()
   if (!term) return { addOns: [] }
-  const addOns = group.modifiers.filter(m => m.status === 'active' && m.name.toLowerCase().includes(term)).map(m => m.name)
-  if (!addOns.length && !group.name.toLowerCase().includes(term)) return null
+  const addOns = group.modifiers.filter(m => m.status === 'active' && foldText(m.name).includes(term)).map(m => m.name)
+  if (!addOns.length && !foldText(group.name).includes(term)) return null
   return { addOns }
 }

@@ -30,6 +30,11 @@ describe('searching option sets', () => {
     expect(searchOptionSet(MILK, 'oat')).toEqual({ values: ['Oat', 'Oat milk'] })
   })
 
+  it('ignores the zero-width spaces a Khmer keyboard adds', () => {
+    expect(searchOptionSet({ ...MILK, name: 'ទឹក\u200Bដោះគោ' }, 'ទឹកដោះគោ')).toEqual({ values: [] })
+    expect(searchOptionSet(MILK, 'o\u200Bat')).toEqual({ values: ['Oat', 'Oat milk'] })
+  })
+
   it('ignores archived values and non-matches', () => {
     expect(searchOptionSet(MILK, 'almond')).toBeNull()
     expect(searchOptionSet(MILK, 'soy')).toBeNull()

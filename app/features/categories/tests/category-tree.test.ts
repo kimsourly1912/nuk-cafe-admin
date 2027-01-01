@@ -40,6 +40,12 @@ describe('category tree', () => {
     expect(tree.groups.map(g => [g.main.name, g.subs.map(s => s.name)])).toEqual([['Drinks', ['Juice']]])
   })
 
+  it('ignores the zero-width spaces a Khmer keyboard adds', () => {
+    const khmer = CATEGORIES.map(c => (c.id === 'juice' ? { ...c, name: 'ទឹក\u200Bផ្លែឈើ' } : c))
+    expect(filterTree(buildTree(khmer), { search: 'ទឹកផ្លែឈើ' }).groups.map(g => g.subs.map(s => s.name))).toEqual([['ទឹក\u200Bផ្លែឈើ']])
+    expect(filterTree(buildTree(CATEGORIES), { search: 'jui\u200Bce' }).groups).toHaveLength(1)
+  })
+
   it('filters by status, and ignores the "all" value', () => {
     const archived = filterTree(buildTree(CATEGORIES), { status: 'archived' })
     expect(archived.groups.map(g => [g.main.name, g.subs.map(s => s.name), !!g.contextOnly])).toEqual([['Drinks', ['Tea'], true], ['Old menu', [], false]])

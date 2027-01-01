@@ -17,6 +17,7 @@ export { activeOwnerCounts, otherOwnerCanSignIn, ownershipFacts, planExistingOwn
 export type { OwnerAddPlan, OwnershipFacts } from './owners.service'
 export { passwordRange } from './password-range.service'
 export { clearIdleGuests, IDLE_GUEST_DAYS } from './guests.service'
+export { walkInAccount } from './walk-in'
 export { deleteAccount } from './erasure.service'
 export { hasPasswordAccount } from './staff.repository'
 export { DELETED_ACCOUNT_NAME } from './erasure.repository'

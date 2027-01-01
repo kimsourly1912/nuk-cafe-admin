@@ -371,7 +371,7 @@ function submit() {
         >
           {{ limitMessage }}
         </p>
-        <div class="flex w-full items-center gap-3 max-sm:flex-wrap">
+        <div class="flex w-full items-center gap-3 phone:flex-wrap">
           <QuantityStepper
             v-model="quantity"
             :max="MAX_LINE_QUANTITY"
@@ -383,7 +383,7 @@ function submit() {
             :label="buttonLabel"
             :disabled="item.soldOut || closed || exceedsLimit"
             block
-            class="flex-1 max-sm:min-w-fit"
+            class="flex-1 phone:min-w-fit"
             @click="submit"
           />
         </div>

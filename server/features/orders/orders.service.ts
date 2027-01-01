@@ -1,4 +1,5 @@
-import type { CancelledBy, CancelMyOrderInput, CancelReason, OrderCancellation, CustomerOrders, CustomerOrdersQuery, Order, OrderSummary, PlaceOrderInput } from '#shared/contracts/orders'
+import type { OrderSource } from '#shared/contracts/marketing'
+import type { CancelledBy, CancelMyOrderInput, CancelReason, OrderCancellation, CustomerOrders, CreateCounterOrderInput, CustomerOrdersQuery, Order, OrderSummary, PlaceOrderInput } from '#shared/contracts/orders'
 import type { PublicMenuCategory } from '#shared/contracts/public-menu'
 import { totalPages } from '#shared/contracts/common'
 import { MAX_UNPAID_ORDERS, MAX_WAITING_UNCONFIRMED_ORDERS, PAYMENT_WINDOW_MINUTES } from '#shared/contracts/orders'
@@ -9,16 +10,17 @@ import { apiError, ErrorCodes } from '#server/utils/errors'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import { captureCheckoutBranchGuard } from '#server/features/branches'
-import { checkoutBuyerGuard, guestNameStatement, requireCheckoutEligibility } from '#server/features/identity'
-import type { Actor } from '#server/features/identity'
+import { checkoutBuyerGuard, guestNameStatement, requireCheckoutEligibility, walkInAccount } from '#server/features/identity'
+import type { Actor, BranchActor } from '#server/features/identity'
 import { captureCheckoutMenuGuard } from '#server/features/menu'
-import { countDailyUsageStatements, dailyLimitReached, outboxStatement, withIdempotency } from '#server/features/platform'
+import { auditStatement, countDailyUsageStatements, dailyLimitReached, outboxStatement, withIdempotency } from '#server/features/platform'
 import { requirePlanVersion } from '#server/features/plans'
 import { runOrderCommand } from './commands'
 import { cannotCancelNow, dailyCancelsReached, dailyOrdersReached, emailNotConfirmed, guestOrdersFull, orderNotFound, orderNotOrderable, tooManyUnpaidOrders } from './orders.errors'
 import * as repo from './orders.repository'
 import { orderDetailRows } from './reports.repository'
 import { CheckoutChanged, validateCheckout } from './checkout.service'
+import type { CheckoutRequest } from './checkout.service'
 import { checkoutCafeGuard, checkoutClock } from './checkout.repository'
 import { businessDateAt } from './reports.rules'
 import { toOrderLine } from './order-lines'
@@ -54,12 +56,35 @@ function categoriesOfItems(categories: PublicMenuCategory[]): Map<string, { id: 
   return byItem
 }
 
+/** What a try's batch needs to know about whose order it is, and the statements only that kind has. */
+interface Buyer {
+  customerId: repo.NewOrder['customerId']
+  guestName: repo.NewOrder['guestName']
+  placedBy: string | null
+  /** Before the order is inserted. */
+  before: Statement[]
+  /** After it: the limits that count it, its audit entry. */
+  after: Statement[]
+}
+
+/** What differs between an order its customer places and one made at the counter (D340). Everything else is `place`. */
+interface Placement {
+  operation: string
+  /** The caller's validated request, for the idempotency fingerprint. */
+  input: object
+  checkout: CheckoutRequest
+  source: OrderSource | null
+  /** Called for each try, which has its own order id and time. Refuses what only this kind of order needs. */
+  buyer: (order: { id: string, at: Date }) => Buyer
+  /** The refusals beyond the checkout's, when a batch was stopped: it only reads. */
+  requireStillAllowed: (at: Date) => Promise<void>
+}
+
 /**
- * Places the order for a signed-in, verified customer (`requireCustomer`). Refuses, in this order:
- * a closed branch or last orders passed; a line that can't be ordered; a total other than the one
- * shown; a table that doesn't work; more orders than the day allows (D325); a third unpaid order.
- * The last two are guards in the batch, so two orders placed at once can't both pass. Returns the
- * new order's id: its pickup number is computed in the insert, so the order is read back (`getOrder`).
+ * Places an order: the one path for customers and the counter. Refuses, in this order: a closed branch
+ * (online also a paused one or last orders passed); a line that can't be ordered; a total other than
+ * the one shown; a table that doesn't work; then what the `placement` adds. Returns the new order's id:
+ * its pickup number is computed in the insert, so the order is read back.
  *
  * When the cafe's plan could lock the branch or decided about a promotion (D328), the batch requires the
  * version of the plan read here: a smaller plan saved meanwhile lets no order through, and none at the
@@ -69,29 +94,24 @@ function categoriesOfItems(categories: PublicMenuCategory[]): Map<string, { id: 
  * something else on the menu was edited. Fresh reads then look for a refusal; when there is none, the
  * order is placed again from the start, at most `PLACE_TRIES` times (D335). `now` is a test's clock.
  */
-export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, idempotencyKey: string, now?: Date, next: NextTry = { triesLeft: PLACE_TRIES }): Promise<{ orderId: string, replayed: boolean }> {
-  const scope = { tenantId: actor.tenantId, actorId: actor.userId, operation: 'orders.place', key: idempotencyKey }
+async function place(db: Db, actor: Actor, placement: Placement, idempotencyKey: string, now?: Date, next: NextTry = { triesLeft: PLACE_TRIES }): Promise<{ orderId: string, replayed: boolean }> {
+  const { input, checkout } = placement
+  const scope = { tenantId: actor.tenantId, actorId: actor.userId, operation: placement.operation, key: idempotencyKey }
   let { unitPrices } = next
   let clock: Awaited<ReturnType<typeof checkoutClock>> | undefined
   const work = async () => {
-    // A guest names themselves for the counter (D156); an account has its name.
-    const guestName = actor.guest ? input.guestName?.trim() || null : null
-    if (actor.guest && !guestName) {
-      throw apiError(400, ErrorCodes.VALIDATION_FAILED, 'Some of the submitted data is invalid.', { fieldErrors: { guestName: ['Enter your name'] } })
-    }
+    const orderId = newId()
     clock = await checkoutClock(db, now)
     const at = clock.at
+    const { before, after, ...buyer } = placement.buyer({ id: orderId, at })
     // Capture before ANY validation reads, including branch, catalog and dynamic state.
-    const { guard: menuGuard } = await captureCheckoutMenuGuard(db, actor.tenantId, input.branchId, input.lines.map(line => line.itemId))
-    const { guard: branchGuard } = await captureCheckoutBranchGuard(db, actor.tenantId, input.branchId)
-    const { menu, plan, quote, table } = await validateCheckout(db, actor.tenantId, input, at)
+    const { guard: menuGuard } = await captureCheckoutMenuGuard(db, actor.tenantId, checkout.branchId, checkout.lines.map(line => line.itemId))
+    const { guard: branchGuard } = await captureCheckoutBranchGuard(db, actor.tenantId, checkout.branchId)
+    const { menu, plan, quote, table } = await validateCheckout(db, actor.tenantId, checkout, at)
     const prices = quote.lines.map(line => line.unitPriceMinor!)
     if (unitPrices?.some((price, index) => price !== prices[index])) throw orderNotOrderable()
     unitPrices = prices
 
-    const orderId = newId()
-    // Adding a guest's orders to an account at the same moment: this one follows them, whichever commits first.
-    const buyer = guestName ? repo.guestBuyer(db, actor.userId, guestName) : { customerId: actor.userId, guestName: null }
     const order: repo.NewOrder = {
       id: orderId,
       tenantId: actor.tenantId,
@@ -105,7 +125,7 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
       totalMinor: quote.totalMinor,
       placedAt: at,
       paymentDueAt: new Date(at.getTime() + PAYMENT_WINDOW_MINUTES * MINUTE),
-      source: input.source ?? null,
+      source: placement.source,
     }
     const categories = categoriesOfItems(menu.categories)
     const lines = quote.lines.map((line, position): repo.NewOrderLine => ({
@@ -129,17 +149,13 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
     }))
     return {
       statements: [
-        checkoutCafeGuard(db, actor.tenantId), checkoutBuyerGuard(db, actor.userId), ...(guestName ? [checkoutBuyerGuard(db, buyer.customerId)] : []), menuGuard, branchGuard,
+        checkoutCafeGuard(db, actor.tenantId), checkoutBuyerGuard(db, actor.userId), menuGuard, branchGuard,
         ...(plan ? [requirePlanVersion(db, actor.tenantId, plan.version)] : []),
-        // Prefill the guest's next checkout. The order keeps its own name.
-        ...(guestName ? [guestNameStatement(db, actor.userId, guestName, at)] : []),
+        ...before,
         repo.insertOrderStatement(db, order),
         ...repo.insertLinesStatements(db, actor.tenantId, orderId, lines),
         repo.eventStatement(db, { tenantId: actor.tenantId, orderId, toVersion: 1, actorId: actor.userId, fromStatus: null, toStatus: 'awaiting_payment', at }),
-        repo.requireUnpaidAtMost(db, actor.tenantId, buyer.customerId, at, MAX_UNPAID_ORDERS),
-        // A buyer with a confirmed email is never held up by other people's orders (D327, D333).
-        repo.requireWaitingForBuyerAtMost(db, actor.tenantId, menu.branch.id, buyer.customerId, at, MAX_WAITING_UNCONFIRMED_ORDERS),
-        ...countDailyUsageStatements(db, { tenantId: actor.tenantId, customerId: buyer.customerId, kind: 'orders', at }),
+        ...after,
         // A neutral event for whoever listens (the Telegram alerts, D113): orders don't know them.
         outboxStatement(db, actor.tenantId, ORDER_EVENTS.placed, { orderId }),
         clock.guard,
@@ -159,7 +175,9 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
   const at = await clock!.readNow()
   const triesLeft = next.triesLeft - 1
   try {
-    await requireStillPlaceable(db, actor, input, at)
+    await requireCheckoutEligibility(db, actor)
+    await validateCheckout(db, actor.tenantId, checkout, at)
+    await placement.requireStillAllowed(at)
     if (!triesLeft) throw orderNotOrderable()
   }
   catch (refusal) {
@@ -167,17 +185,82 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
     const placed = await withIdempotency(db, scope, input, work, { replayOnly: () => refusal as Error })
     return { orderId: placed.response.orderId, replayed: true }
   }
-  return placeOrder(db, actor, input, idempotencyKey, now && at, { triesLeft, unitPrices })
+  return place(db, actor, placement, idempotencyKey, now && at, { triesLeft, unitPrices })
 }
 
-/** The customer's refusal if the order can't be placed at `at`. It only reads: the next try has its own checks and guards. */
-async function requireStillPlaceable(db: Db, actor: Actor, input: PlaceOrderInput, at: Date): Promise<void> {
-  await requireCheckoutEligibility(db, actor)
-  await validateCheckout(db, actor.tenantId, input, at)
-  const customerId = actor.guest ? repo.guestBuyer(db, actor.userId, '').customerId : actor.userId
-  if (await dailyLimitReached(db, { tenantId: actor.tenantId, customerId, kind: 'orders', at })) throw dailyOrdersReached()
-  if (await repo.countUnpaid(db, actor.tenantId, customerId, at) >= MAX_UNPAID_ORDERS) throw tooManyUnpaidOrders()
-  if (await repo.countWaitingForBuyer(db, actor.tenantId, input.branchId, customerId, at) >= MAX_WAITING_UNCONFIRMED_ORDERS) throw actor.guest ? guestOrdersFull() : emailNotConfirmed()
+/**
+ * Places the order for a signed-in, verified customer (`requireCustomer`). Beyond `place`, it refuses
+ * more orders than the day allows (D325), a third unpaid order, and one more unpaid order of someone
+ * without a confirmed email than the branch takes (D327, D333). They are guards in the batch, so two
+ * orders placed at once can't both pass.
+ */
+export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, idempotencyKey: string, now?: Date): Promise<{ orderId: string, replayed: boolean }> {
+  const { tenantId } = actor
+  function buyer({ at }: { at: Date }): Buyer {
+    // A guest names themselves for the counter (D156); an account has its name.
+    const guestName = actor.guest ? input.guestName?.trim() || null : null
+    if (actor.guest && !guestName) {
+      throw apiError(400, ErrorCodes.VALIDATION_FAILED, 'Some of the submitted data is invalid.', { fieldErrors: { guestName: ['Enter your name'] } })
+    }
+    // Adding a guest's orders to an account at the same moment: this one follows them, whichever commits first.
+    const owner = guestName ? repo.guestBuyer(db, actor.userId, guestName) : { customerId: actor.userId, guestName: null }
+    return {
+      ...owner,
+      placedBy: null,
+      // Prefill the guest's next checkout. The order keeps its own name.
+      before: guestName ? [checkoutBuyerGuard(db, owner.customerId), guestNameStatement(db, actor.userId, guestName, at)] : [],
+      after: [
+        repo.requireUnpaidAtMost(db, tenantId, owner.customerId, at, MAX_UNPAID_ORDERS),
+        // A buyer with a confirmed email is never held up by other people's orders (D327, D333).
+        repo.requireWaitingForBuyerAtMost(db, tenantId, input.branchId, owner.customerId, at, MAX_WAITING_UNCONFIRMED_ORDERS),
+        ...countDailyUsageStatements(db, { tenantId, customerId: owner.customerId, kind: 'orders', at }),
+      ],
+    }
+  }
+  async function requireStillAllowed(at: Date) {
+    const customerId = actor.guest ? repo.guestBuyer(db, actor.userId, '').customerId : actor.userId
+    if (await dailyLimitReached(db, { tenantId, customerId, kind: 'orders', at })) throw dailyOrdersReached()
+    if (await repo.countUnpaid(db, tenantId, customerId, at) >= MAX_UNPAID_ORDERS) throw tooManyUnpaidOrders()
+    if (await repo.countWaitingForBuyer(db, tenantId, input.branchId, customerId, at) >= MAX_WAITING_UNCONFIRMED_ORDERS) throw actor.guest ? guestOrdersFull() : emailNotConfirmed()
+  }
+  const { branchId, tableToken, lines, expectedTotalMinor, expectedUnitPricesMinor } = input
+  return place(db, actor, {
+    operation: 'orders.place',
+    input,
+    checkout: { channel: 'online', branchId, tableToken, lines, expectedTotalMinor, expectedUnitPricesMinor },
+    source: input.source ?? null,
+    buyer,
+    requireStillAllowed,
+  }, idempotencyKey, now)
+}
+
+/**
+ * Staff make an order for a customer at the counter (`order: ['create']` at the branch, D340). Its
+ * customer is the cafe's walk-in account and `placed_by` the staff member, so it's in nobody's own
+ * orders, and the same person may take its payment. The customer limits (unpaid, daily, waiting guests)
+ * neither apply nor count it.
+ */
+export async function placeCounterOrder(db: Db, actor: BranchActor, input: CreateCounterOrderInput, idempotencyKey: string, now?: Date): Promise<{ orderId: string, replayed: boolean }> {
+  const { tenantId, branchId } = actor
+  function buyer({ id }: { id: string }): Buyer {
+    const walkIn = walkInAccount(db, tenantId)
+    return {
+      customerId: walkIn.id,
+      guestName: input.customerName,
+      placedBy: actor.userId,
+      before: [walkIn.statement],
+      after: [auditStatement(db, actor, { action: 'orders.order.create', targetType: 'order', targetId: id, branchId, metadata: { to: 'awaiting_payment' } })],
+    }
+  }
+  const { tableId, lines, expectedTotalMinor, expectedUnitPricesMinor } = input
+  return place(db, actor, {
+    operation: 'orders.create',
+    input: { branchId, ...input },
+    checkout: { channel: 'counter', branchId, tableId, lines, expectedTotalMinor, expectedUnitPricesMinor },
+    source: null,
+    buyer,
+    requireStillAllowed: async () => {},
+  }, idempotencyKey, now)
 }
 
 /**

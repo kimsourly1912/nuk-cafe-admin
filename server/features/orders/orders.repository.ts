@@ -51,6 +51,8 @@ export interface NewOrder {
   branchId: string
   customerId: string | SQL<string>
   guestName?: string | SQL<string | null> | null
+  /** The staff member who made it at the counter (D340). */
+  placedBy: string | null
   businessDate: string
   orderType: OrderType
   tableId: string | null
@@ -127,6 +129,7 @@ export function requireUnpaidAtMost(db: Db, tenantId: string, customerId: string
 /**
  * Unpaid orders still due at one branch whose buyer has no confirmed email (D327, D333): a guest's,
  * which carry the guest's name until they join an account (`guestBuyer`), and an unconfirmed account's.
+ * Never one staff made at the counter (D340).
  * Read from the branch's orders in play (`orders_active_queue_idx`): the fixed literals match that
  * index's condition, and each `+` keeps SQLite off an index over the cafe's or every cafe's orders.
  * Only an order without a guest's name looks its account up, by its id.
@@ -138,6 +141,7 @@ const waitingUnconfirmed = (db: Db, tenantId: string, branchId: string, now: Dat
   sql`${orders.status} in ('awaiting_payment', 'preparing', 'ready')`,
   sql`+${orders.status} = 'awaiting_payment'`,
   sql`+${orders.paymentDueAt} > ${sql.param(now, orders.paymentDueAt)}`,
+  isNull(orders.placedBy),
   or(
     isNotNull(orders.guestName),
     exists(db.select({ one: sql`1` }).from(user).where(and(eq(user.id, orders.customerId), eq(user.emailVerified, false)))),
@@ -169,6 +173,8 @@ export interface OrderRow {
   branchTimeZone: string
   customerId: string
   customerName: string
+  /** The staff member who made it at the counter (D340); `null` for a customer's own. */
+  placedBy: string | null
   pickupNumber: number
   businessDate: string
   status: OrderStatus
@@ -194,6 +200,7 @@ const orderColumns = {
   branchTimeZone: branches.timezone,
   customerId: orders.customerId,
   customerName: sql<string>`coalesce(${orders.guestName}, ${user.name})`.as('customer_name'),
+  placedBy: orders.placedBy,
   pickupNumber: orders.pickupNumber,
   businessDate: orders.businessDate,
   status: orders.status,

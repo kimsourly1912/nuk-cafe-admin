@@ -1,5 +1,6 @@
 import * as v from 'valibot'
 import { newPasswordSchema } from '#shared/contracts/identity'
+import { trimInvisible } from '#shared/utils/text'
 
 /**
  * The customer's account forms (step 5.2, D97). The server checks the rest: an existing email, the
@@ -16,7 +17,7 @@ export type SignInForm = v.InferOutput<typeof signInSchema>
 export const NAME_MAX = 100
 
 export const signUpSchema = v.object({
-  name: v.pipe(v.string(), v.trim(), v.minLength(1, 'Name is required'), v.maxLength(NAME_MAX, `At most ${NAME_MAX} characters`)),
+  name: v.pipe(v.string(), v.transform(trimInvisible), v.minLength(1, 'Name is required'), v.maxLength(NAME_MAX, `At most ${NAME_MAX} characters`)),
   email: emailSchema,
   password: v.pipe(v.string(), v.minLength(1, 'Password is required'), newPasswordSchema),
 })
