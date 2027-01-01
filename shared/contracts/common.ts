@@ -130,10 +130,12 @@ export const calendarDateSchema = (message: string) => v.pipe(v.string(), v.isoD
 
 /**
  * A date and time with its time zone, on a day that exists. The day is checked as written, before
- * its offset: 2026-10-01T02:00+07:00 is still September in UTC.
+ * its offset: 2026-10-01T02:00+07:00 is still September in UTC. `v.isoTimestamp` also takes an
+ * offset of hours only (`+07`) or after a space, which `Date` can't read: refused here, or it fails
+ * later as a 500.
  */
 export const timestampSchema = (message = 'Must be a date and time') =>
-  v.pipe(v.string(), v.isoTimestamp(message), v.check(timestamp => isCalendarDate(timestamp.slice(0, 10)), NO_SUCH_DAY))
+  v.pipe(v.string(), v.isoTimestamp(message), v.check(timestamp => !Number.isNaN(Date.parse(timestamp)), message), v.check(timestamp => isCalendarDate(timestamp.slice(0, 10)), NO_SUCH_DAY))
 
 /**
  * The cafe in a contract path (`/c/{slug}/…`, D140). Only a string here: the server resolves it

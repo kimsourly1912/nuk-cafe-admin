@@ -42,10 +42,21 @@ describe('a day that doesn\'t exist is refused', () => {
 })
 
 it('a time keeps every offset, also one that puts it on another day in UTC', () => {
-  const offsets = ['Z', '+07:00', '+0700', '+07', '-23:59', '+14:00', ' +05:45']
+  const offsets = ['Z', '+07:00', '+0700', '-23:59', '+14:00', '+05:45']
   for (const offset of offsets) {
     expect(v.is(timestampSchema(), `2027-03-01T00:30:00${offset}`), offset).toBe(true)
     expect(v.is(timestampSchema(), `2028-02-29 23:30:00.123${offset}`), offset).toBe(true)
     expect(v.is(timestampSchema(), `2027-02-29T23:30:00${offset}`), offset).toBe(false)
   }
+})
+
+describe('an offset Date can\'t read, of hours only or after a space, is refused', () => {
+  it.each(TIMESTAMPS)('%s', (_, takes) => {
+    expect(['2027-02-28T10:00:00+07:00', '2027-02-28T10:00:00+07', '2027-02-28T10:00:00 +05:45'].map(takes)).toEqual([true, false, false])
+  })
+
+  it('with the field\'s own message', () => {
+    const { issues } = v.safeParse(timestampSchema('Enter when'), '2027-02-28T10:00:00+07')
+    expect(issues?.map(issue => issue.message)).toEqual(['Enter when'])
+  })
 })
