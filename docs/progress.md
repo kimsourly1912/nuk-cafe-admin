@@ -4,7 +4,7 @@
 
 ### The customer's phone screens (2027-01-01)
 
-- [#PRNUM](https://github.com/kimsourly1912/nuk-cafe-admin/pull/PRNUM): every customer screen feels like a phone app below `sm`: round add button, choices as tiles, flat rows, a bottom bar, an account page, names and Order again in Your orders (D341). No migration. Not checked: a real iPhone or Android phone, a real screen reader.
+- [#480](https://github.com/kimsourly1912/nuk-cafe-admin/pull/480): every customer screen feels like a phone app below `sm`: round add button, choices as tiles, flat rows, a bottom bar, an account page, names and Order again in Your orders (D341). No migration. Not checked: a real iPhone or Android phone, a real screen reader.
 
 ### Orders created at the counter (2027-01-01)
 
