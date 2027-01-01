@@ -19,6 +19,7 @@ import { useAccountHome } from '../composables/useAccountHome'
 import AccountAside from './AccountAside.vue'
 import AccountFrame from './AccountFrame.vue'
 import FormErrorAlert from './FormErrorAlert.vue'
+import GoogleSignInOption from './GoogleSignInOption.vue'
 import PasswordInput from './PasswordInput.vue'
 import { useAccountProviders } from '../composables/useAccountProviders'
 
@@ -167,7 +168,7 @@ function restart(message?: string) {
   <AccountFrame
     v-else
     title="Sign in"
-    :description="cafeRequest ? 'Sign in to continue to your cafe request.' : 'Sign in to order ahead and collect points.'"
+    :description="cafeRequest ? 'Sign in to continue to your cafe request.' : 'Sign in to order ahead.'"
     :aside="aside"
     :back="{ label: accountBackLabel(home), to: home }"
   >
@@ -213,7 +214,7 @@ function restart(message?: string) {
         :error="providersError"
         @retry="refreshProviders()"
       />
-      <GoogleSignInButton
+      <GoogleSignInOption
         :enabled="googleEnabled"
         :disabled="saving"
         :pending="googlePopup.pending.value"

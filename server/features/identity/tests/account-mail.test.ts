@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { verification } from '#server/db/tables'
 import { accountMailStatements } from '#server/features/identity/account-mail.repository'
-import { MAIL_KINDS } from '#server/features/identity/identity.mail'
+import { MAIL_KINDS, verificationMail } from '#server/features/identity/identity.mail'
 import { outboxMessages } from '#server/features/platform/platform.schema'
 import { createTestAuth, TEST_SITE } from '#server/tests/support/auth'
 import type { TestAuth } from '#server/tests/support/auth'
@@ -32,6 +32,14 @@ async function mails(kind?: string, to?: string) {
   const rows = (await db.select().from(outboxMessages)).map(row => ({ kind: row.kind, ...row.payload as { to: string, url: string } }))
   return rows.filter(row => (!kind || row.kind === kind) && (!to || row.to === to))
 }
+
+it('the confirmation fits someone who signed up to order and someone who asked for a cafe (D338)', () => {
+  const { text, html } = verificationMail(EMAIL, 'https://app.test/verify', 'Angder')
+  for (const body of [text, html]) {
+    expect(body).toContain('to finish setting up your account')
+    expect(body).not.toMatch(/order/i)
+  }
+})
 
 beforeEach(async () => {
   db = await createTestDb()

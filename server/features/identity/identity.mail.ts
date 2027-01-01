@@ -50,7 +50,7 @@ function render(parts: MailParts): MailMessage {
 }
 
 export function verificationMail(to: string, url: string, appName: string): MailMessage {
-  return render({ to, url, appName, subject: `Confirm your email for ${appName}`, intro: `Confirm that ${to} is your email address to start ordering.`, action: 'Confirm my email', outro: 'If you didn\'t sign up, you can ignore this email.' })
+  return render({ to, url, appName, subject: `Confirm your email for ${appName}`, intro: `Confirm that ${to} is your email address to finish setting up your account.`, action: 'Confirm my email', outro: 'If you didn\'t sign up, you can ignore this email.' })
 }
 
 export function resetPasswordMail(to: string, url: string, appName: string): MailMessage {
