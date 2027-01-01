@@ -125,7 +125,7 @@ What each element becomes per width class. Page-type specifics and examples: [pa
 | Master–detail | List + detail side by side | Pushed detail or slideover | **Pushed screen or bottom sheet** (owner-directed) |
 | Brief contextual choice | Dropdown or popover | Dropdown | Bottom sheet (owner-directed) |
 | Confirmation | Centered dialog | Centered dialog | Centered dialog |
-| Toasts | Nuxt UI default position | Same | Same; never the only place for an error inside an overlay (see [page-patterns → States](./page-patterns.md#8-states)) |
+| Toasts | Nuxt UI default position; the counter's at the top center, clear of its panels' bottom buttons (`app/app.vue`) | Same | Same; never the only place for an error inside an overlay (see [page-patterns → States](./page-patterns.md#8-states)) |
 | Keyboard hints (`kbds`, `?`) | Shown in tooltips | Shown | Not shown (tooltips don't appear on touch); shortcuts still work with a keyboard |
 
 ## 8. Reflow, zoom and orientation

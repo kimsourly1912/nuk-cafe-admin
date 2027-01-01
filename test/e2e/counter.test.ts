@@ -985,8 +985,6 @@ describe('the counter', () => {
       expect(await confirm.isEnabled()).toBe(true)
       release.resolve(undefined)
       await toast(page, `Order ${number(first)} paid`).waitFor()
-      // The message covers Confirm payment, and a mouse resting on it keeps it there: click once it has left.
-      await toast(page, `Order ${number(first)} paid`).waitFor({ state: 'hidden' })
       expect(await nextPanel.isVisible()).toBe(true)
       await confirm.click()
       await toast(page, `Order ${number(second)} paid`).waitFor()
@@ -994,6 +992,33 @@ describe('the counter', () => {
     finally {
       release.resolve(undefined)
     }
+  })
+
+  it.each([
+    ['desktop', 1280],
+    ['tablet', 820],
+    ['phone', 390],
+  ])('pays two orders in a row while the first "paid" message is still there, on a %s', { timeout: 60_000 }, async (_, width) => {
+    const first = await placeOrder(seed.customers.counterShopperA)
+    const second = await placeOrder(seed.customers.counterShopperB)
+    const { page } = await cashierAtCounter(width)
+    const message = page.locator('li', { has: toast(page, `Order ${number(first)} paid`) })
+
+    await page.getByRole('button', { name: `Take payment: order ${number(first)}` }).click()
+    await panel(page).getByRole('button', { name: 'Confirm payment · $2.25' }).click()
+    await message.waitFor()
+    await panel(page).waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: `Take payment: order ${number(second)}` }).click()
+    const nextPanel = page.getByRole('dialog', { name: new RegExp(number(second)) })
+    const confirm = nextPanel.getByRole('button', { name: 'Confirm payment · $2.25' })
+    await confirm.waitFor()
+    // The panel has slid in: its button is where it stays.
+    await nextPanel.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
+
+    const [above, button] = [await message.boundingBox(), await confirm.boundingBox()]
+    expect(above!.y + above!.height).toBeLessThanOrEqual(button!.y)
+    await confirm.click({ timeout: 3000 })
+    await toast(page, `Order ${number(second)} paid`).waitFor()
   })
 
   it('asks the cashier to review the payment when an unpaid cancellation is open', { timeout: 30_000 }, async () => {
