@@ -22,6 +22,8 @@ export interface TableContext {
   label: string
   /** The QR token: placing a dine-in order names the table by it (D99). */
   token: string
+  /** When it was scanned, or the customer last said they're still there; 0 when saved without a time. */
+  scannedAt: number
 }
 
 // Browser storage can be unavailable (private windows, blocked site data): VueUse falls back to the
@@ -33,7 +35,7 @@ const useStoredTable = createSharedComposable(() => useSessionStorage<TableConte
       try {
         const value = JSON.parse(raw) as Partial<TableContext> | null
         return value && typeof value.branchId === 'string' && typeof value.tableId === 'string' && typeof value.label === 'string' && typeof value.token === 'string'
-          ? { branchId: value.branchId, tableId: value.tableId, label: value.label, token: value.token }
+          ? { branchId: value.branchId, tableId: value.tableId, label: value.label, token: value.token, scannedAt: typeof value.scannedAt === 'number' ? value.scannedAt : 0 }
           : null
       }
       catch {
@@ -49,7 +51,11 @@ export function useTableContext() {
   return {
     table: readonly(table),
     setTable: (scanned: PublicTable, token: string) => {
-      table.value = { branchId: scanned.branch.id, tableId: scanned.table.id, label: scanned.table.label, token }
+      table.value = { branchId: scanned.branch.id, tableId: scanned.table.id, label: scanned.table.label, token, scannedAt: Date.now() }
+    },
+    /** Still at the table: it counts for another while (`shouldAskTable`). */
+    keepTable: () => {
+      if (table.value) table.value = { ...table.value, scannedAt: Date.now() }
     },
     clearTable: () => {
       table.value = null

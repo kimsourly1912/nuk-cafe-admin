@@ -4,7 +4,8 @@
  * order kept in this browser, priced by the server, then placed.
  *
  * - **Order type:** pickup at the branch, as soon as possible; or dine-in at the table a QR code
- *   named, with "Switch to pickup".
+ *   named, with "Switch to pickup". Four hours after the scan it asks "Are you still at Table 5?"
+ *   before an order (D338).
  * - **Lines:** quantity, Remove, a note each; a line that can't be ordered says why and offers
  *   Remove. Prices come from the server's quote, never from the page.
  * - **Summary** (beside the lines from `lg`, a bottom bar below): the total and "Place order · $x".
@@ -21,6 +22,7 @@
 import { BRANCH_LOCKED } from '#shared/contracts/plan-values'
 import { useMounted } from '@vueuse/core'
 import { GUEST_NAME_MAX } from '#shared/contracts/order-values'
+import { trimInvisible } from '#shared/utils/text'
 import { ACCOUNT_PATHS, AccountButton, accountLink, useClearDevice, useCustomerAccount } from '~/features/account'
 import { tableName } from '~/features/orders'
 import { useCheckout } from '../composables/useCheckout'
@@ -94,7 +96,7 @@ useCafeMoved().hold(() => placing.value || placed.value || recovery.value !== 'n
   || (!account.value && Boolean(guestName.value.trim()) && guestName.value !== guest.value?.name))
 
 async function submit() {
-  if (!account.value && !guestName.value.trim()) {
+  if (!account.value && !trimInvisible(guestName.value)) {
     nameError.value = 'Enter your name'
     nameInput.value?.inputRef?.focus()
     return
@@ -112,14 +114,16 @@ const action = computed(() => {
     label: placing.value ? 'Placing order…' : retryWithoutQuote.value ? 'Retry order' : `Place order${total}`,
     disabled: (!quoted.value?.orderable && !retryWithoutQuote.value) || needsPricesForEditedOrder.value
       || recovery.value === 'checking' || recovery.value === 'review' || placing.value
-      || waitSeconds.value > 0 || failure.value?.kind === 'keyConflict',
+      || waitSeconds.value > 0 || failure.value?.kind === 'keyConflict' || checkout.askTable.value,
     loading: placing.value || repricing,
   }
 })
 
 /** Why the button is off, under it. */
 const blockedNote = computed(() => {
-  if (!quoted.value || placing.value) return undefined
+  if (placing.value) return undefined
+  if (checkout.askTable.value) return 'Answer the question about your table to continue.'
+  if (!quoted.value) return undefined
   if (orderProblem.value?.code === 'BRANCH_CLOSED') return 'Available when the cafe is open.'
   if (orderProblem.value) return orderProblem.value.message
   if (hasLineProblem.value) return 'Remove the unavailable items to continue.'
@@ -258,6 +262,19 @@ useSeoMeta({ robots: 'noindex' })
       <template v-else>
         <div class="mt-4 space-y-3">
           <UAlert
+            v-if="checkout.askTable.value && checkout.table.value"
+            role="alert"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-utensils"
+            :title="`Are you still at ${tableName(checkout.table.value.label)}?`"
+            description="You scanned its code a while ago. Your items are kept either way."
+            :actions="[
+              { label: 'Yes', color: 'neutral', variant: 'outline', disabled: placing, onClick: checkout.keepTable },
+              { label: 'Switch to pickup', color: 'neutral', variant: 'outline', disabled: placing, onClick: switchToPickup },
+            ]"
+          />
+          <UAlert
             v-if="change"
             color="warning"
             variant="subtle"
@@ -348,7 +365,7 @@ useSeoMeta({ robots: 'noindex' })
                 </p>
               </div>
               <UButton
-                v-if="checkout.table.value"
+                v-if="checkout.table.value && !checkout.askTable.value"
                 label="Switch to pickup"
                 color="neutral"
                 variant="outline"
