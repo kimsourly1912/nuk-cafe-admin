@@ -16,6 +16,7 @@
 | A guest order from a phone, without signing in | Cloudflare Turnstile, a real phone | In a private tab, scan a table's QR and place an order with only a name: the [browser check](server/operations.md#account-browser-verification-d217) passes and the counter shows the order | Owner | |
 | A receipt on paper | The receipt printer | Nothing to test yet: the app prints [reports](plans/reports.md) through the browser, not order receipts. Once it does, print a real order's receipt and compare it with the order | Owner | |
 | The counter on a real tablet | A real tablet | Take an order from payment to Completed, then lose and regain the connection with an order open. The [shift check](plans/release-check.md#shift-check-before-production-promotion) has the steps | Owner | |
+| Angder's logo as the icon of an installed app (D337) | iPhone or iPad, Android | Install a cafe's counter: the home screen shows the whole cup and saucer, nothing cut off. An app installed before may need to be installed again | Owner | |
 
 ## Proven
 

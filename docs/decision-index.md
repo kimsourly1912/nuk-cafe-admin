@@ -8,7 +8,7 @@ History lookup only; do not read the full index or decisions log at startup. Sea
 |---|---|
 | Replaced Spring/SPA/SDK | D1–D5; superseded by D39, D43, D71, D95 |
 | API/server architecture and integrity | D39–D45, D52, D71, D116, D194, D200; version, idempotency, guard, audit, repository, shared owner conditions, token queues, connect codes, joined snapshots and JSON-bound sets, archive and permanent delete |
-| App queries, mutations, sessions | D22, D28–D30, D97, D102, D142, D149–D153, D173, D202–D204, D334; shared phone, whose cart, session check on return; installable app, PWA, manifest, service worker |
+| App queries, mutations, sessions | D22, D28–D30, D97, D102, D142, D149–D153, D173, D202–D204, D334, D337; shared phone, whose cart, session check on return; installable app, PWA, manifest, service worker, platform logo, favicon |
 | UI and responsive workflows | D74–D90, D126–D129, D152, D165–D166, D256, D263, D264, D268, D269, D270, D271, D273, D274, D278, D279, D280, D281, D282, D283, D284, D285; counter board layout; motion, animation, transitions, easing curves; shop designer, floor plan, 3D view, scenes, surroundings |
 | Tenancy and permissions | D134–D146, D186–D193, D239–D243, D245–D248, D272, D286, D288, D299, D316, D317, D318, D319, D323, D325, D328, D332; cafe plans, organization, tenant, branch, platform console, Better Auth endpoint allowlist, cafe requests, staff password reset, confirmed email |
 | Orders, payment and KHQR | D98–D106, D114–D115, D130–D132, D148, D156–D157, D222, D250, D257, D265, D266, D289, D307, D325, D327, D333, D335; KHQR recovery, review cases, Bakong cooldown, customer order index, daily order limit, waiting guest orders |
@@ -385,3 +385,4 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D334](decisions.md#d334-shared-phones-and-photos-2026-12-31) | Shared phones and photos: a cart belongs to a visitor or an account (changes D317), posters are redrawn before the upload (changes D310), a workspace tab that comes back checks its session, the last sign-in's answer decides for every tab, 2026-12-31 | |
 | [D335](decisions.md#d335-an-order-that-is-still-right-is-placed-again-when-its-save-is-stopped-2026-12-31) | An order that is still right is placed again when a guard stops its save (the minute turned, something else was edited): fresh checks, at most three tries, never at other prices (changes D257), 2026-12-31 | |
 | [D336](decisions.md#d336-google-sign-in-is-on-in-production-2027-01-01) | Google sign-in is on in production (2027-01-01) | |
+| [D337](decisions.md#d337-angders-logo-2027-01-01) | Angder's logo (2027-01-01) | |

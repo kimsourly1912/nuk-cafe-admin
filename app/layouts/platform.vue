@@ -64,13 +64,11 @@ const userMenu = computed<DropdownMenuItem[]>(() => [
       <template #header="{ collapsed }">
         <NuxtLink
           :to="PLATFORM_HOME"
+          aria-label="Angder"
           class="flex items-center overflow-hidden font-semibold"
           :class="{ 'w-full justify-center': collapsed }"
         >
-          <UIcon
-            name="i-lucide-layers"
-            class="size-5 shrink-0 text-primary"
-          />
+          <PlatformLogo class="size-5 text-primary" />
           <!-- Hidden at once when collapsing; one line, so it never wraps while the width animates. -->
           <span
             v-if="!collapsed"

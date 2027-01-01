@@ -75,6 +75,7 @@ Reference for the shared building blocks of the NUK Cafe admin portal: the compo
 | `<AccountSecurity>`, `<TwoFactorSetupFrame>`, `<TwoFactorTurnOffModal>`, `useTwoFactorSettings`, `useAccountSessions`, `useSignOutOtherDevices` | components, composables | [Auth](./auth.md#account-security-two-step-sign-in-d242) | Turning two-step sign-in on and off, and Your devices, for the signed-in account (D242, D243) |
 | `<WorkspaceRefused>`, `accessInstead`, `WorkspaceRefusedError` | component, utils | [UI helpers](./ui-helpers.md#your-cafes-and-the-switcher) | A sign-in refused here by an account that works elsewhere: where it may go instead (D239) |
 | `useCafe`, `<CafeLogo>` | composable, component | [UI helpers](./ui-helpers.md#usecafe-and-cafelogo) | The cafe's name and logo, never written into a page (D143) |
+| `<PlatformLogo>` | component | [Project map](../guides/project-map.md#shared-building-blocks-root-auto-imported) | Angder's mark beside its name, never for a cafe (D337) |
 | `<PhoneInput>`, `parsePhone` | component, shared util | [UI helpers](./ui-helpers.md#phoneinput) | A phone number with its country; E.164 on the wire (D127) |
 | `<ListSkeleton>` | component | [UI helpers](./ui-helpers.md#listskeleton) | First-load placeholders |
 | `useSlugAvailability`, `<SlugCheckStatus>` | composable, component | [Project map](../guides/project-map.md#shared-building-blocks-root-auto-imported) | Whether a cafe address is free while typing, and its status line (D288) |

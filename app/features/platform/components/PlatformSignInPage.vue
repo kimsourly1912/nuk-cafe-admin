@@ -204,10 +204,7 @@ const aside = { title: 'Welcome back', text: 'Sign in to look after the cafes on
     </template>
     <template #header>
       <div class="flex items-center gap-2">
-        <UIcon
-          name="i-lucide-layers"
-          class="size-6 text-primary"
-        />
+        <PlatformLogo class="size-6 text-primary" />
         <h1 class="text-lg font-semibold">
           Angder
         </h1>

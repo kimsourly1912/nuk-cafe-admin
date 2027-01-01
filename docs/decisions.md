@@ -4027,3 +4027,9 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Context:** production kept Google off until it had its own Google client (D259). The owner saved that client's ID and secret on the production Worker.
 - **Decision** (owner): on in production as on staging, with the rules of D260–D262 unchanged. The release check now expects it on in both environments.
 - **Consequences:** it goes live with the next production release. Google's consent screen must be published by then: in testing mode only listed test users can sign in. Without both secrets the button stays hidden. [How to turn it off](server/operations.md). Not proven with a real account yet.
+
+### D337: Angder's logo (2027-01-01)
+
+- **Context:** the platform had a name (D232) but no logo. Its pages showed generic icons, and the tab and installed apps showed a placeholder cup that D204 meant to replace.
+- **Decision** (owner): a coffee cup with a lotus whose middle petal is a coffee bean. Two drawings: a one-colour mark for small sizes (`<PlatformLogo>` beside the name Angder, and the favicon) and the full drawing for the installed apps' icons, the same for every cafe (D204).
+- **Consequences:** cafes keep their own logos; `<CafeLogo>` and its coffee icon without one don't change. An app already installed can keep its old icon until the browser updates it or it is installed again. [How to redraw the icons](plans/installable-app.md#icons).
