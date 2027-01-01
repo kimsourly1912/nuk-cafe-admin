@@ -1,6 +1,6 @@
 import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
-import { describe, expect, inject, it } from 'vitest'
+import { describe, expect, inject, it, onTestFinished } from 'vitest'
 import type { CheckoutQuote, CounterOrder, CounterQueue, Order } from '#shared/contracts/orders'
 import type { PublicMenu } from '#shared/contracts/public-menu'
 import { allowBrowserProblems } from './support/browser-problems'
@@ -29,7 +29,12 @@ async function signInOverHttp(account: { email: string, password: string }) {
 const ALWAYS_OPEN = { openNow: true, closesInMinutes: null, nextOpening: null }
 const NOT_PAUSED = { branchId: '', pausedUntil: null, reason: null, pausedByName: null }
 
-/** One Banana Bread ($2.25) at Riverside, placed by `customer`. */
+/**
+ * One Banana Bread ($2.25) at Riverside, placed by `customer`. Still unpaid after the test, its time
+ * to pay ends, also when the test failed or timed out: a customer may have two unpaid orders at most,
+ * so one left behind would fail the tests after it. Not in a `finally`, which a timed-out test
+ * reaches too late.
+ */
 async function placeOrder(customer: SeedCustomer): Promise<Order> {
   // Two shoppers place this whole file's orders: more than one customer may in a day (D325).
   await sql('delete from usage_daily where scope_id = (select id from user where email = ?)', [customer.email])
@@ -44,7 +49,9 @@ async function placeOrder(customer: SeedCustomer): Promise<Order> {
     body: JSON.stringify({ branchId: seed.openBranchId, lines, expectedTotalMinor: quote.totalMinor }),
   })
   expect(response.status).toBe(201)
-  return await response.json() as Order
+  const order = await response.json() as Order
+  onTestFinished(() => sql(`update orders set payment_due_at = ? where tenant_id = ${NUK} and id = ? and status = 'awaiting_payment'`, [Date.now() - 1000, order.id]))
+  return order
 }
 
 /** Signs the cashier in at /counter; with one branch, the queue opens. */
