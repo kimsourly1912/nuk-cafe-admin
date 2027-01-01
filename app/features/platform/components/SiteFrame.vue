@@ -21,10 +21,7 @@ const year = new Date().getFullYear()
       :ui="{ title: 'items-center', container: 'gap-2', right: 'gap-2' }"
     >
       <template #title>
-        <UIcon
-          name="i-lucide-coffee"
-          class="size-5 text-primary"
-        />
+        <PlatformLogo class="size-5 text-primary" />
         Angder
       </template>
       <template #right>

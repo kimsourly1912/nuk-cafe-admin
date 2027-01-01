@@ -48,7 +48,7 @@ Browser menu → Install app / Add to Home Screen
 | `start_url` | `/c/<slug>/counter` | `/c/<slug>/admin` | The counter's branch picker; the admin's dashboard. A signed-out start goes to sign-in as today |
 | `scope` | `/c/<slug>/counter` | `/c/<slug>/admin` | The workspace (D204): Chrome offers Install only outside every installed app's scope, so `/` let a device hold one app from the site. Sign-in is inside; Your cafes and account pages open with the browser's bar |
 | `display` | `standalone` | `standalone` | Full screen with the system status bar; `fullscreen` hides the clock and battery staff rely on |
-| `icons` | generic set | generic set | See Icons |
+| `icons` | Angder's logo | Angder's logo | See Icons |
 | `background_color`, `theme_color` | the app's light background and primary | same | The splash screen; one value only (the manifest has no dark variant) |
 
 No `orientation`: tablets are used both ways (the counter's three columns from `sm`).
@@ -74,9 +74,11 @@ The builder sits in the tenants feature because it's a view of the cafe profile,
 
 ## Icons
 
-A generic coffee-cup icon, the same mark `CafeLogo` shows for a cafe without a logo, on the primary colour: `192.png`, `512.png`, `maskable-512.png` (safe zone), `apple-touch-icon-180.png`. Drawn once as an SVG (lucide's `coffee` in white on amber-800, 60 % of the side, 50 % for the maskable one) and rendered to PNG with the pre-installed Chromium through Playwright, no project dependency; the PNGs are committed. To redraw: render the same SVG at each size (any SVG-to-PNG tool works).
+Angder's logo (D337): a cream coffee cup with a lotus, its middle petal a coffee bean, on dark brown. Four opaque PNGs in `public/pwa/`: `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` (safe zone) and `apple-touch-icon-180.png`. No project dependency; the PNGs are committed.
 
-**Not the cafe's logo (QW1, answered in D204: one platform icon for every cafe, replaced by the platform's logo once QT1 names it):** a manifest icon must be a PNG at the size it declares. Logos are WebP up to 1600 px (`IMAGE_MAX_EDGE`), square only since the crop (D185), and the Worker can't resize images (no `sharp` on Workers). Using logos means making 192/512 PNGs when the logo is saved: a separate step if the owner wants it.
+To redraw: change [the source drawing](installable-app/icon.svg) and render it at each size with the pre-installed Chromium through Playwright (any SVG-to-PNG tool works). For the maskable icon, change only its `viewBox` to `-49.7 -47.7 335.5 335.5`. The browser tab's icon is the small one-colour mark: `public/favicon.svg`, and the same picture at 16, 32 and 48 px in `public/favicon.ico`; `<PlatformLogo>` draws that mark in the app.
+
+**Not the cafe's logo (QW1, answered in D204: one platform icon for every cafe; since D337 it is the platform's logo):** a manifest icon must be a PNG at the size it declares. Logos are WebP up to 1600 px (`IMAGE_MAX_EDGE`), square only since the crop (D185), and the Worker can't resize images (no `sharp` on Workers). Using logos means making 192/512 PNGs when the logo is saved: a separate step if the owner wants it.
 
 ## Security and integrity
 

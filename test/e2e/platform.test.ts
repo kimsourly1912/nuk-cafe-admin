@@ -104,6 +104,18 @@ async function open(path: string, handlers: Record<string, MockHandler> = {}, wi
 const dialog = (page: Page) => page.getByRole('dialog')
 const writes = (calls: string[]) => calls.filter(c => !c.startsWith('GET'))
 
+describe('the sidebar', () => {
+  it('its home link is named Angder, collapsed to the logo too (D337)', async () => {
+    const { page } = await open('/platform/cafes')
+    const home = page.getByRole('link', { name: 'Angder', exact: true })
+    await home.getByText('Angder').waitFor()
+    await page.keyboard.press('Control+b')
+    await home.getByText('Angder').waitFor({ state: 'detached' })
+    await home.click()
+    await page.waitForURL(address => address.pathname === '/platform')
+  })
+})
+
 describe('signing in', () => {
   it('sends a signed-out visitor to the sign-in, then back where they were going', async () => {
     let session: PlatformSession | null = null

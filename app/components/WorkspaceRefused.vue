@@ -102,9 +102,8 @@ async function useAnotherAccount() {
     </template>
     <template #header>
       <div class="flex items-center gap-2">
-        <UIcon
+        <PlatformLogo
           v-if="inConsole"
-          name="i-lucide-layers"
           class="size-6 text-primary"
         />
         <CafeLogo
