@@ -139,7 +139,7 @@ jobs:
       # test/e2e/support/failure-capture.ts), so an intermittent failure leaves evidence (D249).
       - name: Keep what failed tests showed
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-failures-${{ matrix.shard }}
           path: test-results/e2e
@@ -181,7 +181,7 @@ jobs:
         run: node scripts/check-release.mjs staging
 
       - name: Keep the build for the deploy job
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: staging-build-${{ github.sha }}
           path: .output
@@ -232,7 +232,7 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Download the build
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: staging-build-${{ github.sha }}
           path: .output
@@ -341,7 +341,7 @@ jobs:
           with open('verified-release.json', 'w') as output:
               json.dump({'commit': os.environ['VERIFIED_SHA'], 'checks': os.environ['VERIFIED_RUN']}, output)
           PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verified-release-${{ inputs.rollback || github.sha }}
           path: verified-release.json
@@ -385,7 +385,7 @@ jobs:
         run: node scripts/check-release.mjs production
 
       - name: Keep the build for the deploy job
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: production-build-${{ inputs.rollback || github.sha }}
           path: .output
@@ -438,7 +438,7 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Download the build
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: production-build-${{ inputs.rollback || github.sha }}
           path: .output
