@@ -87,6 +87,78 @@ describe('a new version deployed while the tab is open', () => {
     expect(await marked(page)).toBe(false)
   })
 
+  it('Later brings it back after an hour (D338)', async () => {
+    const page = await createPage()
+    await mockApi(page)
+    await page.clock.install()
+    await page.goto(url('/c/nuk/admin'), { waitUntil: 'hydration' })
+    await newBuildDeployed(page)
+    const banner = page.getByText('A new version of the app is ready')
+    await page.getByRole('button', { name: 'Later' }).click()
+    await banner.waitFor({ state: 'hidden' })
+    await page.clock.runFor(55 * 60_000)
+    expect(await banner.count()).toBe(0)
+    await page.clock.runFor(6 * 60_000)
+    await banner.waitFor()
+  })
+
+  it('offline, Reload and the next page change stay on this page with what was typed; back online, the page opens (D338)', async () => {
+    allowBrowserProblems(/ERR_INTERNET_DISCONNECTED/)
+    const page = await createPage()
+    await mockApi(page)
+    await page.goto(url('/c/nuk/admin/products/new'), { waitUntil: 'hydration' })
+    const name = page.getByLabel('Name', { exact: true }).first()
+    await name.fill('Typed before the connection dropped')
+    await newBuildDeployed(page)
+    await mark(page)
+    const noAnswer = page.getByText('Can\'t reach the server', { exact: true })
+    const stays = async () => {
+      await noAnswer.first().waitFor()
+      // Time enough for a reload, or a second try, to show.
+      await page.waitForTimeout(500)
+      expect(new URL(page.url()).pathname).toBe('/c/nuk/admin/products/new')
+      expect(await marked(page)).toBe(true)
+      expect(await name.inputValue()).toBe('Typed before the connection dropped')
+      expect(await page.getByText('Discard unsaved changes?').count()).toBe(0)
+    }
+
+    // Offline for the page and for the mocked API alike.
+    await page.context().setOffline(true)
+    const unreachable = (route: { abort: (reason: string) => Promise<void> }) => route.abort('internetdisconnected')
+    await page.route('**/api/health', unreachable)
+    await page.getByRole('button', { name: 'Reload' }).click()
+    await stays()
+    await page.getByRole('link', { name: 'Categories' }).first().click()
+    await stays()
+
+    await page.context().setOffline(false)
+    await page.unroute('**/api/health', unreachable)
+    await page.getByRole('link', { name: 'Categories' }).first().click()
+    // Only now is the typed text asked about.
+    const discard = page.getByRole('button', { name: 'Discard', exact: true })
+    await discard.waitFor()
+    await Promise.all([page.waitForEvent('load'), discard.click()])
+    await page.waitForURL(address => address.pathname === '/c/nuk/admin/categories')
+    expect(await marked(page)).toBe(false)
+  })
+
+  it('a page whose file can\'t load offline leaves this one open (D338)', async () => {
+    allowBrowserProblems(/ERR_INTERNET_DISCONNECTED|Failed to fetch dynamically imported module|Importing a module script failed|Unable to preload/)
+    const page = await createPage()
+    await mockApi(page)
+    await page.goto(url('/c/nuk/admin'), { waitUntil: 'hydration' })
+    await mark(page)
+    await page.route(/\/_nuxt\/|\/api\/health$/, route => route.abort('internetdisconnected'))
+    await page.evaluate(() => {
+      const app = (document.querySelector('#__nuxt') as unknown as { __vue_app__: { $nuxt: { $router: { push: (to: string) => Promise<unknown> } } } }).__vue_app__
+      app.$nuxt.$router.push('/c/nuk/admin/payments').catch(() => {})
+    })
+    await page.getByText('Can\'t reach the server', { exact: true }).first().waitFor()
+    await page.waitForTimeout(500)
+    expect(await marked(page)).toBe(true)
+    expect(new URL(page.url()).pathname).toBe('/c/nuk/admin')
+  })
+
   it('the customer site says nothing (a visit is short; the next page loads the new build)', async () => {
     const page = await createPage()
     await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })

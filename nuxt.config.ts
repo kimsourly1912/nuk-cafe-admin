@@ -500,7 +500,8 @@ export default defineNuxtConfig({
   // Every open tab asks every 5 minutes whether a newer build was deployed (Nuxt's `builds/latest.json`,
   // default: hourly). Counter tablets stay open all day; `plugins/new-version.client.ts` offers the
   // reload and takes it on the next page change (D149).
-  experimental: { checkOutdatedBuildInterval: 5 * 60_000 },
+  // `manual`: `plugins/new-version.client.ts` loads a page again in place of Nuxt's plugin (D338).
+  experimental: { checkOutdatedBuildInterval: 5 * 60_000, emitRouteChunkError: 'manual' },
   compatibilityDate: '2025-07-15',
   nitro: {
     // Scheduled jobs and the seed task (docs/server/operations.md).
