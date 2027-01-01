@@ -4059,3 +4059,17 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **A shared link** to a cafe's menu or to the platform's home has a picture, its address and a type in the server's HTML: the cafe's JPEG or PNG logo, else the app's picture.
 - **Alternatives:** a PDF made by the server: a new dependency and Khmer fonts in the Worker, for what the browser's dialog already does. WebP logos in shared links: no official page says that Facebook and Telegram show them, and people report that they often don't.
 - **Consequences:** the crop saves a logo as WebP in every browser but Safari, so most cafes' links show the app's picture until a JPEG or PNG copy is saved with the logo: a later step. What a code contains didn't change. No migration.
+
+### D341: The customer's phone screens feel like a phone app (2027-01-01)
+
+- **Context:** customers order on phones, where the menu showed three items at a time, an item's big photo hid its choices, and 32px controls made iPhones zoom into every field.
+- **Decision** (owner; replaces D81 and D126 below `sm`, on customer screens only; the admin, the counter and the platform console keep both):
+  - **Sizes:** main buttons and fields 48px, round controls 44px, chips and small buttons 40px, input text 16px. Set once in `app.config.ts` with the `phone:` variant (below 40rem and `<html data-customer>`), so shared parts change only on customer screens. A disabled main button is grey.
+  - **Sheets** have a handle, and only the handle pulls them down (`AppDrawer` `handle`, off by default).
+  - **Flat rows** with thin lines instead of cards inside cards.
+  - **Menu:** a round button on the photo adds, opens the choices, or shows the count (− n + for a simple item). **Choices:** tiles for up to six short names, else rows; an option says what it costs more than its cheapest orderable neighbour, at promotion prices. An add-on shows its own price ("+$0.50"), because it is added, not exchanged.
+  - **Cart:** − at 1 removes the line, with Undo for 6 seconds beside the main button, not in a toast: screen readers can't reach a toast behind an open sheet.
+  - **Bottom bar:** Menu, Orders, Account (`/c/<slug>/account`, browser only) on the menu, orders and account pages, built on `BottomActionBar`. Its dot comes from orders already read.
+  - **Your orders:** `OrderSummary.itemNames` (optional, D338) from the saved lines, in the same query as the count.
+- **Alternatives:** larger sizes everywhere: the owner refused them for the workspaces (D81). Choosing phone or not in JavaScript: a hydration mismatch on server-rendered pages (D95), so CSS decides there; only browser-only pages and overlays ask `useCustomerPhone()`.
+- **Consequences:** some parts are in the HTML twice, one hidden by CSS. Tests find them by what is visible. No migration.

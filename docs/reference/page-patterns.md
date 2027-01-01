@@ -204,7 +204,7 @@ Don't mix both for the same fields. Never send several dependent calls behind on
 
 ## 6. Bottom sheets
 
-A bottom sheet (`AppDrawer`: no handle, no dragging, D126) is for **brief contextual actions or choices** on compact (owner-directed): a row's actions, a quick pick from ≤ ~7 options, or a short detail. It has a title naming the record, the actions (disabled ones with their reason), and Cancel. **Not** for forms longer than one or two fields; those go full-screen. On medium and expanded, the same actions are a dropdown or popover. The Add-on row actions are the current example (`AddOnActions.vue`).
+A bottom sheet (`AppDrawer`: no dragging, D126; a customer's has a handle, D341) is for **brief contextual actions or choices** on compact (owner-directed): a row's actions, a quick pick from ≤ ~7 options, or a short detail. It has a title naming the record, the actions (disabled ones with their reason), and Cancel. **Not** for forms longer than one or two fields; those go full-screen. On medium and expanded, the same actions are a dropdown or popover. The Add-on row actions are the current example (`AddOnActions.vue`).
 
 ## 7. Gestures
 
