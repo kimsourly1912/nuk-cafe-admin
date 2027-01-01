@@ -3,7 +3,7 @@
  * Cafe profile (`/admin/cafe`, D143; page-patterns §3, the settings blueprint): the cafe's name and
  * logo, shown on its menu, the counter, this admin and the account pages. One draft, one **Save
  * changes**: in the navbar from `lg`, in the bottom bar below it, while the draft has changes.
- * Leaving with changes asks first. Someone else's save (409) keeps the input and offers Reload, which
+ * Leaving with changes, or while the logo uploads, asks first. Someone else's save (409) keeps the input and offers Reload, which
  * takes their profile and keeps only what this person changed (D153). The
  * web address is read-only: the platform team changes it (D142), since printed QR codes and links
  * carry it.
@@ -25,7 +25,7 @@ const saved = shallowRef<CafeSettings>()
 const state = reactive<CafeForm>({ name: '' })
 const saving = ref(false)
 const uploading = ref(false)
-const unsaved = useUnsavedChanges(state, { paused: saving })
+const unsaved = useUnsavedChanges(state, { paused: saving, pending: uploading })
 const form = useTemplateRef('form')
 useFormErrorRecheck(form)
 

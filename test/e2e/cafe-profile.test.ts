@@ -13,24 +13,26 @@ await setupE2e()
 const SAVED: CafeSettings = { ...NUK_PROFILE, logoAssetId: null, version: 2 }
 
 /** A real PNG of `width` × `height`, drawn in the page (the crop modal has to open it). */
-async function logoFile(page: Page, width = 600, height = 400) {
-  const bytes = await page.evaluate(async ([w, h]) => {
+async function logoFile(page: Page, width = 600, height = 400, clear = false) {
+  const bytes = await page.evaluate(async ([w, h, isClear]) => {
     const canvas = document.createElement('canvas')
     canvas.width = w!
     canvas.height = h!
     const context = canvas.getContext('2d')!
     context.fillStyle = '#7a4b2a'
-    context.fillRect(0, 0, w!, h!)
+    // `clear`: only the middle is drawn, the rest is transparent.
+    if (isClear) context.fillRect(w! / 2 - 20, h! / 2 - 20, 40, 40)
+    else context.fillRect(0, 0, w!, h!)
     const blob = await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b!), 'image/png'))
     return [...new Uint8Array(await blob.arrayBuffer())]
-  }, [width, height])
+  }, [width, height, clear ? 1 : 0])
   return { name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(bytes) }
 }
 
 /** Picks a logo file; the crop dialog opens over the form. */
-async function chooseLogo(page: Page) {
+async function chooseLogo(page: Page, clear = false) {
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /^(Upload|Replace) logo$/ }).click()])
-  await chooser.setFiles(await logoFile(page))
+  await chooser.setFiles(await logoFile(page, 600, 400, clear))
   const dialog = page.getByRole('dialog', { name: 'Crop logo' })
   await dialog.getByTestId('crop-frame').waitFor()
   return dialog
@@ -113,6 +115,52 @@ describe('Cafe profile', () => {
     expect(uploaded).toBe(false)
     expect(await page.getByRole('button', { name: 'Save changes' }).first().isDisabled()).toBe(true)
     expect(saved).toEqual([])
+  })
+
+  it('a transparent logo stays transparent, and is on white where the browser can\'t write WebP (Safari)', async () => {
+    const { page } = await open()
+    const upload = async () => {
+      const dialog = await chooseLogo(page, true)
+      const sent = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/admin/media'))
+      await dialog.getByRole('button', { name: 'Use photo' }).click()
+      const file = await uploadedImage(page, await sent, 'file')
+      await page.getByRole('button', { name: 'Replace logo' }).waitFor()
+      return file
+    }
+    const webp = await upload()
+    expect(webp).toMatchObject({ type: 'image/webp' })
+    expect(webp!.corner[3]).toBe(0)
+
+    // Safari: asked for WebP, the canvas gives PNG.
+    await page.evaluate(() => {
+      const toBlob = HTMLCanvasElement.prototype.toBlob
+      HTMLCanvasElement.prototype.toBlob = function (done, type, quality) {
+        return toBlob.call(this, done, type === 'image/webp' ? 'image/png' : type, quality)
+      }
+    })
+    expect(await upload()).toMatchObject({ type: 'image/jpeg', corner: [255, 255, 255, 255] })
+  })
+
+  it('asks before leaving while the logo uploads', async () => {
+    const { page } = await open()
+    const answer = Promise.withResolvers<undefined>()
+    await page.route('**/api/c/nuk/admin/media', async (route) => {
+      await answer.promise
+      await route.fallback()
+    })
+    try {
+      const dialog = await chooseLogo(page)
+      const sent = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/admin/media'))
+      await dialog.getByRole('button', { name: 'Use photo' }).click()
+      await sent
+      await dialog.waitFor({ state: 'detached' })
+      await page.getByRole('link', { name: 'Categories' }).first().click()
+      await page.getByText('Discard unsaved changes?').waitFor()
+      expect(new URL(page.url()).pathname).toBe('/c/nuk/admin/cafe')
+    }
+    finally {
+      answer.resolve(undefined)
+    }
   })
 
   it('needs a name', async () => {
