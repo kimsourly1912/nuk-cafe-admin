@@ -138,6 +138,12 @@ const PRODUCTION = {
   sentryDsn: 'https://321a0e29bcc2873f8f820a0f554f088f@o4512695882088449.ingest.us.sentry.io/4512695888576512',
 }
 
+/** Where a cafe or a visitor reaches the platform: public, the same in both environments (D328). */
+const CONTACT_VARS = {
+  NUXT_PUBLIC_CONTACT_TELEGRAM: 'RMSTitanic1912',
+  NUXT_PUBLIC_CONTACT_EMAIL: 'kimsur61@gmail.com',
+}
+
 /**
  * Cloudflare Email Sending (D212): the Worker's `EMAIL` binding, allowed to send only from the
  * environment's own address on the onboarded domain `mail.angder.app`.
@@ -257,6 +263,7 @@ export default defineNuxtConfig({
             vars: {
               NUXT_PUBLIC_SITE_URL: PRODUCTION.siteUrl,
               NUXT_PUBLIC_SENTRY_DSN: PRODUCTION.sentryDsn,
+              ...CONTACT_VARS,
               NUXT_HUMAN_CHECK_ENABLED: 'true',
               NUXT_PUBLIC_HUMAN_CHECK_ENABLED: 'true',
               NUXT_PUBLIC_HUMAN_CHECK_SITE_KEY: '0x4AAAAAAFm5duhYy7YUelxB',
@@ -306,6 +313,7 @@ export default defineNuxtConfig({
             vars: {
               NUXT_PUBLIC_SITE_URL: STAGING.siteUrl,
               NUXT_PUBLIC_SENTRY_DSN: STAGING.sentryDsn,
+              ...CONTACT_VARS,
               // Staging is configured by the owner. Keep its public rollout flag on redeploy.
               NUXT_PUBLIC_GOOGLE_AUTH_ENABLED: 'true',
               NUXT_HUMAN_CHECK_ENABLED: 'true',
@@ -413,7 +421,7 @@ export default defineNuxtConfig({
       googleAuth: { enabled: false },
       humanCheck: { enabled: false, siteKey: '' },
       // NUXT_PUBLIC_CONTACT_TELEGRAM: the platform's Telegram username, without the @ (D328). Empty: no
-      // contact button anywhere. Deployed environments set it in `wrangler.vars`.
+      // contact button anywhere. Deployed environments set it in `wrangler.vars` (`CONTACT_VARS`).
       // NUXT_PUBLIC_CONTACT_EMAIL: the address on the Terms and Privacy pages. Empty: they say it will be
       // added. Deployed environments set it in `wrangler.vars` too.
       contact: { telegram: '', email: '' },
