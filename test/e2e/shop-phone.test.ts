@@ -273,6 +273,8 @@ describe('the account page', () => {
     await visible(card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' })).click()
     await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
     await page.getByLabel('Your name').fill('Phone guest')
+    // The bar steps aside for the keyboard: done typing brings the button back.
+    await page.getByLabel('Your name').blur()
     await page.getByRole('button', { name: 'Place order · $2.25' }).click()
     await page.getByRole('heading', { name: /^Your number \d{3}$/ }).waitFor()
     await tab(page, 'Account').click()

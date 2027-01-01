@@ -188,6 +188,21 @@ describe('accessibility (axe, WCAG 2.1 AA)', () => {
       expect(await findings(page)).toEqual([])
     })
 
+    it(`the item choices, the account page and Your orders at ${width}px (D341)`, async () => {
+      const page = await createPage()
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+      await page.getByRole('article', { name: 'Latte', exact: true }).getByRole('button', { name: 'Latte', exact: true }).filter({ visible: true }).click()
+      await page.getByRole('dialog').getByText('Temperature').first().waitFor()
+      expect(await findings(page)).toEqual([])
+      await page.goto(url('/c/nuk/account'), { waitUntil: 'hydration' })
+      await page.getByRole('link', { name: 'Create account' }).waitFor()
+      expect(await findings(page)).toEqual([])
+      await page.goto(url('/c/nuk/orders'), { waitUntil: 'hydration' })
+      await page.getByRole('heading', { name: 'Sign in to view your orders' }).waitFor()
+      expect(await findings(page)).toEqual([])
+    })
+
     it(`the counter's queue at ${width}px, with an order on it`, async () => {
       const order = await (ordered ??= placeOrder())
       const page = await createPage()

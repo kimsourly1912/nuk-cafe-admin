@@ -98,9 +98,10 @@ describe('Terms and Privacy', () => {
     await page.close()
   })
 
-  it('a cafe\'s account menu on a phone links both, signed out too', async () => {
+  it('a cafe\'s account page on a phone links both, signed out too (D341)', async () => {
     const page = await open(url('/c/nuk'), 390)
-    await page.getByRole('button', { name: 'Account', exact: true }).click()
+    await page.getByRole('navigation', { name: 'Cafe' }).getByRole('link', { name: 'Account' }).click()
+    await page.getByRole('link', { name: 'Privacy', exact: true }).waitFor()
     expect(await page.getByRole('link', { name: 'Privacy', exact: true }).getAttribute('href')).toBe('/privacy')
     await page.getByRole('link', { name: 'Terms', exact: true }).click()
     await page.waitForURL(url('/terms'))
