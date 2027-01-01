@@ -274,6 +274,8 @@ For production (8.2): note the bookmark before every migration (see Deploys); a 
 - `daily/angder-<YYYY-MM-DD>.sql.age` every night, kept **30 days**;
 - `monthly/angder-<YYYY-MM>.sql.age` on the 1st, kept **365 days**.
 
+The dates are Cambodia's, from the time the run was **scheduled** for (`event.schedule.scheduledTime`), not Cloudflare's `event.timestamp`, which can be earlier. A run started by hand has no schedule and uses `timestamp`.
+
 Then it copies the menu photos to `photos/<YYYY-MM>/` ([below](#menu-photos-d330)), kept **62 days**.
 
 The bucket's **lock rules** stop a key, the Worker's own included, from deleting or overwriting a copy before then (an account administrator can still remove the rules: that's the gap a separate account closes); its **lifecycle rules** delete them a day after. The Worker holds only the public key: **only the owner's private key can read a backup.** Lose that key and every backup is unreadable. A failed night sends **🔴 Angder backup FAILED** to Angder Ops (D223's bot); every Monday it sends **🟢 Angder backups are running**. A night that never started is noticed by the [watchdog](#when-the-watchdog-says-backup) at 09:00 the same morning (D329). Runs: Workers & Pages → Workflows → `angder-backup` (production account).

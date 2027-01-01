@@ -50,7 +50,10 @@ type Outcome<T> = { ok: true, value: T } | { ok: false, reason: string }
 export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv, Params> {
   async run(event: WorkflowEvent<Params>, step: WorkflowStep): Promise<StoredBackup & { photos: PhotoFolder }> {
     const env = this.env
-    const startedAt = event.timestamp.getTime()
+    // The one date of the run: file names, photo folder, messages and the Monday check. A scheduled
+    // run's `timestamp` can be earlier than its schedule (seen 2026-12-31: a day's copy was missed).
+    // A run started by hand has no `schedule`.
+    const startedAt = event.schedule?.scheduledTime ?? event.timestamp.getTime()
     const database = await this.backUpDatabase(step, startedAt)
     const photos = await this.backUpPhotos(step, startedAt)
 

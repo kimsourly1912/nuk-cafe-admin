@@ -23,8 +23,9 @@ export function dailyKey(ms: number): string {
 
 /**
  * Where a run's copy goes: `daily/` every night, and `monthly/` too on the 1st (Cambodia's date),
- * so the bucket's rules can keep 30 nights and 12 months apart. From the run's own start time, so a
- * retry after midnight still writes the night it belongs to.
+ * so the bucket's rules can keep 30 nights and 12 months apart. From the run's scheduled time (its
+ * start time when started by hand), so a late start or a retry after midnight still writes the night
+ * it belongs to.
  */
 export function backupKeys(startedAt: number): string[] {
   const { month, day } = cambodiaDate(startedAt)
