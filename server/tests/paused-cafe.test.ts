@@ -171,7 +171,7 @@ describe('a paused cafe\'s pages', () => {
     expect(pages.length).toBeGreaterThan(40)
     const open = pages.filter(page => pageOpensWhilePaused(`/c/nuk${page.replace(/\{\w+\}/g, 'x1')}`))
     expect(open.sort()).toEqual([
-      '/admin/change-password', '/admin/login', '/admin/reports/orders', '/counter', '/counter/account-security', '/counter/change-password',
+      '/account', '/admin/change-password', '/admin/login', '/admin/reports/orders', '/counter', '/counter/account-security', '/counter/change-password',
       '/counter/sign-in', '/counter/{branchId}', '/counter/{branchId}/finished', '/orders', '/orders/{id}',
     ])
     // The list names nothing that isn't a page (or an installed app's manifest).

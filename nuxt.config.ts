@@ -467,6 +467,8 @@ export default defineNuxtConfig({
     '/c/*/explore': { ssr: false },
     '/c/*/orders': { ssr: false },
     '/c/*/orders/**': { ssr: false },
+    // The customer's own account (D339): never rendered or cached for everyone.
+    '/c/*/account': { ssr: false },
     // The counter workspace, like the admin: the staff session, no search engines (D102).
     '/c/*/counter': { ssr: false },
     '/c/*/counter/**': { ssr: false },

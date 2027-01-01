@@ -12,6 +12,7 @@
  * The account is read in the browser only, so server-rendered pages stay the same for everyone:
  * until it's known, a placeholder the size of the button (D97).
  */
+import { useDeleteAccountDialog } from '../composables/useAccountMenu'
 import { useCustomerAccount } from '../composables/useCustomerAccount'
 import { useClearDevice } from '../composables/useGuestOrders'
 import { ACCOUNT_PATHS, accountLink, initialsOf } from '../utils/account'
@@ -35,14 +36,7 @@ const signedOutLinks = computed(() => [
 const clearDevice = useClearDevice()
 const initials = computed(() => (account.value ? initialsOf(account.value.name, account.value.email) : ''))
 
-const overlay = useOverlay()
-const withDeleteAccount = useDialogFile(() => import('./DeleteAccountModal.vue'), 'Could not open Delete account')
-function deleteAccount(props: { email: string, hasPassword: boolean }) {
-  return withDeleteAccount(async (modal) => {
-    // Deleted: signed out everywhere, so back to this cafe's menu, signed out.
-    if (await overlay.create(modal, { destroyOnClose: true }).open(props).result) await navigateTo(tenantPath('/'))
-  })
-}
+const deleteAccount = useDeleteAccountDialog()
 </script>
 
 <template>
@@ -142,7 +136,7 @@ function deleteAccount(props: { email: string, hasPassword: boolean }) {
       <AccountMenuContent
         :account="account"
         @close="open = false"
-        @delete="deleteAccount({ email: account.email, hasPassword: account.hasPassword })"
+        @delete="deleteAccount(account)"
       />
     </template>
   </UPopover>
