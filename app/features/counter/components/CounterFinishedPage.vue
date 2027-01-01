@@ -12,7 +12,7 @@ import type { TableColumn } from '@nuxt/ui'
 import type { CounterOrder } from '#shared/contracts/orders'
 import { useCounterSession } from '../composables/useCounterSession'
 import { useFinishedToday, useOrderHistory } from '../composables/useFinishedToday'
-import { firstName, matchesSearch, orderNumber, orderTypeText } from '../utils/counter'
+import { customerName, matchesSearch, orderNumber, orderTypeText } from '../utils/counter'
 import type { FinishedFilter } from '../utils/finished'
 import { filterFinished, finishedAt, historyBadge, itemSummary, paymentNote } from '../utils/finished'
 import CounterHeader from './CounterHeader.vue'
@@ -208,7 +208,7 @@ useSeoMeta({ robots: 'noindex' })
                 <button
                   type="button"
                   class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-elevated/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-                  :aria-label="`Order ${orderNumber(order)}, ${historyBadge(order).label}`"
+                  :aria-label="`Order ${orderNumber(order)}, ${customerName(order.customer.name)}, ${historyBadge(order).label}`"
                   @click="openOrder(order)"
                 >
                   <div class="w-16 shrink-0">
@@ -221,7 +221,7 @@ useSeoMeta({ robots: 'noindex' })
                   </div>
                   <div class="min-w-0 flex-1">
                     <p class="truncate font-medium text-highlighted">
-                      {{ firstName(order.customer.name) }}
+                      {{ customerName(order.customer.name) }}
                     </p>
                     <p class="truncate text-sm text-muted">
                       {{ orderTypeText(order) }}
@@ -269,7 +269,7 @@ useSeoMeta({ robots: 'noindex' })
               <template #details-cell="{ row }">
                 <div class="min-w-0 space-y-0.5 whitespace-normal">
                   <p class="font-medium text-highlighted">
-                    {{ orderTypeText(row.original) }} · {{ firstName(row.original.customer.name) }}
+                    {{ orderTypeText(row.original) }} · {{ customerName(row.original.customer.name) }}
                   </p>
                   <p class="text-highlighted">
                     {{ itemSummary(row.original) }}

@@ -15,7 +15,7 @@ import { requireOrderCharge } from './khqr.service'
 import { ORDER_EVENTS } from './orders.events'
 import * as repo from './orders.repository'
 import * as reportsRepo from './reports.repository'
-import { businessDateAt, firstName } from './reports.rules'
+import { businessDateAt } from './reports.rules'
 import { toOrderLine } from './order-lines'
 
 /**
@@ -106,7 +106,7 @@ export async function listCounterQueue(db: Db, actor: BranchActor, now = new Dat
   const khqr = context.khqr?.enabled
     ? { currencies: context.khqr.currencies.split(',') as KhqrCurrency[], automaticCheck: automaticCheck ?? context.hasBakongToken }
     : null
-  return { orders: counterOrders(rows, lines, payments), khrRate: context.rate ? toRate(context.rate) : null, khqr, serverTime: now.toISOString(), finishedToday, pause, opening, branchLocked: actor.branchLocked ?? false }
+  return { orders: counterOrders(rows, lines, payments), khrRate: context.rate ? toRate(context.rate) : null, timeZone: context.timeZone, khqr, serverTime: now.toISOString(), finishedToday, pause, opening, branchLocked: actor.branchLocked ?? false }
 }
 
 /**
@@ -125,7 +125,7 @@ export async function listFinishedToday(db: Db, actor: BranchActor, now = new Da
 
 /**
  * One of the branch's orders with every step and who took it (step 10.2): the system (the expiry),
- * the customer (their first name), or a staff member (their name). The staff's own cancel note is
+ * the customer, or a staff member (their name). The staff's own cancel note is
  * shown here, never to the customer (D106).
  */
 export async function getCounterOrderHistory(db: Db, actor: BranchActor, orderId: string): Promise<CounterOrderHistory> {
@@ -141,7 +141,7 @@ export async function getCounterOrderHistory(db: Db, actor: BranchActor, orderId
       by: event.actorId === null
         ? { kind: 'system' as const, name: null }
         : event.isCustomer
-          ? { kind: 'customer' as const, name: firstName(row.customerName) }
+          ? { kind: 'customer' as const, name: row.customerName.trim() || 'Customer' }
           : { kind: 'staff' as const, name: event.actorName },
       reason: event.reason,
       note: event.note,

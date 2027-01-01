@@ -122,11 +122,37 @@ async function longQueue(page: Page) {
     paymentDueAt: new Date(now + 1_800_000).toISOString(),
   }))
   await page.route('**/api/c/nuk/counter/*/orders', route => route.fulfill({
-    json: { orders, khrRate: null, khqr: null, pause: NOT_PAUSED, opening: ALWAYS_OPEN, branchLocked: false, serverTime: new Date(now).toISOString(), finishedToday: 0 },
+    json: { orders, khrRate: null, timeZone: 'Asia/Phnom_Penh', khqr: null, pause: NOT_PAUSED, opening: ALWAYS_OPEN, branchLocked: false, serverTime: new Date(now).toISOString(), finishedToday: 0 },
   }))
 }
 
 describe('the counter', () => {
+  it('shows a customer\'s whole name, cut when there\'s no room and whole for a screen reader (D338)', async () => {
+    const name = 'Sok Chanthavisouth Ratanakmonyneath Kanharoth Visalsotheara'
+    const { page } = await cashierAtCounter(390, async (page) => {
+      await page.route('**/api/c/nuk/counter/*/orders', async (route) => {
+        const now = new Date().toISOString()
+        await route.fulfill({ json: {
+          orders: [{
+            id: 'long-name', version: 1, pickupNumber: 51, businessDate: now.slice(0, 10), status: 'awaiting_payment', orderType: 'pickup', table: null,
+            customer: { name }, lines: [{ itemName: 'Tea', detail: '', modifiers: [], quantity: 1, totalMinor: 100, unitPriceMinor: 100, regularUnitPriceMinor: null, promotion: null }],
+            totalMinor: 100, placedAt: now, paymentDueAt: new Date(Date.now() + 1_800_000).toISOString(), payment: null,
+          }],
+          khrRate: null, timeZone: 'Asia/Phnom_Penh', khqr: null, pause: NOT_PAUSED, opening: ALWAYS_OPEN, branchLocked: false, serverTime: now, finishedToday: 0,
+        } })
+      })
+    })
+    const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    const shown = page.getByRole('article', { name: 'Order 051' }).getByText(name, { exact: true })
+    await shown.waitFor()
+    expect(await shown.evaluate(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis')).toBe(true)
+    expect(await fits()).toBe(true)
+    await page.getByRole('button', { name: 'Take payment: order 051' }).click()
+    const inPanel = panel(page).getByText(name, { exact: true })
+    await inPanel.waitFor()
+    expect(await inPanel.evaluate(el => el.scrollWidth > el.clientWidth && el.getBoundingClientRect().right <= window.innerWidth)).toBe(true)
+  })
+
   it('distinguishes repeated numbers across business days even after a numeric name search', async () => {
     const now = new Date().toISOString()
     const orders = ['2026-12-17', '2026-12-18'].map((businessDate, i) => ({
@@ -146,7 +172,7 @@ describe('the counter', () => {
     }))
     const { page } = await cashierAtCounter(1180, async (page) => {
       await page.route('**/api/c/nuk/counter/*/orders', route => route.fulfill({
-        json: { orders, khrRate: null, khqr: null, pause: NOT_PAUSED, opening: ALWAYS_OPEN, branchLocked: false, serverTime: now, finishedToday: 2 },
+        json: { orders, khrRate: null, timeZone: 'Asia/Phnom_Penh', khqr: null, pause: NOT_PAUSED, opening: ALWAYS_OPEN, branchLocked: false, serverTime: now, finishedToday: 2 },
       }))
     })
     const search = page.getByRole('textbox', { name: 'Search orders by number or name' })
@@ -391,7 +417,7 @@ describe('the counter', () => {
     await toast(page, `Order ${number(order)} paid`).waitFor()
 
     await column(page, 'Preparing').getByRole('button', { name: `Open order ${number(order)}` }).click()
-    await panel(page).getByText(/Paid .* by Sophea · Cash riel ៛9,300/).waitFor()
+    await panel(page).getByText(/Paid .* by Sophea Keo · Cash riel ៛9,300/).waitFor()
     await panel(page).getByRole('button', { name: 'Cancel order' }).click()
     const dialog = page.getByRole('dialog', { name: `Cancel order ${number(order)}?` })
     await dialog.getByText('Money returned').waitFor()
@@ -400,6 +426,44 @@ describe('the counter', () => {
     await toast(page, `Order ${number(order)} cancelled`).waitFor()
     await expect.poll(() => card(page, order).count()).toBe(0)
     await sql(`delete from exchange_rates where tenant_id = ${NUK}`)
+  })
+
+  it('cash in dollars with a riel rate: change without US coins, and riel on top of dollars (D338)', async () => {
+    await sql(`insert into exchange_rates (id, tenant_id, currency, per_usd, effective_from, set_by) values (?, ${NUK}, 'KHR', 4100, ?, (select id from user where email = 'e2e-admin@example.com'))`, [crypto.randomUUID(), Date.now() - 3 * 86_400_000])
+    onTestFinished(() => sql(`delete from exchange_rates where tenant_id = ${NUK}`))
+    const order = await placeOrder(seed.customers.counterShopperA)
+    const { page } = await cashierAtCounter()
+    await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+    const sheet = panel(page)
+    const confirm = sheet.getByRole('button', { name: 'Confirm payment · $2.25' })
+    const change = sheet.getByRole('status').filter({ hasText: /Change|Short by/ })
+    // Set three days ago: its date is said.
+    await sheet.getByText(/rate set [^·]*\d{1,2}[^·]*\d{1,2}:\d{2}\s?[AP]M by /).waitFor()
+
+    // $2.75 back: $2 and $0.75 × 4,100 = ៛3,075 → ៛3,100.
+    await sheet.getByRole('button', { name: '$5.00' }).click()
+    await expect.poll(() => change.innerText()).toMatch(/^Change\s+\$2 \+ ៛3,100\s+\$2\.75$/)
+
+    const dollars = sheet.getByRole('spinbutton', { name: 'Amount received (USD)' })
+    const riel = sheet.getByRole('spinbutton', { name: 'And riel (៛)' })
+    // $1.25 is still due: ៛5,125 → ៛5,200.
+    await dollars.fill('1')
+    await riel.fill('5000')
+    await riel.blur()
+    await expect.poll(() => change.innerText()).toMatch(/^Short by\s+៛200$/)
+    expect(await confirm.isDisabled()).toBe(true)
+    await riel.fill('6000')
+    await riel.blur()
+    await expect.poll(() => change.innerText()).toMatch(/^Change\s+៛800\s+\$0\.19$/)
+
+    // Saved as before: the full total in dollars.
+    const sent = page.waitForRequest(request => request.url().endsWith(`/orders/${order.id}/pay`))
+    await confirm.click()
+    expect((await sent).postDataJSON()).toEqual({ version: 1, method: 'cash_usd' })
+    await toast(page, `Order ${number(order)} paid`).waitFor()
+    await column(page, 'Preparing').getByRole('button', { name: `Open order ${number(order)}` }).click()
+    await panel(page).getByText(/Paid .* by Sophea Keo · Cash USD \$2\.25/).waitFor()
+    await command(order, 'cancel', { version: 2, reason: 'item_unavailable', note: null, returnMethod: 'cash' })
   })
 
   it('KHQR at the counter (D130): a QR for this order in dollars or riel, with its number and minutes left; the payment names it', { timeout: 60_000 }, async () => {
@@ -491,7 +555,7 @@ describe('the counter', () => {
       }
       await sql(`update exchange_rates set per_usd = 5000 where tenant_id = ${NUK}`)
       await column(page, 'Preparing').getByRole('button', { name: `Open order ${number(order)}` }).click()
-      await panel(page).getByText(/by Sophea · KHQR ៛9,300/).waitFor()
+      await panel(page).getByText(/by Sophea Keo · KHQR ៛9,300/).waitFor()
       await panel(page).getByRole('button', { name: 'Cancel order' }).click()
       const cancellation = page.getByRole('dialog', { name: `Cancel order ${number(order)}?` })
       await cancellation.getByText(/Give back ៛9,300/).waitFor()
@@ -700,7 +764,7 @@ describe('the counter', () => {
     await panel(page).getByText(`Order ${number(order)} changed meanwhile: it's paid and being prepared now.`).waitFor()
     await panel(page).getByRole('button', { name: 'Reload' }).click()
     await panel(page).getByRole('button', { name: 'Mark ready' }).waitFor()
-    await panel(page).getByText(/by Sophea · KHQR \$2\.25/).waitFor()
+    await panel(page).getByText(/by Sophea Keo · KHQR \$2\.25/).waitFor()
   })
 
   it('paid by someone else while the panel is open: the refresh says so, and Mark ready waits for OK (release check 10.5)', { timeout: 60_000 }, async () => {
@@ -711,14 +775,14 @@ describe('the counter', () => {
 
     // Another cashier takes it; this panel learns it from the queue's next refresh (every 10 s).
     await command(order, 'pay', { version: 1, method: 'cash_usd' })
-    await panel(page).getByText('Paid meanwhile by Sophea: it\'s being prepared.').waitFor({ timeout: 20_000 })
+    await panel(page).getByText('Paid meanwhile by Sophea Keo: it\'s being prepared.').waitFor({ timeout: 20_000 })
     // The button under the cashier's finger isn't silently swapped for Mark ready.
     expect(await panel(page).getByRole('button', { name: /^Confirm payment/ }).count()).toBe(0)
     expect(await panel(page).getByRole('button', { name: 'Mark ready' }).count()).toBe(0)
 
     await panel(page).getByRole('button', { name: 'OK', exact: true }).click()
     await panel(page).getByRole('button', { name: 'Mark ready' }).waitFor()
-    await panel(page).getByText(/by Sophea · Cash USD \$2\.25/).waitFor()
+    await panel(page).getByText(/by Sophea Keo · Cash USD \$2\.25/).waitFor()
   })
 
   it('a reload that leaves the order unpaid still warns about a later payment', { timeout: 60_000 }, async () => {
@@ -745,7 +809,7 @@ describe('the counter', () => {
 
     await command(order, 'pay', { version: 1, method: 'cash_usd' })
     await page.clock.runFor('00:11')
-    await sheet.getByText('Paid meanwhile by Sophea: it\'s being prepared.').waitFor()
+    await sheet.getByText('Paid meanwhile by Sophea Keo: it\'s being prepared.').waitFor()
     expect(await sheet.getByRole('button', { name: 'Mark ready' }).count()).toBe(0)
     await sheet.getByRole('button', { name: 'OK', exact: true }).click()
     await sheet.getByRole('button', { name: 'Mark ready' }).waitFor()
@@ -785,7 +849,7 @@ describe('the counter', () => {
 
     await page.unroute(queueUrl)
     await page.clock.runFor('00:11')
-    await sheet.getByText('Paid meanwhile by Sophea: it\'s being prepared.').waitFor()
+    await sheet.getByText('Paid meanwhile by Sophea Keo: it\'s being prepared.').waitFor()
     expect(await retry.count()).toBe(0)
     expect(await sheet.getByRole('button', { name: 'Mark ready' }).count()).toBe(0)
     await sheet.getByRole('button', { name: 'OK', exact: true }).click()
@@ -1099,7 +1163,7 @@ describe('the counter', () => {
       await page.goto(url(`/c/nuk/counter/${seed.openBranchId}?order=${order.id}`), { waitUntil: 'hydration' })
       await page.waitForURL(u => u.pathname === `/c/nuk/counter/${seed.openBranchId}/finished`)
       await page.getByRole('heading', { name: `Order ${number(order)}` }).waitFor()
-      await page.getByText('Cancelled by Sophea: customer changed their mind').waitFor()
+      await page.getByText('Cancelled by Sophea Keo: customer changed their mind').waitFor()
       await expect.poll(() => new URL(page.url()).search).toBe('')
     }
     finally {
@@ -1368,7 +1432,7 @@ describe('the counter', () => {
     await row.getByRole('button', { name: `Order ${number(order)}`, exact: true }).click()
     const aside = page.getByRole('complementary', { name: 'Order' })
     await aside.getByRole('heading', { name: `Order ${number(order)}` }).waitFor()
-    await aside.getByText(/KHQR \$2\.25 · by Sophea$/).waitFor()
+    await aside.getByText(/KHQR \$2\.25 · by Sophea Keo$/).waitFor()
     await aside.getByText('Completed', { exact: true }).last().waitFor()
     await aside.getByRole('button', { name: 'Close' }).click()
     await aside.waitFor({ state: 'detached' })
@@ -1447,9 +1511,9 @@ describe('the counter', () => {
     await command(order, 'complete', { version: 3 })
     const { page } = await cashierAtCounter(390)
     await page.goto(url(`/c/nuk/counter/${seed.openBranchId}/finished`), { waitUntil: 'hydration' })
-    await page.getByRole('button', { name: `Order ${number(order)}, Completed` }).click()
+    await page.getByRole('button', { name: `Order ${number(order)}, ${seed.customers.counterShopperA.name}, Completed` }).click()
     await panel(page).getByRole('heading', { name: `Order ${number(order)}` }).waitFor()
-    await panel(page).getByText(/Cash USD \$2\.25 · by Sophea$/).waitFor()
+    await panel(page).getByText(/Cash USD \$2\.25 · by Sophea Keo$/).waitFor()
   })
 
   it('a search hides the cards at once: filtering is not an order leaving (D263)', async () => {
@@ -1612,7 +1676,7 @@ describe('sold out at the counter (D105)', () => {
 
     await available.click()
     await row.getByText('Sold out', { exact: true }).first().waitFor()
-    await expect.poll(() => row.innerText()).toMatch(/Since \d{1,2}:\d{2}\s[AP]M by Sophea/)
+    await expect.poll(() => row.innerText()).toMatch(/Since \d{1,2}:\d{2}\s[AP]M by Sophea Keo/)
     // The customer's menu shows it sold out.
     await expect.poll(async () => (await coconut()).variations.find(v => v.id === first!.id)!.soldOut).toBe(true)
 
@@ -1727,7 +1791,7 @@ describe('sold out at the counter (D105)', () => {
       await available.click()
       await expect.poll(() => committed).toBe(true)
       await expect.poll(() => readBack).toBe(true)
-      await expect.poll(() => row.innerText()).toMatch(/Since .*by Sophea/)
+      await expect.poll(() => row.innerText()).toMatch(/Since .*by Sophea Keo/)
       await expect.poll(() => available.isEnabled()).toBe(true)
       expect(await available.isChecked()).toBe(false)
       expect(writes).toBe(1)

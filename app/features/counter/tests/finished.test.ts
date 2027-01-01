@@ -44,11 +44,11 @@ describe('finished today (step 10.2, D117)', () => {
     returnedBy: 'Sophea Keo',
   }
 
-  it('the cancellation card: who and why (first names), the staff note, the money returned', () => {
+  it('the cancellation card: who (whole names, D338) and why, the staff note, the money returned', () => {
     expect(cancellationSummary(cancelledByStaff)).toEqual({
-      title: 'Cancelled by Sophea: item unavailable',
+      title: 'Cancelled by Sophea Keo: item unavailable',
       note: 'Out of oat milk',
-      returned: expect.stringMatching(/^\$4\.50 returned in cash by Sophea at \d{1,2}:\d{2} [AP]M$/),
+      returned: expect.stringMatching(/^\$4\.50 returned in cash by Sophea Keo at \d{1,2}:\d{2} [AP]M$/),
     })
     const expired: CounterOrderHistory = { order: order({ payment: null }), timeline: [cancelledByStaff.timeline[0]!, { at: at('11:15'), toStatus: 'cancelled', by: { kind: 'system', name: null }, reason: null, note: null }], returnedBy: null }
     expect(cancellationSummary(expired)).toEqual({ title: 'Not paid in 30 minutes', note: null, returned: null })
@@ -60,9 +60,9 @@ describe('finished today (step 10.2, D117)', () => {
   it('the timeline: each step with who took it, the payment on Paid, the money returned as its own step', () => {
     expect(timelineItems(cancelledByStaff).map(step => [step.label, step.detail])).toEqual([
       ['Placed', 'by the customer (Bopha)'],
-      ['Paid', 'Cash USD $4.50 · by Sophea'],
-      ['Cancelled', 'by Sophea'],
-      ['Cash returned', 'by Sophea'],
+      ['Paid', 'Cash USD $4.50 · by Sophea Keo'],
+      ['Cancelled', 'by Sophea Keo'],
+      ['Cash returned', 'by Sophea Keo'],
     ])
   })
 })

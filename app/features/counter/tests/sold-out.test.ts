@@ -29,7 +29,7 @@ describe('the Sold out page\'s rows (D105)', () => {
     const rows = soldOutRows(menu, list)
     expect(rows.map(r => [rowName(r), r.categoryName, r.soldOut, r.by])).toEqual([
       ['Iced Latte · Small', 'Coffee', false, null],
-      ['Iced Latte · Large', 'Coffee', true, 'Sophea'],
+      ['Iced Latte · Large', 'Coffee', true, 'Sophea Keo'],
       ['Banana Bread', 'Bakery', false, null],
     ])
     expect(rows[1]!.since).toBe('2026-09-30T03:15:00.000Z')

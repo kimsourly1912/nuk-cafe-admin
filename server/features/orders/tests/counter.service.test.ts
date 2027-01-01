@@ -139,6 +139,8 @@ describe('the queue', () => {
     })
     expect(second).toMatchObject({ pickupNumber: 2, customer: { name: 'Dara Sok' }, payment: null, paidAt: null })
     expect(queue.khrRate).toBeNull()
+    // The branch's clock: whether the rate was set today (D338).
+    expect(queue.timeZone).toBe('Asia/Phnom_Penh')
     expect(queue.serverTime).toBe(NOON.toISOString())
   })
 
@@ -537,7 +539,7 @@ describe('finished today (step 10.2, D117)', () => {
     const history = await getCounterOrderHistory(db, cashier, orderId)
     expect(history.order).toMatchObject({ id: orderId, status: 'cancelled' })
     expect(history.timeline).toEqual([
-      { at: NOON.toISOString(), toStatus: 'awaiting_payment', by: { kind: 'customer', name: 'Sokha' }, reason: null, note: null },
+      { at: NOON.toISOString(), toStatus: 'awaiting_payment', by: { kind: 'customer', name: 'Sokha Chan' }, reason: null, note: null },
       { at: monday('12:03').toISOString(), toStatus: 'preparing', by: { kind: 'staff', name: 'Sophea' }, reason: null, note: null },
       { at: monday('12:10').toISOString(), toStatus: 'cancelled', by: { kind: 'staff', name: 'Vanna' }, reason: 'item_unavailable', note: 'Out of oat milk' },
     ])
