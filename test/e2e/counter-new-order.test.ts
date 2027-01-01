@@ -255,8 +255,12 @@ describe('New order at the counter (D339)', () => {
       queue.opening = { openNow: false, closesInMinutes: null, nextOpening: { inDays: 1, weekday: 1, startMinute: 420 } }
     }
     await page.reload()
-    await page.getByText('Closed now · Opens tomorrow at 7:00 AM').first().waitFor()
-    expect(await page.getByRole('button', { name: 'New order' }).isDisabled()).toBe(true)
+    await page.getByText('Closed now · Opens tomorrow at 7:00 AM').waitFor()
+    const button = page.getByRole('button', { name: 'New order' })
+    expect(await button.isDisabled()).toBe(true)
+    // The notice under it is the button's reason, for a screen reader too.
+    const reason = await button.getAttribute('aria-describedby')
+    expect(await page.locator(`#${reason}`).textContent()).toContain('Closed now · Opens tomorrow at 7:00 AM')
 
     await page.route('**/api/c/nuk/counter/me', async (route) => {
       const response = await route.fetch()

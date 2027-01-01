@@ -182,8 +182,9 @@ useSeoMeta({ robots: 'noindex' })
           v-if="can(branchId, 'order:create')"
           #actions
         >
+          <!-- Closed: the notice under this row says it. -->
           <p
-            v-if="newOrderReason"
+            v-if="newOrderReason && finishing"
             id="new-order-reason"
             class="text-sm text-muted"
           >
@@ -196,13 +197,14 @@ useSeoMeta({ robots: 'noindex' })
             icon="i-lucide-plus"
             variant="outline"
             :disabled="!!newOrderReason || !queue"
-            :aria-describedby="newOrderReason ? 'new-order-reason' : undefined"
+            :aria-describedby="newOrderReason ? (finishing ? 'new-order-reason' : 'closed-notice') : undefined"
             class="justify-center max-sm:flex-1"
           />
         </template>
       </CounterViewSwitch>
       <div
         v-if="opening && !opening.openNow"
+        id="closed-notice"
         class="px-4 pt-3"
       >
         <UAlert
