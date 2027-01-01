@@ -1,0 +1,28 @@
+# Not proven yet
+
+> Living list: work that depends on a schedule, an outside service or a real device, and that nobody has seen working for real. Add a row in the same pull request as the work.
+
+**Why:** on 2027-01-01 the nightly backup saved under the previous day's name. The tests passed because they used an invented event time, and Cloudflare showed the run as Completed.
+
+**A row closes only when a person saw the real result**: the file, the message, the order, the paper. A passing test or a "Completed" status never closes it. Then move it to [Proven](#proven) with the date. If that part changes later, add a new row.
+
+| What | Outside service | How to prove it | Who | Date seen working |
+|---|---|---|---|---|
+| The scheduled nightly backup uses the right date ([#472](https://github.com/kimsourly1912/nuk-cafe-admin/pull/472)) | Cloudflare Workflows schedule, D1 export, R2 | After the run of 2027-01-02, 03:17 Cambodia time: R2 → `angder-backups` → `daily/` holds `angder-2027-01-02.sql.age`, uploaded that night. No message is not proof: a good night [sends one only on Mondays](server/operations.md#nightly-backups-d225) | Owner | |
+| A backup can be decrypted and restored | R2, D1 | The [backup restore drill](server/backup-restore-drill.md) | Owner | |
+| The new-order alert as it is since [#471](https://github.com/kimsourly1912/nuk-cafe-admin/pull/471) | Telegram | Place an order with an add-on at a cafe whose chat gets **new orders**: one message arrives and names the add-on once ([setup](server/operations.md#telegram)) | Owner | |
+| The confirmation email reaches an inbox | Cloudflare Email Sending | Sign up with a real address, receive the email and follow its link ([email](server/operations.md#email)) | Owner | |
+| Google sign-in | Google | The [staging checks](plans/google-auth.md#verification-and-edge-cases) with a real account, on a computer and a phone | Owner | |
+| A guest order from a phone, without signing in | Cloudflare Turnstile, a real phone | In a private tab, scan a table's QR and place an order with only a name: the [browser check](server/operations.md#account-browser-verification-d217) passes and the counter shows the order | Owner | |
+| A receipt on paper | The receipt printer | Nothing to test yet: the app prints [reports](plans/reports.md) through the browser, not order receipts. Once it does, print a real order's receipt and compare it with the order | Owner | |
+| The counter on a real tablet | A real tablet | Take an order from payment to Completed, then lose and regain the connection with an order open. The [shift check](plans/release-check.md#shift-check-before-production-promotion) has the steps | Owner | |
+| A staging deploy with upload-artifact v7 and download-artifact v8 | GitHub Actions | The first push to `main` after they merge: `deploy-staging` downloads the build, checks it and deploys it, and the site opens | Owner | |
+| A production deploy with the same actions | GitHub Actions | The next [production deploy](server/operations.md#deploys): the same, in `deploy-production`, without the Node.js 20 warning | Owner | |
+
+## Proven
+
+| What | Date seen working | Evidence |
+|---|---|---|
+| A backup started by hand (Deploy backup) is stored | 2027-01-01 | The owner saw the run and its "BACKUP OK" message in Telegram. Says nothing about the schedule or a restore |
+| A table QR scanned on a real phone, then signed in, keeps the table (staging) | 2026-10-30 | The owner, [release check](plans/release-check.md#hand-check-result-2026-10-30-staging-the-owner-passed) |
+| Telegram alerts in a private chat and a group (staging), before #471 changed the new-order message | 2026-09-30 | The owner, [D113](decisions.md#d113-new-order-and-payment-alerts-the-closing-summary-and-the-delivery-history-step-81d-2026-09-30) |

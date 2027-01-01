@@ -1,6 +1,6 @@
 # Backup restore drill (D225)
 
-The owner runs this to prove that a nightly backup can be read and restored. **It needs explicit owner approval first:** it downloads and decrypts real customer data and creates a database in the production account. Until a run passes, backups count as **not proven** ([current state](../current-state.md#waiting-on-the-owner)).
+The owner runs this to prove that a nightly backup can be read and restored. **It needs explicit owner approval first:** it downloads and decrypts real customer data and creates a database in the production account. Until a run passes, backups count as **not proven** ([not proven yet](../not-proven-yet.md)).
 
 Prepared 2026-12-03 without production access. Everything below that says *verified locally* ran in a container against a local D1 (Wrangler 4.141.0 / miniflare) with synthetic data. Nothing touched Cloudflare. Items marked **check on the drill** could not be checked without the account.
 
