@@ -49,13 +49,20 @@ function clockAt(iso: string, timeZone: string): string {
   return `${Math.floor(minute / 60) % 12 || 12}:${String(minute % 60).padStart(2, '0')} ${minute < 720 ? 'AM' : 'PM'}`
 }
 
-/**
- * Why the branch takes no online order now: over the cafe's plan (D328; the customer isn't told that), closed, paused by the counter (D199), or closing
- * within `LAST_ORDERS_MINUTES` (Q40: the counter can't take payment after closing).
- */
-export function orderProblems(branch: PublicMenu['branch']): CheckoutQuote['problems'] {
+/** Why the branch takes no order at all now, online or at the counter: over the cafe's plan (D328; the customer isn't told that), or closed. */
+function branchProblems(branch: PublicMenu['branch']): CheckoutQuote['problems'] {
   if (branch.onlineOrdersOff) return [{ code: BRANCH_LOCKED, message: `${branch.name} isn't taking online orders.` }]
   if (!branch.openNow) return [{ code: 'BRANCH_CLOSED', message: `${branch.name} is closed now.` }]
+  return []
+}
+
+/**
+ * Why the branch takes no online order now: none at all (`branchProblems`), paused by the counter
+ * (D199), or closing within `LAST_ORDERS_MINUTES` (Q40: the counter can't take payment after closing).
+ */
+export function orderProblems(branch: PublicMenu['branch']): CheckoutQuote['problems'] {
+  const closed = branchProblems(branch)
+  if (closed.length) return closed
   if (branch.pausedUntil) {
     if (branch.pausedThroughCutoff) {
       return [{ code: 'ORDERING_PAUSED', message: `${branch.name} has stopped taking online orders until the next opening.` }]
@@ -68,12 +75,18 @@ export function orderProblems(branch: PublicMenu['branch']): CheckoutQuote['prob
   return []
 }
 
-/** The quote for `lines` against `menu` (the branch's menu at `menu.at`). */
-export function quoteOrder(menu: PublicMenu, lines: OrderLineInput[]): CheckoutQuote {
+/** Where an order is made: by its customer online, or by staff at the counter (D340). */
+export type OrderChannel = 'online' | 'counter'
+
+/**
+ * The quote for `lines` against `menu` (the branch's menu at `menu.at`). A pause and last orders stop
+ * online orders only: the counter's are refused by a closed or locked branch alone (D340).
+ */
+export function quoteOrder(menu: PublicMenu, lines: OrderLineInput[], channel: OrderChannel = 'online'): CheckoutQuote {
   const items = new Map(menuItems(menu).map(item => [item.id, item]))
   const quoted = lines.map(line => quoteLine(items, line))
   const subtotalMinor = quoted.reduce((sum, line) => sum + (line.totalMinor ?? 0), 0)
-  const problems = orderProblems(menu.branch)
+  const problems = channel === 'counter' ? branchProblems(menu.branch) : orderProblems(menu.branch)
   return {
     branch: menu.branch,
     currency: menu.currency,

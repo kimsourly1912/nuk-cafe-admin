@@ -18,7 +18,7 @@ import {
   lineOptions,
   METHOD_LABELS,
   orderNumber,
-  orderTypeText,
+  orderKindText,
   paymentBadge,
   progressBadge,
   returnLabel,
@@ -67,7 +67,7 @@ const timeline = computed(() => (order.value?.timeline ?? []).map((event, index)
     routed
     v-bind="overlayProps"
     :title="order ? `Order ${orderNumber(order.pickupNumber)}` : 'Order'"
-    :description="order ? `${orderTypeText(order)} · ${order.customerFirstName}` : 'Loading…'"
+    :description="order ? `${orderKindText(order)} · ${order.customerFirstName}` : 'Loading…'"
     :ui="{ body: 'space-y-6' }"
   >
     <template #body>

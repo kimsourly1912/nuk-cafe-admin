@@ -26,6 +26,11 @@ export const orders = sqliteTable('orders', {
   customerId: text().notNull().references(() => authSchema!.user.id, { onDelete: 'restrict' }),
   /** The name entered for this guest order, cleared on account linking or anonymization. */
   guestName: text(),
+  /**
+   * The staff member who made this order at the counter (D340); `null` for a customer's own. Its
+   * customer is then the cafe's walk-in account (`walkInAccount`), never this person.
+   */
+  placedBy: text().references(() => authSchema!.user.id, { onDelete: 'restrict' }),
   /** The branch's business day (`YYYY-MM-DD`, starting at 4:00 local time, D99). */
   businessDate: text().notNull(),
   /** 1, 2, 3 … per branch and business day; shown as "042". */

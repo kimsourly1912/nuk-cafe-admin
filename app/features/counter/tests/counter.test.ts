@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CounterOrder } from '#shared/contracts/orders'
 import { ApiError } from '~/utils/api-error'
-import { changeDue, commandFailure, customerName, dollarChangeText, dollarsReceived, itemCount, itemNames, lastUpdatedText, matchesSearch, orderTypeText, payBySoon, queueLongStale, queueTitle, rateSetText, repeatedNumbers, rielQuickAmounts, settlesEarlierTry, timeAgo, trackQueueOrders, usdQuickAmounts } from '../utils/counter'
+import { changeDue, commandFailure, customerName, dollarChangeText, dollarsReceived, itemCount, itemNames, lastUpdatedText, matchesSearch, orderKindText, orderTypeText, payBySoon, queueLongStale, queueTitle, rateSetText, repeatedNumbers, rielQuickAmounts, settlesEarlierTry, timeAgo, trackQueueOrders, usdQuickAmounts } from '../utils/counter'
 
 const order = (over: Partial<CounterOrder> = {}): CounterOrder => ({
   id: 'o1', version: 1, pickupNumber: 42, businessDate: '2026-09-29', status: 'awaiting_payment', orderType: 'pickup', table: null,
@@ -53,6 +53,28 @@ describe('counter order alerts', () => {
   })
 })
 
+describe('an order made at the counter (D340)', () => {
+  it('is neither announced nor marked new on the device that made it, and is on the others', () => {
+    const start = at('03:00')
+    const first = trackQueueOrders(null, [], start).history
+    const made = order({ id: 'made', madeAtCounter: true })
+    const here = trackQueueOrders(first, [made], start, new Set(['made']))
+    expect(here.arrived).toBe(false)
+    expect(here.history.get('made')?.firstSeen).toBe(0)
+    expect(trackQueueOrders(first, [made], start).arrived).toBe(true)
+    // A customer's order arriving at the same moment still rings.
+    const both = trackQueueOrders(first, [made, order()], start, new Set(['made']))
+    expect(both.arrived).toBe(true)
+    expect(both.history.get('o1')?.firstSeen).toBe(start)
+  })
+
+  it('says so beside its type', () => {
+    expect(orderKindText(order())).toBe('Pickup')
+    expect(orderKindText(order({ madeAtCounter: true }))).toBe('Counter order · Pickup')
+    expect(orderKindText(order({ madeAtCounter: true, orderType: 'dine_in', table: { label: 'T01' } }))).toBe('Counter order · Dine-in · Table T01')
+  })
+})
+
 describe('what a card says (D102)', () => {
   it('number, type, the customer\'s whole name (D338), items', () => {
     expect(orderTypeText(order())).toBe('Pickup')
@@ -86,6 +108,10 @@ describe('what a card says (D102)', () => {
     expect(matchesSearch(order({ customer: { name: 'Table 41' } }), '41')).toBe(true)
     expect(matchesSearch(order(), 'sok')).toBe(true)
     expect(matchesSearch(order(), '  ')).toBe(true)
+    // Khmer keyboards add a zero-width space nobody sees, in the name or in the search.
+    expect(matchesSearch(order({ customer: { name: 'សុខ\u200Bចាន់' } }), 'សុខចាន់')).toBe(true)
+    expect(matchesSearch(order(), 'sok\u200Bha')).toBe(true)
+    expect(matchesSearch(order(), '42\u200B')).toBe(true)
   })
 })
 

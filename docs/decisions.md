@@ -4059,3 +4059,19 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **A shared link** to a cafe's menu or to the platform's home has a picture, its address and a type in the server's HTML: the cafe's JPEG or PNG logo, else the app's picture.
 - **Alternatives:** a PDF made by the server: a new dependency and Khmer fonts in the Worker, for what the browser's dialog already does. WebP logos in shared links: no official page says that Facebook and Telegram show them, and people report that they often don't.
 - **Consequences:** the crop saves a logo as WebP in every browser but Safari, so most cafes' links show the app's picture until a JPEG or PNG copy is saved with the logo: a later step. What a code contains didn't change. No migration.
+
+### D340: Staff create orders at the counter (2027-01-01)
+
+- **Context:** a customer without a phone, battery or internet couldn't order: every order came from the customer's own browser.
+- **Decision** (owner):
+  1. An owner, manager or cashier can create an order, only at a branch they work at (`order: ['create']`).
+  2. The customer's name is optional. The order number is enough.
+  3. Pickup, or a table picked from the branch's active tables. No QR scan.
+  4. The same menu, prices and promotions as customers get. Nobody types a price or a discount.
+  5. The payment opens at once. The same person may create the order and take its money; the history shows who did each step. Unpaid after 30 minutes, it is cancelled as always.
+  6. Only while the branch is open, also while online orders are paused and in the last 15 minutes before closing. A paused cafe and a branch locked by the plan refuse it.
+  7. It counts in reports and in the plan's monthly orders. The customer limits (2 unpaid, 20 a day, 30 waiting) don't apply and aren't used up.
+  8. The same Telegram alerts, by the cafe's settings. The new-order alert says "Counter order".
+- **How:** `orders.placed_by` names the staff member, null for a customer's order. `customer_id` stays required and names the cafe's **walk-in account**: one hidden user per cafe, made in the batch of the order that first needs it. Its id follows from the cafe, so two first orders at once make one. It has no sign-in method, is banned without an end and isn't a member. Both kinds of order go through one `place`, with the same guards and retries (D257, D335).
+- **Alternatives:** the staff member as the customer: the order would be in their own orders, use up their limits, and Order history would call them the customer. A nullable `customer_id`: SQLite must rebuild `orders` for it, which D1 makes unsafe (migration `0024`). Order rules of their own for the counter: two places to keep right.
+- **Consequences:** the new order lives in its page only, so a reload loses it (the browser asks first). Other tablets at the branch still ring for it. A staff member who made an order can't be removed from the database, only emptied, like a customer (D237). Migration `0076_counter_orders` adds one nullable column.

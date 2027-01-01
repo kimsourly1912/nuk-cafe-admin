@@ -1,5 +1,5 @@
 import { captureSnapshotGuard } from '#server/utils/query'
-import type { BranchCounts, BranchOpening, BranchOption, BranchPause, BranchSettings, CreateBranchInput, PauseBranchInput, PauseChoice, CreateTableInput, DiningTable, PublicBranch, PublicBranchListEntry, PublicTable, ScannedTable, TableListQuery, TableVersionInput, UpdateBranchSettingsInput, UpdateTableInput } from '#shared/contracts/branches'
+import type { BranchCounts, BranchOpening, BranchOption, BranchPause, BranchSettings, CreateBranchInput, PauseBranchInput, PauseChoice, CreateTableInput, DiningTable, OrderTable, PublicBranch, PublicBranchListEntry, PublicTable, ScannedTable, TableListQuery, TableVersionInput, UpdateBranchSettingsInput, UpdateTableInput } from '#shared/contracts/branches'
 import { MAX_BRANCH_TABLES, MAX_BRANCHES } from '#shared/contracts/branches'
 import type { WeeklyWindow } from '#shared/contracts/common'
 import { LAST_ORDERS_MINUTES } from '#shared/contracts/orders'
@@ -630,6 +630,18 @@ export async function rotateTableQr(db: Db, actor: Actor, branchId: string, tabl
     audit(db, actor, 'table.rotate_qr', 'dining_table', tableId, { qrVersion }),
   ], current.label)
   return loadTable(db, actor.tenantId, branchId, tableId, qr)
+}
+
+/** The branch's active tables for choosing one on a counter order (D340), by label. Never their QR. */
+export async function listOrderTables(db: Db, tenantId: string, branchId: string): Promise<OrderTable[]> {
+  const rows = await repo.listTables(db, tenantId, branchId, 'active')
+  return rows.map(({ id, label, area }) => ({ id, label, area })).sort((a, b) => byLabel.compare(a.label, b.label))
+}
+
+/** An active table of this branch and cafe; any other is `null`. */
+export async function findActiveTable(db: Db, tenantId: string, branchId: string, tableId: string): Promise<{ id: string, label: string } | null> {
+  const row = await repo.findTable(db, tenantId, branchId, tableId)
+  return row?.status === 'active' ? { id: row.id, label: row.label } : null
 }
 
 /**

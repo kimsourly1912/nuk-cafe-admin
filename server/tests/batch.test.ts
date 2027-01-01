@@ -236,7 +236,7 @@ describe('on D1', () => {
   it('keeps branch and customer names distinct in D1 batch objects without shifting timestamps', async () => {
     const now = new Date('2026-10-14T05:00:00Z')
     const { db: d1 } = fakeD1([
-      ['order-a', 'cafe-a', 'branch-a', 'Branch A', 'Asia/Phnom_Penh', 'customer-a', 'Customer A', 1, '2026-10-14', 'preparing', 'pickup', null, 100, 100, now.getTime(), now.getTime() + 60000, now.getTime(), null, null, null, 2],
+      ['order-a', 'cafe-a', 'branch-a', 'Branch A', 'Asia/Phnom_Penh', 'customer-a', 'Customer A', null, 1, '2026-10-14', 'preparing', 'pickup', null, 100, 100, now.getTime(), now.getTime() + 60000, now.getTime(), null, null, null, 2],
       undefined, undefined, [0],
     ])
     const result = await counterQueueRows(d1, 'cafe-a', 'branch-a', '2026-10-14', now)
@@ -246,7 +246,7 @@ describe('on D1', () => {
   it('keeps the order id apart from its payment id in an order history page read in one D1 batch (D170, D194)', async () => {
     const placed = new Date('2026-10-14T05:00:00Z')
     const { db: d1 } = fakeD1([
-      ['order-a', 7, '2026-10-14', placed.getTime(), 'pickup', null, 'completed', 875, 'cash_usd', 'payment-a', null],
+      ['order-a', 7, '2026-10-14', placed.getTime(), 'pickup', null, 'completed', 875, 'cash_usd', 'payment-a', null, null],
       [1],
     ])
     const query = { branchId: 'branch-a', from: '2026-10-14', to: '2026-10-14', page: 1, pageSize: 20, sort: 'placed', direction: 'desc' } as OrderHistoryQuery

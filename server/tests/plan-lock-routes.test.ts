@@ -17,6 +17,7 @@ const REFUSED_AT_A_LOCKED_BRANCH = [
   'admin.branches.update', 'admin.branches.resume', 'admin.tables.create', 'admin.tables.update', 'admin.tables.archive', 'admin.tables.restore',
   'admin.tables.rotateQr', 'admin.tables.delete', 'admin.layout.save',
   'counter.tables.list', 'counter.tables.create', 'counter.tables.update', 'counter.tables.archive', 'counter.tables.restore', 'counter.tables.rotateQr',
+  'counter.orders.tables', 'counter.orders.create',
   'counter.pause.get', 'counter.pause.pause', 'counter.pause.resume', 'counter.soldOut.list', 'counter.soldOut.set',
   'counter.reports.branches', 'counter.reports.summary', 'counter.reports.items', 'counter.reports.orders.list', 'counter.reports.orders.get',
 ]

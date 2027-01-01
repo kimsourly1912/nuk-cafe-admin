@@ -135,6 +135,7 @@ describe('account forms', () => {
   it('sign up: a name, and 8 to 128 characters of password', () => {
     expect(messages(signUpSchema, { name: 'Sokha', email: 'sokha@example.com', password: '12345678' })).toEqual([])
     expect(messages(signUpSchema, { name: '  ', email: 'sokha@example.com', password: '1234567' })).toEqual(['name: Name is required', 'password: At least 8 characters'])
+    expect(messages(signUpSchema, { name: ' \u200B\uFEFF', email: 'sokha@example.com', password: '12345678' })).toEqual(['name: Name is required'])
     expect(messages(signUpSchema, { name: 'S', email: 'sokha@example.com', password: 'x'.repeat(129) })).toEqual(['password: At most 128 characters'])
   })
 })

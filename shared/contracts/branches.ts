@@ -225,6 +225,14 @@ export const publicBranchesContract = {
     .output(publicExploreLayoutOutput),
 }
 
+/** A table to choose for an order made at the counter (D340): no QR link, which opens the table's menu. */
+export const orderTableSchema = v.object({
+  id: v.string(),
+  label: v.string(),
+  area: v.nullable(v.string()),
+})
+export type OrderTable = v.InferOutput<typeof orderTableSchema>
+
 export const diningTableSchema = v.object({
   id: v.string(),
   branchId: v.string(),

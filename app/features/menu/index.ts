@@ -7,6 +7,15 @@ export { clearCarts, followCartOwner } from './composables/useShopMenu'
 export { useCheckoutAttempt } from './composables/useCheckoutAttempt'
 // Order again from an earlier order (the orders feature's page, step 6.5b, D114).
 export { useOrderAgain } from './composables/useOrderAgain'
-export type { PastLine } from './utils/cart'
+export type { CartLine, PastLine, ResolvedCart } from './utils/cart'
+// An order made at the counter (D340): the same menu, item dialog and order rules, in its own page.
+export { default as MenuCategoryBar } from './components/MenuCategoryBar.vue'
+export { default as MenuItemDetail } from './components/MenuItemDetail.vue'
+export { default as MenuItemList } from './components/MenuItemList.vue'
+export { default as OrderLines } from './components/OrderLines.vue'
+export { useScrollSpy } from './composables/useScrollSpy'
+export { addLine, canAddLine, quantityOfItem, resolveCart, setLineNote, setLineQuantity, simpleLine } from './utils/cart'
+export { orderLines } from './utils/checkout'
+export { hasChoices, menuItems, menuSections, searchMenu } from './utils/menu'
 // Explore's café counter opens this branch's menu, and shows its order's size (D275, step E4).
 export { useBranchOrderCount, useMenuHandoff } from './composables/useMenuHandoff'

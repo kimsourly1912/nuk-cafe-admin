@@ -1,6 +1,7 @@
 import { admin, answerWithStatus, api, branch, confirmed, customer, idempotencyKey, includes, publicCafe, signedIn, telegram } from '#server/orpc/base'
+import { listOrderTables } from '#server/features/branches'
 import { createOrderReadyLink, listDestinations, orderReadyAlert, sendReport } from '#server/features/notifications'
-import { checkKhqrAgain, getExchangeRates, getKhqrSettings, listKhqrReviews, recordKhqrReturn, removeBakongToken, saveBakongToken, saveKhqrSettings, setExchangeRate, testBakongConnection, cancelMyOrder, cancelOrderAtCounter, checkKhqrCharge, completeOrder, csvDownload, createKhqrCharge, getCheckoutQuote, getCounterOrder, getCounterOrderHistory, getOrder, itemSalesExport, itemSalesReport, listCounterQueue, listFinishedToday, listMyOrders, markOrderReady, orderHistory, orderHistoryDetail, orderHistoryExport, payOrder, placeOrder, previewTelegramReport, refundOrder, reportBranches, reportSummary, reportToday, reviewedTelegramReport, summaryExport } from '#server/features/orders'
+import { checkKhqrAgain, getExchangeRates, getKhqrSettings, listKhqrReviews, recordKhqrReturn, removeBakongToken, saveBakongToken, saveKhqrSettings, setExchangeRate, testBakongConnection, cancelMyOrder, cancelOrderAtCounter, checkKhqrCharge, completeOrder, csvDownload, createKhqrCharge, getCheckoutQuote, getCounterOrder, getCounterOrderHistory, getOrder, itemSalesExport, itemSalesReport, listCounterQueue, listFinishedToday, listMyOrders, markOrderReady, orderHistory, orderHistoryDetail, orderHistoryExport, payOrder, placeCounterOrder, placeOrder, previewTelegramReport, refundOrder, reportBranches, reportSummary, reportToday, reviewedTelegramReport, summaryExport } from '#server/features/orders'
 
 const orderIdOf = (event: Parameters<typeof readIdParam>[0]) => readIdParam(event, 'orderId', 'This order')
 
@@ -73,6 +74,21 @@ export const counterOrdersProcedures = api.counter.orders.router({
   finished: api.counter.orders.finished
     .use(branch({ order: ['read'] }))
     .handler(({ context, input }) => listFinishedToday(useDb(), context.actor, new Date(), input.cursor)),
+
+  tables: api.counter.orders.tables
+    .use(branch({ order: ['create'] }))
+    .handler(({ context }) => listOrderTables(useDb(), context.actor.tenantId, context.actor.branchId)),
+
+  /** For a customer at the counter (D340). 201; 200 when the key replays it, which notifies nobody again. */
+  create: api.counter.orders.create
+    .use(branch({ order: ['create'] }))
+    .use(idempotencyKey())
+    .handler(async ({ context, input: { slug: _s, branchId: _b, ...input } }) => {
+      const { orderId, replayed } = await placeCounterOrder(useDb(), context.actor, input, context.idempotencyKey)
+      if (!replayed) sendOrderEventsNow(context.event, { tenantId: context.actor.tenantId, orderId }, 'orders.placed')
+      if (replayed) answerWithStatus(context.event, 200)
+      return getCounterOrder(useDb(), context.actor, orderId)
+    }),
 
   get: api.counter.orders.get
     .use(branch({ order: ['read'] }))

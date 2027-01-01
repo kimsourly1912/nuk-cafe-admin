@@ -10,4 +10,4 @@ export type { QrConfig } from './branches.qr'
 export { activeBranch, branchesAddedUpTo } from './branches.repository'
 export { branchLocked } from './branches.errors'
 
-export { captureCheckoutBranchGuard } from './branches.service'
+export { captureCheckoutBranchGuard, findActiveTable, listOrderTables } from './branches.service'

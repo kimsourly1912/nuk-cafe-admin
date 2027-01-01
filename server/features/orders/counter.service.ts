@@ -44,6 +44,7 @@ const toCounterOrder = (row: repo.OrderRow, lines: Awaited<ReturnType<typeof rep
   orderType: row.orderType,
   table: row.tableLabel ? { label: row.tableLabel } : null,
   customer: { name: row.customerName },
+  madeAtCounter: row.placedBy !== null,
   lines: lines.map(toOrderLine),
   totalMinor: row.totalMinor,
   placedAt: toIso(row.placedAt),

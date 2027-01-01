@@ -4,6 +4,7 @@ import type { OrderSeen } from '../utils/counter'
 import { NEW_FOR_MS, trackQueueOrders } from '../utils/counter'
 import { useCounterSession } from './useCounterSession'
 import { useCounterSound } from './useCounterSound'
+import { useMadeHere } from './useMadeHere'
 
 /** The new-order sound, on or off in this browser (the header's user menu, on every counter page). */
 export const useCounterMuted = () => useLocalStorage('counter:muted', false, { initOnMounted: true })
@@ -23,7 +24,8 @@ export function useCounterQueueQuery(branchId: MaybeRefOrGetter<string>) {
 /**
  * The branch's queue (`GET /api/counter/{branchId}/orders`, D101), refreshed every 10 seconds while
  * the tab is visible (and on return, by the data-freshness plugin). Orders that appear after the
- * first load are marked new for a minute and play a short chime (`useCounterSound`), unless muted in this browser.
+ * first load are marked new for a minute and play a short chime (`useCounterSound`), unless muted in
+ * this browser or made on this device (D340).
  * `now` follows the server's clock (the answer carries it), so "Pay by" doesn't depend on the
  * tablet's.
  */
@@ -51,6 +53,7 @@ export function useCounterQueue(branchId: MaybeRefOrGetter<string>) {
   // --- New orders ---
   const muted = useCounterMuted()
   const sound = useCounterSound()
+  const { madeHere } = useMadeHere()
   const history = shallowRef<Map<string, OrderSeen> | null>(null)
   watch(() => toValue(branchId), () => {
     updatedAt.value = null
@@ -65,7 +68,7 @@ export function useCounterQueue(branchId: MaybeRefOrGetter<string>) {
     offset.value = Date.parse(queue.serverTime) - Date.now()
     tick.value = Date.now()
     updatedAt.value = new Date().toISOString()
-    const { history: next, arrived } = trackQueueOrders(history.value, queue.orders, now.value)
+    const { history: next, arrived } = trackQueueOrders(history.value, queue.orders, now.value, madeHere.value)
     history.value = next
     if (arrived && !muted.value) sound.chime()
   }, { immediate: true })

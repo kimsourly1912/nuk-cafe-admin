@@ -48,7 +48,7 @@ const PUBLIC_FILES = ['ANY /[...]', 'GET /docs', 'GET /health', 'GET /openapi.js
 const NEVER_REFUSED = [
   'admin.branches.resume', 'admin.exchangeRates.set', 'admin.khqr.removeToken', 'admin.khqr.reviews.checkAgain', 'admin.khqr.reviews.recordReturn',
   'admin.khqr.save', 'admin.khqr.saveToken', 'admin.reports.orders.refund',
-  'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.khqr.check', 'counter.orders.khqr.create', 'counter.orders.pay', 'counter.orders.ready',
+  'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.create', 'counter.orders.khqr.check', 'counter.orders.khqr.create', 'counter.orders.pay', 'counter.orders.ready',
   'counter.pause.pause', 'counter.pause.resume', 'counter.soldOut.set',
   'counter.tables.archive', 'counter.tables.create', 'counter.tables.restore', 'counter.tables.rotateQr', 'counter.tables.update',
   'platform.tenants.resume', 'platform.tenants.suspend',

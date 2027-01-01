@@ -3,6 +3,7 @@ import type { OrderStatus } from '#shared/contracts/orders'
 import { BUSINESS_DAY_START_MINUTE, RETURN_METHODS } from '#shared/contracts/orders'
 import type { ItemSalesQuery, ItemSalesRow, PaymentState, RefundMethodTotal, ReportSummary, TrendPoint } from '#shared/contracts/reports'
 import { daysBetween } from '#shared/contracts/reports'
+import { withoutZeroWidthSpaces } from '#shared/utils/text'
 import { addDays, localDate, localTime } from '#server/utils/weekly-windows'
 
 /**
@@ -156,9 +157,11 @@ export function bestSellers(rows: ItemSalesRow[], count: number): ItemSalesRow[]
 
 /** Sales by item: filtered by name and category, sorted, with totals over every matching row. */
 export function itemSalesTable(rows: ItemSalesRow[], query: Pick<ItemSalesQuery, 'search' | 'categoryId' | 'sort' | 'direction'>) {
-  const search = query.search.toLowerCase()
+  // As the menu's own search: Khmer keyboards add zero-width spaces nobody sees.
+  const folded = (text: string) => withoutZeroWidthSpaces(text).toLowerCase()
+  const search = folded(query.search).trim()
   const matching = rows.filter(row =>
-    (!search || row.name.toLowerCase().includes(search))
+    (!search || folded(row.name).includes(search))
     && (!query.categoryId || row.categoryId === query.categoryId))
   const value = (row: ItemSalesRow) => query.sort === 'quantity' ? row.quantity : query.sort === 'sales' ? row.salesMinor : row.refundedMinor
   const sign = query.direction === 'asc' ? 1 : -1

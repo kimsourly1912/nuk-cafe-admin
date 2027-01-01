@@ -8,7 +8,7 @@ import * as repo from './orders.repository'
  * the change, delivered at least once. Orders don't know who listens (the Telegram alerts do).
  */
 export const ORDER_EVENTS = {
-  /** A customer placed an order: `{ orderId }`. */
+  /** An order was placed, by its customer or at the counter: `{ orderId }`. */
   placed: 'orders.placed',
   /** The counter took its payment: `{ orderId }`. */
   paid: 'orders.paid',
@@ -29,6 +29,8 @@ export interface OrderAlert {
   orderType: OrderType
   tableLabel: string | null
   customerFirstName: string
+  /** Staff made it at the counter (D340). */
+  madeAtCounter: boolean
   status: OrderStatus
   /** `detail` holds the version and the add-ons: "Large · Oat milk". */
   lines: { quantity: number, itemName: string, detail: string, note: string | null }[]
@@ -48,6 +50,7 @@ export async function orderAlert(db: Db, tenantId: string, orderId: string): Pro
     orderType: row.orderType,
     tableLabel: row.tableLabel,
     customerFirstName: firstName(row.customerName),
+    madeAtCounter: row.placedBy !== null,
     status: row.status,
     lines: lines.map(line => ({ quantity: line.quantity, itemName: line.itemName, detail: line.detail, note: line.note })),
     totalMinor: row.totalMinor,

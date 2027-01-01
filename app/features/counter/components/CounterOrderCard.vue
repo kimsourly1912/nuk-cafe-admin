@@ -9,7 +9,7 @@
  * (the owner's review).
  */
 import type { CounterOrder } from '#shared/contracts/orders'
-import { customerName, itemCount, itemNames, orderNumber, orderTypeText, payBySoon, timeAgo } from '../utils/counter'
+import { customerName, itemCount, itemNames, orderKindText, orderNumber, payBySoon, timeAgo } from '../utils/counter'
 
 const props = defineProps<{
   order: CounterOrder
@@ -71,7 +71,7 @@ const action = computed(() => {
         {{ customerName(order.customer.name) }}
       </p>
       <p class="text-sm break-words text-muted">
-        {{ orderTypeText(order) }}
+        {{ orderKindText(order) }}
       </p>
     </div>
 
