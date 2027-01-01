@@ -80,6 +80,16 @@ export function setLineQuantity(lines: CartLine[], key: string, quantity: number
   return next ? lines.map(l => (l.key === key ? { ...l, quantity: next } : l)) : lines.filter(l => l.key !== key)
 }
 
+/**
+ * Undo of a removed line: back in its place with its note and key. The same choice added again since
+ * takes its units instead; an order filled since stays as it is.
+ */
+export function restoreLine(lines: CartLine[], line: CartLine, index: number): CartLine[] {
+  if (matchingLine(lines, line) || lines.length >= ORDER_MAX_LINES) return addLine(lines, line)
+  const key = freeKey(new Set(lines.map(l => l.key)), priceKey(line), line.key)
+  return [...lines.slice(0, index), { ...line, key }, ...lines.slice(index)]
+}
+
 /** A line's note (trimmed, at most `LINE_NOTE_MAX` characters; blank removes it). */
 export function setLineNote(lines: CartLine[], key: string, note: string): CartLine[] {
   const value = note.slice(0, LINE_NOTE_MAX)

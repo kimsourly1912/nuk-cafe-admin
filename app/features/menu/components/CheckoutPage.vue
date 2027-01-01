@@ -17,10 +17,13 @@
  *   the new total is on the button, so pressing it accepts them. A refused order says why, on the
  *   page; a lost answer offers Try again with the same key (never a second order).
  *
+ * **Phones** (D339): a back arrow for a header, flat sections with thin lines between them, the name
+ * after the lines, and the total on the one button at the bottom.
+ *
  * Browser-only (`routeRules`, D100): everything on it is this visitor's own.
  */
 import { BRANCH_LOCKED } from '#shared/contracts/plan-values'
-import { useMounted } from '@vueuse/core'
+import { createReusableTemplate, useMounted } from '@vueuse/core'
 import { GUEST_NAME_MAX } from '#shared/contracts/order-values'
 import { trimInvisible } from '#shared/utils/text'
 import { ACCOUNT_PATHS, AccountButton, accountLink, useClearDevice, useCustomerAccount } from '~/features/account'
@@ -31,11 +34,17 @@ import { priceKey } from '../utils/cart'
 import { checkoutWaitMessage, previousTotalMinor } from '../utils/checkout'
 import { openingText } from '../utils/opening'
 import CheckoutLine from './CheckoutLine.vue'
+import LineRemoved from './LineRemoved.vue'
 import bagPicture from '~/assets/illustrations/cafe-shopping-bag.svg?no-inline'
 
 const tenantPath = useTenantPath()
 const { name: cafeName, logoUrl } = useCafe()
 
+/** The name field: before the lines, after them on a phone. */
+const [DefineGuestName, GuestName] = createReusableTemplate()
+const phone = useCustomerPhone()
+/** On a phone a section, not a card: its box goes and a thin line separates it from the next. */
+const FLAT_CARD = 'max-sm:rounded-none max-sm:bg-transparent max-sm:ring-0'
 const mounted = useMounted()
 const guestName = ref('')
 const checkout = useCheckout(guestName)
@@ -44,6 +53,8 @@ const { account, guest, known } = useCustomerAccount()
 const route = useRoute()
 
 const lines = computed(() => cart.lines.value)
+/** On a phone, the line just removed: offered back beside the button. */
+const removedName = computed(() => (phone.value ? cart.removed.value?.line.name : undefined))
 const quoted = computed(() => quote.data.value ?? null)
 const recovery = checkout.placementRecovery
 const retryWithoutQuote = computed(() => recovery.value === 'retry' && (!quoted.value?.orderable || Boolean(quote.error.value)))
@@ -140,7 +151,55 @@ useSeoMeta({ robots: 'noindex' })
 
 <template>
   <div class="min-h-dvh">
-    <header class="border-b border-default bg-default">
+    <DefineGuestName>
+      <UCard
+        :class="FLAT_CARD"
+        :ui="{ body: 'space-y-3 max-sm:px-0' }"
+      >
+        <UFormField
+          label="Your name"
+          description="The counter calls it when your order is ready."
+          :error="nameError"
+          required
+        >
+          <UInput
+            ref="nameInput"
+            v-model="guestName"
+            autocomplete="given-name"
+            :maxlength="GUEST_NAME_MAX"
+            :disabled="placing"
+            class="w-full"
+          />
+        </UFormField>
+        <p class="text-sm text-muted">
+          No account needed.
+          <ULink
+            :to="accountLink(ACCOUNT_PATHS.signIn, route.fullPath)"
+            class="font-medium text-primary"
+          >
+            Have an account? Sign in
+          </ULink>
+          <template v-if="guest">
+            ·
+            <ULink
+              as="button"
+              type="button"
+              class="font-medium text-primary"
+              :disabled="placing"
+              @click="clearDevice"
+            >
+              Not you?
+            </ULink>
+          </template>
+        </p>
+      </UCard>
+    </DefineGuestName>
+
+    <PhoneTopBar
+      title="Review order"
+      :back="{ label: 'Back to the menu', to: tenantPath('/') }"
+    />
+    <header class="border-b border-default bg-default max-sm:hidden">
       <div class="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
         <NuxtLink
           :to="tenantPath('/')"
@@ -159,35 +218,35 @@ useSeoMeta({ robots: 'noindex' })
       </div>
     </header>
 
-    <main class="mx-auto max-w-5xl px-4 pt-4 pb-40 lg:pb-10">
+    <main class="mx-auto max-w-5xl px-4 pt-4 pb-40 max-sm:pt-0 max-sm:pb-6 lg:pb-10">
       <UButton
         :to="tenantPath('/')"
         label="Back to the menu"
         icon="i-lucide-arrow-left"
         color="neutral"
         variant="link"
-        class="-ms-2.5"
+        class="-ms-2.5 max-sm:hidden"
       />
-      <h1 class="mt-1 text-2xl font-semibold text-highlighted">
+      <h1 class="mt-1 max-sm:hidden text-2xl font-semibold text-highlighted">
         Review order
       </h1>
 
       <!-- Shaped like the page below: the order type, the lines and, from lg, the summary -->
       <div
         v-if="loading || placed"
-        class="mt-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6"
+        class="mt-4 max-sm:mt-0 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6"
         role="status"
         :aria-label="placed ? 'Opening your order' : 'Loading your order'"
       >
         <div class="space-y-4">
-          <div class="flex items-center gap-3 rounded-lg border border-default p-4 sm:p-6">
+          <div class="flex items-center gap-3 rounded-lg border border-default p-4 max-sm:rounded-none max-sm:border-0 max-sm:px-0 max-sm:pb-0 sm:p-6">
             <USkeleton class="size-5 shrink-0 rounded" />
             <div class="flex-1 space-y-2">
               <USkeleton class="h-4 w-40" />
               <USkeleton class="h-3 w-28" />
             </div>
           </div>
-          <div class="divide-y divide-default rounded-lg border border-default px-4 sm:px-6">
+          <div class="divide-y divide-default rounded-lg border border-default px-4 max-sm:rounded-none max-sm:border-x-0 max-sm:px-0 sm:px-6">
             <div
               v-for="i in Math.min(Math.max(lines.length, 1), 4)"
               :key="i"
@@ -224,17 +283,17 @@ useSeoMeta({ robots: 'noindex' })
 
       <UCard
         v-else-if="!lines.length"
-        class="mx-auto mt-4 w-full max-w-lg"
+        class="mx-auto mt-4 w-full max-w-lg max-sm:rounded-none max-sm:bg-transparent"
         variant="soft"
         :ui="{ body: 'py-10 sm:py-12' }"
       >
         <div class="flex flex-col items-center gap-4 text-center">
           <img
             :src="bagPicture"
-            class="size-64 sm:size-80"
+            class="size-35 sm:size-80"
             alt=""
           >
-          <h2 class="text-3xl font-semibold text-highlighted">
+          <h2 class="text-3xl font-semibold text-highlighted max-sm:text-xl">
             Your order is empty
           </h2>
           <p class="max-w-sm text-muted">
@@ -260,7 +319,7 @@ useSeoMeta({ robots: 'noindex' })
       </UCard>
 
       <template v-else>
-        <div class="mt-4 space-y-3">
+        <div class="mt-4 space-y-3 empty:hidden">
           <UAlert
             v-if="checkout.askTable.value && checkout.table.value"
             role="alert"
@@ -344,9 +403,12 @@ useSeoMeta({ robots: 'noindex' })
           />
         </div>
 
-        <div class="mt-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
-          <div class="space-y-4">
-            <UCard :ui="{ body: 'flex items-center gap-3' }">
+        <div class="mt-4 max-sm:mt-0 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
+          <div class="space-y-4 divide-default max-sm:space-y-0 max-sm:divide-y">
+            <UCard
+              :class="FLAT_CARD"
+              :ui="{ body: 'flex items-center gap-3 max-sm:px-0' }"
+            >
               <UIcon
                 :name="checkout.table.value ? 'i-lucide-utensils' : 'i-lucide-shopping-bag'"
                 class="size-5 shrink-0 text-muted"
@@ -375,49 +437,12 @@ useSeoMeta({ robots: 'noindex' })
               />
             </UCard>
 
-            <UCard
-              v-if="!account"
-              :ui="{ body: 'space-y-3' }"
-            >
-              <UFormField
-                label="Your name"
-                description="The counter calls it when your order is ready."
-                :error="nameError"
-                required
-              >
-                <UInput
-                  ref="nameInput"
-                  v-model="guestName"
-                  autocomplete="given-name"
-                  :maxlength="GUEST_NAME_MAX"
-                  :disabled="placing"
-                  class="w-full"
-                />
-              </UFormField>
-              <p class="text-sm text-muted">
-                No account needed.
-                <ULink
-                  :to="accountLink(ACCOUNT_PATHS.signIn, route.fullPath)"
-                  class="font-medium text-primary"
-                >
-                  Have an account? Sign in
-                </ULink>
-                <template v-if="guest">
-                  ·
-                  <ULink
-                    as="button"
-                    type="button"
-                    class="font-medium text-primary"
-                    :disabled="placing"
-                    @click="clearDevice"
-                  >
-                    Not you?
-                  </ULink>
-                </template>
-              </p>
-            </UCard>
+            <GuestName v-if="!account && !phone" />
 
-            <UCard :ui="{ body: 'py-0 sm:py-0' }">
+            <UCard
+              :class="FLAT_CARD"
+              :ui="{ body: 'py-0 max-sm:px-0 sm:py-0' }"
+            >
               <ul
                 class="divide-y divide-default"
                 aria-label="Your order"
@@ -436,6 +461,8 @@ useSeoMeta({ robots: 'noindex' })
                 />
               </ul>
             </UCard>
+
+            <GuestName v-if="!account && phone" />
           </div>
 
           <aside
@@ -509,11 +536,23 @@ useSeoMeta({ robots: 'noindex' })
     <!-- Below lg: the total and the button in thumb reach -->
     <BottomActionBar
       label="Place your order"
-      :open="!loading && !placed && lines.length > 0"
+      :open="!loading && !placed && (lines.length > 0 || removedName !== undefined)"
       expanded="hidden"
     >
-      <div class="w-full space-y-2">
-        <div class="flex items-baseline justify-between">
+      <LineRemoved
+        v-if="phone && !lines.length"
+        :name="removedName"
+        @undo="cart.undoRemove"
+      />
+      <div
+        v-else
+        class="w-full space-y-2"
+      >
+        <LineRemoved
+          :name="removedName"
+          @undo="cart.undoRemove"
+        />
+        <div class="flex items-baseline justify-between max-sm:hidden">
           <span class="text-sm text-muted">Total</span>
           <USkeleton
             v-if="!quoted"
@@ -531,7 +570,7 @@ useSeoMeta({ robots: 'noindex' })
           :loading="action.loading"
           @click="submit"
         />
-        <p class="text-center text-xs text-muted">
+        <p class="text-center text-xs text-balance text-muted">
           {{ blockedNote ?? 'Pay at the counter. Unpaid orders are cancelled after 30 minutes.' }}
         </p>
       </div>

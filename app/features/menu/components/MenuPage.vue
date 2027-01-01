@@ -8,8 +8,9 @@
  * - **Sections**: a main category per section, its sub-categories as sub-sections. The tabs and the
  *   tree follow the section being read (`useScrollSpy`) and scroll to the one chosen.
  * - **Search** replaces the sections with the matches, grouped by where they are, in the same cards.
- * - **Items**: cards from `sm`, rows on phones; the add slot changes in place (`MenuAddControl`);
- *   the name opens the detail (`MenuItemDetail`).
+ * - **Items**: cards from `sm`, whose add slot changes in place (`MenuAddControl`); flat rows with a
+ *   round button on phones (`MenuRoundButton`, D339). The name opens the detail (`MenuItemDetail`).
+ *   A phone's Orders or Account and back keeps the place in the menu (`useMenuPlace`).
  * - **An order in progress** (signed in): a bar above the sections to its page (step 6.5b, D114).
  * - **The order**: a panel beside the menu from `lg`; below it a bottom bar once something is in
  *   it, opening the order in a drawer (from the right on tablets, a bottom sheet on phones). The
@@ -78,6 +79,7 @@ const ordersOff = computed(() => Boolean(branch.value?.onlineOrdersOff))
 const closed = computed(() => !branch.value?.openNow || ordersOff.value || paused.value || afterCutoff.value)
 /** The short word beside the branch while it takes no order. */
 const closedLabel = computed(() => ordersOff.value ? 'No online orders' : paused.value ? 'Paused' : afterCutoff.value ? 'Orders closed' : 'Closed')
+useMenuPlace()
 const closedNote = computed(() => {
   if (!branch.value) return undefined
   if (ordersOff.value) return 'You can still look at the menu. Choose another branch to order online.'
@@ -111,7 +113,7 @@ const orderType = computed(() => {
 
 const sections = computed(() => menuSections(menu.value))
 /** The items a phone's first screen shows; the photos below it wait for theirs (D314). A taller screen's are asked for by the page's script. */
-const FIRST_SCREEN_ITEMS = 4
+const FIRST_SCREEN_ITEMS = 6
 const firstItems = computed(() => new Set(menuItems(sections.value).slice(0, FIRST_SCREEN_ITEMS).map(item => item.id)))
 if (import.meta.server) useHead({ script: [{ innerHTML: PHOTO_WAITER_SCRIPT, tagPosition: 'bodyClose' }] })
 const allItems = computed(() => menuItems(sections.value))
@@ -259,7 +261,7 @@ watch(detailOpen, (open) => {
 </script>
 
 <template>
-  <div class="min-h-dvh bg-muted">
+  <div class="min-h-dvh bg-muted max-sm:bg-default">
     <!-- The order type, branch and open state: one panel, opened from the button (sm and up) or the branch line (phones). -->
     <DefineOrderType>
       <div class="w-72 space-y-3 p-4">
@@ -315,7 +317,7 @@ watch(detailOpen, (open) => {
       ref="header"
       class="sticky top-0 z-30 border-b border-default bg-default"
     >
-      <div class="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:gap-3">
+      <div class="mx-auto flex h-16 max-w-7xl items-center max-sm:h-14 gap-2 px-4 sm:gap-3">
         <template v-if="searching">
           <UButton
             icon="i-lucide-arrow-left"
@@ -434,7 +436,10 @@ watch(detailOpen, (open) => {
             </UPopover>
             <!-- Below lg, Appearance is in the account menu (D124) -->
             <UColorModeButton class="max-lg:hidden" />
-            <AccountButton />
+            <!-- A phone has Account in its bottom bar (D339) -->
+            <div class="contents max-sm:hidden">
+              <AccountButton />
+            </div>
           </div>
         </template>
       </div>
@@ -451,8 +456,8 @@ watch(detailOpen, (open) => {
       </div>
     </header>
 
-    <main class="mx-auto max-w-7xl px-4 pt-4 pb-10 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8">
-      <div class="min-w-0 space-y-8">
+    <main class="mx-auto max-w-7xl px-4 pt-4 pb-10 max-sm:pt-3 max-sm:pb-6 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8">
+      <div class="min-w-0 space-y-8 max-sm:space-y-6">
         <UButton
           v-if="fromExplore"
           :to="{ path: tenantPath('/explore'), query: { at: fromExplore, spot: 'counter' } }"
@@ -490,7 +495,7 @@ watch(detailOpen, (open) => {
             <USkeleton
               v-for="n in 6"
               :key="n"
-              class="h-36"
+              class="h-36 max-sm:h-24"
             />
           </div>
         </div>
@@ -597,12 +602,12 @@ watch(detailOpen, (open) => {
             :key="section.id"
             :aria-labelledby="`heading-${section.id}`"
             tabindex="-1"
-            class="space-y-4 outline-none"
+            class="space-y-4 outline-none max-sm:space-y-1"
           >
             <div>
               <h2
                 :id="`heading-${section.id}`"
-                class="text-xl font-semibold text-highlighted"
+                class="text-xl font-semibold text-highlighted max-sm:text-lg"
               >
                 {{ section.name }}
               </h2>
@@ -628,7 +633,7 @@ watch(detailOpen, (open) => {
               :id="`section-${sub.id}`"
               :key="sub.id"
               tabindex="-1"
-              class="space-y-3 outline-none"
+              class="space-y-3 outline-none max-sm:space-y-1 max-sm:pt-3"
             >
               <h3 class="font-semibold text-highlighted">
                 {{ sub.name }}
@@ -636,7 +641,7 @@ watch(detailOpen, (open) => {
               </h3>
               <p
                 v-if="sub.description"
-                class="-mt-2 text-sm text-muted"
+                class="-mt-2 text-sm text-muted max-sm:mt-0"
               >
                 {{ sub.description }}
               </p>
@@ -678,7 +683,20 @@ watch(detailOpen, (open) => {
       :open="cart.lines.length > 0"
       expanded="hidden"
     >
-      <p class="min-w-0 flex-1 text-sm">
+      <!-- Phones: one wide button (D339) -->
+      <UButton
+        block
+        class="justify-between sm:hidden"
+        @click="openOrder"
+      >
+        <span
+          :key="cart.count"
+          class="motion-safe:animate-bump"
+        >{{ pluralize(cart.count, ['item', 'items']) }}</span>
+        <span>View order</span>
+        <span class="tabular-nums">{{ formatMinor(cart.subtotalMinor) }}</span>
+      </UButton>
+      <p class="min-w-0 flex-1 text-sm max-sm:hidden">
         <!-- Re-keyed by the count, so the count bumps when an item is added or removed (D263) -->
         <span
           :key="cart.count"
@@ -689,6 +707,7 @@ watch(detailOpen, (open) => {
       <UButton
         label="View order"
         icon="i-lucide-shopping-bag"
+        class="max-sm:hidden"
         @click="openOrder"
       />
     </BottomActionBar>
@@ -701,9 +720,11 @@ watch(detailOpen, (open) => {
       :order-type="orderType"
       :closed="closed"
       :closed-note="closedNote"
+      :removed-name="cartStore.removed.value?.line.name"
       @set-quantity="cartStore.setQuantity"
       @set-note="cartStore.setNote"
       @clear="clearOrder"
+      @undo="cartStore.undoRemove"
     />
 
     <MenuItemDetail

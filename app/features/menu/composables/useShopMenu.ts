@@ -1,8 +1,8 @@
-import { createSharedComposable, tryOnMounted, useDocumentVisibility, useIntervalFn, useLocalStorage, useMounted, useSessionStorage } from '@vueuse/core'
+import { createSharedComposable, tryOnMounted, useDocumentVisibility, useIntervalFn, useLocalStorage, useMounted, useSessionStorage, useTimeoutFn } from '@vueuse/core'
 import type { PublicBranch, PublicTable } from '#shared/contracts/branches'
 import { LAST_ORDERS_MINUTES, ORDER_MAX_LINES } from '#shared/contracts/order-values'
 import type { CartLine, StoredCarts } from '../utils/cart'
-import { addLine, adoptCarts, canAddLine, cartKey, hasAccountCart, parseLines, setLineNote, setLineQuantity } from '../utils/cart'
+import { addLine, adoptCarts, canAddLine, cartKey, hasAccountCart, parseLines, restoreLine, setLineNote, setLineQuantity } from '../utils/cart'
 
 /**
  * The customer site's state (D93): which branch's menu, the table a QR code named, the menu, and the
@@ -212,7 +212,13 @@ export async function clearCarts() {
   await nextTick()
 }
 
-/** This person's order for one branch: add, change a quantity (0 removes), empty. */
+/** How long a removed line can be taken back. */
+const UNDO_MS = 6_000
+
+/**
+ * This person's order for one branch: add, change a quantity (0 removes), empty. On a phone "−"
+ * removes at 1, so a removed line can be taken back for a few seconds (D339).
+ */
 export function useCart(branchId: Ref<string | undefined>) {
   const { carts, userId } = useStoredCarts()
   const key = computed(() => (branchId.value ? cartKey(branchId.value, userId.value) : undefined))
@@ -222,6 +228,23 @@ export function useCart(branchId: Ref<string | undefined>) {
     carts.value = { ...carts.value, [key.value]: next }
   }
   const toast = useToast()
+  /** The line just removed, for `LineRemoved`'s Undo. Gone when the order on screen becomes another person's. */
+  const removed = shallowRef<{ line: CartLine, index: number }>()
+  const forget = useTimeoutFn(() => (removed.value = undefined), UNDO_MS, { immediate: false })
+  watch([key, useSessionIdentity().generation], () => (removed.value = undefined), { flush: 'sync' })
+  function setQuantity(lineKey: string, quantity: number) {
+    const index = lines.value.findIndex(line => line.key === lineKey)
+    const line = lines.value[index]
+    update(setLineQuantity(lines.value, lineKey, quantity))
+    if (quantity > 0 || !line) return
+    removed.value = { line, index }
+    forget.start()
+  }
+  function undoRemove() {
+    if (!removed.value) return
+    update(restoreLine(lines.value, removed.value.line, removed.value.index))
+    removed.value = undefined
+  }
   return {
     lines,
     /** Signed out, and an account's order for this branch waits for it to sign in again. */
@@ -233,7 +256,9 @@ export function useCart(branchId: Ref<string | undefined>) {
       }
       update(addLine(lines.value, line))
     },
-    setQuantity: (key: string, quantity: number) => update(setLineQuantity(lines.value, key, quantity)),
+    setQuantity,
+    removed: readonly(removed),
+    undoRemove,
     setNote: (key: string, note: string) => update(setLineNote(lines.value, key, note)),
     /** After the order is placed. */
     clear: () => update([]),

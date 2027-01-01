@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * Items of one section (or one search group): rows on phones, grouped in one white box on the page's
- * gray (D124); cards from `sm` in a grid laid out by the column's own width (one, two or three per
+ * Items of one section (or one search group): flat rows with a thin line between them on phones
+ * (D339); cards from `sm` in a grid laid out by the column's own width (one, two or three per
  * row; D93). CSS only, so the server's page and the browser's agree (D95). On the server's page a
  * card comes to life when it's near the screen (`LazyMenuItemCard`).
  */
@@ -25,7 +25,7 @@ const emit = defineEmits<{
 
 <template>
   <div class="@container">
-    <div class="grid grid-cols-1 max-sm:divide-y max-sm:divide-default max-sm:rounded-lg max-sm:border max-sm:border-default max-sm:bg-default max-sm:px-4 sm:gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
+    <div class="grid grid-cols-1 max-sm:divide-y max-sm:divide-default sm:gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
       <LazyMenuItemCard
         v-for="item in items"
         :key="item.id"

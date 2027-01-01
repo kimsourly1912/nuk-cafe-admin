@@ -3,7 +3,7 @@
  * One line of Review order (D100, the owner's mockups): the item as the server priced it, its
  * quantity (1–20) and Remove, a note for the counter ("Add a note", at most 140 characters), and
  * what's wrong with it when it can't be ordered. A price that changed since the customer saw it is
- * shown struck through next to the new one.
+ * shown struck through next to the new one. On phones "−" at 1 removes it, with Undo (D339).
  */
 import type { QuoteLine } from '#shared/contracts/orders'
 import { LINE_NOTE_MAX } from '#shared/contracts/order-values'
@@ -25,6 +25,7 @@ const emit = defineEmits<{
   'set-note': [note: string]
 }>()
 
+const phone = useCustomerPhone()
 const name = computed(() => props.quoted?.name ?? props.line.name)
 const problem = computed(() => props.quoted?.problem ?? null)
 const editingNote = ref(false)
@@ -38,7 +39,7 @@ function updateNote(value: string) {
 
 <template>
   <li
-    class="space-y-3 py-4"
+    class="space-y-3 py-4 max-sm:space-y-1 max-sm:py-3"
     :aria-label="name"
   >
     <div class="flex gap-3">
@@ -125,12 +126,12 @@ function updateNote(value: string) {
          the quantity on the right; lined up under the name, past the photo when there is one. -->
     <div
       class="flex items-center justify-between gap-2"
-      :class="{ 'sm:ps-17': loading || quoted?.imageUrl }"
+      :class="{ 'ps-17': loading || quoted?.imageUrl }"
     >
       <UButton
         v-if="!problem && !noteOpen"
         label="Add a note"
-        icon="i-lucide-notebook-pen"
+        :icon="phone ? undefined : 'i-lucide-notebook-pen'"
         color="neutral"
         variant="link"
         size="sm"
@@ -141,6 +142,7 @@ function updateNote(value: string) {
       <span v-else />
       <div class="flex items-center gap-1">
         <UButton
+          v-if="!phone || problem"
           :label="problem ? 'Remove' : undefined"
           icon="i-lucide-trash-2"
           color="neutral"
@@ -152,6 +154,7 @@ function updateNote(value: string) {
         <QuantityStepper
           v-if="!problem"
           :model-value="line.quantity"
+          :min="phone ? 0 : 1"
           :max="MAX_LINE_QUANTITY"
           :disabled="disabled"
           :label="name"

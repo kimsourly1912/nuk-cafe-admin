@@ -31,7 +31,7 @@ watch(() => props.activeMainId, (id, previous) => {
 })
 
 const entryClass = (active: boolean) => [
-  'flex w-full min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-sm transition-colors duration-200 motion-reduce:transition-none',
+  'flex w-full min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-sm max-sm:min-h-12 max-sm:px-3 max-sm:text-base transition-colors duration-200 motion-reduce:transition-none',
   active ? 'bg-primary/10 font-medium text-primary' : 'text-default hover:bg-elevated',
 ]
 </script>
@@ -52,7 +52,7 @@ const entryClass = (active: boolean) => [
           :aria-current="section.id === activeMainId ? 'true' : undefined"
           @click="emit('go', section.id)"
         >
-          <span class="truncate">{{ section.name }}</span>
+          <span class="truncate max-sm:whitespace-normal">{{ section.name }}</span>
           <span class="shrink-0 text-xs text-muted">{{ section.count }}</span>
         </button>
         <UButton
@@ -84,7 +84,7 @@ const entryClass = (active: boolean) => [
               :aria-current="sub.id === activeSubId ? 'true' : undefined"
               @click="emit('go', sub.id)"
             >
-              <span class="truncate">{{ sub.name }}</span>
+              <span class="truncate max-sm:whitespace-normal">{{ sub.name }}</span>
               <span class="shrink-0 text-xs text-muted">{{ sub.items.length }}</span>
             </button>
           </li>

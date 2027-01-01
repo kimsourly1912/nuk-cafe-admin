@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
- * The add slot of an item card or row (D93, revised in D124). It changes in place:
+ * The add slot of an item card, from `sm` (D93, revised in D124; phones have `MenuRoundButton`). It
+ * changes in place:
  * - an item with nothing to choose: "Add", then a quantity stepper (0 removes it);
  * - an item with choices: "Customize" opens its detail (how many are in the order is the card's to say);
  * - sold out: a disabled "Sold out"; the branch closed: the button disabled.
- * `compact` is the phone row's smaller size.
  */
 import type { PublicMenuItem } from '#shared/contracts/public-menu'
 import { MAX_LINE_QUANTITY } from '../utils/cart'
@@ -15,7 +15,6 @@ const props = defineProps<{
   /** Of this item in the order, over all its lines. */
   quantity: number
   closed: boolean
-  compact?: boolean
 }>()
 const emit = defineEmits<{
   /** Add one (an item with nothing to choose). */
@@ -27,7 +26,6 @@ const emit = defineEmits<{
 }>()
 
 const choices = computed(() => hasChoices(props.item))
-const size = computed(() => (props.compact ? 'sm' : 'md'))
 </script>
 
 <template>
@@ -37,14 +35,11 @@ const size = computed(() => (props.compact ? 'sm' : 'md'))
       label="Sold out"
       color="neutral"
       variant="soft"
-      :size="size"
       disabled
     />
     <UButton
       v-else-if="choices"
       label="Customize"
-      :size="size"
-      :variant="compact ? 'soft' : 'solid'"
       :disabled="closed"
       :aria-label="`Customize ${item.name}`"
       @click="emit('choose')"
@@ -54,7 +49,6 @@ const size = computed(() => (props.compact ? 'sm' : 'md'))
       :model-value="quantity"
       :min="0"
       :max="MAX_LINE_QUANTITY"
-      :size="size"
       :disabled="closed"
       :label="item.name"
       @update:model-value="value => emit('set-quantity', value)"
@@ -63,8 +57,6 @@ const size = computed(() => (props.compact ? 'sm' : 'md'))
       v-else
       label="Add"
       icon="i-lucide-plus"
-      :size="size"
-      :variant="compact ? 'soft' : 'solid'"
       :disabled="closed"
       :aria-label="`Add ${item.name} to order`"
       @click="emit('add')"

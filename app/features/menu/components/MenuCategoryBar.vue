@@ -79,6 +79,7 @@ watch(() => props.sections, async () => {
     <AppDrawer
       v-model:open="sheetOpen"
       title="Categories"
+      handle
       :content="{ onCloseAutoFocus: keepFocus }"
       :ui="{ content: 'max-h-[70dvh]' }"
     >
@@ -142,7 +143,7 @@ watch(() => props.sections, async () => {
         :color="section.id === activeMainId ? 'primary' : 'neutral'"
         variant="ghost"
         :aria-current="section.id === activeMainId ? 'true' : undefined"
-        class="relative shrink-0 rounded-full px-4 transition-colors duration-200 motion-reduce:transition-none"
+        class="relative shrink-0 rounded-full px-4 phone:min-h-10 phone:rounded-full phone:text-sm transition-colors duration-200 motion-reduce:transition-none"
         :class="!marker && section.id === activeMainId && 'bg-primary/10'"
         @click="go(section.id)"
       />
