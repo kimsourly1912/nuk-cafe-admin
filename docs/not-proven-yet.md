@@ -19,6 +19,8 @@
 | Angder's logo as the icon of an installed app (D337) | iPhone or iPad, Android | Install a cafe's counter: the home screen shows the whole cup and saucer, nothing cut off. An app installed before may need to be installed again | Owner | |
 | Khmer typed on a real phone (D338) | A Khmer keyboard on iPhone and on Android | Find a menu item with a Khmer name by typing part of it, type a Khmer name at checkout, and type a phone number with Khmer digits: the item is found, the counter shows the name, the number is accepted | Owner | |
 | Sign-in from a link opened in Facebook and in Telegram (D338) | Facebook, Telegram, Google | On iPhone and Android, open the cafe's link from a Facebook post and from a Telegram message, then **Sign in**. Facebook: the note with **Copy link** shows, and the copied link opens in Chrome or Safari, where Google works. Telegram: either the same note, or Google's button and it works | Owner | |
+| An order created at the counter, on a real tablet (D339) | A real tablet | At an open branch: **New order**, an item with add-ons, a table, **Create order**, cash, **Mark ready**. Then once with Wi-Fi off: the order stays, and **Try again** with Wi-Fi on makes one order. The tablet doesn't ring for it; a second tablet does | Owner | |
+| The Telegram alert of a counter order (D339) | Telegram | Create one at a cafe whose chat gets **new orders**: one message arrives and says **Counter order** | Owner | |
 
 ## Proven
 

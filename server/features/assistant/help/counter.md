@@ -4,7 +4,7 @@ Branch staff, managers and admins use the **counter app** at `/counter` (its own
 
 ## An order's journey
 
-1. A customer orders on the cafe's website: **pickup**, or **dine-in** by scanning a table's QR code. No account is needed: a customer without one gives a first name, shown on the order (an account shows its own name). Each order gets a 3-digit number for the day.
+1. A customer orders on the cafe's website (or staff create the order for them, see **Create an order for a customer**): **pickup**, or **dine-in** by scanning a table's QR code. No account is needed: a customer without one gives a first name, shown on the order (an account shows its own name). Each order gets a 3-digit number for the day.
 2. The order waits in **To pay**. The customer pays at the counter within **30 minutes**, or the order is cancelled automatically. A customer can have at most 2 unpaid orders at a time, and can cancel their own order while it's unpaid.
 3. The cashier takes payment, and the order moves to **Preparing**.
 4. When it's made, **Mark ready**: it moves to **Ready**. A customer who asked for it on their order page gets a Telegram message saying it's ready.
@@ -25,6 +25,21 @@ Branch staff, managers and admins use the **counter app** at `/counter` (its own
 - After the page loads, the browser keeps sound off until someone taps the screen. The counter says **Sound is off until you tap the screen**: press **Turn on sound** (or tap anywhere) so the new-order chime plays.
 - Swiping down or sideways doesn't reload or leave the counter.
 - After the app is updated, a notice says **A new version of the app is ready**. Press **Reload** when you have a moment, or **Later** (it comes back after an hour): it updates by itself the next time you open another page. Without a connection, the counter stays on the page you have open and says **Can't reach the server**; try again when the connection is back.
+
+## Create an order for a customer
+
+For a customer without a phone, battery or internet. Staff, managers and owners can do it, at a branch they work at.
+
+1. On the queue, press **New order**. It's off while the branch is closed or locked, and says why. It works while online orders are paused, and until the branch closes.
+2. Find items by search or category. **Add** puts one in the order; **Customize** opens its versions and add-ons. Sold-out items show but can't be added. Prices and promotions are the customer menu's: nobody can type a price or a discount.
+3. In the order (on a phone: **View order**), change quantities, add a note, or remove an item.
+4. Choose **Pickup or table**, and type the **Customer's name** if you want one. Without it, the order shows **Customer** and its number.
+5. Press **Create order**. The queue opens with the order's payment. Unpaid orders are cancelled after 30 minutes, like any other.
+
+- If a price changed meanwhile, the old and new price show: tell the customer the new total, then create the order.
+- Without a connection the order stays on the screen. Press **Try again** when the connection is back: it makes one order, even if the first try was saved. Don't start the order again on another device.
+- Leaving the page with items asks first. The order isn't saved as a draft.
+- Cards, **Finished today** and the reports say **Counter order**, and the order's steps show who created it and who took the payment. The tablet that made it doesn't ring; others do. Telegram's new-order message says **Counter order** too.
 
 ## Take payment
 

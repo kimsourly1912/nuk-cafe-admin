@@ -387,3 +387,4 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D336](decisions.md#d336-google-sign-in-is-on-in-production-2027-01-01) | Google sign-in is on in production (2027-01-01) | |
 | [D337](decisions.md#d337-angders-logo-2027-01-01) | Angder's logo (2027-01-01) | |
 | [D338](decisions.md#d338-ready-for-the-first-cafe-in-cambodia-2027-01-01) | Ready for the first cafe in Cambodia (2027-01-01) | |
+| [D339](decisions.md#d339-staff-create-orders-at-the-counter-2027-01-01) | Staff create orders at the counter: who, when and at what price; `orders.placed_by` and one hidden walk-in account per cafe (2027-01-01) | |

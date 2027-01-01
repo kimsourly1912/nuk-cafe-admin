@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Orders created at the counter (2027-01-01)
+
+- [#478](https://github.com/kimsourly1912/nuk-cafe-admin/pull/478): **New order** on the counter's queue, with the customer menu's items and prices, then the payment (D339); the remaining searches ignore the invisible Khmer space; an account name needs a visible character; leaving a counter page with unsaved input asks first. Migration `0076`. Not checked: a real tablet, a real Telegram alert.
+
 ### Ready for the first cafe in Cambodia (2027-01-01)
 
 - [#477](https://github.com/kimsourly1912/nuk-cafe-admin/pull/477): privacy, points and confirmation email wording; a new version loads only when the server answers; Khmer search, names and phone digits; whole names, riel change and dated rates at the counter; a note in place of Google's button in other apps' browsers; an old table scan is asked about (D338, QV2 closed). No migration. Not checked: a real phone, tablet or Khmer keyboard.
