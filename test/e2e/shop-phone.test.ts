@@ -217,6 +217,7 @@ describe('the bottom bar', () => {
     await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(1800)
     await tab(page, 'Orders').click()
     await page.getByRole('heading', { name: 'Sign in to view your orders' }).waitFor()
+    expect(await page.getByRole('link', { name: 'Back to menu' }).count()).toBe(0)
     await tab(page, 'Menu').click()
     await expect.poll(() => page.evaluate(() => Math.abs(window.scrollY - 1800))).toBeLessThan(20)
     await page.close()

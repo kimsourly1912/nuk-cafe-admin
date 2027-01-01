@@ -85,7 +85,7 @@ function onBlur() {
       :disabled="props.disabled"
       class="flex-1"
       :style="{ '--dial-code-length': `calc(${selected.dialCode.length}ch + 1.25rem)` }"
-      :ui="{ base: 'ps-(--dial-code-length)', leading: 'pointer-events-none text-base md:text-sm text-muted' }"
+      :ui="{ base: 'ps-(--dial-code-length) phone:rounded-e-xl!', leading: 'pointer-events-none text-base md:text-sm text-muted' }"
       @update:model-value="value => onInput(String(value ?? ''))"
       @blur="onBlur"
     >

@@ -553,6 +553,10 @@ describe('finding an order again', () => {
     // On a phone the top bar names the page (D341); from `sm` the sign-in card's title does.
     await page.getByRole('heading', { level: 1, name: 'Your orders', exact: true }).waitFor()
     await page.getByRole('heading', { level: 2, name: 'Sign in to view your orders' }).waitFor()
+    // The bottom bar leads back to the menu (D341); from `sm` the page has its own link.
+    expect(await page.getByRole('link', { name: 'Menu', exact: true }).getAttribute('href')).toBe('/c/nuk')
+    await page.setViewportSize({ width: 1180, height: 820 })
+    await page.getByRole('link', { name: 'Back to menu' }).waitFor()
     expect(await page.getByRole('link', { name: 'Back to menu' }).getAttribute('href')).toBe('/c/nuk')
 
     await visible(page.getByRole('link', { name: 'Sign in', exact: true })).last().click()

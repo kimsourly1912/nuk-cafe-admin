@@ -102,9 +102,9 @@ useSeoMeta({ robots: 'noindex' })
         description="See your order history and track your current orders."
         :actions="[
           { label: 'Sign in', icon: 'i-lucide-log-in', size: 'md', block: true, to: accountLink(ACCOUNT_PATHS.signIn, route.fullPath) },
-          ...(cafePaused ? [] : [{ label: 'Back to menu', color: 'neutral' as const, variant: 'link' as const, size: 'md' as const, to: tenantPath('/') }]),
+          ...(cafePaused || phone ? [] : [{ label: 'Back to menu', color: 'neutral' as const, variant: 'link' as const, size: 'md' as const, to: tenantPath('/') }]),
         ]"
-        class="mt-6 py-10 sm:mt-10 sm:py-12"
+        class="mt-6 py-10 max-sm:rounded-none max-sm:px-0 max-sm:ring-0 sm:mt-10 sm:py-12"
         :ui="{ avatar: 'size-16 text-3xl', title: 'text-xl font-semibold', body: 'w-full', actions: 'w-full flex-col items-center' }"
       />
 
