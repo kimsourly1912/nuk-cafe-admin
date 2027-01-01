@@ -3,6 +3,7 @@ import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import type { ClientErrorReport } from '#shared/contracts/client-errors'
 import { allowBrowserProblems } from './support/browser-problems'
+import { builtChunk, builtFile } from './support/built-files'
 import { categoryItem, mockApi, setupE2e } from './support/mock-api'
 
 // The reliability pack (D149): a new build deployed while a tab is open, and browser errors reported
@@ -63,6 +64,13 @@ const mark = (page: Page) => page.evaluate(() => {
 })
 const marked = (page: Page) => page.evaluate(() => Boolean((window as { e2eMark?: boolean }).e2eMark))
 
+/**
+ * Nuxt UI draws messages from a file it loads once the page is idle: a test that cuts the network
+ * waits for it, or a slow machine has no file to show the message with. As text, so that Vitest
+ * leaves the browser's own `import` alone.
+ */
+const messagesCanShow = (page: Page) => page.evaluate(`import('${builtChunk('Toast')}').then(() => {})`)
+
 describe('a new version deployed while the tab is open', () => {
   it('offers Reload, which loads the page again', async () => {
     const page = await adminWithNewBuild()
@@ -122,6 +130,7 @@ describe('a new version deployed while the tab is open', () => {
       expect(await page.getByText('Discard unsaved changes?').count()).toBe(0)
     }
 
+    await messagesCanShow(page)
     // Offline for the page and for the mocked API alike.
     await page.context().setOffline(true)
     const unreachable = (route: { abort: (reason: string) => Promise<void> }) => route.abort('internetdisconnected')
@@ -146,9 +155,12 @@ describe('a new version deployed while the tab is open', () => {
     allowBrowserProblems(/ERR_INTERNET_DISCONNECTED|Failed to fetch dynamically imported module|Importing a module script failed|Unable to preload/)
     const page = await createPage()
     await mockApi(page)
+    // From the start: Nuxt fetches the pages of the links on screen ahead.
+    await page.route(`**${builtFile('pages/c/[slug]/admin/payments/index.vue')}`, route => route.abort('internetdisconnected'))
     await page.goto(url('/c/nuk/admin'), { waitUntil: 'hydration' })
     await mark(page)
-    await page.route(/\/_nuxt\/|\/api\/health$/, route => route.abort('internetdisconnected'))
+    await messagesCanShow(page)
+    await page.route('**/api/health', route => route.abort('internetdisconnected'))
     await page.evaluate(() => {
       const app = (document.querySelector('#__nuxt') as unknown as { __vue_app__: { $nuxt: { $router: { push: (to: string) => Promise<unknown> } } } }).__vue_app__
       app.$nuxt.$router.push('/c/nuk/admin/payments').catch(() => {})
