@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MenuCategory } from '#shared/contracts/menu-categories'
-import { buildTree, countStatuses, filterTree, orderOf, reorderRequests } from '../schemas/category-tree'
+import { buildTree, countStatuses, filterTree, MAINS, moveList, orderOf, refreshMoved, reorderRequests, withMoved } from '../schemas/category-tree'
 
 const main = (id: string, name: string, sortOrder: number, status: MenuCategory['status'] = 'active') =>
   ({ id, name, description: '', parentId: null, sortOrder, status, version: 1 }) as MenuCategory
@@ -55,16 +55,48 @@ describe('category tree', () => {
     expect(orderOf(buildTree(CATEGORIES))).toEqual({ mains: ['drinks', 'food'], subs: { drinks: ['coffee', 'juice'], food: ['toast'] } })
   })
 
-  it('saves one request per changed list, each with every active child and its version', () => {
+  describe('moving', () => {
     const server = orderOf(buildTree(CATEGORIES))
-    const versions = new Map([['drinks', 3], ['food', 2], ['coffee', 5], ['juice', 1]])
-    expect(reorderRequests(server, { ...server, subs: { ...server.subs, drinks: ['juice', 'coffee'] } }, versions)).toEqual([
-      { parentId: 'drinks', items: [{ id: 'juice', version: 1 }, { id: 'coffee', version: 5 }] },
-    ])
-    expect(reorderRequests(server, { mains: ['food', 'drinks'], subs: { ...server.subs, drinks: ['juice', 'coffee'] } }, versions)).toEqual([
-      { parentId: null, items: [{ id: 'food', version: 2 }, { id: 'drinks', version: 3 }] },
-      { parentId: 'drinks', items: [{ id: 'juice', version: 1 }, { id: 'coffee', version: 5 }] },
-    ])
-    expect(reorderRequests(server, server, versions)).toEqual([])
+    const versions = new Map([['drinks', 3], ['food', 2], ['coffee', 5], ['juice', 1], ['toast', 1]])
+    const juiceFirst = moveList({}, 'drinks', ['juice', 'coffee'], server, versions)
+
+    it('saves one request per moved list, each with every active child and its version', () => {
+      const drinks = { parentId: 'drinks', items: [{ id: 'juice', version: 1 }, { id: 'coffee', version: 5 }] }
+      expect(reorderRequests(juiceFirst)).toEqual([drinks])
+      expect(reorderRequests(moveList(juiceFirst, MAINS, ['food', 'drinks'], server, versions))).toEqual([
+        { parentId: null, items: [{ id: 'food', version: 2 }, { id: 'drinks', version: 3 }] },
+        drinks,
+      ])
+      expect(reorderRequests({})).toEqual([])
+    })
+
+    it('a list moved back to the server\'s order isn\'t moved anymore', () => {
+      expect(moveList(juiceFirst, 'drinks', ['coffee', 'juice'], server, versions)).toEqual({})
+    })
+
+    it('after another admin\'s save, a list nobody moved here follows the server', () => {
+      const theirs = { ...server, mains: ['food', 'drinks'] }
+      const moved = refreshMoved(juiceFirst, theirs, new Map(versions).set('food', 3).set('drinks', 4))
+      expect(withMoved(theirs, moved)).toEqual({ mains: ['food', 'drinks'], subs: { drinks: ['juice', 'coffee'], food: ['toast'] } })
+      expect(reorderRequests(moved).map(r => r.parentId)).toEqual(['drinks'])
+    })
+
+    it('a moved list keeps the versions it started from, so the server refuses it over a newer save', () => {
+      const newer = new Map(versions).set('coffee', 6).set('juice', 2)
+      const moved = refreshMoved(juiceFirst, server, newer)
+      expect(moved).toEqual(juiceFirst)
+      // Also when it is moved again after that.
+      const grown = { ...server, subs: { ...server.subs, drinks: ['coffee', 'juice', 'latte'] } }
+      expect(moveList(moved, 'drinks', ['latte', 'juice', 'coffee'], grown, new Map(newer).set('latte', 1)).drinks).toEqual([
+        { id: 'latte', version: 1 }, { id: 'juice', version: 1 }, { id: 'coffee', version: 5 },
+      ])
+    })
+
+    it('a category that is gone drops out, a new one goes last, and a list already in this order is done', () => {
+      const changed = (drinks: string[]) => ({ ...server, subs: { ...server.subs, drinks } })
+      expect(refreshMoved(juiceFirst, changed(['coffee', 'juice', 'latte']), new Map(versions).set('latte', 1)).drinks!.map(i => i.id)).toEqual(['juice', 'coffee', 'latte'])
+      expect(refreshMoved(juiceFirst, changed(['coffee']), versions)).toEqual({})
+      expect(refreshMoved(juiceFirst, changed(['juice', 'coffee']), versions)).toEqual({})
+    })
   })
 })

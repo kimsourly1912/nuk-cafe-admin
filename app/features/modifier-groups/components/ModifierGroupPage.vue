@@ -41,6 +41,8 @@ const notFound = computed(() => error.value?.status === 404)
 
 /** Take the server's answer as the truth. */
 function take(next: ModifierGroup) {
+  // This page's own change came right after the version a moved order started from: no clash.
+  if (moved.value && moved.value.version === group.value?.version) moved.value.version = next.version
   group.value = next
 }
 
@@ -74,7 +76,7 @@ async function reload() {
     settings.value = merged
     settingsOverlap.value = overlap
   }
-  if (mode.value === 'reorder') order.value = active.value.map(m => m.id)
+  moved.value = undefined
 }
 
 // --- Settings: a draft saved with one PATCH ---
@@ -220,41 +222,49 @@ const showArchived = ref(false)
 
 // --- Reorder mode: moves are pending until Save order (one request) ---
 const mode = ref<'browse' | 'reorder'>('browse')
-const order = ref<string[]>([])
+/** The add-ons as this person moved them, with the group's version then: saved with that one, so someone else's order is never undone unseen (409). */
+const moved = ref<{ ids: string[], version: number }>()
+/** Nothing moved yet: the group's own order, also when a refresh brings a new one. */
+const savedOrder = computed(() => active.value.map(m => m.id))
+const order = computed(() => moved.value?.ids ?? savedOrder.value)
 const orderRows = computed(() => order.value.map(id => active.value.find(m => m.id === id)).filter((m): m is Modifier => !!m))
-const orderDirty = computed(() => mode.value === 'reorder' && order.value.join() !== active.value.map(m => m.id).join())
+const orderDirty = computed(() => mode.value === 'reorder' && order.value.join() !== savedOrder.value.join())
 const savingOrder = ref(false)
 const reorderEl = useTemplateRef<HTMLElement>('reorderEl')
 
 async function startReorder() {
   addOnSearch.value = ''
   lastError.value = null
-  order.value = active.value.map(m => m.id)
+  moved.value = undefined
   mode.value = 'reorder'
   await nextTick()
   reorderEl.value?.querySelector<HTMLElement>('[data-handle]')?.focus()
 }
 
 function moveAddOn(from: number, to: number) {
-  const next = [...order.value]
-  const [moved] = next.splice(from, 1)
-  next.splice(to, 0, moved!)
-  order.value = next
+  if (!group.value) return
+  const ids = [...order.value]
+  const [id] = ids.splice(from, 1)
+  ids.splice(to, 0, id!)
+  // Back in the saved order: nothing is moved anymore.
+  moved.value = ids.join() === savedOrder.value.join() ? undefined : { ids, version: moved.value?.version ?? group.value.version }
 }
 
 function cancelReorder() {
   lastError.value = null
+  moved.value = undefined
   mode.value = 'browse'
 }
 
 async function saveOrder() {
   if (!group.value || savingOrder.value) return
-  if (!orderDirty.value) return cancelReorder()
+  if (!moved.value || !orderDirty.value) return cancelReorder()
   savingOrder.value = true
-  const result = checked(await mutations.reorderModifiers.execute({ group: group.value, modifierIds: [...order.value] }))
+  const result = checked(await mutations.reorderModifiers.execute({ group: { ...group.value, version: moved.value.version }, modifierIds: [...moved.value.ids] }))
   savingOrder.value = false
   // A refused order stays on screen (still in reorder mode) to save again, or Reload after a conflict.
   if (!result.ok) return
+  moved.value = undefined
   take(result.data)
   mode.value = 'browse'
 }

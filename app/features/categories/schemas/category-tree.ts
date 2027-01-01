@@ -1,4 +1,5 @@
 import type { MenuCategory, ReorderCategoriesInput } from '#shared/contracts/menu-categories'
+import { mergeOrder } from '~/utils/merge-order'
 import { bySortOrder } from './category-sort'
 
 /**
@@ -87,18 +88,57 @@ export function orderOf(tree: CategoryTree): TreeOrder {
 
 const same = (a: string[] = [], b: string[] = []) => a.length === b.length && a.every((id, i) => id === b[i])
 
+/** The top level's key in `MovedLists`; any other key is the main category whose subs were moved. */
+export const MAINS = 'mains'
+
 /**
- * The requests that save a new order: one per list that changed (the mains; the subs of each main
- * separately), each listing every active child of that parent with the version read. The server
- * refuses a list that no longer matches the parent's children or names an old version (409).
+ * The lists this person moved something in, and only those, in their new order. Each category has
+ * the version it had when the move started.
  */
-export function reorderRequests(server: TreeOrder, local: TreeOrder, versions: Map<string, number>): ReorderCategoriesInput[] {
-  const request = (parentId: string | null, ids: string[]): ReorderCategoriesInput =>
-    ({ parentId, items: ids.map(id => ({ id, version: versions.get(id) ?? 0 })) })
+export type MovedLists = Record<string, { id: string, version: number }[]>
+
+const listIn = (order: TreeOrder, key: string) => (key === MAINS ? order.mains : order.subs[key])
+
+/** The server's order, with the moved lists in theirs. */
+export function withMoved(server: TreeOrder, moved: MovedLists): TreeOrder {
+  const ids = (key: string, list: string[]) => moved[key]?.map(item => item.id) ?? list
+  return {
+    mains: ids(MAINS, server.mains),
+    subs: Object.fromEntries(Object.entries(server.subs).map(([main, list]) => [main, ids(main, list)])),
+  }
+}
+
+/**
+ * One list moved to `ids`. Its versions stay those of its first move: someone else's change since is
+ * then refused (409) instead of undone. A list back in the server's order isn't moved anymore.
+ */
+export function moveList(moved: MovedLists, key: string, ids: string[], server: TreeOrder, versions: Map<string, number>): MovedLists {
+  const { [key]: before, ...others } = moved
+  if (same(listIn(server, key), ids)) return others
+  const started = new Map(before?.map(item => [item.id, item.version]))
+  return { ...others, [key]: ids.map(id => ({ id, version: started.get(id) ?? versions.get(id) ?? 0 })) }
+}
+
+/**
+ * The moved lists after the categories were read again: categories that are gone drop out, new ones
+ * go last, and a list someone else already put in this order is done.
+ */
+export function refreshMoved(moved: MovedLists, server: TreeOrder, versions: Map<string, number>): MovedLists {
+  return Object.keys(moved).reduce((lists, key) => {
+    const ids = mergeOrder(moved[key]!.map(item => item.id), listIn(server, key) ?? [])
+    return moveList(lists, key, ids, server, versions)
+  }, moved)
+}
+
+/**
+ * The requests that save the new order: one per moved list (the mains first; the subs of each main
+ * separately), each listing every active child of that parent. The server refuses a list that no
+ * longer matches the parent's children or names an old version (409).
+ */
+export function reorderRequests(moved: MovedLists): ReorderCategoriesInput[] {
+  const { [MAINS]: mains, ...subs } = moved
   return [
-    ...(same(server.mains, local.mains) ? [] : [request(null, local.mains)]),
-    ...Object.entries(local.subs)
-      .filter(([main, ids]) => !same(server.subs[main], ids))
-      .map(([main, ids]) => request(main, ids)),
+    ...(mains ? [{ parentId: null, items: mains }] : []),
+    ...Object.entries(subs).map(([parentId, items]) => ({ parentId, items })),
   ]
 }

@@ -802,6 +802,41 @@ describe('reordering add-ons', () => {
     expect(await orderShown(page)).toEqual(['Whole milk', 'Oat milk', 'Almond milk'])
   })
 
+  it('a refresh while reordering: the save names the version the move started from, so another admin\'s order is a clash', async () => {
+    const sent: unknown[] = []
+    let now = MILK
+    const [whole, oat, almond, soy] = MILK.modifiers
+    const { page } = await openGroup(backend([MILK], {
+      'GET /admin/menu/modifier-groups/{id}': () => now,
+      'PUT /admin/menu/modifier-groups/{id}/modifiers/order': ({ body }) => {
+        sent.push(body)
+        if ((body as { version: number }).version !== now.version) throw failures.conflict('VERSION_CONFLICT', 'This add-on group was changed by someone else. Reload it and try again.')
+        return now
+      },
+    }))
+    const refreshed = async () => {
+      const answer = page.waitForResponse(response => response.url().endsWith('/modifier-groups/grp-1'))
+      await page.evaluate(() => new BroadcastChannel('nuk-cafe-admin:data-changed').postMessage({ features: ['modifier-groups'] }))
+      await answer
+    }
+    await page.getByRole('button', { name: 'Reorder', exact: true }).click()
+    // Nothing moved yet: another admin's order shows.
+    now = { ...MILK, version: 2, modifiers: [oat!, whole!, almond!, soy!].map((m, i) => ({ ...m, sortOrder: i + 1 })) }
+    await refreshed()
+    await expect.poll(() => orderShown(page)).toEqual(['Oat milk', 'Whole milk', 'Almond milk'])
+
+    await page.getByRole('button', { name: 'Move Almond milk up' }).click()
+    now = { ...now, name: 'Milks', version: 3, modifiers: [almond!, oat!, whole!, soy!].map((m, i) => ({ ...m, sortOrder: i + 1 })) }
+    await refreshed()
+    await page.getByRole('heading', { name: 'Milks' }).first().waitFor()
+    expect(await orderShown(page)).toEqual(['Oat milk', 'Almond milk', 'Whole milk'])
+    await page.getByRole('button', { name: 'Save order' }).click()
+    await page.getByText('Someone else changed this add-on group').waitFor()
+    expect(sent).toEqual([{ version: 2, modifierIds: ['mod-2', 'mod-3', 'mod-1'] }])
+    await page.getByRole('button', { name: 'Reload' }).click()
+    await expect.poll(() => orderShown(page)).toEqual(['Almond milk', 'Oat milk', 'Whole milk'])
+  })
+
   it('asks before leaving with an unsaved order', async () => {
     const { page } = await openGroup()
     await page.getByRole('button', { name: 'Reorder', exact: true }).click()
