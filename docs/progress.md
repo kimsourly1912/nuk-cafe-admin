@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Ready for the first cafe in Cambodia (2027-01-01)
+
+- [#477](https://github.com/kimsourly1912/nuk-cafe-admin/pull/477): privacy, points and confirmation email wording; a new version loads only when the server answers; Khmer search, names and phone digits; whole names, riel change and dated rates at the counter; a note in place of Google's button in other apps' browsers; an old table scan is asked about (D338, QV2 closed). No migration. Not checked: a real phone, tablet or Khmer keyboard.
+
 ### Angder's logo (2027-01-01)
 
 - [#476](https://github.com/kimsourly1912/nuk-cafe-admin/pull/476): the owner's logo on the platform's pages, the browser tab and the installed apps' icons; the collapsed console sidebar's home link has a name (D337). No migration. Not checked: a real iPhone, a real installed app.
