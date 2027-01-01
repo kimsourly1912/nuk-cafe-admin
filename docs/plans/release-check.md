@@ -8,7 +8,7 @@ The two loyalty rows (points awarded once, exchanging points for a voucher, the 
 
 | # | Scenario | Proved by | Status |
 |---|---|---|---|
-| 1 | A signed-out visitor opens a table QR and tries to order: sign-in is required, and the table is still there afterwards | e2e `shop-checkout.test.ts` "signed out at a table: ordering asks to sign in, and the table is still there after signing in" (new in 10.5); "signed out: Review order asks to sign in, comes back…" (pickup) | ✅ |
+| 1 | A signed-out visitor opens a table QR and orders as a guest: only a name is asked, no account ([D156](../decisions.md#d156-customers-order-without-an-account-guests-and-without-verifying-their-email-2026-10-10)). Signing in from Review order instead keeps the table | e2e `shop-checkout.test.ts` "signed out: Review order asks only for a name; Place order places it as a guest with a note…" (pickup); "signed out at a table: signing in from Review order keeps the table (release check 10.5)" | ✅ |
 | 2 | A changed, archived, rotated or made-up table QR is refused; no order is written | server `orders.service.test.ts` "refuses a token of another branch, an archived table or a made-up token: never pickup instead"; `branches.service.test.ts` "rotating makes a new QR and the printed one stops working", "an archived table's QR stops working…", "an unknown or malformed token, another secret's token, and another branch's table are 404"; e2e `shop-checkout.test.ts` "a table that stopped taking orders is refused, never switched silently" | ✅ |
 | 3 | A price, availability or option changes after the cart was built: never charged the old price | server `orders.service.test.ts` "refuses a total other than the one shown, and places nothing", "refuses a line that can't be ordered now"; `quote.service.test.ts` "a price edit shows in the next quote"; e2e `shop-checkout.test.ts` "a price changed since the quote: the order is refused, the new price is shown…"; `shop-orders-api.test.ts` "…a changed total 409" | ✅ |
 | 4 | The same checkout sent twice: one order, both answers name it; the same key with another order is refused | server `orders.service.test.ts` "the same key gives the same order, once", "two tabs sending the same key at the same moment place one order", "the same key with a different order is refused"; e2e `shop-orders-api.test.ts` "the same key again answers 200 with the same order" | ✅ |
@@ -25,9 +25,9 @@ The `counter.test.ts` browser checks also cover cash confirmation at pay-by with
 
 ## The hand check on staging (the owner, about 20 minutes)
 
-What the tests can't see: real phones, the real Worker and D1, two real devices. Use a verified customer account (staging sends real email from `staging@mail.angder.app`, D212) and the counter on a second device or window.
+What the tests can't see: real phones, the real Worker and D1, two real devices. Use the counter on a second device or window, and a customer account where a step signs in (staging sends real email from `staging@mail.angder.app`, D212); ordering itself needs no account (D156).
 
-1. **Table QR, signed out (row 1).** On a phone in a private tab, scan a table's QR (Cafe → Branches → Dining tables → View QR). Add an item, Review order, Sign in. After signing in, Review order still says **Dine-in · Table …**. Place the order: its page says the table.
+1. **Table QR, signed out (row 1).** On a phone in a private tab, scan a table's QR (Cafe → Branches → Dining tables → View QR). Add an item, Review order: it says **Dine-in · Table …** and asks only for a name. Place the order as a guest: its page says the table. Once more with **Have an account? Sign in**: after signing in, Review order still says the table.
 2. **Price changed underneath (row 3).** Open Review order with an item. In another window, change that item's price in Admin → Menu items and save. Back on Review order, Place order: it's refused, the new price is shown next to the old one, and placing again charges the new price.
 3. **Two cashiers (row 5).** Open the same unpaid order on the counter in two windows (or a phone and a computer). Press Take payment → Cash USD in both, close together. One succeeds; the other is refused with the order's new state (already paid). The order shows one payment.
 4. **Ready twice (row 7).** On the paid order, press Mark ready in both windows. One succeeds; the other says it changed and offers Reload.
@@ -39,7 +39,7 @@ Use a verified staging test customer, two counter sessions for the same staging 
 
 | Step | Expected result |
 |---|---|
-| Scan the test table QR from a signed-out phone and sign in with a real Google test account when prompted | Google returns to the original checkout and the draft still says Dine-in with the scanned table. |
+| Scan the test table QR from a signed-out phone. On Review order, which asks only for a name (D156), choose **Have an account? Sign in** and use a real Google test account | Google returns to the original checkout and the draft still says Dine-in with the scanned table. |
 | Submit the order and open it on two counter devices | Both see the same pickup number, table and total. |
 | Try Take payment → Cash USD on both counters together | Exactly one payment is recorded. The other counter reloads to Preparing. |
 | Mark ready on one counter and complete it on the other | Both counters and the customer's order page converge on Completed. |
@@ -49,6 +49,8 @@ Use a verified staging test customer, two counter sessions for the same staging 
 Record each step as Passed, Failed or Blocked with the checked revision and device in the release's pull request, linked from `docs/progress.md`. Keep credentials, customer names and private chat details out of the evidence.
 
 ## Hand check result, 2026-10-01 (staging, run for the owner by an AI browser agent): NOT PASSED
+
+_From before guest ordering (D156, 2026-10-10): check 1 then required signing in to order._
 
 | Check | Result |
 |---|---|
@@ -65,5 +67,7 @@ Record each step as Passed, Failed or Blocked with the checked revision and devi
 **Still to do before sign-off:** checks 1 (signed out, a real phone) and 4 by two people on two devices, after the 1102 fix.
 
 ## Hand check result, 2026-10-30 (staging, the owner): PASSED
+
+_Check 1 was the one written before guest ordering (D156): it signed in to order. A guest order from a real phone is [not proven yet](../not-proven-yet.md)._
 
 Checks 1 (table QR signed out, on a real phone) and 4 (Mark ready on two devices), the two left on 2026-10-01, reported working by the owner after the move to Workers Paid fixed Error 1102. With checks 2, 3 and 5 passed on 2026-10-01, every check has passed.
