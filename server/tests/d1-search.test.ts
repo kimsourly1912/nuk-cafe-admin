@@ -20,7 +20,7 @@ import { diningTables } from '#server/features/branches/branches.schema'
 import { jsonBytes, largestLayout } from '#server/tests/support/layouts'
 import { migrationFiles, addBranchStaff, createUser, ensureTenant, insertBranch, insertSoldLine, setPlan } from '#server/tests/support/db'
 import type { StaffListQuery } from '#shared/contracts/staff'
-import { auditEvents, branches, user } from '#server/db/tables'
+import { auditEvents, branches, organization, user } from '#server/db/tables'
 import { recordJobRun } from '#server/features/platform'
 import { allowSupport, endSupport, getCafeSupport, openSupportVisit, supportActor } from '#server/features/support'
 import { interleaved } from '#server/tests/support/interleave'
@@ -244,6 +244,24 @@ describe('searching on real D1', { timeout: 60_000, tags: ['slow'] }, () => {
       const page = await listTenants(db, { page: 1, pageSize: 20, search })
       expect(page.total, search).toBe(expected.get(search) ?? 0)
       expect(page.items, search).toHaveLength(expected.get(search) ?? 0)
+    }
+  })
+
+  it('ignores the zero-width spaces Khmer keyboards add, in the name and in the search (D183, D338)', async () => {
+    const [one, two] = ['កាហ្វេ', 'ទឹកដោះគោ']
+    const named = (name: string) => db.update(organization).set({ name }).where(eq(organization.id, theirs))
+    const found = async (search: string) => (await listTenants(db, { page: 1, pageSize: 20, search })).items.map(t => t.id)
+    try {
+      for (const name of [`${one}\u200B${two}`, `\uFEFF${one}${two}`, `${one}${two}`]) {
+        await named(name)
+        for (const search of [`${one}${two}`, `${one}\u200B${two}`, `${one}\uFEFF${two}\u200B`]) expect(await found(search), JSON.stringify([name, search])).toEqual([theirs])
+      }
+      // The joiners stay: they change what some Khmer text and emoji are.
+      await named(`${one}\u200D${two}`)
+      expect(await found(`${one}${two}`)).toEqual([])
+    }
+    finally {
+      await named('Other cafe')
     }
   })
 

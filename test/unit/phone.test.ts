@@ -13,6 +13,11 @@ describe('reading a phone number', () => {
     expect(parsePhone('9123 4567', 'HK')).toMatchObject({ ok: true, e164: '+85291234567', country: 'HK' })
   })
 
+  it('reads Khmer digits as 0 to 9 (D338)', () => {
+    expect(parsePhone('០១២ ៣៤៥ ៦៧៨', 'KH')).toMatchObject({ ok: true, e164: '+85512345678' })
+    expect(parsePhone('+៨៥៥ ៩៧ ១២៣៤ ៥៦៧')).toMatchObject({ ok: true, e164: '+855971234567' })
+  })
+
   it('takes a full number\'s own country over the chosen one: +, 00, or the code without +', () => {
     expect(parsePhone('+852 9123 4567', 'KH')).toMatchObject({ ok: true, country: 'HK', national: '91234567', local: '9123 4567' })
     expect(parsePhone('00855 12 345 678', 'HK')).toMatchObject({ ok: true, country: 'KH', e164: '+85512345678' })

@@ -13,6 +13,7 @@
  */
 import type { PhoneCountry } from '#shared/contracts/phone'
 import { parsePhone, PHONE_COUNTRIES, phoneCountryOf } from '#shared/contracts/phone'
+import { latinDigits } from '#shared/utils/text'
 
 defineOptions({ inheritAttrs: false })
 
@@ -44,8 +45,8 @@ function syncField() {
 
 /** A full number names its country: take it, and keep the local part in the field. */
 function onInput(raw: string) {
-  // Digits only, plus what a pasted number carries: a leading +, and spaces, dashes, dots and brackets.
-  const value = raw.replace(/[^\d+\s\-.()]/g, '').replace(/(?!^)\+/g, '')
+  // Digits only (Khmer ones as 0 to 9), plus what a pasted number carries: a leading +, and spaces, dashes, dots and brackets.
+  const value = latinDigits(raw).replace(/[^\d+\s\-.()]/g, '').replace(/(?!^)\+/g, '')
   number.value = value
   // A rejected key leaves the model as it was: the field must still drop it.
   if (value !== raw) void nextTick(syncField)

@@ -1,6 +1,7 @@
 import type { CountryCode } from 'libphonenumber-js/min'
 import { parsePhoneNumberFromString } from 'libphonenumber-js/min'
 import * as v from 'valibot'
+import { latinDigits } from '../utils/text'
 
 /**
  * Phone numbers (D127): stored in E.164 (`+85512345678`, ITU-T E.164: `+`, the country code, then
@@ -36,10 +37,10 @@ export type PhoneResult
 /**
  * Reads what a person typed or pasted: a local number for `country` (`012 345 678`, the leading 0
  * dropped), or a full one (`+855 12 345 678`, `00855…`, `855…`), whose country wins. Spaces, dashes,
- * dots and brackets are fine. Without `country`, only a full number (`+…`) is read: the server's case.
+ * dots and brackets are fine, and so are Khmer digits. Without `country`, only a full number (`+…`) is read: the server's case.
  */
 export function parsePhone(input: string, country?: PhoneCountry): PhoneResult {
-  const text = input.trim().replace(/^00(?=[1-9])/, '+')
+  const text = latinDigits(input).trim().replace(/^00(?=[1-9])/, '+')
   const parsed = parsePhoneNumberFromString(text, country ? { defaultCountry: country } : undefined)
   if (parsed && parsed.isValid()) {
     if (!isSupported(parsed.country)) return { ok: false, reason: 'unsupported', message: `Only ${supportedNames} numbers for now` }
