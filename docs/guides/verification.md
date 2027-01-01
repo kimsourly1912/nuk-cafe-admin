@@ -13,6 +13,8 @@ Every "done" item states how it was checked. Keep using these labels:
 - **real-API** (historical): exercised against the former Spring `dev-api.nukcafe.co`
 - **unverified**: written but not exercised
 
+None of these proves a real schedule, outside service or device. What still has to be seen for real is on [not proven yet](../not-proven-yet.md). Where possible, build test data from a real event, reply or message of the service (without secrets or personal data), not an invented one.
+
 ## How to verify
 
 ### Feature regression checks

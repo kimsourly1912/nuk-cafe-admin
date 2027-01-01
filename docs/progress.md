@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Dependency alerts, artifact actions and Not proven yet (2027-01-01)
+
+- [#473](https://github.com/kimsourly1912/nuk-cafe-admin/pull/473): the 22 open dependency advisories fixed; upload-artifact v7 and download-artifact v8 (Node 24); new living page [not proven yet](not-proven-yet.md). No migration. Not checked: a deploy with the new actions.
+
 ### The nightly backup's date (2027-01-01)
 
 - [#472](https://github.com/kimsourly1912/nuk-cafe-admin/pull/472): a scheduled backup takes its date from the schedule, not from Cloudflare's `event.timestamp`, which was earlier on 2026-12-31, so January 1's copies were not saved (D225). No migration. **After the merge: run Deploy backup**; only a run on January 1 (Cambodia) makes January's `monthly/` copy. Not checked: a real scheduled run.

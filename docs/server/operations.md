@@ -267,7 +267,7 @@ For production (8.2): note the bookmark before every migration (see Deploys); a 
 
 ### Nightly backups (D225)
 
-**Status (2026-11-03):** scheduled exports have repeatedly failed; PR #253 is a code repair, not evidence of a usable backup. Do not mark backups working until a real encrypted R2 object has been fully decrypted and restored into a separate test D1 database. Production deployment, manual triggering and access/restoration of real backup data require explicit owner approval.
+**Status:** what has been seen working, and what has not, is on [not proven yet](../not-proven-yet.md). Do not mark backups working until a real encrypted R2 object has been fully decrypted and restored into a separate test D1 database. Production deployment, manual triggering and access/restoration of real backup data require explicit owner approval.
 
 `angder-backup` (`ops/backup`), a Worker beside the app, runs a Cloudflare Workflow every night at **03:17 Cambodia time**: it exports production's D1 database as SQL, encrypts it with **age** for the owner's public key, and stores it in the R2 bucket **`angder-backups`**, for now **in the production account** (owner, 2026-10-29; [moving it later](#moving-the-backups-to-a-separate-account-later)):
 
