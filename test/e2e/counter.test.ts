@@ -985,6 +985,8 @@ describe('the counter', () => {
       expect(await confirm.isEnabled()).toBe(true)
       release.resolve(undefined)
       await toast(page, `Order ${number(first)} paid`).waitFor()
+      // The message covers Confirm payment, and a mouse resting on it keeps it there: click once it has left.
+      await toast(page, `Order ${number(first)} paid`).waitFor({ state: 'hidden' })
       expect(await nextPanel.isVisible()).toBe(true)
       await confirm.click()
       await toast(page, `Order ${number(second)} paid`).waitFor()

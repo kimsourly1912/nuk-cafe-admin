@@ -4,7 +4,7 @@
 
 ### Dependency alerts, artifact actions and Not proven yet (2027-01-01)
 
-- [#473](https://github.com/kimsourly1912/nuk-cafe-admin/pull/473): the 22 open dependency advisories fixed; upload-artifact v7 and download-artifact v8 (Node 24); new living page [not proven yet](not-proven-yet.md). No migration. Not checked: a deploy with the new actions.
+- [#473](https://github.com/kimsourly1912/nuk-cafe-admin/pull/473): the 22 open dependency advisories fixed; upload-artifact v7 and download-artifact v8 (Node 24); new living page [not proven yet](not-proven-yet.md). No migration. An old race in a counter browser test fixed. Not checked: a deploy with the new actions.
 
 ### The nightly backup's date (2027-01-01)
 
