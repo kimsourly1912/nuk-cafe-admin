@@ -31,6 +31,7 @@ await navigateTo(tenantPath(`/admin/add-ons/${group.id}`)) // /c/nuk/admin/add-o
 | Terms and Privacy (`/terms`, `/privacy`) | The platform's public pages, in the home page's header and footer (`SiteFrame`), server-rendered and cached like it. The words are the owner's, one file each in `app/features/platform/content/`; change `updated` with them. Linked from the footer, sign-up (new tab) and a cafe's account menu. The contact email is `NUXT_PUBLIC_CONTACT_EMAIL`; while it is empty the sentence says it will be added (`ContactSentence`) | e2e `legal.test.ts`, `html-validity.test.ts`, `accessibility.test.ts`; unit `legal.test.ts` |
 | An address from before cafe addresses (`/admin/…`, `/counter/…`, `/checkout`, `/orders/…`) | Not found (D221): they no longer redirect to a default cafe; production never had them | e2e `cafes.test.ts` |
 | A table's QR code | `/table/<token>` asks `/api/tables/<token>`, which names the cafe; the tab keeps the table and opens that cafe's menu | e2e `cafes.test.ts` |
+| A table scanned 4 hours ago or more (or saved without a time), still in this tab (D338) | Checkout asks "Are you still at Table 5?" and Place order waits: **Yes** counts 4 hours again, **Switch to pickup** forgets the table. The cart stays | e2e `shop-checkout.test.ts` |
 | A table scanned at another cafe or branch, still in this tab | Shown and used only at its own branch (branch ids are unique across cafes); the menu shows Pickup elsewhere | e2e `shop-checkout.test.ts` |
 | The account pages (no cafe in their address) | Return to `?redirect=` when it's a cafe's customer page or a table link (never a workspace, another site or a sign-in page); "Back to the menu" is that page's cafe, else the platform's page `/` (`useAccountHome`, D221). They read who is signed in from Better Auth's session (`useAccountSession`), never a cafe's `/shop/me`, which would make the person that cafe's member. Email links carry `?redirect=` back to the cafe | unit `account.test.ts`, e2e `shop-account.test.ts` |
 | A table QR that doesn't work | Says so; no link to any cafe's menu, since its cafe is unknown (D221) | e2e `shop-menu.test.ts` |
@@ -141,14 +142,15 @@ Source: `app/components/OfflineBanner.vue` (mounted in `app/app.vue`, so it show
 
 Tabs stay open all day while new builds are deployed (D149). Every tab asks every 5 minutes whether the deployed build is newer than its own (Nuxt's `builds/latest.json`, `experimental.checkOutdatedBuildInterval` in `nuxt.config.ts`).
 
-Source: `app/plugins/new-version.client.ts` (records Nuxt's `app:manifest:update` in `useNewVersion()`), `app/components/NewVersionBanner.vue` (mounted in `app/app.vue`), Nuxt's own chunk-reload plugin. E2E: `test/e2e/reliability.test.ts`.
+Source: `app/plugins/new-version.client.ts` (records Nuxt's `app:manifest:update` in `useNewVersion()`), `app/components/NewVersionBanner.vue` (mounted in `app/app.vue`), `app/middleware/00.new-version.global.ts` and `app/composables/usePageReload.ts`. They do what Nuxt's chunk-reload plugin did (off: `emitRouteChunkError: 'manual'`), after asking the server first (D338). E2E: `test/e2e/reliability.test.ts`.
 
 | Case | Behavior |
 |---|---|
 | A newer build deployed, in the admin, the counter or the platform console | "A new version of the app is ready" at the bottom, with **Reload** and **Later** (`role="status"`) |
 | Reload with unsaved input | The browser's "Leave site?" first (the leave guard) |
-| Later | Hidden for this page load |
-| The next move to another page (any route change, a filter in the URL too) | A full page load at that address (Nuxt's chunk-reload plugin, after the route guards: a dirty form is asked about first). A save still in flight gets the browser's "Leave site?" |
+| Later | Hidden for an hour, then shown again (D338) |
+| The next move to another page (any route change, a filter in the URL too) | A full page load at that address (after the route guards: a dirty form is asked about first). The same address at most once in 10 seconds, so it never loops. A save still in flight gets the browser's "Leave site?" |
+| The server doesn't answer within 5 seconds (`GET /api/health`; its 503 is an answer) when Reload is pressed, another page is opened or a page's file is gone | Nothing is loaded or asked: the page stays with what was typed, and a message says "Can't reach the server. You're still on this page. Try again when the connection is back." |
 | The customer site | Nothing shown: the next page loads the new build |
 | No newer build | Nothing; route changes stay in the app |
 | Offline at the same time | Both notices, stacked |
@@ -401,6 +403,9 @@ Tests: e2e `shop-tracking.test.ts` (on the seeded database: the counter moves th
 | A new order arrives | Its card is outlined with "New" for a minute and a short chime plays (unless muted in the user menu, kept in this browser; a browser may block sound until the first tap) |
 | "Pay by" | From the server's clock (the queue carries it); amber in the last 5 minutes; past it, the order leaves the queue (the server refuses its payment) |
 | Take payment: amount received less than the total | "Short by $x"; Confirm waits. Nothing typed means exact |
+| Cash USD with a riel rate (D338) | The change is whole dollars plus riel ("$1 + ៛3,100", "$1.75" smaller under it), the cents rounded up to ៛100. **And riel (៛)** adds riel to the dollars; what's still short is then in riel. Saved as `cash_usd` for the full total. Without a rate: dollars and cents |
+| When the riel rate was set | The time and the person's name; with the date when that wasn't today on the branch's clock |
+| A long customer name | Cut with an ellipsis on a card and in the panel; the page keeps the whole text for a screen reader |
 | Cash in riel | The total at the rate in force, rounded up to ៛100; no rate set: a warning, take dollars or KHQR |
 | KHQR (once an admin set it up, D130) | A QR made by the server for this order: the total, "Order 042" and the minutes left by the server's clock; USD or riel when both are offered. Expired: it fades and New QR makes another; Confirm stays (the customer may have paid at the last second) |
 | KHQR with the automatic check (a Bakong token saved, D131) | The panel asks the server every 5 seconds until 5 minutes after the QR expired. Paid as asked: recorded as this cashier and the panel closes. Something else arrived (wrong amount or account, or the order was paid another way): said on the panel, nothing recorded. Bakong unavailable or rate limited: said on the panel, Confirm by hand meanwhile |
@@ -413,7 +418,7 @@ Tests: e2e `shop-tracking.test.ts` (on the seeded database: the counter moves th
 | Session lost (401) | Back to `/counter/sign-in?redirect=…`; the previous person's data is cleared (the session boundary) |
 | Phones | One list at a time, as tabs with counts; the order full screen; the cancel dialog a bottom sheet |
 | Finished today (`/counter/<branchId>/finished`, D117) | Today's business day (from 4:00 in the branch's zone) completed and cancelled orders, the most recently finished first; the queue's switch shows the count ("Finished today (24)"). Read again when a counter command changes an order and on return to the tab; no timer. Read only |
-| Finished today: an order opened | Beside the list from `lg`, a side panel below, full screen on phones: items, why it was cancelled (the staff's note included) and who returned the money, each step with who took it (first names; "automatically" for the 30-minute expiry) |
+| Finished today: an order opened | Beside the list from `lg`, a side panel below, full screen on phones: items, why it was cancelled (the staff's note included) and who returned the money, each step with who took it (whole names, D338; "automatically" for the 30-minute expiry) |
 | `?order=` for an order no longer in the queue (Telegram's Open order) | Goes to Finished today with that order open (any of the branch's orders, even another day's); the link leaves the URL |
 | The branch opens or closes while a counter page is open | The queue's refresh carries it: the badge, "Closed now · Opens …" and **Pause online orders** follow within 10 seconds. The header on Sold out and Finished today reads the open status and the pause every 30 seconds |
 | Pause online orders (D199) | Managers and owners (`branch:pause`): **Pause online orders** in the header's menu (off while the branch is closed): 15 minutes, 30 minutes, 1 hour or until closing, with an optional reason; never past closing (a branch closed meanwhile is refused in the dialog, the choice kept). Orders already placed carry on. Everyone at the counter sees a badge in the header and a banner over the queue (who paused and why), refreshed with the board, so another tablet's pause shows within 10 seconds; **Resume online orders** in the menu, or **Resume now** on the banner (both by `branch:pause`, so an owner who is also the branch's staff has them), takes orders again. Customers see the branch as not taking online orders until the time shown |

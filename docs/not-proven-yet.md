@@ -17,6 +17,8 @@
 | A receipt on paper | The receipt printer | Nothing to test yet: the app prints [reports](plans/reports.md) through the browser, not order receipts. Once it does, print a real order's receipt and compare it with the order | Owner | |
 | The counter on a real tablet | A real tablet | Take an order from payment to Completed, then lose and regain the connection with an order open. The [shift check](plans/release-check.md#shift-check-before-production-promotion) has the steps | Owner | |
 | Angder's logo as the icon of an installed app (D337) | iPhone or iPad, Android | Install a cafe's counter: the home screen shows the whole cup and saucer, nothing cut off. An app installed before may need to be installed again | Owner | |
+| Khmer typed on a real phone (D338) | A Khmer keyboard on iPhone and on Android | Find a menu item with a Khmer name by typing part of it, type a Khmer name at checkout, and type a phone number with Khmer digits: the item is found, the counter shows the name, the number is accepted | Owner | |
+| Sign-in from a link opened in Facebook and in Telegram (D338) | Facebook, Telegram, Google | On iPhone and Android, open the cafe's link from a Facebook post and from a Telegram message, then **Sign in**. Facebook: the note with **Copy link** shows, and the copied link opens in Chrome or Safari, where Google works. Telegram: either the same note, or Google's button and it works | Owner | |
 
 ## Proven
 

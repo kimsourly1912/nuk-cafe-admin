@@ -959,6 +959,44 @@ describe('dine-in', () => {
     await button(page, 'Order type: Table K01').waitFor()
   })
 
+  it('a table scanned 4 hours ago is asked about before an order; the cart stays either way (D338)', async () => {
+    const { page } = await open(`/table/${seed.openTableToken}`)
+    await addToOrder(page, 'Banana Bread')
+    /** As if the tab had stayed open: the saved scan, without its time or older. */
+    const scanned = (hoursAgo: number | null) => page.evaluate((hours) => {
+      const { scannedAt: _, ...table } = JSON.parse(sessionStorage.getItem('nuk-cafe:table')!) as Record<string, unknown>
+      sessionStorage.setItem('nuk-cafe:table', JSON.stringify(hours === null ? table : { ...table, scannedAt: Date.now() - hours * 3_600_000 }))
+    }, hoursAgo)
+    const question = page.getByRole('alert').filter({ hasText: 'Are you still at Table T01?' })
+    const place = button(page, 'Place order · $2.25')
+
+    // Two hours: nothing is asked.
+    await scanned(2)
+    await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
+    await page.getByLabel('Your name').fill('Long lunch guest')
+    await expect.poll(() => place.isEnabled()).toBe(true)
+    expect(await question.count()).toBe(0)
+
+    // Saved by an earlier version, without a time: old.
+    await scanned(null)
+    await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
+    await question.waitFor()
+    await page.getByText('Banana Bread', { exact: true }).waitFor()
+    await expect.poll(() => place.isDisabled()).toBe(true)
+    await question.getByRole('button', { name: 'Yes', exact: true }).click()
+    await question.waitFor({ state: 'hidden' })
+    await expect.poll(() => place.isEnabled()).toBe(true)
+    expect(await page.evaluate(() => Date.now() - JSON.parse(sessionStorage.getItem('nuk-cafe:table')!).scannedAt)).toBeLessThan(60_000)
+
+    await scanned(5)
+    await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
+    await question.getByRole('button', { name: 'Switch to pickup' }).click()
+    await page.getByText('Pickup at Riverside', { exact: true }).waitFor()
+    await question.waitFor({ state: 'hidden' })
+    await page.getByText('Banana Bread', { exact: true }).waitFor()
+    await expect.poll(() => place.isEnabled()).toBe(true)
+  })
+
   it('offers retry on a temporary placement failure and keeps the scanned table', async () => {
     const { page } = await open(`/table/${seed.openTableToken}`)
     await addToOrder(page, 'Banana Bread')

@@ -45,5 +45,8 @@ export const REFUND_DAYS = 30
  * 2026-09-29). $8.75 at 4,100 = ៛35,875 → ៛35,900. Integer arithmetic only.
  */
 export function toRiel(amountMinor: number, khrPerUsd: number): number {
-  return Math.floor((amountMinor * khrPerUsd + 9_999) / 10_000) * 100
+  return roundUpRiel(amountMinor * khrPerUsd)
 }
+
+/** Hundredths of a riel (cents × rate) as riel, rounded up to 100. Whole numbers only. */
+export const roundUpRiel = (hundredths: number) => Math.floor((hundredths + 9_999) / 10_000) * 100

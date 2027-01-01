@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CounterOrder } from '#shared/contracts/orders'
 import { ApiError } from '~/utils/api-error'
-import { changeDue, commandFailure, firstName, itemCount, itemNames, lastUpdatedText, matchesSearch, orderTypeText, payBySoon, queueLongStale, queueTitle, repeatedNumbers, rielQuickAmounts, settlesEarlierTry, timeAgo, trackQueueOrders, usdQuickAmounts } from '../utils/counter'
+import { changeDue, commandFailure, customerName, dollarChangeText, dollarsReceived, itemCount, itemNames, lastUpdatedText, matchesSearch, orderTypeText, payBySoon, queueLongStale, queueTitle, rateSetText, repeatedNumbers, rielQuickAmounts, settlesEarlierTry, timeAgo, trackQueueOrders, usdQuickAmounts } from '../utils/counter'
 
 const order = (over: Partial<CounterOrder> = {}): CounterOrder => ({
   id: 'o1', version: 1, pickupNumber: 42, businessDate: '2026-09-29', status: 'awaiting_payment', orderType: 'pickup', table: null,
@@ -54,11 +54,12 @@ describe('counter order alerts', () => {
 })
 
 describe('what a card says (D102)', () => {
-  it('number, type, first name, items', () => {
+  it('number, type, the customer\'s whole name (D338), items', () => {
     expect(orderTypeText(order())).toBe('Pickup')
     expect(orderTypeText(order({ orderType: 'dine_in', table: { label: 'T01' } }))).toBe('Dine-in · Table T01')
     expect(orderTypeText(order({ orderType: 'dine_in', table: { label: 'Table 4' } }))).toBe('Dine-in · Table 4')
-    expect(firstName('Sokha Chan')).toBe('Sokha')
+    expect(customerName(' Chan Sokha ')).toBe('Chan Sokha')
+    expect(customerName(' ')).toBe('Customer')
     expect(itemCount(order())).toBe('3 items')
     expect(itemNames(order())).toBe('Iced Latte, Banana Bread')
   })
@@ -99,6 +100,59 @@ describe('money at the counter', () => {
     expect(changeDue(725, null)).toEqual({ kind: 'exact' })
     expect(changeDue(725, 1000)).toEqual({ kind: 'change', amount: 275 })
     expect(changeDue(725, 500)).toEqual({ kind: 'short', amount: 225 })
+  })
+})
+
+describe('cash in dollars at a riel rate: no US coins (D338)', () => {
+  const due = (usdMinor: number | null, riel: number | null, totalMinor = 725) => dollarsReceived({ totalMinor, usdMinor, riel, khrPerUsd: 4100 })
+  const change = (...given: Parameters<typeof due>) => {
+    const result = due(...given)
+    return result.kind === 'change' ? dollarChangeText(result.change) : result
+  }
+
+  it('exact: nothing typed, the dollars, or dollars and riel together', () => {
+    expect(due(null, null)).toEqual({ kind: 'exact' })
+    expect(due(725, null)).toEqual({ kind: 'exact' })
+    // $0.25 × 4,100 = ៛1,025 → ៛1,100.
+    expect(due(700, 1100)).toEqual({ kind: 'exact' })
+  })
+
+  it('short: in dollars, or in riel once riel is given too', () => {
+    expect(due(500, null)).toEqual({ kind: 'short', amount: 225, currency: 'USD' })
+    expect(due(500, 0)).toEqual({ kind: 'short', amount: 225, currency: 'USD' })
+    // $2.25 is ៛9,300.
+    expect(due(500, 9000)).toEqual({ kind: 'short', amount: 300, currency: 'KHR' })
+    expect(due(null, 10_000)).toEqual({ kind: 'short', amount: 19_800, currency: 'KHR' })
+  })
+
+  it('over: whole dollars plus riel, the cents rounded up to ៛100 as a riel payment is', () => {
+    // $1.75: $1 and $0.75 × 4,100 = ៛3,075 → ៛3,100.
+    expect(due(900, null)).toEqual({ kind: 'change', change: { dollars: 1, riel: 3100, minor: 175 } })
+    expect(change(900, null)).toBe('$1 + ៛3,100')
+    expect(change(1025, null)).toBe('$3')
+    expect(change(200_025, null)).toBe('$1,993')
+  })
+
+  it('over with both currencies', () => {
+    // $2.25 is ៛9,300 of the ៛10,000.
+    expect(change(500, 10_000)).toBe('៛700')
+    expect(change(null, 40_000)).toBe('$2 + ៛2,000')
+    // The dollars already cover it: $0.75 (៛3,075) and the ៛2,000 back.
+    expect(change(800, 2000)).toBe('$1 + ៛1,000')
+  })
+
+  it('only riel left, and cents worth a whole dollar once rounded up', () => {
+    expect(change(800, null)).toBe('៛3,100')
+    expect(change(726, null)).toBe('៛100')
+    // $0.99 × 4,100 = ៛4,059 → ៛4,100, which is a dollar.
+    expect(due(824, null)).toEqual({ kind: 'change', change: { dollars: 1, riel: 0, minor: 99 } })
+  })
+
+  it('a rate set today has its time; an older one its date too, on the branch\'s day', () => {
+    const rate = { effectiveFrom: '2026-09-29T16:30:00.000Z', setBy: { name: 'Keo Sophea' } }
+    // 11:30 PM in Phnom Penh; 40 minutes later it's the next day there.
+    expect(rateSetText(rate, at('16:50'), 'Asia/Phnom_Penh')).toMatch(/^rate set 11:30\s?PM by Keo Sophea$/)
+    expect(rateSetText(rate, at('17:10'), 'Asia/Phnom_Penh')).toMatch(/^rate set .*29.*11:30\s?PM by Keo Sophea$/)
   })
 })
 

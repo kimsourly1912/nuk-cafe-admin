@@ -5,8 +5,10 @@
  *
  * - **To pay:** the method (Cash USD · Cash riel · KHQR, "Payment starts preparation"). Cash: the
  *   amount received with quick amounts and the change to give (nothing typed = exact; less = short,
- *   and Confirm waits). Riel: the total at the rate in force, rounded up to ៛100, and when the rate
- *   was set. KHQR: once an admin set it up (step 10.15, D130), a QR made for this order with its
+ *   and Confirm waits). With a riel rate, dollars can be paid partly in riel ("And riel") and the
+ *   change is whole dollars plus riel: no US coins in Cambodia (D338). Both only work the change out;
+ *   what is saved is the full total in dollars. Riel: the total at the rate in force, rounded up to
+ *   ៛100, and when the rate was set. KHQR: once an admin set it up (step 10.15, D130), a QR made for this order with its
  *   total and number (`CounterKhqr`), in dollars or riel; otherwise the customer scans the counter's
  *   printed KHQR. Either way the cashier checks the bank app, then confirms, with an optional
  *   reference. "Confirm payment · $7.25".
@@ -28,10 +30,10 @@ import { savingsOf, toRiel } from '#shared/contracts/order-values'
 import type { useCounterActions } from '../composables/useCounterActions'
 import type { CounterAttempt } from '../composables/useCounterAttempts'
 import { useCounterAttempts } from '../composables/useCounterAttempts'
-import type { Change, CommandFailure } from '../utils/counter'
+import type { CommandFailure } from '../utils/counter'
 import { khqrAmountText, khqrReceivedText } from '../utils/khqr'
 import CounterKhqr from './CounterKhqr.vue'
-import { changeDue, commandFailure, firstName, orderNumber, orderTypeText, PAYMENT_METHOD_LABELS, paymentText, rielQuickAmounts, settlesEarlierTry, usdQuickAmounts } from '../utils/counter'
+import { changeDue, commandFailure, customerName, dollarChangeText, dollarsReceived, orderNumber, orderTypeText, PAYMENT_METHOD_LABELS, paymentText, rateSetText, rielQuickAmounts, settlesEarlierTry, usdQuickAmounts } from '../utils/counter'
 
 const props = defineProps<{
   actions: ReturnType<typeof useCounterActions>
@@ -40,6 +42,9 @@ const props = defineProps<{
   orderId: string | null
   branchId: string
   khrRate: ExchangeRate | null
+  /** The branch's zone and the time by the server's clock: whether the rate was set today. */
+  timeZone: string | undefined
+  now: number
   reloadOrder: (orderId: string) => Promise<OrderStatus | undefined>
   /** KHQR at the counter: the currencies offered, or `null` while it isn't set up (D130). */
   khqr: { currencies: KhqrCurrency[], automaticCheck: boolean } | null
@@ -59,6 +64,8 @@ const toast = useToast()
 // --- The payment form ---
 const method = ref<PaymentMethod>('cash_usd')
 const receivedUsd = ref<number | null>(null)
+/** Riel given with the dollars (Cash USD, "And riel"). */
+const receivedRiel = ref<number | null>(null)
 const receivedKhr = ref<number | null>(null)
 const reference = ref('')
 /** The QR on screen (KHQR set up), which the payment names. */
@@ -77,6 +84,7 @@ watch([() => props.branchId, () => props.orderId], () => {
   const sent = attempts.get(props.orderId ?? undefined)?.input
   method.value = sent?.method ?? 'cash_usd'
   receivedUsd.value = null
+  receivedRiel.value = null
   receivedKhr.value = null
   reference.value = sent?.method === 'khqr' ? sent.reference ?? '' : ''
   khqrCharge.value = null
@@ -109,7 +117,7 @@ const isShown = (order: CounterOrder) => !disposed && open.value && props.order?
 const changedMeanwhile = computed(() => {
   const order = props.order
   if (!order || seenStatus.value === null || order.status === seenStatus.value) return null
-  if (order.status === 'preparing') return order.payment ? `Paid meanwhile by ${firstName(order.payment.collectedBy.name)}: it's being prepared.` : 'Paid meanwhile: it\'s being prepared.'
+  if (order.status === 'preparing') return order.payment ? `Paid meanwhile by ${order.payment.collectedBy.name}: it's being prepared.` : 'Paid meanwhile: it\'s being prepared.'
   if (order.status === 'ready') return 'Marked ready meanwhile.'
   if (order.status === 'completed') return 'Completed meanwhile.'
   if (order.status === 'cancelled') return 'Cancelled meanwhile.'
@@ -152,12 +160,27 @@ const deadlineMessage = computed(() => {
 
 const methodItems = (Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map(value => ({ label: PAYMENT_METHOD_LABELS[value], value }))
 
-const change = computed<Change>(() => {
-  if (method.value === 'cash_usd') return changeDue(totalMinor.value, receivedUsd.value === null ? null : toMinor(receivedUsd.value))
-  if (method.value === 'cash_khr' && totalKhr.value !== null) return changeDue(totalKhr.value, receivedKhr.value)
-  return { kind: 'exact' }
+/** What the change box says; `inDollars`: the plain amount under whole dollars and riel. */
+type ChangeShown = { kind: 'exact' } | { kind: 'change' | 'short', label: string, text: string, inDollars?: string }
+const change = computed<ChangeShown>(() => {
+  const usdMinor = receivedUsd.value === null ? null : toMinor(receivedUsd.value)
+  if (method.value === 'cash_usd' && props.khrRate) {
+    const due = dollarsReceived({ totalMinor: totalMinor.value, usdMinor, riel: receivedRiel.value, khrPerUsd: props.khrRate.khrPerUsd })
+    if (due.kind === 'exact') return due
+    if (due.kind === 'short') return { kind: 'short', label: 'Short by', text: due.currency === 'KHR' ? formatRiel(due.amount) : formatMinor(due.amount) }
+    const { minor, dollars } = due.change
+    return { kind: 'change', label: 'Change', text: dollarChangeText(due.change), inDollars: minor === dollars * 100 ? undefined : formatMinor(minor) }
+  }
+  const inRiel = method.value === 'cash_khr'
+  if (method.value === 'khqr' || (inRiel && totalKhr.value === null)) return { kind: 'exact' }
+  const due = inRiel ? changeDue(totalKhr.value!, receivedKhr.value) : changeDue(totalMinor.value, usdMinor)
+  if (due.kind === 'exact') return due
+  return { kind: due.kind, label: due.kind === 'short' ? 'Short by' : `Change (${inRiel ? 'riel' : 'USD'})`, text: inRiel ? formatRiel(due.amount) : formatMinor(due.amount) }
 })
-const formatAmount = (amount: number) => (method.value === 'cash_khr' ? formatRiel(amount) : formatMinor(amount))
+function takeExactDollars() {
+  receivedUsd.value = null
+  receivedRiel.value = null
+}
 
 const body = computed<PayOrderInput | null>(() => {
   const order = props.order
@@ -320,9 +343,13 @@ const busy = computed(() => (props.order ? props.actions.isBusy(props.order) : f
       </span>
     </template>
     <template #description>
-      <span v-if="order">
-        {{ firstName(order.customer.name) }} · placed {{ formatTime(order.placedAt) }}
-        <span v-if="showBusinessDate"> · Business day · {{ order.businessDate }}</span>
+      <span
+        v-if="order"
+        class="flex flex-wrap gap-x-1"
+      >
+        <span class="max-w-full truncate">{{ customerName(order.customer.name) }}</span>
+        <span>· placed {{ formatTime(order.placedAt) }}</span>
+        <span v-if="showBusinessDate">· Business day · {{ order.businessDate }}</span>
       </span>
     </template>
 
@@ -434,7 +461,7 @@ const busy = computed(() => (props.order ? props.actions.isBusy(props.order) : f
                 :step="0.25"
                 :step-snapping="false"
                 :format-options="{ style: 'currency', currency: 'USD' }"
-                placeholder="Exact"
+                :placeholder="khrRate && receivedRiel ? '$0.00' : 'Exact'"
                 :disabled="submitting || paymentExpired"
                 class="w-full"
               />
@@ -454,9 +481,23 @@ const busy = computed(() => (props.order ? props.actions.isBusy(props.order) : f
                 color="neutral"
                 variant="outline"
                 :disabled="submitting || paymentExpired"
-                @click="receivedUsd = null"
+                @click="takeExactDollars"
               />
             </div>
+            <UFormField
+              v-if="khrRate"
+              label="And riel (៛)"
+              hint="Optional"
+              :help="`At ${formatRiel(khrRate.khrPerUsd)} · ${rateSetText(khrRate, now, timeZone)}`"
+            >
+              <UInputNumber
+                v-model="receivedRiel"
+                :min="0"
+                :step="100"
+                :disabled="submitting || paymentExpired"
+                class="w-full"
+              />
+            </UFormField>
           </template>
 
           <template v-else-if="method === 'cash_khr'">
@@ -474,7 +515,7 @@ const busy = computed(() => (props.order ? props.actions.isBusy(props.order) : f
                   {{ formatMinor(order.totalMinor) }} × {{ formatRiel(khrRate.khrPerUsd) }} = <span class="font-semibold">{{ formatRiel(totalKhr!) }}</span>
                 </p>
                 <p class="text-muted">
-                  Rounded up to ៛100 · rate set {{ formatTime(khrRate.effectiveFrom) }} by {{ firstName(khrRate.setBy.name) }}
+                  Rounded up to ៛100 · {{ rateSetText(khrRate, now, timeZone) }}
                 </p>
               </div>
               <UFormField label="Amount received (៛)">
@@ -545,19 +586,25 @@ const busy = computed(() => (props.order ? props.actions.isBusy(props.order) : f
           </template>
 
           <div
-            v-if="method !== 'khqr' && change.kind !== 'exact'"
+            v-if="change.kind !== 'exact'"
             class="rounded-md p-3"
             :class="change.kind === 'short' ? 'bg-error/10' : 'bg-elevated'"
             role="status"
           >
             <p class="text-sm text-muted">
-              {{ change.kind === 'short' ? 'Short by' : `Change (${method === 'cash_khr' ? 'riel' : 'USD'})` }}
+              {{ change.label }}
             </p>
             <p
               class="text-3xl font-semibold"
               :class="change.kind === 'short' ? 'text-error' : 'text-highlighted'"
             >
-              {{ formatAmount(change.amount) }}
+              {{ change.text }}
+            </p>
+            <p
+              v-if="change.inDollars"
+              class="text-sm text-muted"
+            >
+              {{ change.inDollars }}
             </p>
           </div>
         </section>

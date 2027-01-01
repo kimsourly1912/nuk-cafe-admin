@@ -1,8 +1,10 @@
 import { refDebounced, useIntervalFn } from '@vueuse/core'
 import type { CheckoutQuote, Order } from '#shared/contracts/orders'
+import { trimInvisible } from '#shared/utils/text'
 import { useAccountActions, useCustomerAccount } from '~/features/account'
 import type { CheckoutFailure, PriceChange } from '../utils/checkout'
 import { checkoutRetrySeconds, orderLines, placeFailure, priceChange } from '../utils/checkout'
+import { shouldAskTable } from '../utils/table'
 import { checkoutFingerprint, useCheckoutAttempt } from './useCheckoutAttempt'
 import { useOrderSource } from './useOrderSource'
 import { useCart, useOrderingStatus, useShopBranch, useTableContext } from './useShopMenu'
@@ -41,9 +43,16 @@ export function useCheckout(guestName: Ref<string>) {
   watch(() => (cart.lines.value.length ? branchId.value : undefined), (id) => {
     if (id) heldBranchId.value = id
   }, { immediate: true, flush: 'sync' })
-  const { table, clearTable } = useTableContext()
+  const { table, clearTable, keepTable } = useTableContext()
   /** The table only counts at its own branch. */
   const tableHere = computed(() => (table.value && table.value.branchId === branchId.value ? table.value : null))
+  const tableClock = ref(Date.now())
+  const readTableClock = () => {
+    tableClock.value = Date.now()
+  }
+  useIntervalFn(readTableClock, 30_000)
+  /** Scanned hours ago (D338): no order for it until the customer says they're still there. */
+  const askTable = computed(() => Boolean(tableHere.value && shouldAskTable(tableHere.value, tableClock.value)))
 
   const quoteBody = computed(() => (branchId.value && cart.lines.value.length
     ? { branchId: branchId.value, lines: orderLines(cart.lines.value, { withNotes: false }) }
@@ -133,7 +142,7 @@ export function useCheckout(guestName: Ref<string>) {
   function placementInput(body: NonNullable<typeof placeBody.value>) {
     const source = orderSource.current()
     return {
-      ...(account.value ? body : { ...body, guestName: guestName.value.trim() }),
+      ...(account.value ? body : { ...body, guestName: trimInvisible(guestName.value) }),
       ...(source ? { source } : {}),
     }
   }
@@ -204,6 +213,9 @@ export function useCheckout(guestName: Ref<string>) {
   /** Places the order. Resolves to it, or returns `null` if placement cannot continue. */
   async function place(): Promise<Order | null> {
     if (placing.value || placed.value || !known.value || Date.now() < waitUntil.value || failure.value?.kind === 'keyConflict') return null
+    // A phone that slept may not have asked yet.
+    readTableClock()
+    if (askTable.value) return null
     // The last refusal stays on screen while placing again: clearing it here would collapse the
     // banner and shift the page, then bring it back when the server refuses again. It is replaced
     // by the next refusal, or dropped on success or when the page's state moves on.
@@ -317,6 +329,8 @@ export function useCheckout(guestName: Ref<string>) {
     cart,
     table: tableHere,
     clearTable,
+    askTable,
+    keepTable,
     quote,
     quoteSettling,
     waitSeconds,

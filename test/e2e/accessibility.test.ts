@@ -78,7 +78,7 @@ async function mockLongQueue(page: Page) {
     payment: null,
   })))
   await page.route('**/api/c/nuk/counter/*/orders', route => route.fulfill({
-    json: { orders, khrRate: null, khqr: null, pause: { branchId: seed.openBranchId, pausedUntil: null, reason: null, pausedByName: null }, opening: { openNow: true, closesInMinutes: null, nextOpening: null }, branchLocked: false, serverTime: new Date(now).toISOString(), finishedToday: 0 } satisfies CounterQueue,
+    json: { orders, khrRate: null, timeZone: 'Asia/Phnom_Penh', khqr: null, pause: { branchId: seed.openBranchId, pausedUntil: null, reason: null, pausedByName: null }, opening: { openNow: true, closesInMinutes: null, nextOpening: null }, branchLocked: false, serverTime: new Date(now).toISOString(), finishedToday: 0 } satisfies CounterQueue,
   }))
 }
 

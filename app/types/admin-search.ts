@@ -1,3 +1,4 @@
+import { foldText } from '~/utils/text'
 import type { ApiFetchOptions } from '~/utils/api-fetch'
 
 /**
@@ -27,8 +28,7 @@ export interface AdminSearchSource {
 /** The search results each source shows at most. */
 export const ADMIN_SEARCH_LIMIT = 6
 
-/** Whether `name` contains what was typed, ignoring case and accents. */
+/** Whether `name` contains what was typed, ignoring case, accents and zero-width spaces. */
 export function matchesSearch(name: string, term: string) {
-  const fold = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
-  return fold(name).includes(fold(term.trim()))
+  return foldText(name).includes(foldText(term).trim())
 }

@@ -4033,3 +4033,17 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Context:** the platform had a name (D232) but no logo. Its pages showed generic icons, and the tab and installed apps showed a placeholder cup that D204 meant to replace.
 - **Decision** (owner): a coffee cup with a lotus whose middle petal is a coffee bean. Two drawings: a one-colour mark for small sizes (`<PlatformLogo>` beside the name Angder, and the favicon) and the full drawing for the installed apps' icons, the same for every cafe (D204).
 - **Consequences:** cafes keep their own logos; `<CafeLogo>` and its coffee icon without one don't change. An app already installed can keep its old icon until the browser updates it or it is installed again. [How to redraw the icons](plans/installable-app.md#icons).
+
+### D338: Ready for the first cafe in Cambodia (2027-01-01)
+
+- **Context:** reading the code before the first real cafe found small gaps: a release could replace an open counter with the browser's offline page, Khmer keyboards add characters nobody sees, and the counter gave change in US coins.
+- **Decision** (owner; changes D97, D102, D127, D141, D149, D183 in the parts named):
+  - **A new version loads only when the server answers** (`GET /api/health`, 5 seconds). Otherwise the page stays, with what was typed, and says so. Our plugin does this in place of Nuxt's chunk reload. **Later** lasts an hour. A release still accepts requests from pages opened before it.
+  - **Khmer text:** searches ignore U+200B and U+FEFF on both sides, never the joiners U+200C and U+200D. A name needs one visible character. Phone numbers take Khmer digits.
+  - **Names at the counter are whole**, customers' and staff's. Telegram and the admin's reports keep first names (R3).
+  - **Cash USD with a riel rate:** the change is whole dollars plus riel, the cents rounded up to ៛100 as a riel payment is (`toRiel`), and riel can be added to the dollars. Cents that round up to a whole dollar are given as that dollar. What is saved doesn't change: `cash_usd` for the full total. A rate not set today, on the branch's day, shows its date.
+  - **Google's button** gives way to a note and **Copy link** in browsers built into other apps, where Google refuses to sign in. When unsure, the button shows.
+  - **A scanned table** is asked about after 4 hours, before an order. The cart stays either way.
+  - **No promise of points** until they exist (closes QV2).
+- **Alternatives:** saving the riel part of a mixed payment: a change to the payment record and its returns, for later if the cafe needs it. A table that ends by itself: a long visit would become a pickup order without anyone noticing.
+- **Consequences:** price and riel number fields still refuse Khmer digits: Nuxt UI's number field drops them before our code sees them, and there is no one shared place to change. The server doesn't know a scan's age, so the question is a help, not a guard. No migration.

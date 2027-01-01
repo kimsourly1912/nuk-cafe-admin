@@ -45,7 +45,7 @@ export function soldOutRows(menu: PublicMenu, list: SoldOutList | null): SoldOut
           categoryName: top.name,
           soldOut: list ? Boolean(off) : variation.soldOut,
           since: off?.updatedAt ?? null,
-          by: off?.updatedByName?.trim().split(/\s+/)[0] ?? null,
+          by: off?.updatedByName?.trim() || null,
         })
       }
     }

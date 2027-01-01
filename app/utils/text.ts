@@ -1,3 +1,5 @@
+import { withoutZeroWidthSpaces } from '#shared/utils/text'
+
 /**
  * Short list for confirmations and summaries: "Coffee, Tea, Latte and 3 more".
  */
@@ -17,3 +19,6 @@ export function changeText(current: number, previous: number): { text: string, u
   const percent = Math.round(((current - previous) / previous) * 100)
   return { text: `${percent > 0 ? '+' : percent < 0 ? '−' : ''}${Math.abs(percent)}%`, up: percent >= 0 }
 }
+
+/** Text for a search: without case, accents ("Café" matches "cafe") or zero-width spaces, which Khmer keyboards add unseen. */
+export const foldText = (text: string) => withoutZeroWidthSpaces(text.normalize('NFD').replace(/\p{Diacritic}/gu, '')).toLowerCase()

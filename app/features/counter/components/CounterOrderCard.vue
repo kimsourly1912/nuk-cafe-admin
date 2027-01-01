@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * One order on the counter's board (D102, D269): the big number and the total, then who and where
- * (the customer's first name, pickup or the table), the items (two lines, so a narrow column still
+ * (the customer's whole name, pickup or the table), the items (two lines, so a narrow column still
  * says what to make), the time since it was placed and, while unpaid, the time to pay by (a warning
  * badge in the last 5 minutes). One action: Take payment (opens the order), Mark ready, or Complete.
  * The number and name open the order. The column says the status, so the card carries no color of
@@ -9,7 +9,7 @@
  * (the owner's review).
  */
 import type { CounterOrder } from '#shared/contracts/orders'
-import { firstName, itemCount, itemNames, orderNumber, orderTypeText, payBySoon, timeAgo } from '../utils/counter'
+import { customerName, itemCount, itemNames, orderNumber, orderTypeText, payBySoon, timeAgo } from '../utils/counter'
 
 const props = defineProps<{
   order: CounterOrder
@@ -68,7 +68,7 @@ const action = computed(() => {
         class="mt-1"
       />
       <p class="mt-1 truncate text-sm font-medium text-highlighted">
-        {{ firstName(order.customer.name) }}
+        {{ customerName(order.customer.name) }}
       </p>
       <p class="text-sm break-words text-muted">
         {{ orderTypeText(order) }}

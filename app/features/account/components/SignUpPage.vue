@@ -14,6 +14,7 @@ import { useAccountHome } from '../composables/useAccountHome'
 import AccountAside from './AccountAside.vue'
 import AccountFrame from './AccountFrame.vue'
 import FormErrorAlert from './FormErrorAlert.vue'
+import GoogleSignInOption from './GoogleSignInOption.vue'
 import PasswordInput from './PasswordInput.vue'
 import { useAccountProviders } from '../composables/useAccountProviders'
 import { REQUEST_CAFE_PATH } from '~/utils/account-cafes'
@@ -123,7 +124,7 @@ function restart(message?: string) {
   <AccountFrame
     v-else
     title="Create an account"
-    :description="cafeRequest ? 'Create an account to request a cafe. We’ll email you a verification link.' : 'Order ahead and collect points. It takes a minute.'"
+    :description="cafeRequest ? 'Create an account to request a cafe. We’ll email you a verification link.' : 'Order ahead. It takes a minute.'"
     :aside="aside"
     height="tall"
     :back="{ label: accountBackLabel(home), to: home }"
@@ -154,7 +155,7 @@ function restart(message?: string) {
         :error="providersError"
         @retry="refreshProviders()"
       />
-      <GoogleSignInButton
+      <GoogleSignInOption
         :enabled="googleEnabled"
         :disabled="saving"
         :pending="googlePopup.pending.value"

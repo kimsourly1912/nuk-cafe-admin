@@ -1,11 +1,11 @@
 import { formatRecordedPayment } from '~/utils/money'
 import type { CancelReason, CounterOrder, CounterOrderHistory, CounterTimelineStep } from '#shared/contracts/orders'
 import { formatTime } from '~/utils/date-format'
-import { firstName, PAYMENT_METHOD_LABELS } from './counter'
+import { PAYMENT_METHOD_LABELS } from './counter'
 
 /**
  * "Finished today" (step 10.2, D117, the owner's frames): what a row and the order panel say about
- * an order that left the queue. Staff are named by first name, like the rest of the counter. Read only.
+ * an order that left the queue. Names are whole, like the rest of the counter (D338). Read only.
  */
 
 /** Telegram can open history before cancellation runs or after a late payment is recovered. */
@@ -46,7 +46,7 @@ const REASONS: Record<CancelReason, string> = {
 }
 
 const byText = (step: Pick<CounterTimelineStep, 'by'>) =>
-  step.by.kind === 'staff' ? `by ${firstName(step.by.name ?? 'staff')}` : step.by.kind === 'customer' ? `by the customer (${step.by.name})` : 'automatically'
+  step.by.kind === 'staff' ? `by ${step.by.name ?? 'staff'}` : step.by.kind === 'customer' ? `by the customer (${step.by.name})` : 'automatically'
 
 /**
  * The cancellation card: who and why ("Cancelled by Sophea: item unavailable", "Cancelled by the
@@ -59,10 +59,10 @@ export function cancellationSummary(history: CounterOrderHistory): { title: stri
     ? 'Not paid in 30 minutes'
     : step.by.kind === 'customer'
       ? 'Cancelled by the customer'
-      : `Cancelled by ${firstName(step.by.name ?? 'staff')}: ${REASONS[step.reason ?? 'other']}`
+      : `Cancelled by ${step.by.name ?? 'staff'}: ${REASONS[step.reason ?? 'other']}`
   const payment = history.order.payment
   const returned = payment?.returnMethod && payment.returnedAt
-    ? `${formatRecordedPayment(payment)} returned ${payment.returnMethod === 'cash' ? 'in cash' : 'by KHQR'}${history.returnedBy ? ` by ${firstName(history.returnedBy)}` : ''} at ${formatTime(payment.returnedAt)}`
+    ? `${formatRecordedPayment(payment)} returned ${payment.returnMethod === 'cash' ? 'in cash' : 'by KHQR'}${history.returnedBy ? ` by ${history.returnedBy}` : ''} at ${formatTime(payment.returnedAt)}`
     : null
   return { title, note: step.note, returned }
 }
@@ -87,7 +87,7 @@ export function timelineItems(history: CounterOrderHistory): TimelineItem[] {
     return { label: STEP_LABELS[step.toStatus], at: step.at, detail }
   })
   if (payment?.returnMethod && payment.returnedAt) {
-    items.push({ label: payment.returnMethod === 'cash' ? 'Cash returned' : 'Returned by KHQR', at: payment.returnedAt, detail: history.returnedBy ? `by ${firstName(history.returnedBy)}` : '' })
+    items.push({ label: payment.returnMethod === 'cash' ? 'Cash returned' : 'Returned by KHQR', at: payment.returnedAt, detail: history.returnedBy ? `by ${history.returnedBy}` : '' })
   }
   return items.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
 }

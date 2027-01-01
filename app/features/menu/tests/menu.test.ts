@@ -74,6 +74,8 @@ describe('menu sections and search', () => {
     expect(searchMenu(sections, 'steeped')[0]!.path).toBe('Coffee → Iced')
     expect(searchMenu(sections, 'croiss')[0]!.path).toBe('Bakery')
     expect(searchMenu(sections, '  ')).toEqual([])
+    expect(searchMenu(sections, '\u200B')).toEqual([])
+    expect(searchMenu(sections, 'l\u200Bat\uFEFF')[0]!.items.map(i => i.id)).toEqual(['latte'])
     const cafe = menuSections({ ...menu, categories: [{ ...menu.categories[1]!, items: [item('c', { name: 'Café au lait' })] }] })
     expect(searchMenu(cafe, 'cafe au')).toHaveLength(1)
   })
@@ -91,6 +93,10 @@ describe('menu sections and search', () => {
     ['Cafe\u0301 latte', 'cafe', 'Cafe\u0301'],
     ['កា Latte', 'ក', 'កា'],
     ['☕ កាហ្វេ', 'tea', ''],
+    // Khmer keyboards add a zero-width space between words (D338): in the name, in the search, or both.
+    ['កាហ្វេ\u200Bទឹកដោះគោ Latte', 'កាហ្វេទឹក', 'កាហ្វេ\u200Bទឹក'],
+    ['កាហ្វេទឹកដោះគោ', 'កាហ្វេ\u200Bទឹក', 'កាហ្វេទឹក'],
+    ['\uFEFFកាហ្វេ\u200B Latte', 'latte', 'Latte'],
   ])('keeps the original name %s intact when highlighting %s', (name, query, expected) => {
     const parts = highlightParts(name, query)
     expect(parts.map(part => part.text).join('')).toBe(name)

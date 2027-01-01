@@ -1,7 +1,8 @@
-import { formatRecordedPayment } from '~/utils/money'
-import type { CounterOrder, CounterPayment, OrderStatus, PaymentMethod } from '#shared/contracts/orders'
+import { formatRecordedPayment, formatRiel } from '~/utils/money'
+import type { CounterOrder, CounterPayment, ExchangeRate, OrderStatus, PaymentMethod } from '#shared/contracts/orders'
+import { roundUpRiel, toRiel } from '#shared/contracts/order-values'
 import { ApiError } from '~/utils/api-error'
-import { formatTime } from '~/utils/date-format'
+import { formatDate, formatDateTime, formatTime } from '~/utils/date-format'
 
 /**
  * The counter's pure rules (step 6.3b, D102): the board's columns, what a card says, the change
@@ -35,8 +36,8 @@ export function orderTypeText(order: Pick<CounterOrder, 'orderType' | 'table'>):
   return `Dine-in · ${/^table\b/i.test(order.table.label) ? order.table.label : `Table ${order.table.label}`}`
 }
 
-/** The customer's first name ("Sokha" for "Sokha Chan"): enough to call out at the counter. */
-export const firstName = (name: string) => name.trim().split(/\s+/)[0] || 'Customer'
+/** The customer's whole name (D338): Cambodian names put the family name first, so one word fits many people. */
+export const customerName = (name: string) => name.trim() || 'Customer'
 
 /** "2 items", counting quantities. */
 export function itemCount(order: Pick<CounterOrder, 'lines'>): string {
@@ -154,6 +155,57 @@ export function changeDue(total: number, received: number | null | undefined): C
   return received > total ? { kind: 'change', amount: received - total } : { kind: 'short', amount: total - received }
 }
 
+/** Change as it is handed over: whole dollars and riel; `minor` is the same in cents. */
+export interface DollarChange { dollars: number, riel: number, minor: number }
+
+export type DollarsReceived
+  = | { kind: 'exact' }
+    | { kind: 'change', change: DollarChange }
+    | { kind: 'short', amount: number, currency: 'USD' | 'KHR' }
+
+/** `surplus` in hundredths of a riel. Riel that round up to a whole dollar are given as that dollar. */
+function dollarChange(surplus: number, khrPerUsd: number): DollarChange {
+  const perDollar = khrPerUsd * 100
+  const dollars = Math.floor(surplus / perDollar)
+  const riel = roundUpRiel(surplus - dollars * perDollar)
+  const minor = Math.floor(surplus / khrPerUsd)
+  return riel >= khrPerUsd ? { dollars: dollars + 1, riel: 0, minor } : { dollars, riel, minor }
+}
+
+/**
+ * Cash in dollars at a riel rate (D338): what to give back without US coins, or what's short.
+ * Nothing typed means the exact amount. With riel too, what the dollars don't cover is due in riel,
+ * rounded up like a riel payment (`toRiel`). Whole numbers only: cents × rate is hundredths of a riel.
+ */
+export function dollarsReceived(options: { totalMinor: number, usdMinor: number | null, riel: number | null, khrPerUsd: number }): DollarsReceived {
+  const { totalMinor, usdMinor, khrPerUsd } = options
+  const riel = options.riel ?? 0
+  if (usdMinor === null && !riel) return { kind: 'exact' }
+  const owedMinor = totalMinor - (usdMinor ?? 0)
+  if (owedMinor > 0) {
+    if (!riel) return { kind: 'short', amount: owedMinor, currency: 'USD' }
+    const over = riel - toRiel(owedMinor, khrPerUsd)
+    if (over < 0) return { kind: 'short', amount: -over, currency: 'KHR' }
+    return over ? { kind: 'change', change: dollarChange(over * 100, khrPerUsd) } : { kind: 'exact' }
+  }
+  const surplus = -owedMinor * khrPerUsd + riel * 100
+  return surplus ? { kind: 'change', change: dollarChange(surplus, khrPerUsd) } : { kind: 'exact' }
+}
+
+/** "$1 + ៛3,100", "$2" or "៛3,100". */
+export function dollarChangeText(change: DollarChange): string {
+  const dollars = change.dollars ? `$${change.dollars.toLocaleString('en-US')}` : ''
+  const riel = change.riel ? formatRiel(change.riel) : ''
+  return [dollars, riel].filter(Boolean).join(' + ')
+}
+
+/** "rate set 10:20 AM by Sophea Keo"; with its date when that wasn't today, on the branch's clock. */
+export function rateSetText(rate: Pick<ExchangeRate, 'effectiveFrom' | 'setBy'>, now: number, timeZone?: string): string {
+  const today = formatDate(rate.effectiveFrom, { timeZone }) === formatDate(now, { timeZone })
+  const at = today ? formatTime(rate.effectiveFrom, { timeZone }) : formatDateTime(rate.effectiveFrom, { timeZone })
+  return `rate set ${at} by ${rate.setBy.name}`
+}
+
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   cash_usd: 'Cash USD',
   cash_khr: 'Cash riel',
@@ -163,7 +215,7 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
 /** "Paid 10:20 AM by Sophea · Cash riel ៛29,800". */
 export function paymentText(payment: CounterPayment): string {
   const amount = formatRecordedPayment(payment)
-  return `Paid ${formatTime(payment.collectedAt)} by ${firstName(payment.collectedBy.name)} · ${PAYMENT_METHOD_LABELS[payment.method]} ${amount}`
+  return `Paid ${formatTime(payment.collectedAt)} by ${payment.collectedBy.name} · ${PAYMENT_METHOD_LABELS[payment.method]} ${amount}`
 }
 
 /**

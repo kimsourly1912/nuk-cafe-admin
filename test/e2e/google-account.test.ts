@@ -33,6 +33,28 @@ describe('Google account page fallback', () => {
     }
   })
 
+  it.each(['/sign-in', '/sign-up'])('%s inside Facebook\'s browser says where Google works, with the link to copy (D338)', async (path) => {
+    const page = await createPage()
+    await asNewVisitor(page)
+    await enableGoogle(page)
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22F76 [FBAN/FBIOS;FBAV/517.0.0.40.108]' })
+      Object.defineProperty(navigator, 'clipboard', { value: undefined })
+      document.addEventListener('copy', () => {
+        (window as { copied?: string }).copied = String(getSelection()) || (document.activeElement as HTMLTextAreaElement).value
+      })
+    })
+    const address = url(`${path}?redirect=/c/nuk/checkout`)
+    await page.goto(address, { waitUntil: 'hydration' })
+    await page.getByText('Google sign-in doesn\'t work inside this app. Open this page in Chrome or Safari, or use your email.', { exact: true }).waitFor()
+    expect(await page.getByRole('button', { name: 'Continue with Google' }).count()).toBe(0)
+    await page.getByRole('button', { name: 'Copy link' }).click()
+    await page.getByRole('button', { name: 'Copied' }).waitFor()
+    expect(await page.evaluate(() => (window as { copied?: string }).copied)).toBe(address)
+    // Email still works.
+    await page.getByLabel('Email', { exact: true }).fill('person@example.com')
+  })
+
   it('explains an unverified account conflict and retains the original cafe redirect', async () => {
     const page = await createPage()
     await asNewVisitor(page)

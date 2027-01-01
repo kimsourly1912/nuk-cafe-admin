@@ -5,6 +5,7 @@ import { cafeSlugParam, counterPath, deleteAtVersion, idempotencyErrors, idempot
 import { ORDER_SOURCES } from './marketing'
 import { orderReadyAlertSchema, orderReadyLinkSchema } from './notifications'
 import { promotionTagSchema } from './menu-promotions'
+import { trimInvisible } from '../utils/text'
 import { BRANCH_LOCKED } from './plan-values'
 import { CANCEL_NOTE_MAX, GUEST_NAME_MAX, LINE_MAX_QUANTITY, LINE_NOTE_MAX, ORDER_MAX_LINES } from './order-values'
 
@@ -170,7 +171,7 @@ export const placeOrderSchema = v.strictObject({
     v.maxLength(ORDER_MAX_LINES),
   )),
   /** A guest's name for the counter to call (D156); required from a guest, ignored from an account. */
-  guestName: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1, 'Enter your name'), v.maxLength(GUEST_NAME_MAX, `At most ${GUEST_NAME_MAX} characters`))),
+  guestName: v.optional(v.pipe(v.string(), v.transform(trimInvisible), v.minLength(1, 'Enter your name'), v.maxLength(GUEST_NAME_MAX, `At most ${GUEST_NAME_MAX} characters`))),
   /** Where the customer came from: a channel post's link (`?src=telegram`, M2a, D164). */
   source: v.optional(v.picklist(ORDER_SOURCES)),
 })
@@ -659,6 +660,8 @@ export const exchangeRateSchema = v.object({
 export const counterQueueSchema = v.object({
   orders: v.array(counterOrderSchema),
   khrRate: v.nullable(exchangeRateSchema),
+  /** The branch's IANA zone: whether the rate was set today (D338). */
+  timeZone: v.string(),
   /**
    * KHQR at the counter (step 10.15): the currencies offered, and whether the server asks Bakong
    * whether a QR was paid (10.15b, D131); `null` while it isn't set up.
@@ -687,7 +690,7 @@ export const counterFinishedOrdersSchema = v.object({
 /** Who took a step: nobody (the system, e.g. the 30-minute expiry), the customer, or a staff member. */
 export const counterStepActorSchema = v.object({
   kind: v.picklist(['system', 'customer', 'staff']),
-  /** The staff member's name, or the customer's first name; `null` for the system. */
+  /** The staff member's name, or the customer's (whole at the counter, first name in the admin's reports); `null` for the system. */
   name: nullableString,
 })
 

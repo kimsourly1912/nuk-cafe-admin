@@ -5,7 +5,7 @@
  * back), and the timeline with who took each step. A missing queue entry can still be active.
  */
 import type { CounterOrderHistory } from '#shared/contracts/orders'
-import { orderNumber, orderTypeText, firstName } from '../utils/counter'
+import { orderNumber, orderTypeText, customerName } from '../utils/counter'
 import { cancellationSummary, historyBadge, timelineItems } from '../utils/finished'
 
 const props = defineProps<{
@@ -44,17 +44,18 @@ const steps = computed(() => (props.history ? timelineItems(props.history) : [])
 
       <template v-else-if="order && history">
         <div class="flex items-start justify-between gap-3">
-          <div>
+          <div class="min-w-0">
             <h2 class="text-2xl font-semibold text-highlighted">
               Order {{ orderNumber(order) }}
             </h2>
-            <p class="text-muted">
-              {{ orderTypeText(order) }} · {{ firstName(order.customer.name) }}
+            <p class="truncate text-muted">
+              {{ orderTypeText(order) }} · {{ customerName(order.customer.name) }}
             </p>
           </div>
           <UBadge
             v-bind="historyBadge(order)"
             variant="subtle"
+            class="shrink-0"
           />
         </div>
 

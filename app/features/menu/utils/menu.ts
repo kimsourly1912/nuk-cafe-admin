@@ -1,4 +1,5 @@
 import type { PublicMenu, PublicMenuItem } from '#shared/contracts/public-menu'
+import { foldText } from '~/utils/text'
 
 /**
  * How the customer menu reads (D93): main categories as sections (the flat tabs scroll to them),
@@ -80,9 +81,6 @@ export function priceOf(item: PublicMenuItem) {
 
 // --- Search ---
 
-/** Case- and accent-insensitive text for matching ("Café" matches "cafe"). */
-const fold = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
-
 export interface SearchGroup {
   /** "Coffee" or "Coffee → Hot". */
   path: string
@@ -91,9 +89,9 @@ export interface SearchGroup {
 
 /** Items whose name or description contains the query, grouped by where they are on the menu. */
 export function searchMenu(sections: MenuSection[], query: string): SearchGroup[] {
-  const needle = fold(query.trim())
+  const needle = foldText(query).trim()
   if (!needle) return []
-  const matches = (item: PublicMenuItem) => fold(item.name).includes(needle) || fold(item.description).includes(needle)
+  const matches = (item: PublicMenuItem) => foldText(item.name).includes(needle) || foldText(item.description).includes(needle)
   const groups: SearchGroup[] = []
   for (const section of sections) {
     const own = section.items.filter(matches)
@@ -110,9 +108,9 @@ const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('km'
 
 /** Match the same folded text as searchMenu, but keep each displayed character intact. */
 export function highlightParts(text: string, query: string): { text: string, match: boolean }[] {
-  const needle = fold(query.trim())
+  const needle = foldText(query).trim()
   if (!needle) return [{ text, match: false }]
-  const folded = fold(text)
+  const folded = foldText(text)
   let at = folded.indexOf(needle)
   if (at === -1) return [{ text, match: false }]
 
@@ -123,7 +121,7 @@ export function highlightParts(text: string, query: string): { text: string, mat
   let offset = 0
   for (const unit of graphemes?.segment(text) ?? text) {
     const segment = typeof unit === 'string' ? unit : unit.segment
-    const end = offset + fold(segment).length
+    const end = offset + foldText(segment).length
     while (at !== -1 && at + needle.length <= offset) {
       at = folded.indexOf(needle, at + needle.length)
     }

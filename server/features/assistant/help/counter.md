@@ -13,7 +13,7 @@ Branch staff, managers and admins use the **counter app** at `/counter` (its own
 ## The queue
 
 - After sign-in, choose the branch (it opens straight away when you work at only one).
-- Three columns, **To pay**, **Preparing**, **Ready** (tabs with counts on a phone). Each card shows the number, pickup or table, the customer's first name, the items, the total and how long ago it was placed. "Pay by" turns amber in the last 5 minutes.
+- Three columns, **To pay**, **Preparing**, **Ready** (tabs with counts on a phone). Each card shows the number, pickup or table, the customer's name (cut with … when there's no room), the items, the total and how long ago it was placed. "Pay by" turns amber in the last 5 minutes.
 - New orders are marked **New** for a minute with a chime. Mute the chime in the user menu.
 - Someone who works at more than one cafe finds **Another cafe** in the user menu: it opens **Your cafes**, where each cafe's counter (and admin, for an owner) opens fresh.
 - **Switch person** in the user menu hands a shared tablet to the next person: it signs you out and shows the counter's sign-in; once they sign in, the counter opens on the same branch page (if they work there). Nothing locks on its own, so the queue stays on screen; sign out or switch person before you leave the tablet.
@@ -24,18 +24,18 @@ Branch staff, managers and admins use the **counter app** at `/counter` (its own
 - If the connection drops, the cards stay and a notice says **The queue may be out of date** with the time it last loaded. New orders appear again once the connection is back; it keeps trying every 10 seconds. After 2 minutes the notice turns red (**The queue isn't updating: check the connection**), the tab shows ⚠ and a warning sound plays once.
 - After the page loads, the browser keeps sound off until someone taps the screen. The counter says **Sound is off until you tap the screen**: press **Turn on sound** (or tap anywhere) so the new-order chime plays.
 - Swiping down or sideways doesn't reload or leave the counter.
-- After the app is updated, a notice says **A new version of the app is ready**. Press **Reload** when you have a moment, or **Later**: it updates by itself the next time you open another page.
+- After the app is updated, a notice says **A new version of the app is ready**. Press **Reload** when you have a moment, or **Later** (it comes back after an hour): it updates by itself the next time you open another page. Without a connection, the counter stays on the page you have open and says **Can't reach the server**; try again when the connection is back.
 
 ## Take payment
 
 1. Open the order in **To pay** and press **Take payment**.
 2. Choose the **Payment method**:
-   - **Cash USD**: enter **Amount received (USD)** (or tap a quick amount, or **Exact**). The change to give back shows, or how much is short.
-   - **Cash riel**: the total in riel at the rate set on Admin → Payments, rounded up to ៛100. Enter **Amount received (៛)**.
+   - **Cash USD**: enter **Amount received (USD)** (or tap a quick amount, or **Exact**). The change to give back shows, or how much is short. With a riel rate set, the change is whole dollars plus riel, for example **$1 + ៛3,100**, with the same amount in dollars under it. When the customer pays partly in riel, enter it in **And riel (៛)**. The payment is saved as Cash USD for the full total.
+   - **Cash riel**: the total in riel at the rate set on Admin → Payments, rounded up to ៛100. Under it: when the rate was set and by whom, with the date when that wasn't today. Enter **Amount received (៛)**.
    - **KHQR**: when an admin has set it up, a QR for this order appears with the amount, "Order 042" and the minutes left; with dollars and riel both offered, choose **US dollars** or **Riel**. The customer scans it with their banking app. If the QR expires while the order still accepts payment, press **New QR**. Otherwise, ask the customer to scan the counter's printed KHQR and pay the total. Either way, confirm only after the payment appears in your bank app. **Transaction reference** is optional. When the automatic check with Bakong is on, the panel says **Waiting for the payment** under the QR: once the customer pays, the payment is recorded by itself and the panel closes ("Order 042 paid"). You can confirm by hand until the order deadline.
 3. Press **Confirm payment**. The order moves to Preparing.
 
-If another cashier pays or moves the order while you have it open, the panel says so (for example "Paid meanwhile by Sophea") and shows the next step only after you press **OK**.
+If another cashier pays or moves the order while you have it open, the panel says so (for example "Paid meanwhile by Sophea Keo") and shows the next step only after you press **OK**.
 
 When the 30 minutes to pay are over, new manual cash and KHQR confirmations stop, even if the queue still shows the order. If a KHQR confirmation lost its reply, use **Check payment** to check that original request. Do not ask for another payment. Automatic Bakong checks can still find money already sent. If you open another order while a payment is still being confirmed, a successful response shows the paid order number and leaves the current panel open.
 
@@ -55,7 +55,7 @@ A ready or completed order can't be cancelled here: give the money back, then th
 Switch from **Queue** to **Finished today (24)** at the top to see today's orders that are already completed or cancelled, newest first. Today means the cafe's business day, which starts at 4:00 AM.
 
 - Search by order number or name, and use **All**, **Completed** or **Cancelled**.
-- Each row shows when it finished, pickup or table, the customer's first name, the items, the total and how it was paid ("Cash USD · Returned" when the money went back, "Unpaid" when it was never paid).
+- Each row shows when it finished, pickup or table, the customer's name, the items, the total and how it was paid ("Cash USD · Returned" when the money went back, "Unpaid" when it was never paid).
 - Click the order number (tap the row on a phone) to see its items, why it was cancelled (with the staff's note and who returned the money), and a timeline of every step with who did it.
 - It's read only: nothing here changes an order. Older days are in the admin's **Reports → Order history**.
 - Telegram's **Open order** opens history when the order is missing from the queue. Around the payment deadline, **Awaiting payment** can appear before cancellation is recorded. Use **Refresh status** to check again. If a payment comes through and the order is **Preparing** or **Ready**, use **Open in queue**.

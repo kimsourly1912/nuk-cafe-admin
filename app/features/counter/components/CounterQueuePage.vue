@@ -384,6 +384,8 @@ useSeoMeta({ robots: 'noindex' })
       :order-id="selectedId"
       :branch-id="branchId"
       :khr-rate="queue?.khrRate ?? null"
+      :time-zone="queue?.timeZone"
+      :now="now"
       :khqr="queue?.khqr ?? null"
       :server-offset="serverOffset"
       :reload-order="reloadOrder"

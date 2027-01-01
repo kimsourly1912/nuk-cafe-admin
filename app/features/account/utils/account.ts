@@ -16,8 +16,8 @@ export const ACCOUNT_PATHS = {
 
 /** The words in the picture panel beside each account page's card (`AccountAside`, D97 follow-up). */
 export const ACCOUNT_ASIDES = {
-  signUp: { title: 'Create your account', text: 'Order your favorite drinks ahead and collect points.' },
-  signIn: { title: 'Welcome back', text: 'Sign in to your account to order ahead and collect points.' },
+  signUp: { title: 'Create your account', text: 'Order your favorite drinks ahead.' },
+  signIn: { title: 'Welcome back', text: 'Sign in to your account to order ahead.' },
   forgotPassword: { title: 'Reset your password', text: 'We\'ll send a link to help you create a new password.' },
   resetPassword: { title: 'Create a new password', text: 'Choose a strong password to keep your account secure.' },
 } as const

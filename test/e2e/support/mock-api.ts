@@ -163,6 +163,8 @@ export const DEFAULT_HANDLERS: Record<string, MockHandler> = {
   // Better Auth's client plugin reads the session once at startup; the app itself uses /admin/me.
   'GET /auth/get-session': () => null,
   'GET /account/providers': () => ({ google: false }),
+  // Asked before the app loads a page again by itself (D338).
+  'GET /api/health': () => ({ status: 'ok' }),
   'POST /auth/sign-out': () => ({ success: true }),
   // The new-password checklist's leaked-password check (D210): nothing leaked unless a test says so.
   'GET /password-ranges/{prefix}': () => ({ suffixes: [] }),
