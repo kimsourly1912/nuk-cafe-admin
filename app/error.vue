@@ -13,6 +13,7 @@ import { classifyError, errorCopy, ErrorView } from '~/features/errors'
 const props = defineProps<{ error: NuxtError }>()
 
 const route = useRoute()
+useCustomerMark()
 const slug = splitTenantUrl(route.path)?.slug
 const kind = computed(() => classifyError(props.error, slug))
 // A paused cafe's profile still answers, so its page names it. No cafe in the address: none (D221).

@@ -25,3 +25,34 @@ export function isTextEntry(element: FocusTarget | null | undefined): boolean {
   if (element.isContentEditable) return true
   return element.getAttribute('role') === 'spinbutton'
 }
+
+/** One scroll container's own inline padding, and what each bar at its end needs. */
+interface BottomRoom { padding: string, scrollPadding: string, bars: Map<string, number> }
+const rooms = new WeakMap<HTMLElement, BottomRoom>()
+
+/**
+ * Makes room at the end of a scroll container for a bar fixed over it, so the last content is never
+ * under it. Several bars add up, and may come and go in any order (an action bar above the page's
+ * navigation, D339); the container's own padding returns with the last one. `null`: the bar is gone.
+ */
+export function setBottomRoom(container: HTMLElement, bar: string, height: number | null) {
+  let room = rooms.get(container)
+  if (!room) {
+    if (height === null) return
+    room = { padding: container.style.paddingBottom, scrollPadding: container.style.scrollPaddingBottom, bars: new Map() }
+    rooms.set(container, room)
+  }
+  if (height === null) room.bars.delete(bar)
+  else room.bars.set(bar, height)
+
+  container.style.paddingBottom = room.padding
+  container.style.scrollPaddingBottom = room.scrollPadding
+  if (!room.bars.size) {
+    rooms.delete(container)
+    return
+  }
+  const total = [...room.bars.values()].reduce((sum, value) => sum + value, 0)
+  // The container's own padding (Nuxt UI's, per width) plus the bars.
+  container.style.paddingBottom = `calc(${getComputedStyle(container).paddingBottom} + ${total}px)`
+  container.style.scrollPaddingBottom = `${total}px`
+}

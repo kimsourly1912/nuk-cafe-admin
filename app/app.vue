@@ -21,7 +21,10 @@ const siteName = computed(() => {
 // The workspaces' tabs stay open all day: they're offered a new build when one is deployed (D149).
 // The customer site just loads it on the next page change.
 // The counter's panels keep Confirm payment and the next step at the bottom, where messages show by default.
-const toaster = computed(() => (isCounterPath(route.path) ? { position: 'top-center' as const } : undefined))
+const toaster = computed(() => (isCounterPath(route.path)
+  ? { position: 'top-center' as const }
+  // Above a phone's bottom bars, never over them (D339).
+  : { ui: { viewport: 'phone:bottom-[calc(1rem+var(--bottom-bars,0px))]' } }))
 const isWorkspace = computed(() => isAdminPath(route.path) || isCounterPath(route.path) || isPlatformPath(route.path))
 const rechecking = useState('session-identity:rechecking', () => false)
 // A workspace page whose session just ended (expired, signed out in another tab) is on its way to
@@ -44,6 +47,7 @@ const sessionEnded = computed(() => {
 // The counter and the admin install as the cafe's own apps (D202): each links its manifest. The
 // customer site and the platform console don't.
 const slug = useOptionalTenantSlug()
+useCustomerMark()
 const colorMode = useColorMode()
 const installable = computed<Workspace | null>(() => isCounterPath(route.path) ? 'counter' : isAdminPath(route.path) ? 'admin' : null)
 
@@ -83,7 +87,7 @@ useHead(computed(() => {
       <NuxtPage v-else />
     </NuxtLayout>
     <!-- Bottom center, stacked: the cafe's new address (D319) and the update notice in the workspaces (D149), the offline notice everywhere. -->
-    <div class="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4">
+    <div class="pointer-events-none fixed inset-x-0 bottom-4 phone:bottom-[calc(1rem+var(--bottom-bars,0px))] z-50 flex flex-col items-center gap-2 px-4">
       <CafeMovedBanner />
       <NewVersionBanner v-if="isWorkspace" />
       <OfflineBanner />

@@ -1,6 +1,6 @@
 import type { ApiFetchOptions } from '~/utils/api-fetch'
 import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
-import type { CustomerOrders, Order } from '#shared/contracts/orders'
+import type { CustomerOrders, Order, OrderStatus } from '#shared/contracts/orders'
 import { isInProgress } from '../utils/order'
 
 /** How often an order in progress is read again while its page is visible (D114, like the counter, D102). */
@@ -8,6 +8,32 @@ export const ORDER_REFRESH_MS = 10_000
 
 /** Past orders shown at first, and added by each "Load more". */
 export const PAST_PAGE_SIZE = 20
+
+/** What the phone's bottom bar says about the orders in progress. */
+export type OrdersSignal = 'ready' | 'progress' | null
+
+/**
+ * The orders in progress as last read, for the dot in the phone's bottom bar (D339). Whoever reads the
+ * list or one order leaves it here (`note…`); the bar only looks, so it never makes a request.
+ */
+export function useOrdersSignal() {
+  const statuses = useState<Record<string, OrderStatus>>('orders:signal', () => ({}))
+  const signal = computed<OrdersSignal>(() => {
+    const open = Object.values(statuses.value)
+    return open.includes('ready') ? 'ready' : open.length ? 'progress' : null
+  })
+  function noteList(list: CustomerOrders) {
+    statuses.value = Object.fromEntries(list.inProgress.map(order => [order.id, order.status]))
+  }
+  function noteOrder(order: Pick<Order, 'id' | 'status'>) {
+    const others = Object.entries(statuses.value).filter(([id]) => id !== order.id)
+    statuses.value = Object.fromEntries(isInProgress(order.status) ? [...others, [order.id, order.status]] : others)
+  }
+  function clear() {
+    statuses.value = {}
+  }
+  return { signal, noteList, noteOrder, clear }
+}
 
 /**
  * Polls `refresh` every 10 seconds while the tab is visible and `active` holds; the data-freshness
@@ -33,8 +59,11 @@ export function useOrderTracking(id: MaybeRefOrGetter<string>) {
     { server: false },
   )
   const updatedAt = ref<number | null>(null)
+  const { noteOrder } = useOrdersSignal()
   watch(() => query.data.value, (order) => {
-    if (order) updatedAt.value = Date.now()
+    if (!order) return
+    updatedAt.value = Date.now()
+    noteOrder(order)
   })
   usePolling(() => Boolean(query.data.value && isInProgress(query.data.value.status)), () => query.pending.value, query.refresh)
   return { ...query, updatedAt }
@@ -51,6 +80,8 @@ export function useCustomerOrders(options: { poll?: boolean, pages?: Ref<number>
     request => loadPages(pages.value, request),
     { server: false },
   )
+  const { noteList } = useOrdersSignal()
+  watch(() => query.data.value, list => list && noteList(list), { immediate: true })
   if (poll) usePolling(() => Boolean(query.data.value?.inProgress.length), () => query.pending.value, query.refresh)
   return query
 }

@@ -11,6 +11,9 @@
  *   `pinned` sticks to the bottom of the panel (place it last in the body), `hidden` isn't shown (the
  *   page has the action elsewhere, e.g. in the navbar).
  * - **Only one bar shows at a time**: the most recently opened one.
+ * - **`nav`** (D339): the page's own navigation instead of actions, a `<nav>` on phones only, always at
+ *   the very bottom. An action bar sits above it. Both step aside for the keyboard, and their height
+ *   together is `--bottom-bars`, which messages and notices stay above.
  *
  * `max-lg:m-0`: a parent's `space-y-*` margin would otherwise lift the fixed bar off the bottom edge.
  * It adds no colors, radius, shadows or button styles of its own beyond Nuxt UI's surface tokens.
@@ -28,14 +31,15 @@ const props = withDefaults(defineProps<{
   label: string
   open?: boolean
   expanded?: 'inline' | 'pinned' | 'hidden'
-}>(), { open: true, expanded: 'inline' })
+  nav?: boolean
+}>(), { open: true, expanded: 'inline', nav: false })
 
 const id = useId()
 const { isExpanded } = useLayoutContext()
 
-// One bar at a time, app-wide: the last one that wants to show wins.
+// One bar at a time, app-wide: the last one that wants to show wins. The navigation isn't one of them.
 const stack = useState<string[]>('bottom-action-bar:stack', () => [])
-const wants = computed(() => props.open && !(isExpanded.value && props.expanded === 'hidden'))
+const wants = computed(() => props.open && !props.nav && !(isExpanded.value && props.expanded === 'hidden'))
 function leave() {
   stack.value = stack.value.filter(entry => entry !== id)
 }
@@ -44,10 +48,10 @@ watch(wants, (want) => {
   if (want) stack.value = [...stack.value, id]
 }, { immediate: true })
 onBeforeUnmount(leave)
-const active = computed(() => stack.value.at(-1) === id)
+const active = computed(() => (props.nav ? props.open : stack.value.at(-1) === id))
 
 const bar = useTemplateRef<HTMLElement>('bar')
-const fixed = computed(() => !isExpanded.value)
+const fixed = computed(() => props.nav || !isExpanded.value)
 
 // An on-screen keyboard: a text field outside the bar has focus.
 const typing = ref(false)
@@ -75,8 +79,8 @@ const shown = computed(() => active.value && !(fixed.value && typing.value))
 // While it's fixed, its scroll container makes room for it. The room stays while the bar steps aside
 // for the keyboard (height 0), so the content doesn't jump under the user's finger.
 const { height } = useElementSize(bar, undefined, { box: 'border-box' })
-/** The container while the bar makes room in it, with its own inline styles (restored later). */
-let room: { container: HTMLElement, padding: string, scrollPadding: string } | undefined
+/** The container the bar makes room in, while it does. */
+let container: HTMLElement | undefined
 
 function scrollContainerOf(element: HTMLElement) {
   for (let node = element.parentElement; node; node = node.parentElement) {
@@ -85,45 +89,57 @@ function scrollContainerOf(element: HTMLElement) {
   return document.scrollingElement instanceof HTMLElement ? document.scrollingElement : undefined
 }
 function releaseRoom() {
-  if (!room) return
-  room.container.style.paddingBottom = room.padding
-  room.container.style.scrollPaddingBottom = room.scrollPadding
-  room = undefined
+  if (container) setBottomRoom(container, id, null)
+  container = undefined
 }
 function makeRoom(barHeight: number) {
   if (!bar.value) return
-  if (!room) {
-    const container = scrollContainerOf(bar.value)
-    if (!container) return
-    room = { container, padding: container.style.paddingBottom, scrollPadding: container.style.scrollPaddingBottom }
-  }
-  // The container's own padding (Nuxt UI's, per width) plus the bar.
-  room.container.style.paddingBottom = room.padding
-  const basePadding = getComputedStyle(room.container).paddingBottom
-  room.container.style.paddingBottom = `calc(${basePadding} + ${barHeight}px)`
-  room.container.style.scrollPaddingBottom = `${barHeight}px`
+  container ??= scrollContainerOf(bar.value)
+  if (container) setBottomRoom(container, id, barHeight)
 }
 watch([active, fixed, height], ([isActive, isFixed, barHeight]) => {
   if (!isActive || !isFixed) releaseRoom()
   else if (barHeight > 0) makeRoom(barHeight)
+  // The navigation is hidden by CSS from `sm` (and by `v-show` while typing, which keeps its room).
+  else if (props.nav && shown.value) releaseRoom()
 }, { flush: 'post' })
 onBeforeUnmount(releaseRoom)
+
+// What the bars cover now, for what stays above them: an action bar above the navigation, messages.
+const heights = useState<{ nav: number, bar: number }>('bottom-action-bar:heights', () => ({ nav: 0, bar: 0 }))
+const mine = computed(() => (props.nav ? 'nav' : 'bar'))
+watch([active, fixed, height], ([isActive, isFixed, barHeight]) => {
+  if (isActive) setHeight(isFixed ? barHeight : 0)
+  // Another action bar took over: it says its own.
+  else if (props.nav || !stack.value.length) setHeight(0)
+})
+function setHeight(value: number) {
+  heights.value = { ...heights.value, [mine.value]: value }
+  document.documentElement.style.setProperty('--bottom-nav', `${heights.value.nav}px`)
+  document.documentElement.style.setProperty('--bottom-bars', `${heights.value.nav + heights.value.bar}px`)
+}
+onBeforeUnmount(() => {
+  if (props.nav || !stack.value.length) setHeight(0)
+})
 </script>
 
 <template>
-  <div
+  <component
+    :is="nav ? 'nav' : 'div'"
     v-if="active"
     v-show="shown"
     ref="bar"
-    role="toolbar"
+    :role="nav ? undefined : 'toolbar'"
     :aria-label="label"
-    class="fixed inset-x-0 bottom-0 z-30 max-lg:m-0 flex flex-wrap items-center gap-2 border-t border-default bg-default px-4 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)]"
-    :class="{
-      'lg:static lg:z-auto lg:rounded-lg lg:border lg:bg-elevated/40 lg:px-3 lg:py-2': expanded === 'inline',
-      'lg:sticky lg:bottom-4 lg:mx-auto lg:w-fit lg:rounded-lg lg:border lg:px-3 lg:py-2': expanded === 'pinned',
-      'lg:hidden': expanded === 'hidden',
-    }"
+    class="fixed inset-x-0 z-30 border-t border-default bg-default"
+    :class="nav
+      ? 'bottom-0 flex pb-[env(safe-area-inset-bottom)] sm:hidden'
+      : ['max-lg:m-0 flex flex-wrap items-center gap-2 px-4 pt-3', heights.nav ? 'bottom-(--bottom-nav) pb-3' : 'bottom-0 pb-[max(env(safe-area-inset-bottom),0.75rem)]', {
+        'lg:static lg:z-auto lg:rounded-lg lg:border lg:bg-elevated/40 lg:px-3 lg:py-2': expanded === 'inline',
+        'lg:sticky lg:bottom-4 lg:mx-auto lg:w-fit lg:rounded-lg lg:border lg:px-3 lg:py-2': expanded === 'pinned',
+        'lg:hidden': expanded === 'hidden',
+      }]"
   >
     <slot />
-  </div>
+  </component>
 </template>
