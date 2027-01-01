@@ -346,14 +346,18 @@ The restore has not been drilled against a real backup yet. Until it has, treat 
 
 A restored database is the whole app as it was that night: who was signed in, and who had access. Do these four steps after the drill's checks pass and **before** the `d1DatabaseId` deploy. They never delete an account, a two-step secret or an order, and each can be run again. `wr` is the drill's [Wrangler shortcut](backup-restore-drill.md#prerequisites-owner); `<restored>` and `<old>` are database names. Run each block with `wr d1 execute <database> --remote --command="$(cat step.sql)"` (with the `=`: a block may start with `--`; `--file` prints no rows from a remote database). The lists hold personal data: keep them in the drill's folder and delete them with it.
 
-**1. End every session and every pending request**, on the restored database:
+**1. End every session, every pending request and all support access**, on the restored database:
 
 ```sql
 DELETE FROM session;
 DELETE FROM verification;
+UPDATE support_visits SET closed_at = unixepoch() * 1000 WHERE closed_at IS NULL AND expires_at > unixepoch() * 1000;
+UPDATE support_grants SET ended_at = unixepoch() * 1000 WHERE ended_at IS NULL AND expires_at > unixepoch() * 1000;
 ```
 
 `verification` holds password-reset links, sign-ins waiting for a two-step code and unfinished Google sign-ins. Everyone signs in again; a guest starts as a new guest and no longer sees their earlier orders. An email queued before the backup may still arrive with a reset link that no longer works.
+
+A support visit that had already ended, or a permission its owner had already taken back, is open again in the backup if it ended after that night. The visit can't be used (its session is gone), but the permission lets the platform team in until its 24 hours are over. Both end here, and **Support** shows the restore's time as their end. An owner who still wants help allows it again. Visits opened after the backup are missing from the cafe's history: only the old database has them.
 
 **2. Read what changed after the backup**, on the old database if it still answers. Put the file's date in place of `2026-01-31` everywhere; it starts at that day's midnight in Cambodia, so a change from just before the backup may be listed too, which is harmless.
 
@@ -443,6 +447,8 @@ WHERE kind IN ('new_order', 'payment') AND substr(dedupe_key, length(kind) + 2) 
 ```sql
 SELECT (SELECT count(*) FROM session) AS sessions,
   (SELECT count(*) FROM verification) AS pending_requests,
+  (SELECT count(*) FROM support_visits WHERE closed_at IS NULL AND expires_at > unixepoch() * 1000) AS open_support_visits,
+  (SELECT count(*) FROM support_grants WHERE ended_at IS NULL AND expires_at > unixepoch() * 1000) AS open_support_grants,
   (SELECT count(*) FROM account a JOIN user u ON u.id = a.user_id WHERE u.anonymized_at IS NOT NULL AND (a.password IS NOT NULL OR a.account_id <> 'deleted-' || a.id)) AS deleted_with_sign_in,
   (SELECT count(*) FROM member m JOIN user u ON u.id = m.user_id WHERE u.anonymized_at IS NOT NULL) AS deleted_with_access,
   (SELECT count(*) FROM orders o JOIN user u ON u.id = o.customer_id WHERE u.anonymized_at IS NOT NULL AND o.guest_name IS NOT NULL) AS deleted_with_guest_name,
@@ -456,7 +462,7 @@ Then deploy. If the old app still answered while you worked, run step 2 on the o
 
 By hand afterwards: someone whose password was cleared uses **Forgot password**, or a manager gives them a new one. Someone whose access only changed (`access_now` isn't empty) is given it again in **Staff**. A cafe left without an owner gets one in the console, which is also where to lift the ban of anyone unbanned since the backup and to look at two-step sign-in someone turned off or set up again since.
 
-The SQL was checked on 2026-12-31 on a local D1 made from the migrations, with made-up rows. It has not run on a real backup.
+The SQL was checked on 2026-12-31 on a local D1 made from the migrations, with made-up rows (the support lines on 2027-01-01, on local SQLite). It has not run on a real backup.
 
 #### Moving the backups to a separate account (later)
 

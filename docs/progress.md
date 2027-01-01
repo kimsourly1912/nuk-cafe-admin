@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Counter messages and small fixes (2027-01-01)
+
+- [#474](https://github.com/kimsourly1912/nuk-cafe-admin/pull/474): the counter's messages show at the top, never over Confirm payment; its browser tests leave no unpaid order behind; Order history names each add-on once; a time with an unreadable offset gets 400, not 500; the restore steps end support access (D193). No migration. Not checked: a real tablet, a real restore.
+
 ### Dependency alerts, artifact actions and Not proven yet (2027-01-01)
 
 - [#473](https://github.com/kimsourly1912/nuk-cafe-admin/pull/473): the 22 open dependency advisories fixed; upload-artifact v7 and download-artifact v8 (Node 24); new living page [not proven yet](not-proven-yet.md). No migration. An old race in a counter browser test fixed. Not checked: a deploy with the new actions.

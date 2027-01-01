@@ -7,7 +7,6 @@
  * or completed order on the admin's surface (D233, `RefundOrderModal`); the server checks it again.
  */
 import { formatRecordedPayment } from '~/utils/money'
-import type { OrderHistoryDetail } from '#shared/contracts/reports'
 import { useOrderHistoryDetail } from '../composables/useReports'
 import { useReportSurface } from '../composables/useReportSurface'
 import { useRefundWindow } from '../composables/useRefundWindow'
@@ -16,6 +15,7 @@ import {
   eventBy,
   eventReason,
   eventTitle,
+  lineOptions,
   METHOD_LABELS,
   orderNumber,
   orderTypeText,
@@ -51,11 +51,6 @@ async function openRefund() {
   // Refunded (the mutation read every report again) or changed meanwhile: show it as it is now.
   await detail.refresh()
 }
-
-const modifierText = (line: OrderHistoryDetail['lines'][number]) =>
-  [line.detail, ...line.modifiers.map(m => (m.priceDeltaMinor ? `${m.name} +${formatMinor(m.priceDeltaMinor)}` : m.name))]
-    .filter(Boolean)
-    .join(' · ')
 
 const timeline = computed(() => (order.value?.timeline ?? []).map((event, index) => ({
   value: index,
@@ -123,10 +118,10 @@ const timeline = computed(() => (order.value?.timeline ?? []).map((event, index)
                   {{ line.itemName }}
                 </p>
                 <p
-                  v-if="modifierText(line)"
+                  v-if="lineOptions(line)"
                   class="text-muted"
                 >
-                  {{ modifierText(line) }}
+                  {{ lineOptions(line) }}
                 </p>
                 <OrderLinePromotion :line="line" />
                 <p

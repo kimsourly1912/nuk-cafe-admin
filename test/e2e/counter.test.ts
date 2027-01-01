@@ -1,6 +1,6 @@
 import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
-import { describe, expect, inject, it } from 'vitest'
+import { describe, expect, inject, it, onTestFinished } from 'vitest'
 import type { CheckoutQuote, CounterOrder, CounterQueue, Order } from '#shared/contracts/orders'
 import type { PublicMenu } from '#shared/contracts/public-menu'
 import { allowBrowserProblems } from './support/browser-problems'
@@ -29,7 +29,12 @@ async function signInOverHttp(account: { email: string, password: string }) {
 const ALWAYS_OPEN = { openNow: true, closesInMinutes: null, nextOpening: null }
 const NOT_PAUSED = { branchId: '', pausedUntil: null, reason: null, pausedByName: null }
 
-/** One Banana Bread ($2.25) at Riverside, placed by `customer`. */
+/**
+ * One Banana Bread ($2.25) at Riverside, placed by `customer`. Still unpaid after the test, its time
+ * to pay ends, also when the test failed or timed out: a customer may have two unpaid orders at most,
+ * so one left behind would fail the tests after it. Not in a `finally`, which a timed-out test
+ * reaches too late.
+ */
 async function placeOrder(customer: SeedCustomer): Promise<Order> {
   // Two shoppers place this whole file's orders: more than one customer may in a day (D325).
   await sql('delete from usage_daily where scope_id = (select id from user where email = ?)', [customer.email])
@@ -44,7 +49,9 @@ async function placeOrder(customer: SeedCustomer): Promise<Order> {
     body: JSON.stringify({ branchId: seed.openBranchId, lines, expectedTotalMinor: quote.totalMinor }),
   })
   expect(response.status).toBe(201)
-  return await response.json() as Order
+  const order = await response.json() as Order
+  onTestFinished(() => sql(`update orders set payment_due_at = ? where tenant_id = ${NUK} and id = ? and status = 'awaiting_payment'`, [Date.now() - 1000, order.id]))
+  return order
 }
 
 /** Signs the cashier in at /counter; with one branch, the queue opens. */
@@ -985,8 +992,6 @@ describe('the counter', () => {
       expect(await confirm.isEnabled()).toBe(true)
       release.resolve(undefined)
       await toast(page, `Order ${number(first)} paid`).waitFor()
-      // The message covers Confirm payment, and a mouse resting on it keeps it there: click once it has left.
-      await toast(page, `Order ${number(first)} paid`).waitFor({ state: 'hidden' })
       expect(await nextPanel.isVisible()).toBe(true)
       await confirm.click()
       await toast(page, `Order ${number(second)} paid`).waitFor()
@@ -994,6 +999,33 @@ describe('the counter', () => {
     finally {
       release.resolve(undefined)
     }
+  })
+
+  it.each([
+    ['desktop', 1280],
+    ['tablet', 820],
+    ['phone', 390],
+  ])('pays two orders in a row while the first "paid" message is still there, on a %s', { timeout: 60_000 }, async (_, width) => {
+    const first = await placeOrder(seed.customers.counterShopperA)
+    const second = await placeOrder(seed.customers.counterShopperB)
+    const { page } = await cashierAtCounter(width)
+    const message = page.locator('li', { has: toast(page, `Order ${number(first)} paid`) })
+
+    await page.getByRole('button', { name: `Take payment: order ${number(first)}` }).click()
+    await panel(page).getByRole('button', { name: 'Confirm payment · $2.25' }).click()
+    await message.waitFor()
+    await panel(page).waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: `Take payment: order ${number(second)}` }).click()
+    const nextPanel = page.getByRole('dialog', { name: new RegExp(number(second)) })
+    const confirm = nextPanel.getByRole('button', { name: 'Confirm payment · $2.25' })
+    await confirm.waitFor()
+    // The panel has slid in: its button is where it stays.
+    await nextPanel.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
+
+    const [above, button] = [await message.boundingBox(), await confirm.boundingBox()]
+    expect(above!.y + above!.height).toBeLessThanOrEqual(button!.y)
+    await confirm.click({ timeout: 3000 })
+    await toast(page, `Order ${number(second)} paid`).waitFor()
   })
 
   it('asks the cashier to review the payment when an unpaid cancellation is open', { timeout: 30_000 }, async () => {

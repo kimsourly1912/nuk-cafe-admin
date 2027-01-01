@@ -20,6 +20,8 @@ const siteName = computed(() => {
 })
 // The workspaces' tabs stay open all day: they're offered a new build when one is deployed (D149).
 // The customer site just loads it on the next page change.
+// The counter's panels keep Confirm payment and the next step at the bottom, where messages show by default.
+const toaster = computed(() => (isCounterPath(route.path) ? { position: 'top-center' as const } : undefined))
 const isWorkspace = computed(() => isAdminPath(route.path) || isCounterPath(route.path) || isPlatformPath(route.path))
 const rechecking = useState('session-identity:rechecking', () => false)
 // A workspace page whose session just ended (expired, signed out in another tab) is on its way to
@@ -72,7 +74,7 @@ useHead(computed(() => {
 </script>
 
 <template>
-  <UApp>
+  <UApp :toaster="toaster">
     <NuxtLayout>
       <TaskFrameSkeleton
         v-if="(rechecking && isWorkspace) || sessionEnded"
