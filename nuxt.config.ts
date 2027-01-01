@@ -244,7 +244,7 @@ export default defineNuxtConfig({
     // Worker. `--envName prod` replaces `$production`, so the security headers are repeated here.
     // Never the Sample data variables (D94).
     prod: {
-      runtimeConfig: { humanCheck: { enabled: true }, public: { humanCheck: { enabled: true, siteKey: '0x4AAAAAAFm5duhYy7YUelxB' }, sentry: { environment: 'production' } } },
+      runtimeConfig: { humanCheck: { enabled: true }, public: { googleAuth: { enabled: true }, humanCheck: { enabled: true, siteKey: '0x4AAAAAAFm5duhYy7YUelxB' }, sentry: { environment: 'production' } } },
       sourcemap: sourceMaps(PRODUCTION.sentryDsn),
       routeRules: deployedSecurityRules({ testerDocs: false }),
       nitro: {
@@ -263,6 +263,8 @@ export default defineNuxtConfig({
             vars: {
               NUXT_PUBLIC_SITE_URL: PRODUCTION.siteUrl,
               NUXT_PUBLIC_SENTRY_DSN: PRODUCTION.sentryDsn,
+              // Google sign-in (D336); the client ID and secret are Worker secrets.
+              NUXT_PUBLIC_GOOGLE_AUTH_ENABLED: 'true',
               ...CONTACT_VARS,
               NUXT_HUMAN_CHECK_ENABLED: 'true',
               NUXT_PUBLIC_HUMAN_CHECK_ENABLED: 'true',

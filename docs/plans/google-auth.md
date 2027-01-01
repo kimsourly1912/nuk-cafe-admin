@@ -1,6 +1,6 @@
 # Google sign-in and sign-up
 
-Status (2026-12-05): D260–D262 merged (PRs #255–#260, #264, #271); a real (not mocked) Google sign-in on staging is still unverified. Earlier status (2026-11-04): D262 workspace support is implemented for review in PR #259 and is not deployed. Google is enabled on staging; production activation is not claimed. D260 preserves verified same-email accounts. D261 implements the owner's popup request after screenshots showed the original app form losing its colors during handoff; the local popup implementation, 79 affected browser checks, lint and typecheck are complete; see progress for the broad run and unchanged one-worker follow-up. Historical D260 chooser observations are retained below.
+Status (2027-01-01): production is turned on in the code (D336) and goes live with the next production release. A real Google sign-in is still unverified on staging and production. Earlier status (2026-12-05): D260–D262 merged (PRs #255–#260, #264, #271); a real (not mocked) Google sign-in on staging is still unverified. Earlier status (2026-11-04): D262 workspace support is implemented for review in PR #259 and is not deployed. Google is enabled on staging; production activation is not claimed. D260 preserves verified same-email accounts. D261 implements the owner's popup request after screenshots showed the original app form losing its colors during handoff; the local popup implementation, 79 affected browser checks, lint and typecheck are complete; see progress for the broad run and unchanged one-worker follow-up. Historical D260 chooser observations are retained below.
 
 ## First release
 
@@ -39,11 +39,11 @@ Prefer separate local/staging and production clients to isolate credentials. Goo
 | `NUXT_PUBLIC_GOOGLE_AUTH_ENABLED` | `true` only after credentials and callbacks are ready; defaults to `false` |
 | `NUXT_PUBLIC_SITE_URL` | Existing exact environment URL; keep unchanged |
 
-For local development use git-ignored `.env`. For deployed environments configure private Worker secrets using the existing operations workflow, never the repository, public runtime config, PR text or chat. Staging now declares its owner-enabled public flag in the staging Nuxt/Worker configuration so redeploys preserve it. Both private credentials are still required by the server. Production remains off by default and needs its own reviewed activation. No secret value belongs in a screenshot. Both the private credentials and the enabled flag are required by the server. A modified public flag cannot enable an unconfigured provider.
+For local development use git-ignored `.env`. For deployed environments configure private Worker secrets using the existing operations workflow, never the repository, public runtime config, PR text or chat. Staging and production (D336) declare the public flag in their Nuxt/Worker configuration so redeploys preserve it. Both private credentials are still required by the server; without them the button stays hidden. No secret value belongs in a screenshot. Both the private credentials and the enabled flag are required by the server. A modified public flag cannot enable an unconfigured provider.
 
 Do not add wildcard callbacks or trusted origins. Staging remains behind Cloudflare Access: the test browser must hold its Access session when returning from Google. Neither Google nor the callback needs a new WAF/Access bypass.
 
-Rollback: set the public flag false and verify both pages hide the option. For staging, also change the declared staging flag and Worker variable to false before redeploy, so a future deploy cannot re-enable it. This also removes the provider server-side. Existing sessions and email/password continue; before disabling an in-use provider, offer Google-only users the existing password-reset path.
+Rollback: set the public flag false and verify both pages hide the option. Before the next deploy of that environment, also change its declared flag and Worker variable in `nuxt.config.ts` to false, and the release check (`scripts/check-release.mjs`), so a future deploy cannot re-enable it. This also removes the provider server-side. Existing sessions and email/password continue; before disabling an in-use provider, offer Google-only users the existing password-reset path.
 
 ## Verification and edge cases
 

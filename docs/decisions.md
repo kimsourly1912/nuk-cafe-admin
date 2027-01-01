@@ -4021,3 +4021,9 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **Before a refusal the key is looked up once more**: when the same request, sent twice, placed the order meanwhile, that order is the answer.
 - **Alternatives:** a guard that knows whether the minute matters to this order: the hours, availability and promotion rules a second time, in SQL. A retry in the browser: other callers wouldn't have it, and the customer would see the refusal.
 - **Consequences:** a branch's time zone changed at that moment (possible until its first order, D315) dates the order in the new zone instead of refusing it. The counter's payment, cancel and refund have no minute guard and don't change. No migration.
+
+### D336: Google sign-in is on in production (2027-01-01)
+
+- **Context:** production kept Google off until it had its own Google client (D259). The owner saved that client's ID and secret on the production Worker.
+- **Decision** (owner): on in production as on staging, with the rules of D260–D262 unchanged. The release check now expects it on in both environments.
+- **Consequences:** it goes live with the next production release. Google's consent screen must be published by then: in testing mode only listed test users can sign in. Without both secrets the button stays hidden. [How to turn it off](server/operations.md). Not proven with a real account yet.

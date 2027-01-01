@@ -4,7 +4,7 @@
 
 ### Clear messages after a lost reply, and small screen fixes (2027-01-01)
 
-- [#475](https://github.com/kimsourly1912/nuk-cafe-admin/pull/475): counter payments and cancellations without an answer stay with their order, same key; an older category or add-on order can't be saved over a newer one; fixes on Sold out, promotions, Send to Telegram, menu items and the platform Overview; transparent logos on Safari; public contact details set; guest ordering corrected in two plans. No migration. Not checked: a real tablet, a real Safari.
+- [#475](https://github.com/kimsourly1912/nuk-cafe-admin/pull/475): counter payments and cancellations without an answer stay with their order, same key; an older category or add-on order can't be saved over a newer one; fixes on Sold out, promotions, Send to Telegram, menu items and the platform Overview; transparent logos on Safari; public contact details set; Google sign-in on in production (D336); guest ordering corrected in two plans. No migration. Not checked: a real tablet, a real Safari.
 
 ### Counter messages and small fixes (2027-01-01)
 
