@@ -43,7 +43,7 @@ The screens explain and never decide: every refusal above stays the server's.
 - **The Plan page** (`/admin/plan`, `GET /api/c/<slug>/admin/plan`): plan, last paid day, extra days, and what is used. Read only.
 - **The reminder strip** (owner, admin only): the last 7 paid days, the 7 extra days, after the end until a renewal, and on Free from 240 paid orders in the month. It says that orders never stop, or, while something is locked, how much is and that orders never stop at an open branch.
 - **The home page** shows the same three plans to everyone.
-- **Contact:** `NUXT_PUBLIC_CONTACT_TELEGRAM` is the platform's Telegram username. Empty until the owner decides it: every contact button stays hidden.
+- **Contact:** `NUXT_PUBLIC_CONTACT_TELEGRAM` is the platform's Telegram username, set for staging and production since 2027-01-01. Where it is empty (a local server), every contact button stays hidden.
 
 ## What is locked (step 4)
 

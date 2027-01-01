@@ -58,6 +58,8 @@ const item = (page: Page, name: string) => page.getByRole('listitem', { name, ex
 const shown = (page: Page) => page.locator('[role="list"][aria-label="Categories"] [role="listitem"]').evaluateAll(els =>
   els.map(el => el.getAttribute('aria-label')))
 const tab = (page: Page, name: RegExp) => page.getByRole('group', { name: 'Status' }).getByRole('tab', { name })
+/** A write in another tab of this browser: this page reads the feature's data again in the background. */
+const dataChanged = (page: Page, feature: string) => page.evaluate(name => new BroadcastChannel('nuk-cafe-admin:data-changed').postMessage({ features: [name] }), feature)
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
 describe('categories tree', () => {
@@ -603,6 +605,52 @@ describe('category order', () => {
     await button(page, 'Save order').click()
     await toast(page, 'Category order saved').waitFor()
     expect(bodies.at(-1)!.items).toEqual([{ id: 'cat-2', version: 2 }, { id: 'cat-1', version: 4 }])
+  })
+
+  it('saves only the level moved here: another admin\'s newer order of another level stays', async () => {
+    const bodies: { parentId: string | null }[] = []
+    let rows = [TOAST, FOOD, TEA, JUICE, COFFEE, DRINKS]
+    const { page } = await open({ ...saving(b => bodies.push(b as { parentId: string | null })), 'GET /admin/menu/categories': () => rows })
+    await button(page, 'Reorder').click()
+    await button(page, 'Move Juice up').click()
+    // Another admin put Food first; a refresh in the background brings it.
+    rows = rows.map(r => (r.id === FOOD.id ? { ...r, sortOrder: 1, version: 3 } : r.id === DRINKS.id ? { ...r, sortOrder: 2, version: 4 } : r))
+    await dataChanged(page, 'categories')
+    await expect.poll(() => shown(page)).toEqual(['Food', 'Toast', 'Drinks', 'Juice', 'Coffee'])
+    await button(page, 'Save order').click()
+    await toast(page, 'Category order saved').waitFor()
+    expect(bodies).toEqual([{ parentId: 'cat-1', items: [{ id: 'cat-13', version: 1 }, { id: 'cat-11', version: 5 }] }])
+  })
+
+  it('saves from the versions the move started at: another admin\'s newer order of the same level is a clash', async () => {
+    const bodies: { items: { id: string, version: number }[] }[] = []
+    let rows = [TOAST, FOOD, TEA, JUICE, COFFEE, DRINKS]
+    const SODA = sub('cat-14', 'Soda', DRINKS, 4)
+    const { page } = await open(backend(undefined, {
+      'GET /admin/menu/categories': () => rows,
+      'PUT /admin/menu/categories/order': ({ body }) => {
+        const request = body as { items: { id: string, version: number }[] }
+        bodies.push(request)
+        if (request.items.some(i => i.version !== rows.find(r => r.id === i.id)?.version)) throw failures.conflict('VERSION_CONFLICT', 'The categories at this level changed. Reload them and try again.')
+        return []
+      },
+    }))
+    await button(page, 'Reorder').click()
+    await button(page, 'Move Juice up').click()
+    // Another admin added Soda and put it first among the drinks.
+    rows = [...rows.map(r => (r.id === COFFEE.id ? { ...r, sortOrder: 2, version: 6 } : r.id === JUICE.id ? { ...r, sortOrder: 3, version: 2 } : r)), { ...SODA, sortOrder: 1, version: 2 }]
+    await dataChanged(page, 'categories')
+    await item(page, 'Soda').waitFor()
+    await button(page, 'Save order').click()
+    await page.getByText('Someone else changed these categories.', { exact: false }).waitFor()
+    expect(bodies[0]!.items).toEqual([{ id: 'cat-13', version: 1 }, { id: 'cat-11', version: 5 }, { id: 'cat-14', version: 2 }])
+
+    // Reload: seen and chosen now, so it can be saved.
+    await button(page, 'Reload').click()
+    await button(page, 'Reload').waitFor({ state: 'detached' })
+    await button(page, 'Save order').click()
+    await toast(page, 'Category order saved').waitFor()
+    expect(bodies.at(-1)!.items).toEqual([{ id: 'cat-13', version: 2 }, { id: 'cat-11', version: 6 }, { id: 'cat-14', version: 2 }])
   })
 
   it('locks the search and tabs in Reorder mode, and asks before leaving with an unsaved order', async () => {

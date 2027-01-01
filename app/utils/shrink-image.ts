@@ -24,12 +24,28 @@ export function pickSmaller(original: File, shrunk: Blob | null): File {
   return new File([shrunk], `${base}.${extension}`, { type: shrunk.type })
 }
 
-/** WebP at `quality`, or JPEG where the browser can't write WebP (Safari). */
+/** The same picture on white: JPEG has no transparency, and saves clear pixels as black. */
+function onWhite(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  const copy = document.createElement('canvas')
+  copy.width = canvas.width
+  copy.height = canvas.height
+  const context = copy.getContext('2d')
+  if (!context) return canvas
+  context.fillStyle = '#ffffff'
+  context.fillRect(0, 0, copy.width, copy.height)
+  context.drawImage(canvas, 0, 0)
+  return copy
+}
+
+/**
+ * WebP at `quality`, which keeps transparency, or JPEG on white where the browser can't write WebP
+ * (Safari).
+ */
 export async function encodeImage(canvas: HTMLCanvasElement, quality = IMAGE_QUALITY): Promise<Blob | null> {
   const webp = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', quality))
   // A browser that can't write WebP gives PNG instead: JPEG is smaller for photos.
   if (webp?.type === 'image/webp') return webp
-  return new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
+  return new Promise<Blob | null>(resolve => onWhite(canvas).toBlob(resolve, 'image/jpeg', quality))
 }
 
 /** The file to upload: `file` made smaller when possible, else `file` itself. */

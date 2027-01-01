@@ -186,8 +186,19 @@ export function commandFailure(error: unknown, action: 'payment' | 'cancellation
     case 'PAYMENT_EXPIRED':
       return { kind: 'expired', message: apiError.message }
   }
-  if (apiError.retryable) {
+  // `unknown`: an answer nobody could read, so it may have been saved too.
+  if (apiError.retryable || apiError.kind === 'unknown') {
     return { kind: 'retry', message: `We couldn't confirm the ${action}. Try again: it won't be recorded twice.` }
   }
   return { kind: 'other', message: apiError.message }
+}
+
+/**
+ * Whether a refusal settles an earlier try whose answer was lost. The server looks the key up before
+ * it checks the order, so an answer about the order means that try saved nothing. Any other refusal
+ * (too many requests, no access now) came before that, and says nothing about it.
+ */
+export function settlesEarlierTry(error: unknown): boolean {
+  const { kind } = commandFailure(error, 'payment')
+  return kind === 'changed' || kind === 'expired' || ApiError.from(error).code === 'OWN_ORDER_PAYMENT'
 }

@@ -55,7 +55,7 @@ describe('the Sold out page\'s rows (D105)', () => {
 
 describe('the rows grouped by item', () => {
   const rows = soldOutRows(menu, list)
-  const summary = (all: typeof rows) => groupSoldOutRows(all).map(g => [g.itemName, g.rows.map(r => r.label), g.single])
+  const summary = (shown: typeof rows) => groupSoldOutRows(shown, rows).map(g => [g.itemName, g.rows.map(r => r.label), g.single])
 
   it('versions of an item together under its name; an item without versions is a single row', () => {
     expect(summary(rows)).toEqual([['Iced Latte', ['Small', 'Large'], false], ['Banana Bread', [''], true]])
@@ -66,8 +66,13 @@ describe('the rows grouped by item', () => {
     expect(summary(shown)).toEqual([['Iced Latte', ['Large'], false]])
   })
 
+  it('a group knows all of the item\'s versions, also those the filters hide', () => {
+    const shown = filterSoldOutRows(rows, { search: '', category: 'all', onlySoldOut: true })
+    expect(groupSoldOutRows(shown, rows).map(g => g.versions.map(v => [v.label, v.soldOut]))).toEqual([[['Small', false], ['Large', true]]])
+  })
+
   it('two items with the same name stay apart', () => {
     const twin = rows.map(r => (r.variationId === 'v3' ? { ...r, itemId: 'other', itemName: 'Iced Latte' } : r))
-    expect(groupSoldOutRows(twin).map(g => g.itemId)).toEqual(['latte', 'other'])
+    expect(groupSoldOutRows(twin, twin).map(g => g.itemId)).toEqual(['latte', 'other'])
   })
 })

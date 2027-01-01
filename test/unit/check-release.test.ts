@@ -122,13 +122,16 @@ describe('the release check (D327)', () => {
       const config = await loadNuxtConfig({ cwd: rootDir, envName })
       return { config: config.runtimeConfig as Record<string, unknown>, vars: { ...(config.nitro.cloudflare?.wrangler as unknown as { vars: Record<string, string> }).vars } }
     }
-    const HUMAN_CHECK: [string, string][] = [['NUXT_HUMAN_CHECK_ENABLED', 'humanCheck.enabled'], ['NUXT_PUBLIC_HUMAN_CHECK_ENABLED', 'public.humanCheck.enabled']]
+    const ON: [string, string][] = [
+      ['NUXT_HUMAN_CHECK_ENABLED', 'humanCheck.enabled'],
+      ['NUXT_PUBLIC_HUMAN_CHECK_ENABLED', 'public.humanCheck.enabled'],
+      ['NUXT_PUBLIC_GOOGLE_AUTH_ENABLED', 'public.googleAuth.enabled'],
+    ]
     const OFF: [string, string][] = [
       ['NUXT_PUBLIC_SAMPLE_DATA_ENABLED', 'public.sampleData.enabled'],
       ['NUXT_PUBLIC_STUDIO', 'public.studio'],
       ['NUXT_PUBLIC_EXPLORE', 'public.explore'],
       ['NUXT_PUBLIC_SHOP_DESIGNER_SCENES', 'public.shopDesignerScenes'],
-      ['NUXT_PUBLIC_GOOGLE_AUTH_ENABLED', 'public.googleAuth.enabled'],
       ['NUXT_AI_ENABLED', 'ai.enabled'],
     ]
     /** The config with one setting changed, as a slip in nuxt.config.ts would. */
@@ -149,9 +152,9 @@ describe('the release check (D327)', () => {
       expect(featureProblems({ config, vars, environment: 'production' })).toEqual(['Human check has another site key than production\'s (public.humanCheck.siteKey)', ...OFF.map(([, path]) => expect.stringContaining(`is not off (${path})`))])
     })
 
-    it.each(['staging', 'production'])('refuses %s without the human check, on the server or on the page', async (environment) => {
+    it.each(['staging', 'production'])('refuses %s without the human check, on the server or on the page, or without Google sign-in', async (environment) => {
       const { config, vars } = await settings(environment === 'production' ? 'prod' : 'staging')
-      for (const [name, path] of HUMAN_CHECK) {
+      for (const [name, path] of ON) {
         const wanted = [expect.stringContaining(`is not on (${path})`)]
         expect(featureProblems({ config, vars: { ...vars, [name]: 'false' }, environment })).toEqual(wanted)
         // Not among the variables: the built value counts.
@@ -177,7 +180,7 @@ describe('the release check (D327)', () => {
     it('never prints a value', async () => {
       const { config, vars } = await settings('prod')
       const found = featureProblems({ config, vars: Object.fromEntries([...Object.keys(vars), ...OFF.map(([name]) => name)].map(name => [name, 'a-secret-value'])), environment: 'production' })
-      expect(found).toHaveLength(HUMAN_CHECK.length + 1 + OFF.length)
+      expect(found).toHaveLength(ON.length + 1 + OFF.length)
       expect(found.join()).not.toContain('a-secret-value')
     })
 

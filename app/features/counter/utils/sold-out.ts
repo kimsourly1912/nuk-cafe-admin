@@ -88,17 +88,22 @@ export interface SoldOutGroup {
   itemName: string
   categoryName: string
   rows: SoldOutRow[]
+  /** Every version of the item, also the ones the filters hide: what its badge counts. */
+  versions: SoldOutRow[]
   /** An item without versions: one row, no heading of its own. */
   single: boolean
 }
 
-/** Groups rows by item. Versions of an item are next to each other (the menu's order), also after filtering. */
-export function groupSoldOutRows(rows: SoldOutRow[]): SoldOutGroup[] {
+/**
+ * Groups the rows shown by item; `all` are the menu's, unfiltered. Versions of an item are next to
+ * each other (the menu's order), also after filtering.
+ */
+export function groupSoldOutRows(rows: SoldOutRow[], all: SoldOutRow[]): SoldOutGroup[] {
   const groups: SoldOutGroup[] = []
   for (const row of rows) {
     const last = groups.at(-1)
     if (last?.itemId === row.itemId) last.rows.push(row)
-    else groups.push({ itemId: row.itemId, itemName: row.itemName, categoryName: row.categoryName, rows: [row], single: false })
+    else groups.push({ itemId: row.itemId, itemName: row.itemName, categoryName: row.categoryName, rows: [row], versions: all.filter(other => other.itemId === row.itemId), single: false })
   }
   for (const group of groups) group.single = group.rows.length === 1 && !group.rows[0]!.label
   return groups

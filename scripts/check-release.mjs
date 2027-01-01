@@ -64,8 +64,12 @@ const RATE_LIMITS = {
   RATE_LIMIT_SESSION: { staging: '1016', production: '2016', limit: 600, period: 60 },
 }
 
-/** On in both environments: the server's check and the page's. */
-const ALWAYS_ON = { 'Human check (server)': 'humanCheck.enabled', 'Human check (page)': 'public.humanCheck.enabled' }
+/** On in both environments: the human check, on the server and on the page, and Google sign-in (D336). */
+const ALWAYS_ON = {
+  'Human check (server)': 'humanCheck.enabled',
+  'Human check (page)': 'public.humanCheck.enabled',
+  'Google sign-in': 'public.googleAuth.enabled',
+}
 
 /** Off in production, on in staging on purpose (nuxt.config.ts → `$env`). */
 const OFF_IN_PRODUCTION = {
@@ -73,7 +77,6 @@ const OFF_IN_PRODUCTION = {
   'Studio': 'public.studio',
   'Explore': 'public.explore',
   'Shop designer scenes': 'public.shopDesignerScenes',
-  'Google sign-in': 'public.googleAuth.enabled',
   'AI assistant': 'ai.enabled',
 }
 

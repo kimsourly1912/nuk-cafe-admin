@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Clear messages after a lost reply, and small screen fixes (2027-01-01)
+
+- [#475](https://github.com/kimsourly1912/nuk-cafe-admin/pull/475): counter payments and cancellations without an answer stay with their order, same key; an older category or add-on order can't be saved over a newer one; fixes on Sold out, promotions, Send to Telegram, menu items and the platform Overview; transparent logos on Safari; public contact details set; Google sign-in on in production (D336); guest ordering corrected in two plans. No migration. Not checked: a real tablet, a real Safari.
+
 ### Counter messages and small fixes (2027-01-01)
 
 - [#474](https://github.com/kimsourly1912/nuk-cafe-admin/pull/474): the counter's messages show at the top, never over Confirm payment; its browser tests leave no unpaid order behind; Order history names each add-on once; a time with an unreadable offset gets 400, not 500; the restore steps end support access (D193). No migration. Not checked: a real tablet, a real restore.

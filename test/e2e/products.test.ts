@@ -663,6 +663,25 @@ describe('menu item form', () => {
     })
   })
 
+  it('own rules start from the library\'s rules the label shows, not from those the item was saved with', async () => {
+    let body: Record<string, unknown> | undefined
+    const { page } = await open({
+      ...backend(),
+      'GET /admin/menu/modifier-groups': () => [{ ...MILK, minSelect: 1, maxSelect: 2 }],
+      'PATCH /admin/menu/items/{id}': (request) => {
+        body = request.body as Record<string, unknown>
+        return { ...LATTE, version: 4 }
+      },
+    })
+    const form = await openEdit(page, 'Latte')
+    await form.getByRole('checkbox', { name: /Own rules for this item/ }).click()
+    expect(await form.getByRole('spinbutton', { name: 'At least, Milk' }).inputValue()).toBe('1')
+    expect(await form.getByRole('spinbutton', { name: 'At most, Milk' }).inputValue()).toBe('2')
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
+    await toast(page, 'Menu item "Latte" updated').waitFor()
+    expect(body).toMatchObject({ modifierGroups: [{ groupId: MILK.id, rules: { minSelect: 1, maxSelect: 2 } }] })
+  })
+
   it('adds an add-on group from the library, and checks its own rules before sending', async () => {
     const { page, api } = await open({ ...backend([MATCHA_ROW], [{ ...MATCHA, variations: [{ ...MATCHA.variations[0]!, priceMinor: 300, status: 'active' }] }]) }, 'Matcha')
     const form = await openEdit(page, 'Matcha')
@@ -1227,6 +1246,39 @@ describe('publishing from the form (D125)', () => {
     await page.getByText('This category holds sub-categories: move the item to one of them.').first().waitFor()
     await form.waitFor({ state: 'hidden' })
     expect(published).toEqual({ version: 5 })
+  })
+
+  it.each([
+    ['draft', '"Chai latte" was saved, but we don\'t know if it was published'],
+    ['active', 'Menu item "Chai latte" published'],
+    ['unreadable', '"Chai latte" was saved, but we don\'t know if it was published'],
+  ] as const)('Save and publish with a lost publish answer reads the item again (%s) and says what is known', async (found, message) => {
+    allowBrowserProblems(/POST \/api\/c\/nuk\/admin\/menu\/items\/[\w-]+\/publish → 500/, /GET \/api\/c\/nuk\/admin\/menu\/items\/[\w-]+ → 500/)
+    let item = CHAI
+    let lost = false
+    const { page } = await open({
+      ...withChai(),
+      'GET /admin/menu/items': request => itemList([LATTE_ROW, MATCHA_ROW, summaryOf(item)])(request),
+      'GET /admin/menu/items/{id}': () => {
+        if (lost && found === 'unreadable') throw failures.server()
+        return item
+      },
+      'PATCH /admin/menu/items/{id}': () => (item = { ...item, name: 'Chai latte', version: 5 }),
+      'POST /admin/menu/items/{id}/publish': () => {
+        lost = true
+        if (found !== 'draft') item = { ...item, status: 'active', version: 6 }
+        throw failures.server()
+      },
+    })
+    const form = await openEdit(page, 'Chai')
+    await form.getByLabel('Name', { exact: true }).fill('Chai latte')
+    await form.getByRole('button', { name: 'Save and publish' }).click()
+    await toast(page, message).waitFor()
+    await form.waitFor({ state: 'hidden' })
+    expect(await page.getByText('but not published', { exact: false }).count()).toBe(0)
+    // The list shows the status the server has (a published item has no badge).
+    await cardOf(page, 'Chai latte').waitFor()
+    await expect.poll(() => cardOf(page, 'Chai latte').getByText('Draft', { exact: true }).count()).toBe(found === 'draft' ? 1 : 0)
   })
 
   it('a published item has only Save; Save on a draft doesn\'t publish', async () => {

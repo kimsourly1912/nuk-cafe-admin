@@ -2,7 +2,7 @@
 
 _Greenfield product plan, 2026-09-26 (updated 2026-09-27). This document explains **what** the cafe platform must do: actors, journeys, rules and release scenarios. **How** the server is built (routes, code layout, tables, security, operations) is the [server standard](../server/README.md); the build order and the open questions live in [progress.md](../progress.md)._
 
-_Original summary: The owner confirmed a customer website first, pickup and dine-in orders, points plus vouchers, USD, one branch, email/password accounts without guest checkout, dine-in table QR codes, and pay-at-counter checkout before preparation. Customers earn 1 point per USD after order completion and spend points on vouchers; staff can issue vouchers. Business rules decided on 2026-09-27 are in D45; anything still undecided is in progress.md → Open questions. The existing Spring API, generated SDK, and admin screen behavior are examples to learn from, not contracts to reproduce. No production data migration is planned._
+_Original summary: The owner confirmed a customer website first, pickup and dine-in orders, points plus vouchers, USD, one branch, email/password accounts without guest checkout (changed on 2026-10-10: guests can order, D156), dine-in table QR codes, and pay-at-counter checkout before preparation. Customers earn 1 point per USD after order completion and spend points on vouchers; staff can issue vouchers. Business rules decided on 2026-09-27 are in D45; anything still undecided is in progress.md → Open questions. The existing Spring API, generated SDK, and admin screen behavior are examples to learn from, not contracts to reproduce. No production data migration is planned._
 
 ## 1. Product in one sentence
 
@@ -40,7 +40,7 @@ flowchart LR
 
 - One backend serves customer, staff, and manager experiences. The customer-facing experience starts as a website; native mobile authentication and UI are future work.
 - Customers can order for pickup or dine-in at one branch, with USD prices and pay-at-counter checkout. Delivery and online payment are outside the confirmed launch scope.
-- Customers sign in with email and password; an account is required to order. A dine-in customer scans the table's QR code; the server resolves its opaque token to the active table. Preparation starts only after staff record counter payment.
+- Customers order without an account: a guest gives only a name at Review order ([D156](../decisions.md#d156-customers-order-without-an-account-guests-and-without-verifying-their-email-2026-10-10), replacing the original rule that ordering needs an account). Signing in is optional. A dine-in customer scans the table's QR code; the server resolves its opaque token to the active table. Preparation starts only after staff record counter payment.
 - **Deferred (owner, 2026-09-30, D115): points and vouchers are out of the launch scope.** The rules in this document stay as the design for when they come back (phase 7). Originally: points and vouchers are part of launch, so the first production order flow is not complete until earn/spend and redemption rules are implemented and tested. Completion earns 1 point per USD; points buy vouchers, and staff can issue vouchers without a purchase. The earning base, exchange and voucher rules were decided on 2026-09-27 (D45).
 
 ## 2. Capability map
@@ -72,7 +72,7 @@ Community posts and carbon features appeared in the old API. Their audience, val
 
 ### B. Customer orders
 
-1. Customer signs in and chooses pickup or dine-in. For dine-in, they scan the table QR; the server resolves its opaque token to an active table at the launch branch. For pickup, the table is absent. The customer browses the menu and builds a cart. The client may cache this cart, but it is not authoritative.
+1. Customer chooses pickup or dine-in, as a guest or signed in (D156). For dine-in, they scan the table QR; the server resolves its opaque token to an active table at the launch branch. For pickup, the table is absent. The customer browses the menu and builds a cart. The client may cache this cart, but it is not authoritative.
 2. Client asks the server for a checkout quote. The server checks that the branch is open, item availability, option and add-on selections and voucher eligibility (one voucher per order), and returns a short-lived quote with a total and expiry. Menu prices are final: no tax or service charge.
 3. Client submits the quote and an idempotency key. The server recomputes or validates the quote, writes immutable order/item/option snapshots, and records the initial order event.
 4. The new order waits for counter payment (cash in USD or riel at the admin-set rate, or KHQR). A cashier records the collection with an amount, method and idempotency key. An order still unpaid after 30 minutes is cancelled. Online payment is a future extension; if added, its signed webhook confirms success.
@@ -137,7 +137,7 @@ These scenarios are required for the first release, in addition to form and list
 
 | Scenario | Expected result |
 |---|---|
-| An anonymous visitor opens a table QR and tries to submit an order | Table/menu may be visible; checkout requires account sign-in. After sign-in, the validated table context is restored. |
+| An anonymous visitor opens a table QR and submits an order | The order is placed as a guest with a name, at that table (D156). A visitor who signs in from checkout instead gets the validated table context back. |
 | A signed-in customer changes a table ID or uses an inactive/unknown QR token | The server rejects the order or table resolution; no order is written. |
 | Menu price, availability, or option rules change after cart construction | Checkout returns a fresh quote or a conflict; stale client prices are not charged. |
 | The same customer submits the same checkout key twice | One order exists and both responses identify it. The same key with different content is rejected. |

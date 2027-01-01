@@ -81,18 +81,43 @@ interface ItemRef {
 
 /** A state change: publish, unpublish, archive or restore, from the version read. */
 function action(name: 'publish' | 'unpublish' | 'archive', past: string, options: Partial<MutationOptions<ItemRef, MenuItem>> = {}) {
-  return useMutation(
-    (item: ItemRef) => apiClient.admin.items[name]({ itemId: item.id, version: item.version }),
+  const nuxtApp = useNuxtApp()
+
+  async function send(item: ItemRef) {
+    try {
+      return await apiClient.admin.items[name]({ itemId: item.id, version: item.version })
+    }
+    catch (failure) {
+      if (!item.afterSave || !ApiError.from(failure).retryable) throw failure
+      // The form saved the item, then this answer was lost: it may have been published. Read it to
+      // find out. Still not known: the lists are read again, so they show the status it has.
+      const current = await fetchItem(item.id).catch(() => undefined)
+      if (current?.status === 'active') return current
+      void nuxtApp.runWithContext(() => invalidate(...AFFECTED))
+      throw failure
+    }
+  }
+
+  function errorMessage(item: ItemRef): string {
+    if (!item.afterSave) return `Could not ${name} "${item.name}"`
+    return mutation.errorOf(item.id)?.retryable
+      ? `"${item.name}" was saved, but we don't know if it was ${past}`
+      : `"${item.name}" was saved as a draft, but not ${past}`
+  }
+
+  const mutation = useMutation(
+    send,
     {
       id: `products:${name}`,
       key: item => item.id,
       lock: item => lockOf(item.id),
       successMessage: (_, item) => `Menu item "${item.name}" ${past}`,
-      errorMessage: item => (item.afterSave ? `"${item.name}" was saved as a draft, but not ${past}` : `Could not ${name} "${item.name}"`),
+      errorMessage,
       invalidate: AFFECTED,
       ...options,
     },
   )
+  return mutation
 }
 
 /**

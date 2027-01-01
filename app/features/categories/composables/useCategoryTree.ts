@@ -1,7 +1,7 @@
 import type { MenuCategory } from '#shared/contracts/menu-categories'
 import { moveItem } from '../schemas/category-sort'
-import type { CategoryTree, TreeOrder } from '../schemas/category-tree'
-import { buildTree, countStatuses, filterTree, orderOf, reorderRequests } from '../schemas/category-tree'
+import type { CategoryTree, MovedLists } from '../schemas/category-tree'
+import { buildTree, countStatuses, filterTree, MAINS, moveList, orderOf, refreshMoved, reorderRequests, withMoved } from '../schemas/category-tree'
 import { useCategoryMutations } from './useCategories'
 import { useAllCategories } from './useCategoryOptions'
 
@@ -12,9 +12,12 @@ import { useAllCategories } from './useCategoryOptions'
  *
  * - Reordering is available only with no search and the Active tab (every active category shown);
  *   archived categories have no place in the order.
- * - A new order is local until saved, and counts as unsaved (route change, logout, reload ask).
- * - Save sends one request per list that changed, each with every active child and its version
- *   (`reorderRequests`), one after the other; a failure stops and keeps the order unsaved.
+ * - A new order is local until saved, and counts as unsaved (route change, logout, reload ask). Only
+ *   the lists this person moved are kept locally (`MovedLists`), each with the versions its first
+ *   move started from; every other list follows the server.
+ * - Save sends one request per moved list, each with every active child and that version
+ *   (`reorderRequests`), one after the other; a failure stops and keeps the rest unsaved. So an order
+ *   someone else saved meanwhile is refused (409), never undone unseen.
  * - After a refused save (someone else changed a level: 409), `reload()` fetches the latest
  *   categories and versions while keeping the local order (new or removed categories merged in),
  *   so Save can be tried again without redoing the moves (D72).
@@ -40,24 +43,24 @@ export function useCategoryTree(
   const saveError = shallowRef<ApiError>()
   const notify = useNotify()
 
-  const order = reactive<TreeOrder>({ mains: [], subs: {} })
-  const unsaved = useUnsavedChanges(order, { paused: saving, onDiscard: reset })
+  /** The lists moved and not saved yet; the rest is the server's order. */
+  const moved = ref<MovedLists>({})
+  const order = computed(() => withMoved(serverOrder.value, moved.value))
+  const versions = computed(() => new Map(categories.value.map(c => [c.id, c.version])))
+  const unsaved = useUnsavedChanges(moved, { paused: saving, onDiscard: reset })
 
   /** Back to the server's order. */
   function reset() {
     saveError.value = undefined
-    order.mains = [...serverOrder.value.mains]
-    order.subs = Object.fromEntries(Object.entries(serverOrder.value.subs).map(([main, ids]) => [main, [...ids]]))
+    moved.value = {}
     unsaved.markClean()
   }
 
-  // Fresh data: take the server order, unless the user is mid-change; then keep their order and
-  // only add or drop categories that appeared or disappeared elsewhere.
+  // Fresh data: the lists not moved here follow it. A moved one keeps its order and versions, and
+  // only gains or loses categories that appeared or disappeared elsewhere.
   watch(serverOrder, (next) => {
-    if (!unsaved.isDirty.value) return reset()
-    order.mains = mergeOrder(order.mains, next.mains)
-    order.subs = Object.fromEntries(Object.entries(next.subs).map(([main, ids]) => [main, mergeOrder(order.subs[main] ?? [], ids)]))
-  }, { immediate: true })
+    moved.value = refreshMoved(moved.value, next, versions.value)
+  })
 
   /**
    * The server tree in the local order. The order holds only active categories (archived ones have
@@ -67,14 +70,15 @@ export function useCategoryTree(
     const groups = new Map(serverTree.value.groups.map(g => [g.main.id, g]))
     const archivedMains = serverTree.value.groups.filter(g => g.main.status === 'archived').map(g => g.main.id)
     return {
-      groups: [...order.mains, ...archivedMains].flatMap((id) => {
+      groups: [...order.value.mains, ...archivedMains].flatMap((id) => {
         const group = groups.get(id)
         if (!group) return []
         const subs = new Map(group.subs.map(s => [s.id, s]))
         // A main without an order entry (an archived one) keeps its active subs in server order,
         // so no category is ever left out of the tree.
-        const active = order.subs[id]
-          ? order.subs[id].flatMap(subId => subs.get(subId) ?? [])
+        const activeSubs = order.value.subs[id]
+        const active = activeSubs
+          ? activeSubs.flatMap(subId => subs.get(subId) ?? [])
           : group.subs.filter(s => s.status === 'active')
         return [{ main: group.main, subs: [...active, ...group.subs.filter(s => s.status === 'archived')] }]
       }),
@@ -88,26 +92,29 @@ export function useCategoryTree(
   // Moves happen only on the Active tab (`sortable`), where positions count active categories.
   const activeIds = (list: MenuCategory[]) => list.filter(c => c.status === 'active').map(c => c.id)
 
+  function move(key: string, ids: string[]) {
+    moved.value = moveList(moved.value, key, ids, serverOrder.value, versions.value)
+  }
+
   /** Moves a main category by its position in the list shown. */
   function moveMain(from: number, to: number) {
-    order.mains = moveItem(activeIds(orderedTree.value.groups.map(g => g.main)), from, to)
+    move(MAINS, moveItem(activeIds(orderedTree.value.groups.map(g => g.main)), from, to))
   }
 
   /** Moves a sub-category within its main category. */
   function moveSub(mainId: string, from: number, to: number) {
     const group = orderedTree.value.groups.find(g => g.main.id === mainId)
     if (!group) return
-    order.subs = { ...order.subs, [mainId]: moveItem(activeIds(group.subs), from, to) }
+    move(mainId, moveItem(activeIds(group.subs), from, to))
   }
 
   async function save() {
-    const versions = new Map(categories.value.map(c => [c.id, c.version]))
-    const requests = reorderRequests(serverOrder.value, order, versions)
+    const requests = reorderRequests(moved.value)
     if (!requests.length) return reset()
     saving.value = true
     saveError.value = undefined
     // One level at a time; each is atomic on the server. A failure stops here: the levels already
-    // saved stay saved, and the refetch brings them back as the server order.
+    // saved stay saved, and aren't moved anymore.
     let ok = true
     for (const request of requests) {
       const result = await reorder.execute(request)
@@ -116,18 +123,22 @@ export function useCategoryTree(
         ok = false
         break
       }
+      // The answer is the list as saved: shown at once, without waiting for the refetch.
+      const saved = new Map(result.data.map(category => [category.id, category]))
+      data.value = (data.value ?? []).map(category => saved.get(category.id) ?? category)
+      const { [request.parentId ?? MAINS]: _, ...others } = moved.value
+      moved.value = others
     }
     saving.value = false
-    // The refetch (invalidate) brings the saved order; mark clean so it's taken as is.
     if (ok) {
-      unsaved.markClean()
       notify.success('Category order saved')
     }
   }
 
-  /** The latest categories and versions; a pending order is kept (merged by the watch above). */
+  /** The latest categories; a pending order is kept, and saved over their versions from now on. */
   async function reload() {
     await refresh()
+    moved.value = Object.fromEntries(Object.entries(moved.value).map(([key, items]) => [key, items.map(({ id, version }) => ({ id, version: versions.value.get(id) ?? version }))]))
     saveError.value = undefined
   }
 

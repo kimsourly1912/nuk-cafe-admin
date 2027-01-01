@@ -26,16 +26,19 @@ const addItems = computed<DropdownMenuItem[]>(() => library.value
 /** The library's rules now (the item keeps what it read if the library isn't loaded). */
 function libraryRules(group: FormAddOnGroup) {
   const current = library.value.find(g => g.id === group.id)
-  return describeRules(current?.minSelect ?? group.groupMinSelect, current ? current.maxSelect : group.groupMaxSelect)
+  return current
+    ? { minSelect: current.minSelect, maxSelect: current.maxSelect }
+    : { minSelect: group.groupMinSelect, maxSelect: group.groupMaxSelect }
+}
+function libraryText(group: FormAddOnGroup) {
+  const { minSelect, maxSelect } = libraryRules(group)
+  return describeRules(minSelect, maxSelect)
 }
 
 function setOwnRules(group: FormAddOnGroup, own: boolean) {
   group.ownRules = own
   // Start from the library's rules, so switching on changes nothing until edited.
-  if (own) {
-    group.minSelect = group.groupMinSelect
-    group.maxSelect = group.groupMaxSelect
-  }
+  if (own) Object.assign(group, libraryRules(group))
 }
 
 const rowErrors = useFormRowErrors(() => props.errorsForm as never, 'addOnGroups')
@@ -110,7 +113,7 @@ const ownPrice = (addOn: FormAddOnGroup['addOns'][number]) => toMinor(addOn.pric
           <UCheckbox
             :model-value="group.ownRules"
             :disabled="disabled"
-            :label="`Own rules for this item (library: ${libraryRules(group)})`"
+            :label="`Own rules for this item (library: ${libraryText(group)})`"
             @update:model-value="value => setOwnRules(group, !!value)"
           />
           <div
@@ -146,7 +149,7 @@ const ownPrice = (addOn: FormAddOnGroup['addOns'][number]) => toMinor(addOn.pric
             </UFormField>
           </div>
           <p class="text-sm text-muted">
-            {{ group.ownRules ? describeRules(group.minSelect, group.maxSelect) : libraryRules(group) }}
+            {{ group.ownRules ? describeRules(group.minSelect, group.maxSelect) : libraryText(group) }}
           </p>
         </div>
 

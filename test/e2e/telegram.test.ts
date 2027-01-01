@@ -3,7 +3,7 @@ import { describe, expect, inject, it } from 'vitest'
 import type { NewTelegramLink, NotificationDelivery, NotificationRule, ReportMessagePreview, ReportPreviewReceipt, SetNotificationRuleInput, TelegramDestination, TelegramLink, TelegramOverview } from '../../shared/contracts/notifications'
 import type { ReportBranch, ReportSummary } from '../../shared/contracts/reports'
 import type { MockHandler } from './support/mock-api'
-import { MockFailure, mockApi, setupE2e, toast } from './support/mock-api'
+import { failures, MockFailure, mockApi, setupE2e, toast } from './support/mock-api'
 import { expectHttpError } from './support/api-errors'
 import { allowBrowserProblems } from './support/browser-problems'
 import { e2eDatabase } from './support/database'
@@ -430,6 +430,44 @@ describe('Send to Telegram', () => {
     const { preview, ...input } = requests[0]!.body as { preview: ReportPreviewReceipt }
     expect(preview).toEqual(receipt)
     expect(requests.slice(1)).toEqual(Array.from({ length: 2 }, () => ({ key: requests[0]!.key, body: { ...input, recover: true } })))
+  })
+
+  it('keeps an uncertain send when the plan refuses the check: it can be checked later with the same key', async () => {
+    const keys: (string | undefined)[] = []
+    const page = await createPage()
+    await mockApi(page, {
+      'GET /admin/reports/branches': () => [BRANCH],
+      'GET /admin/reports/summary': () => summary,
+      'GET /admin/reports/destinations': () => ({ enabled: true, destinations: [GROUP] }),
+      'POST /admin/reports/telegram-preview': () => ({ text: 'Summary · Riverside', receipt }),
+      'POST /admin/reports/send': ({ headers }) => {
+        keys.push(headers['idempotency-key'])
+        if (keys.length === 1) throw new MockFailure(409, 'REPORT_DELIVERY_UNCERTAIN', 'Telegram may have received all or part of this report. Check the chat before sending another copy.')
+        if (keys.length === 2) throw failures.planRequired({ feature: 'telegramAlerts' })
+        return { destination: { id: GROUP.id, title: GROUP.title }, sentAt: '2026-09-30T07:36:00.000Z' }
+      },
+    })
+    await page.goto(url('/c/nuk/admin/reports/summary'), { waitUntil: 'hydration' })
+    await page.getByRole('button', { name: 'Send to Telegram' }).click()
+    const dialog = page.getByRole('dialog').filter({ hasText: 'Send Summary' })
+    await dialog.getByRole('button', { name: 'Send', exact: true }).click()
+    const check = dialog.getByRole('button', { name: 'Check delivery' })
+    await check.click()
+    await expect.poll(() => keys.length).toBe(2)
+    // The plan window, then the send dialog.
+    const dialogs = page.locator('[role="dialog"]')
+    await expect.poll(() => dialogs.count()).toBe(2)
+    for (const left of [1, 0]) {
+      await page.keyboard.press('Escape')
+      await expect.poll(() => dialogs.count()).toBe(left)
+    }
+
+    await page.getByRole('button', { name: 'Send to Telegram' }).click()
+    await check.waitFor()
+    expect(await dialog.getByRole('button', { name: 'Send', exact: true }).count()).toBe(0)
+    await check.click()
+    await toast(page, 'Sent to NUK Riverside Staff').waitFor()
+    expect(keys).toEqual([keys[0], keys[0], keys[0]])
   })
 })
 

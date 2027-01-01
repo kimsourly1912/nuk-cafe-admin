@@ -71,7 +71,8 @@ export interface ItemEditorOptions {
  * "Save and publish" (a new item or a draft, D125) saves, then publishes the version the save
  * returned, through the list's own publish action. If the server refuses to publish (nothing to
  * sell yet, a category that holds sub-categories), the item stays saved as a draft and the editor
- * closes; the toast says it was saved but not published, and why.
+ * closes; the toast says it was saved but not published, and why. When that answer is lost, the item
+ * is read again; still unknown, the toast says so and the list shows its status.
  */
 export function useItemEditor(options: ItemEditorOptions) {
   const { itemId, item, draft, copyOf, onLoaded, onReloaded, onContinued, reopen } = options

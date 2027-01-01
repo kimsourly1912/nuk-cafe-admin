@@ -164,9 +164,10 @@ async function submit() {
       else await preview.refresh()
       return
     }
-    // Not in the plan: nothing was sent, and the plan window says it (D328).
+    // Not in the plan: this press sent nothing, and the plan window says it (D328). An earlier try
+    // whose answer was lost may still have been sent: it stays, to check later.
     if (error.plan) {
-      if (previous?.state === 'sent') attempts.save(reportScope, previous)
+      if (previous) attempts.save(reportScope, previous)
       else attempts.remove(reportScope)
       return
     }
