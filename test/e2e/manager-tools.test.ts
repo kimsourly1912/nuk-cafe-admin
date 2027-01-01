@@ -7,6 +7,7 @@ import { allowBrowserProblems } from './support/browser-problems'
 import type { SeedCustomer } from './support/seed'
 import { asNewVisitor, clientHeaders } from './support/client-address'
 import { setupE2e, toast } from './support/mock-api'
+import { showsQrCode } from './support/qr'
 
 await setupE2e()
 
@@ -82,6 +83,26 @@ describe('manager tools on the counter (D198)', () => {
     await page.waitForURL(u => u.pathname === counterHome)
   })
 
+  it('a manager prints the branch\'s codes from Dining tables, on the counter\'s API; only the cards print (D339)', async () => {
+    const { page, api } = await atCounter(seed.customers.manager)
+    await openManage(page, 'Dining tables')
+    await page.getByRole('link', { name: 'Print QR codes' }).click()
+    await page.waitForURL(u => u.pathname === `${counterHome}/print-qr`)
+    const card = page.getByRole('article', { name: 'T01', exact: true })
+    await card.getByText('Scan to order').waitFor()
+    await page.getByRole('button', { name: 'Print', exact: true }).waitFor()
+    await bothModes(page)
+    expect(api.filter(path => path.startsWith('/admin/'))).toEqual([])
+    const tables = await (await fetch(url(`/api/c/nuk/counter/${seed.openBranchId}/tables`), { headers: { cookie: await cookieOf(seed.customers.manager) } })).json() as { label: string, qrUrl: string }[]
+    await page.emulateMedia({ media: 'print' })
+    expect(await showsQrCode(page, card.getByRole('img'), tables.find(table => table.label === 'T01')!.qrUrl)).toBe(true)
+    expect(await page.getByRole('link', { name: 'Back to dining tables' }).isVisible()).toBe(false)
+    expect(await page.getByRole('tab', { name: 'Menu QR' }).isVisible()).toBe(false)
+    await page.emulateMedia({ media: 'screen' })
+    await page.getByRole('link', { name: 'Back to dining tables' }).click()
+    await page.waitForURL(u => u.pathname === `${counterHome}/tables`)
+  })
+
   it('a manager\'s new QR code whose reply was lost shows the working one, and the next try works', async () => {
     allowBrowserProblems(/POST \/api\/c\/nuk\/counter\/.*\/rotate-qr → 503/)
     const { page } = await atCounter(seed.customers.manager)
@@ -155,7 +176,7 @@ describe('manager tools on the counter (D198)', () => {
     const { page, api } = await atCounter(seed.customers.cashier)
     await page.getByRole('link', { name: 'Sold out' }).waitFor()
     expect(await page.getByRole('button', { name: 'Manage' }).count()).toBe(0)
-    for (const path of ['tables', 'reports/summary']) {
+    for (const path of ['tables', 'print-qr', 'reports/summary']) {
       await page.goto(url(`${counterHome}/${path}`), { waitUntil: 'hydration' })
       await page.getByRole('heading', { name: 'No access to this page' }).waitFor()
     }

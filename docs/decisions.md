@@ -4047,3 +4047,15 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **No promise of points** until they exist (closes QV2).
 - **Alternatives:** saving the riel part of a mixed payment: a change to the payment record and its returns, for later if the cafe needs it. A table that ends by itself: a long visit would become a pickup order without anyone noticing.
 - **Consequences:** price and riel number fields still refuse Khmer digits: Nuxt UI's number field drops them before our code sees them, and there is no one shared place to change. The server doesn't know a scan's age, so the question is a help, not a guard. No migration.
+
+### D339: Table QR codes ready to print (2027-01-01)
+
+- **Context:** a cafe's first day needs a code on every table and one on the door. A downloaded code named no table, each was printed alone, the setup checklist didn't mention tables, and a shared menu link had no picture.
+- **Decision** (owner; changes D91, D155, D198 in the parts named):
+  - **Downloads carry names:** the cafe's above the code, the table's below, black on white, file names as before. A long name is set smaller, then on more lines, broken between words and never inside a Khmer character. The code keeps its four-module border and whole-pixel modules.
+  - **Print QR codes** is a page at a branch's Dining tables, for the admin and for a manager at the counter: a card for each active table, 1, 4, 6 (default) or 12 to an A4 page, printed by the browser as reports are (D111). It reads the tables again each time it opens, in one request, and offers Print only after that read: a code replaced meanwhile would be printed dead. A branch locked by the plan can print.
+  - **Menu QR**, on the same page: the cafe's menu at the site's public address from the settings, never the address bar's. It survives a change of the cafe's address, because the old one leads to the new one (D142). A branch without tables reaches it too.
+  - **Set up your cafe** has an optional step: one active table in any branch.
+  - **A shared link** to a cafe's menu or to the platform's home has a picture, its address and a type in the server's HTML: the cafe's JPEG or PNG logo, else the app's picture.
+- **Alternatives:** a PDF made by the server: a new dependency and Khmer fonts in the Worker, for what the browser's dialog already does. WebP logos in shared links: no official page says that Facebook and Telegram show them, and people report that they often don't.
+- **Consequences:** the crop saves a logo as WebP in every browser but Safari, so most cafes' links show the app's picture until a JPEG or PNG copy is saved with the logo: a later step. What a code contains didn't change. No migration.

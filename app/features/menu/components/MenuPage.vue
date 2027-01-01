@@ -94,11 +94,12 @@ const retry = () => menuQuery.refresh()
 
 // The cafe's own name (D143), read on the server with the menu.
 const { name: cafeName, logoUrl } = useCafe()
-useSeoMeta({
-  description: () => `Browse the ${cafeName.value} menu and order for pickup or at your table.`,
-  ogTitle: () => `${cafeName.value} menu`,
-  ogDescription: () => `Browse the ${cafeName.value} menu and order for pickup or at your table.`,
-})
+useSharePreview(() => ({
+  title: `${cafeName.value} menu`,
+  description: `Browse the ${cafeName.value} menu and order for pickup or at your table.`,
+  address: tenantPath('/'),
+  picture: logoUrl.value,
+}))
 
 const [DefineOrderType, ReuseOrderType] = createReusableTemplate()
 

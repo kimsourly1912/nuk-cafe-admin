@@ -483,6 +483,7 @@ The reports' **Print** (D111) uses the browser's print dialog; any admin page pr
 | The dashboard is a fixed, scrolling frame: only the first screen would print | `print:static print:block print:overflow-visible` on `UDashboardGroup`, `print:overflow-visible` on the report panels' body |
 | Printing in dark mode would print light text on white | The color tokens restated for print in `tailwind.css` (black on white, status colors in gray) |
 | A card cut between two sheets | `break-inside-avoid` on the report cards |
+| QR cards must be an exact A4 page on screen and on paper | `PrintSheet.vue` (D339): one element per sheet, lengths in millimetres of its own width, inside the print margins of `tailwind.css`, with a page break after each |
 | When and by whom it was printed | `ReportPrintHeader`, the time read on `beforeprint` |
 
 Covered by `test/e2e/reports.test.ts` ("prints only the report"), which emulates print media.

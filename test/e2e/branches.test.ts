@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest'
 import type { BranchSettings, DiningTable } from '../../shared/contracts/branches'
 import type { MockHandler } from './support/mock-api'
 import { allowBrowserProblems } from './support/browser-problems'
-import { AIRPORT, failures, gotoViaSidebar, MockFailure, mockApi, RIVERSIDE, setupE2e, toast, toastAction } from './support/mock-api'
+import { AIRPORT, failures, gotoViaSidebar, MockFailure, mockApi, NUK_PROFILE, RIVERSIDE, setupE2e, toast, toastAction } from './support/mock-api'
+import { holdsQrCode } from './support/qr'
 
 await setupE2e()
 
@@ -467,6 +468,12 @@ describe('dining tables', () => {
     return result
   }
 
+  it('from the setup checklist, with several branches, the chosen one opens at its tables (D339)', async () => {
+    const { page } = await open(backend({}, [RIVERSIDE, AIRPORT]).handlers, undefined, '/c/nuk/admin/branches?tab=tables')
+    await page.getByRole('list', { name: 'Branches' }).getByRole('link', { name: 'Riverside' }).click()
+    await card(page, 'Table 01').waitFor()
+  })
+
   it('shows active tables with their QR codes and areas, counts, and archived ones on their tab', async () => {
     const { page } = await openTables()
     await card(page, 'Patio 01').getByText('Outdoor').waitFor()
@@ -493,8 +500,38 @@ describe('dining tables', () => {
     expect(await dialog.getByLabel('QR link').inputValue()).toBe(T1.qrUrl)
     const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Download SVG' }).click()])
     expect(download.suggestedFilename()).toBe('table-01-qr.svg')
+    const svg = readFileSync(await download.path(), 'utf8')
+    for (const name of ['NUK Cafe', 'Table 01']) expect(svg).toContain(`>${name}</text>`)
     const [png] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Download PNG' }).click()])
     expect(png.suggestedFilename()).toBe('table-01-qr.png')
+    const picture = readFileSync(await png.path())
+    expect(await holdsQrCode(page, picture, T1.qrUrl!)).toBe(true)
+    expect(await holdsQrCode(page, picture, T2.qrUrl!)).toBe(false)
+  })
+
+  it('draws the cafe\'s name above the code and the table\'s below it in the PNG', async () => {
+    const { page } = await openTables({ 'GET /cafes/nuk': () => ({ ...NUK_PROFILE, name: 'ហាងកាហ្វេ & "Moon" <Bar>' }) })
+    await card(page, 'Table 01').getByRole('button', { name: 'View QR for Table 01' }).click()
+    const dialog = page.getByRole('dialog', { name: 'QR code: Table 01' })
+    const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Download PNG' }).click()])
+    const picture = readFileSync(await download.path())
+    expect(await holdsQrCode(page, picture, T1.qrUrl!)).toBe(true)
+    // Dark pixels above and below the code's square, and none at the picture's sides.
+    const ink = await page.evaluate(async (bytes) => {
+      const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)]))
+      const { width, height } = bitmap
+      const context = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d')!
+      context.drawImage(bitmap, 0, 0)
+      const count = (x: number, y: number, w: number, h: number) => context.getImageData(x, y, w, h).data.filter((value, i) => i % 4 === 0 && value < 128).length
+      return { top: count(0, 0, width, 90), bottom: count(0, height - 150, width, 150), sides: count(0, 0, 20, height) + count(width - 20, 0, 20, height) }
+    }, [...picture])
+    expect(ink.top).toBeGreaterThan(500)
+    expect(ink.bottom).toBeGreaterThan(500)
+    expect(ink.sides).toBe(0)
+    const [file] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Download SVG' }).click()])
+    // A browser reads the file: the names are text in it, not markup.
+    const texts = await page.evaluate(svg => [...new DOMParser().parseFromString(svg, 'image/svg+xml').querySelectorAll('text, parsererror')].map(node => node.textContent), readFileSync(await file.path(), 'utf8'))
+    expect(texts.join(' ')).toBe('ហាងកាហ្វេ & "Moon" <Bar> Table 01')
   })
 
   it('downloads tables with Khmer names under names of their own', async () => {

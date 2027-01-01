@@ -28,6 +28,11 @@ export function useBranchTables(branchId: string, surface: TablesSurface = 'admi
   return useApiQuery(`branches:tables:${branchId}`, request => fetchBranchTables(branchId, surface, request))
 }
 
+/** The tables for the print page, under a key of their own: a list read earlier may hold a replaced code. */
+export function useTablesToPrint(branchId: string, surface: TablesSurface) {
+  return useApiQuery(`branches:tables-to-print:${surface}:${branchId}`, request => fetchBranchTables(branchId, surface, request))
+}
+
 /** The tables as saved now (the edit form's Reload). */
 export const fetchBranchTables = (branchId: string, surface: TablesSurface = 'admin', request?: ApiFetchOptions) => tablesOf(surface).list({ branchId, status: 'all' }, request)
 

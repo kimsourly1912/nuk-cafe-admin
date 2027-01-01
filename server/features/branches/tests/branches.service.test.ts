@@ -226,28 +226,44 @@ describe('the time zone locks with the first order (D315)', () => {
 
 describe('branch counts (the Overview, D155)', () => {
   it('counts the active branches and those with opening hours', async () => {
-    expect(await branchCounts(db, TEST_TENANT)).toEqual({ active: 1, withHours: 0 })
+    expect(await branchCounts(db, TEST_TENANT)).toEqual({ active: 1, withHours: 0, activeTables: 0 })
     await updateBranchSettings(db, actor, branch, { version: 1, hours: weekdays(480, 1140) })
     const second = await addBranch()
-    expect(await branchCounts(db, TEST_TENANT)).toEqual({ active: 2, withHours: 1 })
+    expect(await branchCounts(db, TEST_TENANT)).toEqual({ active: 2, withHours: 1, activeTables: 0 })
     await updateBranchSettings(db, actor, second, { version: 1, hours: [w(6, 600, 900)] })
-    expect(await branchCounts(db, TEST_TENANT)).toEqual({ active: 2, withHours: 2 })
+    expect(await branchCounts(db, TEST_TENANT)).toEqual({ active: 2, withHours: 2, activeTables: 0 })
   })
 
   it('leaves out archived branches, even with hours', async () => {
     const archived = newId()
     await insertBranch(db, { id: archived, name: 'Old', timezone: 'Asia/Phnom_Penh', status: 'archived' })
     await db.insert(branchHours).values({ tenantId: TEST_TENANT, branchId: archived, ...w(1, 480, 1140) })
-    expect(await branchCounts(db, TEST_TENANT)).toEqual({ active: 1, withHours: 0 })
+    expect(await branchCounts(db, TEST_TENANT)).toEqual({ active: 1, withHours: 0, activeTables: 0 })
   })
 
   it('counts only the asking cafe\'s branches', async () => {
     const theirs = newId()
     await insertBranch(db, { id: theirs, name: 'Elsewhere', timezone: 'Asia/Phnom_Penh', tenantId: 'other-cafe' })
     await db.insert(branchHours).values({ tenantId: 'other-cafe', branchId: theirs, ...w(1, 480, 1140) })
-    expect(await branchCounts(db, TEST_TENANT)).toEqual({ active: 1, withHours: 0 })
-    expect(await branchCounts(db, 'other-cafe')).toEqual({ active: 1, withHours: 1 })
-    expect(await branchCounts(db, 'new-cafe')).toEqual({ active: 0, withHours: 0 })
+    expect(await branchCounts(db, TEST_TENANT)).toEqual({ active: 1, withHours: 0, activeTables: 0 })
+    expect(await branchCounts(db, 'other-cafe')).toEqual({ active: 1, withHours: 1, activeTables: 0 })
+    expect(await branchCounts(db, 'new-cafe')).toEqual({ active: 0, withHours: 0, activeTables: 0 })
+  })
+
+  it('counts the active tables of active branches, and only the asking cafe\'s', async () => {
+    const table = await createTable(db, actor, branch, { label: 'T1', area: null, seats: 2 }, qr)
+    await createTable(db, actor, await addBranch(), { label: 'T1', area: null, seats: 2 }, qr)
+    const theirs = newId()
+    await insertBranch(db, { id: theirs, name: 'Elsewhere', timezone: 'Asia/Phnom_Penh', tenantId: 'other-cafe' })
+    await createTable(db, { ...actor, tenantId: 'other-cafe' }, theirs, { label: 'T1', area: null, seats: 2 }, qr)
+    expect((await branchCounts(db, TEST_TENANT)).activeTables).toBe(2)
+    expect((await branchCounts(db, 'other-cafe')).activeTables).toBe(1)
+    expect((await branchCounts(db, 'new-cafe')).activeTables).toBe(0)
+
+    await archiveTable(db, actor, branch, table.id, { version: table.version }, qr)
+    expect((await branchCounts(db, TEST_TENANT)).activeTables).toBe(1)
+    await db.update(branches).set({ status: 'archived' }).where(eq(branches.tenantId, TEST_TENANT))
+    expect((await branchCounts(db, TEST_TENANT)).activeTables).toBe(0)
   })
 })
 
