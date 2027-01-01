@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * New order (`/counter/<branchId>/new`, D339): staff make an order for a customer without a phone,
+ * New order (`/counter/<branchId>/new`, D340): staff make an order for a customer without a phone,
  * battery or internet. The customer menu's own categories, cards, item dialog and order rules, at the
  * same prices; nobody types a price. Beside the menu from `sm` (a tablet at the counter), or behind a
  * bottom bar on phones: the lines, pickup or a table, an optional name, and "Create order".

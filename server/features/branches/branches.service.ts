@@ -62,9 +62,10 @@ export async function activeBranchCounts(db: Db, tenantIds: string[]): Promise<M
   return new Map(rows.map(row => [row.tenantId, row.total]))
 }
 
-/** How many active branches the cafe has, and how many of them have opening hours. */
+/** How many active branches the cafe has, how many of them have opening hours, and their active tables. */
 export async function branchCounts(db: Db, tenantId: string): Promise<BranchCounts> {
-  return repo.activeBranchHoursCounts(db, tenantId)
+  const [branches, activeTables] = await Promise.all([repo.activeBranchHoursCounts(db, tenantId), repo.countActiveTables(db, tenantId)])
+  return { ...branches, activeTables }
 }
 
 /** Active branches (id and name) by name. */
@@ -631,7 +632,7 @@ export async function rotateTableQr(db: Db, actor: Actor, branchId: string, tabl
   return loadTable(db, actor.tenantId, branchId, tableId, qr)
 }
 
-/** The branch's active tables for choosing one on a counter order (D339), by label. Never their QR. */
+/** The branch's active tables for choosing one on a counter order (D340), by label. Never their QR. */
 export async function listOrderTables(db: Db, tenantId: string, branchId: string): Promise<OrderTable[]> {
   const rows = await repo.listTables(db, tenantId, branchId, 'active')
   return rows.map(({ id, label, area }) => ({ id, label, area })).sort((a, b) => byLabel.compare(a.label, b.label))

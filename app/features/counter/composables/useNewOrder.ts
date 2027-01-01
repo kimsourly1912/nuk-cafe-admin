@@ -17,7 +17,7 @@ interface SentOrder {
 }
 
 /**
- * The order being made at the counter (D339). It lives with the page only, never in this browser's
+ * The order being made at the counter (D340). It lives with the page only, never in this browser's
  * storage or the customer's cart: leaving the page (which asks first), signing out, another account
  * or another branch ends it.
  *

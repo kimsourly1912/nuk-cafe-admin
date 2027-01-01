@@ -32,7 +32,7 @@ export const COLUMNS: Column[] = [
 export const orderNumber = (order: Pick<CounterOrder, 'pickupNumber'>) => String(order.pickupNumber).padStart(3, '0')
 
 /** "Pickup" or "Dine-in · Table T01". */
-/** The order type, after "Counter order" for one staff made (D339). */
+/** The order type, after "Counter order" for one staff made (D340). */
 export const orderKindText = (order: Pick<CounterOrder, 'orderType' | 'table' | 'madeAtCounter'>) =>
   order.madeAtCounter ? `Counter order · ${orderTypeText(order)}` : orderTypeText(order)
 
@@ -98,7 +98,7 @@ export interface OrderSeen {
 
 /**
  * Update only on a successful, complete queue snapshot. Never age out an order still on screen.
- * `madeHere`: orders this device made itself (D339), which are neither new nor announced on it.
+ * `madeHere`: orders this device made itself (D340), which are neither new nor announced on it.
  */
 export function trackQueueOrders(previous: ReadonlyMap<string, OrderSeen> | null, orders: CounterOrder[], now: number, madeHere: ReadonlySet<string> = new Set()) {
   const history = new Map<string, OrderSeen>()

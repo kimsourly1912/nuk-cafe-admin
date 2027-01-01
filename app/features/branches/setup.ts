@@ -11,3 +11,16 @@ export const branchesSetup: AdminSetupStep = {
     return counts.withHours > 0
   },
 }
+
+/** Optional: a pickup-only cafe has no tables. */
+export const tablesSetup: AdminSetupStep = {
+  id: 'branch-tables',
+  label: 'Add tables and print their QR codes',
+  description: 'Customers scan a table\'s code to order from their seat.',
+  page: '/admin/branches?tab=tables',
+  optional: true,
+  async check(read) {
+    const counts = await read('branches:counts', request => apiClient.admin.branches.counts(undefined, request))
+    return counts.activeTables > 0
+  },
+}

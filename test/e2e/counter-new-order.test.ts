@@ -11,7 +11,7 @@ import { setupE2e, toast } from './support/mock-api'
 
 await setupE2e()
 
-// New order at the counter (D339) against the e2e server's seeded database: the seeded cashier makes
+// New order at the counter (D340) against the e2e server's seeded database: the seeded cashier makes
 // orders at Riverside for a customer without a phone, and takes their money.
 
 const seed = inject('shopSeed')
@@ -65,7 +65,7 @@ async function paymentOpen(page: Page) {
 
 const fitsTheScreen = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
-describe('New order at the counter (D339)', () => {
+describe('New order at the counter (D340)', () => {
   it('an item with add-ons and a note, paid in cash and marked ready; it isn\'t announced as new here', { timeout: 60_000 }, async () => {
     const page = await onNewOrder()
     expect(await createButton(page).isDisabled()).toBe(true)

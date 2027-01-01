@@ -779,13 +779,23 @@ const section = useUrlTab(ITEM_FORM_SECTIONS.map(s => s.value), 'section')
 
 ## `<QrCode>`
 
-A QR code as an inline SVG, dark on light in both themes (scanners need the contrast, so the colors belong to the image): a table's link (D91), an order's KHQR at the counter (D130). `role="img"` named by `label`. The drawing is `qrImage(value)` (`uqr`, error correction M, a four-module quiet zone); `qrSvg(value)` gives a standalone SVG file (the table downloads).
+A QR code as an inline SVG, dark on light in both themes (scanners need the contrast, so the colors belong to the image): a table's link (D91), an order's KHQR at the counter (D130). `role="img"` named by `label`. The drawing is `qrImage(value)` (`uqr`, error correction M, a four-module quiet zone). The table downloads add names around it: `app/features/branches/utils/qr-picture.ts` (D339).
 
 Source: `app/components/QrCode.vue`, `app/utils/qr-code.ts` (both auto-imported). Tests: `test/unit/qr-code.test.ts`.
 
 ```vue
 <QrCode :value="charge.qr" :label="`KHQR for order 042, $8.75`" class="w-56" />
 ```
+
+---
+
+## `useSiteAddress` and `useSharePreview`
+
+`useSiteAddress()` gives a page's public address for what leaves the app, such as a printed QR code: on the address in `NUXT_PUBLIC_SITE_URL`, never the address bar's, which can be another origin. `undefined` where none is set (a local machine), so say so instead of printing a wrong code.
+
+`useSharePreview(() => ({ title, description, address, picture }))` sets what Facebook and Telegram show for a link (D339). They run no scripts: call it on a server-rendered page, with data the server already has. Only a JPEG or PNG `picture` is used; without one, the app's own (`/pwa/icon-512.png`).
+
+Source: `app/composables/useSiteAddress.ts`, `app/composables/useSharePreview.ts`. Tests: `test/unit/share-preview.test.ts`, `shop-menu.test.ts`, `platform-home.test.ts`, `cafe-moved.test.ts`.
 
 ---
 

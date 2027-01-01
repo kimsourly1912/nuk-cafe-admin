@@ -7,7 +7,7 @@ import { usePlatformSession } from '~/features/platform'
  * and param changes on the same page. On "Discard" every open form is discarded (modals close).
  * Runs after `auth.global.ts` (global middleware run in file name order). The platform console has
  * its own session (D142): its page forms (Create a cafe, D185) are asked about too, as is the counter's
- * order being made (D339).
+ * order being made (D340).
  */
 export default defineNuxtRouteMiddleware(async () => {
   // Session lost: the redirect to login is forced, so there is nothing to ask.

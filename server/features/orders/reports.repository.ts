@@ -149,7 +149,7 @@ export interface HistoryRow {
   method: PaymentMethod | null
   paymentId: string | null
   returnedAt: Date | null
-  /** The staff member who made it at the counter (D339). */
+  /** The staff member who made it at the counter (D340). */
   placedBy: string | null
 }
 
@@ -256,7 +256,7 @@ export async function orderDetailRows(db: Db, tenantId: string, orderId: string,
   // Classify history only. Access still depends on the scoped order read above.
   const order = rows[0]
   const placer = events.find(event => event.fromStatus === null && event.toStatus === 'awaiting_payment')?.actorId
-  // Every step of a counter order is the staff's or the system's: its customer never takes one (D339).
+  // Every step of a counter order is the staff's or the system's: its customer never takes one (D340).
   const isOnline = order?.placedBy === null
   const history = events.map(event => ({
     ...event,

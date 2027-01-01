@@ -21,7 +21,7 @@ import AnimatedHeight from './AnimatedHeight.vue'
 
 const props = withDefaults(defineProps<{
   cart: ResolvedCart
-  /** At the counter the order is a customer's, not the reader's (D339). */
+  /** At the counter the order is a customer's, not the reader's (D340). */
   emptyTitle?: string
 }>(), { emptyTitle: 'Your order is empty' })
 const emit = defineEmits<{

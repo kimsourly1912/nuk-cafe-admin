@@ -68,7 +68,7 @@ Permissions are **statements** (`resource: [actions]`) defined once in `server/f
 | staff | list, create / change role / disable / reset password | ✔ | | |
 | table | manage, rotate QR (managers on the counter, D198) | ✔ | ✔ | |
 | order | read queue, ready, complete (payment starts preparation: no accept step) | ✔ | ✔ | ✔ |
-| order | create for a customer at the counter, at their own branch (D339) | ✔ | ✔ | ✔ |
+| order | create for a customer at the counter, at their own branch (D340) | ✔ | ✔ | ✔ |
 | order | cancel | ✔ | ✔ | ✔ |
 | payment | collect | ✔ | ✔ | ✔ |
 | payment | refund | ✔ | | |

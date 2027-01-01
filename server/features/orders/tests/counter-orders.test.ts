@@ -28,7 +28,7 @@ import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import * as v from 'valibot'
 
-// Orders staff make at the counter (D339), with the real menu, branches, plans and migrations.
+// Orders staff make at the counter (D340), with the real menu, branches, plans and migrations.
 
 let db: Db
 vi.mock('#server/utils/db', () => ({ useDb: () => db }))

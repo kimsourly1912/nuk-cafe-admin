@@ -51,7 +51,7 @@ export interface NewOrder {
   branchId: string
   customerId: string | SQL<string>
   guestName?: string | SQL<string | null> | null
-  /** The staff member who made it at the counter (D339). */
+  /** The staff member who made it at the counter (D340). */
   placedBy: string | null
   businessDate: string
   orderType: OrderType
@@ -129,7 +129,7 @@ export function requireUnpaidAtMost(db: Db, tenantId: string, customerId: string
 /**
  * Unpaid orders still due at one branch whose buyer has no confirmed email (D327, D333): a guest's,
  * which carry the guest's name until they join an account (`guestBuyer`), and an unconfirmed account's.
- * Never one staff made at the counter (D339).
+ * Never one staff made at the counter (D340).
  * Read from the branch's orders in play (`orders_active_queue_idx`): the fixed literals match that
  * index's condition, and each `+` keeps SQLite off an index over the cafe's or every cafe's orders.
  * Only an order without a guest's name looks its account up, by its id.
@@ -173,7 +173,7 @@ export interface OrderRow {
   branchTimeZone: string
   customerId: string
   customerName: string
-  /** The staff member who made it at the counter (D339); `null` for a customer's own. */
+  /** The staff member who made it at the counter (D340); `null` for a customer's own. */
   placedBy: string | null
   pickupNumber: number
   businessDate: string

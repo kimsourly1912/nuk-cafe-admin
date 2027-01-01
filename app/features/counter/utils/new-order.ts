@@ -3,7 +3,7 @@ import { BRANCH_LOCKED } from '#shared/contracts/plan-values'
 import type { ResolvedCart } from '~/features/menu'
 import { ApiError } from '~/utils/api-error'
 
-/** New order's pure rules (D339): when it can be made, and what a refusal means for the page. */
+/** New order's pure rules (D340): when it can be made, and what a refusal means for the page. */
 
 interface NewOrderState {
   cafePaused: boolean

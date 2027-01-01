@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The total of the order being made and "Create order", with why it was refused (D339). */
+/** The total of the order being made and "Create order", with why it was refused (D340). */
 import type { CreateFailure } from '../utils/new-order'
 
 const props = defineProps<{

@@ -4,7 +4,7 @@ import { useLocalStorage } from '@vueuse/core'
 const KEPT = 50
 
 /**
- * The ids of the orders made on this device (D339): its queue doesn't ring or mark them new, in any
+ * The ids of the orders made on this device (D340): its queue doesn't ring or mark them new, in any
  * of its tabs. Ids only, so nothing of the order or the person who made it is kept.
  */
 export function useMadeHere() {

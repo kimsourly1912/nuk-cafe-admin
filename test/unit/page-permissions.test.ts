@@ -77,13 +77,13 @@ describe('counter branch pages', () => {
     for (const permission of Object.values(branchPagePermissions).filter(Boolean)) expect(known, permission).toContain(permission)
   })
 
-  it('open every page to a manager and refuse staff only Dining tables and Reports (D198)', () => {
+  it('open every page to a manager and refuse staff only Dining tables, their QR codes to print and Reports (D198)', () => {
     const refused = (role: keyof typeof branchRoles) => Object.entries(branchPagePermissions)
       .filter(([, permission]) => permission && !branchRoles[role].authorize(statement(permission)).success)
       .map(([page]) => page)
       .sort()
     expect(refused('manager')).toEqual([])
-    expect(refused('staff')).toEqual(['reports/items.vue', 'reports/orders.vue', 'reports/summary.vue', 'tables.vue'])
+    expect(refused('staff')).toEqual(['print-qr.vue', 'reports/items.vue', 'reports/orders.vue', 'reports/summary.vue', 'tables.vue'])
   })
 })
 

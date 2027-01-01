@@ -11,7 +11,7 @@
  * tap says so (D150). An order arriving, moving to another column or leaving slides in and out
  * (D263); searching, changing tab or branch shows the new cards at once.
  *
- * New order (D339) makes one for a customer at the counter; it comes back here with the payment open.
+ * New order (D340) makes one for a customer at the counter; it comes back here with the payment open.
  *
  * From `sm` the board fills the screen and each column scrolls under its title and count, so all
  * three stay in sight (D269); on phones the page scrolls and the tabs stick under the header.
@@ -62,7 +62,7 @@ const pauseDetail = computed(() => [pause.value?.pausedByName && `By ${pause.val
 const { paused: cafePaused } = useCafePause()
 const finishing = computed(() => cafePaused.value || isBranchLocked(branchId.value))
 
-// An order for a customer without a phone (D339). Online orders being paused doesn't stop it.
+// An order for a customer without a phone (D340). Online orders being paused doesn't stop it.
 const newOrderReason = computed(() => newOrderBlocked({
   cafePaused: cafePaused.value,
   locked: isBranchLocked(branchId.value),

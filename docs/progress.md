@@ -4,7 +4,11 @@
 
 ### Orders created at the counter (2027-01-01)
 
-- [#478](https://github.com/kimsourly1912/nuk-cafe-admin/pull/478): **New order** on the counter's queue, with the customer menu's items and prices, then the payment (D339); the remaining searches ignore the invisible Khmer space; an account name needs a visible character; leaving a counter page with unsaved input asks first. Migration `0076`. Not checked: a real tablet, a real Telegram alert.
+- [#479](https://github.com/kimsourly1912/nuk-cafe-admin/pull/479): **New order** on the counter's queue, with the customer menu's items and prices, then the payment (D340); the remaining searches ignore the invisible Khmer space; an account name needs a visible character; leaving a counter page with unsaved input asks first. Migration `0076`. Not checked: a real tablet, a real Telegram alert.
+
+### Table QR codes ready to print (2027-01-01)
+
+- [#478](https://github.com/kimsourly1912/nuk-cafe-admin/pull/478): names on downloaded codes; Print QR codes, 1 to 12 cards to an A4 page, for the admin and a manager; a menu QR; an optional setup step; a picture on shared links (D339). No migration. Not checked: real paper, a real phone, Facebook, Telegram.
 
 ### Ready for the first cafe in Cambodia (2027-01-01)
 

@@ -2,7 +2,7 @@
 // Never export pages or forms from here. Route files import those directly.
 export { useBranchOptions } from './composables/useBranchOptions'
 export { branchesNavigation } from './navigation'
-export { branchesSetup } from './setup'
+export { branchesSetup, tablesSetup } from './setup'
 
 // Explore (D275) builds its world from the designer's pieces. The plan geometry is pure and small;
 // the three.js builders load on demand (`loadSceneKit`), so three.js never joins the bundles that

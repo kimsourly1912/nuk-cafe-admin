@@ -190,7 +190,7 @@ describe('deleting an account', () => {
     expect(send.mock.calls[0]?.[1]).not.toContain('Sophal')
   })
 
-  it('a cashier\'s orders made at the counter stay as they were, with the customer\'s typed name (D339)', async () => {
+  it('a cashier\'s orders made at the counter stay as they were, with the customer\'s typed name (D340)', async () => {
     const dara = await customer('dara@example.com')
     const walkIn = walkInAccount(db, TEST_TENANT)
     await db.batch([walkIn.statement])

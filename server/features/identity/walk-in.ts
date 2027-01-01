@@ -10,7 +10,7 @@ export const WALK_IN_NAME = 'Customer'
 const WALK_IN_ID_PREFIX = 'walk-in-'
 
 /**
- * The cafe's walk-in account (D339): the customer of every order its staff make at the counter, since
+ * The cafe's walk-in account (D340): the customer of every order its staff make at the counter, since
  * an order must name an account. Nobody's: it has no password or provider to sign in with, it's banned
  * without an end, and it isn't a member. Anonymous, so no list, count or staff choice shows it.
  *

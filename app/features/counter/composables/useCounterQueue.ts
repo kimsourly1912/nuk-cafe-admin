@@ -25,7 +25,7 @@ export function useCounterQueueQuery(branchId: MaybeRefOrGetter<string>) {
  * The branch's queue (`GET /api/counter/{branchId}/orders`, D101), refreshed every 10 seconds while
  * the tab is visible (and on return, by the data-freshness plugin). Orders that appear after the
  * first load are marked new for a minute and play a short chime (`useCounterSound`), unless muted in
- * this browser or made on this device (D339).
+ * this browser or made on this device (D340).
  * `now` follows the server's clock (the answer carries it), so "Pay by" doesn't depend on the
  * tablet's.
  */

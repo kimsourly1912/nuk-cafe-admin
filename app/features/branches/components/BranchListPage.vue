@@ -13,7 +13,7 @@ const tenantPath = useTenantPath()
 const { data: branches, loading, error, refresh } = useBranchOptions()
 const route = useRoute()
 
-// One branch: its page is the Branch page (replace, so Back doesn't return here; `?tab=` is kept).
+// One branch: its page is the Branch page (replace, so Back doesn't return here; `?tab=` is kept, from the list too).
 watch(branches, (list) => {
   if (list?.length === 1) navigateTo({ path: tenantPath(`/admin/branches/${list[0]!.id}`), query: route.query }, { replace: true })
 }, { immediate: true })
@@ -84,7 +84,7 @@ const someLocked = computed(() => branches.value?.some(branch => branch.locked))
             class="p-1"
           >
             <UButton
-              :to="tenantPath(`/admin/branches/${branch.id}`)"
+              :to="{ path: tenantPath(`/admin/branches/${branch.id}`), query: route.query }"
               :label="branch.name"
               icon="i-lucide-map-pin"
               trailing-icon="i-lucide-chevron-right"

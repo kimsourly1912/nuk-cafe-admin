@@ -6,7 +6,7 @@ import { changedPrices, createFailure, newOrderBlocked, unitPrices } from '../ut
 const open = { cafePaused: false, locked: false, openNow: true }
 const refusal = (code: string, message = 'The server says why.') => new ApiError(message, { kind: 'conflict', status: 409, code })
 
-describe('when an order can be made at the counter (D339)', () => {
+describe('when an order can be made at the counter (D340)', () => {
   it('only while the branch is open, not locked, and the cafe isn\'t paused; otherwise it says why', () => {
     expect(newOrderBlocked(open)).toBeUndefined()
     // Not known yet: the button waits for the queue, and the server decides.
@@ -18,7 +18,7 @@ describe('when an order can be made at the counter (D339)', () => {
   })
 })
 
-describe('what a refused order means (D339)', () => {
+describe('what a refused order means (D340)', () => {
   it.each(['network', 'timeout', 'server', 'unknown'] as const)('%s: it may have been made, so the same request is sent again', (kind) => {
     const failure = createFailure(new ApiError('x', { kind, status: kind === 'server' ? 500 : 0 }), false)
     expect(failure.kind).toBe('lost')
@@ -41,7 +41,7 @@ describe('what a refused order means (D339)', () => {
   })
 })
 
-describe('prices that changed meanwhile (D339)', () => {
+describe('prices that changed meanwhile (D340)', () => {
   const line = (key: string, unitPriceMinor: number, available = true): ResolvedCart['lines'][number] => ({
     key, itemId: key, variationId: key, modifierIds: [], quantity: 2, name: key, detail: '', unitPriceMinor, regularUnitPriceMinor: null, imageUrl: null, image: null, available,
   })

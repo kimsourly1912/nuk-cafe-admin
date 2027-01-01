@@ -53,7 +53,7 @@ describe('counter order alerts', () => {
   })
 })
 
-describe('an order made at the counter (D339)', () => {
+describe('an order made at the counter (D340)', () => {
   it('is neither announced nor marked new on the device that made it, and is on the others', () => {
     const start = at('03:00')
     const first = trackQueueOrders(null, [], start).history

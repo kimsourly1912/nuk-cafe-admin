@@ -203,7 +203,7 @@ export const orderHistoryRowSchema = v.object({
   payment: v.object({ state: v.picklist(PAYMENT_STATES), method: v.nullable(v.picklist(PAYMENT_METHODS)) }),
   status: v.picklist(ORDER_STATUSES),
   totalMinor: v.number(),
-  /** Staff made it at the counter (D339). Older responses omit it. */
+  /** Staff made it at the counter (D340). Older responses omit it. */
   madeAtCounter: v.optional(v.boolean()),
 })
 
@@ -236,7 +236,7 @@ export const orderHistoryDetailSchema = v.object({
   tableLabel: nullableString,
   /** The customer's first name only. */
   customerFirstName: v.string(),
-  /** Staff made it at the counter (D339). Older responses omit it. */
+  /** Staff made it at the counter (D340). Older responses omit it. */
   madeAtCounter: v.optional(v.boolean()),
   status: v.picklist(ORDER_STATUSES),
   /** The order's version, which a refund sends back (D233). */

@@ -8,7 +8,7 @@ export { useCheckoutAttempt } from './composables/useCheckoutAttempt'
 // Order again from an earlier order (the orders feature's page, step 6.5b, D114).
 export { useOrderAgain } from './composables/useOrderAgain'
 export type { CartLine, PastLine, ResolvedCart } from './utils/cart'
-// An order made at the counter (D339): the same menu, item dialog and order rules, in its own page.
+// An order made at the counter (D340): the same menu, item dialog and order rules, in its own page.
 export { default as MenuCategoryBar } from './components/MenuCategoryBar.vue'
 export { default as MenuItemDetail } from './components/MenuItemDetail.vue'
 export { default as MenuItemList } from './components/MenuItemList.vue'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * What is in the order being made (D339): prices that changed meanwhile, the lines (the customer
+ * What is in the order being made (D340): prices that changed meanwhile, the lines (the customer
  * order's own), pickup or a table, and the customer's name if they give one. Beside the menu on a
  * tablet, in the sheet's body on a phone. Disabled as a whole while the order is being sent or
  * waits for its answer.

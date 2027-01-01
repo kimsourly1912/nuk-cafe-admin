@@ -79,7 +79,7 @@ export const counterOrdersProcedures = api.counter.orders.router({
     .use(branch({ order: ['create'] }))
     .handler(({ context }) => listOrderTables(useDb(), context.actor.tenantId, context.actor.branchId)),
 
-  /** For a customer at the counter (D339). 201; 200 when the key replays it, which notifies nobody again. */
+  /** For a customer at the counter (D340). 201; 200 when the key replays it, which notifies nobody again. */
   create: api.counter.orders.create
     .use(branch({ order: ['create'] }))
     .use(idempotencyKey())

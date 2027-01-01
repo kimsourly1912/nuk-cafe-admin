@@ -27,7 +27,7 @@ export const orders = sqliteTable('orders', {
   /** The name entered for this guest order, cleared on account linking or anonymization. */
   guestName: text(),
   /**
-   * The staff member who made this order at the counter (D339); `null` for a customer's own. Its
+   * The staff member who made this order at the counter (D340); `null` for a customer's own. Its
    * customer is then the cafe's walk-in account (`walkInAccount`), never this person.
    */
   placedBy: text().references(() => authSchema!.user.id, { onDelete: 'restrict' }),

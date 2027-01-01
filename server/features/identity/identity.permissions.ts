@@ -121,7 +121,7 @@ export const branchStatements = {
   // `pause`: pause and resume online orders (D199).
   branch: ['read', 'pause'],
   table: ['manage', 'rotateQr'],
-  // `create`: an order made at the counter for a customer (D339).
+  // `create`: an order made at the counter for a customer (D340).
   order: ['create', 'read', 'ready', 'complete', 'cancel'],
   payment: ['collect', 'refund'],
   voucher: ['lookup', 'redeem', 'issue'],

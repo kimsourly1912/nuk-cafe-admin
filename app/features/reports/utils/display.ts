@@ -56,7 +56,7 @@ export const progressBadge = (status: OrderStatus): { label: string, color: Badg
 export const orderNumber = (pickupNumber: number) => `#${String(pickupNumber).padStart(3, '0')}`
 
 /** "Pickup", "Dine-in · T4". */
-/** Made by staff at the counter (D339), or by the customer. */
+/** Made by staff at the counter (D340), or by the customer. */
 export const orderKindText = (order: Pick<OrderHistoryRow, 'orderType' | 'tableLabel' | 'madeAtCounter'>) =>
   order.madeAtCounter ? `Counter order · ${orderTypeText(order)}` : orderTypeText(order)
 

@@ -67,7 +67,7 @@ interface Buyer {
   after: Statement[]
 }
 
-/** What differs between an order its customer places and one made at the counter (D339). Everything else is `place`. */
+/** What differs between an order its customer places and one made at the counter (D340). Everything else is `place`. */
 interface Placement {
   operation: string
   /** The caller's validated request, for the idempotency fingerprint. */
@@ -235,7 +235,7 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
 }
 
 /**
- * Staff make an order for a customer at the counter (`order: ['create']` at the branch, D339). Its
+ * Staff make an order for a customer at the counter (`order: ['create']` at the branch, D340). Its
  * customer is the cafe's walk-in account and `placed_by` the staff member, so it's in nobody's own
  * orders, and the same person may take its payment. The customer limits (unpaid, daily, waiting guests)
  * neither apply nor count it.

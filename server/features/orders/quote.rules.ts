@@ -75,12 +75,12 @@ export function orderProblems(branch: PublicMenu['branch']): CheckoutQuote['prob
   return []
 }
 
-/** Where an order is made: by its customer online, or by staff at the counter (D339). */
+/** Where an order is made: by its customer online, or by staff at the counter (D340). */
 export type OrderChannel = 'online' | 'counter'
 
 /**
  * The quote for `lines` against `menu` (the branch's menu at `menu.at`). A pause and last orders stop
- * online orders only: the counter's are refused by a closed or locked branch alone (D339).
+ * online orders only: the counter's are refused by a closed or locked branch alone (D340).
  */
 export function quoteOrder(menu: PublicMenu, lines: OrderLineInput[], channel: OrderChannel = 'online'): CheckoutQuote {
   const items = new Map(menuItems(menu).map(item => [item.id, item]))

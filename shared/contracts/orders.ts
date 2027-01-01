@@ -179,7 +179,7 @@ export type PlaceOrderInput = v.InferOutput<typeof placeOrderSchema>
 
 /**
  * `POST /api/c/{slug}/counter/{branchId}/orders` (header `Idempotency-Key`): staff make an order for a
- * customer at the counter (D339). Priced and refused as `placeOrderSchema`; the branch is the path's,
+ * customer at the counter (D340). Priced and refused as `placeOrderSchema`; the branch is the path's,
  * the table comes as an id, and the customer's name is optional.
  */
 export const createCounterOrderSchema = v.strictObject({
@@ -653,7 +653,7 @@ export const counterOrderSchema = v.object({
   table: tableRefSchema,
   /** The name typed for the order, or the account's; "Customer" for a counter order without one. */
   customer: v.object({ name: v.string() }),
-  /** Staff made it at the counter (D339). Older responses omit it. */
+  /** Staff made it at the counter (D340). Older responses omit it. */
   madeAtCounter: v.optional(v.boolean()),
   lines: v.array(orderLineSchema),
   totalMinor: v.number(),

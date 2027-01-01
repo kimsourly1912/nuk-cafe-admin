@@ -16,7 +16,7 @@ interface CheckoutBasis {
   expectedUnitPricesMinor?: number[]
 }
 
-/** A customer names their table by its QR's token, staff by its id (D339). */
+/** A customer names their table by its QR's token, staff by its id (D340). */
 export type CheckoutRequest = CheckoutBasis & (
   | { channel: 'online', tableToken: string | null }
   | { channel: 'counter', tableId: string | null }

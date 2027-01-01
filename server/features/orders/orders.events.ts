@@ -29,7 +29,7 @@ export interface OrderAlert {
   orderType: OrderType
   tableLabel: string | null
   customerFirstName: string
-  /** Staff made it at the counter (D339). */
+  /** Staff made it at the counter (D340). */
   madeAtCounter: boolean
   status: OrderStatus
   /** `detail` holds the version and the add-ons: "Large · Oat milk". */
