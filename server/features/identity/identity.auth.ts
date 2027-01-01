@@ -14,6 +14,7 @@ import { keepGuestProof } from './guest-proof'
 import { MAIL_KINDS } from './identity.mail'
 import { platformAc, platformRoles, tenantAc, tenantRoles } from './identity.permissions'
 import { HUMAN_CHECK_HEADER, humanCheckAction } from '#shared/utils/human-check'
+import { trimInvisible } from '#shared/utils/text'
 import { verifyHumanCheck } from './human-check'
 import type { HumanCheckSettings } from './human-check'
 import { accountProviders } from './identity.providers'
@@ -173,6 +174,13 @@ export function identityAuthOptions({ db, secret, siteUrl, checkBreachedPassword
     account: { accountLinking: { enabled: true, requireLocalEmailVerified: true, allowDifferentEmails: false, updateUserInfoOnLink: false, trustedProviders: [] } },
     databaseHooks: {
       user: {
+        create: {
+          // A name nobody can see: the counter calls people by it. An account's name is given here only;
+          // it can't be changed later, and a guest's and Google's aren't typed on our form.
+          before: async (data, ctx) => {
+            if (ctx?.path === '/sign-up/email' && !trimInvisible(data.name)) throw new APIError('BAD_REQUEST', { code: 'NAME_REQUIRED', message: 'Name is required' })
+          },
+        },
         update: {
           // A confirmation link confirms the email only in a browser signed in to that account (D316):
           // opening the link proves the inbox, the session proves the password. Here, at the write,

@@ -58,6 +58,17 @@ describe('Better Auth endpoints over HTTP', () => {
     expect(member!.role).toBe('member')
   })
 
+  it('a sign-up needs a name someone can see', async () => {
+    const signUpAs = (name: string) => post('/sign-up/email', { email: `named${++accounts}@example.com`, password: 'a long enough password', name })
+    for (const name of ['\u200B', ' \u200B\uFEFF\u2800 ', '']) {
+      const response = await signUpAs(name)
+      expect(response.status, JSON.stringify(name)).toBe(400)
+      expect(await response.json()).toMatchObject({ code: 'NAME_REQUIRED', message: 'Name is required' })
+    }
+    expect(await db.select().from(authSchema.user)).toEqual([])
+    expect((await signUpAs('សុខ\u200Bចាន់')).status).toBe(200)
+  })
+
   it('branch staff cannot list the cafe\'s members, leave it, or pick an active cafe', async () => {
     const { tenantId, staff } = await cafeWithStaff()
 

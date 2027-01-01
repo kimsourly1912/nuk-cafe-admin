@@ -42,6 +42,7 @@ describe('the Sold out page\'s rows (D105)', () => {
       filterSoldOutRows(rows, { search: '', category: 'all', onlySoldOut: false, ...filter }).map(rowName)
     expect(names({ category: 'bakery' })).toEqual(['Banana Bread'])
     expect(names({ search: 'large' })).toEqual(['Iced Latte · Large'])
+    expect(names({ search: 'lar\u200Bge' })).toEqual(['Iced Latte · Large'])
     expect(names({ onlySoldOut: true })).toEqual(['Iced Latte · Large'])
     expect(names({ onlySoldOut: true, keep: new Set(['v1']) })).toEqual(['Iced Latte · Small', 'Iced Latte · Large'])
   })
