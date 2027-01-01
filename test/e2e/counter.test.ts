@@ -1333,7 +1333,14 @@ describe('the counter', () => {
       allowBrowserProblems(problem)
       const order = await placeOrder(seed.customers.counterShopperB)
       await command(order, 'pay', { version: 1, method: 'cash_usd' })
-      const { page } = await cashierAtCounter()
+      const { page } = await cashierAtCounter(1180, async (page) => {
+        // Nuxt UI takes a removed message away 200 ms later, by its id. Here later still: pressing Cancel
+        // must not take away the message its own answer brings.
+        await page.addInitScript(() => {
+          const original = window.setTimeout
+          window.setTimeout = ((run: TimerHandler, delay?: number, ...args: unknown[]) => original(run, delay === 200 ? 1500 : delay, ...args)) as typeof window.setTimeout
+        })
+      })
       // Sold out first, to go back to it: the dialog can't be closed before its answer, but the page can be left.
       await page.getByRole('link', { name: 'Sold out' }).click()
       await page.waitForURL(u => u.pathname.endsWith('/sold-out'))
@@ -1349,6 +1356,8 @@ describe('the counter', () => {
       await page.getByRole('heading', { name: 'Sold out', exact: true }).waitFor()
       cancel.answer(ending)
       await toast(page, `Order ${number(order)}: ${title}`).waitFor()
+      await page.waitForTimeout(1600)
+      expect(await toast(page, `Order ${number(order)}: ${title}`).count()).toBe(1)
 
       await queue.click()
       await openToCancel(page, order)
