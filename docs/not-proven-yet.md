@@ -27,6 +27,9 @@
 | The counter's keypad and KHQR for the customer (D342) | A real tablet, upright and lying down | Take a payment in dollars, in riel and in both: the tablet's keyboard stays closed and the change stays in sight. **Show to customer**, turned round: a bank app scans it. One payment with a Bluetooth keyboard | Owner | |
 | The counter's phone version (D342, D344; [#483](https://github.com/kimsourly1912/nuk-cafe-admin/pull/483)) | A real iPhone and a real Android phone | The bar clears the phone's home line; nothing covers a message, Cancel, Confirm or the last order. Take a payment with change, press **Change given**, mark it ready, make a new order, open **More** and close it with Back | Owner | |
 | The counter's one screen (D344; [#483](https://github.com/kimsourly1912/nuk-cafe-admin/pull/483)) | A real tablet, upright and lying down | Start a new order, take another order's payment in between and come back to it. The strip, the menu and the open order each scroll with a finger; the menu's photos load quickly; the change, Cancel and Confirm stay in sight | Owner | |
+| Menu Studio's files on an iPhone (D345) | An iPhone with Safari | On staging, a design with photos and a Khmer name: download PDF, PNG and JPG in A4, then a PDF in A3. Each opens in Files or Photos with every photo, the right letters and nothing cut; A3 arrives, at 200 dpi at worst, or the message shows | Owner | |
+| A Menu Studio design on paper (D345) | A printer | Print the A4 PDF at 100%, and the same design with **Print**: the page is whole, the smallest capitals are 2 mm with a ruler, and the QR code opens the menu with an iPhone and an Android phone | Owner | |
+| The Menu Studio editor with a finger (D345) | A real iPhone and a real Android phone | Move, resize and turn a thing with one finger; a drag beside it scrolls; typing doesn't hide the page; Khmer typed in a text appears shaped | Owner | |
 
 ## Proven
 

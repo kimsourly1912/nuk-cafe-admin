@@ -1,0 +1,183 @@
+/*
+ * A design's page (D345): the same rules draw it on screen, in print and inside the downloaded
+ * picture, where this file is the page's only style. So: no Tailwind, no tokens (the paper stays
+ * light in dark mode), and everything a browser would add is set here.
+ *
+ * The page is always laid out 1000px wide and then scaled, so lines break in the same places at
+ * every zoom and in every file.
+ */
+.menu-page {
+  position: relative;
+  width: 1000px;
+  overflow: hidden;
+  color: #1c1917;
+  font-family: var(--page-font);
+  font-size: 16px;
+  font-weight: 400;
+  font-style: normal;
+  font-synthesis: none;
+  letter-spacing: normal;
+  line-height: 1.3;
+  text-align: left;
+  text-rendering: geometricPrecision;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.menu-page * {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0 solid transparent;
+  list-style: none;
+}
+
+.menu-page svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.menu-page img {
+  display: block;
+  max-width: none;
+  object-fit: cover;
+}
+
+.menu-page .thing {
+  position: absolute;
+}
+.menu-page .thing-text {
+  line-height: 1.15;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.menu-page .thing-photo img {
+  width: 100%;
+  aspect-ratio: 1;
+  height: auto;
+}
+.menu-page .thing-qr svg {
+  border-radius: 4%;
+}
+.menu-page .khmer {
+  line-height: 1.6;
+}
+
+.menu-page .block-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5em;
+  margin-bottom: 0.6em;
+}
+.menu-page .block-title {
+  flex: 1;
+  font-size: 1.75em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.menu-page .block-title.khmer {
+  line-height: 1.6;
+}
+
+.menu-page .prices {
+  display: flex;
+  flex: none;
+  font-weight: 700;
+}
+.menu-page .prices > span {
+  text-align: right;
+  white-space: nowrap;
+}
+.menu-page .prices-own {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 0.8em;
+  max-width: 62%;
+}
+.menu-page .headings {
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.menu-page .list-two {
+  columns: 2;
+  column-gap: 2em;
+}
+.menu-page .row {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.24em 0;
+  break-inside: avoid;
+}
+.menu-page .row img {
+  flex: none;
+  width: 2.1em;
+  height: 2.1em;
+  border-radius: 50%;
+}
+.menu-page .row-name {
+  overflow-wrap: anywhere;
+}
+.menu-page .row-space {
+  flex: 1;
+  min-width: 0.6em;
+}
+.menu-page .row-dots {
+  align-self: flex-end;
+  margin-bottom: 0.5em;
+  border-bottom: 0.1em dotted currentColor;
+  opacity: 0.35;
+}
+
+.menu-page .cards {
+  display: grid;
+  gap: 0.9em 0.8em;
+}
+.menu-page .card {
+  position: relative;
+  line-height: 1.25;
+  text-align: center;
+}
+.menu-page .card img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  margin-bottom: 0.35em;
+  border-radius: 0.8em;
+}
+.menu-page .card-name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.menu-page .card .prices {
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 0.7em;
+}
+
+.menu-page .best {
+  display: inline-block;
+  margin-left: 0.5em;
+  padding: 0.3em 0.65em;
+  border-radius: 9em;
+  font-family: var(--page-font);
+  font-size: 0.7em;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: 0.15em;
+  white-space: nowrap;
+}
+.menu-page .card .best {
+  margin: 0 0 0.4em;
+}
+.menu-page .card img + .best {
+  position: absolute;
+  top: -0.5em;
+  left: -0.3em;
+  margin: 0;
+}

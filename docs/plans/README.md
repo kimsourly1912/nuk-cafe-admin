@@ -19,6 +19,7 @@ Status of every plan, checked against GitHub and the code on 2026-12-05 (D296). 
 | [khqr-recovery](khqr-recovery.md) | Done | Built (D266); **Check again** and the review alert (D298) |
 | [google-auth](google-auth.md) | Active | Built; a real (not mocked) Google sign-in on staging is still unverified |
 | [ai-assistant](ai-assistant.md) | Active | Off in production (D324). 9.0 and 9.1 built; 9.2 (menu drafts) and 9.3 (wording) never built: ask the owner first |
+| [menu-studio](menu-studio.md) | Active | Step 1 built, off in production (D345); next: an iPhone and a printer, then step 2, own pictures |
 | [marketing](marketing.md) | Active | M1 and M2a merged (PRs #110, #111); M2b Facebook blocked on QM1 |
 | [multi-tenant](multi-tenant.md) | Active | T0–T2 built; T3's plans: [cafe-plans](cafe-plans.md); self sign-up later |
 | [cafe-plans](cafe-plans.md) | Active | All four steps built (D328): plans stored, checked by the server, explained on the owner's screens and the home page, and what is over the limits locked. To be released together; the contact username is still to be set |
