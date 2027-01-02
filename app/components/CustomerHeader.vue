@@ -6,6 +6,8 @@
  * A phone has the menu and the account in its bottom bar instead. Color mode from `lg`; below it's in
  * the account menu (D124).
  *
+ * `action`: a button a phone needs in the header too (Sign in on Your order, D345).
+ *
  * The title is the page's heading, unless the page has a better one (`:heading="false"`, an order's
  * number).
  *
@@ -53,6 +55,7 @@ const { name, logoUrl } = useCafe()
         <UColorModeButton class="max-lg:hidden" />
         <slot />
       </div>
+      <slot name="action" />
     </div>
   </header>
 </template>

@@ -43,7 +43,7 @@ describe('what a refused order means (D340)', () => {
 
 describe('prices that changed meanwhile (D340)', () => {
   const line = (key: string, unitPriceMinor: number, available = true): ResolvedCart['lines'][number] => ({
-    key, itemId: key, variationId: key, modifierIds: [], quantity: 2, name: key, detail: '', unitPriceMinor, regularUnitPriceMinor: null, imageUrl: null, image: null, available,
+    key, itemId: key, variationId: key, modifierIds: [], quantity: 2, name: key, detail: '', unitPriceMinor, regularUnitPriceMinor: null, imageUrl: null, image: null, available, soldOut: !available, promotion: null, hasChoices: false,
   })
   const cart = (...lines: ResolvedCart['lines']): ResolvedCart => ({ lines, count: 0, subtotalMinor: 0, savingsMinor: 0 })
 

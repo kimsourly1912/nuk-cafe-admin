@@ -40,12 +40,11 @@ async function changeAddress() {
   slug = next
 }
 
-const ordersOf = async (guestName: string) =>
-  Number((await rows('select count(*) as n from orders join user on user.id = orders.customer_id where orders.tenant_id = ? and user.name = ?', [cafe.id, guestName]))[0]!.n)
+const ordersOf = async (note: string) =>
+  Number((await rows('select count(*) as n from orders where tenant_id = ? and note = ?', [cafe.id, note]))[0]!.n)
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }).filter({ visible: true })
 const pathOf = (page: Page) => new URL(page.url()).pathname
-const moved = (page: Page) => page.getByText('This cafe has moved')
 
 async function open(path: string) {
   const page = await createPage()
@@ -59,9 +58,9 @@ async function open(path: string) {
 async function atCheckout() {
   const page = await open(`/c/${slug}`)
   await button(page, `Add ${cafe.itemName} to order`).first().click()
-  await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'View order' }).click()
+  await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'Go to checkout' }).click()
   await page.waitForURL(address => address.pathname === `/c/${slug}/checkout`)
-  await button(page, 'Place order $3.00').waitFor()
+  await button(page, 'Place order').waitFor()
   return page
 }
 
@@ -123,8 +122,7 @@ describe('a link or code made before the cafe moved (D339)', { timeout: 90_000 }
 describe('a page left open when the cafe\'s address changes', { timeout: 90_000 }, () => {
   it('the customer\'s order page goes on at the new address and keeps following the order', async () => {
     const page = await atCheckout()
-    await page.getByLabel('Name (optional)').fill('Order follower')
-    await button(page, 'Place order $3.00').click()
+    await button(page, 'Place order').click()
     await page.getByRole('heading', { name: /^Your number \d{3}$/ }).waitFor()
     const orderPath = pathOf(page).slice(`/c/${slug}`.length)
 
@@ -138,11 +136,10 @@ describe('a page left open when the cafe\'s address changes', { timeout: 90_000 
     const counter = await ownerAt('/counter')
     await counter.waitForURL(address => address.pathname === `/c/${slug}/counter/${cafe.branchId}`)
     const customer = await atCheckout()
-    await customer.getByLabel('Name (optional)').fill('Next in line')
 
     await changeAddress()
     await expect.poll(() => pathOf(counter), POLL).toBe(`/c/${slug}/counter/${cafe.branchId}`)
-    await button(customer, 'Place order $3.00').click()
+    await button(customer, 'Place order').click()
     const number = await customer.getByRole('heading', { name: /^Your number \d{3}$/ }).textContent()
     await counter.getByRole('region', { name: 'Waiting orders' }).getByRole('button', { name: new RegExp(`^Open order ${number!.match(/\d{3}$/)![0]}`) }).waitFor(POLL)
   })
@@ -158,33 +155,37 @@ describe('a page left open when the cafe\'s address changes', { timeout: 90_000 
     expect(await page.locator('link[rel="manifest"]').getAttribute('href')).toBe(`/c/${slug}/counter.webmanifest`)
   })
 
-  it('checkout keeps the order and the name, says the cafe has moved, and places one order', async () => {
+  it('checkout stays while the note is written and says the cafe has moved, then opens there with the order and the note, and places one order', async () => {
     const page = await atCheckout()
-    await page.getByLabel('Name (optional)').fill('Typed name')
+    await page.getByLabel('Note for the cafe').fill('Typed note')
+
     const before = pathOf(page)
 
     await changeAddress()
-    // Something typed: the page stays and says so, with the way to the new address.
-    await expect.poll(() => moved(page).isVisible(), { timeout: 45_000 }).toBe(true)
+    // Still writing: the page stays and says so.
+    await expect.poll(() => page.getByText('This cafe has moved').isVisible(), { timeout: 45_000 }).toBe(true)
     expect(pathOf(page)).toBe(before)
-    expect(await page.getByLabel('Name (optional)').inputValue()).toBe('Typed name')
+    await page.getByLabel('Note for the cafe').blur()
+    await expect.poll(() => pathOf(page)).toBe(`/c/${slug}/checkout`)
+    // Kept in this browser by branch, not by address (D345).
+    await expect.poll(() => page.getByLabel('Note for the cafe').inputValue()).toBe('Typed note')
 
-    await button(page, 'Place order $3.00').click()
+    await button(page, 'Place order').click()
     await page.waitForURL(address => address.pathname.startsWith(`/c/${slug}/orders/`))
     await page.getByRole('heading', { name: /^Your number \d{3}$/ }).waitFor()
-    expect(await ordersOf('Typed name')).toBe(1)
+    expect(await ordersOf('Typed note')).toBe(1)
   })
 
   it('an order whose answer was lost before the move is found by Try again, never placed twice', async () => {
     allowBrowserProblems(/request failed: POST \/api\/c\/[\w-]+\/shop\/orders \(net::ERR_FAILED\)/)
     const page = await atCheckout()
-    await page.getByLabel('Name (optional)').fill('Lost answer')
+    await page.getByLabel('Note for the cafe').fill('Lost answer')
     await page.route('**/api/c/*/shop/orders', async (route) => {
       if (route.request().method() !== 'POST') return route.fallback()
       await route.fetch()
       await route.abort()
     }, { times: 1 })
-    await button(page, 'Place order $3.00').click()
+    await button(page, 'Place order').click()
     await button(page, /^(Place order|Retry order|Try again)/).first().waitFor()
     await expect.poll(() => ordersOf('Lost answer')).toBe(1)
 

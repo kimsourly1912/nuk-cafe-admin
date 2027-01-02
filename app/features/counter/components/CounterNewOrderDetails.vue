@@ -1,15 +1,15 @@
 <script setup lang="ts">
 /**
  * What is in the order being made (D340): prices that changed meanwhile, the lines (the customer
- * order's own), pickup or a table, and the customer's name if they give one. Beside the menu on a
+ * order's own), pickup or a table, and one note for the whole order (D345). Beside the menu on a
  * tablet, in the sheet's body on a phone. Disabled as a whole while the order is being sent or
  * waits for its answer.
  */
 import type { OrderTable } from '#shared/contracts/branches'
-import { GUEST_NAME_MAX } from '#shared/contracts/order-values'
+import { ORDER_NOTE_MAX } from '#shared/contracts/order-values'
 import type { ResolvedCart } from '~/features/menu'
-import { OrderLines } from '~/features/menu'
 import type { PriceChange } from '../utils/new-order'
+import CounterNewOrderLines from './CounterNewOrderLines.vue'
 
 const props = defineProps<{
   cart: ResolvedCart
@@ -23,11 +23,10 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   'set-quantity': [key: string, quantity: number]
-  'set-note': [key: string, note: string]
   'reload-tables': []
 }>()
 const tableId = defineModel<string | null>('tableId', { required: true })
-const customerName = defineModel<string>('customerName', { required: true })
+const note = defineModel<string>('note', { required: true })
 
 const PICKUP = 'pickup'
 const tableItems = computed(() => [
@@ -76,12 +75,9 @@ const where = computed({
       </UAlert>
     </div>
 
-    <OrderLines
+    <CounterNewOrderLines
       :cart="cart"
-      plain
-      empty-title="Nothing in this order yet"
       @set-quantity="(key, quantity) => emit('set-quantity', key, quantity)"
-      @set-note="(key, note) => emit('set-note', key, note)"
     />
 
     <UFormField
@@ -115,14 +111,15 @@ const where = computed({
     </UFormField>
 
     <UFormField
-      label="Customer's name"
-      name="customerName"
+      label="Note"
+      name="note"
       hint="Optional"
     >
-      <UInput
-        v-model="customerName"
-        :maxlength="GUEST_NAME_MAX"
-        autocomplete="off"
+      <UTextarea
+        v-model="note"
+        :maxlength="ORDER_NOTE_MAX"
+        :rows="2"
+        autoresize
         class="w-full"
       />
     </UFormField>

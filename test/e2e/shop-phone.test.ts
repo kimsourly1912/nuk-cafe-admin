@@ -81,15 +81,16 @@ describe('the menu', () => {
     const bread = card(page, 'Banana Bread')
     await visible(bread.getByRole('button', { name: 'Add Banana Bread to order' })).click()
     const count = visible(bread.getByRole('button', { name: 'Change quantity of Banana Bread, 1 in order' }))
-    expect((await count.boundingBox())!.height).toBe(32)
+    // It pops first (D345).
+    await expect.poll(async () => (await count.boundingBox())!.height).toBe(34)
     await count.click()
     await visible(bread.getByRole('button', { name: 'Increase quantity of Banana Bread' })).click()
-    await visible(page.getByRole('toolbar', { name: 'Your order' }).getByText('2 items')).waitFor()
+    await page.getByRole('link', { name: 'View order, 2 items, $4.50' }).waitFor()
     await page.keyboard.press('Escape')
     await visible(bread.getByRole('button', { name: 'Change quantity of Banana Bread, 2 in order' })).click()
-    const less = visible(bread.getByRole('button', { name: 'Decrease quantity of Banana Bread' }))
-    await less.click()
-    await less.click()
+    await visible(bread.getByRole('button', { name: 'Decrease quantity of Banana Bread' })).click()
+    // At 1 it's a bin.
+    await visible(bread.getByRole('button', { name: 'Remove Banana Bread' })).click()
     await visible(bread.getByRole('button', { name: 'Add Banana Bread to order' })).waitFor()
     await expect.poll(() => page.getByRole('toolbar', { name: 'Your order' }).count()).toBe(0)
     await page.close()
@@ -158,7 +159,7 @@ describe('the menu', () => {
 })
 
 describe('the bottom bar', () => {
-  it('is on the menu, Your orders, an order and Account, marks the page, and not at checkout, sign-in or a table\'s page', async () => {
+  it('is on the menu, Orders, an order and Account, marks the page, and not at checkout, sign-in or a table\'s page', async () => {
     const { cookie } = await newAccount('Bar Person')
     const order = await placeOrder(cookie, ['Banana Bread'])
     for (const [path, name, current] of [['/c/nuk', 'Menu', 'page'], ['/c/nuk/orders', 'Orders', 'page'], [`/c/nuk/orders/${order.id}`, 'Orders', 'true'], ['/c/nuk/account', 'Account', 'page']] as const) {
@@ -199,14 +200,14 @@ describe('the bottom bar', () => {
     await page.evaluate(() => window.scrollTo({ top: 1800, behavior: 'instant' }))
     await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(1800)
     await tab(page, 'Orders').click()
-    await page.getByRole('heading', { name: 'Sign in to view your orders' }).waitFor()
+    await page.getByRole('heading', { name: 'No orders yet' }).waitFor()
     await tab(page, 'Menu').click()
     await expect.poll(() => page.evaluate(() => Math.abs(window.scrollY - 1800))).toBeLessThan(20)
     await page.close()
   })
 })
 
-describe('Your orders', () => {
+describe('Orders', () => {
   it('a completed order says what it was, and Order again fills the order from the list', async () => {
     const { cookie } = await newAccount('Again Person')
     const order = await placeOrder(cookie, ['Banana Bread', 'Blueberry Muffin'])
@@ -215,7 +216,7 @@ describe('Your orders', () => {
     await page.getByRole('link', { name: /, Completed: Banana Bread, Blueberry Muffin, \$4\.25/ }).waitFor()
     await page.getByRole('button', { name: 'Order again: Banana Bread, Blueberry Muffin' }).click()
     await page.waitForURL(u => u.pathname === '/c/nuk/checkout')
-    await page.getByRole('button', { name: 'Place order $4.25' }).waitFor()
+    await page.getByRole('toolbar', { name: 'Place your order' }).getByText('$4.25', { exact: true }).waitFor()
     await page.close()
   })
 
@@ -238,7 +239,7 @@ describe('Your orders', () => {
     await row(page).getByText('Banana Bread, Blueberry Muffin').waitFor()
     await row(page).getByRole('button', { name: /^Order again/ }).click()
     await page.waitForURL(u => u.pathname === '/c/nuk/checkout')
-    await page.getByRole('button', { name: 'Place order $4.25' }).waitFor()
+    await page.getByRole('toolbar', { name: 'Place your order' }).getByText('$4.25', { exact: true }).waitFor()
     await page.close()
 
     // A visitor without a session asks for no orders at all.
@@ -289,10 +290,10 @@ describe('the account page', () => {
     const page = await phone('/c/nuk')
     await visible(card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' })).click()
     await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
-    await page.getByLabel('Name (optional)').fill('Phone guest')
+    await page.getByLabel('Note for the cafe').fill('Less ice')
     // The bar steps aside for the keyboard: done typing brings the button back.
-    await page.getByLabel('Name (optional)').blur()
-    await page.getByRole('button', { name: 'Place order $2.25' }).click()
+    await page.getByLabel('Note for the cafe').blur()
+    await page.getByRole('button', { name: 'Place order', exact: true }).click()
     await page.getByRole('heading', { name: /^Your number \d{3}$/ }).waitFor()
     await tab(page, 'Account').click()
     await page.getByRole('button', { name: 'Not you? Clear this device' }).click()

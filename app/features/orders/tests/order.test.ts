@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Order } from '#shared/contracts/orders'
-import { cancellationText, countdown, formatPickupNumber, itemNamesText, nextStep, orderBarText, paymentText, placedText, refundText, statusBadge, trackerSteps } from '../utils/order'
+import { formatRecordedPayment } from '~/utils/money'
+import { cancellationText, countdown, formatPickupNumber, itemNamesText, orderBarText, orderSentence, placedText, refundText, statusBadge, trackerSteps } from '../utils/order'
 
 const payment = (over: Partial<NonNullable<Order['payment']>> = {}): NonNullable<Order['payment']> => ({
   method: 'cash_usd', amountMinor: 975, amountKhr: null, collectedAt: '2026-09-30T03:21:00.000Z', returnMethod: null, returnedAt: null, ...over,
@@ -17,32 +18,32 @@ describe('the order page (D100, D114)', () => {
     expect(itemNamesText({ itemCount: 3 })).toBe('3 items')
   })
 
-  it('says what to do next; dine-in is collected at the counter too (D106)', () => {
-    const step = (status: Order['status'], orderType: Order['orderType'] = 'pickup') => nextStep({ status, orderType, totalMinor: 500 })
-    expect(step('awaiting_payment')).toEqual({ title: 'Pay $5.00 at the counter', detail: 'Show this number to the cashier to start your order.' })
-    expect(step('preparing')?.title).toBe('Preparing your order')
-    expect(step('ready')).toEqual({ title: 'Ready for pickup', detail: 'Show this number at the counter.' })
-    expect(step('ready', 'dine_in')?.detail).toContain('Collect it at the counter')
-    expect(step('cancelled')).toBeNull()
+  it('says one sentence for now (D345)', () => {
+    const say = (status: Order['status'], timeIsUp = false) =>
+      orderSentence({ status, totalMinor: 500, completedAt: '2026-09-30T03:21:00.000Z', cancellation: { by: 'customer', reason: 'customer_changed_mind' }, payment: null }, timeIsUp)
+    expect(say('awaiting_payment')).toBe('Pay $5.00 at the counter')
+    expect(say('awaiting_payment', true)).toBe('Time is up')
+    expect(say('preparing')).toBe('We are making your order')
+    expect(say('ready')).toBe('Ready. Show this number at the counter')
+    expect(say('completed')).toMatch(/^Picked up at \d{1,2}:\d{2} [AP]M$/)
+    expect(say('cancelled')).toBe('You cancelled this order')
   })
 
   it('colors: waiting is a warning, ready and completed success, cancelled neutral (not an error)', () => {
-    expect(statusBadge('awaiting_payment')).toMatchObject({ label: 'Waiting for payment', color: 'warning' })
+    expect(statusBadge('awaiting_payment')).toMatchObject({ label: 'Pay at the counter', color: 'warning' })
     expect(statusBadge('ready').color).toBe('success')
     expect(statusBadge('completed').color).toBe('success')
     expect(statusBadge('cancelled').color).toBe('neutral')
   })
 
   it('the tracker: pay first, the current step while in progress, all done when picked up', () => {
-    const at = { paidAt: null, readyAt: null, completedAt: null }
-    const states = (status: Order['status']) => trackerSteps({ status, ...at }).map(s => s.state)
+    const states = (status: Order['status']) => trackerSteps({ status }).map(s => s.state)
     expect(states('awaiting_payment')).toEqual(['current', 'upcoming', 'upcoming', 'upcoming'])
     expect(states('preparing')).toEqual(['done', 'current', 'upcoming', 'upcoming'])
     expect(states('ready')).toEqual(['done', 'done', 'current', 'upcoming'])
     expect(states('completed')).toEqual(['done', 'done', 'done', 'done'])
-    expect(trackerSteps({ status: 'awaiting_payment', ...at })[0]!.label).toBe('Pay')
-    expect(trackerSteps({ status: 'completed', paidAt: 'p', readyAt: 'r', completedAt: 'c' }).map(s => [s.label, s.at]))
-      .toEqual([['Paid', 'p'], ['Preparing', null], ['Ready', 'r'], ['Picked up', 'c']])
+    expect(trackerSteps({ status: 'awaiting_payment' })[0]!.label).toBe('Pay')
+    expect(trackerSteps({ status: 'completed' }).map(s => s.label)).toEqual(['Paid', 'Preparing', 'Ready', 'Picked up'])
   })
 
   it('the countdown: minutes rounded up, urgent in the last 5, over at the time', () => {
@@ -75,10 +76,9 @@ describe('the order page (D100, D114)', () => {
     expect(refundText({ status: 'cancelled', payment: payment(returned) })).toBeNull()
   })
 
-  it('the payment line, in riel for cash riel', () => {
-    expect(paymentText({ payment: null })).toBeNull()
-    expect(paymentText({ payment: payment() })).toMatch(/^Paid \$9\.75 · Cash · \d{1,2}:\d{2} [AP]M$/)
-    expect(paymentText({ payment: payment({ method: 'cash_khr', amountKhr: 40_000 }) })).toMatch(/^Paid ៛40,000 · Cash \(riel\) · /)
+  it('what was paid, in riel for cash riel', () => {
+    expect(formatRecordedPayment(payment())).toBe('$9.75')
+    expect(formatRecordedPayment(payment({ method: 'cash_khr', amountKhr: 40_000 }))).toBe('៛40,000')
   })
 
   it('when it was placed: today with the time, yesterday, then the date', () => {
@@ -100,9 +100,9 @@ describe('the order page (D100, D114)', () => {
 
 it('uses the recorded KHQR amount for customer payment and return copy', () => {
   const paid = payment({ method: 'khqr', amountMinor: 225, khqrPaid: { currency: 'KHR', amount: 9300 }, returnMethod: 'khqr', returnedAt: '2026-09-30T04:00:00.000Z' })
-  expect(paymentText({ payment: paid })).toMatch(/^Paid ៛9,300 · KHQR · /)
+  expect(formatRecordedPayment(paid)).toBe('៛9,300')
   expect(refundText({ status: 'completed', payment: paid })?.title).toBe('៛9,300 refunded by KHQR')
   expect(cancellationText({ cancellation: { by: 'cafe', reason: 'item_unavailable' }, payment: paid, totalMinor: 225 }).detail).toBe('៛9,300 returned by KHQR.')
-  expect(paymentText({ payment: { ...paid, khqrPaid: { currency: 'USD', amount: 225 } } })).toMatch(/^Paid \$2\.25 · KHQR · /)
-  expect(paymentText({ payment: { ...paid, khqrPaid: null } })).toMatch(/^Paid \$2\.25 · KHQR · /)
+  expect(formatRecordedPayment({ ...paid, khqrPaid: { currency: 'USD', amount: 225 } })).toBe('$2.25')
+  expect(formatRecordedPayment({ ...paid, khqrPaid: null })).toBe('$2.25')
 })

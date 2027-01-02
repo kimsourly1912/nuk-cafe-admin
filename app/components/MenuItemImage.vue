@@ -67,7 +67,7 @@ watch(url, () => {
 <template>
   <div
     class="relative flex shrink-0 items-center justify-center overflow-hidden bg-elevated"
-    :class="muted && 'opacity-50 grayscale'"
+    :class="[muted && 'opacity-50 grayscale', (!url || failed) && 'in-data-customer:bg-primary/10']"
   >
     <img
       v-if="placeholder && url && !failed && !loaded"
@@ -106,7 +106,7 @@ watch(url, () => {
     <UIcon
       v-else
       :name="icon"
-      class="size-1/3 max-h-10 max-w-10 text-dimmed"
+      class="size-2/5 max-h-10 max-w-10 text-dimmed in-data-customer:text-primary"
     />
   </div>
 </template>

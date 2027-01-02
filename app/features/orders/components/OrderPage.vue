@@ -2,9 +2,9 @@
 /**
  * `/orders/<id>`, the customer's order (step 6.2b, D100), tracked (step 6.5b, D114), as a voucher in
  * one centered column at every width (D343): the steps on top, the ticket (`OrderVoucher`: the number,
- * what to do now, the time left to pay, the order), then Telegram, the owner's refund if there was one
- * (D234), Order again once completed, and a quiet Cancel order while unpaid (a confirm sheet). Ready
- * also says "Ready: 042" as the tab title.
+ * one sentence for now, the time left to pay, the order), then Telegram, the owner's refund if there was
+ * one (D234), Order again once it's over, and a quiet Cancel order while unpaid (a confirm sheet). Ready
+ * also says "Ready: 042" as the tab title and plays one sound (D345).
  *
  * Read again every 10 seconds while it's in progress and the tab is visible (D114). Browser-only
  * (`routeRules`): only its customer may read it (`GET /api/shop/orders/{id}`: anyone else's is "not
@@ -15,6 +15,7 @@ import { useIntervalFn } from '@vueuse/core'
 import type { Order } from '#shared/contracts/orders'
 import { AccountButton, accountLink, ACCOUNT_PATHS } from '~/features/account'
 import { useOrderTracking } from '../composables/useOrders'
+import { useReadySound } from '../composables/useReadySound'
 import { useReorder } from '../composables/useReorder'
 import { formatPickupNumber, isInProgress, refundText } from '../utils/order'
 import CancelOrderSheet from './CancelOrderSheet.vue'
@@ -44,14 +45,15 @@ watch(order, (current) => {
   now.value = received
   serverOffset.value = current?.serverTime ? Date.parse(current.serverTime) - received : 0
 }, { immediate: true })
-const updatedText = computed(() => {
+/** Only while it can't be read again (D150, D345): why what is shown may be old. */
+const staleText = computed(() => {
   const at = query.updatedAt.value
-  if (!at) return ''
+  if (!at || !query.error.value) return ''
   const minutes = Math.floor((now.value - at) / 60_000)
   const updated = minutes < 1 ? 'Updated just now' : `Updated ${minutes} min ago`
-  // A refresh that failed keeps the order on screen (D150); say why it may be old.
-  return query.error.value ? `Can't reach the cafe right now, trying again · ${updated}` : updated
+  return `Can't reach the cafe right now, trying again · ${updated}`
 })
+useReadySound(() => order.value?.status)
 const refunded = computed(() => (order.value ? refundText(order.value) : null))
 
 useHead({
@@ -75,12 +77,12 @@ const { reorder, reordering } = useReorder()
     <CustomerHeader
       title="Your order"
       :heading="false"
-      :back="{ label: 'Your orders', to: tenantPath('/orders') }"
+      :back="{ label: 'Orders', to: tenantPath('/orders') }"
     >
       <AccountButton />
     </CustomerHeader>
 
-    <main class="mx-auto max-w-md space-y-4 px-4 py-4">
+    <main class="mx-auto max-w-105 space-y-4 px-4 py-5">
       <div
         v-if="query.loading.value"
         class="space-y-4"
@@ -104,30 +106,41 @@ const { reorder, reordering } = useReorder()
         </div>
       </UCard>
 
-      <UCard v-else-if="!order">
-        <div class="space-y-3 text-center">
-          <p class="font-medium text-highlighted">
-            {{ errorKind === 'not_found' ? 'This order wasn\'t found' : 'Couldn\'t load this order' }}
-          </p>
-          <p class="text-sm text-muted">
-            {{ errorKind === 'not_found' ? 'It may belong to another account.' : 'Check your connection and try again.' }}
-          </p>
-          <div class="flex justify-center gap-2">
-            <UButton
-              v-if="errorKind !== 'not_found'"
-              label="Try again"
-              color="neutral"
-              variant="outline"
-              @click="query.refresh()"
-            />
-            <UButton
-              v-if="!cafePaused"
-              label="Back to the menu"
-              :to="tenantPath('/')"
-            />
-          </div>
-        </div>
-      </UCard>
+      <EmptyScreen
+        v-else-if="!order && errorKind === 'not_found'"
+        picture="ticket"
+        title="We can’t find this order"
+        text="It may be from another phone or account."
+      >
+        <UButton
+          v-if="!cafePaused"
+          label="See the menu"
+          size="lg"
+          :to="tenantPath('/')"
+        />
+      </EmptyScreen>
+
+      <EmptyScreen
+        v-else-if="!order && errorKind === 'network'"
+        picture="off"
+        title="No internet"
+        text="Check your connection, then try again."
+      >
+        <UButton
+          label="Try again"
+          size="lg"
+          :loading="query.pending.value"
+          @click="query.refresh()"
+        />
+      </EmptyScreen>
+
+      <ApiErrorAlert
+        v-else-if="!order"
+        :error="query.error.value"
+        title="Couldn't load this order"
+        retry-label="Try again"
+        @retry="query.refresh()"
+      />
 
       <template v-else>
         <OrderTracker
@@ -151,7 +164,7 @@ const { reorder, reordering } = useReorder()
           :description="refunded.detail"
         />
         <UButton
-          v-if="order.status === 'completed' && !cafePaused"
+          v-if="!isInProgress(order.status) && !cafePaused"
           label="Order again"
           icon="i-lucide-rotate-ccw"
           block
@@ -177,11 +190,11 @@ const { reorder, reordering } = useReorder()
 
       <OrdersPausedNote :in-progress="Boolean(order && isInProgress(order.status))" />
       <p
-        v-if="order && isInProgress(order.status) && updatedText"
+        v-if="order && isInProgress(order.status) && staleText"
         class="text-center text-xs text-muted"
         aria-live="polite"
       >
-        {{ updatedText }}
+        {{ staleText }}
       </p>
     </main>
   </div>

@@ -23,12 +23,12 @@ useSeoMeta({ robots: 'noindex' })
 </script>
 
 <template>
-  <div class="min-h-dvh">
+  <div class="min-h-dvh bg-muted">
     <CustomerHeader
       title="Account"
       :back="paused ? undefined : { label: 'Back to the menu', to: tenantPath('/') }"
     />
-    <main class="mx-auto max-w-lg px-4 py-4">
+    <main class="mx-auto max-w-140 px-4 py-4">
       <ApiErrorAlert
         v-if="error && !known"
         :error="error"
@@ -53,7 +53,7 @@ useSeoMeta({ robots: 'noindex' })
 
       <div
         v-else
-        class="divide-y divide-default"
+        class="divide-y divide-default rounded-2xl bg-default px-4 shadow-sm ring ring-default"
       >
         <AccountSignedIn
           v-if="account"
@@ -61,14 +61,21 @@ useSeoMeta({ robots: 'noindex' })
         />
         <template v-else>
           <section
-            class="space-y-3 pb-5"
-            aria-label="Sign in"
+            class="flex flex-col items-center gap-2.5 px-1 py-7 text-center"
+            aria-labelledby="sign-in"
           >
-            <p class="text-muted">
-              {{ guest
-                ? 'Your orders are kept on this device. Create an account to see them anywhere.'
-                : 'Sign in to see your orders on any device. You can order without an account.' }}
-            </p>
+            <span class="grid size-18 place-items-center rounded-3xl bg-primary/10 text-primary">
+              <UIcon
+                name="i-lucide-circle-user"
+                class="size-8.5"
+              />
+            </span>
+            <h2
+              id="sign-in"
+              class="mb-1.5 text-lg font-semibold text-balance text-highlighted"
+            >
+              See your orders on any device
+            </h2>
             <UButton
               :to="accountLink(ACCOUNT_PATHS.signIn, route.fullPath)"
               label="Sign in"

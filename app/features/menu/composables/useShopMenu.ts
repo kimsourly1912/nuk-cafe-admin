@@ -1,8 +1,9 @@
 import { createSharedComposable, tryOnMounted, useDocumentVisibility, useIntervalFn, useLocalStorage, useMounted, useSessionStorage, useTimeoutFn } from '@vueuse/core'
 import type { PublicBranch, PublicTable } from '#shared/contracts/branches'
 import { LAST_ORDERS_MINUTES, ORDER_MAX_LINES } from '#shared/contracts/order-values'
-import type { CartLine, StoredCarts } from '../utils/cart'
-import { addLine, adoptCarts, canAddLine, cartKey, editLine, hasAccountCart, parseLines, restoreLine, setLineNote, setLineQuantity } from '../utils/cart'
+import type { CartLine, StoredCarts, StoredNotes } from '../utils/cart'
+import { addLine, adoptCarts, adoptNotes, branchOfCart, canAddLine, cartKey, clipNote, editLine, hasAccountCart, joinLineNotes, parseLines, restoreLine, setLineQuantity } from '../utils/cart'
+import { useCheckoutAttempt } from './useCheckoutAttempt'
 
 /**
  * The customer site's state (D93): which branch's menu, the table a QR code named, the menu, and the
@@ -183,7 +184,24 @@ const useStoredCarts = createSharedComposable(() => {
       write: value => JSON.stringify(value),
     },
   })
+  const notes = useLocalStorage<StoredNotes>('nuk-cafe:order-notes', {}, {
+    initOnMounted: true,
+    serializer: {
+      read: (raw) => {
+        try {
+          const value = JSON.parse(raw) as Record<string, unknown>
+          if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+          return Object.fromEntries(Object.entries(value).flatMap(([key, note]) => (typeof note === 'string' && note.trim() ? [[key, clipNote(note)]] : [])))
+        }
+        catch {
+          return {}
+        }
+      },
+      write: value => JSON.stringify(value),
+    },
+  })
   const { userId } = useSessionIdentity()
+  const attempt = useCheckoutAttempt()
   // After the storage is read (registered after it), and at each sign-in from then on. Not at every
   // change: a tab that still believes an ended sign-in must not take the next visitor's order.
   const read = ref(false)
@@ -192,10 +210,25 @@ const useStoredCarts = createSharedComposable(() => {
   })
   if (import.meta.client) {
     watch([read, userId], ([ready, user]) => {
-      if (ready && user) carts.value = adoptCarts(carts.value, user)
+      if (!ready || !user) return
+      notes.value = adoptNotes(notes.value, user)
+      carts.value = adoptCarts(carts.value, user)
+    }, { immediate: true, flush: 'sync' })
+    // An order kept from before D345 gets its one note when the page opens, not while an older tab may
+    // still be typing in it. Never while a placement waits for its answer: a retry must send the lines
+    // as they were sent the first time, so that order changes once the answer is known.
+    watch([read, attempt.uncertain], ([ready]) => {
+      if (!ready) return
+      for (const [key, lines] of Object.entries(carts.value)) {
+        if (attempt.hasPending(branchOfCart(key))) continue
+        const joined = joinLineNotes(lines, notes.value[key] ?? '')
+        if (joined.lines === lines) continue
+        notes.value = { ...notes.value, [key]: joined.note }
+        carts.value = { ...carts.value, [key]: joined.lines }
+      }
     }, { immediate: true, flush: 'sync' })
   }
-  return { carts, userId }
+  return { carts, notes, userId }
 })
 
 /** For a plugin, once the page is mounted: an order joins its account also where no page shows it. */
@@ -204,11 +237,13 @@ export function followCartOwner() {
 }
 
 /**
- * Empties the orders kept in this browser with their notes, for every branch of every cafe. For a
+ * Empties the orders kept in this browser and their notes, for every branch of every cafe. For a
  * hook, after the page is mounted (`initOnMounted`). Resolves once the storage is written.
  */
 export async function clearCarts() {
-  useStoredCarts().carts.value = {}
+  const stored = useStoredCarts()
+  stored.carts.value = {}
+  stored.notes.value = {}
   await nextTick()
 }
 
@@ -220,16 +255,23 @@ const UNDO_MS = 6_000
  * removes at 1, so a removed line can be taken back for a few seconds (D341).
  */
 export function useCart(branchId: Ref<string | undefined>) {
-  const { carts, userId } = useStoredCarts()
+  const { carts, notes, userId } = useStoredCarts()
   const key = computed(() => (branchId.value ? cartKey(branchId.value, userId.value) : undefined))
   const lines = computed(() => (key.value ? carts.value[key.value] ?? [] : []))
   function update(next: CartLine[]) {
     if (!key.value) return
     carts.value = { ...carts.value, [key.value]: next }
   }
+  /** The order's one note for the cafe (D345), as typed. */
+  const note = computed({
+    get: () => (key.value ? notes.value[key.value] ?? '' : ''),
+    set: (next) => {
+      if (key.value) notes.value = { ...notes.value, [key.value]: clipNote(next) }
+    },
+  })
   const toast = useToast()
   /** The line just removed, for `LineRemoved`'s Undo. Gone when the order on screen becomes another person's. */
-  const removed = shallowRef<{ line: CartLine, index: number }>()
+  const removed = shallowRef<{ line: CartLine, index: number, note: string }>()
   const forget = useTimeoutFn(() => (removed.value = undefined), UNDO_MS, { immediate: false })
   watch([key, useSessionIdentity().generation], () => (removed.value = undefined), { flush: 'sync' })
   function setQuantity(lineKey: string, quantity: number) {
@@ -237,11 +279,14 @@ export function useCart(branchId: Ref<string | undefined>) {
     const line = lines.value[index]
     update(setLineQuantity(lines.value, lineKey, quantity))
     if (quantity > 0 || !line) return
-    removed.value = { line, index }
+    removed.value = { line, index, note: note.value }
+    // An emptied order leaves no note behind for the next one; Undo brings it back.
+    if (!lines.value.length) note.value = ''
     forget.start()
   }
   function undoRemove() {
     if (!removed.value) return
+    if (!note.value) note.value = removed.value.note
     update(restoreLine(lines.value, removed.value.line, removed.value.index))
     removed.value = undefined
   }
@@ -261,8 +306,11 @@ export function useCart(branchId: Ref<string | undefined>) {
     setQuantity,
     removed: readonly(removed),
     undoRemove,
-    setNote: (key: string, note: string) => update(setLineNote(lines.value, key, note)),
-    /** After the order is placed. */
-    clear: () => update([]),
+    note,
+    /** "Clear", and after the order is placed. */
+    clear: () => {
+      note.value = ''
+      update([])
+    },
   }
 }

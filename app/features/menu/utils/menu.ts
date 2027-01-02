@@ -1,9 +1,11 @@
 import type { PublicMenu, PublicMenuItem } from '#shared/contracts/public-menu'
 import { foldText } from '~/utils/text'
 
+export { hasChoices } from '#shared/utils/modifier-choice'
+
 /**
  * How the customer menu reads (D93): main categories as sections (the flat tabs scroll to them),
- * their sub-categories as sub-sections (the "All categories" tree scrolls to those). A main
+ * their sub-categories as sub-sections. A main
  * category holds sub-categories or items, never both (D44), so a section has one or the other.
  */
 
@@ -16,8 +18,6 @@ export interface MenuSubSection {
 
 export interface MenuSection extends MenuSubSection {
   subSections: MenuSubSection[]
-  /** Items in the section and its sub-sections. */
-  count: number
 }
 
 export function menuSections(menu: PublicMenu | null | undefined): MenuSection[] {
@@ -29,7 +29,6 @@ export function menuSections(menu: PublicMenu | null | undefined): MenuSection[]
       description: category.description,
       items: category.items,
       subSections,
-      count: category.items.length + subSections.reduce((sum, sub) => sum + sub.items.length, 0),
     }
   })
 }
@@ -49,12 +48,6 @@ export function groupItemsByCategory(sections: MenuSection[], itemIds: readonly 
     .map(({ id, name, items }) => ({ id, name, items: items.filter(item => wanted.has(item.id)) }))
     .filter(group => group.items.length)
 }
-
-/**
- * An item with anything to choose opens its detail to add: more than one version, or any add-on
- * group (optional ones too, so they can be picked). Everything else is added in one tap.
- */
-export const hasChoices = (item: PublicMenuItem) => item.variations.length > 1 || item.modifierGroups.length > 0
 
 /** The lowest price among what can be ordered (every version when all are sold out), and whether others cost more. */
 export function priceOf(item: PublicMenuItem) {

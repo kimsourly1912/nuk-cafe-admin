@@ -95,7 +95,7 @@ describe('an order made at the counter', () => {
     expect(replayed).toBe(false)
     expect(await getCounterOrder(db, ours.cashier, orderId)).toMatchObject({
       pickupNumber: (await row(before.orderId)).pickupNumber + 1, status: 'awaiting_payment', orderType: 'pickup', totalMinor: 250,
-      customer: { name: 'Customer' }, madeAtCounter: true, paymentDueAt: at('12:30').toISOString(),
+      customer: { name: '' }, madeAtCounter: true, note: null, paymentDueAt: at('12:30').toISOString(),
     })
     expect(await row(orderId)).toMatchObject({ customerId: WALK_IN, placedBy: ours.cashier.userId, guestName: null, source: null })
     expect(await getCounterOrder(db, ours.cashier, before.orderId)).toMatchObject({ madeAtCounter: false })
@@ -110,10 +110,24 @@ describe('an order made at the counter', () => {
     expect(parsed(' \u200BSrey Mom\u200B ')).toBe('Srey Mom')
     for (const none of ['', '  ', '\u200B\u200B', null, undefined]) expect(parsed(none)).toBeNull()
     expect(() => parsed('a'.repeat(41))).toThrow()
+    // Left out it reads exactly as before D345: the same request sent again after a release keeps its fingerprint.
+    const { customerName: _, ...unnamed } = input()
+    expect(Object.entries(v.parse(createCounterOrderSchema, unnamed))).toEqual(Object.entries(input()))
     const { orderId } = await create({ customerName: 'Srey Mom' })
     expect(await getCounterOrder(db, ours.cashier, orderId)).toMatchObject({ customer: { name: 'Srey Mom' } })
     // The walk-in account serves every order: it never takes a name.
     expect((await db.select().from(user).where(eq(user.id, WALK_IN)))[0]!.name).toBe('Customer')
+  })
+
+  it('takes one note for the whole order, and the same key with another note isn\'t the same order (D345)', async () => {
+    const note = (value: unknown) => v.parse(createCounterOrderSchema, { ...input(), note: value }).note
+    expect(note('  less ice\nno straw ')).toBe('less ice\nno straw')
+    expect(() => note('a'.repeat(201))).toThrow()
+    const sameKey = key()
+    const { orderId } = await create({ note: 'Less ice' }, { key: sameKey })
+    expect(await getCounterOrder(db, ours.cashier, orderId)).toMatchObject({ note: 'Less ice', lines: [{ note: null }] })
+    expect(await create({ note: 'Less ice' }, { key: sameKey })).toEqual({ orderId, replayed: true })
+    await expectApiError(() => create({ note: 'No ice' }, { key: sameKey }), 422, 'IDEMPOTENCY_MISMATCH')
   })
 
   it('gets a promotion\'s price, as a customer does, and no body can name a price', async () => {
@@ -348,7 +362,7 @@ describe('reports, the plan and Telegram', () => {
     const { orderId } = await create()
     expect((await db.select().from(outboxMessages).where(eq(outboxMessages.kind, 'orders.placed'))).map(message => message.payload)).toEqual([{ orderId }])
     const url = 'https://cafe.example/c/nuk'
-    expect(newOrderMessage((await orderAlert(db, TEST_TENANT, orderId))!, url).html).toMatch(/^🧾 <b>Counter order #001 · Riverside<\/b>\nPickup · Customer\n/)
+    expect(newOrderMessage((await orderAlert(db, TEST_TENANT, orderId))!, url).html).toMatch(/^🧾 <b>Counter order #001 · Riverside<\/b>\nPickup\n/)
     await payOrder(db, ours.cashier, orderId, { version: 1, method: 'cash_usd' }, key(), at('12:01'))
     expect(paymentMessage((await orderAlert(db, TEST_TENANT, orderId))!, url).html).toMatch(/^✅ <b>Paid · Counter order #001 · Riverside<\/b>\n/)
     const theirsOnline = await online({ userId: (await createUser(db)).id, tenantId: TEST_TENANT, role: 'customer' })

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /**
  * One order as a row (D344), the same in the waiting orders and in Finished today: the first item's
- * photo with the number of items, the number, the name and the total, then the place and the items on
- * one line. The page adds the last line (`default`: status, time) and its button (`action`). The whole
+ * photo with the number of items, the number, the name (without one, the place) and the total, then
+ * the items on one line and the customer's note, whole: it must be read before "Mark ready" (D345). The page adds the last line (`default`: status, time) and its button (`action`). The whole
  * row opens the order; only names are ever cut off.
  */
 import type { CounterOrder } from '#shared/contracts/orders'
 import type { ItemPhotos } from '../utils/photos'
-import { customerName, itemNames, noteCount, orderNumber, orderTypeText } from '../utils/counter'
+import { itemNames, noteCount, orderNumber, orderTypeText } from '../utils/counter'
 import CounterPhoto from './CounterPhoto.vue'
 
 const props = defineProps<{
@@ -28,8 +28,12 @@ const emit = defineEmits<{ open: [] }>()
 const count = computed(() => props.order.lines.reduce((sum, line) => sum + line.quantity, 0))
 const photo = computed(() => props.photos.get(props.order.lines[0]?.itemId ?? ''))
 const notes = computed(() => noteCount(props.order))
-/** An order staff made without a name has the walk-in account's, "Customer": the place says more. */
-const place = computed(() => (props.order.madeAtCounter ? `Counter order · ${orderTypeText(props.order)}` : orderTypeText(props.order)))
+const place = computed(() => orderTypeText(props.order))
+const details = computed(() => [
+  props.order.madeAtCounter && 'Counter order',
+  props.order.customer.name && place.value,
+  itemNames(props.order),
+].filter(Boolean).join(' · '))
 </script>
 
 <template>
@@ -56,7 +60,7 @@ const place = computed(() => (props.order.madeAtCounter ? `Counter order · ${or
         >
           {{ orderNumber(order) }}
         </button>
-        <span class="min-w-0 flex-1 truncate text-sm/6 font-medium text-highlighted">{{ customerName(order.customer.name) }}</span>
+        <span class="min-w-0 flex-1 truncate text-sm/6 font-medium text-highlighted">{{ order.customer.name || place }}</span>
         <component
           :is="struck ? 's' : 'span'"
           class="shrink-0 font-semibold tabular-nums"
@@ -70,8 +74,12 @@ const place = computed(() => (props.order.madeAtCounter ? `Counter order · ${or
         class="truncate text-sm/6"
         :class="selected ? 'text-toned' : 'text-muted'"
       >
-        {{ place }} · {{ itemNames(order) }}
+        {{ details }}
       </p>
+      <OrderNote
+        :note="order.note"
+        class="my-1"
+      />
       <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <p
           class="flex flex-wrap items-center gap-x-2 text-sm/6"

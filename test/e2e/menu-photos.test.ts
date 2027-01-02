@@ -81,7 +81,7 @@ describe('the photos a phone asks for (D314)', () => {
     await expect.poll(() => items()).toContain('Drinks 10')
     expect(await items()).not.toContain('Drinks 18')
 
-    await page.getByRole('button', { name: /^Food \d+ items$/ }).first().click()
+    await page.getByRole('button', { name: 'Food', exact: true }).first().click()
     await expect.poll(async () => (await onScreen(page)).map(card => card.name)).toContain('Food 5')
     await expect.poll(() => allShown(page)).toBe(true)
     await page.waitForTimeout(500)

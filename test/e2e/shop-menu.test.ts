@@ -34,7 +34,7 @@ async function open(width = 1440, path = '/c/nuk') {
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
 const card = (page: Page, name: string) => page.getByRole('article', { name, exact: true })
 const visible = (locator: ReturnType<Page['getByRole']>) => locator.filter({ visible: true })
-const tab = (page: Page, name: string) => page.getByRole('navigation', { name: 'Categories' }).getByRole('button', { name: new RegExp(`^${name} \\d+ items?$`) })
+const tab = (page: Page, name: string) => page.getByRole('navigation', { name: 'Categories' }).getByRole('button', { name, exact: true })
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Your order' })
 const dialog = (page: Page) => page.getByRole('dialog')
 
@@ -52,16 +52,13 @@ async function openWithLongOrder(width: number, height = width < 640 ? 844 : 900
   return page
 }
 
-/** Records every class added in the page from now on, to see a transition that lasts 150–500 ms. */
-async function watchClasses(page: Page) {
-  await page.evaluate(() => {
-    const seen = new Set<string>()
-    Object.assign(window, { seenClasses: seen })
-    new MutationObserver(records => records.forEach(r => (r.target as Element).classList?.forEach(c => seen.add(c))))
-      .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] })
-  })
-  return () => page.evaluate(() => [...(window as unknown as { seenClasses: Set<string> }).seenClasses])
+/** Opens the search in the category bar. */
+async function openSearch(page: Page) {
+  await visible(page.getByRole('button', { name: 'Search the menu' })).click()
+  return page.getByRole('searchbox', { name: 'Search the menu' })
 }
+
+const orderLines = (page: Page) => panel(page).getByRole('list', { name: 'Items in your order' }).getByRole('listitem')
 
 /** Fully inside the window, top to bottom. */
 async function onScreen(page: Page, locator: ReturnType<Page['getByRole']>) {
@@ -72,11 +69,11 @@ async function onScreen(page: Page, locator: ReturnType<Page['getByRole']>) {
 /** The page doesn't scroll sideways. */
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
-/** The heading is on screen, not under the sticky header. */
+/** The heading is on screen, not under the category bar, which is all that stays at the top (D345). */
 async function inViewBelowHeader(page: Page, name: string) {
-  const header = (await page.locator('header').boundingBox())!
+  const bar = (await page.getByRole('navigation', { name: 'Categories' }).boundingBox())!
   const box = (await heading(page, name).boundingBox())!
-  return box.y >= header.y + header.height - 1 && box.y + box.height <= page.viewportSize()!.height
+  return bar.y >= 0 && bar.y < 8 && box.y >= bar.y + bar.height - 1 && box.y + box.height <= page.viewportSize()!.height
 }
 
 describe('the customer menu, server-rendered', () => {
@@ -102,8 +99,7 @@ describe('the customer menu, server-rendered', () => {
     const context = await (await getBrowser()).newContext({ javaScriptEnabled: false })
     const page = await context.newPage()
     await page.goto(url('/c/nuk'))
-    // Any count: Affogato (Late night, Fri and Sat 21:00–01:00) joins the section then.
-    await page.getByRole('heading', { name: /^Espresso Bar · \d+ items$/ }).first().waitFor({ timeout: 10_000 })
+    await page.getByRole('heading', { name: 'Espresso Bar', exact: true }).first().waitFor({ timeout: 10_000 })
     expect(await page.getByText('Salted Caramel Latte').first().isVisible()).toBe(true)
     await context.close()
   })
@@ -116,9 +112,9 @@ describe('the customer menu, server-rendered', () => {
     })
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
-    // "All categories" is a popover: Reka UI's namespaced barrel used to bring the calendar with it.
-    await visible(page.getByRole('button', { name: 'All categories' })).click()
-    await page.getByRole('list', { name: 'All categories' }).waitFor()
+    // The branch is in a popover: Reka UI's namespaced barrel used to bring the calendar with it.
+    await visible(page.getByRole('button', { name: /^Riverside, open: change branch$/ })).click()
+    await page.getByText('Branch', { exact: true }).waitFor()
     const code = (await Promise.all(scripts)).join('\n')
     expect(code.length).toBeGreaterThan(100_000)
     expect(['CalendarRoot', 'DateFieldRoot', 'TimeFieldRoot'].filter(part => code.includes(part))).toEqual([])
@@ -146,23 +142,34 @@ describe('the customer menu', () => {
     expect(await tab(page, 'Coffee').getAttribute('aria-current')).toBe('true')
     await tab(page, 'Tea').click()
     await expect.poll(() => tab(page, 'Tea').getAttribute('aria-current')).toBe('true')
-    await expect.poll(() => inViewBelowHeader(page, 'Tea')).toBe(true)
+    await expect.poll(() => inViewBelowHeader(page, 'Classic Tea')).toBe(true)
     await page.mouse.wheel(0, -20_000)
     await expect.poll(() => tab(page, 'Coffee').getAttribute('aria-current')).toBe('true')
   })
 
-  it('"All categories" goes to a sub-category and marks it', async () => {
+  it('each group shows one short name; a category over sub-categories is only read out, in order (D345)', async () => {
     const { page } = await open()
-    await visible(page.getByRole('button', { name: 'All categories' })).click()
-    const tree = page.getByRole('list', { name: 'All categories' })
-    await tree.getByRole('button', { name: 'Show Tea sub-categories' }).click()
-    await tree.getByRole('button', { name: /^Milk Tea/ }).click()
-    await expect.poll(() => tree.isVisible()).toBe(false)
-    await expect.poll(() => tab(page, 'Tea').getAttribute('aria-current')).toBe('true')
-    await visible(page.getByRole('button', { name: 'All categories' })).click()
-    // The Tea tab is marked as soon as the scroll reaches Tea; Milk Tea only once its own section
-    // does (the smooth scroll can still be moving under load): wait for it.
-    await expect.poll(() => tree.getByRole('button', { name: /^Milk Tea/ }).getAttribute('aria-current')).toBe('true')
+    const names = await page.getByRole('main').locator('h2, h3:not(article h3)').evaluateAll(all => all.map(h => ({ level: h.tagName, name: h.textContent!.trim(), seen: h.getBoundingClientRect().width > 2 })))
+    expect(names.slice(0, 3)).toEqual([{ level: 'H2', name: 'Coffee', seen: false }, { level: 'H3', name: 'Espresso Bar', seen: true }, { level: 'H3', name: 'Signature Coffee', seen: true }])
+    expect(names.find(h => h.name === 'Bakery')).toEqual({ level: 'H2', name: 'Bakery', seen: true })
+  })
+
+  it.each([390, 1440])('at %ipx the cafe\'s row scrolls away with Orders and Sign in; only the category bar stays, with its search button', async (width) => {
+    const { page } = await open(width)
+    const row = page.getByRole('heading', { level: 1, name: 'NUK Cafe' })
+    const search = visible(page.getByRole('button', { name: 'Search the menu' }))
+    expect(await onScreen(page, row)).toBe(true)
+    await page.evaluate(() => window.scrollTo(0, 1200))
+    await expect.poll(async () => (await row.boundingBox())!.y).toBeLessThan(0)
+    const bar = (await page.getByRole('navigation', { name: 'Categories' }).boundingBox())!
+    expect([bar.y >= 0, bar.y < 8]).toEqual([true, true])
+    expect(await onScreen(page, search)).toBe(true)
+    if (width > 1000) expect((await panel(page).locator('section').boundingBox())!.y).toBeLessThan(70)
+    // The first match is seen, wherever in the menu the search began.
+    await (await openSearch(page)).fill('espresso')
+    await page.getByText(/results? for "espresso"/).waitFor()
+    await expect.poll(async () => (await page.getByRole('article').first().boundingBox())!.y).toBeGreaterThan(40)
+    expect(await onScreen(page, page.getByRole('article').first())).toBe(true)
   })
 
   it('adds an item with nothing to choose in one tap; the button counts it and opens − n +; the panel totals it', async () => {
@@ -173,21 +180,15 @@ describe('the customer menu', () => {
     await visible(bread.getByRole('button', { name: 'Increase quantity of Banana Bread' })).click()
     await panel(page).getByText('$4.50').first().waitFor()
     await visible(bread.getByRole('button', { name: 'Decrease quantity of Banana Bread' })).click()
-    await visible(bread.getByRole('button', { name: 'Decrease quantity of Banana Bread' })).click()
+    await visible(bread.getByRole('button', { name: 'Remove Banana Bread' })).click()
     await visible(bread.getByRole('button', { name: 'Add Banana Bread to order' })).waitFor()
     await panel(page).getByText('Your order is empty').waitFor()
   })
 
-  it('keeps a noted line intact after the plain quantity reaches zero', async () => {
+  it('a typed quantity takes whole numbers only', async () => {
     const { page } = await open()
     const bread = card(page, 'Banana Bread')
-    const add = visible(bread.getByRole('button', { name: 'Add Banana Bread to order' }))
-    await add.click()
-    await bread.getByRole('button', { name: 'Change quantity of Banana Bread, 1 in order' }).click()
-    await visible(bread.getByRole('button', { name: 'Increase quantity of Banana Bread' })).click()
-    await panel(page).getByRole('button', { name: 'Add a note' }).click()
-    await panel(page).getByLabel('Note for Banana Bread').fill('Warm')
-    await add.click()
+    await visible(bread.getByRole('button', { name: 'Add Banana Bread to order' })).click()
     await bread.getByRole('button', { name: 'Change quantity of Banana Bread, 1 in order' }).click()
     const field = visible(bread.getByRole('textbox', { name: 'Quantity of Banana Bread' }))
     for (const value of ['0.5', '2x', '1e1', '-1']) {
@@ -195,13 +196,6 @@ describe('the customer menu', () => {
       await field.press('Enter')
       await expect.poll(() => field.inputValue()).toBe('1')
     }
-    await visible(bread.getByRole('button', { name: 'Decrease quantity of Banana Bread' })).click()
-    await add.waitFor()
-    await expect.poll(() => panel(page).getByRole('textbox', { name: 'Quantity of Banana Bread' }).count()).toBe(1)
-    // The departing row keeps its hidden note field until the leave animation finishes.
-    await expect.poll(() => panel(page).getByLabel('Note for Banana Bread').count()).toBe(1)
-    expect(await panel(page).getByRole('textbox', { name: 'Note for Banana Bread' }).inputValue()).toBe('Warm')
-    expect(await panel(page).getByRole('textbox', { name: 'Quantity of Banana Bread' }).inputValue()).toBe('2')
   })
 
   it('requires the whole addition to fit and recalculates capacity after changing extras', async () => {
@@ -251,7 +245,7 @@ describe('the customer menu', () => {
     await panel(page).getByText('Large, Iced · Oat milk, Extra shot').waitFor()
   })
 
-  it('a ticked box pops in with its tick and shrinks out when unticked; the quantity rolls up and down (D264)', async () => {
+  it('a ticked box pops in with its tick and shrinks out when unticked (D264); the quantity glides on one strip, from where it is on quick taps (D345)', async () => {
     const { page } = await open()
     await card(page, 'Latte').getByRole('button', { name: 'Latte', exact: true }).click()
     const vanilla = dialog(page).getByRole('checkbox', { name: 'Vanilla' })
@@ -272,12 +266,30 @@ describe('the customer menu', () => {
     expect(exits).toContain('unchecked')
     expect(exits.at(-1)).toBe('gone')
 
-    const seen = await watchClasses(page)
-    await dialog(page).getByRole('button', { name: 'Increase quantity of Latte' }).click()
-    await expect.poll(seen).toContain('roll-up-enter-active')
-    await dialog(page).getByRole('button', { name: 'Decrease quantity of Latte' }).click()
-    await expect.poll(seen).toContain('roll-down-enter-active')
-    expect(await dialog(page).getByRole('textbox', { name: 'Quantity of Latte' }).inputValue()).toBe('1')
+    // Two taps 80 ms apart: one strip, never back to the start of a step, then only the number is left.
+    const strip = dialog(page).getByTestId('rolling-strip')
+    const glide = await dialog(page).getByRole('button', { name: 'Increase quantity of Latte' }).evaluate(async (plus) => {
+      const strip = plus.closest('[role="dialog"]')!.querySelector<HTMLElement>('[data-testid="rolling-strip"]')!
+      /** Which number the strip shows now, between two while it moves. */
+      const at = () => Number(strip.firstElementChild!.textContent) - new DOMMatrix(getComputedStyle(strip).transform).m42 / (strip.offsetHeight / strip.childElementCount)
+      const seen: number[] = []
+      let again = false
+      ;(plus as HTMLButtonElement).click()
+      for (const start = performance.now(); performance.now() - start < 600;) {
+        if (performance.now() - start > 80 && !again) {
+          again = true
+          ;(plus as HTMLButtonElement).click()
+        }
+        await new Promise(resolve => requestAnimationFrame(resolve))
+        seen.push(at())
+      }
+      return seen
+    })
+    expect(glide.every((value, n) => value >= (glide[n - 1] ?? 1) - 0.02)).toBe(true)
+    expect(glide.some(value => value % 1 > 0.05 && value % 1 < 0.95)).toBe(true)
+    expect(glide.at(-1)).toBe(3)
+    expect(await strip.textContent()).toBe('3')
+    expect(await dialog(page).getByRole('textbox', { name: 'Quantity of Latte' }).inputValue()).toBe('3')
   })
 
   it('keeps add-on limits: a third syrup can\'t be picked', async () => {
@@ -318,12 +330,12 @@ describe('the customer menu', () => {
     for (const extra of ['Oat milk', 'Vanilla', 'Hazelnut']) await panel(page).getByText(extra, { exact: false }).waitFor()
     limit = 1
     await page.clock.runFor('01:01')
-    await panel(page).getByText(/Remove this item and add it again/).waitFor()
-    await panel(page).getByText('1 item', { exact: true }).waitFor()
-    expect(await panel(page).getByRole('button', { name: 'View order' }).isDisabled()).toBe(true)
-    expect(await panel(page).getByRole('link', { name: 'View order' }).count()).toBe(0)
+    await panel(page).getByRole('button', { name: 'Edit Latte' }).waitFor()
+    await panel(page).getByRole('listitem', { name: 'Latte' }).getByText('Remove', { exact: true }).waitFor()
+    expect(await panel(page).getByRole('button', { name: 'Go to checkout' }).isDisabled()).toBe(true)
+    expect(await panel(page).getByRole('link', { name: 'Go to checkout' }).count()).toBe(0)
     await panel(page).getByRole('button', { name: 'Remove Latte' }).click()
-    await expect.poll(() => panel(page).getByRole('link', { name: 'View order' }).isEnabled()).toBe(true)
+    await expect.poll(() => panel(page).getByRole('link', { name: 'Go to checkout' }).isEnabled()).toBe(true)
   })
 
   it('shows a sold-out item as sold out, not orderable', async () => {
@@ -493,7 +505,7 @@ describe('the customer menu', () => {
     await page.clock.runFor('01:01')
     const drink = card(page, name)
     await drink.first().waitFor()
-    const search = page.getByRole('searchbox', { name: 'Search the menu' })
+    const search = await openSearch(page)
     for (const query of ['កាហ្វេ', 'Latte']) {
       await search.fill(query)
       await search.press('Enter')
@@ -504,23 +516,23 @@ describe('the customer menu', () => {
 
   it('searches by name or description, grouped by place, with the same cards; nothing found says so', async () => {
     const { page } = await open()
-    const search = page.getByRole('searchbox', { name: 'Search the menu' })
+    const search = await openSearch(page)
     await search.fill('latte')
     await page.getByText(/results for "latte"/).waitFor()
     await page.getByRole('heading', { name: 'Tea → Milk Tea' }).waitFor()
     expect(await tab(page, 'Coffee').count()).toBe(0)
     await search.fill('lattte')
-    await page.getByText('No items match "lattte"').waitFor()
-    await page.getByRole('button', { name: 'Clear search' }).last().click()
+    await page.getByText('We found no “lattte”').waitFor()
+    await page.getByRole('main').getByRole('button', { name: 'Clear search' }).click()
     await tab(page, 'Coffee').waitFor()
   })
 })
 
 describe('the order beside the menu (D124)', () => {
-  it('a long order keeps its title and "Review order" on screen: only the lines scroll', async () => {
+  it('a long order keeps its title and "Go to checkout" on screen: only the lines scroll', async () => {
     const page = await openWithLongOrder(1440)
-    await panel(page).getByText('12 items').waitFor()
-    const review = panel(page).getByRole('link', { name: 'View order' })
+    await expect.poll(() => orderLines(page).count()).toBe(12)
+    const review = panel(page).getByRole('link', { name: 'Go to checkout' })
     expect(await onScreen(page, review)).toBe(true)
     const lines = panel(page).getByRole('list', { name: 'Items in your order' })
     expect(await lines.evaluate((list) => {
@@ -535,79 +547,40 @@ describe('the order beside the menu (D124)', () => {
     expect(await onScreen(page, review)).toBe(true)
   })
 
-  it('removes a line with its trash; the stepper stops at 1 (only the trash removes)', async () => {
-    const { page } = await open()
-    await visible(card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' })).click()
+  it('the bin at 1 folds the line away in 200 ms, Undo unfolds it; with less motion it only fades (D345)', async () => {
+    const page = await openWithLongOrder(1440)
+    await expect.poll(() => orderLines(page).count()).toBe(12)
     const lines = panel(page).getByRole('list', { name: 'Items in your order' })
-    expect(await lines.getByRole('button', { name: 'Decrease quantity of Banana Bread' }).isDisabled()).toBe(true)
-    await lines.getByRole('button', { name: 'Remove Banana Bread' }).click()
-    await panel(page).getByText('Your order is empty').waitFor()
-  })
-
-  it('the panel\'s height travels with the rows when a line goes; at once with reduced motion (D268)', async () => {
-    // Tall enough that all 12 lines fit: the panel's own height changes, not only the scroll.
-    const page = await openWithLongOrder(1440, 2400)
-    await panel(page).getByText('12 items').waitFor()
-    const lines = panel(page).getByRole('list', { name: 'Items in your order' })
-    // How far the box's height animation travels when the first line goes: read from the animation
-    // itself, not sampled mid-way. "12 items" shows while the panel still slides open from the empty
-    // state, so first wait until nothing in it moves: a removal during that slide continues it, and
-    // the test measured the opening instead. None within a second: 0.
+    /** Takes the first line out and reads how it goes, on the next task: Vue has rendered the removal. */
     const removeFirst = () => lines.evaluate(async (list) => {
-      const box = list.parentElement!.parentElement!
-      for (let frame = 0; frame < 120 && box.getAnimations({ subtree: true }).length; frame++) {
-        await new Promise(resolve => requestAnimationFrame(resolve))
-      }
-      list.querySelector<HTMLButtonElement>(':scope > li:not([aria-hidden]) button[aria-label^="Remove "]')!.click()
-      for (let frame = 0; frame < 60; frame++) {
-        await new Promise(resolve => requestAnimationFrame(resolve))
-        const slide = box.getAnimations().find(animation => (animation.effect as KeyframeEffect | null)?.getKeyframes().some(keyframe => 'height' in keyframe))
-        if (slide) {
-          const keyframes = (slide.effect as KeyframeEffect).getKeyframes()
-          return Number.parseFloat(String(keyframes[0]!.height)) - Number.parseFloat(String(keyframes.at(-1)!.height))
-        }
-      }
-      return 0
+      const first = list.firstElementChild as HTMLElement
+      first.querySelector<HTMLButtonElement>('button[aria-label^="Remove "]')!.click()
+      await new Promise(resolve => setTimeout(resolve))
+      // The last one: an unfolding may still run.
+      const fold = first.getAnimations().at(-1)
+      const [from, to] = (fold!.effect as KeyframeEffect).getKeyframes().map(frame => ({ height: Number.parseFloat(String(frame.height)), opacity: Number(frame.opacity) }))
+      return { ms: fold!.effect!.getTiming().duration, hidden: first.getAttribute('aria-hidden') === 'true' && first.inert, folds: to!.height === 0 && from!.height > 40, fades: to!.opacity === 0 }
     })
-
-    expect(await removeFirst()).toBeGreaterThan(20)
-    await panel(page).getByText('11 items').waitFor()
+    const first = await orderLines(page).first().getAttribute('aria-label')
+    expect(await removeFirst()).toEqual({ ms: 200, hidden: true, folds: true, fades: true })
+    await expect.poll(() => orderLines(page).count()).toBe(11)
+    await panel(page).getByText(`${first} removed`).waitFor()
+    await panel(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(() => orderLines(page).first().getAttribute('aria-label')).toBe(first)
+    await expect.poll(async () => (await orderLines(page).first().boundingBox())!.height).toBeGreaterThan(40)
 
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    expect(await removeFirst()).toBe(0)
-  })
-
-  it('a note box opens by its height and, closed, can\'t be reached (D268)', async () => {
-    const page = await openWithLongOrder(1440)
-    await panel(page).getByText('12 items').waitFor()
-    const line = panel(page).getByRole('listitem').first()
-    const state = () => line.evaluate((row) => {
-      const field = row.querySelector('textarea')!
-      return { inert: field.closest('[inert]') !== null, height: field.closest('.grid')!.getBoundingClientRect().height }
-    })
-
-    expect(await state()).toEqual({ inert: true, height: 0 })
-    const midway = await line.evaluate(async (row) => {
-      const grid = row.querySelector('textarea')!.closest('.grid')!
-      ;[...row.querySelectorAll('button')].find(button => button.textContent?.includes('Add a note'))!.click()
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-      return { height: grid.getBoundingClientRect().height, full: grid.firstElementChild!.scrollHeight }
-    })
-    expect(midway.height).toBeLessThan(midway.full)
-    await expect.poll(async () => (await state()).height).toBeGreaterThan(50)
-    expect((await state()).inert).toBe(false)
-
-    await line.getByRole('button', { name: 'Remove note' }).click()
-    await expect.poll(state).toEqual({ inert: true, height: 0 })
+    expect(await removeFirst()).toEqual({ ms: 200, hidden: true, folds: false, fades: true })
+    await expect.poll(() => orderLines(page).count()).toBe(11)
   })
 
   it('a line added below the scroll is brought into view (D268)', async () => {
     const page = await openWithLongOrder(1440)
-    await panel(page).getByText('12 items').waitFor()
+    await expect.poll(() => orderLines(page).count()).toBe(12)
     const lines = panel(page).getByRole('list', { name: 'Items in your order' })
     await lines.evaluate(list => list.closest('.overflow-y-auto')!.scrollTo({ top: 0 }))
     await visible(page.getByRole('main').getByRole('button', { name: /^Add .* to order$/ })).first().click()
-    await panel(page).getByText('13 items').waitFor()
+    await expect.poll(() => orderLines(page).count()).toBe(13)
     await expect.poll(() => lines.evaluate((list) => {
       const scroller = list.closest('.overflow-y-auto')!.getBoundingClientRect()
       const last = list.lastElementChild!.getBoundingClientRect()
@@ -615,36 +588,7 @@ describe('the order beside the menu (D124)', () => {
     })).toBe(true)
   })
 
-  it('a removed line fades out where it stood while the next slides up; at once with reduced motion (D263)', async () => {
-    const page = await openWithLongOrder(1440)
-    await panel(page).getByText('12 items').waitFor()
-    const lines = panel(page).getByRole('list', { name: 'Items in your order' })
-    // Clicks the first line's trash in the page and reads the list on the next task: Vue has
-    // rendered the removal, and the 200 ms leave is still running.
-    const removeFirst = () => lines.evaluate(async (list) => {
-      const [first, second] = [...list.children] as HTMLElement[]
-      const top = first!.offsetTop
-      first!.querySelector<HTMLButtonElement>('button[aria-label^="Remove "]')!.click()
-      await new Promise(resolve => setTimeout(resolve))
-      return {
-        stillThere: first!.isConnected,
-        position: first!.style.position,
-        pinnedAt: first!.offsetTop === top,
-        hidden: first!.getAttribute('aria-hidden') === 'true' && first!.inert,
-        nextMoving: second!.classList.contains('list-move'),
-      }
-    })
-
-    expect(await removeFirst()).toEqual({ stillThere: true, position: 'absolute', pinnedAt: true, hidden: true, nextMoving: true })
-    await panel(page).getByText('11 items').waitFor()
-    await expect.poll(() => lines.evaluate(list => list.children.length)).toBe(11)
-
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    expect(await removeFirst()).toMatchObject({ stillThere: false, position: '' })
-    expect(await lines.evaluate(list => list.children.length)).toBe(10)
-  })
-
-  it('a line\'s card: the quantity without a keyboard on touch screens, typed on a computer, at most 20; a note carried to Review order (D128)', async () => {
+  it('a line\'s card: the quantity without a keyboard on touch screens, typed on a computer, at most 20 (D128)', async () => {
     const { page } = await open()
     await visible(card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' })).click()
     const line = panel(page).getByRole('listitem', { name: 'Banana Bread' })
@@ -664,12 +608,6 @@ describe('the order beside the menu (D124)', () => {
     await field.fill('abc')
     await field.blur()
     await expect.poll(() => field.inputValue()).toBe('20')
-
-    await line.getByRole('button', { name: 'Add a note' }).click()
-    await line.getByRole('textbox', { name: 'Note for Banana Bread' }).fill('Warm please')
-    await expect.poll(() => line.getByRole('button', { name: 'Add a note' }).count()).toBe(0)
-    await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
-    await expect.poll(() => page.getByRole('textbox', { name: 'Note for Banana Bread' }).inputValue()).toBe('Warm please')
   })
 
   it('"Clear order" asks first; Cancel keeps the order, "Remove all" empties it', async () => {
@@ -678,27 +616,9 @@ describe('the order beside the menu (D124)', () => {
     await dialog(page).getByText('All 12 items will be removed from your order.').waitFor()
     await dialog(page).getByRole('button', { name: 'Cancel' }).click()
     await expect.poll(() => dialog(page).count()).toBe(0)
-    expect(await panel(page).getByText('12 items').isVisible()).toBe(true)
+    expect(await orderLines(page).count()).toBe(12)
     await panel(page).getByRole('button', { name: 'Clear order' }).click()
-    // The lines leave one after another, 40 ms apart (the last four with the ninth), each pinned
-    // where it stood: every line measured before any was taken out of the flow (D264). By its
-    // label, not its role: behind the open dialog the page is hidden from roles.
-    await page.locator('ul[aria-label="Items in your order"]').evaluate((list) => {
-      const leaving: { top: string, delay: string }[] = []
-      new MutationObserver(records => records.forEach(({ target }) => {
-        const li = target as HTMLElement
-        if (li.parentElement === list && li.getAttribute('aria-hidden') === 'true') leaving.push({ top: li.style.top, delay: li.style.transitionDelay })
-      })).observe(list, { subtree: true, attributes: true, attributeFilter: ['aria-hidden'] })
-      Object.assign(window, { leaving })
-    })
     await dialog(page).getByRole('button', { name: 'Remove all' }).click()
-    const leaving = () => page.evaluate(() => (window as unknown as { leaving: { top: string, delay: string }[] }).leaving)
-    await expect.poll(async () => (await leaving()).length).toBe(12)
-    const lines = await leaving()
-    expect(lines.map(line => line.delay)).toEqual(['0ms', '40ms', '80ms', '120ms', '160ms', '200ms', '240ms', '280ms', '320ms', '320ms', '320ms', '320ms'])
-    const tops = lines.map(line => Number.parseFloat(line.top))
-    expect(tops).toEqual([...tops].sort((a, b) => a - b))
-    expect(new Set(tops).size).toBe(12)
     await panel(page).getByText('Your order is empty').waitFor()
     expect(await panel(page).getByRole('button', { name: 'Clear order' }).count()).toBe(0)
   })
@@ -745,7 +665,7 @@ describe('the customer menu on a phone', () => {
     await page.addInitScript(([branch, line]) => localStorage.setItem('nuk-cafe:cart', JSON.stringify({ [branch]: [line] })), [seed.openBranchId, { itemId: stored.id, variationId: stored.variations[0]!.id, modifierIds: [], quantity: 2, name: stored.name }] as const)
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
-    await visible(page.getByRole('toolbar', { name: 'Your order' }).getByText('2 items')).waitFor()
+    await page.getByRole('link', { name: /^View order, 2 items, \$/ }).waitFor()
 
     // Not brought to life yet: Vue has put no handler on its button. Clicked in the page, so nothing scrolls first.
     const before = await card(page, tapped.name).evaluate((element) => {
@@ -755,7 +675,7 @@ describe('the customer menu on a phone', () => {
       return ready
     })
     expect(before).toBe(false)
-    await visible(page.getByRole('toolbar', { name: 'Your order' }).getByText('3 items')).waitFor()
+    await page.getByRole('link', { name: /^View order, 3 items, \$/ }).waitFor()
 
     await card(page, stored.name).scrollIntoViewIfNeeded()
     await visible(card(page, stored.name).getByRole('button', { name: `Change quantity of ${stored.name}, 2 in order` })).waitFor()
@@ -767,23 +687,12 @@ describe('the customer menu on a phone', () => {
     expect(await page.getByRole('toolbar', { name: 'Your order' }).count()).toBe(0)
     await visible(card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' })).click()
     const bar = page.getByRole('toolbar', { name: 'Your order' })
-    await visible(bar.getByText('1 item')).waitFor()
-    await bar.getByRole('link', { name: /View order/ }).click()
+    await bar.getByRole('link', { name: 'View order, 1 item, $2.25' }).click()
     await page.waitForURL(u => u.pathname === '/c/nuk/checkout')
-    await page.getByRole('button', { name: 'Place order $2.25' }).waitFor()
+    await page.getByRole('button', { name: 'Place order', exact: true }).waitFor()
   })
 
-  it('the icon button lists the categories; choosing closes the list and scrolls there', async () => {
-    const { page } = await open(390)
-    await visible(page.getByRole('button', { name: 'All categories' })).click()
-    const tree = page.getByRole('list', { name: 'All categories' })
-    await tree.getByRole('button', { name: /^Frappé/ }).click()
-    await expect.poll(() => tree.isVisible()).toBe(false)
-    await expect.poll(() => tab(page, 'Frappé').getAttribute('aria-current')).toBe('true')
-    await expect.poll(() => inViewBelowHeader(page, 'Frappé')).toBe(true)
-  })
-
-  it('search takes over the header, Back leaves it', async () => {
+  it('search takes over the category bar, Back leaves it', async () => {
     const { page } = await open(390)
     await visible(page.getByRole('button', { name: 'Search the menu' })).click()
     await page.getByRole('searchbox', { name: 'Search the menu' }).filter({ visible: true }).fill('tea')
@@ -794,12 +703,14 @@ describe('the customer menu on a phone', () => {
 })
 
 describe('branches and table QR codes', () => {
-  it('a scanned table orders for that table, until switched to pickup', async () => {
+  it('a scanned table shows its branch\'s menu, with no way to choose another or to switch to pickup; Your order names the table (D345)', async () => {
     const { page } = await open(1440, `/table/${seed.openTableToken}`)
     expect(new URL(page.url()).pathname).toBe('/c/nuk')
-    await page.getByRole('button', { name: /^Table T01 · / }).click()
-    await page.getByRole('button', { name: 'Switch to pickup' }).click()
-    await page.getByRole('button', { name: /^Pickup · / }).waitFor()
+    await page.getByRole('banner').getByText('Riverside', { exact: true }).waitFor()
+    expect(await page.getByRole('button', { name: /change branch|pickup/i }).count()).toBe(0)
+    await visible(card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' })).click()
+    await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
+    await page.getByRole('main').getByText('Table T01', { exact: true }).waitFor()
   })
 
   it('a table at a closed branch shows its menu, closed: one warning, nothing to add with', async () => {

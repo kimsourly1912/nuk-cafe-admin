@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { PublicMenu, PublicMenuItem, PublicMenuModifierGroup } from '#shared/contracts/public-menu'
-import { addLine, adoptCarts, canAddLine, cartKey, editLine, hasAccountCart, lineKey, MAX_LINE_QUANTITY, parseLines, quantityOfItem, remainingQuantity, reorderLines, resolveCart, restoreLine, setLineNote, setLineQuantity, simpleLine } from '../utils/cart'
+import { addLine, adoptCarts, adoptNotes, canAddLine, cartKey, clipNote, editLine, hasAccountCart, joinLineNotes, lineKey, MAX_LINE_QUANTITY, parseLines, quantityOfItem, remainingQuantity, reorderLines, resolveCart, restoreLine, setLineQuantity, simpleLine } from '../utils/cart'
 import { hasChoices, highlightParts, menuItems, menuSections, priceOf, searchMenu } from '../utils/menu'
+import { menuLineView } from '../utils/order-line'
 import { openingText, pausedText } from '../utils/opening'
 import { chooseValue, chosenModifierIds, defaultSelection, groupRule, isValueOrderable, refreshSelection, selectionOf, selectionProblems, toggleModifier, unitPriceOf, variationOf } from '../utils/selection'
 
@@ -61,10 +62,10 @@ const menu: PublicMenu = {
 describe('menu sections and search', () => {
   const sections = menuSections(menu)
 
-  it('keeps main categories as sections with their sub-sections and counts', () => {
-    expect(sections.map(s => [s.name, s.count, s.subSections.map(x => x.name), s.items.length])).toEqual([
-      ['Coffee', 3, ['Hot', 'Iced'], 0],
-      ['Bakery', 1, [], 1],
+  it('keeps main categories as sections with their sub-sections', () => {
+    expect(sections.map(s => [s.name, s.subSections.map(x => x.name), s.items.length])).toEqual([
+      ['Coffee', ['Hot', 'Iced'], 0],
+      ['Bakery', [], 1],
     ])
     expect(menuItems(sections).map(i => i.id)).toEqual(['latte', 'americano', 'cold-brew', 'croissant'])
   })
@@ -260,22 +261,17 @@ describe('the order before checkout', () => {
     expect(remainingQuantity(addLine(lines, { ...latte, quantity: 1 }), latte)).toBe(0)
   })
 
-  it('merges only matching notes and preserves independent rows across edits and reloads', () => {
+  it('an order from before the one note keeps its separate lines until it may change form (D345)', () => {
     const plain = add('tea', 'tea-v', [])
     const warm = { ...plain, note: 'Warm' }
-    let lines = addLine(addLine([], plain), warm)
-    lines = addLine(lines, { ...warm, note: ' Warm ' })
+    const lines = addLine(addLine(addLine([], plain), warm), { ...warm, note: ' Warm ' })
     expect(lines.map(l => l.quantity)).toEqual([1, 2])
     const [first, second] = lines.map(l => l.key)
     expect(first).not.toBe(second)
     expect(simpleLine(lines, 'tea-v')?.key).toBe(first)
-    lines = setLineNote(lines, first!, 'Cold')
-    expect(simpleLine(lines, 'tea-v')).toBeUndefined()
-    expect(parseLines(lines).map(l => [l.key, l.note])).toEqual([[first, 'Cold'], [second, 'Warm']])
-    lines = parseLines(setLineQuantity(lines, first!, 0))
-    expect(simpleLine(lines, 'tea-v')).toBeUndefined()
-    expect(lines[0]?.key).toBe(second)
-    expect(addLine(lines, plain).map(l => l.quantity)).toEqual([2, 1])
+    const left = parseLines(setLineQuantity(lines, first!, 0))
+    expect(simpleLine(left, 'tea-v')).toBeUndefined()
+    expect(left[0]?.key).toBe(second)
   })
 
   it('takes back a removed line where it was, with its note and key', () => {
@@ -411,12 +407,12 @@ describe('opening text', () => {
 
 describe('Order again (step 6.5b, D114)', () => {
   const past = (itemId: string, variationId: string, modifierIds: string[] = [], name = itemId) =>
-    ({ itemId, variationId, modifierIds, quantity: 2, note: 'Less ice', name })
+    ({ itemId, variationId, modifierIds, quantity: 2, name })
 
-  it('keeps the lines still on the menu as they were, notes kept, add-ons in menu order', () => {
+  it('keeps the lines still on the menu as they were, without notes (D345), add-ons in menu order', () => {
     const result = reorderLines([past('latte', 's-hot', ['Shot', 'Oat'])], [latte])
     expect(result).toEqual({
-      lines: [{ itemId: 'latte', variationId: 's-hot', modifierIds: ['Oat', 'Shot'], quantity: 2, name: 'Latte', note: 'Less ice' }],
+      lines: [{ itemId: 'latte', variationId: 's-hot', modifierIds: ['Oat', 'Shot'], quantity: 2, name: 'Latte' }],
       skipped: [],
       needsAddOnChoices: [],
     })
@@ -446,6 +442,50 @@ describe('Order again (step 6.5b, D114)', () => {
     ], [latte])
     expect(result.skipped).toEqual(['Banana Bread', 'Latte'])
     expect(result.lines.map(l => [l.variationId, l.modifierIds])).toEqual([['l-hot', ['Whole']]])
+  })
+})
+
+describe('the order\'s one note (D345)', () => {
+  const line = (variationId: string, quantity: number, note: string | null = null, name = 'Latte') =>
+    ({ key: `${variationId}-${note}`, itemId: 'latte', variationId, modifierIds: [], quantity, name, note })
+
+  it('moves the lines\' notes into it, and joins lines that differed only by theirs', () => {
+    const before = [line('s', 1), line('s', 2, 'less ice'), line('l', 1, 'extra hot', 'Mocha')]
+    const { lines, note } = joinLineNotes(before, '')
+    expect(lines.map(l => [l.variationId, l.quantity, l.note])).toEqual([['s', 3, null], ['l', 1, null]])
+    expect(note).toBe('Latte: less ice\nMocha: extra hot')
+    // Doing it again, as a second tab would, changes nothing.
+    expect(joinLineNotes(lines, note)).toEqual({ lines, note })
+  })
+
+  it('keeps a note already there, once, and never loses a unit to the limit of one line', () => {
+    expect(joinLineNotes([line('s', 1, 'less ice')], 'Latte: less ice').note).toBe('Latte: less ice')
+    expect(joinLineNotes([line('s', 1, 'less ice')], 'By the door').note).toBe('By the door\nLatte: less ice')
+    const { lines } = joinLineNotes([line('s', MAX_LINE_QUANTITY - 1, 'a'), line('s', 2, 'b')], '')
+    expect(lines.map(l => l.quantity)).toEqual([MAX_LINE_QUANTITY - 1, 2])
+  })
+
+  it('is cut at 200 characters, never inside an emoji; Khmer and line breaks stay', () => {
+    expect(joinLineNotes(Array.from({ length: 5 }, (_, i) => line(`v${i}`, 1, `${i}`.repeat(100))), '').note).toHaveLength(200)
+    expect(clipNote(`${'x'.repeat(199)}🧊`)).toBe('x'.repeat(199))
+    expect(clipNote('ទឹកកកតិច\nno sugar')).toBe('ទឹកកកតិច\nno sugar')
+  })
+
+  it('a visitor\'s joins the one their account left here', () => {
+    expect(adoptNotes({ 'b1': 'less ice', 'u1/b1': 'no sugar', 'u2/b1': 'hot' }, 'u1')).toEqual({ 'u1/b1': 'no sugar\nless ice', 'u2/b1': 'hot' })
+    const none = { 'u1/b1': 'no sugar' }
+    expect(adoptNotes(none, 'u1')).toBe(none)
+  })
+})
+
+describe('a line as Your order and the side card show it (D345)', () => {
+  const resolved = (over: Partial<PublicMenuItem> = {}, modifierIds: string[] = []) => {
+    const cake = item('cake', { name: 'Cake', ...over })
+    return menuLineView(resolveCart([{ key: 'k', itemId: 'cake', variationId: 'cake-v', modifierIds, quantity: 1, name: 'Cake' }], [cake]).lines[0]!)
+  }
+  it('offers Edit only when there is something to choose', () => {
+    expect(resolved().canEdit).toBe(false)
+    expect(resolved({ modifierGroups: [group('Extras', 0, 2, ['Shot'])] }).canEdit).toBe(true)
   })
 })
 

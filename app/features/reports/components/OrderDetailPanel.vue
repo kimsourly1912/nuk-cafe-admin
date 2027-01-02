@@ -67,7 +67,7 @@ const timeline = computed(() => (order.value?.timeline ?? []).map((event, index)
     routed
     v-bind="overlayProps"
     :title="order ? `Order ${orderNumber(order.pickupNumber)}` : 'Order'"
-    :description="order ? `${orderKindText(order)} · ${order.customerFirstName}` : 'Loading…'"
+    :description="order ? [orderKindText(order), order.customerFirstName].filter(Boolean).join(' · ') : 'Loading…'"
     :ui="{ body: 'space-y-6' }"
   >
     <template #body>
@@ -106,6 +106,7 @@ const timeline = computed(() => (order.value?.timeline ?? []).map((event, index)
           >
             Items
           </h3>
+          <OrderNote :note="order.note" />
           <ul class="divide-y divide-default">
             <li
               v-for="(line, index) in order.lines"

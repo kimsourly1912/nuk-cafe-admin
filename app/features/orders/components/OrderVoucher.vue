@@ -1,13 +1,15 @@
 <script setup lang="ts">
 /**
- * The customer's order as a paper voucher (D343): the cafe, the number to show, what to do now and the
- * time left to pay; under a tear line, where and when, the payment, the lines and the total. Its
- * shape (the notches, the scalloped end) is cut out with CSS masks, so it works on any page color; the
- * thin outline follows the cut.
+ * The customer's order as a paper voucher (D343, D345): the number to show, one sentence for now and the
+ * time left to pay; under a tear line, where and when, the lines, the note and what was paid. Its shape
+ * (the notches, the scalloped end) is cut out with CSS masks, so it works on any page color; the thin
+ * outline follows the cut.
+ *
+ * It rises when the order was just placed, and the number pops then and when the order is ready.
  */
 import type { Order } from '#shared/contracts/orders'
-import { PAYMENT_WINDOW_MINUTES, savingsOf } from '#shared/contracts/order-values'
-import { cancellationText, countdown, formatPickupNumber, nextStep, paymentText, placedText, refundText, tableName } from '../utils/order'
+import { PAYMENT_WINDOW_MINUTES } from '#shared/contracts/order-values'
+import { cancellationText, countdown, formatPickupNumber, orderSentence, placedText, tableName } from '../utils/order'
 
 const props = defineProps<{
   order: Order
@@ -15,154 +17,129 @@ const props = defineProps<{
   now: number
 }>()
 
-const { name: cafeName, logoUrl } = useCafe()
-const { paused } = useCafePause()
 const number = computed(() => formatPickupNumber(props.order.pickupNumber))
-
-/** What the customer does or reads now. */
-const status = computed((): { title: string, detail?: string | null } => {
-  const order = props.order
-  if (order.status === 'cancelled') return cancellationText(order)
-  if (order.status === 'completed') {
-    return {
-      title: order.completedAt ? `Picked up at ${formatTime(order.completedAt)}` : 'Picked up',
-      detail: refundText(order) ? null : 'Thanks for ordering. Enjoy!',
-    }
-  }
-  return nextStep(order) ?? { title: '' }
-})
-
 const timeLeft = computed(() => (props.order.status === 'awaiting_payment' ? countdown(props.order.paymentDueAt, props.now) : null))
-
-const payNote = computed(() => {
-  if (!timeLeft.value?.over) return `Pay at the counter by ${formatTime(props.order.paymentDueAt)}, or the order is cancelled.`
-  return paused.value ? 'Unpaid orders are cancelled after 30 minutes.' : 'Place a new order if you still want it.'
+const sentence = computed(() => orderSentence(props.order, Boolean(timeLeft.value?.over)))
+const atTable = computed(() => (props.order.orderType === 'dine_in' ? props.order.table : null))
+/** Only the time on the day itself: "2:33 PM". */
+const placed = computed(() => placedText(props.order.placedAt, props.now).replace(/^Today /, ''))
+/** What was paid, else what it came to once paying is over; while it waits, the sentence says it. */
+const total = computed(() => {
+  const { payment, status, totalMinor } = props.order
+  if (payment) return { label: 'Paid', amount: formatRecordedPayment(payment) }
+  return status === 'awaiting_payment' && !timeLeft.value?.over ? null : { label: 'Total', amount: formatMinor(totalMinor) }
 })
 
-const details = computed(() => {
-  const { order } = props
-  return [
-    order.orderType === 'dine_in' && order.table ? { label: 'Dine-in', value: tableName(order.table.label) } : { label: 'Order type', value: 'Pickup' },
-    { label: 'Branch', value: order.branch.name },
-    { label: 'Placed', value: placedText(order.placedAt, props.now) },
-    { label: 'Payment', value: paymentText(order) ?? (order.status === 'cancelled' ? 'Not paid' : 'At the counter') },
-  ]
+const voucher = useTemplateRef<HTMLElement>('voucher')
+const numberText = useTemplateRef<HTMLElement>('numberText')
+const justPlaced = useJustPlaced()
+onMounted(() => {
+  if (justPlaced.value !== props.order.id) return
+  justPlaced.value = null
+  glide(voucher.value, [{ opacity: 0, transform: 'translateY(28px) scale(0.97)' }, { opacity: 1, transform: 'none' }], 380)
+  glide(numberText.value, popFrames({ from: 0.7, over: 1.06, at: 0.6 }), 460)
 })
+watch(() => props.order.status, (status) => {
+  if (status === 'ready') glide(numberText.value, popFrames({ from: 1, over: 1.1, at: 0.5 }), 460)
+}, { flush: 'post' })
 </script>
 
 <template>
-  <div class="voucher">
+  <div
+    ref="voucher"
+    class="voucher"
+  >
     <section
-      class="voucher-top space-y-4 rounded-t-xl bg-default px-5 pt-5 pb-6 text-center"
+      class="voucher-top space-y-3 rounded-t-2xl bg-default px-5 py-6 text-center"
       aria-label="Order status"
     >
-      <p class="flex items-center justify-center gap-2 text-sm font-medium text-highlighted">
-        <CafeLogo
-          :url="logoUrl"
-          class="size-5"
-        />
-        <span class="min-w-0 wrap-break-word">{{ cafeName }}</span>
-      </p>
       <div>
         <p class="text-sm text-muted">
           Your number
         </p>
         <h1
-          class="text-7xl font-bold tracking-tight tabular-nums"
+          ref="numberText"
+          class="text-7xl font-bold tabular-nums"
           :class="order.status === 'ready' ? 'text-success' : order.status === 'cancelled' ? 'text-muted' : 'text-highlighted'"
           :aria-label="`Your number ${number}`"
         >
           {{ number }}
         </h1>
       </div>
-      <div
-        class="space-y-1"
-        aria-live="polite"
-      >
+      <div aria-live="polite">
         <p
-          class="text-xl font-semibold"
+          class="text-lg font-semibold text-balance"
           :class="order.status === 'ready' ? 'text-success' : 'text-highlighted'"
         >
-          {{ status.title }}
+          {{ sentence }}
         </p>
         <p
-          v-if="status.detail"
+          v-if="order.status === 'cancelled' && cancellationText(order).detail"
           class="text-sm text-muted"
         >
-          {{ status.detail }}
-        </p>
-        <p
-          v-if="order.status === 'cancelled' && order.cancelledAt"
-          class="text-sm text-muted"
-        >
-          Cancelled at {{ formatTime(order.cancelledAt) }}
+          {{ cancellationText(order).detail }}
         </p>
       </div>
       <div
-        v-if="timeLeft"
-        class="space-y-2"
+        v-if="timeLeft && !timeLeft.over"
+        class="space-y-1.5"
       >
         <UProgress
           :model-value="Math.min(timeLeft.minutes, PAYMENT_WINDOW_MINUTES)"
           :max="PAYMENT_WINDOW_MINUTES"
-          :color="timeLeft.urgent ? 'error' : 'warning'"
+          :color="timeLeft.urgent ? 'error' : 'primary'"
           :get-value-label="() => 'Time left to pay'"
           :get-value-text="minutes => `${minutes} min`"
         />
         <p
-          class="text-sm font-medium"
-          :class="timeLeft.urgent ? 'text-error' : 'text-highlighted'"
+          class="text-sm"
+          :class="timeLeft.urgent ? 'font-medium text-error' : 'text-muted'"
         >
-          {{ timeLeft.over ? 'Time\'s up: this order will be cancelled' : `${timeLeft.minutes} min left to pay` }}
-        </p>
-        <p class="text-sm text-muted">
-          {{ payNote }}
+          Pay by {{ formatTime(order.paymentDueAt) }}
         </p>
       </div>
     </section>
 
     <section
-      class="voucher-bottom space-y-4 bg-default px-5 pb-8 text-sm"
+      class="voucher-bottom relative space-y-3 bg-default px-5 pt-6 pb-8"
       aria-label="Order details"
     >
-      <div class="border-t border-dashed border-accented" />
-      <dl class="grid grid-cols-2 gap-x-4 gap-y-3">
-        <div
-          v-for="detail in details"
-          :key="detail.label"
-          class="min-w-0"
-        >
-          <dt class="text-xs text-muted">
-            {{ detail.label }}
-          </dt>
-          <dd class="wrap-break-word text-highlighted">
-            {{ detail.value }}
-          </dd>
-        </div>
-      </dl>
+      <div class="absolute inset-x-4.5 -top-px border-t-2 border-dashed border-default" />
+      <p class="flex items-center gap-2 font-semibold text-highlighted">
+        <UIcon
+          :name="atTable ? 'i-lucide-armchair' : 'i-lucide-shopping-bag'"
+          class="size-4.5 shrink-0"
+        />
+        <span class="min-w-0 flex-1 wrap-break-word">{{ atTable ? tableName(atTable.label) : `Pickup at ${order.branch.name}` }}</span>
+        <time
+          :datetime="order.placedAt"
+          class="shrink-0 text-sm font-normal text-muted"
+        >{{ placed }}</time>
+      </p>
       <ul
-        class="space-y-3 border-t border-default pt-4"
-        aria-label="Order summary"
+        class="space-y-1.5"
+        aria-label="Items"
       >
         <li
           v-for="(line, index) in order.lines"
           :key="index"
-          class="flex justify-between gap-3"
+          class="flex gap-2.5"
         >
-          <div class="min-w-0 wrap-break-word">
+          <span class="font-semibold text-highlighted tabular-nums">{{ line.quantity }}<span class="sr-only"> ×</span></span>
+          <div class="min-w-0 flex-1 wrap-break-word">
             <p class="text-highlighted">
-              {{ line.quantity }} × {{ line.itemName }}
+              {{ line.itemName }}
             </p>
             <p
               v-if="line.detail"
-              class="text-muted"
+              class="text-sm text-muted"
             >
               {{ line.detail }}
             </p>
             <OrderLinePromotion :line="line" />
             <p
               v-if="line.note"
-              class="text-muted italic"
+              class="text-sm text-muted italic"
             >
               “{{ line.note }}”
             </p>
@@ -170,18 +147,17 @@ const details = computed(() => {
           <span class="shrink-0 text-highlighted tabular-nums">{{ formatMinor(line.totalMinor) }}</span>
         </li>
       </ul>
-      <div class="border-t border-default pt-3">
-        <p class="flex items-baseline justify-between text-highlighted">
-          <span class="font-semibold">Total</span>
-          <span class="text-lg font-semibold tabular-nums">{{ formatMinor(order.totalMinor) }}</span>
-        </p>
-        <p
-          v-if="savingsOf(order.lines)"
-          class="text-end text-error"
-        >
-          You saved {{ formatMinor(savingsOf(order.lines)) }}
-        </p>
-      </div>
+      <OrderNote
+        v-if="order.note"
+        :note="order.note"
+      />
+      <p
+        v-if="total"
+        class="flex items-baseline justify-between border-t border-default pt-2.5 text-highlighted"
+      >
+        <span class="font-semibold">{{ total.label }}</span>
+        <span class="text-2xl/7 font-bold tabular-nums">{{ total.amount }}</span>
+      </p>
     </section>
   </div>
 </template>
@@ -189,9 +165,9 @@ const details = computed(() => {
 <style scoped>
 /* What utilities can't say: the paper's shape. A hairline around it, notches included. */
 .voucher {
-  --notch: 0.625rem;
+  --notch: 0.6875rem;
   --scallop: 0.375rem;
-  filter: drop-shadow(0 0 1px var(--ui-border-accented)) drop-shadow(0 0 1px var(--ui-border-accented));
+  filter: drop-shadow(0 0 1px var(--ui-border-accented)) drop-shadow(0 2px 5px rgb(0 0 0 / 10%));
 }
 
 /* A quarter circle out of each bottom corner; each half of the width has its own. */

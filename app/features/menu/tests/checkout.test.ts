@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CheckoutQuote, QuoteLine } from '#shared/contracts/orders'
 import { ApiError } from '~/utils/api-error'
-import { addLine, canAddLine, lineKey, parseLines, setLineNote } from '../utils/cart'
+import { addLine, canAddLine, lineKey } from '../utils/cart'
 import type { CartLine } from '../utils/cart'
 import { checkoutRetrySeconds, orderLines, placeFailure, previousTotalMinor, priceChange } from '../utils/checkout'
 
@@ -23,13 +23,6 @@ describe('the order as sent (D100)', () => {
     const lines = [cartLine('v1', { note: ' Less ice ' }), cartLine('v2', { note: '   ' })]
     expect(orderLines(lines, { withNotes: false }).map(l => l.note)).toEqual([null, null])
     expect(orderLines(lines, { withNotes: true }).map(l => l.note)).toEqual(['Less ice', null])
-  })
-
-  it('a note is cut at 140 characters and survives a reload', () => {
-    const [line] = setLineNote([cartLine('v1')], lineKey('v1', []), 'x'.repeat(200))
-    expect(line!.note).toHaveLength(140)
-    expect(parseLines(JSON.parse(JSON.stringify([line])))[0]!.note).toHaveLength(140)
-    expect(setLineNote([cartLine('v1', { note: 'a' })], lineKey('v1', []), '  ')[0]!.note).toBeNull()
   })
 
   it('30 different lines at most; more of a line already there still counts', () => {
@@ -89,13 +82,13 @@ describe('a refused order', () => {
     for (const code of ['HUMAN_CHECK_FAILED', 'HUMAN_CHECK_UNAVAILABLE', 'HUMAN_CHECK_CANCELLED']) {
       const failure = placeFailure(refused(403, code))
       expect(failure.kind).toBe('check')
-      expect(failure.message).toMatch(/^Your order wasn't placed: the browser check .*Your items and name are still here\./)
+      expect(failure.message).toMatch(/^Your order wasn't placed: the browser check .*Your items are still here\./)
     }
   })
 
   it('a table, the unpaid limit, the gates, and a lost answer', () => {
     expect(placeFailure(refused(409, 'TABLE_UNAVAILABLE')).kind).toBe('table')
-    expect(placeFailure(refused(409, 'TOO_MANY_UNPAID_ORDERS')).kind).toBe('stop')
+    expect(placeFailure(refused(409, 'TOO_MANY_UNPAID_ORDERS')).kind).toBe('unpaid')
     // A guest is offered to sign in (D327), an account without a confirmed email to confirm it (D333).
     expect(placeFailure(refused(409, 'EMAIL_NOT_CONFIRMED')).kind).toBe('confirmEmail')
     expect(placeFailure(refused(409, 'GUEST_ORDERS_FULL')).kind).toBe('account')

@@ -20,7 +20,7 @@ export const ORDER_EVENTS = {
 
 /**
  * An order as an alert shows it: the customer's **first name only**, never an email or member code
- * (R3); the lines as sold with their notes; the payment when there is one.
+ * (R3), empty without one; the order's note and the lines as sold (with their notes from before D345); the payment when there is one.
  */
 export interface OrderAlert {
   orderId: string
@@ -32,6 +32,7 @@ export interface OrderAlert {
   /** Staff made it at the counter (D340). */
   madeAtCounter: boolean
   status: OrderStatus
+  note: string | null
   /** `detail` holds the version and the add-ons: "Large · Oat milk". */
   lines: { quantity: number, itemName: string, detail: string, note: string | null }[]
   totalMinor: number
@@ -52,6 +53,7 @@ export async function orderAlert(db: Db, tenantId: string, orderId: string): Pro
     customerFirstName: firstName(row.customerName),
     madeAtCounter: row.placedBy !== null,
     status: row.status,
+    note: row.note,
     lines: lines.map(line => ({ quantity: line.quantity, itemName: line.itemName, detail: line.detail, note: line.note })),
     totalMinor: row.totalMinor,
     payment: payment ? { method: payment.method, amountMinor: payment.amountMinor, amountKhr: payment.amountKhr } : null,

@@ -82,9 +82,6 @@ async function orderAtSecondTable() {
   await page.goto(url(`/table/${cafe.secondTableToken}`), { waitUntil: 'hydration' })
   await button(page, `Add ${cafe.itemName} to order`).first().click()
   await page.goto(at('/checkout'), { waitUntil: 'hydration' })
-  await page.getByLabel('Name (optional)').fill('Early guest')
-  // The bar with Place order steps aside while someone types on a phone.
-  await page.getByLabel('Name (optional)').blur()
   await button(page, /^Place order/).click()
   const heading = page.getByRole('heading', { name: /^Your number \d{3}$/ })
   await heading.waitFor()
@@ -106,14 +103,11 @@ it('a customer at a locked branch, on a phone: the menu from the table\'s code s
   await page.goto(url(`/table/${cafe.secondTableToken}`), { waitUntil: 'hydration' })
   await button(page, `Add ${cafe.itemName} to order`).first().click()
   await page.goto(at('/checkout'), { waitUntil: 'hydration' })
-  await page.getByLabel('Name (optional)').fill('Late guest')
-  // The bar with Place order steps aside while someone types on a phone.
-  await page.getByLabel('Name (optional)').blur()
-  await button(page, 'Place order $3.00').waitFor()
+  await button(page, 'Place order').waitFor()
 
   await whileFree(async () => {
     // Priced before the plan ended: the order itself is refused, in words, and stays in the browser.
-    await button(page, 'Place order $3.00').click()
+    await button(page, 'Place order').click()
     await visible(page, 'Second Street isn\'t taking online orders.').waitFor()
     await visible(page, 'Your items are kept here.').waitFor()
     await expect.poll(() => button(page, /^Place order/).isDisabled()).toBe(true)
@@ -134,7 +128,7 @@ it('a customer at a locked branch, on a phone: the menu from the table\'s code s
     await visible(other, 'Bean Street').waitFor()
     await button(other, `Add ${cafe.itemName} to order`).first().click()
     await other.goto(at('/checkout'), { waitUntil: 'hydration' })
-    await button(other, 'Place order $3.00').waitFor()
+    await button(other, 'Place order').waitFor()
   })
 })
 

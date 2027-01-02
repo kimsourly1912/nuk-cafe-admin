@@ -8,7 +8,7 @@ export const FROM_EXPLORE_QUERY = 'explore'
  * Opening a branch's menu from somewhere else in the cafe's site (Explore's counter and View menu,
  * D275 step E4): the branch is chosen as the customer would choose it, and the menu offers
  * **Back to café**. A table this tab scanned still wins (one tab, one table, D141): the menu then
- * shows the table's branch, with Switch to pickup as usual.
+ * shows the table's branch.
  */
 export function useMenuHandoff() {
   const tenantPath = useTenantPath()

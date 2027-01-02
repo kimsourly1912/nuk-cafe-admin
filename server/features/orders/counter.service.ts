@@ -15,7 +15,7 @@ import { requireOrderCharge } from './khqr.service'
 import { ORDER_EVENTS } from './orders.events'
 import * as repo from './orders.repository'
 import * as reportsRepo from './reports.repository'
-import { businessDateAt } from './reports.rules'
+import { businessDateAt, shownName } from './reports.rules'
 import { toOrderLine } from './order-lines'
 
 /**
@@ -43,8 +43,9 @@ const toCounterOrder = (row: repo.OrderRow, lines: Awaited<ReturnType<typeof rep
   status: row.status,
   orderType: row.orderType,
   table: row.tableLabel ? { label: row.tableLabel } : null,
-  customer: { name: row.customerName },
+  customer: { name: shownName(row.customerName) },
   madeAtCounter: row.placedBy !== null,
+  note: row.note,
   lines: lines.map(toOrderLine),
   totalMinor: row.totalMinor,
   placedAt: toIso(row.placedAt),
@@ -142,7 +143,7 @@ export async function getCounterOrderHistory(db: Db, actor: BranchActor, orderId
       by: event.actorId === null
         ? { kind: 'system' as const, name: null }
         : event.isCustomer
-          ? { kind: 'customer' as const, name: row.customerName.trim() || 'Customer' }
+          ? { kind: 'customer' as const, name: shownName(row.customerName) || null }
           : { kind: 'staff' as const, name: event.actorName },
       reason: event.reason,
       note: event.note,

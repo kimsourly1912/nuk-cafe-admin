@@ -6,7 +6,7 @@
  */
 import type { CounterOrder } from '#shared/contracts/orders'
 import type { ResolvedCart } from '~/features/menu'
-import { customerName, orderNumber, orderTypeText } from '../utils/counter'
+import { orderNumber, orderTypeText, withName } from '../utils/counter'
 import { columnOf, STATUS_TEXT, waitText } from '../utils/waiting'
 
 const props = defineProps<{
@@ -91,7 +91,7 @@ const CARD = 'flex h-full w-36 flex-col rounded-md px-2.5 py-2 text-start text-s
           <span
             class="truncate"
             :class="selected ? 'text-toned' : 'text-muted'"
-          >{{ customerName(order.customer.name) }} · {{ orderTypeText(order) }}</span>
+          >{{ withName(order, orderTypeText(order)) }}</span>
           <span
             v-if="duplicates.has(order.pickupNumber)"
             class="truncate text-xs font-medium text-warning"

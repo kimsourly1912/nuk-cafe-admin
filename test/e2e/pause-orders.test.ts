@@ -303,7 +303,6 @@ describe('pausing online orders at the counter (D199)', () => {
     await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
     await page.getByRole('button', { name: 'Add Banana Bread to order' }).filter({ visible: true }).click()
     await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
-    await page.getByLabel('Name (optional)').fill('Paused guest')
     const place = page.getByRole('button', { name: /^Place order/ }).filter({ visible: true })
     await expect.poll(() => place.isEnabled()).toBe(true)
 

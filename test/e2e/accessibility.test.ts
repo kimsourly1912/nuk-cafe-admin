@@ -225,7 +225,7 @@ describe('accessibility (axe, WCAG 2.1 AA)', () => {
       await page.getByRole('link', { name: 'Create account' }).waitFor()
       expect(await findings(page)).toEqual([])
       await page.goto(url('/c/nuk/orders'), { waitUntil: 'hydration' })
-      await page.getByRole('heading', { name: 'Sign in to view your orders' }).waitFor()
+      await page.getByRole('heading', { name: 'No orders yet' }).waitFor()
       expect(await findings(page)).toEqual([])
     })
 
@@ -245,7 +245,7 @@ describe('accessibility (axe, WCAG 2.1 AA)', () => {
       await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
       await page.getByRole('button', { name: 'Add Banana Bread to order' }).click()
       await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
-      const place = page.getByRole('button', { name: 'Place order $2.25' })
+      const place = page.getByRole('button', { name: 'Place order', exact: true })
       await place.waitFor()
       await bothModes('Your order')
       await place.click()

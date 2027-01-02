@@ -7,7 +7,7 @@
 import type { CounterOrder } from '#shared/contracts/orders'
 import type { OrderPaymentProps } from '../composables/useOrderPayment'
 import { useOrderPayment } from '../composables/useOrderPayment'
-import { orderKindText, orderNumber } from '../utils/counter'
+import { orderKindText, orderNumber, withName } from '../utils/counter'
 import type { ItemPhotos } from '../utils/photos'
 import CounterOrderView from './CounterOrderView.vue'
 
@@ -96,7 +96,7 @@ onScopeDispose(() => clearTimeout(timer))
     :open="open"
     side="bottom"
     :title="order ? `Order ${orderNumber(order)}` : 'Order'"
-    :description="order ? `${orderKindText(order)} · ${order.customer.name}` : undefined"
+    :description="order ? withName(order, orderKindText(order)) : undefined"
     :content="{ onOpenAutoFocus: focusAmount }"
     :ui="{ content: 'h-dvh max-h-dvh' }"
     @update:open="value => value || emit('close')"

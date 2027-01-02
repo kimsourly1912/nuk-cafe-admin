@@ -189,6 +189,7 @@ export async function orderHistoryDetail(db: Db, tenantId: string, id: string, o
     status: order.status,
     version: order.version,
     totalMinor: order.totalMinor,
+    note: order.note,
     lines: lines.map(line => ({
       itemName: line.itemName,
       categoryName: line.categoryName,
@@ -222,7 +223,7 @@ export async function orderHistoryDetail(db: Db, tenantId: string, id: string, o
       by: event.actorId === null
         ? { kind: 'system' as const, name: null }
         : event.isCustomer
-          ? { kind: 'customer' as const, name: firstName(order.customerName) }
+          ? { kind: 'customer' as const, name: firstName(order.customerName) || null }
           : { kind: 'staff' as const, name: event.actorName },
       reason: event.reason,
       note: event.note,

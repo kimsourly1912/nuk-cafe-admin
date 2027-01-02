@@ -68,6 +68,9 @@ Reference for the shared building blocks of the NUK Cafe admin portal: the compo
 | `useCenteredTab` | composable | [UI helpers](./ui-helpers.md#usecenteredtab) | A scrolling tab row keeps its active tab in the middle (D128) |
 | `<ListPagination>` | component | [UI helpers](./ui-helpers.md#listpagination) | "Page [3] of 10 · Rows per page" and the page numbers; every paginated list (D128) |
 | `<QuantityStepper>` | component | [UI helpers](./ui-helpers.md#quantitystepper) | − n + in a pill, no keyboard on touch screens (D128) |
+| `<EmptyScreen>` | component | [UI helpers](./ui-helpers.md#emptyscreen) | A customer's screen with nothing on it: a drawing, a title, one line, one button (D345) |
+| `<RollingNumber>` | component | [UI helpers](./ui-helpers.md#rollingnumber) | A number that glides to its new value (D345) |
+| `useFoldTransition` | composable | [UI helpers](./ui-helpers.md#usefoldtransition) | A removed row of a customer's order folds, Undo unfolds it (D345) |
 | `<QrCode>`, `qrImage` | component, util | [UI helpers](./ui-helpers.md#qrcode) | A QR code (a table's link, a KHQR), dark on light in both themes (D130) |
 | `<ImageInput>`, `<ImageCropModal>`, `useImageUpload`, `shrinkImage` | component, composable, util | [UI helpers](./ui-helpers.md#imageinput) | An image for a record (the cafe's logo): shrunk, uploaded on pick, Replace and Remove (D143); optional crop to a shape (D180) |
 | `<MenuItemImage>` | component | [UI helpers](./ui-helpers.md#menuitemimage) | A menu item's photo by usage (`card` square, `detail` 4:3 with two sizes), blurred placeholder, lazy, `later` below a phone's first screen (D158, D314) |

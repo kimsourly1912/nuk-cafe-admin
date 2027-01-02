@@ -1,7 +1,7 @@
 <script setup lang="ts">
-/** The top of an open order (D344): number, name and place on the left, its state and time on the right. */
+/** The top of an open order (D344): number, name (if there is one) and place on the left, its state and time on the right. */
 import type { CounterOrder } from '#shared/contracts/orders'
-import { customerName, orderNumber, orderTypeText } from '../utils/counter'
+import { orderNumber, orderTypeText } from '../utils/counter'
 import { columnOf, STATUS_TEXT, waitText } from '../utils/waiting'
 
 const props = defineProps<{ order: CounterOrder, now: number, showBusinessDate: boolean, tag: 'h2' | 'p' }>()
@@ -19,8 +19,10 @@ const wait = computed(() => waitText(props.order, props.now))
         Order {{ orderNumber(order) }}
       </component>
       <p class="text-sm wrap-break-word text-muted">
-        <span class="font-medium text-default">{{ customerName(order.customer.name) }}</span>
-        · {{ orderTypeText(order) }}<template v-if="order.madeAtCounter">
+        <template v-if="order.customer.name">
+          <span class="font-medium text-default">{{ order.customer.name }}</span> ·
+        </template>
+        {{ orderTypeText(order) }}<template v-if="order.madeAtCounter">
           · Counter order
         </template>
         <template v-if="showBusinessDate">

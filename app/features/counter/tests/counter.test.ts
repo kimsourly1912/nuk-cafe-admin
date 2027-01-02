@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CounterOrder } from '#shared/contracts/orders'
 import { ApiError } from '~/utils/api-error'
-import { changeDue, commandFailure, customerName, dollarChangeText, dollarsReceived, itemCount, itemNames, lastUpdatedText, matchesSearch, orderKindText, orderTypeText, queueLongStale, queueTitle, rateSetText, repeatedNumbers, rielQuickAmounts, settlesEarlierTry, timeAgo, trackQueueOrders, usdQuickAmounts } from '../utils/counter'
+import { changeDue, commandFailure, dollarChangeText, dollarsReceived, itemCount, itemNames, lastUpdatedText, matchesSearch, orderKindText, orderTypeText, queueLongStale, queueTitle, rateSetText, repeatedNumbers, rielQuickAmounts, settlesEarlierTry, timeAgo, trackQueueOrders, usdQuickAmounts, withName } from '../utils/counter'
 
 const order = (over: Partial<CounterOrder> = {}): CounterOrder => ({
   id: 'o1', version: 1, pickupNumber: 42, businessDate: '2026-09-29', status: 'awaiting_payment', orderType: 'pickup', table: null,
@@ -80,8 +80,9 @@ describe('what a card says (D102)', () => {
     expect(orderTypeText(order())).toBe('Pickup')
     expect(orderTypeText(order({ orderType: 'dine_in', table: { label: 'T01' } }))).toBe('Dine-in · Table T01')
     expect(orderTypeText(order({ orderType: 'dine_in', table: { label: 'Table 4' } }))).toBe('Dine-in · Table 4')
-    expect(customerName(' Chan Sokha ')).toBe('Chan Sokha')
-    expect(customerName(' ')).toBe('Customer')
+    expect(withName(order({ customer: { name: ' Chan Sokha ' } }), 'Pickup')).toBe('Chan Sokha · Pickup')
+    // Without a name only the place: never "Customer" or "Guest" (D345).
+    expect(withName(order({ customer: { name: '' } }), 'Pickup')).toBe('Pickup')
     expect(itemCount(order())).toBe('3 items')
     expect(itemNames(order())).toBe('Iced Latte, Banana Bread')
   })

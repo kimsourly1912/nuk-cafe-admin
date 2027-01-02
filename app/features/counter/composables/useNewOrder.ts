@@ -1,8 +1,8 @@
 import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
-import type { CounterOrder, CreateCounterOrderInput } from '#shared/contracts/orders'
+import type { CounterOrder, CreateCounterOrderBody } from '#shared/contracts/orders'
 import { ORDER_MAX_LINES } from '#shared/contracts/order-values'
 import type { CartLine } from '~/features/menu'
-import { addLine, canAddLine, menuItems, menuSections, orderLines, resolveCart, setLineNote, setLineQuantity } from '~/features/menu'
+import { addLine, canAddLine, menuItems, menuSections, orderLines, resolveCart, setLineQuantity } from '~/features/menu'
 import type { CreateFailure, PriceChange } from '../utils/new-order'
 import { changedPrices, createFailure, unitPrices } from '../utils/new-order'
 import { useMadeHere } from './useMadeHere'
@@ -14,7 +14,7 @@ const MENU_REFRESH_MS = 60_000
 /** The request as it was sent: trying again sends exactly this, with the same key. */
 interface SentOrder {
   key: string
-  input: CreateCounterOrderInput & { branchId: string }
+  input: CreateCounterOrderBody & { branchId: string }
 }
 
 /**
@@ -46,7 +46,8 @@ export function useNewOrder(branchId: string) {
   // --- The order ---
   const lines = ref<CartLine[]>([])
   const tableId = ref<string | null>(null)
-  const customerName = ref('')
+  /** One note for the whole order (D345). */
+  const note = ref('')
   const cart = computed(() => resolveCart(lines.value, items.value))
   watch(() => lines.value.length, (count) => {
     if (count) wantsTables.value = true
@@ -98,7 +99,7 @@ export function useNewOrder(branchId: string) {
     lines.value = []
     wantsTables.value = false
     tableId.value = null
-    customerName.value = ''
+    note.value = ''
     sent.value = null
     failure.value = null
     priceChanges.value = []
@@ -114,8 +115,8 @@ export function useNewOrder(branchId: string) {
         input: {
           branchId,
           tableId: tableId.value,
-          customerName: customerName.value,
-          lines: orderLines(lines.value, { withNotes: true }),
+          lines: orderLines(lines.value, { withNotes: false }),
+          note: note.value,
           expectedTotalMinor: cart.value.subtotalMinor,
           expectedUnitPricesMinor: cart.value.lines.map(line => line.unitPriceMinor),
         },
@@ -145,7 +146,7 @@ export function useNewOrder(branchId: string) {
     items,
     lines,
     tableId,
-    customerName,
+    note,
     cart,
     priceChanges,
     tableGone,
@@ -156,7 +157,6 @@ export function useNewOrder(branchId: string) {
     ready,
     add,
     setQuantity: (key: string, quantity: number) => edit(setLineQuantity(lines.value, key, quantity)),
-    setNote: (key: string, note: string) => edit(setLineNote(lines.value, key, note)),
     clear,
     submit,
   }

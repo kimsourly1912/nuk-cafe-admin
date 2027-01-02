@@ -21,7 +21,7 @@ const to = computed(() => tenantPath(orders.value.length === 1 ? `/orders/${enco
   <!-- The surface is on the wrapper, so the link's hover tints it instead of replacing it (on a dark page a replaced `bg-default` just looks like the page). -->
   <div
     v-if="bar"
-    class="rounded-lg ring"
+    class="rounded-xl ring"
     :class="bar.ready ? 'bg-success/10 text-success ring-success/40' : 'bg-default text-highlighted ring-default'"
   >
     <NuxtLink

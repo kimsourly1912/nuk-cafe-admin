@@ -6,6 +6,10 @@
 
 - [#PRNUM](https://github.com/kimsourly1912/nuk-cafe-admin/pull/PRNUM): a menu, poster or post from six templates filled with the cafe's menu, changed on a free canvas, as PDF, PNG, JPG or Print (D346, [plan](plans/menu-studio.md)). Off in production. Migration `0078`. Not checked: a real iPhone or Safari, a printer, a finger on a real phone.
 
+### The customer's menu, cart and order, redesigned (2027-01-02)
+
+- [#484](https://github.com/kimsourly1912/nuk-cafe-admin/pull/484): one note per order and no typed name, a calmer menu, a new Your order and voucher, one empty screen, motion and 7:1 contrast (D345). One additive migration (`0077_order_note`). Not checked: a real iPhone or Android phone, a real screen reader, a real Telegram message.
+
 ### The counter: one screen on a tablet, a clean phone version (2027-01-02)
 
 - [#483](https://github.com/kimsourly1912/nuk-cafe-admin/pull/483): from 768px the waiting orders, the menu and the open order on one screen; a phone's rows, full-screen order and new-order tiles; change shown until it's given; Sold out in More; "View order" for customers (D344). No migration, no server change. Not checked: a real tablet or phone, a real screen reader, a real bank app.

@@ -84,8 +84,8 @@ describe('New order at the counter (D340)', () => {
     await dialog.waitFor({ state: 'hidden' })
     const order = thisOrder(page)
     await order.getByText(/Extra shot/).waitFor()
-    await order.getByRole('button', { name: 'Add a note' }).click()
-    await order.getByLabel('Note for Khmer Iced Coffee').fill('No straw')
+    expect(await order.getByRole('button', { name: 'Add a note' }).count()).toBe(0)
+    await order.getByLabel('Note').fill('No straw')
     await createButton(page).click()
 
     const number = await paymentOpen(page)
@@ -98,14 +98,17 @@ describe('New order at the counter (D340)', () => {
 
     await page.getByRole('link', { name: 'Orders', exact: true }).click()
     const card = page.getByRole('article', { name: `Order ${number}` })
-    await card.getByText(/^Counter order · Pickup · /).waitFor()
-    await card.getByText('Customer', { exact: true }).waitFor()
+    await card.getByText('Pickup', { exact: true }).waitFor()
+    await card.getByText(/^Counter order · .*Khmer Iced Coffee/).waitFor()
+    // Seen before Mark ready; no stand-in for a name nobody gave (D345).
+    await card.getByText('No straw').waitFor()
+    expect(await card.getByText(/^(Customer|Guest)$/).count()).toBe(0)
     expect(await card.getByText('New', { exact: true }).count()).toBe(0)
     await page.getByRole('button', { name: `Mark ready: order ${number}` }).click()
     await card.getByText('Ready', { exact: true }).waitFor()
   })
 
-  it('on a phone: a table and a name, from the bottom bar\'s sheet, nothing wider than the screen', async () => {
+  it('on a phone: a table and a note, from the bottom bar\'s sheet, nothing wider than the screen', async () => {
     const page = await onNewOrder({ width: 320, height: 700 })
     await addBread(page)
     expect(await fitsTheScreen(page)).toBe(true)
@@ -113,12 +116,12 @@ describe('New order at the counter (D340)', () => {
     const sheet = page.getByRole('dialog', { name: 'This order' })
     await sheet.getByRole('combobox', { name: 'Pickup or table' }).click()
     await page.getByRole('option', { name: 'T01 · Main floor' }).click()
-    await sheet.getByLabel('Customer\'s name').fill('Dara')
+    await sheet.getByLabel('Note').fill('Less ice')
     expect(await fitsTheScreen(page)).toBe(true)
     await createButton(page).click()
     await paymentOpen(page)
     await openedOrder(page).getByText('Dine-in · Table T01').first().waitFor()
-    await openedOrder(page).getByText('Dara', { exact: true }).waitFor()
+    await openedOrder(page).getByText('Note: Less ice', { exact: true }).waitFor()
     // Back doesn't return to the order already made.
     await page.goBack()
     await openedOrder(page).waitFor({ state: 'hidden' })
@@ -164,7 +167,7 @@ describe('New order at the counter (D340)', () => {
     await page.getByRole('alert').getByText(/No connection\. The order is still here/).waitFor()
     await thisOrder(page).getByText('Banana Bread').first().waitFor()
     expect(await thisOrder(page).getByRole('button', { name: 'Remove Banana Bread' }).isDisabled()).toBe(true)
-    expect(await thisOrder(page).getByLabel('Customer\'s name').isDisabled()).toBe(true)
+    expect(await thisOrder(page).getByLabel('Note').isDisabled()).toBe(true)
 
     const again = page.getByRole('button', { name: 'Try again' })
     await again.click()
@@ -243,7 +246,7 @@ describe('New order at the counter (D340)', () => {
     }
     const [first, second] = numbers as [string, string]
     await addBread(page)
-    await thisOrder(page).getByLabel('Customer\'s name').fill('Dara')
+    await thisOrder(page).getByLabel('Note').fill('Less ice')
 
     const card = (number: string) => strip(page).getByRole('button', { name: new RegExp(`^Open order ${number}`) })
     await card(second).click()
@@ -281,7 +284,7 @@ describe('New order at the counter (D340)', () => {
     // Back to the order being made, as it was.
     await draftCard(page).click()
     await thisOrder(page).getByText('Banana Bread').first().waitFor()
-    expect(await thisOrder(page).getByLabel('Customer\'s name').inputValue()).toBe('Dara')
+    expect(await thisOrder(page).getByLabel('Note').inputValue()).toBe('Less ice')
     await thisOrder(page).getByRole('button', { name: 'Clear order' }).click()
     const question = page.getByRole('dialog')
     await question.getByRole('button', { name: 'Clear order' }).click()
@@ -336,7 +339,7 @@ describe('New order at the counter (D340)', () => {
 
   it('the menu: there while online orders are paused; the orders in its place, with the reason, while closed; and without the permission', { timeout: 60_000 }, async () => {
     let change: (queue: CounterQueue) => void = (queue) => {
-      queue.pause = { ...queue.pause, pausedUntil: new Date(Date.now() + 1_800_000).toISOString(), reason: null, pausedByName: 'Dara' }
+      queue.pause = { ...queue.pause, pausedUntil: new Date(Date.now() + 1_800_000).toISOString(), reason: null, pausedByName: 'Less ice' }
     }
     const page = await onQueue(undefined, async (page) => {
       await page.route(`**${ordersPath}`, async (route) => {

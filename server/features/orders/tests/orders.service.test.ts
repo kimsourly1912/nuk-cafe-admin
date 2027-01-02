@@ -2,6 +2,7 @@ import { eq, sql } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CreateItemInput, MenuItem } from '#shared/contracts/menu-items'
 import type { ModifierGroup } from '#shared/contracts/menu-modifiers'
+import { placeOrderSchema } from '#shared/contracts/orders'
 import type { OrderLineInput, PlaceOrderInput } from '#shared/contracts/orders'
 import { archiveTable, createTable, pauseBranch, resumeBranch, updateBranchSettings } from '#server/features/branches'
 import { branches } from '#server/features/branches/branches.schema'
@@ -9,7 +10,10 @@ import * as branchRepo from '#server/features/branches/branches.repository'
 import type { Actor, BranchActor } from '#server/features/identity'
 import { archiveItem, createAvailabilityRule, updateAvailabilityRule, updateModifier, updatePromotion, archiveModifier, archiveOptionValue, createPromotion, endPromotion, createCategory, createItem, createModifierGroup, createOptionSet, publishItem, setSoldOut, updateItem } from '#server/features/menu'
 import { orderEvents, orderLines, counterPayments, orders } from '#server/features/orders/orders.schema'
-import { getOrder, placeOrder } from '#server/features/orders/orders.service'
+import { getCounterOrderHistory, listCounterQueue, listFinishedToday } from '#server/features/orders/counter.service'
+import { cancelMyOrder, getOrder, placeOrder } from '#server/features/orders/orders.service'
+import { orderHistoryDetail } from '#server/features/orders/reports.service'
+import { parseInput } from '#server/utils/validation'
 import { createTestDb, createUser, insertBranch, setPlan, TEST_TENANT } from '#server/tests/support/db'
 import { expectApiError } from '#server/tests/support/failure'
 import type { Db } from '#server/utils/batch'
@@ -123,6 +127,7 @@ describe('placing an order', () => {
       status: 'awaiting_payment',
       orderType: 'pickup',
       table: null,
+      note: null,
       lines: [
         { itemId: latte.id, variationId: latte.variations[1]!.id, itemName: 'Iced Latte', detail: 'Large · Oat milk', modifiers: [{ id: oat(), name: 'Oat milk', priceDeltaMinor: 50 }], unitPriceMinor: 375, quantity: 2, totalMinor: 750, note: 'Less ice', regularUnitPriceMinor: null, promotion: null },
         { itemId: bread.id, variationId: bread.variations[0]!.id, itemName: 'Banana Bread', detail: '', modifiers: [], unitPriceMinor: 250, quantity: 1, totalMinor: 250, note: null, regularUnitPriceMinor: null, promotion: null },
@@ -138,6 +143,40 @@ describe('placing an order', () => {
       cancelledAt: null,
       payment: null,
       cancellation: null,
+    })
+  })
+
+  describe('the order\'s note (D345)', () => {
+    const parsed = (note: unknown) => parseInput(placeOrderSchema, { ...input(), note })
+
+    it('is trimmed, holds 200 characters with Khmer and line breaks, and blank is none', () => {
+      expect(parsed('  ទឹកកកតិច\nសូមអរគុណ \u200B').note).toBe('ទឹកកកតិច\nសូមអរគុណ')
+      expect(parsed('a'.repeat(200)).note).toHaveLength(200)
+      expect(() => parsed('a'.repeat(201))).toThrow()
+      for (const none of ['', ' \n ', '\u200B', null, undefined]) expect(parsed(none).note).toBeUndefined()
+    })
+
+    it('shows on the customer\'s order, at the counter and in reports, apart from the lines\' own', async () => {
+      const note = 'ទឹកកកតិច\nno straw'
+      const { orderId } = await place(sokha, { note })
+      const counter: BranchActor = { ...admin, branchId }
+      expect(await getOrder(db, sokha, orderId)).toMatchObject({ note, lines: [{ note: 'Less ice' }, { note: null }] })
+      expect((await listCounterQueue(db, counter, NOON)).orders).toMatchObject([{ id: orderId, note }])
+      expect((await getCounterOrderHistory(db, counter, orderId)).order.note).toBe(note)
+      expect((await orderHistoryDetail(db, TEST_TENANT, orderId)).note).toBe(note)
+      await cancelMyOrder(db, sokha, orderId, { version: 1 }, crypto.randomUUID(), NOON)
+      expect((await listFinishedToday(db, counter, NOON)).orders).toMatchObject([{ id: orderId, note }])
+    })
+
+    it('a page from before it retries with its own body: the same order, with the line\'s note and the name (D338)', async () => {
+      const key = crypto.randomUUID()
+      const old = parseInput(placeOrderSchema, { ...input(), guestName: 'Dara' })
+      expect(old).not.toHaveProperty('note')
+      const first = await placeOrder(db, sokha, old, key, NOON)
+      // Without one and blank are the same request; another note isn't.
+      expect(await placeOrder(db, sokha, parseInput(placeOrderSchema, { ...input(), guestName: 'Dara', note: ' ' }), key, NOON)).toEqual({ orderId: first.orderId, replayed: true })
+      await expectApiError(() => placeOrder(db, sokha, { ...old, note: 'No ice' }, key, NOON), 422, 'IDEMPOTENCY_MISMATCH')
+      expect(await getOrder(db, sokha, first.orderId)).toMatchObject({ note: null, lines: [{ note: 'Less ice' }, { note: null }] })
     })
   })
 

@@ -81,6 +81,10 @@ Summary only. Full signatures, options and examples are in **[docs/reference/](.
 | `ToolbarTabs`, `useUrlTab` | `components/`, `composables/` | Tabs on a toolbar's line; a page's tab in the URL (`?tab=`) |
 | `ListPagination` | `components/` | The pager of every paginated list: "Page [n] of N · Rows per page", page numbers; `pageSize` in the URL (D128) |
 | `QuantityStepper` | `components/` | Every quantity: − n + in a pill, no keyboard on touch screens (D128) |
+| `EmptyScreen` | `components/` | A customer's screen with nothing on it: a swaying drawing, a title, one line, one button (D345) |
+| `RollingNumber` | `components/` | A number that glides to its new value on one strip of digits (D345) |
+| `useFoldTransition`, `useScreenSlide`, `glide`, `popFrames`, `lessMotion`, `personActed` | `composables/`, `utils/motion.ts` | The customer's motion: a row that folds, a new screen's content sliding in, and the ones a page starts itself (D345) |
+| `playNotes` | `utils/sound.ts` | Short notes through Web Audio, no file: the counter's new order, a customer's Ready (D345) |
 | `useCenteredTab` | `composables/` | A scrolling tab row keeps its active tab in the middle (`StatusTabs`, `ToolbarTabs` call it) (D128) |
 | `QrCode`, `qrImage` | `components/`, `utils/qr-code.ts` | A QR code drawn as SVG, dark on light in both themes: a table's link, an order's KHQR (D130) |
 | `fetchAccountCafes`, `otherCafes`, `workspaceUrl`, `otherAccess`, `accessInstead`, `WorkspaceRefusedError`, `CAFES_PATH` | `utils/account-cafes.ts` | The signed-in account's cafes (`GET /api/me/cafes`) for Your cafes, the switcher and a refused sign-in's way on; another cafe always opens as a full page load (D141, D144, D239) |
