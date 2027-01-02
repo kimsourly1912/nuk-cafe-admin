@@ -56,8 +56,8 @@ async function orderAsGuest() {
   await page.goto(at(), { waitUntil: 'hydration' })
   await button(page, `Add ${cafe.itemName} to order`).first().click()
   await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'Review order' }).click()
-  await page.getByLabel('Your name').fill('Patient guest')
-  await button(page, 'Place order · $3.00').click()
+  await page.getByLabel('Name (optional)').fill('Patient guest')
+  await button(page, 'Place order $3.00').click()
   const heading = page.getByRole('heading', { name: /^Your number \d{3}$/ })
   await heading.waitFor()
   const id = new URL(page.url()).pathname.split('/').pop()!
@@ -189,8 +189,8 @@ it('an order sent while the cafe pauses is refused in words, and goes through wi
   await page.goto(at(), { waitUntil: 'hydration' })
   await button(page, `Add ${cafe.itemName} to order`).first().click()
   await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'Review order' }).click()
-  await page.getByLabel('Your name').fill('Late guest')
-  const place = button(page, 'Place order · $3.00')
+  await page.getByLabel('Name (optional)').fill('Late guest')
+  const place = button(page, 'Place order $3.00')
   await place.waitFor()
   await whilePaused(async () => {
     await place.click()

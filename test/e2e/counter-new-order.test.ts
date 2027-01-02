@@ -75,7 +75,7 @@ describe('New order at the counter (D340)', () => {
     await page.getByRole('button', { name: 'Customize Khmer Iced Coffee' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByText('Extra shot').click()
-    await dialog.getByRole('button', { name: /^Add to order/ }).click()
+    await dialog.getByRole('button', { name: /^Add \$/ }).click()
     await dialog.waitFor({ state: 'hidden' })
     const order = thisOrder(page)
     await order.getByText(/Extra shot/).waitFor()
@@ -118,15 +118,14 @@ describe('New order at the counter (D340)', () => {
     await page.getByRole('dialog').getByText('Dara', { exact: true }).waitFor()
   })
 
-  it('on a phone: the counter\'s own rows and item dialog, not the customer\'s phone style (D341)', async () => {
+  it('on a phone: the customer menu\'s cards and choices, in the counter\'s order (D343)', async () => {
     const page = await onNewOrder({ width: 390, height: 844 })
     const bread = page.getByRole('article', { name: 'Banana Bread', exact: true })
     await bread.getByRole('button', { name: /^Add Banana Bread/ }).filter({ visible: true }).click()
-    // The stepper stays in the row; a customer's round button would show the count alone.
-    await bread.getByRole('textbox', { name: 'Quantity of Banana Bread' }).filter({ visible: true }).waitFor()
+    await bread.getByRole('button', { name: 'Change quantity of Banana Bread, 1 in order' }).waitFor()
     await page.getByRole('article', { name: 'Khmer Iced Coffee', exact: true }).getByRole('button', { name: 'Customize Khmer Iced Coffee' }).filter({ visible: true }).click()
     const dialog = page.getByRole('dialog')
-    await dialog.getByRole('button', { name: /^Add to order · / }).waitFor()
+    await dialog.getByRole('button', { name: /^Add \$/ }).waitFor()
     expect(await dialog.locator('[data-slot="handle"]').count()).toBe(0)
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'View order' }).click()

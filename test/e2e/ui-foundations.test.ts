@@ -1,7 +1,10 @@
 import type { Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, inject, it } from 'vitest'
+import type { CheckoutQuote, Order } from '#shared/contracts/orders'
+import type { PublicMenu } from '#shared/contracts/public-menu'
 import type { MockHandler } from './support/mock-api'
+import { asNewVisitor, clientHeaders } from './support/client-address'
 import { menuCategoryOf, mockApi, setupE2e } from './support/mock-api'
 
 // The UI foundations of D77/D78: compact touch targets configured once in app.config.ts, the
@@ -206,5 +209,108 @@ describe('bottom action bar', () => {
     expect(await bar.evaluate(el => getComputedStyle(el).position)).toBe('sticky')
     const tree = (await page.getByRole('list', { name: 'Categories', exact: true }).boundingBox())!
     expect((await bar.boundingBox())!.y).toBeGreaterThan(tree.y)
+  })
+})
+
+/**
+ * The customer's screens (D343): one size and one markup at every width. On the built server and its
+ * seeded cafe; the account is new, so no other file's orders are touched.
+ */
+describe('the customer screens', () => {
+  const seed = inject('shopSeed')
+  const origin = new URL(url('/')).origin
+
+  const send = (path: string, cookie: string, body: unknown) =>
+    fetch(url(path), { method: 'POST', headers: { 'content-type': 'application/json', origin, cookie, 'idempotency-key': crypto.randomUUID(), ...clientHeaders() }, body: JSON.stringify(body) })
+
+  async function readMenu() {
+    const menu = await (await fetch(url(`/api/c/nuk/public/menu?branchId=${seed.openBranchId}`))).json() as PublicMenu
+    return menu.categories.flatMap(c => [...c.items, ...c.categories.flatMap(s => s.items)])
+  }
+
+  /** A new account with an unpaid order of one Banana Bread, and the same in its next order. */
+  async function customer() {
+    const signUp = await send('/api/auth/sign-up/email', '', { email: `sizes-${crypto.randomUUID()}@example.com`, password: 'a-sizes-password-to-keep-7', name: 'Size Person' })
+    expect(signUp.status).toBe(200)
+    const cookie = signUp.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
+    const bread = (await readMenu()).find(item => item.name === 'Banana Bread')!
+    const line = { itemId: bread.id, variationId: bread.variations[0]!.id, quantity: 1 }
+    const quote = await (await send('/api/c/nuk/public/checkout/quote', cookie, { branchId: seed.openBranchId, lines: [line] })).json() as CheckoutQuote
+    const placed = await send('/api/c/nuk/shop/orders', cookie, { branchId: seed.openBranchId, lines: [line], expectedTotalMinor: quote.totalMinor })
+    expect(placed.status).toBe(201)
+    return { cookie, order: await placed.json() as Order }
+  }
+
+  /** Every visible button and field of the page by its name, and how high it is. */
+  const heights = (page: Page) => page.evaluate(() => {
+    const controls = [...document.querySelectorAll<HTMLElement>('[data-slot="base"]:is(button, input, textarea, a)')].filter(control => control.checkVisibility() && !control.closest('nav[aria-label="Cafe"]'))
+    return Object.fromEntries(controls.map(control => [
+      control.getAttribute('aria-label') ?? control.getAttribute('placeholder') ?? control.textContent!.replace(/\s+/g, ' ').trim(),
+      Math.round(control.getBoundingClientRect().height),
+    ]))
+  })
+
+  it('a button or field is as high at 390 as at 1440 px on the menu, Your order, an order, Your orders and Account (D81)', { timeout: 90_000 }, async () => {
+    const { cookie, order } = await customer()
+    const page = await createPage()
+    await asNewVisitor(page)
+    await page.context().addCookies(cookie.split('; ').map((pair) => {
+      const at = pair.indexOf('=')
+      return { name: pair.slice(0, at), value: pair.slice(at + 1), url: origin }
+    }))
+    const screens = [
+      { path: '/c/nuk', ready: page.getByRole('button', { name: 'Customize Latte' }).filter({ visible: true }).first(), shared: 'Customize Latte' },
+      { path: `/c/nuk/orders/${order.id}`, ready: page.getByRole('button', { name: 'Cancel order' }), shared: 'Cancel order' },
+      { path: '/c/nuk/orders', ready: page.getByRole('link', { name: /^Order \d{3}/ }).first(), shared: undefined },
+      { path: '/c/nuk/account', ready: page.getByRole('button', { name: 'Resend email' }).filter({ visible: true }).first(), shared: 'Resend email' },
+    ]
+    for (const { path, ready, shared } of screens) {
+      const at: Record<number, Record<string, number>> = {}
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto(url(path), { waitUntil: 'hydration' })
+        await ready.waitFor()
+        at[width] = await heights(page)
+      }
+      const both = Object.keys(at[390]!).filter(name => name in at[1440]!)
+      if (shared) expect(both, path).toContain(shared)
+      expect(Object.fromEntries(both.map(name => [name, at[390]![name]])), path).toEqual(Object.fromEntries(both.map(name => [name, at[1440]![name]])))
+    }
+    await page.close()
+  })
+
+  it('a field is 16px on a phone, so an iPhone doesn\'t zoom into it, and as high as on a desktop', async () => {
+    const field: Record<number, { height: number, font: string }> = {}
+    const line = (await readMenu()).find(item => item.name === 'Banana Bread')!
+    const page = await createPage()
+    await asNewVisitor(page)
+    await page.addInitScript(([branch, stored]) => localStorage.setItem('nuk-cafe:cart', JSON.stringify({ [branch]: [stored] })), [seed.openBranchId, { itemId: line.id, variationId: line.variations[0]!.id, modifierIds: [], quantity: 1, name: line.name }] as const)
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
+      const name = page.getByRole('textbox', { name: /name/i })
+      await name.waitFor()
+      field[width] = await name.evaluate(input => ({ height: Math.round(input.getBoundingClientRect().height), font: getComputedStyle(input).fontSize }))
+    }
+    expect(field[390]!.font).toBe('16px')
+    expect(field[390]!.height).toBe(field[1440]!.height)
+    await page.close()
+  })
+
+  it('each menu item is in the page\'s HTML once: one name, one price, at most one button to add it', async () => {
+    const html = await (await fetch(url('/c/nuk'), { headers: clientHeaders() })).text()
+    const page = await createPage()
+    const cards = await page.evaluate((text) => {
+      const parsed = new DOMParser().parseFromString(text, 'text/html')
+      return [...parsed.querySelectorAll('main article')].map(card => ({
+        name: card.querySelector('h3')!.textContent!.trim(),
+        names: card.querySelectorAll('h3').length,
+        adds: [...card.querySelectorAll('button')].filter(button => /^(Add|Customize|Sold out)/.test(button.getAttribute('aria-label') ?? button.textContent!.trim())).length,
+      }))
+    }, html)
+    expect(cards.length).toBeGreaterThan(20)
+    expect(cards.filter(card => card.names !== 1 || card.adds > 1)).toEqual([])
+    expect(cards.length).toBe(new Set(cards.map(card => card.name)).size)
+    await page.close()
   })
 })

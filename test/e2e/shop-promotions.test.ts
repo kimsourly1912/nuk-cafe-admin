@@ -49,7 +49,7 @@ describe('promotions on the customer menu', () => {
     const detail = page.getByRole('dialog', { name: cafe.itemName })
     await detail.getByText('Bean week').waitFor()
     expect(await detail.locator('s').textContent()).toContain('$3.00')
-    await detail.getByRole('button', { name: /Add to order · \$2\.40/ }).click()
+    await detail.getByRole('button', { name: /Add \$2\.40/ }).click()
     await detail.waitFor({ state: 'hidden' })
 
     const order = page.getByRole('complementary', { name: 'Your order' })

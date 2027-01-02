@@ -10,7 +10,7 @@ import { setupE2e } from './support/mock-api'
 await setupE2e()
 
 // The customer's phone screens (D341), on the built server and its seeded database, no mocks: the
-// round button, price differences, the sheet's handle, a closed branch, the bottom bar, and the
+// round button, the sheet, a closed branch, the bottom bar, and the
 // account page. Every account here is new, so no other file's orders or sessions are touched.
 
 const seed = inject('shopSeed')
@@ -75,21 +75,13 @@ async function sql(statement: string, args: (string | number)[]) {
   }
 }
 
-/** Drags with the mouse, in steps, as a finger would. */
-async function drag(page: Page, from: { x: number, y: number }, by: number) {
-  await page.mouse.move(from.x, from.y)
-  await page.mouse.down()
-  for (let step = 1; step <= 10; step++) await page.mouse.move(from.x, from.y + by * step / 10)
-  await page.mouse.up()
-}
-
 describe('the menu', () => {
   it('the round button adds a simple item, then counts it; tapping the count opens − n +, and 0 takes it out', async () => {
     const page = await phone('/c/nuk')
     const bread = card(page, 'Banana Bread')
     await visible(bread.getByRole('button', { name: 'Add Banana Bread to order' })).click()
     const count = visible(bread.getByRole('button', { name: 'Change quantity of Banana Bread, 1 in order' }))
-    expect((await count.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect((await count.boundingBox())!.height).toBe(32)
     await count.click()
     await visible(bread.getByRole('button', { name: 'Increase quantity of Banana Bread' })).click()
     await visible(page.getByRole('toolbar', { name: 'Your order' }).getByText('2 items')).waitFor()
@@ -107,40 +99,31 @@ describe('the menu', () => {
     const page = await phone('/c/nuk')
     await visible(card(page, 'Latte').getByRole('button', { name: 'Customize Latte', exact: true })).click()
     const size = dialog(page).getByRole('radiogroup', { name: /^Size/ })
-    // Only the dearer value says what it adds; the button has the total.
-    expect(await size.textContent()).toMatch(/Regular.*Large.*\+\$0\.50/)
-    expect(await size.textContent()).not.toMatch(/Regular\s*\+?\$/)
+    // Name left, its price right (D343).
+    expect(await size.textContent()).toMatch(/Regular\s*\$2\.50.*Large\s*\$3\.00/)
     await size.getByRole('radio', { name: /Large/ }).click()
     await dialog(page).getByRole('button', { name: 'Choose Milk' }).click()
     await dialog(page).getByRole('radio', { name: /Whole milk/ }).click()
-    await dialog(page).getByRole('button', { name: /^Add · \$3\.00$/ }).click()
+    await dialog(page).getByRole('button', { name: /^Add \$3\.00$/ }).click()
     await expect.poll(() => dialog(page).count()).toBe(0)
     await visible(card(page, 'Latte').getByRole('button', { name: 'Customize Latte, 1 in order' })).waitFor()
     await page.close()
   })
 
-  it('the sheet closes by its handle only: dragging or scrolling its content leaves it where it is', async () => {
+  it('the sheet closes by its X and has no handle; dragging it does nothing (D126, D343)', async () => {
     const page = await phone('/c/nuk')
-    await visible(card(page, 'Latte').getByRole('button', { name: 'Customize Latte', exact: true })).click()
+    await card(page, 'Latte').getByRole('button', { name: 'Customize Latte', exact: true }).click()
     const sheet = dialog(page)
     await sheet.getByRole('radiogroup', { name: /^Size/ }).waitFor()
-    const top = async () => Math.round((await sheet.boundingBox())!.y)
-    await expect.poll(async () => {
-      const before = await top()
-      await page.waitForTimeout(100)
-      return before === await top()
-    }).toBe(true)
-    const open = await top()
-
-    const heading = (await sheet.getByText('Temperature').first().boundingBox())!
-    await drag(page, { x: heading.x + 10, y: heading.y + 5 }, 350)
-    await page.mouse.wheel(0, 300)
-    await page.mouse.wheel(0, -600)
-    await page.waitForTimeout(600)
-    expect(await top()).toBe(open)
-
-    const handle = (await sheet.locator('[data-slot="handle"]').boundingBox())!
-    await drag(page, { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 }, 450)
+    expect(await sheet.locator('[data-slot="handle"]').count()).toBe(0)
+    const title = (await sheet.getByText('Latte', { exact: true }).last().boundingBox())!
+    await page.mouse.move(title.x + 10, title.y + 5)
+    await page.mouse.down()
+    for (let step = 1; step <= 10; step++) await page.mouse.move(title.x + 10, title.y + 5 + step * 40)
+    await page.mouse.up()
+    await page.waitForTimeout(500)
+    expect(await sheet.count()).toBe(1)
+    await sheet.getByRole('button', { name: 'Close' }).click()
     await expect.poll(() => sheet.count()).toBe(0)
     await page.close()
   })
@@ -217,7 +200,6 @@ describe('the bottom bar', () => {
     await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(1800)
     await tab(page, 'Orders').click()
     await page.getByRole('heading', { name: 'Sign in to view your orders' }).waitFor()
-    expect(await page.getByRole('link', { name: 'Back to menu' }).count()).toBe(0)
     await tab(page, 'Menu').click()
     await expect.poll(() => page.evaluate(() => Math.abs(window.scrollY - 1800))).toBeLessThan(20)
     await page.close()
@@ -232,8 +214,42 @@ describe('Your orders', () => {
     const page = await phone('/c/nuk/orders', { cookie })
     await page.getByRole('link', { name: /, Completed: Banana Bread, Blueberry Muffin, \$4\.25/ }).waitFor()
     await page.getByRole('button', { name: 'Order again: Banana Bread, Blueberry Muffin' }).click()
-    await page.waitForURL(u => u.pathname === '/c/nuk')
-    await visible(page.getByText('2 items')).first().waitFor()
+    await page.waitForURL(u => u.pathname === '/c/nuk/checkout')
+    await page.getByRole('button', { name: 'Place order $4.25' }).waitFor()
+    await page.close()
+  })
+
+  it('the menu offers the last finished order again, and not while an order is in progress, closed, or for a visitor (D343)', async () => {
+    const { cookie } = await newAccount('Usual Person')
+    const order = await placeOrder(cookie, ['Banana Bread', 'Blueberry Muffin'])
+    const row = (page: Page) => page.getByRole('region', { name: 'Your last order' })
+    let page = await phone('/c/nuk', { cookie })
+    await page.getByRole('link', { name: /^Order \d{3} · / }).waitFor()
+    expect(await row(page).count()).toBe(0)
+    await page.close()
+
+    await sql('update orders set status = ?, paid_at = placed_at, ready_at = placed_at, completed_at = placed_at where id = ?', ['completed', order.id])
+    page = await phone('/c/nuk', { cookie, stored: { 'nuk-cafe:branch': seed.closedBranchId } })
+    await page.getByText('Closed now').first().waitFor()
+    expect(await row(page).count()).toBe(0)
+    await page.close()
+
+    page = await phone('/c/nuk', { cookie })
+    await row(page).getByText('Banana Bread, Blueberry Muffin').waitFor()
+    await row(page).getByRole('button', { name: /^Order again/ }).click()
+    await page.waitForURL(u => u.pathname === '/c/nuk/checkout')
+    await page.getByRole('button', { name: 'Place order $4.25' }).waitFor()
+    await page.close()
+
+    // A visitor without a session asks for no orders at all.
+    page = await createPage()
+    await asNewVisitor(page)
+    const asked: string[] = []
+    page.on('request', request => /\/shop\/orders/.test(request.url()) && asked.push(request.url()))
+    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    await card(page, 'Latte').waitFor()
+    await page.waitForTimeout(500)
+    expect(asked).toEqual([])
     await page.close()
   })
 })
@@ -273,10 +289,10 @@ describe('the account page', () => {
     const page = await phone('/c/nuk')
     await visible(card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' })).click()
     await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
-    await page.getByLabel('Your name').fill('Phone guest')
+    await page.getByLabel('Name (optional)').fill('Phone guest')
     // The bar steps aside for the keyboard: done typing brings the button back.
-    await page.getByLabel('Your name').blur()
-    await page.getByRole('button', { name: 'Place order · $2.25' }).click()
+    await page.getByLabel('Name (optional)').blur()
+    await page.getByRole('button', { name: 'Place order $2.25' }).click()
     await page.getByRole('heading', { name: /^Your number \d{3}$/ }).waitFor()
     await tab(page, 'Account').click()
     await page.getByRole('button', { name: 'Not you? Clear this device' }).click()
