@@ -1,5 +1,5 @@
 /**
- * How a report's `UDashboardPanel` scrolls (D347). From `sm` the header stays and the body scrolls, as
+ * How a report's `UDashboardPanel` scrolls (D348). From `sm` the header stays and the body scrolls, as
  * on every page. Below it the whole panel scrolls and only the title row sticks (`ReportHeader`): the
  * period, the line under it and the search took half a phone's screen. CSS alone, so nothing is
  * mounted twice or again when the width changes. On paper nothing scrolls (D111).

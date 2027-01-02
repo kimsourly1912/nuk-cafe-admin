@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * "Cancel order 042?" (D114, D347): a question in the middle of the screen at every width, like
+ * "Cancel order 042?" (D114, D348): a question in the middle of the screen at every width, like
  * `ConfirmDialog`. Only while the order is unpaid (D45, D106). It isn't `useConfirm`, because it
  * stays open for the answer: a refusal is shown here and the page reloads the order. While it is
  * still unpaid, Try again sends the same request, except at the day's limit: only the counter can

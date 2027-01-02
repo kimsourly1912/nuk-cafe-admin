@@ -1291,7 +1291,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 
 ### D114: Order tracking pages, polled; live pushes planned for later (step 6.5b), 2026-09-30
 
-- **Partly replaced by D347 (2027-01-02):** cancelling asks in a dialog in the middle, not a sheet.
+- **Partly replaced by D348 (2027-01-02):** cancelling asks in a dialog in the middle, not a sheet.
 - **Context:** the customer's side of tracking, on the server since 6.5a (D106), from the owner's 6.5 frames and their review ("use your defaults"). The owner asked to look at Cloudflare Durable Objects and WebSockets for live updates, and to keep them as a plan for later ([plans/order-tracking.md](plans/order-tracking.md), [plans/live-updates.md](plans/live-updates.md)).
 - **Decision:**
   - **`/orders/<id>` tracks the order:** the number as the hero, the status badge, the four steps (Paid → Preparing → Ready → Picked up; none for a cancelled order), what to do next, "Pay at the counter by …" with the minutes left (red in the last 5, "Time's up" at 0 until the expiry task, D104), the payment line, "Updated …", then the lines as the receipt. Two columns from `lg`. Ready: a success panel and "Ready: 042" as the tab title. A table order is collected at the counter (D106's correction). Status colors: cancelled is **neutral**, completed success (the review).
@@ -4090,7 +4090,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 
 ### D341: The customer's phone screens feel like a phone app (2027-01-01)
 
-- **Partly replaced by D347 (2027-01-02):** no Terms or Privacy in a cafe's account.
+- **Partly replaced by D348 (2027-01-02):** no Terms or Privacy in a cafe's account.
 - **Partly replaced by D343 (2027-01-02):** the sizes, the handle, the tiles, the price differences, the `phone:` variant and the two versions of each part are gone. The bottom bar, the account page, the grey disabled main button, Undo beside the main button and `OrderSummary.itemNames` stay.
 - **Context:** customers order on phones, where the menu showed three items at a time, an item's big photo hid its choices, and 32px controls made iPhones zoom into every field.
 - **Decision** (owner; replaces D81 and D126 below `sm`, on customer screens only; the admin, the counter and the platform console keep both):
@@ -4137,7 +4137,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 
 ### D344: The counter is one screen on a tablet, and a clean phone version (2027-01-02)
 
-- **Partly replaced by D347 (2027-01-02):** on a phone the search button is in the branch's row, not beside the tabs.
+- **Partly replaced by D348 (2027-01-02):** on a phone the search button is in the branch's row, not beside the tabs.
 - **Context:** taking an order, its payment and the waiting orders were three places. A cashier making a new order left the queue, and a payment covered it.
 - **Decision** (owner; [ui.md §6b](reference/ui.md#6b-counter-screens-owner-2027-01-02-d342-d344)). Replaces D269's three columns, D342's five links, and New order as its own page on tablets (D340):
   - **From 768px one screen:** a rail (Counter, Orders, Finished, More), the waiting orders as a strip over the menu's tiles, and on the right the open order with its payment or the one being made. Orders (`/counter/<branch>/orders`) has the waiting orders as rows.
@@ -4154,7 +4154,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 
 ### D345: The customer's menu, cart and order redesigned; an order has one note and no typed name (2027-01-02)
 
-- **Partly replaced by D347 (2027-01-02):** the lines around cards and between rows are quiet; controls and text keep their contrast.
+- **Partly replaced by D348 (2027-01-02):** the lines around cards and between rows are quiet; controls and text keep their contrast.
 - **Context:** the owner redesigned the customer's screens: too many words, pale text, a note on every line, and a name nobody needs when a number is called.
 - **Decision** (owner; replaces parts of D124, D156, D340 and D343; [ui.md → Customer screens](reference/ui.md#6c-customer-screens-owner-2027-01-02-d345)):
   - **One note per order** (`orders.note`, 200 characters, migration `0077_order_note`), for customers and at the counter. It is kept and shown like line notes, and like them stays with the order when its customer's account is deleted. `order_lines.note` stays: old orders show theirs, and the API still takes line notes and `guestName` from pages opened before (D338).
@@ -4167,7 +4167,23 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternatives:** a null `guest_name` (the limit would stop counting it); dropping `order_lines.note` (old orders would lose theirs); Nuxt's page transitions (the new screen waits for the old one, or both are in the page and the menu loses its place): the content slides with the browser's own animation once it is there.
 - **Consequences:** prices, promotions, payment, keys and refusals are as they were. Someone who scanned a table and wants pickup in the same tab has no button for it: they scan another code, or open the menu in a new tab. What a visit's end looks like is the next step.
 
-### D347: Six phone fixes: the order bar's room, quiet lines, the cancel dialog, tabs and report headers (2027-01-02)
+### D346: Menu Studio: a free canvas filled from the menu, the files made in the browser (2027-01-02)
+
+- **Context:** owners want a printed menu and posts. Posters had to be made elsewhere, and a price typed there goes wrong at the next change.
+- **Decision** (owner; [plan](plans/menu-studio.md)). Replaces "No poster maker in the app" in [marketing](plans/marketing.md):
+  - **A free canvas with templates**, its own feature, table and switch (`NUXT_PUBLIC_MENU_STUDIO`, off in production). Nothing is shared with the 3D Studio.
+  - **Item names and prices come from the menu**, normal price only. A design stores ids and a look, checked by one strict schema on both sides; it never stores HTML, SVG or an address.
+  - **Files are made in the browser:** the page's own HTML in an SVG picture on a canvas, so the file is what the screen shows. Print is the browser's (D111), for sharp text.
+- **Rules chosen while building:**
+  - `menu:read` and `menu:write`, as promotions. Copy also takes an idempotency key.
+  - The page is laid out at one fixed width and scaled, so lines break alike at every zoom and in every file.
+  - The 2 mm floor is for capitals and holds on every paper. At the floor the photos go first, then the last items.
+  - A menu block's title is the category's name, shown or hidden, never typed.
+  - The QR code opens the cafe's menu. With several branches it adds `?branch=<id>`, which the customer menu doesn't read yet ([open question](open-questions.md)).
+- **Alternatives:** files made by the server (a browser on Workers, cost and a second way to draw); a canvas library (a dependency larger than the editor, and Khmer shaping to prove again); a copy of names and prices in the design (wrong after the next price change).
+- **Consequences:** the PDF is one picture at 300 dpi, so its text can't be selected; Print → Save as PDF gives real text. A device that can't hold A3 gets 200 dpi, then a message. Migration `0078`, one table.
+
+### D348: Six phone fixes: the order bar's room, quiet lines, the cancel dialog, tabs and report headers (2027-01-02)
 
 - **Context:** the owner used staging on a phone. The order bar covered the menu's last item after coming back from Your order; every customer card had a strong outline; Terms and Privacy led out of the cafe; cancelling opened a sheet with its red button under the thumb; the counter's tabs scrolled sideways; a report's header took half the screen.
 - **Decision** (owner):

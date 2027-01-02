@@ -1,6 +1,6 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 
-/** The end of the branch's row in `CounterShell`, where a phone's `CounterSearch` puts its button (D347). */
+/** The end of the branch's row in `CounterShell`, where a phone's `CounterSearch` puts its button (D348). */
 export const COUNTER_TOOLS_ID = 'counter-tools'
 
 /** One of the counter's main links (D344): an icon over its word, on the rail and on a phone's bar. */

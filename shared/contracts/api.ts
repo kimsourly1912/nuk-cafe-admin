@@ -15,6 +15,7 @@ import { adminCategoriesContract } from './menu-categories'
 import { adminItemsContract } from './menu-items'
 import { adminModifierGroupsContract } from './menu-modifiers'
 import { adminOptionSetsContract } from './menu-options'
+import { adminMenuDesignsContract } from './menu-designs'
 import { adminPromotionsContract } from './menu-promotions'
 import { counterSoldOutContract } from './menu-sold-out'
 import { adminExchangeRatesContract, adminKhqrContract, counterOrdersContract, publicCheckoutContract, shopOrdersContract } from './orders'
@@ -88,6 +89,7 @@ export const apiContract = {
     modifierGroups: adminModifierGroupsContract,
     availabilityRules: adminAvailabilityRulesContract,
     promotions: adminPromotionsContract,
+    menuDesigns: adminMenuDesignsContract,
     staff: adminStaffContract,
     exchangeRates: adminExchangeRatesContract,
     khqr: adminKhqrContract,

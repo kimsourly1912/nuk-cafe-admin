@@ -222,7 +222,7 @@ describe('every signed-in route is counted', () => {
     vi.stubGlobal('useRuntimeConfig', () => ({
       telegram: { botToken: '1:x', webhookSecret: 's'.repeat(40), botUsername: 'test_bot' },
       ai: { enabled: true, provider: 'anthropic', model: 'test', apiKey: 'test' },
-      public: { sampleData: { enabled: true, environment: 'Test' }, studio: true },
+      public: { sampleData: { enabled: true, environment: 'Test' }, studio: true, menuStudio: true },
     }))
   })
 

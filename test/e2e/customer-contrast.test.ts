@@ -9,7 +9,7 @@ import { setupE2e } from './support/mock-api'
 
 // A customer's screens are clear, not soft (D345): all text at least 7:1, what is off or sold out
 // 4.5:1, the borders of fields, choices and buttons 3:1, in light and dark. Only the lines that decorate
-// (around cards, between rows) are quiet, at most 1.35:1 (D347). Measured on the colors
+// (around cards, between rows) are quiet, at most 1.35:1 (D348). Measured on the colors
 // the browser painted, over the background really behind each text (docs/reference/ui.md, Customer screens).
 await setupE2e()
 const seed = inject('shopSeed')

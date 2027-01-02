@@ -98,7 +98,7 @@ describe('Terms and Privacy', () => {
     await page.close()
   })
 
-  it('nothing inside a cafe links to them: a customer who taps one can\'t find the way back (D347)', { timeout: 60_000 }, async () => {
+  it('nothing inside a cafe links to them: a customer who taps one can\'t find the way back (D348)', { timeout: 60_000 }, async () => {
     const legal = (page: Page) => page.locator('a[href*="/terms"], a[href*="/privacy"]').count()
     const visitor = await open(url('/c/nuk/account'), 390)
     await visitor.getByRole('link', { name: 'Create account' }).waitFor()

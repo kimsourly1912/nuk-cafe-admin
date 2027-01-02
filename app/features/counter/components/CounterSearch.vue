@@ -2,7 +2,7 @@
 /**
  * A row of tabs and a search button that opens the search under them (D344). `/` opens it too. The rows
  * are loaded: each key filters at once. The button is beside the tabs from 768px; on a phone the tabs
- * need the whole width, so it's at the end of the branch's row (`COUNTER_TOOLS_ID` in `CounterShell`, D347).
+ * need the whole width, so it's at the end of the branch's row (`COUNTER_TOOLS_ID` in `CounterShell`, D348).
  */
 import { COUNTER_TOOLS_ID } from '../utils/links'
 

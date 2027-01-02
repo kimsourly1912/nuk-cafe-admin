@@ -207,7 +207,7 @@ describe('the bottom bar', () => {
   })
 })
 
-describe('the room above the bars (D347)', () => {
+describe('the room above the bars (D348)', () => {
   const order = (page: Page) => page.getByRole('toolbar', { name: 'Your order' })
   const addBread = (page: Page) => visible(card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' })).click()
   /** At the menu's end, how far the last item ends above the order's bar. */

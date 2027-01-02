@@ -37,7 +37,7 @@ const rooms = new WeakMap<HTMLElement, BottomRoom>()
  *
  * The page's own padding is only the navigation's room, which is CSS (`--bottom-nav` in tailwind.css,
  * D341) and comes and goes after the bar: it stays that variable, never a copy of what it is now
- * (D347). Another container's own padding is a length of its width class: `BottomActionBar` asks
+ * (D348). Another container's own padding is a length of its width class: `BottomActionBar` asks
  * again when that changes.
  */
 export function setBottomRoom(container: HTMLElement, bar: string, height: number | null) {

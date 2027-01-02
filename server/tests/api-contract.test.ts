@@ -12,6 +12,7 @@ import { ACCOUNT_KINDS } from '#shared/contracts/accounts'
 import { apiContract, CAFE_SURFACES } from '#shared/contracts/api'
 import { csvDownload } from '#server/features/orders/reports.csv'
 import { deleteAtVersion, intParam, textFileDownload, withPath, withPathPipe } from '#shared/contracts/common'
+import { DESIGN_MAX_BODY_BYTES } from '#shared/contracts/menu-designs'
 import { LAYOUT_MAX_BODY_BYTES, publicExploreLayoutOutput } from '#shared/contracts/shop-layout'
 import { STAFF_ROLE_FILTERS, staffListQuerySchema } from '#shared/contracts/staff'
 import { bodyLimitOf, LARGE_BODIES, pathParams, toApiError } from '#server/orpc/bridge'
@@ -189,6 +190,8 @@ describe('procedure files', () => {
     'admin.khqr.reviews.recordReturn': 'payment: [\'review\']',
     'admin.khqr.reviews.checkAgain': 'payment: [\'review\']',
     ...Object.fromEntries(['overview', 'links.create', 'links.get', 'links.cancel', 'links.confirm', 'destinations.disconnect', 'destinations.test', 'setRule', 'deliveries.list', 'deliveries.get', 'deliveries.retry'].map(name => [`admin.telegram.${name}`, 'settings: [\'manage\']'])),
+    ...Object.fromEntries(['list', 'menu', 'get'].map(name => [`admin.menuDesigns.${name}`, 'menu: [\'read\']'])),
+    ...Object.fromEntries(['create', 'save', 'rename', 'copy', 'delete'].map(name => [`admin.menuDesigns.${name}`, 'menu: [\'write\']'])),
     'admin.marketing.channels.list': 'menu: [\'read\']',
     ...Object.fromEntries(['channels.disconnect', 'channels.links.create', 'channels.links.get', 'channels.links.cancel', 'channels.links.confirm'].map(name => [`admin.marketing.${name}`, 'settings: [\'manage\']'])),
     'admin.marketing.posts.cancel': 'menu: [\'write\']',
@@ -244,9 +247,16 @@ describe('procedure files', () => {
     expect(implemented.filter(entry => entry.source.includes('.use(studioOn())')).map(entry => entry.name).sort()).toEqual([...STUDIO].sort())
   })
 
-  // Sample data (D94), the assistant (D107) and Studio (D324) don't exist where this server turns them off: 404,
+  const MENU_STUDIO = all.filter(entry => entry.name.startsWith('admin.menuDesigns.')).map(entry => entry.name)
+
+  it('finds Menu Studio\'s procedures, and nothing else is off with it', () => {
+    expect(MENU_STUDIO).toHaveLength(8)
+    expect(implemented.filter(entry => entry.source.includes('.use(menuStudioOn())')).map(entry => entry.name).sort()).toEqual([...MENU_STUDIO].sort())
+  })
+
+  // Sample data (D94), the assistant (D107), Studio (D324) and Menu Studio (D346) don't exist where this server turns them off: 404,
   // before the cafe's access check, as `requireSampleData` and `requireAssistant` did.
-  it.each([...['get', 'loadMenu', 'loadBranch', 'reset'].map(name => [`admin.sampleData.${name}`, 'sampleDataOn()']), ['admin.assistant.status', 'assistantOn()'], ...STUDIO.map(name => [name, 'studioOn()'])])('%s is 404 when off here, before the cafe\'s access check', (name, check) => {
+  it.each([...['get', 'loadMenu', 'loadBranch', 'reset'].map(name => [`admin.sampleData.${name}`, 'sampleDataOn()']), ['admin.assistant.status', 'assistantOn()'], ...STUDIO.map(name => [name, 'studioOn()']), ...MENU_STUDIO.map(name => [name, 'menuStudioOn()'])])('%s is 404 when off here, before the cafe\'s access check', (name, check) => {
     const source = chain(name)
     expect(source.indexOf(`.use(${check})`)).toBeGreaterThan(-1)
     expect(source.indexOf(`.use(${check})`)).toBeLessThan(source.indexOf('.use(admin('))
@@ -312,7 +322,7 @@ describe('update procedures', () => {
   /** Makes a new record: there was nothing to read before it. */
   const CREATES = [
     'cafeRequests.create', 'platform.tenants.create', 'platform.support.open', 'shop.orders.place', 'counter.orders.create', 'counter.tables.create',
-    ...['branches', 'tables', 'looks', 'itemLooks', 'layoutGroups', 'categories', 'items', 'optionSets', 'modifierGroups', 'availabilityRules', 'promotions', 'promotions.posts', 'staff', 'telegram.links', 'marketing.channels.links'].map(name => `admin.${name}.create`),
+    ...['branches', 'tables', 'looks', 'itemLooks', 'layoutGroups', 'categories', 'items', 'optionSets', 'modifierGroups', 'availabilityRules', 'promotions', 'promotions.posts', 'menuDesigns', 'staff', 'telegram.links', 'marketing.channels.links'].map(name => `admin.${name}.create`),
     // Each support grant and sent report is a row of its own; the earlier ones stay.
     'admin.support.allow', 'admin.reports.send',
   ]
@@ -406,7 +416,14 @@ describe('withPathPipe', () => {
 
 // The body is read before oRPC routes the request (docs/server/security.md → Request protection).
 describe('bodyLimitOf', () => {
-  it('lets only a shop layout\'s save be larger than the default', () => {
+  it('lets a Menu Studio design be larger than the default, and nothing else of it', () => {
+    expect(bodyLimitOf(LARGE_BODIES, 'POST', '/c/nuk/admin/menu-designs', 64)).toBe(DESIGN_MAX_BODY_BYTES)
+    expect(bodyLimitOf(LARGE_BODIES, 'PUT', '/c/nuk/admin/menu-designs/d1', 64)).toBe(DESIGN_MAX_BODY_BYTES)
+    expect(bodyLimitOf(LARGE_BODIES, 'PUT', '/c/nuk/admin/menu-designs/d1/name', 64)).toBe(64)
+    expect(bodyLimitOf(LARGE_BODIES, 'POST', '/c/nuk/admin/menu-designs/d1/copy', 64)).toBe(64)
+  })
+
+  it('lets a shop layout\'s save be larger than the default', () => {
     expect(bodyLimitOf(LARGE_BODIES, 'PUT', '/c/nuk/admin/branches/b1/layout', 64)).toBe(LAYOUT_MAX_BODY_BYTES)
     expect(bodyLimitOf(LARGE_BODIES, 'GET', '/c/nuk/admin/branches/b1/layout', 64)).toBe(64)
     expect(bodyLimitOf(LARGE_BODIES, 'PUT', '/c/nuk/admin/branches/b1/layout/history', 64)).toBe(64)
@@ -726,7 +743,7 @@ describe('idempotent procedures', () => {
     ).sort()
     expect(all.filter(entry => entry.requiresIdempotencyKey).map(entry => entry.name).sort()).toEqual(requiringKey)
     expect(documented).toEqual(requiringKey)
-    expect(requiringKey).toEqual(['admin.branches.create', 'admin.items.create', 'admin.khqr.reviews.recordReturn', 'admin.promotions.create', 'admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'admin.staff.create', 'admin.tables.create', 'cafeRequests.create', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.create', 'counter.orders.pay', 'counter.orders.ready', 'counter.tables.create', 'platform.tenants.create', 'platform.tenants.owners.add', 'platform.tenants.owners.transfer', 'shop.orders.cancel', 'shop.orders.place'])
+    expect(requiringKey).toEqual(['admin.branches.create', 'admin.items.create', 'admin.khqr.reviews.recordReturn', 'admin.menuDesigns.copy', 'admin.menuDesigns.create', 'admin.promotions.create', 'admin.promotions.posts.create', 'admin.reports.orders.refund', 'admin.reports.send', 'admin.staff.create', 'admin.tables.create', 'cafeRequests.create', 'counter.orders.cancel', 'counter.orders.complete', 'counter.orders.create', 'counter.orders.pay', 'counter.orders.ready', 'counter.tables.create', 'platform.tenants.create', 'platform.tenants.owners.add', 'platform.tenants.owners.transfer', 'shop.orders.cancel', 'shop.orders.place'])
   })
 
   it.each(requiringKey.map(name => [name]))('%s reads the key after the access check', (name) => {

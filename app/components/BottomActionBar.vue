@@ -107,7 +107,7 @@ watch([active, fixed, height], ([isActive, isFixed, barHeight]) => {
   if (!isActive || !isFixed) releaseRoom()
   else if (barHeight > 0) makeRoom(barHeight)
 }, { flush: 'post' })
-// Another width class: another padding, and on the counter another container (D347).
+// Another width class: another padding, and on the counter another container (D348).
 watch([isCompact, isTablet], () => {
   if (!container) return
   releaseRoom()

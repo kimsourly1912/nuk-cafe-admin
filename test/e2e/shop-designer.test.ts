@@ -119,6 +119,18 @@ async function save(page: Page) {
   await page.getByRole('status').filter({ hasText: /^Saved$/ }).first().waitFor()
 }
 
+/**
+ * The read that says no table uses the look any more; ask before the change. "Saved" shows before
+ * the looks are read again, and a look's form keeps the table count it was opened with.
+ */
+function lookUnused(page: Page, name: string) {
+  return page.waitForResponse(async (response) => {
+    if (response.request().method() !== 'GET' || !response.url().endsWith('/admin/furniture-looks') || !response.ok()) return false
+    const looks = await response.json() as CustomLook[]
+    return looks.some(look => look.name === name && look.tables === 0)
+  })
+}
+
 /** Screen pixels for a point in plan centimetres. */
 function onScreen(page: Page, point: Point): Promise<Point> {
   return plan(page).evaluate((svg, target) => {
@@ -1340,8 +1352,10 @@ describe('the shop designer on saved layouts', () => {
 
     // Back on a built-in look and saved, the look deletes after a confirmation.
     await page.getByRole('combobox', { name: 'Look' }).click()
+    const unused = lookUnused(page, 'Walnut bar')
     await page.getByRole('option', { name: 'Round café table' }).click()
     await save(page)
+    await unused
     await library.getByRole('button', { name: 'Edit the look Walnut bar' }).click()
     await form().getByRole('button', { name: 'Delete' }).click()
     await page.getByRole('dialog', { name: 'Delete the look "Walnut bar"?' }).getByRole('button', { name: 'Delete look' }).click()
@@ -1408,8 +1422,10 @@ describe('the shop designer on saved layouts', () => {
 
     // Back on the standard look, the look deletes, leaving the branch as the next test expects.
     await page.getByRole('combobox', { name: 'Look' }).click()
+    const unused = lookUnused(page, 'Corner sofa')
     await page.getByRole('option', { name: 'Round café table' }).click()
     await save(page)
+    await unused
     await library.getByRole('button', { name: 'Edit the look Corner sofa' }).click()
     await form().getByRole('button', { name: 'Delete' }).click()
     await page.getByRole('dialog', { name: 'Delete the look "Corner sofa"?' }).getByRole('button', { name: 'Delete look' }).click()

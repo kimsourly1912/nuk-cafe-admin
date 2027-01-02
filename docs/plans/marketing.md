@@ -2,7 +2,7 @@
 
 The owner asked for a **Marketing** area: cafe owners run promotions and discounts in the app, and post them to their social channels in one click. Scope from the owner:
 
-- **Posters are made elsewhere** (designed by the owner, or with an AI tool) and **uploaded finished**. No poster maker in the app.
+- **Posters are made elsewhere** (designed by the owner, or with an AI tool) and **uploaded finished**. Since 2027-01-02 a menu, a poster or a post can also be made in the app, with [Menu Studio](menu-studio.md) (D346); a promotion's poster is still uploaded.
 - **Channels for now: a Telegram channel and a Facebook Page.** Instagram and TikTok later.
 - The owner skipped the mockup round and asked us to design the screens (2026-10-11).
 

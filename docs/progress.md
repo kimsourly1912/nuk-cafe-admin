@@ -4,7 +4,11 @@
 
 ### Six phone fixes from staging (2027-01-02)
 
-- [#488](https://github.com/kimsourly1912/nuk-cafe-admin/pull/488): the order bar never covers the last item, quiet lines on customer screens, no Terms or Privacy inside a cafe, a cancel dialog, whole counter tabs at 360px, report headers that scroll away (D347). No migration, no server change. Not checked: a real iPhone or Android phone, a real screen reader, staging.
+- [#488](https://github.com/kimsourly1912/nuk-cafe-admin/pull/488): the order bar never covers the last item, quiet lines on customer screens, no Terms or Privacy inside a cafe, a cancel dialog, whole counter tabs at 360px, report headers that scroll away (D348). No migration, no server change. Not checked: a real iPhone or Android phone, a real screen reader, staging.
+
+### Menu Studio, step 1 (2027-01-02)
+
+- [#485](https://github.com/kimsourly1912/nuk-cafe-admin/pull/485): a menu, poster or post from six templates filled with the cafe's menu, changed on a free canvas, as PDF, PNG, JPG or Print (D346, [plan](plans/menu-studio.md)). Off in production. Migration `0078`. Not checked: a real iPhone or Safari, a printer, a finger on a real phone.
 
 ### The customer's menu, cart and order, redesigned (2027-01-02)
 

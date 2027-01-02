@@ -200,7 +200,7 @@ describe('bottom action bar', () => {
       return box.y + box.height <= barBox.y
     }).toBe(true)
 
-    // Past 640px the body's own padding is another one: the room follows (D347).
+    // Past 640px the body's own padding is another one: the room follows (D348).
     const room = () => bar.evaluate((element) => {
       for (let node = element.parentElement; node; node = node.parentElement) {
         if (/auto|scroll/.test(getComputedStyle(node).overflowY)) return Math.round(Number.parseFloat(getComputedStyle(node).paddingBottom) - element.getBoundingClientRect().height)

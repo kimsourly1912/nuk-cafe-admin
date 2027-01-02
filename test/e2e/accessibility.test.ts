@@ -8,6 +8,7 @@ import type { CheckoutQuote, CounterOrder, CounterQueue, Order } from '#shared/c
 import type { PublicMenu } from '#shared/contracts/public-menu'
 import { asNewVisitor, clientHeaders } from './support/client-address'
 import { ADMIN, menuItemSummaryOf, mockApi, pageOf, RIVERSIDE, setupE2e, staffOf } from './support/mock-api'
+import { button, designOf, designStore, LIST, open, pickInLayers, sheet, tool } from './support/menu-designs'
 
 // An accessibility check (D152): axe-core's WCAG 2.1 A and AA rules on the main pages, at a
 // desktop and a phone width. Admin pages on mocked data; the customer menu and the counter on the
@@ -140,6 +141,31 @@ describe('accessibility (axe, WCAG 2.1 AA)', () => {
         expect(await findings(page)).toEqual([])
       })
     }
+
+    it(`Menu Studio (D346) at ${width}px, in light and dark: the list, every panel, a selected thing, Download`, async () => {
+      const { page } = await open(LIST, designStore([designOf('design-1', 'Wall menu')]), { size: [width, 900] })
+      await page.getByRole('link', { name: 'Wall menu' }).waitFor()
+      const check = async (what: string) => {
+        for (const dark of [false, true]) {
+          await page.evaluate(on => document.documentElement.classList.toggle('dark', on), dark)
+          expect(await findings(page), `${what}, ${dark ? 'dark' : 'light'}`).toEqual([])
+        }
+      }
+      await check('the list')
+      await page.getByRole('link', { name: 'Wall menu' }).click()
+      await sheet(page).waitFor()
+      for (const name of ['Templates', 'Menu', 'Text', 'Elements', 'Design', 'Layers']) {
+        await tool(page, name).click()
+        await check(name)
+      }
+      for (const name of ['Good morning', /Coffee/, 'Box']) {
+        await pickInLayers(page, name)
+        await check(String(name))
+      }
+      await button(page, 'Download').click()
+      await page.getByRole('dialog', { name: 'Download' }).waitFor()
+      await check('Download')
+    }, 60_000)
 
     it(`the plan window over a Free cafe's faded page (D328) at ${width}px`, async () => {
       const page = await createPage()

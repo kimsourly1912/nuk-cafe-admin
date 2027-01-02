@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { IMAGE_UPLOAD_MAX_BYTES, PHOTO_UPLOAD_MAX_BYTES } from '#shared/contracts/media'
+import { DESIGN_MAX_BODY_BYTES } from '#shared/contracts/menu-designs'
 import { LAYOUT_MAX_BODY_BYTES } from '#shared/contracts/shop-layout'
 import { boundedWorkerRequest, workerBodyLimit } from '#server/utils/worker-body'
 
@@ -14,6 +15,9 @@ describe('Cloudflare entry body limits', () => {
     // A shop layout is saved whole (D273); its tables and other branch routes keep the default.
     expect(workerBodyLimit('/api/c/cafe/admin/branches/b1/layout')).toBe(LAYOUT_MAX_BODY_BYTES)
     expect(workerBodyLimit('/api/c/cafe/admin/branches/b1/tables')).toBe(64 * 1024)
+    expect(workerBodyLimit('/api/c/cafe/admin/menu-designs')).toBe(DESIGN_MAX_BODY_BYTES)
+    expect(workerBodyLimit('/api/c/cafe/admin/menu-designs/d1')).toBe(DESIGN_MAX_BODY_BYTES)
+    expect(workerBodyLimit('/api/c/cafe/admin/menu-designs/d1/name')).toBe(64 * 1024)
     expect(workerBodyLimit('/c/cafe')).toBeUndefined()
   })
 

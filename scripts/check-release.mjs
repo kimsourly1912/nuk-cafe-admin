@@ -75,6 +75,7 @@ const ALWAYS_ON = {
 const OFF_IN_PRODUCTION = {
   'Sample data': 'public.sampleData.enabled',
   'Studio': 'public.studio',
+  'Menu Studio': 'public.menuStudio',
   'Explore': 'public.explore',
   'Shop designer scenes': 'public.shopDesignerScenes',
   'AI assistant': 'ai.enabled',

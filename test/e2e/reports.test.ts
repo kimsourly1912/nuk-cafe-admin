@@ -201,7 +201,7 @@ describe('Reports: Summary', () => {
     await page.getByText('Nothing sold in this period.').waitFor()
 
     // An empty day has no link or button in the scrolling body (no Sales by item): the report itself
-    // is in the tab order, and focused, the keyboard scrolls the page (axe `scrollable-region-focusable`): on a phone the panel (D347).
+    // is in the tab order, and focused, the keyboard scrolls the page (axe `scrollable-region-focusable`): on a phone the panel (D348).
     await page.setViewportSize({ width: 390, height: 700 })
     const report = page.getByRole('region', { name: 'Summary report' })
     expect(await report.getAttribute('tabindex')).toBe('0')
@@ -625,7 +625,7 @@ describe('Reports: Order history', () => {
   })
 })
 
-describe('Reports on a phone: only the title stays (D347)', () => {
+describe('Reports on a phone: only the title stays (D348)', () => {
   const LONG = Array.from({ length: 20 }, (_, index) => ({ ...ORDERS[0]!, id: `long-${index}`, pickupNumber: 100 + index }))
   const MANY = Array.from({ length: 20 }, (_, index) => item(`many-${index}`, `Item ${index}`, 5, 500))
   const long: Record<string, MockHandler> = {

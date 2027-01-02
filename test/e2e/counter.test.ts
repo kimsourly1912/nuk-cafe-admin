@@ -2199,7 +2199,7 @@ describe('the counter on a tablet and a phone (D342, D344)', () => {
     await panel(page).getByRole('heading', { name: /911/ }).waitFor()
   })
 
-  it.each([360, 390, 767])('at %ipx the four tabs with two-digit counts are whole, and the search button is at the end of the branch\'s row (D347)', { timeout: 60_000 }, async (width) => {
+  it.each([360, 390, 767])('at %ipx the four tabs with two-digit counts are whole, and the search button is at the end of the branch\'s row (D348)', { timeout: 60_000 }, async (width) => {
     const { page } = await cashierAtCounter(width, async (page) => {
       await longQueue(page)
       await page.route('**/api/c/nuk/counter/*/orders', async (route) => {
@@ -2243,7 +2243,7 @@ describe('the counter on a tablet and a phone (D342, D344)', () => {
     await whole()
   })
 
-  it.each([390, 700])('at %ipx the last item of New order ends above the order\'s bar (D347)', { timeout: 60_000 }, async (width) => {
+  it.each([390, 700])('at %ipx the last item of New order ends above the order\'s bar (D348)', { timeout: 60_000 }, async (width) => {
     const { page } = await cashierAtCounter(width)
     await page.getByRole('navigation', { name: 'Counter' }).getByRole('link', { name: 'New order' }).click()
     await page.getByRole('button', { name: /^Add Banana Bread/ }).first().click()
@@ -2255,7 +2255,7 @@ describe('the counter on a tablet and a phone (D342, D344)', () => {
     })).toBeGreaterThanOrEqual(0)
   })
 
-  it('New order past 768px: the list scrolls by itself there, and its last item still ends above the bar (D347)', { timeout: 60_000 }, async () => {
+  it('New order past 768px: the list scrolls by itself there, and its last item still ends above the bar (D348)', { timeout: 60_000 }, async () => {
     const { page } = await cashierAtCounter(700)
     await page.getByRole('navigation', { name: 'Counter' }).getByRole('link', { name: 'New order' }).click()
     await page.getByRole('button', { name: /^Add Banana Bread/ }).first().click()

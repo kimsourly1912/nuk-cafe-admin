@@ -315,7 +315,7 @@ describe('following an order', () => {
     await page.waitForURL(u => u.pathname === `/c/nuk/orders/${order.id}`)
   })
 
-  it.each([390, 1440])('at %ipx Cancel order asks in the middle of the screen, and a quick second tap never cancels (D347)', async (width) => {
+  it.each([390, 1440])('at %ipx Cancel order asks in the middle of the screen, and a quick second tap never cancels (D348)', async (width) => {
     const order = await placeOrder(seed.customers.followerB)
     const { page } = await signedIn(seed.customers.followerB, `/c/nuk/orders/${order.id}`, width)
     let sent = 0
