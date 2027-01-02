@@ -151,6 +151,7 @@ describe('checkout on local workerd/D1 with every migration', { tags: ['slow'] }
           noOrderInProgress: requireNoOrderInProgress(db, c.customer.userId),
           cafeRequestErasure: [],
           orderAlertErasure: [...eraseOrderAlertNamesStatements(db, c.customer.userId), endOrderReadyAlertsStatement(db, c.customer.userId)],
+          stampErasure: [],
           orderPlacers: placersOf(db, c.customer.userId),
           now: noon,
         })
@@ -182,6 +183,7 @@ describe('checkout on local workerd/D1 with every migration', { tags: ['slow'] }
       noOrderInProgress: requireNoOrderInProgress(db, c.customer.userId),
       cafeRequestErasure: [],
       orderAlertErasure: [...eraseOrderAlertNamesStatements(db, c.customer.userId), endOrderReadyAlertsStatement(db, c.customer.userId)],
+      stampErasure: [],
       orderPlacers: placersOf(db, c.customer.userId),
       now: noon,
     })

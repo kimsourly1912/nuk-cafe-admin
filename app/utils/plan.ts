@@ -8,6 +8,7 @@ import { pluralize } from './text'
 /** What each feature is called: in a sentence ("… are in Regular and Business") and in a plan's list. */
 const FEATURE_TEXT: Record<PlanFeature, { sentence: string, item: string }> = {
   promotions: { sentence: 'Promotions', item: 'Promotions, and posting them to your channels' },
+  stampCard: { sentence: 'The stamp card', item: 'Stamp card: a free drink for regular customers' },
   telegramAlerts: { sentence: 'Telegram alerts for orders, payments and the closing summary', item: 'Telegram alerts for orders, payments and the closing summary' },
   fullReports: { sentence: 'Reports for other days, CSV files and Send to Telegram', item: 'Reports for any day, CSV files and Send to Telegram' },
 }
@@ -16,7 +17,7 @@ const plansWith = (feature: PlanFeature) => PLAN_IDS.filter(id => (PLANS[id].fea
 
 /** One line on why the plan window opened: "Promotions are in Regular and Business." It never names a price. */
 export function planNeedText(need: PlanNeed): string {
-  if ('feature' in need) return `${FEATURE_TEXT[need.feature].sentence} are in ${plansWith(need.feature).join(' and ')}.`
+  if ('feature' in need) return `${FEATURE_TEXT[need.feature].sentence} ${need.feature === 'stampCard' ? 'is' : 'are'} in ${plansWith(need.feature).join(' and ')}.`
   if (need.limit === 'staff') return `Your plan allows ${need.max} staff, not counting the owner.`
   if (need.max >= MAX_BRANCHES) return `A cafe can have at most ${MAX_BRANCHES} branches.`
   return `Your plan allows ${pluralize(need.max, ['branch', 'branches'])}.`

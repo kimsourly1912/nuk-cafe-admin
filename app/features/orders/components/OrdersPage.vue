@@ -4,7 +4,8 @@
  * them, with Order again (`PastOrderRow`), 20 more with Load more. Opened from the bottom bar, the
  * account menu and the menu's order bar. Browser-only, like the order page. A guest (D156) reads that
  * these are this device's orders, with "Not you?" to clear it (D317); someone signed out without any
- * is offered Sign in under the empty screen.
+ * is offered Sign in under the empty screen. The cafe's stamp card is on top, under an order in progress
+ * (`OrdersStampCard`, D348); it never holds up or hides the orders.
  */
 import type { CustomerOrders, OrderSummary } from '#shared/contracts/orders'
 import { AccountButton, accountLink, ACCOUNT_PATHS, useClearDevice, useCustomerAccount } from '~/features/account'
@@ -12,6 +13,7 @@ import { useCustomerOrders } from '../composables/useOrders'
 import { useReorder } from '../composables/useReorder'
 import { formatPickupNumber, itemNamesText, placedText, statusBadge } from '../utils/order'
 import OrdersPausedNote from './OrdersPausedNote.vue'
+import OrdersStampCard from './OrdersStampCard.vue'
 import PastOrderRow from './PastOrderRow.vue'
 
 const { reorder, reordering } = useReorder()
@@ -74,19 +76,21 @@ useSeoMeta({ robots: 'noindex' })
         <USkeleton class="h-14 w-full" />
       </div>
 
-      <EmptyScreen
-        v-else-if="empty"
-        picture="ticket"
-        title="No orders yet"
-        text="Your orders will show here."
-      >
-        <UButton
-          v-if="!cafePaused"
-          label="See the menu"
-          size="lg"
-          :to="tenantPath('/')"
-        />
-      </EmptyScreen>
+      <template v-else-if="empty">
+        <OrdersStampCard />
+        <EmptyScreen
+          picture="ticket"
+          title="No orders yet"
+          text="Your orders will show here."
+        >
+          <UButton
+            v-if="!cafePaused"
+            label="See the menu"
+            size="lg"
+            :to="tenantPath('/')"
+          />
+        </EmptyScreen>
+      </template>
 
       <EmptyScreen
         v-else-if="!list && errorKind === 'network'"
@@ -159,6 +163,8 @@ useSeoMeta({ robots: 'noindex' })
           </ul>
         </section>
 
+        <OrdersStampCard />
+
         <section
           v-if="list.past.items.length"
           class="space-y-3"
@@ -202,7 +208,7 @@ useSeoMeta({ robots: 'noindex' })
         v-if="guest"
         class="text-center text-sm text-muted"
       >
-        Orders on this phone.
+        Orders on this device.
         <ULink
           as="button"
           type="button"

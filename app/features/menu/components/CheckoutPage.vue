@@ -9,6 +9,8 @@
  * - **Items:** Edit (the choices sheet; the menu is read only then) and the quantity; "−" at 1 removes,
  *   with Undo. One that can't be ordered says why and offers Edit and Remove. Prices come from the
  *   server's quote, never from the page. "Clear all" asks first.
+ * - **A free drink** (D348), for a customer who has one and a drink in the order it can be: a switch, off at
+ *   first, then "Free drink −$3.00" above the total.
  * - **One note** for the cafe, for the whole order.
  * - **No account needed** (D156), and no name asked: Place order makes this browser a guest. "Sign in" is
  *   in the header. An account orders under its own name, verified email or not.
@@ -26,7 +28,7 @@ import { ACCOUNT_PATHS, AccountButton, accountLink, useCustomerAccount } from '~
 import { tableName } from '~/features/orders'
 import { useCheckout } from '../composables/useCheckout'
 import type { CartLine } from '../utils/cart'
-import { priceKey } from '../utils/cart'
+import { clearText, priceKey } from '../utils/cart'
 import { menuItems, menuSections } from '../utils/menu'
 import { quotedLineView } from '../utils/order-line'
 import { checkoutWaitMessage, previousTotalMinor } from '../utils/checkout'
@@ -57,10 +59,14 @@ const quotedLine = (cartLine: CartLine) =>
   quoted.value?.lines.find(line => priceKey(line) === priceKey(cartLine))
 /** The old prices' total for the order as it is now, when it differs. */
 const oldTotal = computed(() => {
-  if (!change.value || !quoted.value) return undefined
+  // A free drink changes what the old prices would come to.
+  if (!change.value || !quoted.value || quoted.value.freeDrink?.used) return undefined
   const total = previousTotalMinor(change.value, quoted.value)
   return total === quoted.value.totalMinor ? undefined : total
 })
+const freeDrinkOff = computed(() => (quoted.value?.freeDrink?.used ? quoted.value.freeDrink.amountMinor : 0))
+/** What a promotion and the free drink take off: the total is the items minus it. */
+const takenOff = computed(() => (quoted.value?.savingsMinor ?? 0) + freeDrinkOff.value)
 // No price for a line yet means its quote is on its way, unless the quote failed (said above).
 const lineLoading = (cartLine: CartLine) => !quotedLine(cartLine) && !quote.error.value
 const linesLoading = computed(() => lines.value.some(lineLoading))
@@ -143,7 +149,7 @@ const confirm = useConfirm()
 async function clearOrder() {
   const ok = await confirm({
     title: 'Clear your order?',
-    description: `All ${pluralize(lines.value.reduce((sum, line) => sum + line.quantity, 0), ['item', 'items'])} will be removed from your order.`,
+    description: clearText(lines.value.reduce((sum, line) => sum + line.quantity, 0)),
     confirmLabel: 'Remove all',
     danger: true,
   })
@@ -446,6 +452,31 @@ useSeoMeta({ robots: 'noindex' })
             @undo="cart.undoRemove"
           />
 
+          <UCard
+            v-if="checkout.freeDrink.value"
+            :ui="{ body: 'flex items-center gap-3 px-4 py-3 sm:px-4 sm:py-3' }"
+          >
+            <span class="grid size-9.5 shrink-0 place-items-center rounded-xl bg-success/10 text-success">
+              <UIcon
+                name="i-lucide-gift"
+                class="size-5"
+              />
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="font-semibold text-highlighted">
+                Your free drink
+              </p>
+              <p class="text-sm text-muted">
+                {{ checkout.wantsFreeDrink.value ? 'One drink is free' : 'Use it now or keep it' }}
+              </p>
+            </div>
+            <USwitch
+              v-model="checkout.wantsFreeDrink.value"
+              aria-label="Use my free drink"
+              :disabled="placing"
+            />
+          </UCard>
+
           <UCard :ui="{ body: 'px-4 pt-3.5 pb-4 sm:px-4 sm:pt-3.5 sm:pb-4' }">
             <UFormField
               label="Note for the cafe"
@@ -466,20 +497,30 @@ useSeoMeta({ robots: 'noindex' })
           </UCard>
         </div>
 
-        <!-- From lg the total and the button are here; below it only what a promotion takes off -->
+        <!-- From lg the total and the button are here; below it only what a promotion and a free drink take off -->
         <UCard
           class="lg:sticky lg:top-18"
-          :class="!quoted?.savingsMinor && 'max-lg:hidden'"
+          :class="!takenOff && 'max-lg:hidden'"
           :ui="{ body: 'space-y-2.5 p-4 sm:p-4' }"
         >
-          <template v-if="quoted?.savingsMinor">
+          <template v-if="quoted && takenOff">
             <p class="flex justify-between gap-3">
               <span>Items</span>
-              <span class="tabular-nums">{{ formatMinor(quoted.totalMinor + quoted.savingsMinor) }}</span>
+              <span class="tabular-nums">{{ formatMinor(quoted.totalMinor + takenOff) }}</span>
             </p>
-            <p class="flex justify-between gap-3 font-medium text-success">
+            <p
+              v-if="quoted.savingsMinor"
+              class="flex justify-between gap-3 font-medium text-success"
+            >
               <span>You save</span>
               <span class="tabular-nums">−{{ formatMinor(quoted.savingsMinor) }}</span>
+            </p>
+            <p
+              v-if="freeDrinkOff"
+              class="flex justify-between gap-3 font-medium text-success"
+            >
+              <span>Free drink</span>
+              <span class="tabular-nums">−{{ formatMinor(freeDrinkOff) }}</span>
             </p>
           </template>
           <CheckoutTotal

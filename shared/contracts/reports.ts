@@ -158,6 +158,10 @@ export const itemSalesRowSchema = v.object({
   refundedMinor: v.number(),
 })
 
+/** Free drinks from the stamp card (D348): how many, and what they took off. Never part of sales. */
+const freeDrinkTotalSchema = v.object({ count: v.number(), amountMinor: v.number() })
+export type FreeDrinkTotal = v.InferOutput<typeof freeDrinkTotalSchema>
+
 export const reportSummarySchema = v.object({
   ...reportContextSchema.entries,
   paid: v.object({ salesMinor: v.number(), orders: v.number(), averageMinor: v.nullable(v.number()) }),
@@ -176,6 +180,8 @@ export const reportSummarySchema = v.object({
   /** Orders placed in the period and cancelled without a payment, by who cancelled. */
   cancelledUnpaid: v.object({ customer: v.number(), cafe: v.number(), system: v.number() }),
   ordersPlaced: v.number(),
+  /** On the orders paid in the period (D348). Older responses omit it. */
+  freeDrinks: v.optional(freeDrinkTotalSchema),
   /** Live counts, only when the period includes today's business date. */
   current: v.nullable(v.object({ awaitingPayment: v.number(), preparing: v.number(), ready: v.number() })),
 })
@@ -189,6 +195,11 @@ export const itemSalesReportSchema = v.object({
   totalPages: v.number(),
   /** Across every row matching the filters, not just this page. */
   totals: v.object({ items: v.number(), quantity: v.number(), salesMinor: v.number(), refundedMinor: v.number() }),
+  /**
+   * Free drinks on the orders paid and refunded in the period (D348): the items minus these are the money
+   * taken and given back. An order's, not an item's, so `null` while the table is filtered. Older responses omit it.
+   */
+  freeDrinks: v.optional(v.nullable(v.object({ paid: freeDrinkTotalSchema, refunded: freeDrinkTotalSchema }))),
   /** The categories the period's sales fall in, for the filter. */
   categories: v.array(v.object({ id: v.string(), name: v.string() })),
 })
@@ -202,6 +213,8 @@ export const orderHistoryRowSchema = v.object({
   tableLabel: nullableString,
   payment: v.object({ state: v.picklist(PAYMENT_STATES), method: v.nullable(v.picklist(PAYMENT_METHODS)) }),
   status: v.picklist(ORDER_STATUSES),
+  /** What a free drink took off (D348). Older responses omit it. */
+  freeDrinkMinor: v.optional(v.nullable(v.number())),
   totalMinor: v.number(),
   /** Staff made it at the counter (D340). Older responses omit it. */
   madeAtCounter: v.optional(v.boolean()),
@@ -241,6 +254,8 @@ export const orderHistoryDetailSchema = v.object({
   status: v.picklist(ORDER_STATUSES),
   /** The order's version, which a refund sends back (D233). */
   version: v.number(),
+  /** What a free drink took off the lines (D348). Older responses omit it. */
+  freeDrinkMinor: v.optional(v.nullable(v.number())),
   totalMinor: v.number(),
   /** The order's note for the cafe (D345). Older responses omit it. */
   note: v.optional(nullableString),

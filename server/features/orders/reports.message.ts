@@ -1,5 +1,5 @@
 import { BUSINESS_DAY_START_MINUTE } from '#shared/contracts/orders'
-import type { ItemSalesQuery, ItemSalesRow, ReportContext, ReportSummary } from '#shared/contracts/reports'
+import type { ItemSalesQuery, ItemSalesReport, ItemSalesRow, ReportContext, ReportSummary } from '#shared/contracts/reports'
 import { localTime } from '#server/utils/weekly-windows'
 import { businessDateAt } from './reports.rules'
 import { METHOD_LABELS, returnLabel } from './reports.csv'
@@ -58,6 +58,7 @@ export function summaryMessage(summary: ReportSummary, title = 'Summary'): strin
     `Paid sales <b>${money(summary.paid.salesMinor)}</b> · ${count(summary.paid.orders)} ${summary.paid.orders === 1 ? 'order' : 'orders'}${summary.paid.averageMinor === null ? '' : ` · average ${money(summary.paid.averageMinor)}`}`,
   ]
   if (summary.refunds.orders) lines.push(`Refunds −${money(summary.refunds.amountMinor)} (${summary.refunds.orders}) · net sales ${money(summary.netSalesMinor)}`)
+  if (summary.freeDrinks?.count) lines.push(`Free drinks: ${count(summary.freeDrinks.count)} (${money(summary.freeDrinks.amountMinor)}, not in sales)`)
   const payments = summary.payments.filter(p => p.orders).map(p => `${METHOD_LABELS[p.method]} ${p.amountKhr === null ? money(p.amountMinor) : riel(p.amountKhr)}`)
   if (payments.length) lines.push(payments.join(' · '))
   const givenBack = summary.refunds.byMethod.filter(r => r.orders).map(r => `${returnLabel(r.method)} −${money(r.amountMinor)}`)
@@ -78,7 +79,7 @@ export function summaryMessage(summary: ReportSummary, title = 'Summary'): strin
 /** How many items a message lists; the rest are in the CSV or the portal. */
 export const MESSAGE_ITEMS = 15
 
-export function itemsMessage(report: ReportContext, rows: ItemSalesRow[], query: Pick<ItemSalesQuery, 'search' | 'categoryId'>, categoryName: string | null, attached: boolean): string {
+export function itemsMessage(report: ReportContext, rows: ItemSalesRow[], query: Pick<ItemSalesQuery, 'search' | 'categoryId'>, categoryName: string | null, attached: boolean, freeDrinks: ItemSalesReport['freeDrinks'] = null): string {
   const filters = [categoryName, query.search && `“${query.search}”`].filter(Boolean) as string[]
   const lines = [
     `<b>Sales by item · ${esc(report.branch.name)}</b>`,
@@ -95,7 +96,8 @@ export function itemsMessage(report: ReportContext, rows: ItemSalesRow[], query:
     const quantity = rows.reduce((sum, row) => sum + row.quantity, 0)
     const sales = rows.reduce((sum, row) => sum + row.salesMinor, 0)
     const refunded = rows.reduce((sum, row) => sum + row.refundedMinor, 0)
-    lines.push('', `Totals for ${rows.length} ${rows.length === 1 ? 'item' : 'items'}: ${count(quantity)} sold · <b>${money(sales)}</b>${refunded ? ` · refunded −${money(refunded)}` : ''}`)
+    const free = freeDrinks?.paid.count ? `Free drinks: ${count(freeDrinks.paid.count)} · −${money(freeDrinks.paid.amountMinor)}` : null
+    lines.push('', `Totals for ${rows.length} ${rows.length === 1 ? 'item' : 'items'}: ${count(quantity)} sold · <b>${money(sales)}</b>${refunded ? ` · refunded −${money(refunded)}` : ''}`, ...(free ? [free] : []))
   }
   lines.push('', `<i>${asOfLine(report)}</i>`)
   return lines.join('\n')

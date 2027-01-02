@@ -3,6 +3,7 @@ import type { Db } from '#server/utils/batch'
 import { isStaleWrite, isUniqueViolation, requireOneChange } from '#server/utils/batch'
 import { log } from '#server/utils/log'
 import { auditStatement } from '#server/features/platform'
+import { orderCancelled } from './order-stamps'
 import * as repo from './orders.repository'
 
 /**
@@ -34,6 +35,7 @@ export async function expireUnpaidOrders(db: Db, now = new Date()): Promise<Expi
         repo.transitionStatement(db, { tenantId: order.tenantId, orderId: order.id, fromStatus: 'awaiting_payment', toStatus: 'cancelled', version: order.version, at: now }),
         requireOneChange(db),
         repo.eventStatement(db, { tenantId: order.tenantId, orderId: order.id, toVersion: order.version + 1, actorId: null, fromStatus: 'awaiting_payment', toStatus: 'cancelled', note: EXPIRY_NOTE, at: now }),
+        ...orderCancelled(db, order, now),
         auditStatement(db, { userId: null, tenantId: order.tenantId }, { action: 'orders.order.expire', targetType: 'order', targetId: order.id, branchId: order.branchId, metadata: { from: 'awaiting_payment', to: 'cancelled' } }),
       ])
       report.expired++

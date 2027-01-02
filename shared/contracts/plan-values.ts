@@ -12,7 +12,7 @@ export const MAX_BRANCHES = 10
 export const PLAN_IDS = ['free', 'regular', 'business'] as const
 export type PlanId = typeof PLAN_IDS[number]
 
-export const PLAN_FEATURES = ['promotions', 'telegramAlerts', 'fullReports'] as const
+export const PLAN_FEATURES = ['promotions', 'stampCard', 'telegramAlerts', 'fullReports'] as const
 export type PlanFeature = typeof PLAN_FEATURES[number]
 
 export interface Plan {

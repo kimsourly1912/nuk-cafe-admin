@@ -525,7 +525,7 @@ describe('placing an order', () => {
 
     // The guest's orders are theirs on this device, said so on Orders.
     await page.goto(url('/c/nuk/orders'), { waitUntil: 'hydration' })
-    await page.getByText('Orders on this phone.').waitFor({ timeout: 8000 })
+    await page.getByText('Orders on this device.').waitFor({ timeout: 8000 })
     await page.locator(`a[href="${orderPath}"]`).first().waitFor({ timeout: 8000 })
     expect(problems).toEqual([])
   })

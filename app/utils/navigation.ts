@@ -15,6 +15,7 @@ import { promotionsNavigation } from '~/features/promotions'
 import { reportsNavigation } from '~/features/reports'
 import { sampleDataNavigation } from '~/features/sample-data'
 import { staffNavigation } from '~/features/staff'
+import { stampsNavigation } from '~/features/stamps'
 import { supportNavigation } from '~/features/support'
 
 /**
@@ -39,6 +40,7 @@ export function navigationItems(options: { sampleData: boolean, studio: boolean,
     [
       { label: 'Marketing', type: 'label' },
       promotionsNavigation,
+      stampsNavigation,
       marketingNavigation,
       ...(options.menuStudio ? [menuDesignsNavigation] : []),
     ],

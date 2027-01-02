@@ -85,6 +85,13 @@ const tooPale = (page: Page) => page.evaluate(async () => {
     borders++
     say(`border of ${element.getAttribute('aria-label') ?? (element.textContent!.trim().slice(0, 30) || element.tagName)}`, contrast(over(read(edge), back), back), 3)
   }
+  // A switch has no border: its track is what shows it, on and off.
+  for (const element of document.querySelectorAll('[role="switch"]')) {
+    if (!seen(element) || off(element)) continue
+    const back = behind(element.parentElement)
+    borders++
+    say(`track of ${element.getAttribute('aria-label')}, ${element.getAttribute('aria-checked') === 'true' ? 'on' : 'off'}`, contrast(over(read(getComputedStyle(element).backgroundColor), back), back), 3)
+  }
   return { found: [...new Set(found)], texts, borders }
 })
 
@@ -156,7 +163,7 @@ for (const mode of ['light', 'dark'] as const) {
         }
         await page.unroute(`**/api/c/nuk/shop/orders/${order.id}`)
         await go('/c/nuk/orders')
-        await page.getByText('Orders on this phone.').waitFor()
+        await page.getByText('Orders on this device.').waitFor()
         await check('Orders', { texts: 5 })
         await go('/c/nuk/account')
         await page.getByRole('link', { name: 'Create account' }).waitFor()
@@ -164,6 +171,52 @@ for (const mode of ['light', 'dark'] as const) {
         await page.context().close()
       })
     }
+
+    it('the stamp card: a guest\'s offer, stamps on it, and a free drink waiting (D348)', async () => {
+      const house = seed.stampHouse
+      const page = await createPage(undefined, { viewport: { width: 390, height: 900 }, colorScheme: mode })
+      await asNewVisitor(page)
+      await page.addInitScript(value => localStorage.setItem('nuxt-color-mode', value), mode)
+      const card = page.getByRole('region', { name: 'Stamp card' })
+      async function check(state: string) {
+        await page.waitForTimeout(350)
+        const { found, texts } = await tooPale(page)
+        expect(found, state).toEqual([])
+        expect(texts, state).toBeGreaterThan(8)
+      }
+      await page.goto(url(`/c/${house.slug}/orders`), { waitUntil: 'hydration' })
+      await card.getByText('Buy 10 drinks, get 1 free').waitFor()
+      await check('offer')
+
+      await card.getByRole('link', { name: 'Sign in to start' }).click()
+      await page.getByLabel('Email').fill(house.collectors[0]!.email)
+      await page.getByLabel('Password', { exact: true }).fill(house.collectors[0]!.password)
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+      await page.waitForURL(u => u.pathname === `/c/${house.slug}/orders`)
+      for (const [stamps, freeDrinks, text] of [[6, 0, '4 more for a free drink'], [2, 1, 'Your next drink is free']] as const) {
+        await page.route('**/shop/stamps**', route => route.fulfill({ json: { goal: 10, maxValueMinor: 350, stamps, freeDrinks, orderStamps: 0 } }))
+        await page.reload({ waitUntil: 'domcontentloaded' })
+        await card.getByText(text).waitFor()
+        await check(text)
+      }
+
+      // Your order: the free drink's row, off and on.
+      await page.route('**/public/checkout/quote', async (route) => {
+        const { useFreeDrink, ...body } = route.request().postDataJSON()
+        const quote = await (await route.fetch({ postData: JSON.stringify(body) })).json()
+        await route.fulfill({ json: { ...quote, totalMinor: quote.totalMinor - (useFreeDrink ? 300 : 0), freeDrink: { amountMinor: 300, used: Boolean(useFreeDrink) } } })
+      })
+      await page.goto(url(`/c/${house.slug}`), { waitUntil: 'hydration' })
+      await page.getByRole('button', { name: `Add ${house.itemName} to order` }).filter({ visible: true }).first().click()
+      await page.goto(url(`/c/${house.slug}/checkout`), { waitUntil: 'hydration' })
+      const toggle = page.getByRole('switch', { name: 'Use my free drink' })
+      await toggle.waitFor()
+      await check('a free drink to use')
+      await toggle.click()
+      await page.getByText('−$3.00').filter({ visible: true }).first().waitFor()
+      await check('a free drink used')
+      await page.context().close()
+    })
 
     it('a price that changed, an item sold out since, and a promotion', async () => {
       const menu = await (await fetch(url(`/api/c/nuk/public/menu?branchId=${seed.openBranchId}`))).json() as PublicMenu

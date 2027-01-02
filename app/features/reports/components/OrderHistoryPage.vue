@@ -317,7 +317,13 @@ const zone = computed(() => data.value?.branch.timeZone ?? branch.value?.timeZon
                       />
                     </span>
                   </span>
-                  <span class="shrink-0 font-medium text-highlighted tabular-nums">{{ formatMinor(order.totalMinor) }}</span>
+                  <span class="shrink-0 text-right tabular-nums">
+                    <span class="block font-medium text-highlighted">{{ formatMinor(order.totalMinor) }}</span>
+                    <span
+                      v-if="order.freeDrinkMinor != null"
+                      class="block text-xs font-normal text-success"
+                    >Free drink −{{ formatMinor(order.freeDrinkMinor) }}</span>
+                  </span>
                 </span>
               </UButton>
             </li>
@@ -391,6 +397,10 @@ const zone = computed(() => data.value?.branch.timeZone ?? branch.value?.timeZon
             </template>
             <template #totalMinor-cell="{ row }">
               {{ formatMinor(row.original.totalMinor) }}
+              <span
+                v-if="row.original.freeDrinkMinor != null"
+                class="block text-xs text-success"
+              >Free drink −{{ formatMinor(row.original.freeDrinkMinor) }}</span>
             </template>
           </UTable>
 

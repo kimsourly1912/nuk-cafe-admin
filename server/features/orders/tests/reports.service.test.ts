@@ -511,7 +511,7 @@ describe('CSV (8.1b, D111)', () => {
     const orders = await orderHistoryExport(db, TEST_TENANT, parseInput(orderHistoryQuerySchema, { branchId, from: MON, to: MON, pageSize: '2', sort: 'number', direction: 'asc' }))
     const orderLines = orders.csv.trimEnd().split('\r\n')
     expect(orderLines).toHaveLength(1 + 7)
-    expect(orderLines[1]).toBe('001,2026-09-28,2026-09-28 09:00,Pickup,,Paid,Cash USD,Preparing,8.75')
+    expect(orderLines[1]).toBe('001,2026-09-28,2026-09-28 09:00,Pickup,,Paid,Cash USD,Preparing,8.75,')
     expect(orders.filename).toBe('riverside-2026-09-28-orders.csv')
     const summary = await summaryExport(db, TEST_TENANT, period(TUE), at(TUE, '12:00'))
     expect(summary.csv).toContain('Sales,Refunds,1,-8.75,')

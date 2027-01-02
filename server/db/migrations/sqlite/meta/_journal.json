@@ -554,6 +554,13 @@
       "when": 1798888728131,
       "tag": "0078_menu_designs",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "6",
+      "when": 1798893326158,
+      "tag": "0079_stamp_card",
+      "breakpoints": true
     }
   ]
 }

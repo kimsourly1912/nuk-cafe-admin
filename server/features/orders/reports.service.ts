@@ -93,7 +93,7 @@ async function summaryOf(db: Db, ctx: Context, query: ReportPeriodQuery, now: Da
   if (includesToday) previous.end = sameTimeDaysBefore(now, daysBetween(query.from, query.to) + 1, ctx.branch.timeZone)
   const dates = { tenantId, branchId: ctx.branch.id, from: query.from, to: query.to }
 
-  const { payments, refunds: returned, previousPaidSalesMinor, paidItems, placed, cancelled, current } = await repo.summaryRows(
+  const { payments, refunds: returned, previousPaidSalesMinor, paidItems, placed, cancelled, current, freeDrinks } = await repo.summaryRows(
     db, ctx.range, paymentWindows(query, ctx.branch.timeZone), { tenantId, branchId: ctx.branch.id, ...previous }, dates, includesToday ? now : null,
   )
 
@@ -124,21 +124,26 @@ async function summaryOf(db: Db, ctx: Context, query: ReportPeriodQuery, now: Da
     bestSellers: bestSellers(itemSalesRows(paidItems, []), REPORT_BEST_SELLERS),
     cancelledUnpaid: { customer: cancelledBy('customer'), cafe: cancelledBy('cafe'), system: cancelledBy('system') },
     ordersPlaced: placed,
+    freeDrinks,
     current: current ? { awaitingPayment: currentOf('awaiting_payment'), preparing: currentOf('preparing'), ready: currentOf('ready') } : null,
   }
 }
+
+/** A free drink belongs to an order, not to an item: its row stands only under every item. */
+const unfiltered = (query: ItemSalesQuery) => !query.search && !query.categoryId
 
 /** Sales by item: paid line totals and refunded ones per item, filtered, sorted, a page of them. */
 export async function itemSalesReport(db: Db, tenantId: string, query: ItemSalesQuery, now = new Date()): Promise<ItemSalesReport> {
   const ctx = await context(db, tenantId, query, now)
   await requirePeriodInPlan(db, ctx, 0, now)
-  const [paid, refunded] = await repo.itemSalesSnapshot(db, ctx.range)
+  const { paid, refunded, freeDrinks } = await repo.itemSalesSnapshot(db, ctx.range)
   const all = itemSalesRows(paid, refunded)
   const { rows, totals } = itemSalesTable(all, query)
   return {
     ...reportContext(ctx),
     ...slicePage(rows, query),
     totals,
+    freeDrinks: unfiltered(query) ? freeDrinks : null,
     categories: categoriesOf(all),
   }
 }
@@ -152,6 +157,7 @@ const historyRow = (row: repo.HistoryRow): OrderHistoryRow => ({
   tableLabel: row.tableLabel,
   payment: { state: paymentState(row.status, row.paymentId ? { returnedAt: row.returnedAt } : null), method: row.method },
   status: row.status,
+  freeDrinkMinor: row.freeDrinkMinor,
   totalMinor: row.totalMinor,
   madeAtCounter: row.placedBy !== null,
 })
@@ -188,6 +194,7 @@ export async function orderHistoryDetail(db: Db, tenantId: string, id: string, o
     madeAtCounter: order.placedBy !== null,
     status: order.status,
     version: order.version,
+    freeDrinkMinor: order.freeDrinkMinor,
     totalMinor: order.totalMinor,
     note: order.note,
     lines: lines.map(line => ({
@@ -245,9 +252,9 @@ export async function summaryExport(db: Db, tenantId: string, query: ReportPerio
 
 export async function itemSalesExport(db: Db, tenantId: string, query: ItemSalesQuery, now = new Date()): Promise<CsvFile> {
   const ctx = await context(db, tenantId, query, now)
-  const [paid, refunded] = await repo.itemSalesSnapshot(db, ctx.range)
+  const { paid, refunded, freeDrinks } = await repo.itemSalesSnapshot(db, ctx.range)
   const { rows } = itemSalesTable(itemSalesRows(paid, refunded), query)
-  return { filename: csvFilename(ctx.branch.name, query, 'items'), csv: itemsCsv(rows) }
+  return { filename: csvFilename(ctx.branch.name, query, 'items'), csv: itemsCsv(rows, unfiltered(query) ? freeDrinks : null) }
 }
 
 export async function orderHistoryExport(db: Db, tenantId: string, query: OrderHistoryQuery, now = new Date()): Promise<CsvFile> {
@@ -305,16 +312,16 @@ export async function reportMessage(db: Db, tenantId: string, input: ReportMessa
   }
   const query = parseInput(itemSalesQuerySchema, input.query)
   const ctx = await context(db, tenantId, query, now)
-  const [paid, refunded] = await repo.itemSalesSnapshot(db, ctx.range)
+  const { paid, refunded, freeDrinks } = await repo.itemSalesSnapshot(db, ctx.range)
   const all = itemSalesRows(paid, refunded)
   const { rows } = itemSalesTable(all, query)
   const categoryName = query.categoryId ? categoriesOf(all).find(c => c.id === query.categoryId)?.name ?? null : null
-  const html = itemsMessage(reportContext(ctx), rows, query, categoryName, options.attachCsv)
+  const html = itemsMessage(reportContext(ctx), rows, query, categoryName, options.attachCsv, unfiltered(query) ? freeDrinks : null)
   return {
     subject: `Sales by item · ${periodText(query)}`,
     html,
     text: plainText(html),
-    csv: options.attachCsv ? { filename: csvFilename(ctx.branch.name, query, 'items'), csv: itemsCsv(rows) } : null,
+    csv: options.attachCsv ? { filename: csvFilename(ctx.branch.name, query, 'items'), csv: itemsCsv(rows, unfiltered(query) ? freeDrinks : null) } : null,
     audit: { report: 'items', branchId: query.branchId, from: query.from, to: query.to },
   }
 }

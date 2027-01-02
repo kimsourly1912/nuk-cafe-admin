@@ -2,7 +2,8 @@
 /**
  * `/orders/<id>`, the customer's order (step 6.2b, D100), tracked (step 6.5b, D114), as a voucher in
  * one centered column at every width (D343): the steps on top, the ticket (`OrderVoucher`: the number,
- * one sentence for now, the time left to pay, the order), then Telegram, the owner's refund if there was
+ * one sentence for now, the time left to pay, the order), the stamp card once it's picked up (D348), then
+ * Telegram, the owner's refund if there was
  * one (D234), Order again once it's over, and a quiet Cancel order while unpaid (a confirm sheet). Ready
  * also says "Ready: 042" as the tab title and plays one sound (D345).
  *
@@ -21,6 +22,7 @@ import { formatPickupNumber, isInProgress, refundText } from '../utils/order'
 import CancelOrderSheet from './CancelOrderSheet.vue'
 import OrderReadyTelegram from './OrderReadyTelegram.vue'
 import OrdersPausedNote from './OrdersPausedNote.vue'
+import OrderStampCard from './OrderStampCard.vue'
 import OrderTracker from './OrderTracker.vue'
 import OrderVoucher from './OrderVoucher.vue'
 
@@ -150,6 +152,11 @@ const { reorder, reordering } = useReorder()
         <OrderVoucher
           :order="order"
           :now="now + serverOffset"
+        />
+        <OrderStampCard
+          v-if="order.status === 'completed'"
+          :key="order.id"
+          :order="order"
         />
         <OrderReadyTelegram
           v-if="order.status !== 'cancelled'"

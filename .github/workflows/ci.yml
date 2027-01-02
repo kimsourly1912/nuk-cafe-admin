@@ -85,11 +85,12 @@ jobs:
   # A private repository's runner has 2 cores, so Vitest ran the e2e files one after another
   # Six shards run on separate runners, each building once (D56). Runs 609 and 610
   # reached the 15-minute limit with 3/4 shards; six leaves measured setup headroom.
+  # Shard 6 (the counter) still ran out of 15 minutes on #486, slow and not stuck, so 20.
   e2e:
     name: e2e (${{ matrix.shard }}/6)
     if: github.event_name != 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       # Every shard reports, so one failure doesn't hide another.
       fail-fast: false

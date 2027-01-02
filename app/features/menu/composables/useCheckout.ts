@@ -1,14 +1,19 @@
 import { refDebounced, useIntervalFn } from '@vueuse/core'
 import type { CheckoutQuote, Order, PlaceOrderInput } from '#shared/contracts/orders'
+import { FREE_DRINK_GONE } from '#shared/contracts/stamp-values'
 import { UNNAMED_GUEST } from '#shared/contracts/order-values'
 import { trimInvisible } from '#shared/utils/text'
 import { useAccountActions, useCustomerAccount } from '~/features/account'
+import { useStampCard } from '~/features/stamps'
 import type { CheckoutFailure, PriceChange } from '../utils/checkout'
 import { checkoutRetrySeconds, orderLines, placeFailure, priceChange } from '../utils/checkout'
 import { shouldAskTable } from '../utils/table'
 import { checkoutFingerprint, useCheckoutAttempt } from './useCheckoutAttempt'
 import { useOrderSource } from './useOrderSource'
 import { useCart, useOrderingStatus, useShopBranch, useTableContext } from './useShopMenu'
+
+/** As the server says it (`FREE_DRINK_GONE`), when the page finds out first. */
+const FREE_DRINK_GONE_TEXT = 'Your free drink can\'t be used in this order now. Your cart is still here.'
 
 /** How long the order must stay unchanged before it is priced again. */
 const QUOTE_SETTLE_MS = 400
@@ -32,6 +37,10 @@ const QUOTE_SETTLE_MS = 400
  *   up before the answer is known: the order may already be at the counter.
  * - **Without an account** (D156): placing signs this browser in as a guest first. No name is sent
  *   (D345), except to retry an order a page from before sent with one (`placementInputs`).
+ *
+ * - **The free drink** (D348): offered only when the customer has one and the quote found a drink for it.
+ *   Off until they turn it on; the request says only "use it". When it is gone, it says so, turns off and
+ *   keeps the order.
  *
  * Placing keeps its own `placing` state, like the account forms (D97): its failures are shown on
  * the page, next to the order, never as a toast.
@@ -57,8 +66,24 @@ export function useCheckout() {
   /** Scanned hours ago (D338): no order for it until the customer says they're still there. */
   const askTable = computed(() => Boolean(tableHere.value && shouldAskTable(tableHere.value, tableClock.value)))
 
+  const { account, guest, userId, known, error: accountError, refresh: refreshAccount } = useCustomerAccount()
+  const attempt = useCheckoutAttempt()
+  const stampCard = useStampCard({ customer: () => (account.value ? userId.value : undefined), offer: false })
+  // An order without an answer may hold the free drink itself: trying it again still asks for it.
+  const hasFreeDrink = computed(() => Boolean(account.value && (stampCard.data.value?.freeDrinks || attempt.usedFreeDrink(branchId.value))))
+  const wantsFreeDrink = ref(false)
+  watch(branchId, (id) => {
+    wantsFreeDrink.value = attempt.usedFreeDrink(id)
+  }, { immediate: true, flush: 'sync' })
+  const usesFreeDrink = computed(() => hasFreeDrink.value && wantsFreeDrink.value)
+
   const quoteBody = computed(() => (branchId.value && cart.lines.value.length
-    ? { branchId: branchId.value, lines: orderLines(cart.lines.value, { withNotes: false }) }
+    ? {
+        branchId: branchId.value,
+        lines: orderLines(cart.lines.value, { withNotes: false }),
+        // `false` asks what it would take off.
+        ...(hasFreeDrink.value && { useFreeDrink: wantsFreeDrink.value }),
+      }
     : null))
   const quoteKey = computed(() => JSON.stringify(quoteBody.value))
   // Tapping + or − several times asks once, after the last tap. The first quote (the cart just
@@ -71,6 +96,10 @@ export function useCheckout() {
   watch(quoteKey, (next) => {
     if (next === 'null' || settledKey.value === 'null') settledKey.value = next
   })
+  // The switch is one tap, not several: it asks at once.
+  watch([hasFreeDrink, wantsFreeDrink], () => {
+    settledKey.value = quoteKey.value
+  }, { flush: 'sync' })
   /** The order changed and its new quote hasn't been asked for yet. */
   const quoteSettling = computed(() => quoteKey.value !== settledKey.value)
   const quoteQuery = useApiQuery(
@@ -102,12 +131,12 @@ export function useCheckout() {
         tableToken: tableHere.value?.token ?? null,
         lines: orderLines(cart.lines.value, { withNotes: true }),
         ...(trimInvisible(cart.note.value) && { note: trimInvisible(cart.note.value) }),
+        ...(usesFreeDrink.value && { useFreeDrink: true as const }),
       }
     : null))
   const nuxtApp = useNuxtApp()
   const identity = useSessionIdentity()
   const assertMounted = useAuthCompletion()
-  const attempt = useCheckoutAttempt()
   const placing = ref(false)
   /** The order was placed and the page is moving on to it. */
   const placed = ref(false)
@@ -116,6 +145,19 @@ export function useCheckout() {
   watch(quoteQuery.data, (result) => {
     if (failure.value?.untilOrderable && result?.quote.orderable && result.key === quoteKey.value) failure.value = null
   })
+  /** What the free drink takes off this order; `null` without one to use, or a drink to use it on. */
+  const freeDrink = computed(() => (hasFreeDrink.value ? quote.data.value?.freeDrink ?? null : null))
+  // No chosen drink is left in the order, or the card is off: the switch went, so the wish does too.
+  watch(quoteQuery.data, (result) => {
+    if (result?.key === quoteKey.value && !result.quote.freeDrink && !attempt.usedFreeDrink(branchId.value)) wantsFreeDrink.value = false
+  })
+  // Used meanwhile on another phone, and read again before the order was sent.
+  watch(hasFreeDrink, (has) => {
+    if (has || !wantsFreeDrink.value || placing.value || placed.value || !account.value) return
+    wantsFreeDrink.value = false
+    failure.value = { kind: 'requote', message: FREE_DRINK_GONE_TEXT }
+  })
+
   const waitUntil = ref(0)
   const quoteWaitUntil = ref(0)
   const now = ref(0)
@@ -139,7 +181,6 @@ export function useCheckout() {
     if (quoteWaitSeconds.value) resume()
   })
 
-  const { account, guest, userId, known, error: accountError, refresh: refreshAccount } = useCustomerAccount()
   const { signInAsGuest } = useAccountActions()
   const orderSource = useOrderSource()
 
@@ -207,6 +248,7 @@ export function useCheckout() {
     pause()
     placed.value = false
     approvedReplacement.value = undefined
+    wantsFreeDrink.value = false
     // A quote on its way was dropped with the old session, and signed out nothing else asks again.
     void quoteQuery.refresh()
   })
@@ -320,6 +362,7 @@ export function useCheckout() {
       // After the cart: once nothing is pending, an order kept from before D345 changes its form.
       attempt.clear(sentKey)
       orderSource.clear()
+      if (pendingBody.useFreeDrink) void nuxtApp.runWithContext(() => invalidate('stamps'))
       return order
     }
     catch (error) {
@@ -332,6 +375,10 @@ export function useCheckout() {
       }
       // A limit or conflict can happen when checking an earlier placement.
       if (sentKey && !['retry', 'rateLimit', 'keyConflict'].includes(failure.value.kind)) attempt.clear(sentKey)
+      if (ApiError.from(error).code === FREE_DRINK_GONE) {
+        wantsFreeDrink.value = false
+        void stampCard.refresh()
+      }
       if (failure.value.kind === 'requote') await quote.refresh()
       // The session ended: read it again, so placing again starts a new one.
       if (failure.value?.kind === 'signIn') await nuxtApp.runWithContext(() => invalidate('account'))
@@ -360,6 +407,8 @@ export function useCheckout() {
     placementRecovery,
     approveNewPlacement,
     change,
+    freeDrink,
+    wantsFreeDrink,
     placing,
     placed,
     failure,

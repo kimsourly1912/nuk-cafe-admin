@@ -9,7 +9,7 @@ import { auditStatement, outboxStatement } from '#server/features/platform'
 import type { OrderCommand, OrderStep } from './commands'
 import { paymentClock } from './checkout.repository'
 import { runOrderCommand } from './commands'
-import { exchangeRateChanged, exchangeRateStale, noExchangeRate, orderChanged, orderNotCancellable, orderNotFound, ownOrderPayment, paymentExpired, returnMethodInvalid } from './orders.errors'
+import { exchangeRateChanged, exchangeRateStale, noExchangeRate, nothingToPay, orderChanged, orderNotCancellable, orderNotFound, ownOrderPayment, paymentExpired, returnMethodInvalid } from './orders.errors'
 import { finishRecoveryStatement } from './khqr-recovery.repository'
 import { requireOrderCharge } from './khqr.service'
 import { ORDER_EVENTS } from './orders.events'
@@ -17,6 +17,7 @@ import * as repo from './orders.repository'
 import * as reportsRepo from './reports.repository'
 import { businessDateAt, shownName } from './reports.rules'
 import { toOrderLine } from './order-lines'
+import { orderCancelled, orderCompleted } from './order-stamps'
 
 /**
  * The counter (docs/server/data-model.md → Orders & payment, step 6.3, D101): the branch's queue
@@ -47,6 +48,7 @@ const toCounterOrder = (row: repo.OrderRow, lines: Awaited<ReturnType<typeof rep
   madeAtCounter: row.placedBy !== null,
   note: row.note,
   lines: lines.map(toOrderLine),
+  freeDrinkMinor: row.freeDrinkMinor,
   totalMinor: row.totalMinor,
   placedAt: toIso(row.placedAt),
   paymentDueAt: toIso(row.paymentDueAt),
@@ -205,6 +207,8 @@ export async function payOrder(db: Db, actor: BranchActor, orderId: string, inpu
     // arrivals go through `recordCheckedKhqrPayment`, which the money itself verifies.
     if (order.customerId === actor.userId) throw ownOrderPayment()
     if (order.paymentDueAt.getTime() <= now.getTime()) throw paymentExpired()
+    // A free drink can be the whole order (D348): the cashier confirms it as cash, and there is no QR for nothing.
+    if (order.totalMinor === 0 && input.method === 'khqr') throw nothingToPay()
     const rateGuard = input.method === 'cash_khr' ? await repo.captureExchangeRateGuard(db, actor.tenantId, clock.now) : undefined
     const rate = input.method === 'cash_khr' ? await repo.currentRate(db, actor.tenantId, await clock.readNow()) : undefined
     if (input.method === 'cash_khr') {
@@ -287,11 +291,11 @@ export async function markOrderReady(db: Db, actor: BranchActor, orderId: string
   })
 }
 
-/** Ready → completed, handed to the customer (`order: ['complete']`). Points are earned here in 7.1. */
+/** Ready → completed, handed to the customer (`order: ['complete']`), who gets the order's stamps (D348). */
 export async function completeOrder(db: Db, actor: BranchActor, orderId: string, input: CounterCommandInput, key: string, now = new Date()): Promise<CounterOrder> {
   return runCommand(db, actor, orderId, key, { operation: 'complete', input, request: input, now }, (order) => {
     requireStatus(order, ['ready'])
-    return { to: 'completed' }
+    return { to: 'completed', statements: orderCompleted(db, order, now) }
   })
 }
 
@@ -309,9 +313,12 @@ export async function cancelOrderAtCounter(db: Db, actor: BranchActor, orderId: 
     return {
       to: 'cancelled',
       reason: { reason: input.reason, note: input.note },
-      statements: input.returnMethod
-        ? [repo.returnPaymentStatement(db, actor.tenantId, orderId, { returnMethod: input.returnMethod, returnedBy: actor.userId, returnedAt: now }), requireOneChange(db)]
-        : [],
+      statements: [
+        ...(input.returnMethod
+          ? [repo.returnPaymentStatement(db, actor.tenantId, orderId, { returnMethod: input.returnMethod, returnedBy: actor.userId, returnedAt: now }), requireOneChange(db)]
+          : []),
+        ...orderCancelled(db, order, now),
+      ],
       metadata: { reason: input.reason, returnMethod: input.returnMethod },
     }
   })

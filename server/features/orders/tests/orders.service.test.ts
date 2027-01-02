@@ -133,6 +133,7 @@ describe('placing an order', () => {
         { itemId: bread.id, variationId: bread.variations[0]!.id, itemName: 'Banana Bread', detail: '', modifiers: [], unitPriceMinor: 250, quantity: 1, totalMinor: 250, note: null, regularUnitPriceMinor: null, promotion: null },
       ],
       subtotalMinor: 1000,
+      freeDrinkMinor: null,
       totalMinor: 1000,
       currency: 'USD',
       placedAt: '2026-09-28T05:00:00.000Z',

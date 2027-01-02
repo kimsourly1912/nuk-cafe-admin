@@ -22,6 +22,8 @@ const NEEDS_PLAN: Record<string, PlanNeed> = Object.fromEntries([
     'admin.promotions.create', 'admin.promotions.update', 'admin.promotions.publish', 'admin.promotions.results', 'admin.promotions.posts.create',
     'admin.marketing.channels.links.create', 'admin.marketing.channels.links.confirm', 'admin.marketing.posts.retry',
   ].map(name => [name, { feature: 'promotions' }]),
+  // Its customer routes answer `null` instead: a page that shows the card never fails for the plan.
+  ['admin.stamps.update', { feature: 'stampCard' }],
   // The pages (not `csv`, `destinations`, `telegramPreview` or `send`) are refused for other dates only.
   ...[
     'admin.reports.csv.summary', 'admin.reports.csv.items', 'admin.reports.csv.orders', 'admin.reports.destinations',
@@ -37,7 +39,7 @@ const NEEDS_PLAN: Record<string, PlanNeed> = Object.fromEntries([
 
 /** Reviewed: works on every plan. Finishing, paying, cancelling and refunding an order always does. */
 const EVERY_PLAN = [
-  'public.branches.list', 'public.branches.explore', 'public.menu.get', 'public.checkout.quote', 'shop.me.get', 'shop.orders.list',
+  'public.branches.list', 'public.branches.explore', 'public.menu.get', 'public.checkout.quote', 'public.stamps.get', 'shop.me.get', 'shop.stamps.get', 'admin.stamps.get', 'shop.orders.list',
   'shop.orders.place', 'shop.orders.get', 'shop.orders.cancel', 'shop.orders.telegram.status', 'shop.orders.telegram.link', 'counter.session.get',
   'counter.orders.queue', 'counter.orders.finished', 'counter.orders.tables', 'counter.orders.create', 'counter.orders.get', 'counter.orders.history', 'counter.orders.ready',
   'counter.orders.complete', 'counter.orders.pay', 'counter.orders.cancel', 'counter.orders.khqr.create', 'counter.orders.khqr.check',

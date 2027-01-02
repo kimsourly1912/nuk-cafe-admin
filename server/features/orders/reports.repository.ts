@@ -3,7 +3,7 @@ import type { SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import type { OrderSource } from '#shared/contracts/marketing'
 import type { CancelReason, OrderStatus, OrderType, PaymentMethod } from '#shared/contracts/orders'
-import type { OrderHistoryQuery } from '#shared/contracts/reports'
+import type { FreeDrinkTotal, OrderHistoryQuery } from '#shared/contracts/reports'
 import { user } from '#server/db/tables'
 import type { Db } from '#server/utils/batch'
 import { firstRow, inTenant, readPage } from '#server/utils/query'
@@ -82,6 +82,16 @@ function itemTotalsQuery(db: Db, range: Range, at: 'collected' | 'returned') {
     .groupBy(orderLines.itemId)
 }
 
+/** Free drinks on the orders paid (or whose money went back) in `[start, end)`: how many, and what they took off (D348). */
+function freeDrinksQuery(db: Db, range: Range, at: 'collected' | 'returned') {
+  const time = at === 'collected' ? counterPayments.collectedAt : counterPayments.returnedAt
+  return db.select({ count: count(orders.freeDrinkMinor), amountMinor: sql<number>`coalesce(sum(${orders.freeDrinkMinor}), 0)` })
+    .from(counterPayments)
+    .innerJoin(orders, and(eq(orders.tenantId, counterPayments.tenantId), eq(orders.id, counterPayments.orderId)))
+    .where(inTenant(counterPayments, range.tenantId, eq(counterPayments.branchId, range.branchId), gte(time, range.start), lt(time, range.end)))
+}
+const NO_FREE_DRINKS: FreeDrinkTotal = { count: 0, amountMinor: 0 }
+
 /** A cafe's branch and business dates `from`–`to`, both included. */
 export interface DateRange { tenantId: string, branchId: string, from: string, to: string }
 const placedIn = (range: DateRange) => inTenant(orders, range.tenantId, eq(orders.branchId, range.branchId), gte(orders.businessDate, range.from), lte(orders.businessDate, range.to))
@@ -118,7 +128,7 @@ function currentCountsQuery(db: Db, tenantId: string, branchId: string, now: Dat
 
 /** One transactional read of every monetary/count input to a summary. Uses the payment date indexes. */
 export async function summaryRows(db: Db, range: Range, windows: { start: number, end: number }[], previous: Range, dates: DateRange, currentAt: Date | null) {
-  const [payments, refunds, [previousPaid], paidItems, [placed], cancelled, current] = await db.batch([
+  const [payments, refunds, [previousPaid], paidItems, [placed], cancelled, current, [freeDrinks]] = await db.batch([
     paymentsCollectedQuery(db, range, windows),
     refundsReturnedQuery(db, range),
     paidSalesTotalQuery(db, previous),
@@ -126,13 +136,20 @@ export async function summaryRows(db: Db, range: Range, windows: { start: number
     ordersPlacedQuery(db, dates),
     cancelledUnpaidQuery(db, dates),
     currentCountsQuery(db, range.tenantId, range.branchId, currentAt ?? range.start, currentAt !== null),
+    freeDrinksQuery(db, range, 'collected'),
   ])
-  return { payments, refunds, previousPaidSalesMinor: previousPaid?.total ?? 0, paidItems, placed: placed?.n ?? 0, cancelled, current: currentAt ? current : null }
+  return { payments, refunds, previousPaidSalesMinor: previousPaid?.total ?? 0, paidItems, placed: placed?.n ?? 0, cancelled, current: currentAt ? current : null, freeDrinks: freeDrinks ?? NO_FREE_DRINKS }
 }
 
 /** Collected and returned item totals in one snapshot, shared by page, CSV and Telegram. */
-export async function itemSalesSnapshot(db: Db, range: Range): Promise<[ItemTotalsRow[], ItemTotalsRow[]]> {
-  return db.batch([itemTotalsQuery(db, range, 'collected'), itemTotalsQuery(db, range, 'returned')])
+export async function itemSalesSnapshot(db: Db, range: Range): Promise<{ paid: ItemTotalsRow[], refunded: ItemTotalsRow[], freeDrinks: { paid: FreeDrinkTotal, refunded: FreeDrinkTotal } }> {
+  const [paid, refunded, [freePaid], [freeRefunded]] = await db.batch([
+    itemTotalsQuery(db, range, 'collected'),
+    itemTotalsQuery(db, range, 'returned'),
+    freeDrinksQuery(db, range, 'collected'),
+    freeDrinksQuery(db, range, 'returned'),
+  ])
+  return { paid, refunded, freeDrinks: { paid: freePaid ?? NO_FREE_DRINKS, refunded: freeRefunded ?? NO_FREE_DRINKS } }
 }
 
 // --- Order history ---
@@ -145,6 +162,7 @@ export interface HistoryRow {
   orderType: OrderType
   tableLabel: string | null
   status: OrderStatus
+  freeDrinkMinor: number | null
   totalMinor: number
   method: PaymentMethod | null
   paymentId: string | null
@@ -190,6 +208,7 @@ export function orderHistory(db: Db, tenantId: string, query: OrderHistoryQuery)
     orderType: orders.orderType,
     tableLabel: orders.tableLabel,
     status: orders.status,
+    freeDrinkMinor: orders.freeDrinkMinor,
     totalMinor: orders.totalMinor,
     method: counterPayments.method,
     // Read in one D1 batch: the payment's id needs its own SQL name, or it replaces the order's (D170).
@@ -268,7 +287,7 @@ export async function orderDetailRows(db: Db, tenantId: string, orderId: string,
 /**
  * A promotion's results (M1, D163): the lines sold at its price on orders paid and not cancelled
  * (preparing, ready or completed) or refunded (a completed order keeps its status; its payment says
- * the money went back). Discount = (price before − price paid) × quantity, per line.
+ * the money went back). A free drink (D348) isn't in it: lines keep their own prices. Discount = (price before − price paid) × quantity, per line.
  */
 export async function promotionTotals(db: Db, tenantId: string, promotionId: string): Promise<{ orders: number, units: number, discountMinor: number, salesMinor: number, bySource: Record<OrderSource, number> }> {
   const row = await firstRow(db.select({

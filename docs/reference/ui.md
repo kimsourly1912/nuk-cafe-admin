@@ -119,7 +119,7 @@ The counter itself, Orders, Finished today, New order and Sold out. Control size
 The menu, Your order, an order, Orders, Account and the other pages a customer can open (`isCustomerPath`). `<html data-customer>` marks them, so their look is set once and the admin and the counter keep theirs. **Never restyle one of these pages with loose classes.**
 
 - **Where the look lives:** colors and radius as tokens under `html[data-customer]` in `app/assets/css/tailwind.css`; a component's shape as `in-data-customer:` classes in `app/app.config.ts`. Sizes stay Nuxt UI's (D81).
-- **Clear, not soft.** All text is at least 7:1 on what is behind it, what is off or sold out 4.5:1, and the borders of fields, choices and buttons 3:1, in light and dark. Only Nuxt UI's tokens and palette steps make this, never a new hex color. `test/e2e/customer-contrast.test.ts` measures what the browser painted: add a new screen or state there.
+- **Clear, not soft.** All text is at least 7:1 on what is behind it, what is off or sold out 4.5:1, and the borders of fields, choices and buttons and a switch's track 3:1, in light and dark. Only Nuxt UI's tokens and palette steps make this, never a new hex color. `test/e2e/customer-contrast.test.ts` measures what the browser painted: add a new screen or state there.
 - **Few words:** only what the customer needs to order. No second sentence that repeats the first, no count nobody uses, the total once.
 - **Nothing on the screen:** `<EmptyScreen>` ([ui-helpers](./ui-helpers.md#emptyscreen)), a drawing, a short title, one line and at most one button. Never an illustration of a page's own.
 - **An order line** is `OrderLine`, on Your order and in the card beside the menu: photo, name, choices, price, Edit only when there is something to choose, and the quantity, whose − is a bin at 1 and removes with Undo. One note for the whole order, never one on a line.
@@ -207,9 +207,10 @@ Alerts (`UAlert`, `variant="subtle"`) are for states that need action or explain
   | A sheet | up from 60% of its height in 260 ms while the page dims in 200, down in 180 | `tailwind.css` |
   | A removed line | folds in 200 ms, unfolds with Undo | `useFoldTransition` |
   | A quantity | one strip of digits glides in 280 ms, from where it is on quick taps | `<RollingNumber>` |
+  | New stamps on the stamp card (D348) | each drops from scale 2.4 in 360 ms, one every 380 ms, and the card gives 3px; once per order, when the card is on screen. With less motion they are simply there | `StampCard.vue` |
   | Something just added, placed or ready | pops or rises once | `glide`, `popFrames`, `animate-*` |
 
-  Less motion leaves only fades. What was only read from storage never animates (`personActed`). Tests: `test/e2e/customer-motion.test.ts`.
+  Less motion leaves only fades. What was only read from storage never animates (`personActed`). Tests: `test/e2e/customer-motion.test.ts`, `stamp-card.test.ts`.
 
 ## 12. Accessibility baseline (owner-directed: WCAG 2.2 AA minimum)
 

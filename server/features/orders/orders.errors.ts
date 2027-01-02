@@ -30,6 +30,7 @@ export const OrderErrorCodes = {
   /** Paid more than REFUND_DAYS ago (D233). */
   REFUND_TOO_LATE: 'REFUND_TOO_LATE',
   /** Cash in riel with no rate set by an admin. */
+  NOTHING_TO_PAY: 'NOTHING_TO_PAY',
   NO_EXCHANGE_RATE: 'NO_EXCHANGE_RATE',
   /** The riel rate changed since the screen showed the amount. */
   EXCHANGE_RATE_CHANGED: 'EXCHANGE_RATE_CHANGED',
@@ -122,6 +123,10 @@ export const refundTooLate = (days: number) =>
 
 export const reportPreviewChanged = () =>
   apiError(409, REPORT_PREVIEW_CHANGED, 'The report preview is out of date. Review an updated preview before sending.')
+
+/** A free drink covers the whole order (D348), or what's left rounds to no riel. */
+export const nothingToPay = () =>
+  apiError(409, OrderErrorCodes.NOTHING_TO_PAY, 'There is nothing to pay by KHQR. Confirm the order as cash.')
 
 export const noExchangeRate = () =>
   apiError(409, OrderErrorCodes.NO_EXCHANGE_RATE, 'No riel rate is set yet. An admin sets it on the Payments page; take dollars or KHQR meanwhile.')

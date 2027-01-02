@@ -30,7 +30,7 @@ import { useScrollSpy } from '../composables/useScrollSpy'
 import { FROM_EXPLORE_QUERY } from '../composables/useMenuHandoff'
 import { useOrderSource } from '../composables/useOrderSource'
 import type { CartLine } from '../utils/cart'
-import { quantityOfItem, resolveCart, simpleLine } from '../utils/cart'
+import { clearText, quantityOfItem, resolveCart, simpleLine } from '../utils/cart'
 import { hasChoices, menuItems, menuSections, searchMenu } from '../utils/menu'
 import { openingText, pausedText } from '../utils/opening'
 import MenuCategoryBar from './MenuCategoryBar.vue'
@@ -165,10 +165,9 @@ const quantityOf = (item: PublicMenuItem) => hasChoices(item)
 const confirm = useConfirm()
 
 async function clearOrder() {
-  const count = cart.value.count
   const ok = await confirm({
     title: 'Clear your order?',
-    description: `All ${pluralize(count, ['item', 'items'])} will be removed from your order.`,
+    description: clearText(cart.value.count),
     confirmLabel: 'Remove all',
     danger: true,
   })

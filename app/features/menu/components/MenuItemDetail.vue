@@ -220,7 +220,8 @@ function submit() {
             class="py-4 first:pt-0 last:pb-0"
           >
             <fieldset class="space-y-1">
-              <legend class="flex w-full items-center justify-between gap-2">
+              <!-- Room at the end for the X, which stays at the top while the groups scroll under it. -->
+              <legend class="flex w-full items-center justify-between gap-2 pe-10">
                 <span class="font-semibold text-highlighted">{{ set.name }}</span>
                 <UBadge
                   label="Required · choose 1"
@@ -261,7 +262,8 @@ function submit() {
               class="space-y-1 rounded-md outline-none"
               :aria-describedby="problemOf(group.id) ? `problem-${item.id}-${group.id}` : undefined"
             >
-              <legend class="flex w-full items-center justify-between gap-2">
+              <!-- Room at the end for the X, which stays at the top while the groups scroll under it. -->
+              <legend class="flex w-full items-center justify-between gap-2 pe-10">
                 <span class="font-semibold text-highlighted">{{ group.name }}</span>
                 <UBadge
                   :label="groupRule(group)"

@@ -58,6 +58,13 @@ defineProps<{
         <span class="shrink-0 tabular-nums text-highlighted">{{ formatMinor(line.totalMinor) }}</span>
       </li>
     </ul>
+    <p
+      v-if="order.freeDrinkMinor != null"
+      class="flex justify-between gap-3 border-t border-default py-2.5 font-medium text-success"
+    >
+      <span>Free drink</span>
+      <span class="tabular-nums">−{{ formatMinor(order.freeDrinkMinor) }}</span>
+    </p>
     <div class="flex items-baseline justify-between gap-3 border-t border-default pt-3">
       <span class="font-semibold text-highlighted">Total</span>
       <span class="text-end tabular-nums">

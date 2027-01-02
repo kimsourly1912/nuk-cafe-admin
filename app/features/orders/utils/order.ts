@@ -38,7 +38,10 @@ export const orderTypeText = (order: Pick<Order, 'orderType' | 'table'>) =>
 /** The voucher's one sentence for now (D343, D345). Every order is collected at the counter (D106). */
 export function orderSentence(order: Pick<Order, 'status' | 'totalMinor' | 'completedAt' | 'cancellation' | 'payment'>, timeIsUp: boolean): string {
   switch (order.status) {
-    case 'awaiting_payment': return timeIsUp ? 'Time is up' : `Pay ${formatMinor(order.totalMinor)} at the counter`
+    case 'awaiting_payment':
+      if (timeIsUp) return 'Time is up'
+      // A free drink can leave nothing to pay (D348); the cashier still confirms it.
+      return order.totalMinor ? `Pay ${formatMinor(order.totalMinor)} at the counter` : 'Nothing to pay. Show this number at the counter'
     case 'preparing': return 'We are making your order'
     case 'ready': return 'Ready. Show this number at the counter'
     case 'completed': return order.completedAt ? `Picked up at ${formatTime(order.completedAt)}` : 'Picked up'
@@ -113,7 +116,7 @@ export function cancellationText(order: Pick<Order, 'cancellation' | 'payment' |
       ? 'You cancelled this order'
       : `Cancelled by the cafe: ${REASON_TEXT[order.cancellation?.reason ?? 'other']}.`
   const payment = order.payment
-  const returned = payment?.returnMethod
+  const returned = payment?.returnMethod && payment.amountMinor
     ? `${formatRecordedPayment(payment)} returned ${payment.returnMethod === 'cash' ? 'in cash' : 'by KHQR'}.`
     : null
   return { title, detail: returned }
@@ -130,8 +133,8 @@ export function refundText(order: Pick<Order, 'status' | 'payment'>): { title: s
   if (order.status !== 'completed' || !payment?.returnMethod || !payment.returnedAt) return null
   const amount = formatRecordedPayment(payment)
   return {
-    title: `${amount} refunded ${payment.returnMethod === 'cash' ? 'in cash' : 'by KHQR'}`,
-    detail: `The cafe returned your payment on ${formatShortDateTime(payment.returnedAt)}.`,
+    title: payment.amountMinor ? `${amount} refunded ${payment.returnMethod === 'cash' ? 'in cash' : 'by KHQR'}` : 'Order refunded',
+    detail: `The cafe ${payment.amountMinor ? 'returned your payment' : 'refunded it'} on ${formatShortDateTime(payment.returnedAt)}.`,
   }
 }
 

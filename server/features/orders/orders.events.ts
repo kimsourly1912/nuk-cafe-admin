@@ -35,6 +35,8 @@ export interface OrderAlert {
   note: string | null
   /** `detail` holds the version and the add-ons: "Large · Oat milk". */
   lines: { quantity: number, itemName: string, detail: string, note: string | null }[]
+  /** What the customer's free drink took off (D348). */
+  freeDrinkMinor: number | null
   totalMinor: number
   payment: { method: PaymentMethod, amountMinor: number, amountKhr: number | null } | null
 }
@@ -55,6 +57,7 @@ export async function orderAlert(db: Db, tenantId: string, orderId: string): Pro
     status: row.status,
     note: row.note,
     lines: lines.map(line => ({ quantity: line.quantity, itemName: line.itemName, detail: line.detail, note: line.note })),
+    freeDrinkMinor: row.freeDrinkMinor,
     totalMinor: row.totalMinor,
     payment: payment ? { method: payment.method, amountMinor: payment.amountMinor, amountKhr: payment.amountKhr } : null,
   }

@@ -12,6 +12,7 @@ Built in two steps:
 |---|---|---|
 | **M1** | **Promotions**: the discount on the menu, the checkout and the order; the poster; the admin's Promotions pages; the customer menu's Offers; results (D163) | built, merged |
 | **M2a** | **Post to a Telegram channel** (D164): connect it with a code, Post now or at a time, each post's result, orders counted per channel | built, merged (PR #111) |
+| **Stamp card** | One stamp per drink, a full card is a free drink ([below](#the-stamp-card-d348)) | built (D348) |
 | **M2b** | **Post to a Facebook Page**: needs Meta's App Review, Business Verification and a domain (QM1, Q4) | planned |
 
 ## M1: promotions (D163)
@@ -24,7 +25,7 @@ Built in two steps:
 | Applies to | **Chosen items and/or categories** (a main category covers its sub-categories, items added later too), or **the whole menu** | A category promotion keeps working as the menu changes |
 | Add-ons | **Keep their price** | An extra shot is not part of "20% off coffee"; also simpler to explain |
 | Two promotions on one item | **The bigger discount wins, never both** (a tie: the older promotion) | Stacking surprises owners; "best price" is what customers expect |
-| Vouchers (phase 7) | Not combined (decided when vouchers are built) | |
+| A free drink (stamp card, D348) | Works with a promotion: it covers the price after it | The customer earned both |
 | When | **Calendar days**, all day, from the first to the last day (or no end), **on each branch's clock** | "15–21 Oct" is how owners think; times of day (happy hour) later, through the availability rules |
 | Where | **Every branch**, or chosen ones | Most cafes have one branch; the choice shows only with more |
 | States | **Draft** (only admins see it), **Published** (scheduled / live / ended by its date), **Ended** by hand. Drafts are deleted; a published promotion is ended, never deleted (orders name it). An ended one can't change or restart: **Run again** copies it | Orders and results keep pointing at what ran |
@@ -103,6 +104,23 @@ Scheduled posts: `marketing:deliver-posts` every minute.
 - **Channels**: the Telegram channels (Connected, or Bot removed with Reconnect; ⋮ Open in Telegram, Disconnect) and a Facebook Page card marked Coming soon.
 - **A promotion's page**: **Posts** (Sent with View post, Scheduled with Cancel, Sending or Retrying, Failed with the reason and Try again, Cancelled) and **Post to channels** for a live or scheduled promotion: the channels, the caption started from the promotion, Include the poster, Now or Later (this device's time, up to 30 days and not after the last day), the post as followers see it. Results add "N orders from Telegram posts".
 - **The customer menu**: `?promo=<id>` opens that offer (or says it isn't on right now); `?src=telegram` is kept in the browser for 24 hours and sent with the next order. Both leave the address.
+
+## The stamp card (D348)
+
+The owner's decisions are in [D348](../decisions.md#d348-a-stamp-card-one-stamp-per-drink-a-full-card-is-a-free-drink-2027-01-02); tables and what each order change writes in [data model](../server/data-model.md#stamp-card).
+
+| Who | Where | What |
+|---|---|---|
+| Customer | Orders | The card on top, under an order in progress; green with **Order now** while a free drink waits. A guest sees the offer and **Sign in to start** |
+| Customer | Your order | **Your free drink**, a switch, off at first, only with one available and a chosen drink in the order |
+| Customer | The voucher | "Free drink −$3.00"; after pickup the card, and the new stamps drop in once |
+| Cashier | The open order | "Free drink −$3.00" above the total. $0.00 is confirmed as cash, with nothing to type |
+| Owner | Marketing → **Stamp card** | Switch, number, categories, value, preview, Save; three numbers under it |
+| Owner | Reports, order detail, CSV, Telegram | A free drink's own line; paid sales are what was paid |
+
+Routes: `GET /c/<slug>/public/stamps` (the offer), `GET /c/<slug>/shop/stamps` (the customer's own, never cached publicly), `GET` and `PUT /c/<slug>/admin/stamps` (`menu: read / write`; saving needs `stampCard` in the plan).
+
+Not built: stamps by hand at the counter, a card per branch, stamps for counter orders, points and vouchers.
 
 ## M2b: post to a Facebook Page (planned)
 

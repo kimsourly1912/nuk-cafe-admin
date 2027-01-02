@@ -74,6 +74,12 @@ export const checkoutQuoteSchema = v.strictObject({
     v.minLength(1, 'Your order is empty'),
     v.maxLength(ORDER_MAX_LINES, `An order can have up to ${ORDER_MAX_LINES} lines`),
   ),
+  /**
+   * Sent by a page whose customer has a free drink (D348): `false` asks what it would take off, `true`
+   * takes it off the total. Without it the card isn't looked at. Prices only: whether the customer has
+   * one is checked when the order is placed.
+   */
+  useFreeDrink: v.optional(v.boolean()),
 })
 export type CheckoutQuoteInput = v.InferOutput<typeof checkoutQuoteSchema>
 
@@ -153,7 +159,12 @@ export const checkoutQuoteResultSchema = v.object({
   lines: v.array(quoteLineSchema),
   /** Of the lines without a problem, in cents. */
   subtotalMinor: v.number(),
-  /** Equal to the subtotal: no tax, service charge or vouchers yet (vouchers: step 7.5). */
+  /**
+   * What a free drink takes off (D348), and whether it's out of the total; `null` when none can be used in
+   * this order. Only when the request asked.
+   */
+  freeDrink: v.optional(v.nullable(v.object({ amountMinor: v.number(), used: v.boolean() }))),
+  /** The subtotal, less a free drink in use: no tax or service charge. */
   totalMinor: v.number(),
   /** What promotions took off the lines without a problem (already out of the subtotal; M1, D163). */
   savingsMinor: v.number(),
@@ -194,6 +205,11 @@ export const placeOrderSchema = v.strictObject({
   )),
   /** Where the customer came from: a channel post's link (`?src=telegram`, M2a, D164). */
   source: v.optional(v.picklist(ORDER_SOURCES)),
+  /**
+   * "Use my free drink" (D348). Off reads the same as a request without it, so a retry from a page opened
+   * before it keeps its idempotency fingerprint (D338).
+   */
+  useFreeDrink: v.optional(v.pipe(v.boolean(), v.transform(use => use || undefined))),
 })
 export type PlaceOrderInput = v.InferOutput<typeof placeOrderSchema>
 
@@ -607,6 +623,8 @@ export const orderSchema = v.object({
   note: v.optional(nullableString),
   lines: v.array(orderLineSchema),
   subtotalMinor: v.number(),
+  /** What their free drink took off the subtotal (D348); `null` without one. Older responses omit it. */
+  freeDrinkMinor: v.optional(v.nullable(v.number())),
   totalMinor: v.number(),
   currency: v.literal('USD'),
   placedAt: v.string(),
@@ -685,6 +703,8 @@ export const counterOrderSchema = v.object({
   /** The order's note for the cafe (D345). Older responses omit it. */
   note: v.optional(nullableString),
   lines: v.array(orderLineSchema),
+  /** What the customer's free drink took off the lines (D348); `null` without one. Older responses omit it. */
+  freeDrinkMinor: v.optional(v.nullable(v.number())),
   totalMinor: v.number(),
   placedAt: v.string(),
   paymentDueAt: v.string(),
@@ -817,7 +837,7 @@ export const shopOrdersContract = {
     path: '/c/{slug}/shop/orders',
     tags: SHOP,
     summary: 'Place an order',
-    description: 'A mismatch with `expectedTotalMinor` or the supplied `expectedUnitPricesMinor` is 409 `PRICES_CHANGED`. A customer\'s daily limit in this cafe is 429 `DAILY_LIMIT_REACHED`, without `Retry-After`: it resets at midnight in Phnom Penh. At a branch with too many unpaid orders of guests and accounts without a confirmed email waiting, the next is 409: `GUEST_ORDERS_FULL` for a guest, `EMAIL_NOT_CONFIRMED` for an account. A customer with a confirmed email and the counter are never refused by it.',
+    description: '`useFreeDrink` is 409 `FREE_DRINK_GONE` when the customer has none to use now. A mismatch with `expectedTotalMinor` or the supplied `expectedUnitPricesMinor` is 409 `PRICES_CHANGED`. A customer\'s daily limit in this cafe is 429 `DAILY_LIMIT_REACHED`, without `Retry-After`: it resets at midnight in Phnom Penh. At a branch with too many unpaid orders of guests and accounts without a confirmed email waiting, the next is 409: `GUEST_ORDERS_FULL` for a guest, `EMAIL_NOT_CONFIRMED` for an account. A customer with a confirmed email and the counter are never refused by it.',
     successStatus: 201,
     spec: operation => ({
       ...operation,

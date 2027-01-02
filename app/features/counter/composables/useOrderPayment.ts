@@ -46,7 +46,8 @@ export interface PaidWithChange {
  *   dollars plus riel, no US coins in Cambodia (D338), or riel for riel. Nothing typed = the exact
  *   dollars; less = still to pay, and Confirm waits. KHQR: once an admin set it up (step 10.15, D130),
  *   a QR made for this order (`CounterKhqr`); otherwise the customer scans the counter's printed KHQR.
- *   Either way the cashier checks the bank app, then confirms, with an optional reference.
+ *   Either way the cashier checks the bank app, then confirms, with an optional reference. Nothing to
+ *   pay (a free drink was all of it, D348): confirmed as cash, with no amount and no KHQR.
  * - **Preparing / ready:** Mark ready or Complete.
  *
  * A refused payment says why: changed meanwhile (Reload), the 30 minutes over, or no answer (Try
@@ -168,7 +169,10 @@ export function useOrderPayment(props: OrderPaymentProps, close: () => void) {
     return 'Do not take cash for this order. The customer can place a new one.'
   })
 
-  const change = computed(() => (tab.value === 'cash' ? cashChange(totalMinor.value, received.value, props.khrRate) : null))
+  /** A free drink left nothing to pay (D348). */
+  const nothingToPay = computed(() => props.order !== null && totalMinor.value === 0)
+
+  const change = computed(() => (tab.value === 'cash' && !nothingToPay.value ? cashChange(totalMinor.value, received.value, props.khrRate) : null))
   /** Said once the typing pauses, not at every key. Nothing while nothing is typed. */
   const changeSpoken = refDebounced(computed(() => {
     if (!change.value || (received.value.usd === null && received.value.riel === null)) return ''
@@ -179,6 +183,7 @@ export function useOrderPayment(props: OrderPaymentProps, close: () => void) {
   const body = computed<PayOrderInput | null>(() => {
     const order = props.order
     if (order?.status !== 'awaiting_payment') return null
+    if (nothingToPay.value) return { version: order.version, method: 'cash_usd' }
     if (tab.value === 'cash') return cashPayment(order.version, received.value, props.khrRate)
     if (props.khqr && !khqrCharge.value) return null
     return { version: order.version, method: 'khqr', chargeId: khqrCharge.value?.id ?? null, reference: reference.value.trim() || null }
@@ -344,7 +349,7 @@ export function useOrderPayment(props: OrderPaymentProps, close: () => void) {
   return reactive({
     tab, received, cashBox, quickBox, reference, khqrCharge,
     done, attempt, submitting, failure, changedMeanwhile, acknowledgeChange,
-    totalKhr, paymentExpired, deadlineMessage, change, changeSpoken, confirmLabel, canConfirm,
+    totalKhr, paymentExpired, deadlineMessage, change, changeSpoken, nothingToPay, confirmLabel, canConfirm,
     confirmPayment, checkPayment, onKhqrPaid, onKhqrRefund, reload,
     nextAction, runNext, busy, canCancel, close,
   })
