@@ -23,6 +23,7 @@ import { platformHealthContract } from './platform-health'
 import { adminPlanContract } from './plans'
 import { publicMenuContract } from './public-menu'
 import { adminReportsContract, counterReportsContract } from './reports'
+import { adminStampsContract, publicStampsContract, shopStampsContract } from './stamps'
 import { adminSupportContract, platformSupportContract } from './support'
 import { adminItemLooksContract, adminLayoutContract, adminLayoutGroupsContract, adminLooksContract } from './shop-layout'
 import { platformSessionContract, platformTenantsContract } from './tenants'
@@ -56,11 +57,13 @@ export const apiContract = {
     branches: publicBranchesContract,
     menu: publicMenuContract,
     checkout: publicCheckoutContract,
+    stamps: publicStampsContract,
   },
   /** The customer site's signed-in surface: a customer account or a guest (D156). */
   shop: {
     me: shopMeContract,
     orders: shopOrdersContract,
+    stamps: shopStampsContract,
   },
   /** A branch's counter (D101, D198): the path's branch, with the caller's role there. */
   counter: {
@@ -88,6 +91,7 @@ export const apiContract = {
     modifierGroups: adminModifierGroupsContract,
     availabilityRules: adminAvailabilityRulesContract,
     promotions: adminPromotionsContract,
+    stamps: adminStampsContract,
     staff: adminStaffContract,
     exchangeRates: adminExchangeRatesContract,
     khqr: adminKhqrContract,

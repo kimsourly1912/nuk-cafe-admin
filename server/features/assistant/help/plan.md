@@ -13,6 +13,7 @@ A button or link that looks faded is not in the cafe's plan. It can still be pre
 | Not on Free | Still works on Free |
 |---|---|
 | New promotions, changing one, results, posting to channels | Seeing saved promotions, ending one, cancelling a post |
+| The stamp card: collecting stamps, using a free drink, changing it | Seeing the page; cards are kept and hidden |
 | Turning on Telegram messages for new orders, payments and the closing summary | Turning one off, the safety messages, "your order is ready" |
 | Reports for other days, orders older than 30 days, CSV, **Send to Telegram** | Today's reports, one order's details and its refund |
 

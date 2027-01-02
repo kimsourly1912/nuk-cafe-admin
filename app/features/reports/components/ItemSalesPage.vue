@@ -81,6 +81,17 @@ function openSend() {
   sendModal.open({ kind: 'items', title: `Sales by item · ${label === dates ? dates : `${label} (${dates})`}`, query: queryText(request.value) })
 }
 
+/** The free drinks' count and value, and the items minus them; nothing without one, or while the table is filtered. */
+const freeDrinks = computed(() => {
+  const { freeDrinks: drinks, totals } = data.value ?? {}
+  if (!drinks || !totals || !(drinks.paid.count || drinks.refunded.count)) return null
+  return [
+    { label: 'Free drinks', paid: String(drinks.paid.count), refunded: String(drinks.refunded.count) },
+    { label: 'Worth', paid: negativeMinor(drinks.paid.amountMinor), refunded: formatMinor(drinks.refunded.amountMinor) },
+    { label: 'Items minus free drinks', paid: formatMinor(totals.salesMinor - drinks.paid.amountMinor), refunded: negativeMinor(totals.refundedMinor - drinks.refunded.amountMinor) },
+  ]
+})
+
 const range = computed(() => {
   if (!data.value?.total) return ''
   const first = (data.value.page - 1) * data.value.pageSize + 1
@@ -294,6 +305,52 @@ const range = computed(() => {
               <span class="block text-right tabular-nums">{{ negativeMinor(data.totals.refundedMinor) }}</span>
             </template>
           </UTable>
+
+          <!-- An order's, not an item's: under the items, which keep their own prices (D346). -->
+          <table
+            v-if="freeDrinks"
+            class="w-full max-w-md text-sm"
+          >
+            <caption class="pb-1 text-left font-semibold text-highlighted">
+              Free drinks from the stamp card
+            </caption>
+            <thead class="text-xs text-muted">
+              <tr>
+                <td />
+                <th
+                  scope="col"
+                  class="py-1.5 text-right font-medium"
+                >
+                  Paid orders
+                </th>
+                <th
+                  scope="col"
+                  class="py-1.5 text-right font-medium"
+                >
+                  Refunded
+                </th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-default border-t border-default tabular-nums">
+              <tr
+                v-for="row in freeDrinks"
+                :key="row.label"
+              >
+                <th
+                  scope="row"
+                  class="py-2 text-left font-medium text-highlighted"
+                >
+                  {{ row.label }}
+                </th>
+                <td class="py-2 text-right">
+                  {{ row.paid }}
+                </td>
+                <td class="py-2 text-right">
+                  {{ row.refunded }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
 
           <!-- Only this page's rows print, under totals or filters that cover more: paper says so too. -->
           <p class="text-sm text-muted">

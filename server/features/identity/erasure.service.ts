@@ -29,6 +29,8 @@ export interface DeleteAccountOptions {
   cafeRequestErasure: Statement[]
   /** Notifications' statements for the account's saved order alerts and messages. */
   orderAlertErasure: Statement[]
+  /** The stamps feature's (D346): the account's cards emptied in every cafe. */
+  stampErasure: Statement[]
   /** The orders feature's subquery: who placed the account's orders, the person's earlier guests among them. */
   orderPlacers: UserIdsQuery
   requestId?: string
@@ -45,7 +47,7 @@ export interface DeleteAccountOptions {
  * addresses cost no mail), the audit entry (the id only). The write repeats every check.
  */
 export async function deleteAccount(db: Db, sessionUser: SessionUser | null | undefined, input: DeleteAccountInput, options: DeleteAccountOptions): Promise<void> {
-  const { verifyPassword, cafesWithOrderInProgress, noOrderInProgress, cafeRequestErasure, orderAlertErasure, orderPlacers, requestId, now = new Date() } = options
+  const { verifyPassword, cafesWithOrderInProgress, noOrderInProgress, cafeRequestErasure, orderAlertErasure, stampErasure, orderPlacers, requestId, now = new Date() } = options
   const me = signedIn(sessionUser)
   if (me.isAnonymous) throw guestCannotDelete()
   if (!(await verifyPassword(input.password))) throw wrongPassword()
@@ -69,6 +71,7 @@ export async function deleteAccount(db: Db, sessionUser: SessionUser | null | un
     anonymizeProfilesStatement(db, me.id, now),
     ...cafeRequestErasure,
     ...orderAlertErasure,
+    ...stampErasure,
     ...(facts.emailVerified ? [outboxStatement(db, null, MAIL_KINDS.accountDeleted, { to: facts.email })] : []),
     auditStatement(db, { userId: me.id, tenantId: null, requestId }, { action: 'identity.account.delete', targetType: 'user', targetId: me.id }),
   ], accountChanged)

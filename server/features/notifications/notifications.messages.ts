@@ -201,6 +201,7 @@ function newOrderHtml(alert: OrderAlert, shown: OrderAlert['lines']): string {
     ...shown.flatMap(orderLine),
     ...(leftOut ? [`+ ${leftOut} more ${leftOut === 1 ? 'line' : 'lines'}, open the order`] : []),
     '',
+    ...(alert.freeDrinkMinor ? [`Free drink −${money(alert.freeDrinkMinor)}`] : []),
     `Total <b>${money(alert.totalMinor)}</b>`,
     '⏳ Waiting for payment. Preparation starts after payment.',
   ].join('\n')

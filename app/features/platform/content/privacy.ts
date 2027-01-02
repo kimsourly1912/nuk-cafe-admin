@@ -3,7 +3,7 @@ import type { LegalDocument } from './legal'
 /** The Privacy text, `/privacy`. It says what the app does: a change to what is kept or shared changes it too. */
 export const PRIVACY: LegalDocument = {
   title: 'Privacy',
-  updated: 'January 1, 2027',
+  updated: 'January 2, 2027',
   sections: [
     {
       heading: '1. In short',
@@ -19,7 +19,7 @@ export const PRIVACY: LegalDocument = {
           head: ['Who', 'What we keep'],
           rows: [
             ['Guests', 'The name you type for the order, your orders and notes, a cookie that lets this browser see its orders, and the device type and IP address, to protect the service'],
-            ['Customers with an account', 'Your name, email, password in a form we can’t read, your orders and notes, and a member code for each cafe'],
+            ['Customers with an account', 'Your name, email, password in a form we can’t read, your orders and notes, a member code for each cafe, and your stamps and free drinks where the cafe has a stamp card'],
             ['Cafe owners and staff', 'The same account details, your role and branch, and a record of important actions, like a refund or a changed price'],
             ['People who ask for a cafe', 'The cafe’s name and address on Angder, a phone number, your note, and our own notes about the cafe'],
             ['Everyone who signs in', 'The device type, IP address and sign-in time, to protect the account'],
@@ -71,6 +71,7 @@ export const PRIVACY: LegalDocument = {
             ['Orders and payments', '5 years, for the cafe’s records'],
             ['A guest’s name and sign-in', 'Removed after 90 days without use. The order stays, without the name'],
             ['Your account', 'Until you delete it'],
+            ['Your stamps and free drinks', 'They don’t expire. They are lost when you delete your account; a count without your name stays for the cafe’s records'],
             ['Telegram alert records', '90 days in Angder. The messages already sent stay in the cafe’s Telegram'],
             ['Backups of our database', 'About a month for nightly copies and about one year for monthly copies'],
             ['Backups of menu photos', 'About two months'],
@@ -84,7 +85,7 @@ export const PRIVACY: LegalDocument = {
         {
           type: 'list',
           items: [
-            { label: 'Delete your account:', text: 'use the account menu. Your name, email and sign-ins are removed. Orders stay without your name, and copies in backups disappear when those backups end.' },
+            { label: 'Delete your account:', text: 'use the account menu. Your name, email and sign-ins are removed, and your stamps and free drinks are lost. Orders stay without your name, and copies in backups disappear when those backups end.' },
             { label: 'See or correct your data:', contact: 'write to', after: 'We answer within 30 days.' },
             { label: 'Notes on an order:', text: 'a note stays with its order, so please don’t write private details in it.' },
           ],

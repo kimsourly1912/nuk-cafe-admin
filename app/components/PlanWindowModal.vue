@@ -19,13 +19,17 @@ const title = computed(() => {
   return 'feature' in props.need ? 'Not in your plan' : 'Your plan\'s limit'
 })
 
-/** What a cafe without promotions can still open: reading and ending the saved ones, its channels. */
-const saved = computed(() => (!atCounter.value && slug.value && props.need && 'feature' in props.need && props.need.feature === 'promotions'
-  ? [
-      { label: 'Saved promotions', icon: 'i-lucide-badge-percent', to: tenantUrl(slug.value, '/admin/promotions') },
-      { label: 'Connected channels', icon: 'i-lucide-megaphone', to: tenantUrl(slug.value, '/admin/channels') },
-    ]
-  : []))
+/** What a cafe without the feature can still open: reading and ending its promotions, its channels; its stamp card. */
+const saved = computed(() => {
+  if (atCounter.value || !slug.value || !props.need || !('feature' in props.need)) return []
+  if (props.need.feature === 'stampCard') return [{ label: 'Your stamp card', icon: 'i-lucide-gift', to: tenantUrl(slug.value, '/admin/stamp-card') }]
+  return props.need.feature === 'promotions'
+    ? [
+        { label: 'Saved promotions', icon: 'i-lucide-badge-percent', to: tenantUrl(slug.value, '/admin/promotions') },
+        { label: 'Connected channels', icon: 'i-lucide-megaphone', to: tenantUrl(slug.value, '/admin/channels') },
+      ]
+    : []
+})
 </script>
 
 <template>

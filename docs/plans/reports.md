@@ -37,6 +37,7 @@ A **period** is a range of business dates, `from` to `to` inclusive (at most 93)
 |---|---|---|
 | **Paid sales** | Sum of the USD amount of payments collected in the period, each order once (one payment per order, enforced by a unique index) | Payment time (`collected_at`) |
 | **Paid orders** | Number of those payments | Payment time |
+| **Free drinks** (D346) | Count and value of what the stamp card took off the orders paid in the period (and, in Sales by item, refunded in it). Not in paid sales: items − free drinks = paid sales | Payment time |
 | **Average order** | Paid sales ÷ paid orders, in whole cents rounded half up; none when there are no paid orders | Payment time |
 | **Refunds** | Sum of the USD amount of payments whose money was returned in the period (the full payment) | Return time (`returned_at`) |
 | **Refunds given back** | The same refunds by how the money went back (`return_method`): cash, KHQR, and "Not recorded" only when one has no saved method. Adds up to Refunds | Return time |

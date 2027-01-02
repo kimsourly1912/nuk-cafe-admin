@@ -152,6 +152,10 @@ export function joinLineNotes(lines: CartLine[], note: string): { lines: CartLin
 export const quantityOfItem = (lines: CartLine[], itemId: string) =>
   lines.filter(l => l.itemId === itemId).reduce((sum, l) => sum + l.quantity, 0)
 
+/** What "Clear all" asks about. */
+export const clearText = (count: number) =>
+  count === 1 ? 'The item will be removed from your order.' : `All ${count} items will be removed from your order.`
+
 export interface ResolvedLine extends CartLine {
   /** "Large, Iced · Oat milk, Extra shot"; empty for an item with nothing chosen. */
   detail: string

@@ -5,6 +5,7 @@ import { addGuestOrders, guestOrdersGone, placersOf, cafesWithOrderInProgress, r
 import { sessionPlan } from '#server/features/plans'
 import { supportSession, tenantSupport } from '#server/features/support'
 import { endOrderReadyAlertsStatement, eraseOrderAlertNamesStatements } from '#server/features/notifications'
+import { eraseStampsStatements } from '#server/features/stamps'
 import { eraseApplicantStatements } from '#server/features/tenants'
 
 /** Better Auth checks the password against this request's session. */
@@ -81,6 +82,7 @@ export const accountProcedures = api.account.router({
       noOrderInProgress: requireNoOrderInProgress(db, user?.id ?? ''),
       cafeRequestErasure: eraseApplicantStatements(db, user?.id ?? ''),
       orderAlertErasure: [...eraseOrderAlertNamesStatements(db, user?.id ?? ''), endOrderReadyAlertsStatement(db, user?.id ?? '')],
+      stampErasure: eraseStampsStatements(db, user?.id ?? '', new Date()),
       orderPlacers: placersOf(db, user?.id ?? ''),
       requestId: context.event.context.requestId as string | undefined,
     })

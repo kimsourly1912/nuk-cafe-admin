@@ -152,6 +152,14 @@ const paymentsTotal = (report: ReportSummary) => ({
             Net sales <span class="font-semibold text-highlighted tabular-nums">{{ formatMinor(data.netSalesMinor) }}</span>
             <span class="ms-1">(paid sales − refunds)</span>
           </p>
+          <p
+            v-if="data.freeDrinks?.count"
+            class="mt-1 text-sm text-muted"
+          >
+            Free drinks <span class="font-semibold text-highlighted tabular-nums">{{ data.freeDrinks.count }}</span>, worth
+            <span class="font-semibold text-highlighted tabular-nums">{{ formatMinor(data.freeDrinks.amountMinor) }}</span>
+            <span class="ms-1">(stamp card, not in paid sales)</span>
+          </p>
         </section>
 
         <UCard

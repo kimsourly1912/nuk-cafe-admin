@@ -1311,6 +1311,8 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 
 ### D115: Points and vouchers deferred; launch essentials first; an admin resets a staff password (step 10.1), 2026-09-30
 
+> **Replaced in part by D346:** a stamp card takes the place of points and vouchers for now. Their design stays, not built.
+
 - **Context:** the owner decided that points and vouchers (phase 7, the blueprint's "part of launch", D45) aren't important for a coffee shop's launch, and asked to focus on what a working cafe runs into first. The first of those: a staff member who forgets their password has no way back in. Resetting by email can't reach them (staging mail goes only to the Resend account's own address until the cafe has a sending domain, Q4), and the owner can't buy a domain yet.
 - **Decision:**
   - **Phase 7 is deferred**, not dropped: the blueprint's rules stay as the design for when the owner asks for it. The member code on the customer's account stays (harmless, and loyalty would use it). A new **phase 10, launch essentials**: 10.1 reset a staff password, 10.2 the counter's finished orders today (with a mockup round), 10.3 the order of items within a category, 10.4 production groundwork that needs no domain (a restore drill, error alerts).
@@ -3571,6 +3573,8 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 
 ### D297: Permissions for points and vouchers stay until phase 7 (QV1) (2026-12-05)
 
+> **Still true after D346:** the stamp card doesn't use these permissions. Who may change promotions may change the card.
+
 - **Context:** points and vouchers are deferred (D115), but the roles still grant their permissions: `voucher` (look up and redeem for every role, issue for owners and managers), `voucherTemplate` (owners) and `loyalty` (adjust points: owners and managers) in `server/features/identity/identity.permissions.ts`. No route or screen checks them. Asked as [QV1](open-questions.md).
 - **Decision (the owner, 2026-12-05):** keep them as the design for phase 7. They open nothing while no route checks them. When phase 7 starts, each grant is confirmed again with its routes, and the [security permission table](server/security.md) keeps marking them as not built until then.
 - **Alternatives:** remove them now and design them fresh with phase 7 (a small change, but it throws away the role matrix the blueprint already agreed).
@@ -4162,3 +4166,20 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **Motion and empty screens:** one curve, `transform` and `opacity` only (a folding row excepted), only fades with less motion. One `<EmptyScreen>`; its drawing is the one thing that loops ([ui.md §11](reference/ui.md#11-motion)).
 - **Alternatives:** a null `guest_name` (the limit would stop counting it); dropping `order_lines.note` (old orders would lose theirs); Nuxt's page transitions (the new screen waits for the old one, or both are in the page and the menu loses its place): the content slides with the browser's own animation once it is there.
 - **Consequences:** prices, promotions, payment, keys and refusals are as they were. Someone who scanned a table and wants pickup in the same tab has no button for it: they scan another code, or open the menu in a new tab. What a visit's end looks like is the next step.
+
+### D346: A stamp card: one stamp per drink, a full card is a free drink (2027-01-02)
+
+- **Context:** the owner wants customers to come back. Points and vouchers (D115) need a catalog, staff steps and expiry; a paper stamp card needs one sentence.
+- **Decision** (owner; replaces D115's points and vouchers for now; [plan](plans/marketing.md#the-stamp-card-d346), [tables](server/data-model.md#stamp-card)):
+  - **One stamp per drink (each unit)** in the categories the cafe chose, when its order is completed. 10 stamps (or 8 or 12) make one free drink, worth up to $3.50 (or another amount). Off until the cafe turns it on; Regular and Business only, like promotions. Stamps never expire.
+  - **Only signed-in customers who order themselves.** Never a guest, the walk-in account or a counter order. A guest's order that joins an account before pickup gives its stamps; one finished earlier gives none.
+  - **The server works everything out.** The phone sends only "use my free drink". It pays for one unit of the dearest chosen drink, add-ons included, after its promotion, up to the value; that unit gives no stamp. The order keeps `free_drink_minor` and the stamps it will give, so later changes to the card never change an order.
+  - **One free drink can't be used twice:** placing holds it in the order's own batch, with a guard (409 `FREE_DRINK_GONE`, nothing written). Cancelling, expiring or refunding gives it back in the batch that does it. The oldest is used first.
+  - **A refund takes back that order's stamps, never below zero.** The free drink it used comes back first; then, if the card has too few, the newest available free drink turns back into its stamps. One already used stays used.
+  - **Changing the number keeps everything.** A lower one turns full cards into free drinks in the same batch, in SQL, without reading the cards.
+  - **Off, or the plan ended:** cards are kept and hidden. Orders already placed keep their free drink and their stamps.
+  - **$0.00 is a normal order:** the cashier confirms it as cash, with nothing to type and no KHQR.
+  - **Sales stay what was paid.** Free drinks have their own count and value in the reports; promotion results don't count them.
+  - **A feature of its own, `stamps`.** It never imports orders: orders ask it for the statements of their batch. Only its schema file names the orders table, for the foreign keys.
+- **Alternatives:** a line discount for the free drink (lines would stop showing what was sold, and promotion results would count it); counting stamps from past orders at each read (a changed category or number would rewrite history); reusing the `loyalty` and `voucher` permissions (D297: they are another design; `menu: read / write` decides here, like promotions).
+- **Consequences:** migration `0078_stamp_card`, additive. Placing and completing an order do a few more statements; the menu reads nothing new. Staff who order on their own phone collect like anyone. A deleted account loses its card and free drinks; the history stays without a name.

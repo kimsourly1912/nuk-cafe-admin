@@ -146,8 +146,8 @@ describe('reports repository: another cafe\'s branch with our cafe\'s id', () =>
     const other = await reportsRepo.summaryRows(db, range(OTHER), windows, range(OTHER), dates(OTHER), NOW)
     expect(own).toMatchObject({ payments: [], refunds: [], previousPaidSalesMinor: 0, paidItems: [], placed: 0, cancelled: [], current: [] })
     expect(other).toMatchObject({ refunds: [{ amountMinor: 1750, orders: 1 }], previousPaidSalesMinor: 1750, placed: 3, cancelled: [{ by: 'customer', n: 1 }], current: [{ status: 'awaiting_payment', n: 1 }] })
-    expect(await reportsRepo.itemSalesSnapshot(db, range(TEST_TENANT))).toEqual([[], []])
-    expect((await reportsRepo.itemSalesSnapshot(db, range(OTHER)))[1]).toHaveLength(1)
+    expect(await reportsRepo.itemSalesSnapshot(db, range(TEST_TENANT))).toEqual({ paid: [], refunded: [], freeDrinks: { paid: { count: 0, amountMinor: 0 }, refunded: { count: 0, amountMinor: 0 } } })
+    expect((await reportsRepo.itemSalesSnapshot(db, range(OTHER))).refunded).toHaveLength(1)
     expect(await reportsRepo.paymentsCollected(db, range(TEST_TENANT), windows)).toEqual([])
   })
 

@@ -7,6 +7,7 @@ import type { BranchActor } from '#server/features/identity'
 import { runOrderCommand } from './commands'
 import { orderChanged, orderNotFound, orderNotRefundable, refundTooLate } from './orders.errors'
 import * as repo from './orders.repository'
+import { completedOrderRefunded, orderCancelled } from './order-stamps'
 import { orderHistoryDetail } from './reports.service'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -17,7 +18,8 @@ const DAY_MS = 24 * 60 * 60 * 1000
  * this (Q36, D101). A ready order is cancelled (it leaves the queue); a completed one stays
  * completed, keeping its completion time. The payment's return, the status change at the version
  * read, its event and the audit entry are one batch; the payment's own guard refuses a second
- * refund even past the version check. Reports count it on the day the money went back (D110).
+ * refund even past the version check. The stamps a completed order gave are taken back, and a free drink
+ * it used can be used again (D346). Reports count it on the day the money went back (D110).
  */
 export async function refundOrder(db: Db, actor: BranchActor, orderId: string, input: RefundOrderInput, key: string, now = new Date()): Promise<OrderHistoryDetail> {
   // A stored key bypasses the command's ownership check. Check the branch before replay so
@@ -45,6 +47,7 @@ export async function refundOrder(db: Db, actor: BranchActor, orderId: string, i
       statements: [
         repo.returnPaymentStatement(db, actor.tenantId, orderId, { returnMethod: input.returnMethod, returnedBy: actor.userId, returnedAt: now }),
         requireOneChange(db),
+        ...(order.status === 'ready' ? orderCancelled(db, order, now) : completedOrderRefunded(db, order, now)),
       ],
       metadata: { returnMethod: input.returnMethod, amountMinor: payment.amountMinor },
     }

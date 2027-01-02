@@ -60,6 +60,7 @@ Permissions are **statements** (`resource: [actions]`) defined once in `server/f
 |---|---|:-:|:-:|:-:|
 | menu | read | ✔ | ✔ | ✔ |
 | menu | write / publish | ✔ | | |
+| menu | the stamp card: read with `menu: read`, change with `menu: write` and a plan that has it (D346) | ✔ | | |
 | menu | set sold out (own branch) | ✔ | ✔ | ✔ |
 | media | upload | ✔ | | |
 | branch | create (at most 10 active per cafe, D197) / read / update | ✔ | read | read |

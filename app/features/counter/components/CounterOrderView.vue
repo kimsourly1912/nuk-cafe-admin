@@ -140,11 +140,17 @@ const CHANGE = {
         v-if="paying && !beside"
         class="shrink-0 pt-2 text-center tabular-nums"
       >
+        <p
+          v-if="order.freeDrinkMinor != null"
+          class="font-medium text-success"
+        >
+          Free drink −{{ formatMinor(order.freeDrinkMinor) }}
+        </p>
         <p class="text-4xl/9 font-bold text-highlighted">
           {{ formatMinor(order.totalMinor) }}
         </p>
         <p
-          v-if="payment.totalKhr !== null"
+          v-if="payment.totalKhr !== null && !payment.nothingToPay"
           class="text-muted"
         >
           {{ formatRiel(payment.totalKhr) }}
@@ -229,7 +235,7 @@ const CHANGE = {
               <CounterOrderLines
                 :order="order"
                 :photos="photos"
-                :total-khr="payment.totalKhr"
+                :total-khr="payment.nothingToPay ? null : payment.totalKhr"
               />
             </template>
           </AppDrawer>
@@ -238,12 +244,18 @@ const CHANGE = {
           v-else
           :order="order"
           :photos="photos"
-          :total-khr="paying ? payment.totalKhr : null"
+          :total-khr="paying && !payment.nothingToPay ? payment.totalKhr : null"
           :scrolls="paying && order.lines.length > 4"
         />
 
+        <p
+          v-if="paying && payment.nothingToPay"
+          class="text-muted"
+        >
+          Nothing to pay: the free drink covers this order.
+        </p>
         <section
-          v-if="paying"
+          v-else-if="paying"
           aria-label="Payment"
           :class="beside ? 'space-y-3' : 'space-y-2'"
         >

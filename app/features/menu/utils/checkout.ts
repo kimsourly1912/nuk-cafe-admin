@@ -1,6 +1,7 @@
 import type { CheckoutQuote, OrderLineInput, QuoteLine } from '#shared/contracts/orders'
 import { TENANT_SUSPENDED } from '#shared/contracts/cafe'
 import { BRANCH_LOCKED } from '#shared/contracts/plan-values'
+import { FREE_DRINK_GONE } from '#shared/contracts/stamp-values'
 import { ApiError } from '~/utils/api-error'
 import type { CartLine } from './cart'
 import { lineKey } from './cart'
@@ -103,6 +104,7 @@ export function placeFailure(error: unknown): CheckoutFailure {
     case 'IDEMPOTENCY_MISMATCH':
       return { kind: 'keyConflict', message: 'Check your orders for your earlier order before placing another.' }
     case 'PRICES_CHANGED':
+    case FREE_DRINK_GONE:
       return { kind: 'requote', message: apiError.message }
     case 'ORDER_NOT_ORDERABLE':
     case 'ORDERING_CLOSED':

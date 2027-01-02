@@ -15,6 +15,7 @@ import type { Actor, BranchActor } from '#server/features/identity'
 import { captureCheckoutMenuGuard } from '#server/features/menu'
 import { auditStatement, countDailyUsageStatements, dailyLimitReached, outboxStatement, withIdempotency } from '#server/features/platform'
 import { requirePlanVersion } from '#server/features/plans'
+import { freeDrinkGone, hasFreeDrink, reserveStatements } from '#server/features/stamps'
 import { runOrderCommand } from './commands'
 import { cannotCancelNow, dailyCancelsReached, dailyOrdersReached, emailNotConfirmed, guestOrdersFull, orderNotFound, orderNotOrderable, tooManyUnpaidOrders } from './orders.errors'
 import * as repo from './orders.repository'
@@ -24,6 +25,7 @@ import type { CheckoutRequest } from './checkout.service'
 import { checkoutCafeGuard, checkoutClock } from './checkout.repository'
 import { businessDateAt } from './reports.rules'
 import { toOrderLine } from './order-lines'
+import { orderCancelled } from './order-stamps'
 
 /**
  * Placing and reading orders (docs/server/data-model.md → Orders, step 6.2, D99). The lines are
@@ -63,7 +65,7 @@ interface Buyer {
   placedBy: string | null
   /** Before the order is inserted. */
   before: Statement[]
-  /** After it: the limits that count it, its audit entry. */
+  /** After it: the free drink it uses, the limits that count it, its audit entry. */
   after: Statement[]
 }
 
@@ -109,7 +111,7 @@ async function place(db: Db, actor: Actor, placement: Placement, idempotencyKey:
     // Capture before ANY validation reads, including branch, catalog and dynamic state.
     const { guard: menuGuard } = await captureCheckoutMenuGuard(db, actor.tenantId, checkout.branchId, checkout.lines.map(line => line.itemId))
     const { guard: branchGuard } = await captureCheckoutBranchGuard(db, actor.tenantId, checkout.branchId)
-    const { menu, plan, quote, table } = await validateCheckout(db, actor.tenantId, checkout, at)
+    const { menu, plan, quote, table, stamps, cardGuard } = await validateCheckout(db, actor.tenantId, checkout, at)
     const prices = quote.lines.map(line => line.unitPriceMinor!)
     if (unitPrices?.some((price, index) => price !== prices[index])) throw orderNotOrderable()
     unitPrices = prices
@@ -125,7 +127,9 @@ async function place(db: Db, actor: Actor, placement: Placement, idempotencyKey:
       tableLabel: table?.label ?? null,
       note: placement.note,
       subtotalMinor: quote.subtotalMinor,
+      freeDrinkMinor: quote.freeDrink?.amountMinor ?? null,
       totalMinor: quote.totalMinor,
+      stamps,
       placedAt: at,
       paymentDueAt: new Date(at.getTime() + PAYMENT_WINDOW_MINUTES * MINUTE),
       source: placement.source,
@@ -154,6 +158,7 @@ async function place(db: Db, actor: Actor, placement: Placement, idempotencyKey:
       statements: [
         checkoutCafeGuard(db, actor.tenantId), checkoutBuyerGuard(db, actor.userId), menuGuard, branchGuard,
         ...(plan ? [requirePlanVersion(db, actor.tenantId, plan.version)] : []),
+        ...(cardGuard ? [cardGuard] : []),
         ...before,
         repo.insertOrderStatement(db, order),
         ...repo.insertLinesStatements(db, actor.tenantId, orderId, lines),
@@ -199,7 +204,10 @@ async function place(db: Db, actor: Actor, placement: Placement, idempotencyKey:
  */
 export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, idempotencyKey: string, now?: Date): Promise<{ orderId: string, replayed: boolean }> {
   const { tenantId } = actor
-  function buyer({ at }: { at: Date }): Buyer {
+  const useFreeDrink = input.useFreeDrink ?? false
+  // A guest has no card: only an account collects (D346).
+  if (useFreeDrink && actor.guest) throw freeDrinkGone()
+  function buyer({ id, at }: { id: string, at: Date }): Buyer {
     // Only a page opened before D345 sends a guest's name (D338); an account has its own.
     const given = actor.guest ? input.guestName?.trim() : undefined
     // A guest's order always carries a name of its own, never null: the waiting limit counts guests by
@@ -217,6 +225,7 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
           ]
         : [],
       after: [
+        ...(useFreeDrink ? reserveStatements(db, { tenantId, orderId: id, at }, actor.userId) : []),
         repo.requireUnpaidAtMost(db, tenantId, owner.customerId, at, MAX_UNPAID_ORDERS),
         // A buyer with a confirmed email is never held up by other people's orders (D327, D333).
         repo.requireWaitingForBuyerAtMost(db, tenantId, input.branchId, owner.customerId, at, MAX_WAITING_UNCONFIRMED_ORDERS),
@@ -225,6 +234,7 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
     }
   }
   async function requireStillAllowed(at: Date) {
+    if (useFreeDrink && !await hasFreeDrink(db, tenantId, actor.userId)) throw freeDrinkGone()
     const customerId = actor.guest ? repo.guestBuyer(db, actor.userId, '').customerId : actor.userId
     if (await dailyLimitReached(db, { tenantId, customerId, kind: 'orders', at })) throw dailyOrdersReached()
     if (await repo.countUnpaid(db, tenantId, customerId, at) >= MAX_UNPAID_ORDERS) throw tooManyUnpaidOrders()
@@ -234,7 +244,7 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
   return place(db, actor, {
     operation: 'orders.place',
     input,
-    checkout: { channel: 'online', branchId, tableToken, lines, expectedTotalMinor, expectedUnitPricesMinor },
+    checkout: { channel: 'online', branchId, tableToken, useFreeDrink, lines, expectedTotalMinor, expectedUnitPricesMinor },
     note: input.note ?? null,
     source: input.source ?? null,
     buyer,
@@ -301,6 +311,7 @@ export async function getOrder(db: Db, actor: Actor, id: string): Promise<Order>
     note: row.note,
     lines: lines.map(toOrderLine),
     subtotalMinor: row.subtotalMinor,
+    freeDrinkMinor: row.freeDrinkMinor,
     totalMinor: row.totalMinor,
     currency: 'USD',
     placedAt: toIso(row.placedAt),
@@ -382,7 +393,10 @@ export async function cancelMyOrder(db: Db, actor: Actor, orderId: string, input
       to: 'cancelled',
       reason: { reason: 'customer_changed_mind', note: null },
       metadata: { by: 'customer' },
-      statements: countDailyUsageStatements(db, { tenantId: actor.tenantId, customerId, kind: 'order_cancels', at: now }),
+      statements: [
+        ...orderCancelled(db, order, now),
+        ...countDailyUsageStatements(db, { tenantId: actor.tenantId, customerId, kind: 'order_cancels', at: now }),
+      ],
     }
   })
   return getOrder(db, actor, orderId)

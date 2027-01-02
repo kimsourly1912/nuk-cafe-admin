@@ -14,6 +14,7 @@ import plan from './plan.md'
 import promotions from './promotions.md'
 import reports from './reports.md'
 import sampleData from './sample-data.md'
+import stampCard from './stamp-card.md'
 import staff from './staff.md'
 import support from './support.md'
 import telegram from './telegram.md'
@@ -33,6 +34,7 @@ export const HELP_PAGES = [
   { name: 'add-ons', text: addOns },
   { name: 'availability', text: availability },
   { name: 'promotions', text: promotions },
+  { name: 'stamp-card', text: stampCard },
   { name: 'channels', text: channels },
   { name: 'cafe-profile', text: cafeProfile },
   { name: 'plan', text: plan },

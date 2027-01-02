@@ -242,6 +242,7 @@ describe('the counts themselves', () => {
       noOrderInProgress: requireNoOrderInProgress(db, sokha),
       cafeRequestErasure: [],
       orderAlertErasure: [],
+      stampErasure: [],
       orderPlacers: placersOf(db, sokha),
     })
     expect(await db.select({ scopeId: usageDaily.scopeId, count: usageDaily.count }).from(usageDaily)).toEqual([{ scopeId: someone, count: 4 }])
@@ -257,7 +258,7 @@ describe('the counts themselves', () => {
     expect(await days()).toEqual(['2026-08-24', TODAY])
   })
 
-  it('cost no database round trip: placing takes 10 and cancelling 4, as before', async () => {
+  it('cost no database round trip: placing takes 11 (one reads the stamp card, D346) and cancelling 4', async () => {
     let trips = 0
     const client = new Proxy((db as unknown as { $client: object }).$client, {
       get(target, name) {
@@ -271,7 +272,7 @@ describe('the counts themselves', () => {
     })
     const counted = drizzle(client as never, { casing: 'snake_case' }) as unknown as Db
     const { orderId } = await place(counted)
-    expect(trips).toBe(10)
+    expect(trips).toBe(11)
     trips = 0
     await cancel(orderId, counted)
     expect(trips).toBe(4)

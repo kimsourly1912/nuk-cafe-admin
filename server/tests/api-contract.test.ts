@@ -175,9 +175,10 @@ describe('procedure files', () => {
     ...Object.fromEntries(['optionSets', 'modifierGroups'].flatMap(group => ['list', 'get'].map(name => [`admin.${group}.${name}`, 'menu: [\'read\']']))),
     ...Object.fromEntries(['create', 'rename', 'archive', 'restore', 'delete', 'values.add', 'values.rename', 'values.archive', 'values.restore', 'values.reorder', 'values.delete'].map(name => [`admin.optionSets.${name}`, 'menu: [\'write\']'])),
     ...Object.fromEntries(['create', 'update', 'archive', 'restore', 'delete', 'modifiers.add', 'modifiers.update', 'modifiers.archive', 'modifiers.restore', 'modifiers.reorder', 'modifiers.delete'].map(name => [`admin.modifierGroups.${name}`, 'menu: [\'write\']'])),
-    ...Object.fromEntries(['availabilityRules.list', 'availabilityRules.get', 'promotions.list', 'promotions.get', 'promotions.results', 'promotions.posts.list'].map(name => [`admin.${name}`, 'menu: [\'read\']'])),
+    ...Object.fromEntries(['availabilityRules.list', 'availabilityRules.get', 'promotions.list', 'promotions.get', 'promotions.results', 'promotions.posts.list', 'stamps.get'].map(name => [`admin.${name}`, 'menu: [\'read\']'])),
     ...Object.fromEntries(['create', 'update', 'archive', 'restore', 'delete'].map(name => [`admin.availabilityRules.${name}`, 'menu: [\'write\']'])),
     ...Object.fromEntries(['create', 'update', 'publish', 'end', 'delete', 'posts.create'].map(name => [`admin.promotions.${name}`, 'menu: [\'write\']'])),
+    'admin.stamps.update': 'menu: [\'write\']',
     'admin.staff.list': 'staff: [\'read\']',
     'admin.staff.get': 'staff: [\'read\']',
     'admin.staff.create': 'staff: [\'create\']',
@@ -357,7 +358,7 @@ describe('update procedures', () => {
   }
 
   /** Version 0 is "not saved yet": the first save creates the row, and loses to another first save. */
-  const FROM_ZERO = ['admin.exchangeRates.set', 'platform.tenants.updateNotes', 'platform.tenants.updatePlan', 'admin.layout.save', 'admin.khqr.save', 'admin.khqr.saveToken']
+  const FROM_ZERO = ['admin.exchangeRates.set', 'platform.tenants.updateNotes', 'platform.tenants.updatePlan', 'admin.layout.save', 'admin.khqr.save', 'admin.khqr.saveToken', 'admin.stamps.update']
 
   type Schema = v.GenericSchema & { entries?: Record<string, Schema>, options?: Schema[], item?: Schema }
   const inputOf = (name: string) => (procedureOf(name)['~orpc'] as unknown as { inputSchema?: Schema }).inputSchema

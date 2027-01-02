@@ -1,5 +1,5 @@
 import type { OrderStatus, OrderType, PaymentMethod, ReturnMethod } from '#shared/contracts/orders'
-import type { ItemSalesRow, OrderHistoryRow, PaymentState, ReportSummary } from '#shared/contracts/reports'
+import type { ItemSalesReport, ItemSalesRow, OrderHistoryRow, PaymentState, ReportSummary } from '#shared/contracts/reports'
 import { localDate, localTime } from '#server/utils/weekly-windows'
 
 export { csvFilename } from '#shared/contracts/reports'
@@ -81,6 +81,7 @@ export function summaryCsv(summary: ReportSummary): string {
     ['Sales', 'Refunds', summary.refunds.orders, amount(-summary.refunds.amountMinor), null],
     ['Sales', 'Net sales', null, amount(summary.netSalesMinor), null],
     ['Sales', 'Orders placed', summary.ordersPlaced, null, null],
+    ...(summary.freeDrinks?.count ? [['Free drinks (not in sales)', 'Stamp card', summary.freeDrinks.count, amount(summary.freeDrinks.amountMinor), null] satisfies Cell[]] : []),
     ...summary.payments.map((p): Cell[] => ['Payments', METHOD_LABELS[p.method], p.orders, amount(p.amountMinor), p.amountKhr]),
     ...summary.refunds.byMethod.map((r): Cell[] => ['Refunds given back', returnLabel(r.method), r.orders, amount(-r.amountMinor), null]),
     ...summary.trend.points.map((p): Cell[] => [summary.trend.unit === 'hour' ? 'Paid sales by hour' : 'Paid sales by day', summary.trend.unit === 'hour' ? `${p.key}:00` : p.key, p.orders, amount(p.salesMinor), null]),
@@ -99,16 +100,22 @@ export function summaryCsv(summary: ReportSummary): string {
   return toCsv(['Section', 'Measure', 'Count', 'Amount (USD)', 'Amount (KHR)'], rows)
 }
 
-export function itemsCsv(rows: ItemSalesRow[]): string {
+/** `freeDrinks`: a last row with what they took off, so the columns add up to the money (D346). */
+export function itemsCsv(rows: ItemSalesRow[], freeDrinks: ItemSalesReport['freeDrinks'] = null): string {
   return toCsv(
     ['Item', 'Category', 'Quantity sold', 'Paid sales (USD)', 'Refunded (USD)'],
-    rows.map(row => [row.name, row.categoryName, row.quantity, amount(row.salesMinor), amount(row.refundedMinor)]),
+    [
+      ...rows.map((row): Cell[] => [row.name, row.categoryName, row.quantity, amount(row.salesMinor), amount(row.refundedMinor)]),
+      ...(freeDrinks && (freeDrinks.paid.count || freeDrinks.refunded.count)
+        ? [['Free drinks', 'Stamp card', freeDrinks.paid.count, amount(-freeDrinks.paid.amountMinor), amount(-freeDrinks.refunded.amountMinor)] satisfies Cell[]]
+        : []),
+    ],
   )
 }
 
 export function ordersCsv(rows: OrderHistoryRow[], timeZone: string): string {
   return toCsv(
-    ['Order', 'Business date', 'Placed at', 'Type', 'Table', 'Payment', 'Method', 'Progress', 'Total (USD)'],
+    ['Order', 'Business date', 'Placed at', 'Type', 'Table', 'Payment', 'Method', 'Progress', 'Total (USD)', 'Free drink (USD)'],
     rows.map(row => [
       String(row.pickupNumber).padStart(3, '0'),
       row.businessDate,
@@ -119,6 +126,7 @@ export function ordersCsv(rows: OrderHistoryRow[], timeZone: string): string {
       row.payment.method ? METHOD_LABELS[row.payment.method] : null,
       PROGRESS_LABELS[row.status],
       amount(row.totalMinor),
+      row.freeDrinkMinor ? amount(row.freeDrinkMinor) : null,
     ]),
   )
 }

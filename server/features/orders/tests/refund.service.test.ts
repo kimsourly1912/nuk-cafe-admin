@@ -261,6 +261,7 @@ describe('a customer who deletes their account while the cafe is paused', () => 
       noOrderInProgress: requireNoOrderInProgress(db, sokha.userId),
       cafeRequestErasure: [],
       orderAlertErasure: [],
+      stampErasure: [],
       orderPlacers: placersOf(db, sokha.userId),
     })
     await expectApiError(remove, 409, 'ORDER_IN_PROGRESS')

@@ -23,6 +23,7 @@ A person needs two yeses: the role, asked first, and the cafe's plan, read from 
 | Without | Refused | Stays on every plan |
 |---|---|---|
 | `promotions` | Create, change, publish and results; posting, posting again; connecting a channel; uploading a poster | Reading saved promotions, ending or deleting one, cancelling a post, disconnecting a channel |
+| `stampCard` (D346) | Saving the card. Customers see no card, get no stamps and use no free drink; an order already placed keeps both | Reading the page; cards and free drinks are kept |
 | `telegramAlerts` | Turning on new order, payment or closing summary; sending a failed one again | Turning one off, chats, the safety alerts (server errors, KHQR review, Bakong token, support), "your order is ready" |
 | `fullReports` | Summary and items for any day but the branch's own business today; orders older than 30 days; CSV; Send to Telegram | Today (its comparison with yesterday too), one order's detail, its refund, the Overview |
 | Room under the limit | One more branch or staff member, counted inside the write together with the plan row's version | What is within the limit; the rest is [locked](#what-is-locked-step-4). The console: a super admin is not limited |
@@ -39,7 +40,7 @@ The screens explain and never decide: every refusal above stays the server's.
 - **What the app knows:** the admin's session answer holds the plan that applies, its state and its features; the counter's holds the features only. No answer holds a price or the super admin's note.
 - **One plan window** (`PlanWindowModal`): the three plans from the plans file, the current one marked, and one line on why it opened. A faded button or link opens it (`PlanButton`), and so does any `PLAN_REQUIRED` answer, handled once in `app/plugins/api.ts`: no toast, and a form keeps what was typed.
 - **Prices are for the cafe's owner** (the permission `plan:read`). A manager, the counter and a support visit see the reason and "Ask the cafe's owner".
-- **Faded, not hidden:** Promotions and Channels in the navigation, other days in reports, CSV, Send to Telegram, the paid alerts, and Add branch or Add staff member at the limit. The window leads to the saved promotions and connected channels.
+- **Faded, not hidden:** Promotions, Stamp card and Channels in the navigation, other days in reports, CSV, Send to Telegram, the paid alerts, and Add branch or Add staff member at the limit. The window leads to the saved promotions and connected channels.
 - **The Plan page** (`/admin/plan`, `GET /api/c/<slug>/admin/plan`): plan, last paid day, extra days, and what is used. Read only.
 - **The reminder strip** (owner, admin only): the last 7 paid days, the 7 extra days, after the end until a renewal, and on Free from 240 paid orders in the month. It says that orders never stop, or, while something is locked, how much is and that orders never stop at an open branch.
 - **The home page** shows the same three plans to everyone.

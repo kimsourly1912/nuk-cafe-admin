@@ -12,6 +12,8 @@ interface CheckoutAttempt {
   expectedTotalMinor: number
   expectedUnitPricesMinor?: number[]
   expiresAt: number
+  /** It used the free drink (D346): the same order again after a reload says so too. */
+  useFreeDrink?: boolean
   /** Sent without an account: it stays through that person's own sign-in on the customer site. */
   guest?: boolean
 }
@@ -81,6 +83,7 @@ export function useCheckoutAttempt() {
       expectedUnitPricesMinor: body.expectedUnitPricesMinor,
       expiresAt: Date.now() + ATTEMPT_MS,
       guest,
+      useFreeDrink: body.useFreeDrink,
     })
     return key
   }
@@ -90,10 +93,15 @@ export function useCheckoutAttempt() {
     return Boolean(previous && previous.branchId === branchId && previous.expiresAt > Date.now())
   }
 
+  /** The order without an answer at this branch used the free drink, which may be held by it now. */
+  function usedFreeDrink(branchId: string | undefined) {
+    return hasPending(branchId) && Boolean(read()?.useFreeDrink)
+  }
+
   /** An order whose answer never came, at any branch: this device's question about guest orders asks for it too (D317). */
   const uncertain = computed(() => (read()?.expiresAt ?? 0) > Date.now())
 
-  return { match, start, hasPending, uncertain, sessionChanged, clear }
+  return { match, start, hasPending, usedFreeDrink, uncertain, sessionChanged, clear }
 }
 
 /** The branch names the cafe: its web address isn't part of it, since that can change (D319). */

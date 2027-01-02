@@ -6,6 +6,7 @@ export const planChanged = () => versionConflict('This cafe\'s plan')
 
 const FEATURE_NAMES: Record<PlanFeature, string> = {
   promotions: 'promotions',
+  stampCard: 'the stamp card',
   telegramAlerts: 'Telegram alerts',
   fullReports: 'full reports',
 }

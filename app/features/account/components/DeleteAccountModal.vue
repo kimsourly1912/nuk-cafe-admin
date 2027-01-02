@@ -90,6 +90,7 @@ async function onSubmit({ data }: FormSubmitEvent<DeleteAccountInput>) {
         <ul class="list-disc space-y-1 ps-5 text-sm">
           <li>You're signed out on every device, and {{ email }} can't sign in any more.</li>
           <li>Your name, email and phone are removed in every cafe you've ordered from.</li>
+          <li>Your stamps and free drinks are lost in every cafe.</li>
           <li class="text-muted">
             The cafes keep your past orders for their records, without your name.
           </li>

@@ -43,6 +43,8 @@ const amount = computed(() => {
   const payment = props.order.payment
   return formatRecordedPayment({ ...payment, amountMinor: payment.amountMinor ?? props.order.totalMinor })
 })
+/** A free drink covered it all (D346): nothing to give back, but the order and its stamps are. Recorded as cash. */
+const owesMoney = computed(() => props.order.payment.amountMinor !== 0)
 const ready = computed(() => props.order.status === 'ready')
 
 const refund = useRefundOrder()
@@ -93,9 +95,7 @@ function reload() {
 <template>
   <AppModal
     :title="`Refund order ${orderNumber(order.pickupNumber)}?`"
-    :description="blocked ? undefined : ready
-      ? 'Record the money you gave back. The order is also cancelled and leaves the counter.'
-      : 'Record the money you gave back. The order stays completed.'"
+    :description="blocked ? undefined : `${owesMoney ? 'Record the money you gave back. ' : ''}${ready ? 'The order is also cancelled and leaves the counter.' : 'The order stays completed.'}`"
     :fullscreen="fullscreen"
     :dismissible="!saving"
     :close="!saving"
@@ -146,10 +146,16 @@ function reload() {
           v-if="!blocked"
           class="text-sm"
         >
-          Give back <span class="font-semibold text-highlighted">{{ amount }}</span>, the full payment.
+          <template v-if="owesMoney">
+            Give back <span class="font-semibold text-highlighted">{{ amount }}</span>, the full payment.
+          </template>
+          <template v-else>
+            Nothing was paid, so there is no money to give back.
+          </template>
           <span class="text-muted">Refunds are recorded within {{ REFUND_DAYS }} days of payment and count in reports on the day you record them.</span>
         </p>
         <UFormField
+          v-if="owesMoney"
           label="How the money went back"
           name="returnMethod"
           required
@@ -202,7 +208,7 @@ function reload() {
           v-else
           type="submit"
           form="refund-order-form"
-          :label="`Refund ${amount}`"
+          :label="owesMoney ? `Refund ${amount}` : 'Refund order'"
           color="error"
           :loading="saving"
           :disabled="blocked"

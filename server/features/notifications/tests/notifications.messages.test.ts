@@ -9,7 +9,7 @@ type Line = OrderAlert['lines'][number]
 const line = (over: Partial<Line> = {}): Line => ({ quantity: 2, itemName: 'Iced Latte', detail: 'Large · Oat milk', note: null, ...over })
 const alertOf = (lines: Line[], over: Partial<OrderAlert> = {}): OrderAlert => ({
   orderId: 'order-1', branch: { id: 'riverside', name: 'Riverside' }, pickupNumber: 7, orderType: 'dine_in', tableLabel: 'T4', customerFirstName: 'Sokha', madeAtCounter: false,
-  status: 'awaiting_payment', note: null, lines, totalMinor: 1250, payment: null, ...over,
+  status: 'awaiting_payment', note: null, lines, freeDrinkMinor: null, totalMinor: 1250, payment: null, ...over,
 })
 const many = (count: number, over: Partial<Line> = {}) => Array.from({ length: count }, (_, i) => line({ itemName: `Item ${i + 1}`, ...over }))
 

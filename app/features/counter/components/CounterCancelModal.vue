@@ -66,6 +66,8 @@ const isShown = (order: CounterOrder) => !disposed && open.value && props.order?
 /** A sent cancellation is about the order as it was then. */
 const target = computed(() => attempt.value?.order ?? props.order)
 const paid = computed(() => target.value?.status === 'preparing')
+/** Paid with a free drink alone (D346): no money to give back, so nothing to ask. It is recorded as cash. */
+const owesMoney = computed(() => paid.value && target.value?.payment?.amountMinor !== 0)
 const changedMeanwhile = computed(() => {
   const order = props.order
   const current = props.currentOrder
@@ -112,7 +114,7 @@ async function submit() {
     const payment = cancelled.payment
     toast.add({
       title: `Order ${orderNumber(cancelled)} cancelled`,
-      description: payment?.returnMethod
+      description: payment?.returnMethod && payment.amountMinor
         ? `${formatRecordedPayment(payment)} returned ${payment.returnMethod === 'cash' ? 'in cash' : 'by KHQR'}.`
         : undefined,
       color: 'neutral',
@@ -149,7 +151,7 @@ function reload() {
     :is="isTablet ? Modal : Drawer"
     v-model:open="open"
     :title="order ? `Cancel order ${orderNumber(order)}?` : 'Cancel order?'"
-    :description="changedMeanwhile || attempt ? undefined : paid ? 'Choose a reason and record how the money went back.' : 'Choose a reason. This can\'t be undone.'"
+    :description="changedMeanwhile || attempt ? undefined : owesMoney ? 'Choose a reason and record how the money went back.' : 'Choose a reason. This can\'t be undone.'"
     :dismissible="!submitting"
     :ui="{ footer: 'flex gap-2 justify-end' }"
   >
@@ -175,7 +177,7 @@ function reload() {
             variant="subtle"
             icon="i-lucide-circle-alert"
             :title="failure.message"
-            :description="attempt ? (paid ? 'The first try may have worked. Don\'t give the money back a second time.' : 'The first try may have worked.') : undefined"
+            :description="attempt ? (owesMoney ? 'The first try may have worked. Don\'t give the money back a second time.' : 'The first try may have worked.') : undefined"
             :actions="failure.kind === 'changed' ? [{ label: 'Reload', color: 'neutral', variant: 'outline', onClick: reload }] : undefined"
           />
         </div>
@@ -206,7 +208,7 @@ function reload() {
         </UFormField>
 
         <section
-          v-if="paid"
+          v-if="owesMoney"
           aria-labelledby="money-returned"
           class="space-y-2 border-t border-default pt-4"
         >
@@ -245,7 +247,7 @@ function reload() {
       />
       <UButton
         v-if="!changedMeanwhile"
-        :label="attempt && !submitting ? 'Try again' : paid ? `Cancel and return ${refund}` : 'Cancel order'"
+        :label="attempt && !submitting ? 'Try again' : owesMoney ? `Cancel and return ${refund}` : 'Cancel order'"
         color="error"
         :loading="submitting"
         class="max-md:flex-1 max-md:justify-center"

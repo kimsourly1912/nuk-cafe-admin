@@ -11,6 +11,7 @@ import { createStaff } from '../../../server/features/identity'
 import { createCategory, createItem, createPromotion, publishItem } from '../../../server/features/menu'
 import { uploadPhoto } from '../../../server/features/media'
 import { saveBakongToken } from '../../../server/features/orders'
+import { updateStampCard } from '../../../server/features/stamps'
 import { loadSampleMenuStep } from '../../../server/features/sample-data'
 import { createTestAuth } from '../../../server/tests/support/auth'
 import { applyMigration, createAdmin, ensureTenant, insertBranch, migrationFiles, setPlan, TEST_TENANT } from '../../../server/tests/support/db'
@@ -71,6 +72,12 @@ export interface ShopSeed {
   restingCafe: SmallCafe
   /** A Business cafe whose plan ends while its pages are open (plan-locks.test.ts, D328) and nothing else. */
   planLab: PlanLab
+  /**
+   * A Business cafe with its stamp card on (stamp-card.test.ts, D346) and nothing else: 10 stamps, "Coffee"
+   * gives one, a free drink up to $3.50. "Stamp Latte" $3.00, "Big Mocha" $4.50; "Plain Bun" gives none.
+   * Each test collects as its own customer.
+   */
+  stampHouse: SmallCafe & { collectors: SeedCustomer[] }
   /** A menu long enough to scroll, every item with a photo (D314). Its files aren't stored: a test answers `/media/**` itself. */
   photoLab: { slug: string }
   /**
@@ -173,7 +180,7 @@ async function seedSmallCafe(db: Db, cafe: { id: string, slug: string, name: str
   const category = await createCategory(db, actor, { name: 'Coffee', description: '', parentId: null, availabilityRuleIds: [] })
   const draft = await createItem(db, actor, { categoryId: category.id, name: itemName, description: '', imageId: null, optionSetIds: [], variations: [{ valueIds: [], priceMinor: 300, status: 'active' }], modifierGroups: [], availabilityRuleIds: [] })
   await publishItem(db, actor, draft.id, { version: draft.version })
-  return { ...cafe, branchId, itemName }
+  return { ...cafe, branchId, itemName, categoryId: category.id }
 }
 
 /** The owners of the two cafes above, who sign in at their counter and admin. */
@@ -210,6 +217,27 @@ async function seedPlanLab(db: Db, auth: ReturnType<typeof createTestAuth>, qr: 
     await db.update(member).set({ createdAt: new Date(day) }).where(and(eq(member.organizationId, cafe.id), eq(member.userId, ids[person.email]!)))
   }
   return { ...cafe, ...people, secondBranchId, secondTableToken: tokenOf(table.qrUrl) }
+}
+
+async function seedStampHouse(db: Db, auth: ReturnType<typeof createTestAuth>): Promise<ShopSeed['stampHouse']> {
+  const { categoryId, ...cafe } = await seedSmallCafe(db, { id: 'tenant-11', slug: 'stamp-house', name: 'Stamp House' }, 'owner@stamp-house.example', 'Stamp Latte')
+  await setPlan(db, 'business', { tenantId: cafe.id })
+  const owner = { name: 'Sokun Stamp', email: 'sokun@stamp-house.example', password: 'long-enough-password-70' }
+  const collectors = Array.from({ length: 8 }, (_, index) => ({ name: `Collector ${index + 1}`, email: `collector-${index + 1}@example.com`, password: `long-enough-password-7${index + 1}` }))
+  for (const person of [owner, ...collectors]) {
+    await auth.api.signUpEmail({ body: person })
+    await db.update(user).set({ emailVerified: true }).where(eq(user.email, person.email))
+  }
+  const [added] = await db.select({ id: user.id }).from(user).where(eq(user.email, owner.email))
+  await db.insert(member).values({ id: crypto.randomUUID(), organizationId: cafe.id, userId: added!.id, role: 'owner', createdAt: new Date() })
+  const actor: Actor = { userId: added!.id, tenantId: cafe.id, role: 'owner' }
+  const bakery = await createCategory(db, actor, { name: 'Bakery', description: '', parentId: null, availabilityRuleIds: [] })
+  for (const [name, priceMinor, category] of [['Big Mocha', 450, categoryId], ['Plain Bun', 200, bakery.id]] as const) {
+    const draft = await createItem(db, actor, { categoryId: category, name, description: '', imageId: null, optionSetIds: [], variations: [{ valueIds: [], priceMinor, status: 'active' }], modifierGroups: [], availabilityRuleIds: [] })
+    await publishItem(db, actor, draft.id, { version: draft.version })
+  }
+  await updateStampCard(db, actor, { version: 0, enabled: true, goal: 10, categoryIds: [categoryId], maxValueMinor: 350 })
+  return { ...cafe, owner, collectors }
 }
 
 /** Photo Lab (D314): 30 items, then 10 in a second category, so a jump passes photos far from both ends. */
@@ -384,6 +412,7 @@ export async function seedShop(dbFile: string, qrSecret: string, bakong: { encry
     await db.update(user).set({ emailVerified: true }).where(eq(user.email, customer.email))
   }
   const planLab = await seedPlanLab(db, auth, qr)
+  const stampHouse = await seedStampHouse(db, auth)
   // An existing account keeps its password when it's given branch access (D49).
   await createStaff(db, actor, { name: CUSTOMERS.cashier.name, email: CUSTOMERS.cashier.email, admin: false, memberships: [{ branchId: openBranchId, role: 'staff' }] }, crypto.randomUUID())
   await createStaff(db, actor, { name: CUSTOMERS.popupManager.name, email: CUSTOMERS.popupManager.email, admin: false, memberships: [{ branchId: popupBranchId, role: 'manager' }] }, crypto.randomUUID())
@@ -404,5 +433,5 @@ export async function seedShop(dbFile: string, qrSecret: string, bakong: { encry
   await client.execute('delete from outbox_messages')
 
   client.close()
-  return { dbFile, customers: CUSTOMERS, owner, secondCafe, layoutLab, photoLab, twoDoors, exploreTrail, movingCafe, restingCafe, planLab, spareTableToken: tokenOf(spareTable.qrUrl), openBranchId, closedBranchId, popupBranchId, openTableToken: tokenOf(openTable.qrUrl), closedTableToken: tokenOf(closedTable.qrUrl) }
+  return { dbFile, customers: CUSTOMERS, owner, secondCafe, layoutLab, photoLab, twoDoors, exploreTrail, movingCafe, restingCafe, planLab, stampHouse, spareTableToken: tokenOf(spareTable.qrUrl), openBranchId, closedBranchId, popupBranchId, openTableToken: tokenOf(openTable.qrUrl), closedTableToken: tokenOf(closedTable.qrUrl) }
 }

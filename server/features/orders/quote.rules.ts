@@ -4,6 +4,8 @@ import { BRANCH_LOCKED } from '#shared/contracts/plans'
 import type { PublicMenu, PublicMenuItem } from '#shared/contracts/public-menu'
 import { hasChoices, modifierChoiceProblem } from '#shared/utils/modifier-choice'
 import { localTime } from '#server/utils/weekly-windows'
+import { freeDrinkOff } from '#server/features/stamps'
+import type { StampLine, StampProgram } from '#server/features/stamps'
 
 /**
  * Pricing (step 6.1, D98), pure: the lines read against the menu the branch sells now. The menu
@@ -99,4 +101,20 @@ export function quoteOrder(menu: PublicMenu, lines: OrderLineInput[], channel: O
     problems,
     orderable: !problems.length && quoted.every(line => !line.problem),
   }
+}
+
+/** The quote's lines that can be ordered, as the stamp card counts them: with their item's category and its parent. */
+export function stampLines(menu: PublicMenu, lines: CheckoutQuote['lines']): StampLine[] {
+  const categoriesOf = new Map<string, readonly string[]>(menu.categories.flatMap(top => [
+    ...top.items.map(item => [item.id, [top.id]] as [string, string[]]),
+    ...top.categories.flatMap(sub => sub.items.map(item => [item.id, [sub.id, top.id]] as [string, string[]])),
+  ]))
+  return lines.flatMap(({ itemId, unitPriceMinor, quantity }) => unitPriceMinor === null ? [] : [{ categoryIds: categoriesOf.get(itemId) ?? [], unitPriceMinor, quantity }])
+}
+
+/** The quote with what a free drink takes off (D346), out of the total when it's `used`. */
+export function withFreeDrink(quote: CheckoutQuote, menu: PublicMenu, program: StampProgram | null, used: boolean): CheckoutQuote {
+  const amountMinor = program && freeDrinkOff(program, stampLines(menu, quote.lines))
+  if (!amountMinor) return { ...quote, freeDrink: null }
+  return { ...quote, freeDrink: { amountMinor, used }, totalMinor: quote.subtotalMinor - (used ? amountMinor : 0) }
 }

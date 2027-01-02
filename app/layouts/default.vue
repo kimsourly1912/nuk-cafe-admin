@@ -30,7 +30,7 @@ const opens = (to: string) => {
   return !permission || can(permission)
 }
 /** Pages of a paid feature: what a cafe without it saved there is reached from the plan window. */
-const PLAN_PAGES: Record<string, PlanFeature> = { '/admin/promotions': 'promotions', '/admin/channels': 'promotions' }
+const PLAN_PAGES: Record<string, PlanFeature> = { '/admin/promotions': 'promotions', '/admin/channels': 'promotions', '/admin/stamp-card': 'stampCard' }
 const { needs } = usePlan()
 const planWindow = usePlanWindow()
 // Features name their pages inside the cafe (`/admin/products`); the sidebar links to this cafe's (D141).

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CheckoutQuote, QuoteLine } from '#shared/contracts/orders'
 import { ApiError } from '~/utils/api-error'
-import { addLine, canAddLine, lineKey } from '../utils/cart'
+import { addLine, canAddLine, clearText, lineKey } from '../utils/cart'
 import type { CartLine } from '../utils/cart'
 import { checkoutRetrySeconds, orderLines, placeFailure, previousTotalMinor, priceChange } from '../utils/checkout'
 
@@ -60,11 +60,17 @@ describe('price changes the customer didn\'t cause', () => {
   })
 })
 
+it('"Clear all" reads right with one item', () => {
+  expect([1, 2].map(clearText)).toEqual(['The item will be removed from your order.', 'All 2 items will be removed from your order.'])
+})
+
 describe('a refused order', () => {
   const refused = (status: number, code: string) => ApiError.fromResponse(status, { statusCode: status, data: { code, message: `server: ${code}` } })
 
   it('prices, items or hours changed: ask again and say why', () => {
     expect(placeFailure(refused(409, 'PRICES_CHANGED'))).toEqual({ kind: 'requote', message: 'server: PRICES_CHANGED' })
+    // The free drink was used elsewhere (D346): a new price without it, the cart kept.
+    expect(placeFailure(refused(409, 'FREE_DRINK_GONE'))).toEqual({ kind: 'requote', message: 'server: FREE_DRINK_GONE' })
     for (const code of ['ORDER_NOT_ORDERABLE', 'ORDERING_CLOSED', 'BRANCH_LOCKED']) {
       expect(placeFailure(refused(409, code))).toEqual({ kind: 'requote', message: `server: ${code}`, untilOrderable: true })
     }

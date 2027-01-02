@@ -19,7 +19,7 @@ export type CostGroup = 'ordinary' | 'heavyRead' | 'save' | 'order' | 'upload' |
 /** The contract's procedures anyone may call: no account to count. Their limits are per address. */
 export const PUBLIC_PROCEDURES = [
   'account.providers', 'account.passwordRange', 'cafes.profile', 'tables.scan',
-  'public.branches.list', 'public.branches.explore', 'public.menu.get', 'public.checkout.quote',
+  'public.branches.list', 'public.branches.explore', 'public.menu.get', 'public.checkout.quote', 'public.stamps.get',
 ] as const
 
 type NamesOf<Router, Prefix extends string = ''> = {
@@ -93,6 +93,7 @@ export const COST_GROUPS: Record<SignedInProcedure, CostGroup> & Record<FileRout
   'shop.orders.place': 'order',
   'shop.orders.get': 'ordinary',
   'shop.orders.cancel': 'order',
+  'shop.stamps.get': 'ordinary',
   'shop.orders.telegram.status': 'ordinary',
   'shop.orders.telegram.link': 'save',
 
@@ -243,6 +244,8 @@ export const COST_GROUPS: Record<SignedInProcedure, CostGroup> & Record<FileRout
   'admin.availabilityRules.restore': 'save',
   'admin.availabilityRules.delete': 'save',
 
+  'admin.stamps.get': 'ordinary',
+  'admin.stamps.update': 'save',
   'admin.promotions.list': 'ordinary',
   'admin.promotions.get': 'ordinary',
   'admin.promotions.create': 'save',

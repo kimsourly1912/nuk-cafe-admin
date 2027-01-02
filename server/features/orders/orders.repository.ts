@@ -59,7 +59,11 @@ export interface NewOrder {
   tableLabel: string | null
   note: string | null
   subtotalMinor: number
+  /** What a free drink took off (D346). */
+  freeDrinkMinor: number | null
   totalMinor: number
+  /** What its customer gets when it's completed (D346). */
+  stamps: number | null
   placedAt: Date
   paymentDueAt: Date
   source: OrderSource | null
@@ -184,7 +188,9 @@ export interface OrderRow {
   tableLabel: string | null
   note: string | null
   subtotalMinor: number
+  freeDrinkMinor: number | null
   totalMinor: number
+  stamps: number | null
   placedAt: Date
   paymentDueAt: Date
   paidAt: Date | null
@@ -211,7 +217,9 @@ const orderColumns = {
   tableLabel: orders.tableLabel,
   note: sql<string | null>`${orders.note}`.as('order_note'),
   subtotalMinor: orders.subtotalMinor,
+  freeDrinkMinor: orders.freeDrinkMinor,
   totalMinor: orders.totalMinor,
+  stamps: orders.stamps,
   placedAt: orders.placedAt,
   paymentDueAt: orders.paymentDueAt,
   paidAt: orders.paidAt,
@@ -457,6 +465,11 @@ export function eventStatement(db: Db, event: { tenantId: string, orderId: strin
   return db.insert(orderEvents).values(event)
 }
 
+/** Whose order it is as the statement runs, for the stamps it gives (D346). */
+export function collectorOf(db: Db, tenantId: string, orderId: string): SQL<string> {
+  return sql<string>`(${db.select({ id: orders.customerId }).from(orders).where(byId(orders, tenantId, orderId))})`
+}
+
 export interface NewPayment {
   tenantId: string
   orderId: string
@@ -594,8 +607,8 @@ export function insertRateStatement(db: Db, rate: { tenantId: string, perUsd: nu
 }
 
 /** Across cafes: unpaid orders whose time to pay is over (the expiry task, 6.6), oldest first. */
-export function findExpiredUnpaid(db: Db, now: Date, limit: number): Promise<{ id: string, tenantId: string, version: number, branchId: string }[]> {
-  return db.select({ id: orders.id, tenantId: orders.tenantId, version: orders.version, branchId: orders.branchId }).from(orders)
+export function findExpiredUnpaid(db: Db, now: Date, limit: number): Promise<{ id: string, tenantId: string, version: number, branchId: string, freeDrinkMinor: number | null }[]> {
+  return db.select({ id: orders.id, tenantId: orders.tenantId, version: orders.version, branchId: orders.branchId, freeDrinkMinor: orders.freeDrinkMinor }).from(orders)
     .where(and(eq(orders.status, 'awaiting_payment'), lte(orders.paymentDueAt, now)))
     .orderBy(asc(orders.paymentDueAt))
     .limit(limit)

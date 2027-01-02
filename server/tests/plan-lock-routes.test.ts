@@ -43,7 +43,7 @@ const WORKS_AT_A_LOCKED_BRANCH = [
 
 /** Names no branch: the cafe's own menu, team and settings, and a customer's orders, wherever they were placed. */
 const NO_BRANCH = [
-  'public.branches.list', 'shop.me.get', 'shop.orders.list', 'shop.orders.get', 'shop.orders.cancel', 'shop.orders.telegram.status', 'shop.orders.telegram.link',
+  'public.branches.list', 'public.stamps.get', 'shop.stamps.get', 'admin.stamps.get', 'admin.stamps.update', 'shop.me.get', 'shop.orders.list', 'shop.orders.get', 'shop.orders.cancel', 'shop.orders.telegram.status', 'shop.orders.telegram.link',
   'counter.session.get', 'admin.session.get', 'admin.cafe.get', 'admin.cafe.update', 'admin.plan.get', 'admin.branches.options', 'admin.branches.counts', 'admin.branches.create',
   'admin.looks.list', 'admin.looks.create', 'admin.looks.update', 'admin.looks.delete', 'admin.itemLooks.list', 'admin.itemLooks.create',
   'admin.itemLooks.update', 'admin.itemLooks.delete', 'admin.layoutGroups.list', 'admin.layoutGroups.create', 'admin.layoutGroups.delete',

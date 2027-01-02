@@ -11,7 +11,7 @@ import { buildKhqr, KHQR_LIMITS } from './khqr'
 import { paymentClock } from './checkout.repository'
 import { firstRecoveryCheck } from './khqr-recovery.service'
 import * as khqrRepo from './khqr.repository'
-import { khqrChargeInvalid, khqrGenerationChanged, khqrNotSetUp, khqrSettingsChanged, noExchangeRate, orderChanged, orderNotFound, paymentExpired } from './orders.errors'
+import { khqrChargeInvalid, khqrGenerationChanged, khqrNotSetUp, khqrSettingsChanged, noExchangeRate, nothingToPay, orderChanged, orderNotFound, paymentExpired } from './orders.errors'
 import * as repo from './orders.repository'
 
 /**
@@ -120,6 +120,7 @@ export async function createKhqrCharge(db: Db, actor: BranchActor, orderId: stri
     khrPerUsd = rate.perUsd
     amount = toRiel(order.totalMinor, rate.perUsd)
   }
+  if (amount === 0) throw nothingToPay()
 
   const branch = await findBranchClock(db, actor.tenantId, actor.branchId)
   const billNumber = `Order ${String(order.pickupNumber).padStart(3, '0')}`

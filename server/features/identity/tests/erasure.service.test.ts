@@ -76,6 +76,7 @@ function options(person: Customer, over: Partial<DeleteAccountOptions> = {}): De
     noOrderInProgress: requireNoOrderInProgress(db, person.id),
     cafeRequestErasure: eraseApplicantStatements(db, person.id, NOW),
     orderAlertErasure: [...eraseOrderAlertNamesStatements(db, person.id), endOrderReadyAlertsStatement(db, person.id)],
+    stampErasure: [],
     orderPlacers: placersOf(db, person.id),
     requestId: 'req-1',
     now: NOW,

@@ -141,6 +141,13 @@ const timeline = computed(() => (order.value?.timeline ?? []).map((event, index)
               <span class="shrink-0 tabular-nums">{{ formatMinor(line.totalMinor) }}</span>
             </li>
           </ul>
+          <p
+            v-if="order.freeDrinkMinor != null"
+            class="flex justify-between border-t border-default py-2.5 text-success"
+          >
+            <span>Free drink</span>
+            <span class="tabular-nums">−{{ formatMinor(order.freeDrinkMinor) }}</span>
+          </p>
           <p class="flex justify-between border-t border-default pt-2.5 font-semibold text-highlighted">
             <span>Total</span>
             <span class="tabular-nums">{{ formatMinor(order.totalMinor) }}</span>

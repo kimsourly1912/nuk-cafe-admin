@@ -58,6 +58,7 @@ describe('the refusal', () => {
     const refusals = [...PLAN_FEATURES.map(feature => planRequired({ feature })), planRequired({ limit: 'branches', max: 1 }), planRequired({ limit: 'branches', max: 3 }), planRequired({ limit: 'staff', max: 2 })]
     expect(refusals.map(error => (error.data as { message: string }).message)).toEqual([
       'This cafe\'s plan doesn\'t include promotions.',
+      'This cafe\'s plan doesn\'t include the stamp card.',
       'This cafe\'s plan doesn\'t include Telegram alerts.',
       'This cafe\'s plan doesn\'t include full reports.',
       'This cafe\'s plan allows 1 branch.',

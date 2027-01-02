@@ -147,6 +147,13 @@ watch(() => props.order.status, (status) => {
           <span class="shrink-0 text-highlighted tabular-nums">{{ formatMinor(line.totalMinor) }}</span>
         </li>
       </ul>
+      <p
+        v-if="order.freeDrinkMinor != null"
+        class="flex justify-between gap-3 font-medium text-success"
+      >
+        <span>Free drink</span>
+        <span class="tabular-nums">−{{ formatMinor(order.freeDrinkMinor) }}</span>
+      </p>
       <OrderNote
         v-if="order.note"
         :note="order.note"

@@ -9,6 +9,7 @@ const identity = () => import('#server/features/identity/identity.procedures')
 const tenants = () => import('#server/features/tenants/tenants.procedures')
 const branches = () => import('#server/features/branches/branches.procedures')
 const orders = () => import('#server/features/orders/orders.procedures')
+const stamps = () => import('#server/features/stamps/stamps.procedures')
 const menu = () => import('#server/features/menu/menu.procedures')
 
 export const apiRouter = api.router({
@@ -30,10 +31,12 @@ export const apiRouter = api.router({
     branches: api.public.branches.lazy(() => branches().then(m => ({ default: m.publicBranchesProcedures }))),
     menu: api.public.menu.lazy(() => menu().then(m => ({ default: m.publicMenuProcedures }))),
     checkout: api.public.checkout.lazy(() => orders().then(m => ({ default: m.publicCheckoutProcedures }))),
+    stamps: api.public.stamps.lazy(() => stamps().then(m => ({ default: m.publicStampsProcedures }))),
   },
   shop: {
     me: api.shop.me.lazy(() => import('#server/features/customers/customers.procedures').then(m => ({ default: m.shopMeProcedures }))),
     orders: api.shop.orders.lazy(() => orders().then(m => ({ default: m.shopOrdersProcedures }))),
+    stamps: api.shop.stamps.lazy(() => stamps().then(m => ({ default: m.shopStampsProcedures }))),
   },
   counter: {
     session: api.counter.session.lazy(() => identity().then(m => ({ default: m.counterSessionProcedures }))),
@@ -60,6 +63,7 @@ export const apiRouter = api.router({
     modifierGroups: api.admin.modifierGroups.lazy(() => menu().then(m => ({ default: m.adminModifierGroupsProcedures }))),
     availabilityRules: api.admin.availabilityRules.lazy(() => menu().then(m => ({ default: m.adminAvailabilityRulesProcedures }))),
     promotions: api.admin.promotions.lazy(() => menu().then(m => ({ default: m.adminPromotionsProcedures }))),
+    stamps: api.admin.stamps.lazy(() => stamps().then(m => ({ default: m.adminStampsProcedures }))),
     staff: api.admin.staff.lazy(() => identity().then(m => ({ default: m.adminStaffProcedures }))),
     exchangeRates: api.admin.exchangeRates.lazy(() => orders().then(m => ({ default: m.adminExchangeRatesProcedures }))),
     khqr: api.admin.khqr.lazy(() => orders().then(m => ({ default: m.adminKhqrProcedures }))),
