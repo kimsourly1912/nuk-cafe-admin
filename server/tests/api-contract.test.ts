@@ -254,7 +254,7 @@ describe('procedure files', () => {
     expect(implemented.filter(entry => entry.source.includes('.use(menuStudioOn())')).map(entry => entry.name).sort()).toEqual([...MENU_STUDIO].sort())
   })
 
-  // Sample data (D94), the assistant (D107), Studio (D324) and Menu Studio (D345) don't exist where this server turns them off: 404,
+  // Sample data (D94), the assistant (D107), Studio (D324) and Menu Studio (D346) don't exist where this server turns them off: 404,
   // before the cafe's access check, as `requireSampleData` and `requireAssistant` did.
   it.each([...['get', 'loadMenu', 'loadBranch', 'reset'].map(name => [`admin.sampleData.${name}`, 'sampleDataOn()']), ['admin.assistant.status', 'assistantOn()'], ...STUDIO.map(name => [name, 'studioOn()']), ...MENU_STUDIO.map(name => [name, 'menuStudioOn()'])])('%s is 404 when off here, before the cafe\'s access check', (name, check) => {
     const source = chain(name)

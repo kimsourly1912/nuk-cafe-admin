@@ -12,7 +12,7 @@ export const SAVE_AFTER_MS = 3000
 interface Kept { design: MenuDesignContent, branchId: string }
 
 /**
- * Saving a design (D345): by itself 3 seconds after the last change, or at once with Save, one
+ * Saving a design (D346): by itself 3 seconds after the last change, or at once with Save, one
  * request at a time, each naming the version it read.
  *
  * - **Someone else saved first (409):** saving stops, the work stays on screen, and the person

@@ -6,7 +6,7 @@ import type { TestSession } from '#server/tests/support/api-handler'
 import { addBranchStaff, createAdmin, createTestDb, createUser, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 import { designOf, textThing } from './designs.fixture'
 
-// Who may use Menu Studio (D345), asked through the API's own handler: owners (`menu:read` and
+// Who may use Menu Studio (D346), asked through the API's own handler: owners (`menu:read` and
 // `menu:write`), as promotions. Nobody else of the cafe, no other cafe's owner, no platform admin.
 
 const ROUTES = cafeRoutes.filter(entry => entry.name.startsWith('admin.menuDesigns.'))

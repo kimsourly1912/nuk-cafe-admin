@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Text to add (D345). */
+/** Text to add (D346). */
 import type { TextThing } from '#shared/contracts/menu-designs'
 import { fontFamily, inkOn } from '../utils/design'
 import { useStudio } from '../composables/useStudioContext'

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** No design yet (D345): the templates, already filled with the cafe's menu, to start from. */
+/** No design yet (D346): the templates, already filled with the cafe's menu, to start from. */
 import type { DesignTemplate } from '#shared/contracts/menu-designs'
 import { DESIGN_TEMPLATES } from '#shared/contracts/menu-designs'
 import { useNewDesign } from '../composables/useNewDesign'

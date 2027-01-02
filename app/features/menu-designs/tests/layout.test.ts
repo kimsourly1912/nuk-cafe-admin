@@ -6,7 +6,7 @@ import { pageHeight, smallestText } from '../utils/design'
 import { fillTemplate } from '../utils/templates'
 import { countingMeasure, menuBlocks, menuOf } from './fixture'
 
-// How a template fits the menu (D345): the largest text at which all of it fits, and never letters
+// How a template fits the menu (D346): the largest text at which all of it fits, and never letters
 // under 2 mm on paper. Ids of this fixture aren't record ids, so the schema is checked without them.
 
 const facts = { name: 'NUK Cafe', address: 'Riverside, Phnom Penh', hours: 'Every day, 7:00 AM to 8:00 PM' }

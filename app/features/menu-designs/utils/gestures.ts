@@ -1,7 +1,7 @@
 import type { DesignThing } from '#shared/contracts/menu-designs'
 import { clamp, LIMITS, round } from './design'
 
-/** The canvas's arithmetic (D345): moving with guide lines, resizing and turning. Percents of the page's width. */
+/** The canvas's arithmetic (D346): moving with guide lines, resizing and turning. Percents of the page's width. */
 
 /** How tall a thing is drawn (a text's or block's height is its content's), beside its stored fields. */
 type Placed = Pick<DesignThing, 'x' | 'y' | 'w'> & { height: number }

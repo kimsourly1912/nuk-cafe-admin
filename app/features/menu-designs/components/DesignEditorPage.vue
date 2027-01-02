@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** One design's editor (`/admin/menu-studio/<id>`, D345): reads the design, the menu and the branch, then opens it. */
+/** One design's editor (`/admin/menu-studio/<id>`, D346): reads the design, the menu and the branch, then opens it. */
 import { useBranchOptions } from '~/features/branches'
 import { useDesignBranch, useMenuDesign, usePaperMenu } from '../composables/useMenuDesigns'
 import DesignEditor from './DesignEditor.vue'

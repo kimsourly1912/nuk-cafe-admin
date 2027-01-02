@@ -9,7 +9,7 @@ import khmer700 from '../fonts/noto-sans-khmer-700.woff2?url'
 import youngSerif from '../fonts/young-serif.woff2?url'
 
 /**
- * Menu Studio's letters (D345), from our own origin and only on its pages: each file's license
+ * Menu Studio's letters (D346), from our own origin and only on its pages: each file's license
  * (SIL OFL 1.1) is beside it in `fonts/`. They are loaded from here, not by a stylesheet, so the
  * page is measured and drawn with them, never with a stand-in.
  */

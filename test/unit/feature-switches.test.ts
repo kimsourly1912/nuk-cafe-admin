@@ -3,7 +3,7 @@ import { loadNuxtConfig } from 'nuxt/kit'
 import { describe, expect, it } from 'vitest'
 
 /**
- * Studio, Menu Studio and the assistant are off in production until they are stable (D324, D345). A deployed Worker's
+ * Studio, Menu Studio and the assistant are off in production until they are stable (D324, D346). A deployed Worker's
  * `vars` override the built defaults, so both are read here.
  */
 const rootDir = fileURLToPath(new URL('../..', import.meta.url))

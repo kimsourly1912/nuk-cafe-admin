@@ -7,7 +7,7 @@ import { beforeUnloadPrevented, failures, setupE2e } from './support/mock-api'
 
 await setupE2e()
 
-// Menu Studio (D345): saving a design, and the files made of it in the browser.
+// Menu Studio (D346): saving a design, and the files made of it in the browser.
 
 async function download(page: Page, kind: 'PDF' | 'PNG' | 'JPG') {
   await button(page, 'Download').click()

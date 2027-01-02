@@ -8,7 +8,7 @@ import { ADMIN, failures, mockApi, setupE2e, toast } from './support/mock-api'
 
 await setupE2e()
 
-// Menu Studio (D345): the list, the editor and the switch, against a mocked API. Saving and the files
+// Menu Studio (D346): the list, the editor and the switch, against a mocked API. Saving and the files
 // are in `menu-studio-files.test.ts`, the server's own rules in `server/features/menu-designs/tests`,
 // the layout's in `app/features/menu-designs/tests`.
 

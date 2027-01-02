@@ -4,7 +4,7 @@ import { cafeSlugParam, deleteAtVersion, idempotent, idSchema, nameSchema, pathI
 import { menuImageSchema } from './media'
 
 /**
- * Menu Studio (`/api/c/{slug}/admin/menu-designs`, D345): menus, posters and posts an owner lays out
+ * Menu Studio (`/api/c/{slug}/admin/menu-designs`, D346): menus, posters and posts an owner lays out
  * on a free canvas and downloads. One strict schema checks a design in the app and on the server:
  * every key is known, every number has a range, every choice comes from a list here.
  *

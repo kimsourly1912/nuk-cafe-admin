@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The editor (D345), full screen: the top bar, the tools, their panel and the canvas. On a phone
+ * The editor (D346), full screen: the top bar, the tools, their panel and the canvas. On a phone
  * and a tablet the tools are at the bottom and the panel is the lower part, so the page stays in
  * view while it changes.
  */

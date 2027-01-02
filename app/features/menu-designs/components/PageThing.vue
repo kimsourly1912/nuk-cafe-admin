@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** One thing on a design's page (D345). Text goes in as text; nothing here reads HTML. */
+/** One thing on a design's page (D346). Text goes in as text; nothing here reads HTML. */
 import type { CSSProperties } from 'vue'
 import type { DesignPalette, DesignThing } from '#shared/contracts/menu-designs'
 import type { QrImage } from '~/utils/qr-code'

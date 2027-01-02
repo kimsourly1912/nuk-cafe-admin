@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** A new design (D345): its name, a template filled with the cafe's own menu, and the branch it is for. */
+/** A new design (D346): its name, a template filled with the cafe's own menu, and the branch it is for. */
 import type { FormSubmitEvent } from '@nuxt/ui'
 import * as v from 'valibot'
 import type { CreateMenuDesignInput, DesignTemplate } from '#shared/contracts/menu-designs'

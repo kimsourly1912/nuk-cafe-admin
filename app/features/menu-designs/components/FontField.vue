@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The letters, each shown in its own (D345). */
+/** The letters, each shown in its own (D346). */
 import type { DesignFont } from '#shared/contracts/menu-designs'
 import { DESIGN_FONTS } from '#shared/contracts/menu-designs'
 import { fontFamily, FONTS } from '../utils/design'

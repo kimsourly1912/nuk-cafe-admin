@@ -5,7 +5,7 @@ import * as repo from './paper.repository'
 import { paperMenuOf } from './paper.rules'
 
 /**
- * The menu as paper shows it (Menu Studio, D345): every published item in an active category at its
+ * The menu as paper shows it (Menu Studio, D346): every published item in an active category at its
  * normal price. Nothing about a branch, the time of day, a promotion or a sold-out day is asked:
  * a printed page outlives all of them.
  */

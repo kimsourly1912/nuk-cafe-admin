@@ -15,7 +15,7 @@ import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { designOf, menuThing, textThing } from './designs.fixture'
 
-// Menu Studio's designs (D345) against the migrations, in two cafes.
+// Menu Studio's designs (D346) against the migrations, in two cafes.
 
 const OTHER = 'tenant-2'
 const admin: Actor = { userId: '', tenantId: TEST_TENANT, role: 'owner' }

@@ -2,7 +2,7 @@ import type { MaybeRefOrGetter } from 'vue'
 import { qrImage } from '~/utils/qr-code'
 
 /**
- * The QR code a design prints (D345): the cafe's menu on the public site, as the printed menu code
+ * The QR code a design prints (D346): the cafe's menu on the public site, as the printed menu code
  * (D339), never a table. A cafe with several branches adds the design's branch to the address.
  * `null` where the site has no public address (a local machine): a code that leads nowhere is
  * never drawn.

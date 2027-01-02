@@ -5,7 +5,7 @@ import { createMenuDesignSchema, DESIGN_MAX_BYTES, designBytes, menuDesignConten
 import { newId } from '#server/utils/ids'
 import { designOf, menuThing, textThing } from './designs.fixture'
 
-// What a design may hold (D345). The app and the server check with this one schema.
+// What a design may hold (D346). The app and the server check with this one schema.
 
 const accepts = (design: unknown) => v.safeParse(menuDesignContentSchema, design).success
 const text = (id: number, change = {}) => textThing({ id: `t${id}`, ...change })

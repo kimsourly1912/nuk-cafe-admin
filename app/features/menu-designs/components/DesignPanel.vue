@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The page itself (D345): its colors, its size, and the branch its QR code opens. */
+/** The page itself (D346): its colors, its size, and the branch its QR code opens. */
 import type { DesignSize } from '#shared/contracts/menu-designs'
 import { DESIGN_PALETTES, DESIGN_SIZES } from '#shared/contracts/menu-designs'
 import { PALETTES, SIZES } from '../utils/design'

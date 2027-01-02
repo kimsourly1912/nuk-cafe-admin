@@ -14,7 +14,7 @@ import type { DesignSummaryRow } from './menu-designs.repository'
 import { menuIdsIn } from './menu-designs.rules'
 
 /**
- * Menu Studio's designs (D345). The contract has checked the content; here it's checked against the
+ * Menu Studio's designs (D346). The contract has checked the content; here it's checked against the
  * cafe: its branch and its menu. Every change names the version it read and is audited; the content
  * itself isn't in the audit, only how much there was.
  */

@@ -7,7 +7,7 @@ import { emptyHistory, recorded, redone, undone } from '../utils/history'
 export type NewThing = DesignThing extends infer T ? T extends DesignThing ? Omit<T, 'id'> : never : never
 
 /**
- * The design being edited (D345): every change is a new design, so undo keeps the old ones. A drag
+ * The design being edited (D346): every change is a new design, so undo keeps the old ones. A drag
  * or a slider shows each step with `preview` and becomes one undo step at `commit`.
  */
 export function useDesignEditor(opened: MenuDesignContent) {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Everything on the page, front first (D345): the way to a thing for a keyboard, and to a locked one. */
+/** Everything on the page, front first (D346): the way to a thing for a keyboard, and to a locked one. */
 import type { DesignThing } from '#shared/contracts/menu-designs'
 import { thingName } from '../utils/menu-view'
 import { useStudio } from '../composables/useStudioContext'

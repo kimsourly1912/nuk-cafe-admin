@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** A design's name (D345). */
+/** A design's name (D346). */
 import type { FormSubmitEvent } from '@nuxt/ui'
 import * as v from 'valibot'
 import type { MenuDesignSummary } from '#shared/contracts/menu-designs'

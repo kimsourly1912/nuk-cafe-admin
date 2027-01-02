@@ -10,7 +10,7 @@ import type { PaperIndex } from './menu-view'
 import { pdfOf } from './pdf'
 
 /**
- * A design as a file, made in the browser (D345): the page's own HTML, with its styles, fonts and
+ * A design as a file, made in the browser (D346): the page's own HTML, with its styles, fonts and
  * photos written into it, inside an SVG picture that is drawn on a canvas. So the file is what the
  * editor shows: nothing draws the page a second way.
  */

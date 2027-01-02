@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The templates as small pages with the cafe's own menu (D345): in the editor's panel and where a
+ * The templates as small pages with the cafe's own menu (D346): in the editor's panel and where a
  * design is made. One is filled at a time, so a long menu never holds up the screen.
  */
 import { useElementSize } from '@vueuse/core'

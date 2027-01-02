@@ -12,7 +12,7 @@ export function workerBodyLimit(path: string): number | undefined {
   if (/^\/api\/c\/[^/]+\/admin\/media\/?$/.test(path)) return IMAGE_UPLOAD_MAX_BYTES
   // A shop layout is saved whole (D273).
   if (/^\/api\/c\/[^/]+\/admin\/branches\/[^/]+\/layout\/?$/.test(path)) return LAYOUT_MAX_BODY_BYTES
-  // So is a Menu Studio design (D345).
+  // So is a Menu Studio design (D346).
   if (/^\/api\/c\/[^/]+\/admin\/menu-designs(?:\/[^/]+)?\/?$/.test(path)) return DESIGN_MAX_BODY_BYTES
   return 64 * 1024
 }

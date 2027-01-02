@@ -142,7 +142,7 @@ describe('accessibility (axe, WCAG 2.1 AA)', () => {
       })
     }
 
-    it(`Menu Studio (D345) at ${width}px, in light and dark: the list, every panel, a selected thing, Download`, async () => {
+    it(`Menu Studio (D346) at ${width}px, in light and dark: the list, every panel, a selected thing, Download`, async () => {
       const { page } = await open(LIST, designStore([designOf('design-1', 'Wall menu')]), { size: [width, 900] })
       await page.getByRole('link', { name: 'Wall menu' }).waitFor()
       const check = async (what: string) => {

@@ -6,7 +6,7 @@ import { newId } from '#server/utils/ids'
 import { branches, tenantId } from '#server/features/branches/branches.schema'
 
 /**
- * Menu Studio's designs (D345): the pages an owner lays out from the cafe's menu. Registered with
+ * Menu Studio's designs (D346): the pages an owner lays out from the cafe's menu. Registered with
  * NuxtHub through the `hub:db:schema:extend` hook.
  */
 

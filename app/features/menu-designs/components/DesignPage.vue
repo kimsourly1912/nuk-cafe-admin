@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * A design's page, 1000px wide (D345): the one drawing behind the editor, the small previews, Print
+ * A design's page, 1000px wide (D346): the one drawing behind the editor, the small previews, Print
  * and the downloaded files. Whoever shows it scales it (`ScaledPage`).
  */
 import type { MenuDesignContent } from '#shared/contracts/menu-designs'

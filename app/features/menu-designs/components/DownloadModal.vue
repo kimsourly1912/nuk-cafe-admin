@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Download or print a design (D345). This file, and what draws the picture, load when Download is pressed. */
+/** Download or print a design (D346). This file, and what draws the picture, load when Download is pressed. */
 import type { MenuDesignContent } from '#shared/contracts/menu-designs'
 import type { QrImage } from '~/utils/qr-code'
 import { pageHeight, SIZES } from '../utils/design'

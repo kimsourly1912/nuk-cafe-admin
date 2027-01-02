@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** A menu block on the page (D345): a category's name and its items, as a list or as pictures. Reads the menu; the design holds ids only. */
+/** A menu block on the page (D346): a category's name and its items, as a list or as pictures. Reads the menu; the design holds ids only. */
 import type { DesignPalette, MenuThing } from '#shared/contracts/menu-designs'
 import { cssColor, fontFamily, FONTS, hasKhmer, wordsOn } from '../utils/design'
 import type { PaperIndex } from '../utils/menu-view'

@@ -9,7 +9,7 @@ import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { createAdmin, createTestDb, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 
-// Studio, Menu Studio and the assistant where the environment switches them off (D324, D345, production): their routes
+// Studio, Menu Studio and the assistant where the environment switches them off (D324, D346, production): their routes
 // answer 404 to an owner who otherwise has access, an AI key set or not. Each route is really asked,
 // through the API's own handler and access checks.
 

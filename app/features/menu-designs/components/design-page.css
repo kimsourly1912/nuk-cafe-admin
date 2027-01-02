@@ -1,5 +1,5 @@
 /*
- * A design's page (D345): the same rules draw it on screen, in print and inside the downloaded
+ * A design's page (D346): the same rules draw it on screen, in print and inside the downloaded
  * picture, where this file is the page's only style. So: no Tailwind, no tokens (the paper stays
  * light in dark mode), and everything a browser would add is set here.
  *

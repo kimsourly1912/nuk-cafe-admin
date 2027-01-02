@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** A color in a design (D345): the design's own three, a few plain ones, any other, or none. */
+/** A color in a design (D346): the design's own three, a few plain ones, any other, or none. */
 import type { DesignPalette } from '#shared/contracts/menu-designs'
 import { cssColor, PALETTES, PLAIN_COLORS, wordsOn } from '../utils/design'
 

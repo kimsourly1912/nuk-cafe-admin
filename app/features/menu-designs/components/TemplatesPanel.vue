@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The templates (D345), each drawn with the cafe's own menu, for the page's size and colors. */
+/** The templates (D346), each drawn with the cafe's own menu, for the page's size and colors. */
 import type { DesignTemplate, MenuDesignContent } from '#shared/contracts/menu-designs'
 import { DESIGN_TEMPLATES } from '#shared/contracts/menu-designs'
 import { TEMPLATES } from '../utils/design'

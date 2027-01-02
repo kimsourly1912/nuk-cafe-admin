@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The canvas (D345): the page, scaled to fit or zoomed in, and the selected thing's frame.
+ * The canvas (D346): the page, scaled to fit or zoomed in, and the selected thing's frame.
  *
  * A mouse selects as it presses and drags at once. A finger selects with a tap; then one finger on
  * the selected thing moves it, and a drag anywhere else scrolls. The frame's handles resize and

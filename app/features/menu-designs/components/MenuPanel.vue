@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The cafe's menu, to add a category or one item (D345). Both hold ids: names and prices stay the menu's. */
+/** The cafe's menu, to add a category or one item (D346). Both hold ids: names and prices stay the menu's. */
 import type { PaperCategory, PaperItem } from '#shared/contracts/menu-designs'
 import { DESIGN_BLOCK_ITEMS_MAX } from '#shared/contracts/menu-designs'
 import { inkOn, menuBlock } from '../utils/design'

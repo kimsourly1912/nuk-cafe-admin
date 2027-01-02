@@ -4,7 +4,7 @@ import { createWebHistory } from 'vue-router'
 
 /**
  * A page this environment has switched off: Studio's (`studio: true` in its meta, D324) and Menu
- * Studio's (`menuStudio: true`, D345). Not found, and without its component: on a full page load the
+ * Studio's (`menuStudio: true`, D346). Not found, and without its component: on a full page load the
  * router fetches the page's code before any middleware runs, so refusing it there would still
  * download the editor. The address stays known, or `/admin/branches/looks` would open as a branch
  * named "looks".

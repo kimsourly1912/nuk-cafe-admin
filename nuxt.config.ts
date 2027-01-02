@@ -276,7 +276,7 @@ export default defineNuxtConfig({
               NUXT_MAINTENANCE_NOTIFICATION_MAX_AGE_SECONDS: '300',
               NUXT_MAINTENANCE_DELIVERY_MAX_AGE_SECONDS: '900',
               // No NUXT_PUBLIC_STUDIO, NUXT_PUBLIC_MENU_STUDIO or NUXT_AI_ENABLED: Studio, Menu Studio and
-              // the AI assistant are off here until they are stable (D324, D345).
+              // the AI assistant are off here until they are stable (D324, D346).
             },
             ...mailConfig(PRODUCTION.mail).binding,
             triggers: { crons: Object.keys(SCHEDULED_TASKS) },
@@ -328,7 +328,7 @@ export default defineNuxtConfig({
               NUXT_PUBLIC_SAMPLE_DATA_ENVIRONMENT: 'Staging',
               // Studio, the shop designer (D324): off in production until it is stable.
               NUXT_PUBLIC_STUDIO: 'true',
-              // Menu Studio (D345): the same.
+              // Menu Studio (D346): the same.
               NUXT_PUBLIC_MENU_STUDIO: 'true',
               // The shop designer's surroundings, internal until they pass the benchmark (D274, 3h).
               NUXT_PUBLIC_SHOP_DESIGNER_SCENES: 'true',
@@ -442,7 +442,7 @@ export default defineNuxtConfig({
       // the e2e server (NUXT_PUBLIC_STUDIO); off in production until it is stable, where its pages and
       // routes answer 404. Saved layouts and looks stay.
       studio: false,
-      // Menu Studio, the printed menus and posters (D345): its own switch (NUXT_PUBLIC_MENU_STUDIO), on and
+      // Menu Studio, the printed menus and posters (D346): its own switch (NUXT_PUBLIC_MENU_STUDIO), on and
       // off where Studio is; off, its pages and routes answer 404. Saved designs stay.
       menuStudio: false,
       // The shop designer's surroundings and their benchmark (D274, step 3h): internal, on for the dev

@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends string | number">
-/** One of a few, side by side (D345): the chosen one is pressed. */
+/** One of a few, side by side (D346): the chosen one is pressed. */
 defineProps<{ label: string, items: { value: T, label?: string, icon?: string, name?: string }[], showLabel?: boolean }>()
 const choice = defineModel<T>({ required: true })
 </script>

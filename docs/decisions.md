@@ -4144,7 +4144,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternatives:** opening the next order only on a tap (an empty panel after each payment); an image on the order line (a new field and a second copy of the menu's photo); keeping the new order in the browser's storage (D340 refused it).
 - **Consequences:** a tablet reads the menu on the counter's screen, once and then each minute while it's visible; the queue's 10-second refresh is still one request (D310). In a paused cafe or a locked branch the Orders page leads to the counter, which shows the same rows. No migration, no server change.
 
-### D345: Menu Studio: a free canvas filled from the menu, the files made in the browser (2027-01-02)
+### D346: Menu Studio: a free canvas filled from the menu, the files made in the browser (2027-01-02)
 
 - **Context:** owners want a printed menu and posts. Posters had to be made elsewhere, and a price typed there goes wrong at the next change.
 - **Decision** (owner; [plan](plans/menu-studio.md)). Replaces "No poster maker in the app" in [marketing](plans/marketing.md):
@@ -4158,4 +4158,4 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - A menu block's title is the category's name, shown or hidden, never typed.
   - The QR code opens the cafe's menu. With several branches it adds `?branch=<id>`, which the customer menu doesn't read yet ([open question](open-questions.md)).
 - **Alternatives:** files made by the server (a browser on Workers, cost and a second way to draw); a canvas library (a dependency larger than the editor, and Khmer shaping to prove again); a copy of names and prices in the design (wrong after the next price change).
-- **Consequences:** the PDF is one picture at 300 dpi, so its text can't be selected; Print → Save as PDF gives real text. A device that can't hold A3 gets 200 dpi, then a message. Migration `0077`, one table.
+- **Consequences:** the PDF is one picture at 300 dpi, so its text can't be selected; Print → Save as PDF gives real text. A device that can't hold A3 gets 200 dpi, then a message. Migration `0078`, one table.

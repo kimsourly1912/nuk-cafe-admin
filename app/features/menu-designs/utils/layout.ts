@@ -2,7 +2,7 @@ import type { MenuThing, PaperCategory } from '#shared/contracts/menu-designs'
 import { menuBlock, round } from './design'
 
 /**
- * Fits the cafe's menu into a template's space (D345): the biggest text at which all of it fits,
+ * Fits the cafe's menu into a template's space (D346): the biggest text at which all of it fits,
  * never below the smallest readable letters. Pure: how tall a block is drawn comes from `measure`
  * (`utils/measure.ts` asks the browser; the tests count).
  */

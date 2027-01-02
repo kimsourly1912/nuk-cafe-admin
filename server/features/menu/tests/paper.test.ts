@@ -8,7 +8,7 @@ import { createAdmin, createTestDb, insertBranch, setPlan, TEST_TENANT } from '#
 import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 
-// The menu as paper shows it (D345): no time of day, no promotion, no sold out.
+// The menu as paper shows it (D346): no time of day, no promotion, no sold out.
 
 const OTHER = 'tenant-2'
 const admin: Actor = { userId: '', tenantId: TEST_TENANT, role: 'owner' }

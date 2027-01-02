@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### Menu Studio, step 1 (2027-01-02)
+
+- [#PRNUM](https://github.com/kimsourly1912/nuk-cafe-admin/pull/PRNUM): a menu, poster or post from six templates filled with the cafe's menu, changed on a free canvas, as PDF, PNG, JPG or Print (D346, [plan](plans/menu-studio.md)). Off in production. Migration `0078`. Not checked: a real iPhone or Safari, a printer, a finger on a real phone.
+
 ### The counter: one screen on a tablet, a clean phone version (2027-01-02)
 
 - [#483](https://github.com/kimsourly1912/nuk-cafe-admin/pull/483): from 768px the waiting orders, the menu and the open order on one screen; a phone's rows, full-screen order and new-order tiles; change shown until it's given; Sold out in More; "View order" for customers (D344). No migration, no server change. Not checked: a real tablet or phone, a real screen reader, a real bank app.

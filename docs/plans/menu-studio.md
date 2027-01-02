@@ -1,6 +1,6 @@
 # Menu Studio: menus, posters and posts from the cafe's own menu
 
-Status: step 1 built on 2027-01-02 ([D345](../decisions.md#d345-menu-studio-a-free-canvas-filled-from-the-menu-the-files-made-in-the-browser-2027-01-02)). On staging, off in production (`NUXT_PUBLIC_MENU_STUDIO`).
+Status: step 1 built on 2027-01-02 ([D346](../decisions.md#d346-menu-studio-a-free-canvas-filled-from-the-menu-the-files-made-in-the-browser-2027-01-02)). On staging, off in production (`NUXT_PUBLIC_MENU_STUDIO`).
 
 An owner picks a template that is already filled with the cafe's menu, changes anything on a free canvas, and downloads a PDF, PNG or JPG. It is **not** the 3D Studio ([studio-builder](studio-builder.md)): no shared editor code, page, table or switch.
 

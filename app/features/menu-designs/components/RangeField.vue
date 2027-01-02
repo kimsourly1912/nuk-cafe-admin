@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** A number in the panel (D345): a slider to try it, and the number to type it. One undo step, when let go. */
+/** A number in the panel (D346): a slider to try it, and the number to type it. One undo step, when let go. */
 const { min, max, step = 1 } = defineProps<{ label: string, min: number, max: number, step?: number }>()
 const value = defineModel<number>({ required: true })
 const emit = defineEmits<{ commit: [] }>()

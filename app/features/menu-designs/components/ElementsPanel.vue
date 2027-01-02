@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Shapes, the menu's QR code and stickers to add (D345). */
+/** Shapes, the menu's QR code and stickers to add (D346). */
 import type { DesignSticker, ShapeThing } from '#shared/contracts/menu-designs'
 import { DESIGN_STICKERS } from '#shared/contracts/menu-designs'
 import { STICKER_LABELS } from '../utils/menu-view'

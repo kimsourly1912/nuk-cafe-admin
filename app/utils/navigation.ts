@@ -21,7 +21,7 @@ import { supportNavigation } from '~/features/support'
  * Sidebar, grouped by area. Each feature exports its own entry from its index.ts;
  * this file only decides grouping and order. `sampleData`: the environment turns the Sample data
  * page on (local and staging, D94). `studio` and `menuStudio`: it turns Studio (D324) and
- * Menu Studio (D345) on (not production).
+ * Menu Studio (D346) on (not production).
  */
 export function navigationItems(options: { sampleData: boolean, studio: boolean, menuStudio: boolean }): NavigationMenuItem[][] {
   return [

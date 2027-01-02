@@ -1,7 +1,7 @@
 import type { DesignFont, DesignPalette, DesignSize, DesignTemplate, DesignThing, MenuDesignContent, MenuThing } from '#shared/contracts/menu-designs'
 
 /**
- * What a design's choices mean on screen (D345): sizes, palettes, letters. The lists themselves are
+ * What a design's choices mean on screen (D346): sizes, palettes, letters. The lists themselves are
  * the contract's (`#shared/contracts/menu-designs`); here each gets its label and its look.
  *
  * Every length is a percent of the page's width, so a page's height is `pageHeight(size)` percent.

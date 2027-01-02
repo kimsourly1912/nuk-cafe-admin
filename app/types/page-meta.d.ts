@@ -17,7 +17,7 @@ declare module '#app' {
     branchPermission?: string
     /** Part of Studio: not found where the environment has Studio off (D324, `app/router.options.ts`). */
     studio?: boolean
-    /** Part of Menu Studio: the same, with its own switch (D345). */
+    /** Part of Menu Studio: the same, with its own switch (D346). */
     menuStudio?: boolean
     /** A cafe's page with the phone's bottom bar: Menu, Orders, Account (D341, `app/layouts/shop.vue`). */
     customerNav?: boolean

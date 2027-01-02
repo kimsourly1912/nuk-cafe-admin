@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Everything about the selected thing (D345): each gesture on the canvas is here too, for a keyboard. */
+/** Everything about the selected thing (D346): each gesture on the canvas is here too, for a keyboard. */
 import type { DesignThing, MenuThing, ShapeThing, TextThing } from '#shared/contracts/menu-designs'
 import { DESIGN_BLOCK_ITEMS_MAX, DESIGN_TEXT_MAX } from '#shared/contracts/menu-designs'
 import { LIMITS, pageHeight } from '../utils/design'

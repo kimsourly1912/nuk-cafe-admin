@@ -6,7 +6,7 @@ import { copyDesign, createDesign, deleteDesign, getDesign, listDesigns, renameD
 
 const designIdOf = (event: H3Event) => readIdParam(event, 'designId', 'This design')
 
-/** Menu Studio on this server (D345), else 404 as if it didn't exist, before the cafe's access check. */
+/** Menu Studio on this server (D346), else 404 as if it didn't exist, before the cafe's access check. */
 function menuStudioOn() {
   return api.middleware(async ({ context, next }) => {
     if (!useRuntimeConfig(context.event).public.menuStudio) throw notFound('This page')
@@ -14,7 +14,7 @@ function menuStudioOn() {
   })
 }
 
-/** Menu Studio (D345), for who may change promotions: `menu:read` to read, `menu:write` to change. Every plan has it. */
+/** Menu Studio (D346), for who may change promotions: `menu:read` to read, `menu:write` to change. Every plan has it. */
 export const adminMenuDesignsProcedures = api.admin.menuDesigns.router({
   list: api.admin.menuDesigns.list
     .use(menuStudioOn())

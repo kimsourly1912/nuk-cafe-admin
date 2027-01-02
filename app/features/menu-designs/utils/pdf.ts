@@ -1,5 +1,5 @@
 /**
- * A PDF of one page holding one picture (D345): the smallest file the format allows, written here
+ * A PDF of one page holding one picture (D346): the smallest file the format allows, written here
  * because a library for it would be larger than the editor.
  */
 export interface PdfPicture {

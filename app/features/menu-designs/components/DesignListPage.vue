@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Menu Studio (`/admin/menu-studio`, D345): the cafe's designs, last changed first. A cafe keeps at
+ * Menu Studio (`/admin/menu-studio`, D346): the cafe's designs, last changed first. A cafe keeps at
  * most 50, so the list is read whole. New design asks for a name and a template, then opens the editor.
  */
 import type { DropdownMenuItem } from '@nuxt/ui'

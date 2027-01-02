@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** A sticker's drawing (D345): a star with words, or a small picture of a drink or a pastry. Our own drawings, in the page's fonts. */
+/** A sticker's drawing (D346): a star with words, or a small picture of a drink or a pastry. Our own drawings, in the page's fonts. */
 import type { DesignSticker } from '#shared/contracts/menu-designs'
 
 const props = defineProps<{ sticker: DesignSticker }>()

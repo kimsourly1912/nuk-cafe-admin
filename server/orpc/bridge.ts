@@ -8,7 +8,7 @@ import { apiError, ErrorCodes } from '#server/utils/errors'
 import { decodeSegment } from '#server/utils/path-segment'
 import { groupFieldErrors } from '#server/utils/validation'
 
-/** The procedures whose body may be larger than `MAX_JSON_BYTES` (a whole shop layout, D273; a Menu Studio design, D345). */
+/** The procedures whose body may be larger than `MAX_JSON_BYTES` (a whole shop layout, D273; a Menu Studio design, D346). */
 export const LARGE_BODIES = [
   { route: apiContract.admin.layout.save['~orpc'].route, bytes: LAYOUT_MAX_BODY_BYTES },
   { route: apiContract.admin.menuDesigns.create['~orpc'].route, bytes: DESIGN_MAX_BODY_BYTES },

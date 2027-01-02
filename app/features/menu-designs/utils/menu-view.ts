@@ -2,7 +2,7 @@ import type { DesignThing, MenuDesignContent, MenuThing, PaperCategory, PaperIte
 import { formatMinor } from '~/utils/money'
 
 /**
- * What a design shows of the cafe's menu (D345): the design names items by id only, and their names,
+ * What a design shows of the cafe's menu (D346): the design names items by id only, and their names,
  * prices and photos are looked up here each time it is drawn. What left the menu is skipped.
  */
 

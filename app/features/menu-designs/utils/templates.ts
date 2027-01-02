@@ -5,7 +5,7 @@ import type { FlowSpace, MeasureBlocks } from './layout'
 import { fitMenu } from './layout'
 
 /**
- * The six templates (D345): each fills a page with the cafe's own name, address, hours and menu.
+ * The six templates (D346): each fills a page with the cafe's own name, address, hours and menu.
  * Lengths are percents of the page's width; `h` is the page's height in them.
  */
 

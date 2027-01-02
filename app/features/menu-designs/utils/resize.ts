@@ -2,7 +2,7 @@ import type { DesignSize, DesignThing, MenuDesignContent } from '#shared/contrac
 import { pageHeight, round } from './design'
 
 /**
- * A changed design on another size (D345): things keep their look and their place. A shorter page
+ * A changed design on another size (D346): things keep their look and their place. A shorter page
  * shrinks everything around its middle; a taller one spreads them down. A band across the whole
  * page stays across it.
  */
