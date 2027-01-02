@@ -57,7 +57,7 @@ function openItem(item: PublicMenuItem) {
   >
     <h2
       id="menu-offers"
-      class="text-xl font-semibold text-highlighted max-sm:text-lg"
+      class="text-lg font-semibold text-highlighted"
     >
       Offers
     </h2>
@@ -67,8 +67,8 @@ function openItem(item: PublicMenuItem) {
         :key="promotion.id"
         class="w-[85%] shrink-0 snap-start sm:w-auto"
       >
-        <article class="relative flex h-full gap-3 rounded-lg border border-default bg-default p-3 max-sm:rounded-xl">
-          <div class="aspect-4/5 w-20 max-sm:w-16 shrink-0 overflow-hidden rounded-md bg-elevated">
+        <article class="relative flex h-full gap-3 rounded-lg border border-default bg-default p-3">
+          <div class="aspect-4/5 w-16 shrink-0 overflow-hidden rounded-md bg-elevated">
             <img
               v-if="promotion.posterSmallUrl"
               :src="promotion.posterSmallUrl"
@@ -125,7 +125,6 @@ function openItem(item: PublicMenuItem) {
       v-model:open="open"
       :title="shown?.name"
       :description="shown?.description || shown?.label"
-      :handle="isCompact || undefined"
       :ui="isCompact ? { content: 'max-h-[92dvh]', body: 'overflow-y-auto' } : { content: 'sm:max-w-lg' }"
     >
       <template #body>
@@ -137,7 +136,7 @@ function openItem(item: PublicMenuItem) {
             v-if="shown.posterUrl"
             :src="shown.posterUrl"
             :alt="`Poster: ${shown.name}`"
-            class="mx-auto max-h-[60dvh] w-auto rounded-lg max-sm:max-h-48"
+            class="mx-auto max-h-64 w-auto rounded-lg"
           >
           <div class="flex flex-wrap items-center gap-2">
             <UBadge
@@ -163,7 +162,7 @@ function openItem(item: PublicMenuItem) {
               {{ group.name }}
             </h3>
             <ul
-              class="grid grid-cols-2 gap-3 divide-default max-sm:grid-cols-1 max-sm:gap-0 max-sm:divide-y"
+              class="grid gap-2 sm:grid-cols-2"
               :aria-label="`${group.name} in ${shown.name}`"
             >
               <li
@@ -172,17 +171,17 @@ function openItem(item: PublicMenuItem) {
               >
                 <button
                   type="button"
-                  class="flex h-full w-full items-start gap-3 rounded-lg border border-default p-2 text-left max-sm:min-h-16 max-sm:items-center max-sm:rounded-none max-sm:border-0 max-sm:px-0 focus-visible:outline-2 focus-visible:outline-primary"
+                  class="flex h-full w-full items-start gap-3 rounded-lg border border-default p-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
                   @click="openItem(item)"
                 >
                   <MenuItemImage
                     :image="item.image"
                     :src="item.imageUrl"
                     usage="card"
-                    class="size-10 shrink-0 rounded-md max-sm:size-12"
+                    class="size-10 shrink-0 rounded-md"
                   />
                   <span class="flex min-w-0 flex-1 flex-col">
-                    <span class="line-clamp-2 text-sm font-medium text-highlighted max-sm:line-clamp-none max-sm:text-base">{{ item.name }}</span>
+                    <span class="text-sm font-medium wrap-break-word text-highlighted">{{ item.name }}</span>
                     <span class="flex flex-wrap items-baseline gap-x-1.5 text-sm tabular-nums">
                       <span class="font-semibold text-error">{{ formatMinor(priceOf(item).minor) }}</span>
                       <s

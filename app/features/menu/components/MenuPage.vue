@@ -3,18 +3,17 @@
  * The customer menu, the site's home page (D93; the owner's mockups, styled by Nuxt UI, D74).
  * Ordering first: no banner or blog, the menu starts under the header.
  *
- * - **Header** (sticky): the cafe, the branch and whether it's open, search, and the order type
- *   (Pickup, or the table a QR code named). Under it, the category bar (`MenuCategoryBar`).
+ * - **Header** (sticky): the cafe; under its name the order type (Pickup, or the table a QR code
+ *   named) and the branch, one button that opens both; search. Under it, the category bar.
  * - **Sections**: a main category per section, its sub-categories as sub-sections. The tabs and the
  *   tree follow the section being read (`useScrollSpy`) and scroll to the one chosen.
  * - **Search** replaces the sections with the matches, grouped by where they are, in the same cards.
- * - **Items**: cards from `sm`, whose add slot changes in place (`MenuAddControl`); flat rows with a
- *   round button on phones (`MenuRoundButton`, D341). The name opens the detail (`MenuItemDetail`).
- *   A phone's Orders or Account and back keeps the place in the menu (`useMenuPlace`).
- * - **An order in progress** (signed in): a bar above the sections to its page (step 6.5b, D114).
+ * - **Items**: one card at every width (`MenuItemCard`, D343). The name opens the choices
+ *   (`MenuItemDetail`). Your order, Orders or Account and back keeps the place (`useMenuPlace`).
+ * - **An order in progress**: a bar above the sections to its page (step 6.5b, D114); without one,
+ *   the last finished order with Order again (`LastOrder`, D343).
  * - **The order**: a panel beside the menu from `lg`; below it a bottom bar once something is in
- *   it, opening the order in a drawer (from the right on tablets, a bottom sheet on phones). The
- *   title and the totals stay in view; only the lines scroll. "Clear order" asks first (D124).
+ *   it, whose one button opens Your order (`/checkout`, D343). "Clear order" asks first (D124).
  * - **Closed**: one warning banner with when it opens; browsing works, adding doesn't.
  * - **An item's address** (`?item=<id>`, D145): opens that item's detail once the menu is shown.
  *
@@ -22,9 +21,9 @@
  * and the browser's first render agree. The menu is the server's default branch (D315) until the browser's
  * stored table or branch choice (read after mounting) asks for another.
  */
-import { createReusableTemplate, useElementSize, useMounted } from '@vueuse/core'
+import { useElementSize, useMounted } from '@vueuse/core'
 import { AccountButton, useCustomerAccount, VerifyEmailBanner } from '~/features/account'
-import { ActiveOrdersBar } from '~/features/orders'
+import { ActiveOrdersBar, LastOrder } from '~/features/orders'
 import type { PublicMenuItem } from '#shared/contracts/public-menu'
 import { lastOrdersPassed, useOrderingStatus, usePublicMenu, useCart, useShopBranch, useTableContext } from '../composables/useShopMenu'
 import { useScrollSpy } from '../composables/useScrollSpy'
@@ -38,10 +37,8 @@ import MenuItemDetail from './MenuItemDetail.vue'
 import MenuItemList from './MenuItemList.vue'
 import MenuOffers from './MenuOffers.vue'
 
-// The order is opened only after something is added, so it's fetched once the page is quiet; the item
-// and offer dialogs stay with the page: a customer's first tap opens one (D313, measured). The panel
-// is only from `lg`: a phone doesn't run it.
-const withOrderDrawer = useDialogFile(() => import('./OrderDrawer.vue'), 'Could not open your order', { warm: true })
+// The item and offer dialogs stay with the page: a customer's first tap opens one, and loading them
+// then made it slower (D313, measured). The panel is only from `lg`: a phone doesn't run it.
 const OrderPanel = defineLazyHydrationComponent('mediaQuery', () => import('./OrderPanel.vue'))
 
 const tenantPath = useTenantPath()
@@ -103,8 +100,6 @@ useSharePreview(() => ({
   picture: logoUrl.value,
 }))
 
-const [DefineOrderType, ReuseOrderType] = createReusableTemplate()
-
 /** "Table 12" (a label may already say "Table"), or "Pickup". */
 const orderType = computed(() => {
   const label = table.value?.label
@@ -123,8 +118,16 @@ const offers = computed(() => menu.value?.promotions ?? [])
 
 // --- Search ---
 const search = ref('')
-/** Phones: the header turns into the search field. */
+/** Phones: the search field has the header to itself while it's open. */
 const searching = ref(false)
+/** Also with words in it: results never show without their field. */
+const searchShown = computed(() => searching.value || Boolean(search.value))
+const searchInput = useTemplateRef('searchInput')
+async function openSearch() {
+  searching.value = true
+  await nextTick()
+  searchInput.value?.focus()
+}
 const results = computed(() => searchMenu(sections.value, search.value))
 function closeSearch() {
   search.value = ''
@@ -157,15 +160,6 @@ const cart = computed(() => resolveCart(cartStore.lines.value, allItems.value))
 const quantityOf = (item: PublicMenuItem) => hasChoices(item)
   ? quantityOfItem(cartStore.lines.value, item.id)
   : simpleLine(cartStore.lines.value, item.variations[0]?.id)?.quantity ?? 0
-const orderOpen = ref(false)
-/** From the first opening on, so it can slide out when it closes. */
-const OrderDrawer = shallowRef<typeof import('./OrderDrawer.vue').default>()
-function openOrder() {
-  return withOrderDrawer((drawer) => {
-    OrderDrawer.value = drawer
-    orderOpen.value = true
-  })
-}
 const confirm = useConfirm()
 
 async function clearOrder() {
@@ -178,7 +172,6 @@ async function clearOrder() {
   })
   if (!ok) return
   cartStore.clear()
-  orderOpen.value = false
 }
 
 /** An item with nothing to choose: its only version, no add-ons. */
@@ -262,191 +255,143 @@ watch(detailOpen, (open) => {
 </script>
 
 <template>
-  <div class="min-h-dvh bg-muted max-sm:bg-default">
-    <!-- The order type, branch and open state: one panel, opened from the button (sm and up) or the branch line (phones). -->
-    <DefineOrderType>
-      <div class="w-72 space-y-3 p-4">
-        <template v-if="table">
-          <p class="font-medium text-highlighted">
-            Dine-in · {{ orderType }}
-          </p>
-          <p class="text-sm text-muted">
-            You're ordering for this table{{ branch ? ` at ${branch.name}` : '' }}.
-          </p>
-          <UButton
-            label="Switch to pickup"
-            color="neutral"
-            variant="outline"
-            block
-            @click="clearTable"
-          />
-        </template>
-        <template v-else>
-          <p class="font-medium text-highlighted">
-            Pickup{{ branch ? ` at ${branch.name}` : '' }}
-          </p>
-          <p class="text-sm text-muted">
-            Collect your order at the counter. To order for a table, scan the QR code on it.
-          </p>
-          <UFormField
-            v-if="branches.length > 1"
-            label="Branch"
-            :ui="{ container: 'min-h-8' }"
-          >
-            <!-- Lazy: only a cafe with several branches needs it, and only here (D313) -->
-            <LazyUSelect
-              :model-value="branchId"
-              :items="branches.map(b => ({ label: b.onlineOrdersOff ? `${b.name} · no online orders` : b.name, value: b.id }))"
-              class="w-full"
-              @update:model-value="(value: unknown) => choose(String(value))"
-            />
-          </UFormField>
-        </template>
-        <p
-          v-if="branch"
-          class="flex items-center gap-2 border-t border-default pt-3 text-sm text-muted"
-        >
-          <span
-            class="size-2 rounded-full"
-            :class="ordering ? 'bg-success' : 'bg-warning'"
-          />
-          {{ ordering ? 'Open now' : ordersOff || paused || afterCutoff ? 'Not taking online orders' : 'Closed now' }}
-        </p>
-      </div>
-    </DefineOrderType>
+  <div class="min-h-dvh bg-muted">
     <header
       ref="header"
       class="sticky top-0 z-30 border-b border-default bg-default"
     >
-      <div class="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 max-sm:h-14 sm:gap-3">
-        <template v-if="searching">
-          <UButton
-            icon="i-lucide-arrow-left"
-            color="neutral"
-            variant="ghost"
-            aria-label="Close search"
-            @click="closeSearch"
+      <div class="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4">
+        <div
+          class="flex min-w-0 flex-1 items-center gap-2"
+          :class="searchShown && 'max-sm:hidden'"
+        >
+          <CafeLogo
+            :url="logoUrl"
+            class="size-6"
           />
-          <SearchInput
-            v-model="search"
-            :delay="150"
-            placeholder="Search the menu"
-            autofocus
-            class="min-w-0 flex-1"
-          />
-        </template>
-        <template v-else>
-          <div class="flex min-w-0 items-center gap-2 sm:gap-2.5">
-            <CafeLogo
-              :url="logoUrl"
-              class="size-6"
-            />
-            <div class="min-w-0 lg:flex lg:items-center lg:gap-4">
-              <!-- The page's h1 (ui.md: headings from the bar's h1 down); categories are h2. -->
-              <h1>
-                <NuxtLink
-                  :to="tenantPath('/')"
-                  class="block whitespace-nowrap font-semibold leading-tight text-highlighted lg:text-lg"
-                >
-                  {{ cafeName }}
-                </NuxtLink>
-              </h1>
-              <UPopover
-                v-if="branch"
-                :content="{ align: 'start' }"
+          <div class="min-w-0">
+            <!-- The page's h1 (ui.md: headings from the bar's h1 down); categories are h2. -->
+            <h1>
+              <NuxtLink
+                :to="tenantPath('/')"
+                class="block truncate font-semibold text-highlighted"
               >
-                <button
-                  type="button"
-                  class="relative flex max-w-full items-center gap-1.5 text-xs text-muted after:absolute after:-inset-x-2 after:-top-1 after:-bottom-3 sm:hidden"
-                  :aria-label="`${orderType} at ${branch.name}${ordering ? '' : `, ${closedLabel.toLowerCase()}`}: change order type or branch`"
-                >
-                  <span
-                    class="size-1.5 shrink-0 rounded-full"
-                    :class="ordering ? 'bg-success' : 'bg-warning'"
-                  />
-                  <span class="truncate">{{ table ? `${orderType} · ${branch.name}` : branch.name }}</span>
-                  <span
-                    v-if="!ordering"
-                    class="shrink-0 font-medium text-warning"
-                  >{{ closedLabel }}</span>
-                  <UIcon
-                    name="i-lucide-chevron-down"
-                    class="size-3.5 shrink-0"
-                  />
-                </button>
-                <template #content>
-                  <ReuseOrderType />
-                </template>
-              </UPopover>
-              <p
-                v-if="branch"
-                class="flex min-w-0 items-center gap-1.5 text-xs text-muted max-sm:hidden lg:rounded-full lg:border lg:border-default lg:py-0.5 lg:ps-3 lg:pe-1 lg:text-sm"
-                :title="branch.name"
+                {{ cafeName }}
+              </NuxtLink>
+            </h1>
+            <!-- The order type, the branch and whether it's open: one button, which opens all three -->
+            <UPopover
+              v-if="branch"
+              :content="{ align: 'start' }"
+            >
+              <button
+                type="button"
+                class="relative flex max-w-full items-center gap-1.5 text-xs text-muted after:absolute after:-inset-x-2 after:-top-1 after:-bottom-2"
+                :aria-label="`${orderType} · ${branch.name}${ordering ? '' : `, ${closedLabel.toLowerCase()}`}: change order type or branch`"
               >
-                <span class="truncate">{{ branch.name }}</span>
-                <UBadge
-                  :color="ordering ? 'success' : 'warning'"
-                  variant="subtle"
-                  size="sm"
-                  class="shrink-0 rounded-full"
-                >
-                  <span
-                    class="size-1.5 rounded-full"
-                    :class="ordering ? 'bg-success' : 'bg-warning'"
-                  />
-                  <template v-if="ordering">
-                    <span class="lg:hidden">Open</span>
-                    <span class="max-lg:hidden">Open now</span>
+                <span
+                  class="size-1.5 shrink-0 rounded-full"
+                  :class="ordering ? 'bg-success' : 'bg-warning'"
+                />
+                <span class="truncate">{{ orderType }} · {{ branch.name }}</span>
+                <span
+                  v-if="!ordering"
+                  class="shrink-0 font-medium text-warning"
+                >{{ closedLabel }}</span>
+                <UIcon
+                  name="i-lucide-chevron-down"
+                  class="size-3.5 shrink-0"
+                />
+              </button>
+              <template #content>
+                <div class="w-72 space-y-3 p-4">
+                  <template v-if="table">
+                    <p class="font-medium text-highlighted">
+                      Dine-in · {{ orderType }}
+                    </p>
+                    <p class="text-sm text-muted">
+                      You're ordering for this table{{ branch ? ` at ${branch.name}` : '' }}.
+                    </p>
+                    <UButton
+                      label="Switch to pickup"
+                      color="neutral"
+                      variant="outline"
+                      block
+                      @click="clearTable"
+                    />
                   </template>
                   <template v-else>
-                    {{ closedLabel }}
+                    <p class="font-medium text-highlighted">
+                      Pickup{{ branch ? ` at ${branch.name}` : '' }}
+                    </p>
+                    <p class="text-sm text-muted">
+                      Collect your order at the counter. To order for a table, scan the QR code on it.
+                    </p>
+                    <UFormField
+                      v-if="branches.length > 1"
+                      label="Branch"
+                      :ui="{ container: 'min-h-8' }"
+                    >
+                      <!-- Lazy: only a cafe with several branches needs it, and only here (D313) -->
+                      <LazyUSelect
+                        :model-value="branchId"
+                        :items="branches.map(b => ({ label: b.onlineOrdersOff ? `${b.name} · no online orders` : b.name, value: b.id }))"
+                        class="w-full"
+                        @update:model-value="(value: unknown) => choose(String(value))"
+                      />
+                    </UFormField>
                   </template>
-                </UBadge>
-              </p>
-            </div>
-          </div>
-          <div class="ms-auto flex shrink-0 items-center gap-1 sm:gap-2">
-            <SearchInput
-              v-model="search"
-              :delay="150"
-              placeholder="Search the menu"
-              class="w-48 max-sm:hidden md:w-56 lg:w-72"
-            />
-            <UButton
-              class="sm:hidden"
-              icon="i-lucide-search"
-              color="neutral"
-              variant="ghost"
-              aria-label="Search the menu"
-              @click="searching = true"
-            />
-            <!-- From sm: the order type button. Phones have it under the cafe name (the branch line). -->
-            <UPopover :content="{ align: 'end' }">
-              <UButton
-                :icon="table ? 'i-lucide-utensils' : 'i-lucide-shopping-bag'"
-                :label="orderType"
-                trailing-icon="i-lucide-chevron-down"
-                color="neutral"
-                variant="outline"
-                class="max-sm:hidden"
-                :aria-label="`Order type: ${orderType}`"
-              />
-              <template #content>
-                <ReuseOrderType />
+                  <p
+                    v-if="branch"
+                    class="flex items-center gap-2 border-t border-default pt-3 text-sm text-muted"
+                  >
+                    <span
+                      class="size-2 rounded-full"
+                      :class="ordering ? 'bg-success' : 'bg-warning'"
+                    />
+                    {{ ordering ? 'Open now' : ordersOff || paused || afterCutoff ? 'Not taking online orders' : 'Closed now' }}
+                  </p>
+                </div>
               </template>
             </UPopover>
-            <!-- Below lg, Appearance is in the account menu (D124) -->
-            <UColorModeButton class="max-lg:hidden" />
-            <!-- A phone has Account in its bottom bar (D341) -->
-            <div class="contents max-sm:hidden">
-              <AccountButton />
-            </div>
           </div>
-        </template>
+        </div>
+        <UButton
+          v-if="searchShown"
+          icon="i-lucide-arrow-left"
+          color="neutral"
+          variant="ghost"
+          aria-label="Close search"
+          class="sm:hidden"
+          @click="closeSearch"
+        />
+        <SearchInput
+          ref="searchInput"
+          v-model="search"
+          :delay="150"
+          placeholder="Search the menu"
+          class="min-w-0 max-sm:flex-1 sm:w-56"
+          :class="!searchShown && 'max-sm:hidden'"
+        />
+        <UButton
+          v-if="!searchShown"
+          icon="i-lucide-search"
+          color="neutral"
+          variant="ghost"
+          aria-label="Search the menu"
+          class="sm:hidden"
+          @click="openSearch"
+        />
+        <!-- Below lg, Appearance is in the account menu (D124) -->
+        <UColorModeButton class="max-lg:hidden" />
+        <!-- A phone has Account in its bottom bar (D341) -->
+        <div class="contents max-sm:hidden">
+          <AccountButton />
+        </div>
       </div>
       <div
         v-if="sections.length && !search"
-        class="mx-auto max-w-7xl px-4 pb-2"
+        class="mx-auto max-w-7xl px-4"
       >
         <MenuCategoryBar
           :sections="sections"
@@ -457,8 +402,8 @@ watch(detailOpen, (open) => {
       </div>
     </header>
 
-    <main class="mx-auto max-w-7xl px-4 pt-4 pb-10 max-sm:pt-3 max-sm:pb-6 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8">
-      <div class="min-w-0 space-y-8 max-sm:space-y-6">
+    <main class="mx-auto max-w-7xl px-4 pt-4 pb-10 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8">
+      <div class="min-w-0 space-y-6">
         <UButton
           v-if="fromExplore"
           :to="{ path: tenantPath('/explore'), query: { at: fromExplore, spot: 'counter' } }"
@@ -468,7 +413,11 @@ watch(detailOpen, (open) => {
           variant="outline"
         />
         <VerifyEmailBanner />
-        <ActiveOrdersBar v-if="account || guest" />
+        <!-- Both read the same list, and only for someone who may have orders here (D114) -->
+        <template v-if="account || guest">
+          <ActiveOrdersBar />
+          <LastOrder v-if="menu && !closed" />
+        </template>
         <UAlert
           v-if="branch && closed"
           color="warning"
@@ -496,7 +445,7 @@ watch(detailOpen, (open) => {
             <USkeleton
               v-for="n in 6"
               :key="n"
-              class="h-36 max-sm:h-24"
+              class="h-28"
             />
           </div>
         </div>
@@ -603,12 +552,12 @@ watch(detailOpen, (open) => {
             :key="section.id"
             :aria-labelledby="`heading-${section.id}`"
             tabindex="-1"
-            class="space-y-4 outline-none max-sm:space-y-1"
+            class="space-y-3 outline-none"
           >
             <div>
               <h2
                 :id="`heading-${section.id}`"
-                class="text-xl font-semibold text-highlighted max-sm:text-lg"
+                class="text-lg font-semibold text-highlighted"
               >
                 {{ section.name }}
               </h2>
@@ -634,7 +583,7 @@ watch(detailOpen, (open) => {
               :id="`section-${sub.id}`"
               :key="sub.id"
               tabindex="-1"
-              class="space-y-3 outline-none max-sm:space-y-1 max-sm:pt-3"
+              class="space-y-3 pt-2 outline-none"
             >
               <h3 class="font-semibold text-highlighted">
                 {{ sub.name }}
@@ -642,7 +591,7 @@ watch(detailOpen, (open) => {
               </h3>
               <p
                 v-if="sub.description"
-                class="-mt-2 text-sm text-muted max-sm:mt-0"
+                class="-mt-2 text-sm text-muted"
               >
                 {{ sub.description }}
               </p>
@@ -678,18 +627,18 @@ watch(detailOpen, (open) => {
       </aside>
     </main>
 
-    <!-- Below lg: the order in a bottom bar once something is in it, the lines in a bottom sheet -->
+    <!-- Below lg: one button to Your order, once something is in it -->
     <BottomActionBar
       label="Your order"
       :open="cart.lines.length > 0"
       expanded="hidden"
     >
-      <!-- Phones: one wide button (D341) -->
       <UButton
+        :to="tenantPath('/checkout')"
         block
-        class="justify-between sm:hidden"
-        @click="openOrder"
+        class="justify-between"
       >
+        <!-- Re-keyed by the count, so it bumps when an item is added or removed (D263) -->
         <span
           :key="cart.count"
           class="motion-safe:animate-bump"
@@ -697,36 +646,7 @@ watch(detailOpen, (open) => {
         <span>View order</span>
         <span class="tabular-nums">{{ formatMinor(cart.subtotalMinor) }}</span>
       </UButton>
-      <p class="min-w-0 flex-1 text-sm max-sm:hidden">
-        <!-- Re-keyed by the count, so the count bumps when an item is added or removed (D263) -->
-        <span
-          :key="cart.count"
-          class="inline-block font-medium text-highlighted motion-safe:animate-bump"
-        >{{ pluralize(cart.count, ['item', 'items']) }}</span>
-        <span class="text-muted"> · {{ formatMinor(cart.subtotalMinor) }}</span>
-      </p>
-      <UButton
-        label="View order"
-        icon="i-lucide-shopping-bag"
-        class="max-sm:hidden"
-        @click="openOrder"
-      />
     </BottomActionBar>
-    <!-- Below lg: the lines, in a drawer mounted the first time it's opened -->
-    <component
-      :is="OrderDrawer"
-      v-if="OrderDrawer"
-      v-model:open="orderOpen"
-      :cart="cart"
-      :order-type="orderType"
-      :closed="closed"
-      :closed-note="closedNote"
-      :removed-name="cartStore.removed.value?.line.name"
-      @set-quantity="cartStore.setQuantity"
-      @set-note="cartStore.setNote"
-      @clear="clearOrder"
-      @undo="cartStore.undoRemove"
-    />
 
     <MenuItemDetail
       v-if="detailItem"

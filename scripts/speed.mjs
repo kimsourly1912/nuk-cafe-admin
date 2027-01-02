@@ -45,10 +45,11 @@ const screens = {
       { name: 'switch category', target: () => document.querySelectorAll('nav[aria-label=Categories] button')[2], done: before => Math.abs(scrollY - before.scroll) > 4, screen: true, rest: 500 },
       { name: 'open item', target: () => visibleButton(/^Customize /), done: () => document.querySelector('[role=dialog] legend'), rest: 1200 },
       { name: 'choose add-on', optional: true, target: () => document.querySelector('[role=dialog] fieldset[id] [role=radio]:not([data-state=checked])'), done: before => before.element.dataset.state === 'checked' },
-      { name: 'add to cart', target: () => visibleButton(/^Add (to order )?·/, document.querySelector('[role=dialog]')), done: () => document.querySelector('[role=toolbar][aria-label="Your order"]'), rest: 1200 },
+      { name: 'add to cart', target: () => visibleButton(/^Add (\$|(to order )?·)/, document.querySelector('[role=dialog]')), done: () => document.querySelector('[role=toolbar][aria-label="Your order"]'), rest: 1200 },
       { name: 'add simple item', target: () => visibleButton(/^Add .* to order$/), done: before => !before.element.isConnected || !/^Add /.test(before.element.getAttribute('aria-label') ?? ''), rest: 500 },
-      { name: 'open cart', target: () => visibleButton(/View order/), done: () => document.querySelector('[role=dialog] ul[aria-label="Items in your order"] li'), rest: 1200 },
-      { name: 'go to checkout', target: () => visibleElement('a, button', /Review order/, document.querySelector('[role=dialog]')), done: () => visibleButton(/^Place order/), rest: 0 },
+      // Your order is the next page (D343); a build from before opens a sheet first.
+      { name: 'open cart', target: () => visibleElement('a, button', /View order/), done: () => document.querySelector('[role=dialog] ul[aria-label="Items in your order"] li') ?? visibleButton(/^Place order/), rest: 1200 },
+      { name: 'go to checkout', optional: true, target: () => visibleElement('a, button', /Review order/, document.querySelector('[role=dialog]')), done: () => visibleButton(/^Place order/), rest: 0 },
     ],
   },
   'checkout': {

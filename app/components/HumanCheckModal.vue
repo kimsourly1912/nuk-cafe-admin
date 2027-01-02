@@ -100,13 +100,11 @@ onBeforeUnmount(() => {
           label="Cancel"
           color="neutral"
           variant="outline"
-          class="phone:flex-1 phone:justify-center"
           @click="emit('close', null)"
         />
         <UButton
           v-if="failed"
           label="Try again"
-          class="phone:flex-1 phone:justify-center"
           @click="start()"
         />
       </div>

@@ -34,7 +34,6 @@ const blocked = computed(() => props.closed || !props.count || props.invalidAddO
     <UButton
       label="Review order"
       :to="blocked ? undefined : tenantPath('/checkout')"
-      size="lg"
       block
       :disabled="blocked"
     />

@@ -1,4 +1,4 @@
-import { formatRecordedPayment } from '~/utils/money'
+import { formatMinor, formatRecordedPayment } from '~/utils/money'
 import type { CancelReason, Order, OrderStatus, OrderSummary, PaymentMethod } from '#shared/contracts/orders'
 import { IN_PROGRESS_STATUSES } from '#shared/contracts/order-values'
 import { formatDate, formatShortDate, formatShortDateTime, formatTime } from '~/utils/date-format'
@@ -36,26 +36,30 @@ export const orderTypeText = (order: Pick<Order, 'orderType' | 'table'>) =>
   (order.orderType === 'dine_in' && order.table ? tableName(order.table.label) : 'Pickup')
 
 /**
- * What to do next, as the order page says it. Dine-in orders are collected at the counter too: no
- * table-service step exists (D106).
+ * What to do now, as the order's voucher says it (D343): a heading and a line under it. Dine-in
+ * orders are collected at the counter too: no table-service step exists (D106). A completed or
+ * cancelled order has its own words (`OrderVoucher`).
  */
-export function nextStep(order: Pick<Order, 'status'>): string {
+export function nextStep(order: Pick<Order, 'status' | 'totalMinor' | 'orderType'>): { title: string, detail: string } | null {
   switch (order.status) {
-    case 'awaiting_payment': return 'Pay at the counter to start your order. Show this number to the cashier.'
-    case 'preparing': return 'We\'re making your order. We\'ll show it here when it\'s ready.'
-    case 'ready': return 'Show this number at the counter.'
-    default: return ''
+    case 'awaiting_payment': return { title: `Pay ${formatMinor(order.totalMinor)} at the counter`, detail: 'Show this number to the cashier to start your order.' }
+    case 'preparing': return { title: 'Preparing your order', detail: 'We\'ll show it here when it\'s ready.' }
+    case 'ready': return { title: 'Ready for pickup', detail: order.orderType === 'dine_in' ? 'Collect it at the counter: show this number.' : 'Show this number at the counter.' }
+    default: return null
   }
 }
 
 export interface TrackerStep {
   label: string
+  icon: string
   state: 'done' | 'current' | 'upcoming'
+  /** When it happened, once it has. Preparing starts with the payment, so it has none of its own. */
+  at: string | null
 }
 
 /** Per status: how many steps are done, and which one is current (-1: none). */
 const PROGRESS: Record<OrderStatus, readonly [done: number, current: number]> = {
-  awaiting_payment: [0, -1],
+  awaiting_payment: [0, 0],
   preparing: [1, 1],
   ready: [2, 2],
   completed: [4, -1],
@@ -63,15 +67,20 @@ const PROGRESS: Record<OrderStatus, readonly [done: number, current: number]> = 
 }
 
 /**
- * The four steps (Paid → Preparing → Ready → Picked up). "Current" is the step the order is at;
- * a cancelled order has no tracker (the review: four empty circles look like it's starting).
+ * The four steps (Pay, then Paid → Preparing → Ready → Picked up). "Current" is the step the order is
+ * at; a cancelled order has no tracker (the review: four empty circles look like it's starting).
  */
-export function trackerSteps(status: OrderStatus): TrackerStep[] {
-  const labels = ['Paid', 'Preparing', 'Ready', 'Picked up']
-  const [done, current] = PROGRESS[status]
-  return labels.map((label, index) => ({
-    label,
-    state: index === current ? 'current' : index < done ? 'done' : 'upcoming',
+export function trackerSteps(order: Pick<Order, 'status' | 'paidAt' | 'readyAt' | 'completedAt'>): TrackerStep[] {
+  const [done, current] = PROGRESS[order.status]
+  const steps = [
+    { label: done ? 'Paid' : 'Pay', icon: 'i-lucide-banknote', at: order.paidAt },
+    { label: 'Preparing', icon: 'i-lucide-coffee', at: null },
+    { label: 'Ready', icon: 'i-lucide-bell-ring', at: order.readyAt },
+    { label: 'Picked up', icon: 'i-lucide-shopping-bag', at: order.completedAt },
+  ]
+  return steps.map((step, index) => ({
+    ...step,
+    state: index < done ? 'done' : index === current ? 'current' : 'upcoming',
   }))
 }
 

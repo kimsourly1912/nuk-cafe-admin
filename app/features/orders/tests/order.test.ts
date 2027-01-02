@@ -18,10 +18,12 @@ describe('the order page (D100, D114)', () => {
   })
 
   it('says what to do next; dine-in is collected at the counter too (D106)', () => {
-    expect(nextStep({ status: 'awaiting_payment' })).toBe('Pay at the counter to start your order. Show this number to the cashier.')
-    expect(nextStep({ status: 'preparing' })).toContain('We\'re making your order')
-    expect(nextStep({ status: 'ready' })).toBe('Show this number at the counter.')
-    expect(nextStep({ status: 'cancelled' })).toBe('')
+    const step = (status: Order['status'], orderType: Order['orderType'] = 'pickup') => nextStep({ status, orderType, totalMinor: 500 })
+    expect(step('awaiting_payment')).toEqual({ title: 'Pay $5.00 at the counter', detail: 'Show this number to the cashier to start your order.' })
+    expect(step('preparing')?.title).toBe('Preparing your order')
+    expect(step('ready')).toEqual({ title: 'Ready for pickup', detail: 'Show this number at the counter.' })
+    expect(step('ready', 'dine_in')?.detail).toContain('Collect it at the counter')
+    expect(step('cancelled')).toBeNull()
   })
 
   it('colors: waiting is a warning, ready and completed success, cancelled neutral (not an error)', () => {
@@ -31,13 +33,16 @@ describe('the order page (D100, D114)', () => {
     expect(statusBadge('cancelled').color).toBe('neutral')
   })
 
-  it('the tracker: nothing done while unpaid, the current step while in progress, all done when picked up', () => {
-    const states = (status: Parameters<typeof trackerSteps>[0]) => trackerSteps(status).map(s => s.state)
-    expect(states('awaiting_payment')).toEqual(['upcoming', 'upcoming', 'upcoming', 'upcoming'])
+  it('the tracker: pay first, the current step while in progress, all done when picked up', () => {
+    const at = { paidAt: null, readyAt: null, completedAt: null }
+    const states = (status: Order['status']) => trackerSteps({ status, ...at }).map(s => s.state)
+    expect(states('awaiting_payment')).toEqual(['current', 'upcoming', 'upcoming', 'upcoming'])
     expect(states('preparing')).toEqual(['done', 'current', 'upcoming', 'upcoming'])
     expect(states('ready')).toEqual(['done', 'done', 'current', 'upcoming'])
     expect(states('completed')).toEqual(['done', 'done', 'done', 'done'])
-    expect(trackerSteps('ready').map(s => s.label)).toEqual(['Paid', 'Preparing', 'Ready', 'Picked up'])
+    expect(trackerSteps({ status: 'awaiting_payment', ...at })[0]!.label).toBe('Pay')
+    expect(trackerSteps({ status: 'completed', paidAt: 'p', readyAt: 'r', completedAt: 'c' }).map(s => [s.label, s.at]))
+      .toEqual([['Paid', 'p'], ['Preparing', null], ['Ready', 'r'], ['Picked up', 'c']])
   })
 
   it('the countdown: minutes rounded up, urgent in the last 5, over at the time', () => {

@@ -1,10 +1,9 @@
 <script setup lang="ts">
 /**
- * The round button on a phone row's photo (D341). "+" adds an item with nothing to choose, or opens
+ * The round button at a menu card's corner (D341, D343). "+" adds an item with nothing to choose, or opens
  * the choices. Once the item is in the order it shows how many: tapped, an item with choices opens
  * them, a simple one shows − n + in its place until the customer taps elsewhere, leaves it with the
- * keyboard or presses Escape. 44px to tap, 36px to see, so the photo stays visible. Shown only for
- * what can be ordered now (`MenuItemCard`).
+ * keyboard or presses Escape. Shown only for what can be ordered now (`MenuItemCard`).
  */
 import { onClickOutside } from '@vueuse/core'
 import type { PublicMenuItem } from '#shared/contracts/public-menu'
@@ -22,7 +21,6 @@ const label = computed(() => {
 })
 
 const root = useTemplateRef<HTMLElement>('root')
-const button = useTemplateRef<HTMLButtonElement>('button')
 const stepping = ref(false)
 onClickOutside(root, () => (stepping.value = false))
 
@@ -38,7 +36,7 @@ async function press() {
 async function close() {
   stepping.value = false
   await nextTick()
-  button.value?.focus()
+  root.value?.querySelector<HTMLElement>('button')?.focus()
 }
 
 function setQuantity(value: number) {
@@ -68,30 +66,22 @@ function onFocusOut(event: FocusEvent) {
       @keydown.esc.stop="close"
       @focusout="onFocusOut"
     />
-    <button
+    <UButton
       v-else
-      ref="button"
-      type="button"
-      class="group flex size-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-primary"
+      :icon="quantity ? undefined : 'i-lucide-plus'"
+      :color="quantity ? 'primary' : 'neutral'"
+      :variant="quantity ? 'solid' : 'outline'"
+      square
+      class="size-8 justify-center rounded-full shadow-sm"
       :aria-label="label"
       @click="press"
     >
+      <!-- Re-keyed by the count, so it bumps when it changes (D263) -->
       <span
-        class="flex size-9 items-center justify-center rounded-full border shadow-sm transition-transform duration-100 motion-safe:group-active:scale-90"
-        :class="quantity ? 'border-transparent bg-primary text-inverted' : 'border-default bg-default text-primary'"
-      >
-        <!-- Re-keyed by the count, so it bumps when it changes (D263) -->
-        <span
-          v-if="quantity"
-          :key="quantity"
-          class="text-sm font-semibold tabular-nums motion-safe:animate-bump"
-        >{{ quantity }}</span>
-        <UIcon
-          v-else
-          name="i-lucide-plus"
-          class="size-5"
-        />
-      </span>
-    </button>
+        v-if="quantity"
+        :key="quantity"
+        class="tabular-nums motion-safe:animate-bump"
+      >{{ quantity }}</span>
+    </UButton>
   </div>
 </template>

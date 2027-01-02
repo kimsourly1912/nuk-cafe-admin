@@ -33,7 +33,7 @@ watch(() => alert.value?.status, (status) => {
 <template>
   <div
     v-if="alert?.available && (canAsk || alert.status === 'sent')"
-    class="rounded-md border border-default p-3"
+    class="rounded-lg border border-default bg-default p-3"
     aria-label="Telegram message"
     role="group"
   >

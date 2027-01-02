@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /**
- * The order's four steps (Paid → Preparing → Ready → Picked up; the 6.5 frames, D114): done steps
- * checked, the current one highlighted. Not shown for a cancelled order.
+ * The order's four steps with their icons (Pay, then Paid → Preparing → Ready → Picked up; D114,
+ * D343): the line fills as it goes, a finished step has a check, and each says when it happened. Not
+ * shown for a cancelled order.
  */
-import type { OrderStatus } from '#shared/contracts/orders'
+import type { Order } from '#shared/contracts/orders'
 import { trackerSteps } from '../utils/order'
 
-const props = defineProps<{ status: OrderStatus }>()
-const steps = computed(() => trackerSteps(props.status))
+const props = defineProps<{ order: Pick<Order, 'status' | 'paidAt' | 'readyAt' | 'completedAt'> }>()
+const steps = computed(() => trackerSteps(props.order))
 const stateText = { done: 'done', current: 'now', upcoming: 'not yet' } as const
 </script>
 
@@ -18,17 +19,20 @@ const stateText = { done: 'done', current: 'now', upcoming: 'not yet' } as const
   >
     <li
       v-for="(step, index) in steps"
-      :key="step.label"
-      class="relative flex flex-col items-center gap-1.5 text-center"
+      :key="index"
+      class="relative flex flex-col items-center gap-1 text-center"
       :aria-current="step.state === 'current' ? 'step' : undefined"
     >
-      <!-- The line to the previous step, behind the circles. -->
+      <!-- The line to the previous step, behind the circles: it fills when this step is reached. -->
       <span
         v-if="index > 0"
-        class="absolute top-3.5 right-1/2 h-0.5 w-full -translate-y-1/2 overflow-hidden"
-        :class="step.state === 'upcoming' ? 'bg-accented' : 'bg-primary'"
+        class="absolute top-4.5 right-1/2 h-0.5 w-full -translate-y-1/2 overflow-hidden bg-accented"
         aria-hidden="true"
       >
+        <span
+          class="absolute inset-0 origin-left bg-primary transition-transform duration-700 ease-move motion-reduce:transition-none"
+          :class="step.state === 'upcoming' && 'scale-x-0'"
+        />
         <!-- Light running along the line into the current step (off for reduced motion). -->
         <span
           v-if="step.state === 'current'"
@@ -36,24 +40,23 @@ const stateText = { done: 'done', current: 'now', upcoming: 'not yet' } as const
         />
       </span>
       <span
-        class="relative z-10 flex size-7 items-center justify-center rounded-full"
+        class="relative z-10 flex size-9 items-center justify-center rounded-full"
         :class="{
           'bg-primary text-inverted': step.state === 'done',
           'bg-primary text-inverted ring-4 ring-primary/25': step.state === 'current',
-          'border-2 border-accented bg-default': step.state === 'upcoming',
+          'border border-accented bg-default text-dimmed': step.state === 'upcoming',
         }"
         aria-hidden="true"
       >
-        <UIcon
-          v-if="step.state === 'done'"
-          name="i-lucide-check"
-          class="size-4"
+        <!-- A soft ping out of the current step (off for reduced motion). -->
+        <span
+          v-if="step.state === 'current'"
+          class="absolute inset-0 rounded-full bg-primary/50 motion-safe:animate-soft-ping"
         />
-        <template v-else-if="step.state === 'current'">
-          <!-- A soft ping out of the current step (off for reduced motion). -->
-          <span class="absolute inset-0 rounded-full bg-primary/50 motion-safe:animate-soft-ping" />
-          <span class="size-2 rounded-full bg-default" />
-        </template>
+        <UIcon
+          :name="step.state === 'done' ? 'i-lucide-check' : step.icon"
+          class="relative size-5"
+        />
       </span>
       <span
         class="text-xs"
@@ -61,6 +64,11 @@ const stateText = { done: 'done', current: 'now', upcoming: 'not yet' } as const
       >
         {{ step.label }}<span class="sr-only">: {{ stateText[step.state] }}</span>
       </span>
+      <time
+        v-if="step.at && step.state !== 'upcoming'"
+        :datetime="step.at"
+        class="text-xs text-muted tabular-nums"
+      >{{ formatTime(step.at) }}</time>
     </li>
   </ol>
 </template>

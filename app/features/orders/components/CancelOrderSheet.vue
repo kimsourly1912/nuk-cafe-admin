@@ -71,7 +71,6 @@ async function confirm() {
     :title="refused ? `Order ${number}` : `Cancel order ${number}?`"
     :description="refused ? message ?? undefined : 'You haven\'t paid, so nothing is charged.'"
     :dismissible="!saving"
-    :handle="isCompact || undefined"
   >
     <template #body>
       <div class="space-y-4">

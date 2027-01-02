@@ -21,6 +21,7 @@ const props = defineProps<{ account: CustomerAccount }>()
 const emit = defineEmits<{ close: [], delete: [] }>()
 
 const tenantPath = useTenantPath()
+const { isExpanded } = useLayoutContext()
 const { request, workspaces, signOutNow } = useAccountMenu(() => props.account)
 </script>
 
@@ -82,7 +83,7 @@ const { request, workspaces, signOutNow } = useAccountMenu(() => props.account)
         />
       </div>
     </template>
-    <div class="lg:hidden">
+    <div v-if="!isExpanded">
       <USeparator class="mb-3" />
       <AppearanceChoice />
     </div>

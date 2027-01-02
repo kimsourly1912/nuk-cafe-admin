@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { PublicMenu, PublicMenuItem, PublicMenuModifierGroup } from '#shared/contracts/public-menu'
-import { addLine, adoptCarts, canAddLine, cartKey, hasAccountCart, lineKey, MAX_LINE_QUANTITY, parseLines, quantityOfItem, remainingQuantity, reorderLines, resolveCart, restoreLine, setLineNote, setLineQuantity, simpleLine } from '../utils/cart'
+import { addLine, adoptCarts, canAddLine, cartKey, editLine, hasAccountCart, lineKey, MAX_LINE_QUANTITY, parseLines, quantityOfItem, remainingQuantity, reorderLines, resolveCart, restoreLine, setLineNote, setLineQuantity, simpleLine } from '../utils/cart'
 import { hasChoices, highlightParts, menuItems, menuSections, priceOf, searchMenu } from '../utils/menu'
 import { openingText, pausedText } from '../utils/opening'
-import { chooseValue, chosenModifierIds, defaultSelection, fitsTiles, groupRule, isValueOrderable, pendingRule, priceDifferences, refreshSelection, selectionProblems, toggleModifier, unitPriceOf, variationOf } from '../utils/selection'
+import { chooseValue, chosenModifierIds, defaultSelection, groupRule, isValueOrderable, refreshSelection, selectionOf, selectionProblems, toggleModifier, unitPriceOf, variationOf } from '../utils/selection'
 
 function item(id: string, overrides: Partial<PublicMenuItem> = {}): PublicMenuItem {
   return {
@@ -217,47 +217,11 @@ describe('choices in the item detail', () => {
     expect(selectionProblems(latte, { ...old, modifiers: { Milk: ['Gone'] } })[0]?.target).toBe('Milk')
   })
 
-  // Size × Temperature, where what a value adds depends on the other set and on promotions (D341).
-  const version = (size: string, temp: string, priceMinor: number, soldOut = false, regularPriceMinor: number | null = null) =>
-    ({ id: `${size}-${temp}`, valueIds: [size, temp], label: '', priceMinor, soldOut, regularPriceMinor, promotion: regularPriceMinor === null ? null : { id: 'p', name: 'House week', label: '$1.00 off' } })
-
-  it('says what each value adds to the cheapest one, from the other set\'s current choice', () => {
-    const drink = { ...latte, variations: [version('s', 'hot', 250), version('s', 'iced', 300), version('l', 'hot', 300), version('l', 'iced', 425)] }
-    const hot = defaultSelection(drink)
-    expect(priceDifferences(drink, hot, 0)).toEqual({ s: 0, l: 50 })
-    expect(priceDifferences(drink, hot, 1)).toEqual({ hot: 0, iced: 50 })
-    const iced = chooseValue(drink, hot, 1, 'iced')
-    expect(priceDifferences(drink, iced, 0)).toEqual({ s: 0, l: 125 })
-    // From Large, Iced adds more than from Small.
-    expect(priceDifferences(drink, chooseValue(drink, iced, 0, 'l'), 1)).toEqual({ hot: 0, iced: 125 })
-  })
-
-  it('uses promotion prices for the difference, so a size on offer can be the cheapest', () => {
-    const drink = { ...latte, variations: [version('s', 'hot', 250), version('l', 'hot', 200, false, 300), version('l', 'iced', 325)] }
-    expect(priceDifferences(drink, defaultSelection(drink), 0)).toEqual({ s: 50, l: 0 })
-  })
-
-  it('leaves out a value that can\'t be ordered, and prices one that moves the other choice by where it lands', () => {
-    // Iced is only sold Large: choosing it from Small Hot lands on Large Iced.
-    const drink = { ...latte, variations: [version('s', 'hot', 250), version('s', 'iced', 100, true), version('l', 'hot', 300), version('l', 'iced', 350)] }
-    expect(priceDifferences(drink, defaultSelection(drink), 1)).toEqual({ hot: 0, iced: 100 })
-    const noIced = { ...drink, variations: drink.variations.map(v => ({ ...v, soldOut: v.valueIds[1] === 'iced' })) }
-    expect(priceDifferences(noIced, defaultSelection(noIced), 1)).toEqual({ hot: 0 })
-  })
-
-  it('says a rule only while it matters', () => {
-    const milk = group('Milk', 1, 1, ['Whole', 'Oat'])
-    expect([pendingRule(milk, []), pendingRule(milk, ['Oat'])]).toEqual(['Choose 1', undefined])
-    const extras = group('Extras', 0, 2, ['Shot', 'Vanilla', 'Cream'])
-    expect([pendingRule(extras, []), pendingRule(extras, ['Shot', 'Cream'])]).toEqual([undefined, 'Up to 2'])
-    expect(pendingRule(group('Sides', 1, 3, ['A', 'B', 'C']), [])).toBe('Choose 1–3')
-    expect(pendingRule(group('Sides', 2, null, ['A', 'B', 'C']), ['A'])).toBe('Choose at least 2')
-  })
-
-  it('shows tiles for up to six short names, full rows otherwise', () => {
-    expect(fitsTiles(['Regular', 'Large'])).toBe(true)
-    expect(fitsTiles(['1', '2', '3', '4', '5', '6', '7'])).toBe(false)
-    expect(fitsTiles(['Regular', 'Barista oat milk from a small farm'])).toBe(false)
+  it('edits a line from its own choices; what the item no longer has must be chosen again (D343)', () => {
+    expect(selectionOf(latte, { variationId: 'l-hot', modifierIds: ['Oat', 'Cream'] })).toEqual({ values: ['l', 'hot'], modifiers: { Milk: ['Oat'], Extras: ['Cream'] } })
+    // The size sold out since: still shown as chosen, with the button asking for another.
+    expect(selectionProblems(latte, selectionOf(latte, { variationId: 'l-iced', modifierIds: ['Whole'] })).map(p => p.target)).toEqual(['version'])
+    expect(selectionProblems(latte, selectionOf(latte, { variationId: 'gone', modifierIds: ['Almond'] })).map(p => p.target)).toEqual(['version', 'Milk'])
   })
 
   it('describes each group\'s rule', () => {
@@ -378,6 +342,46 @@ describe('the order before checkout', () => {
     ]
     expect(parseLines(stored).map(l => [l.itemId, l.quantity])).toEqual([['tea', 2]])
     expect(parseLines('nope')).toEqual([])
+  })
+})
+
+describe('editing a line (D343)', () => {
+  const line = (variationId: string, modifierIds: string[], quantity: number, note: string | null = null) =>
+    ({ key: lineKey(variationId, modifierIds), itemId: 'latte', variationId, modifierIds, quantity, name: 'Latte', note })
+  const change = (variationId: string, modifierIds: string[], quantity: number) => ({ variationId, modifierIds, quantity, name: 'Latte' })
+  const lines = [line('s-hot', ['Whole'], 1), line('l-hot', ['Oat'], 2, 'Less ice'), line('tea', [], 3)]
+
+  it('keeps the note and the place, with a key of its new choices', () => {
+    const next = editLine(lines, lines[1]!.key, change('s-hot', ['Oat'], 4))
+    expect(next).toEqual([lines[0], { ...lines[1], variationId: 's-hot', modifierIds: ['Oat'], quantity: 4, key: lineKey('s-hot', ['Oat']) }, lines[2]])
+  })
+
+  it('the same choices change only the quantity', () => {
+    expect(editLine(lines, lines[1]!.key, change('l-hot', ['Oat'], 5))).toEqual([lines[0], { ...lines[1], quantity: 5 }, lines[2]])
+  })
+
+  it('joins the line it becomes equal to, in its own place', () => {
+    const next = editLine(lines, lines[0]!.key, change('tea', [], 2))
+    expect(next.map(l => [l.variationId, l.quantity])).toEqual([['tea', 5], ['l-hot', 2]])
+    expect(new Set(next.map(l => l.key)).size).toBe(next.length)
+  })
+
+  it('a different note keeps two lines apart, each with its own key', () => {
+    const next = editLine(lines, lines[1]!.key, change('s-hot', ['Whole'], 1))
+    expect(next.map(l => [l.variationId, l.note])).toEqual([['s-hot', null], ['s-hot', 'Less ice'], ['tea', null]])
+    expect(new Set(next.map(l => l.key)).size).toBe(3)
+  })
+
+  it('never joins past the limit of one line, and a full order can still change its lines', () => {
+    const many = [line('tea', [], MAX_LINE_QUANTITY - 1), line('s-hot', ['Whole'], 2)]
+    expect(editLine(many, many[1]!.key, change('tea', [], 2))).toBe(many)
+    expect(editLine(many, many[1]!.key, change('tea', [], 1)).map(l => l.quantity)).toEqual([MAX_LINE_QUANTITY])
+    const full = Array.from({ length: 30 }, (_, n) => line(`v${n}`, [], 1))
+    expect(editLine(full, full[7]!.key, change('new', [], 2))[7]).toMatchObject({ variationId: 'new', quantity: 2 })
+  })
+
+  it('a line removed meanwhile changes nothing', () => {
+    expect(editLine(lines, 'gone', change('tea', [], 1))).toBe(lines)
   })
 })
 

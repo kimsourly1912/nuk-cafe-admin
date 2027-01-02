@@ -5,3 +5,5 @@ export { formatPickupNumber, tableName } from './utils/order'
 export { default as CustomerNav } from './components/CustomerNav.vue'
 // The menu's bar while an order is in progress (mount it only for a signed-in customer).
 export { default as ActiveOrdersBar } from './components/ActiveOrdersBar.vue'
+// The menu's row for the last finished order, with Order again (D343; the same condition).
+export { default as LastOrder } from './components/LastOrder.vue'

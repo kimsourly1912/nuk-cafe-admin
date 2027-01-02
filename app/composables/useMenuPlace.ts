@@ -2,8 +2,8 @@
 const usePlaces = () => useState<Record<string, number>>('menu:place', () => ({}))
 
 /**
- * Menu, Orders, Menu on a phone keeps the place in the menu (D341): the bottom bar's links are plain
- * links, which start a page at its top. Left alone from `sm`, where nothing changed.
+ * Orders, or Your order, and back keeps the place in the menu, at every width (D341, D343): "Add more
+ * items" and the bottom bar are plain links, which start a page at its top.
  */
 export function useMenuPlace() {
   const places = usePlaces()
@@ -11,8 +11,7 @@ export function useMenuPlace() {
   const nuxtApp = useNuxtApp()
 
   onBeforeRouteLeave(() => {
-    const phone = window.matchMedia('(width < 40rem)').matches
-    places.value = { ...places.value, [slug.value]: phone ? window.scrollY : 0 }
+    places.value = { ...places.value, [slug.value]: window.scrollY }
   })
 
   onMounted(() => {

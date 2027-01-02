@@ -2,19 +2,6 @@
 @import '@nuxt/ui';
 
 /*
- * `phone:` (D341, ui.md → Customer phone screens): below `sm`, on a page a customer can see
- * (`<html data-customer>`, `useCustomerMark`). Parts shared with the workspaces use it, so those keep
- * their sizes. The sizes themselves are in `app.config.ts`.
- */
-@custom-variant phone {
-  @media (width < 40rem) {
-    :where(html[data-customer]) & {
-      @slot;
-    }
-  }
-}
-
-/*
  * The customer's bottom bar on phones (`CustomerNav`, D341): its room at the page's end, known without
  * measuring. An action bar above it says its own height (`--action-bar`, `BottomActionBar`).
  */
