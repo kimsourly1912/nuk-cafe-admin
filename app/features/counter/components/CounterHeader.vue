@@ -12,8 +12,6 @@
  *
  * While the platform has paused the cafe (D323), or the branch is over the cafe's plan (D328), a bar
  * under it says so and only what finishes existing orders stays.
- *
- * Its pages are the ones where what is tapped is 48px high (`serving:`, app.config.ts).
  */
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { useAccountCafes } from '~/features/cafe'
@@ -37,10 +35,6 @@ const props = defineProps<{
   /** A payment or a cancellation is open: a phone's bar steps aside. */
   barHidden?: boolean
 }>()
-useHead({ htmlAttrs: { 'data-serving': '' } })
-// useHead writes it a moment after the first paint, and the search would then grow by 16px. Set it now
-// too; useHead still takes it away (counter pages render in the browser only).
-if (import.meta.client) document.documentElement.dataset.serving = ''
 
 /** The queue's order search; left out when not bound (the other pages have their own). */
 const search = defineModel<string | undefined>('search', { default: undefined })
@@ -152,7 +146,7 @@ const moreName = computed(() => `More, account: ${user.value?.name || user.value
 
 <template>
   <header class="sticky top-0 z-20 border-b border-accented bg-default shadow-xs">
-    <!-- Phones: the search on its own row (100px in all: the queue's tabs stick under it). From `sm` the links have the second row, until all fits on one. -->
+    <!-- Phones: the search on its own row (84px and the border: the queue's tabs stick under it). From `sm` the links have the second row, until all fits on one. -->
     <div class="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 xl:flex-nowrap">
       <div class="flex min-w-0 flex-1 items-center gap-2 min-h-7 max-sm:flex-auto">
         <p class="flex min-w-0 items-center gap-2 font-semibold text-highlighted">

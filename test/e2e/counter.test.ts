@@ -1921,6 +1921,12 @@ describe('the counter on a tablet and a phone (D342)', () => {
     return box.width > 0 && box.top >= 0 && box.left >= 0 && box.bottom <= window.innerHeight && box.right <= window.innerWidth
   })
   const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+  /** The smallest space between any two of them, rounded; negative when two overlap. */
+  const closestGap = (all: Locator) => all.evaluateAll((elements) => {
+    const boxes = elements.map(element => element.getBoundingClientRect())
+    const gaps = boxes.flatMap((a, i) => boxes.slice(i + 1).map(b => Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom)))
+    return Math.round(Math.min(...gaps))
+  })
 
   it.each([
     { money: 'dollars', box: 'Dollars', keys: ['5', '00'], shown: '$5.00', change: /^Change · \$2\.75\s+\$2 \+ ៛3,100$/, sent: { version: 1, method: 'cash_usd' }, saved: ['cash_usd', 225, null] },
@@ -2005,7 +2011,7 @@ describe('the counter on a tablet and a phone (D342)', () => {
     await command(order, 'cancel', { version: 2, reason: 'item_unavailable', note: null, returnMethod: 'cash' })
   })
 
-  it('the total, the change and Confirm stay in sight at every size, with 48px keys', { timeout: 60_000 }, async () => {
+  it('the total, the change and Confirm stay in sight at every size, and the keys are large and 8px apart', { timeout: 60_000 }, async () => {
     await takesRiel()
     const order = await placeOrder(seed.customers.counterShopperA)
     const { page } = await cashierAtCounter()
@@ -2018,8 +2024,12 @@ describe('the counter on a tablet and a phone (D342)', () => {
       await keypad.getByRole('button', { name: '9', exact: true }).click()
       await sheet.getByText('Still to pay', { exact: true }).waitFor()
       for (const shown of [sheet.getByTestId('change'), sheet.getByText('$2.25', { exact: true }).last(), sheet.getByRole('button', { name: /^Confirm payment/ })]) await expect.poll(() => inView(shown), { message: `${width}x${height}` }).toBe(true)
-      const buttons = sheet.getByRole('group').getByRole('button')
-      expect(await buttons.evaluateAll(all => Math.min(...all.map(button => button.getBoundingClientRect().height))), `${width}x${height}`).toBeGreaterThanOrEqual(48)
+      const keys = await keypad.getByRole('button').evaluateAll(all => all.map((button) => {
+        const { width, height } = button.getBoundingClientRect()
+        return Math.min(width, height)
+      }))
+      expect(Math.min(...keys), `${width}x${height}`).toBeGreaterThanOrEqual(44)
+      for (const name of ['Keypad', 'Quick amounts']) expect(await closestGap(sheet.getByRole('group', { name }).getByRole('button')), `${name} ${width}x${height}`).toBeGreaterThanOrEqual(8)
       // Lying down, nothing of the payment needs a scroll.
       if (width === 1180) await expect.poll(() => inView(keypad)).toBe(true)
       // On a phone the items are one closed line that says a note is there.
@@ -2145,16 +2155,23 @@ describe('the counter on a tablet and a phone (D342)', () => {
     await expect.poll(() => bar.count()).toBe(0)
   })
 
-  it.each([320, 390, 820, 1180])('at %ipx the queue, Finished and Sold out fit, and what is tapped is 48px high', { timeout: 60_000 }, async (width) => {
+  it.each([320, 390, 820, 1180])('at %ipx the queue, Finished and Sold out fit, the links are apart, and what sticks sits right under the header', { timeout: 60_000 }, async (width) => {
     const { page } = await cashierAtCounter(width, longQueue)
     for (const path of ['', '/finished', '/sold-out']) {
       await page.goto(url(`/c/nuk/counter/${seed.openBranchId}${path}`), { waitUntil: 'hydration' })
-      await page.getByRole('navigation', { name: 'Counter' }).waitFor()
-      if (path === '/sold-out') await page.getByRole('switch').first().waitFor()
-      const low = await page.locator('nav[aria-label=Counter] :is(a, button), [role=tab], article button[aria-label^="Mark ready"], main button[aria-pressed]').filter({ visible: true })
-        .evaluateAll(all => all.filter(element => element.getBoundingClientRect().height < 48).map(element => `${element.textContent} ${element.getBoundingClientRect().height}`))
-      expect(low, path).toEqual([])
+      const nav = page.getByRole('navigation', { name: 'Counter' })
+      await nav.waitFor()
+      // The bar's links share its width; the header's are buttons with space between.
+      expect(await closestGap(nav.locator('a, button')), path).toBeGreaterThanOrEqual(width < 640 ? 0 : 8)
       expect(await fits(page), path).toBe(true)
     }
+    await page.getByRole('switch').first().waitFor()
+    await page.evaluate(() => window.scrollTo(0, 600))
+    await expect.poll(async () => {
+      const header = (await page.getByRole('banner').boundingBox())!
+      const search = (await page.getByPlaceholder('Find an item').boundingBox())!
+      return Math.round(search.y - header.y - header.height)
+    }).toBeLessThanOrEqual(16)
+    await expect.poll(() => inView(page.getByPlaceholder('Find an item'))).toBe(true)
   })
 })

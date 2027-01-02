@@ -90,7 +90,7 @@ Use Nuxt UI's `--ui-radius` (the default): controls and badges get the component
 
 ## 6. Density and touch targets
 
-- **Nuxt UI's default sizes at every width (owner, 2026-09-28, D81).** Buttons, fields, tabs, menu items and navigation links keep the theme's own sizes (`md` controls, about 32px) on phones too; nothing makes them bigger. The owner tried 44px controls on a phone (D78) and found them too big. WCAG 2.2 AA's 24×24px minimum (2.5.8) is the floor, and Nuxt UI's defaults meet it (`test/e2e/ui-foundations.test.ts` measures every Nuxt UI control on a phone). Two places are bigger: the customer's phone screens ([§6a](#6a-customer-phone-screens-owner-2027-01-01-d341)) and the counter's serving screens ([§6b](#6b-counter-screens-owner-2027-01-02-d342)).
+- **Nuxt UI's default sizes at every width (owner, 2026-09-28, D81).** Buttons, fields, tabs, menu items and navigation links keep the theme's own sizes (`md` controls, about 32px) on phones too; nothing makes them bigger. The owner tried 44px controls on a phone (D78) and found them too big. WCAG 2.2 AA's 24×24px minimum (2.5.8) is the floor, and Nuxt UI's defaults meet it (`test/e2e/ui-foundations.test.ts` measures every Nuxt UI control on a phone). Only the customer's phone screens are bigger: [§6a](#6a-customer-phone-screens-owner-2027-01-01-d341).
 - **Checkboxes, radios and switches** (16–20px boxes) get a larger **invisible** hit area below `sm`, set once in `app/app.config.ts` (a `max-sm:after:` inset on the control): 44px to tap, no visual change.
 - **Pages and components never add `min-h-*`/`min-w-*` or size props for touch** (D74), and there's no broad CSS selector for it. A size change is a theme change in `app.config.ts`, for every page.
 - **Where a target should be large, make it large by content, not by overrides:** a record's row is one button holding its name and meta line ([compact row composition](./page-patterns.md#compact-row-composition)), which is naturally 44px or taller.
@@ -100,7 +100,7 @@ Use Nuxt UI's `--ui-radius` (the default): controls and badges get the component
 
 ## 6a. Customer phone screens (owner, 2027-01-01, D341)
 
-Below `sm`, on the screens a customer sees. From `sm`, and in the admin and the platform console, nothing here applies. The counter has its own rules, [§6b](#6b-counter-screens-owner-2027-01-02-d342).
+Below `sm`, on the screens a customer sees. From `sm`, and in the admin, the counter and the platform console, nothing here applies.
 
 - **Sizes come from `app.config.ts`:** main buttons and fields 48px, icon buttons 44px and round, small buttons 40px, input text 16px (iPhones zoom into anything smaller). A page still adds no `min-h-*`. A disabled main button is grey, never a paler version of the cafe's color.
 - **`phone:` or `max-sm:`?** A part the workspaces use too takes `phone:` (`tailwind.css`: below 40rem **and** `<html data-customer>`, set by `isCustomerPath`). A part only customers see takes `max-sm:`.
@@ -113,11 +113,11 @@ Below `sm`, on the screens a customer sees. From `sm`, and in the admin and the 
 
 ## 6b. Counter screens (owner, 2027-01-02, D342)
 
-The queue, Finished today, New order and Sold out, at every width. Reports, Dining tables and sign-in keep [§6](#6-density-and-touch-targets).
+The queue, Finished today, New order and Sold out. Control sizes are those of [§6](#6-density-and-touch-targets) (D81).
 
-- **What is tapped while serving is 48px high, 8px apart.** The sizes are `serving:` classes in `app.config.ts`, on while `CounterHeader` sets `<html data-serving>`. A page adds no size of its own. `phone:` stays for customer pages only.
+- **Large targets come from the layout, not from a size:** the keypad's keys fill their grid, a phone row's button is as tall as the row, and the rest of the row opens the order. Neighbours are 8px apart.
 - **The five links keep their words at every width:** a bar at the bottom of a phone (`CounterNav`, a `BottomActionBar` with `nav`), the header from `sm`, on a second row until `xl`. Never an icon alone. The bar is away while a payment or a cancellation is open.
-- **More** is a menu from `sm` and a sheet with a `handle` on a phone, as for customers ([§8](#8-surface-hierarchy)).
+- **More** is a menu from `sm` and a sheet on a phone, without a handle ([§8](#8-surface-hierarchy)).
 - **Money is typed on the app's keypad** (`CounterCashPad`): real fields with `inputmode="none"`. The total, the change and Confirm are in the footer, which never scrolls. The change is announced after a pause in typing, not at each key.
 - **One solid button per order.** Cancel order is muted and apart from Confirm.
 - **A screen turned to the customer** (`CounterKhqrCustomer`) is white in dark mode too and shows only that order. `facing:` hides messages meanwhile.
@@ -160,7 +160,7 @@ From the page outwards:
 | A group of settings (Branch information, Weekly hours) | Outline card with a header; the strip comes from `app.config.ts` |
 | A table header row, a main-category row | `bg-elevated/50` |
 
-**Drawers and bottom sheets don't drag (owner, 2026-10-02, D126).** A sheet that moves under a finger closes by accident while its content scrolls or a stepper is tapped. `<AppDrawer>` is `UDrawer` with no handle and no dragging, its X on by default; it closes with X, a tap outside, Escape or Back (D201). `UDrawer` is a lint error anywhere else (`eslint.config.mjs`). A customer's bottom sheet (D341) and the counter's More (D342) pass `handle`: a small handle on phones, and only the handle pulls it down.
+**Drawers and bottom sheets don't drag (owner, 2026-10-02, D126).** A sheet that moves under a finger closes by accident while its content scrolls or a stepper is tapped. `<AppDrawer>` is `UDrawer` with no handle and no dragging, its X on by default; it closes with X, a tap outside, Escape or Back (D201). `UDrawer` is a lint error anywhere else (`eslint.config.mjs`). A customer's bottom sheet passes `handle` (D341): a small handle on phones, and only the handle pulls it down.
 
 **Overlay layout and backdrop (owner, 2026-10-13, D165, D166):** see [§17 → Overlays](#overlays).
 

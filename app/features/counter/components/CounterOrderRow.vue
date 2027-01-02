@@ -2,7 +2,7 @@
 /**
  * One order in a phone's queue (D342): short, so at least four fit. The number, the total and
  * whether an item has a note, who and where, the items on one line, then how long ago and the time to
- * pay by; only the names are ever cut off. One big button, Pay, Ready or Done; the rest of the row opens the order.
+ * pay by; only the names are ever cut off. One button as tall as the row, Pay, Ready or Done; the rest of the row opens the order.
  * `CounterOrderCard` is the same order on the board from `sm`.
  */
 import type { CounterOrder } from '#shared/contracts/orders'
@@ -101,8 +101,7 @@ const action = computed(() => {
       :variant="action.variant"
       :loading="busy"
       :disabled="busy"
-      size="xl"
-      class="relative w-22 shrink-0 justify-center serving:min-h-16"
+      class="relative w-22 shrink-0 self-stretch justify-center"
       :aria-label="`${action.name}: order ${numberLabel}`"
       @click="emit('action')"
     />

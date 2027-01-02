@@ -298,7 +298,7 @@ useSeoMeta({ robots: 'noindex' })
           v-if="isExpanded && openId"
           as="aside"
           aria-label="Order"
-          class="sticky top-32 xl:top-20"
+          class="sticky top-25 xl:top-16"
           :ui="{ root: 'shadow-sm ring-accented', body: 'p-0 sm:p-0' }"
         >
           <CounterHistoryPanel

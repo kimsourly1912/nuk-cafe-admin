@@ -15,11 +15,8 @@
 }
 
 /*
- * `serving:` (D342, ui.md §6b): the counter's serving screens (`<html data-serving>`, `CounterHeader`), at
- * every width. Their own mark, so parts shared with the customer's pages and the manager's keep theirs.
- * `facing:`: the counter's screen is turned to a customer (`CounterKhqrCustomer`).
+ * `facing:` (D342): the counter's screen is turned to a customer (`CounterKhqrCustomer`).
  */
-@custom-variant serving (:where(html[data-serving]) &);
 @custom-variant facing (:where(html[data-facing-customer]) &);
 
 /*

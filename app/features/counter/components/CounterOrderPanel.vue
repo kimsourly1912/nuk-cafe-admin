@@ -569,7 +569,7 @@ function focusAmount(event: Event) {
         </p>
         <UButton
           :label="confirmLabel"
-          size="xl"
+          size="lg"
           block
           :loading="submitting"
           :disabled="!canConfirm"
@@ -579,7 +579,7 @@ function focusAmount(event: Event) {
       <UButton
         v-else-if="nextAction"
         :label="nextAction"
-        size="xl"
+        size="lg"
         block
         :loading="busy"
         :disabled="busy"

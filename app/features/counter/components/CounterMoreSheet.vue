@@ -20,14 +20,13 @@ function choose(item: DropdownMenuItem, event: Event) {
     v-model:open="open"
     title="More"
     :description="[account?.label, account?.description].filter(Boolean).join(' · ')"
-    handle
     :ui="{ content: 'max-h-[85dvh]', body: 'divide-y divide-default px-2 py-0' }"
   >
     <template #body>
       <ul
         v-for="(group, index) in groups"
         :key="index"
-        class="py-2"
+        class="space-y-2 py-2"
       >
         <li
           v-for="item in group"
@@ -41,7 +40,7 @@ function choose(item: DropdownMenuItem, event: Event) {
             color="neutral"
             variant="ghost"
             block
-            class="justify-start gap-3 px-3 text-base"
+            class="justify-start"
             @click="event => choose(item, event)"
           />
         </li>

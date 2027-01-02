@@ -73,11 +73,10 @@ function takeExact() {
           :model-value="boxText(received[id], id)"
           inputmode="none"
           autocomplete="off"
-          size="xl"
           :placeholder="placeholderOf(id)"
           :disabled="disabled"
           class="w-full"
-          :ui="{ base: ['text-end text-xl font-semibold tabular-nums', chosen === id ? 'ring-2 ring-primary' : 'bg-elevated/50'] }"
+          :ui="{ base: ['text-end font-semibold tabular-nums', chosen === id ? 'ring-2 ring-primary' : 'bg-elevated/50'] }"
           @focus="box = id"
           @click="(event: MouseEvent) => toEnd(event.currentTarget as HTMLInputElement)"
           @input="(event: Event) => onType(event, id)"
@@ -101,7 +100,7 @@ function takeExact() {
       No riel rate is set, so no riel now. An admin sets it on the Payments page.
     </p>
 
-    <!-- A key never takes the focus from the box: a real keyboard carries on there. -->
+    <!-- The keys fill the grid (ui §6: large by the layout, not by a size). A key never takes the focus from the box: a real keyboard carries on there. -->
     <div
       role="group"
       aria-label="Quick amounts"
@@ -113,7 +112,7 @@ function takeExact() {
         color="neutral"
         variant="outline"
         :disabled="disabled"
-        class="flex-auto justify-center px-1.5"
+        class="flex-auto justify-center"
         @click="takeExact"
       />
       <UButton
@@ -123,14 +122,14 @@ function takeExact() {
         color="neutral"
         variant="outline"
         :disabled="disabled"
-        class="flex-auto justify-center px-1.5 tabular-nums"
+        class="flex-auto justify-center tabular-nums"
         @click="setAmount(chosen, quick.amount)"
       />
     </div>
     <div
       role="group"
       aria-label="Keypad"
-      class="grid grid-cols-3 gap-2"
+      class="grid h-54 grid-cols-3 grid-rows-4 gap-2"
       @mousedown.prevent
     >
       <UButton
@@ -142,7 +141,7 @@ function takeExact() {
         color="neutral"
         variant="soft"
         :disabled="disabled"
-        class="h-12 w-full justify-center rounded-lg text-xl font-semibold tabular-nums"
+        class="justify-center text-xl font-semibold tabular-nums"
         @click="setAmount(chosen, pressKey(received[chosen], key, chosen))"
       />
     </div>

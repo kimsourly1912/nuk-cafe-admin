@@ -72,8 +72,8 @@ useSeoMeta({ robots: 'noindex' })
         @retry="refresh()"
       />
       <template v-if="rows || !error">
-        <!-- Under the header: 45px on a phone, two rows of links below `xl`, one from there. -->
-        <div class="sticky top-11 z-10 -mx-4 space-y-2 border-b border-default bg-muted px-4 py-2 sm:top-25 xl:top-16">
+        <!-- Under the header: 45px on a phone, 85px with two rows below `xl`, one from there. -->
+        <div class="sticky top-11 z-10 -mx-4 space-y-2 border-b border-default bg-muted px-4 py-2 sm:top-21 xl:top-12">
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <SearchInput
               v-model="search"
@@ -127,7 +127,7 @@ useSeoMeta({ robots: 'noindex' })
               :color="category === c.id ? 'primary' : 'neutral'"
               :variant="category === c.id ? 'soft' : 'outline'"
               :aria-pressed="category === c.id"
-              class="shrink-0 rounded-full px-4"
+              class="shrink-0 rounded-full"
               @click="category = c.id"
             />
           </nav>
@@ -185,11 +185,11 @@ useSeoMeta({ robots: 'noindex' })
                 <li
                   v-for="row in group.rows"
                   :key="row.variationId"
-                  class="flex items-center gap-3 px-3"
+                  class="flex items-center gap-3 p-3"
                   :class="row.soldOut && 'bg-error/5'"
                   :aria-label="rowName(row)"
                 >
-                  <div class="min-w-0 flex-1 py-1">
+                  <div class="min-w-0 flex-1">
                     <p
                       class="wrap-break-word font-medium"
                       :class="row.soldOut ? 'text-muted' : 'text-highlighted'"
@@ -208,15 +208,13 @@ useSeoMeta({ robots: 'noindex' })
                       Since {{ formatTime(row.since) }}{{ row.by ? ` by ${row.by}` : '' }}
                     </p>
                   </div>
-                  <!-- The words are part of the switch: 48px high, and wide enough for a thumb. -->
                   <USwitch
-                    size="xl"
                     :model-value="!row.soldOut"
                     :label="row.soldOut ? 'Sold out' : 'Available'"
                     :loading="set.isPending(row.variationId)"
                     :disabled="!!error || set.isPending(row.variationId)"
                     :aria-label="`${rowName(row)}: available`"
-                    :ui="{ wrapper: 'ms-3', container: 'h-12', label: ['flex h-12 w-20 items-center', row.soldOut && 'text-error'] }"
+                    :ui="{ label: ['w-20', row.soldOut && 'text-error'] }"
                     class="shrink-0"
                     @update:model-value="value => setAvailable(row, value)"
                   />

@@ -251,14 +251,14 @@ useSeoMeta({ robots: 'noindex' })
         v-else-if="isCompact"
         class="flex-1"
       >
-        <!-- top-25: the header's height on a phone, with the search on its own row. -->
+        <!-- top-21: the header's height on a phone, with the search on its own row. -->
         <UTabs
           ref="tabsRow"
           v-model="tab"
           :items="tabItems"
           :content="false"
           variant="link"
-          class="sticky top-25 z-10 w-full bg-default px-2"
+          class="sticky top-21 z-10 w-full bg-default px-2"
           aria-label="Queue"
         />
         <TransitionGroup

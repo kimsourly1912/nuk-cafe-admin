@@ -4,7 +4,7 @@
 
 ### The counter on a tablet and a phone (2027-01-02)
 
-- [#481](https://github.com/kimsourly1912/nuk-cafe-admin/pull/481): a money keypad with the change always in sight, Cash and KHQR, the KHQR shown to the customer, short phone rows, links with words, 48px controls (D342). No migration, no server change. Not checked: a real tablet, a real phone, a real screen reader.
+- [#481](https://github.com/kimsourly1912/nuk-cafe-admin/pull/481): a money keypad with the change always in sight, Cash and KHQR, the KHQR shown to the customer, short phone rows, links with words (D342). No migration, no server change. Not checked: a real tablet, a real phone, a real screen reader.
 
 ### The customer's phone screens (2027-01-01)
 

@@ -54,7 +54,6 @@ useHead({ htmlAttrs: { 'data-facing-customer': () => (open.value ? '' : undefine
           label="Close"
           color="neutral"
           variant="outline"
-          size="xl"
           block
           class="max-w-md"
           @click="open = false"
