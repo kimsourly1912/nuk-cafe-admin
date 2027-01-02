@@ -29,7 +29,7 @@ describe('the order page (D100, D114)', () => {
     expect(say('cancelled')).toBe('You cancelled this order')
   })
 
-  it('a free drink left nothing to pay: no amount to pay or to give back (D346)', () => {
+  it('a free drink left nothing to pay: no amount to pay or to give back (D348)', () => {
     const free = payment({ amountMinor: 0, returnMethod: 'cash', returnedAt: '2026-10-02T12:05:00.000Z' })
     const order = { totalMinor: 0, completedAt: null, cancellation: null, payment: null }
     expect(orderSentence({ ...order, status: 'awaiting_payment' }, false)).toBe('Nothing to pay. Show this number at the counter')

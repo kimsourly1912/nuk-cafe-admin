@@ -8,7 +8,7 @@ import { ADMIN, failures, menuCategoryOf, MENU_COFFEE, MENU_TEA, mockApi, setupE
 
 await setupE2e()
 
-// The owner's Stamp card page (D346), with the API mocked: the draft, its preview, saving, someone
+// The owner's Stamp card page (D348), with the API mocked: the draft, its preview, saving, someone
 // else's save and a plan without it. What the server accepts is tested in server/features/stamps.
 
 const ICED = menuCategoryOf('cat-4', 'Iced coffee', { parentId: MENU_COFFEE.id })

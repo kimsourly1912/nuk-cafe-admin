@@ -4,7 +4,7 @@
 
 ### The stamp card (2027-01-02)
 
-- [#486](https://github.com/kimsourly1912/nuk-cafe-admin/pull/486): one stamp per drink, a full card is a free drink, for signed-in customers; Marketing → Stamp card, off at first (D346). One additive migration (`0078_stamp_card`). Three small texts and sheets fixed from #484. Not checked: a real phone, a real screen reader, a real Telegram message.
+- [#486](https://github.com/kimsourly1912/nuk-cafe-admin/pull/486): one stamp per drink, a full card is a free drink, for signed-in customers; Marketing → Stamp card, off at first (D348). One additive migration (`0079_stamp_card`). Three small texts and sheets fixed from #484. Not checked: a real phone, a real screen reader, a real Telegram message.
 
 ### The customer's menu, cart and order, redesigned (2027-01-02)
 

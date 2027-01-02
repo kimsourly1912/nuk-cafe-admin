@@ -1,5 +1,5 @@
 /**
- * The stamp card's values (D346), apart from the schemas in `stamps.ts` (D309): the customer pages
+ * The stamp card's values (D348), apart from the schemas in `stamps.ts` (D309): the customer pages
  * read these without the validation library.
  */
 

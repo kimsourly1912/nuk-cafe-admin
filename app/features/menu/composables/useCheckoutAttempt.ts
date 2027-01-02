@@ -12,7 +12,7 @@ interface CheckoutAttempt {
   expectedTotalMinor: number
   expectedUnitPricesMinor?: number[]
   expiresAt: number
-  /** It used the free drink (D346): the same order again after a reload says so too. */
+  /** It used the free drink (D348): the same order again after a reload says so too. */
   useFreeDrink?: boolean
   /** Sent without an account: it stays through that person's own sign-in on the customer site. */
   guest?: boolean

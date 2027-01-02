@@ -75,7 +75,7 @@ export const checkoutQuoteSchema = v.strictObject({
     v.maxLength(ORDER_MAX_LINES, `An order can have up to ${ORDER_MAX_LINES} lines`),
   ),
   /**
-   * Sent by a page whose customer has a free drink (D346): `false` asks what it would take off, `true`
+   * Sent by a page whose customer has a free drink (D348): `false` asks what it would take off, `true`
    * takes it off the total. Without it the card isn't looked at. Prices only: whether the customer has
    * one is checked when the order is placed.
    */
@@ -160,7 +160,7 @@ export const checkoutQuoteResultSchema = v.object({
   /** Of the lines without a problem, in cents. */
   subtotalMinor: v.number(),
   /**
-   * What a free drink takes off (D346), and whether it's out of the total; `null` when none can be used in
+   * What a free drink takes off (D348), and whether it's out of the total; `null` when none can be used in
    * this order. Only when the request asked.
    */
   freeDrink: v.optional(v.nullable(v.object({ amountMinor: v.number(), used: v.boolean() }))),
@@ -206,7 +206,7 @@ export const placeOrderSchema = v.strictObject({
   /** Where the customer came from: a channel post's link (`?src=telegram`, M2a, D164). */
   source: v.optional(v.picklist(ORDER_SOURCES)),
   /**
-   * "Use my free drink" (D346). Off reads the same as a request without it, so a retry from a page opened
+   * "Use my free drink" (D348). Off reads the same as a request without it, so a retry from a page opened
    * before it keeps its idempotency fingerprint (D338).
    */
   useFreeDrink: v.optional(v.pipe(v.boolean(), v.transform(use => use || undefined))),
@@ -623,7 +623,7 @@ export const orderSchema = v.object({
   note: v.optional(nullableString),
   lines: v.array(orderLineSchema),
   subtotalMinor: v.number(),
-  /** What their free drink took off the subtotal (D346); `null` without one. Older responses omit it. */
+  /** What their free drink took off the subtotal (D348); `null` without one. Older responses omit it. */
   freeDrinkMinor: v.optional(v.nullable(v.number())),
   totalMinor: v.number(),
   currency: v.literal('USD'),
@@ -703,7 +703,7 @@ export const counterOrderSchema = v.object({
   /** The order's note for the cafe (D345). Older responses omit it. */
   note: v.optional(nullableString),
   lines: v.array(orderLineSchema),
-  /** What the customer's free drink took off the lines (D346); `null` without one. Older responses omit it. */
+  /** What the customer's free drink took off the lines (D348); `null` without one. Older responses omit it. */
   freeDrinkMinor: v.optional(v.nullable(v.number())),
   totalMinor: v.number(),
   placedAt: v.string(),

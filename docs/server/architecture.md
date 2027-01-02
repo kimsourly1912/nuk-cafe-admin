@@ -80,7 +80,7 @@ server/
 │   ├── media/         # uploads to R2, asset lifecycle
 │   ├── customers/     # customer profiles
 │   ├── orders/        # checkout, order state, counter payments, KHQR and its recovery, refunds
-│   ├── stamps/        # the stamp card: settings, cards, free drinks and the statements orders put in their batches (D346)
+│   ├── stamps/        # the stamp card: settings, cards, free drinks and the statements orders put in their batches (D348)
 │   ├── notifications/ # Telegram chats, alerts, reports and their delivery
 │   ├── marketing/     # channels and promotion posts
 │   ├── assistant/     # the admin's AI help

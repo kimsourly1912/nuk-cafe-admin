@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The stamp card on Orders (D346): the customer's own, or for a guest what the cafe offers with Sign in,
+ * The stamp card on Orders (D348): the customer's own, or for a guest what the cafe offers with Sign in,
  * which comes back here. Nothing while it loads, when the cafe has none, when it can't be read and while
  * the platform has paused the cafe.
  */

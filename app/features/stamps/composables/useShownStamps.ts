@@ -1,7 +1,7 @@
 const STORAGE_KEY = 'nuk-cafe:stamps-shown'
 const KEPT = 20
 
-/** The orders whose new stamps already dropped on this device (D346): they do it once, not on every reload. Ids only. */
+/** The orders whose new stamps already dropped on this device (D348): they do it once, not on every reload. Ids only. */
 export function useShownStamps() {
   function read(): string[] {
     try {

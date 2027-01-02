@@ -306,7 +306,7 @@ const range = computed(() => {
             </template>
           </UTable>
 
-          <!-- An order's, not an item's: under the items, which keep their own prices (D346). -->
+          <!-- An order's, not an item's: under the items, which keep their own prices (D348). -->
           <table
             v-if="freeDrinks"
             class="w-full max-w-md text-sm"

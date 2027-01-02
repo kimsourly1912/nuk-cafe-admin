@@ -51,7 +51,7 @@ export async function validateCheckout(db: Db, tenantId: string, input: Checkout
   if (problem?.code === BRANCH_LOCKED) throw input.channel === 'counter' ? branchLocked() : onlineOrdersOff(problem.message)
   if (problem) throw orderingClosed(problem.message)
   if (!priced.orderable) throw orderNotOrderable()
-  // The stamp card (D346) is for a customer's own order: one made at the counter neither earns nor uses.
+  // The stamp card (D348) is for a customer's own order: one made at the counter neither earns nor uses.
   const card = input.channel === 'online' ? await stampBasis(db, tenantId, now, menuPlan) : undefined
   const useFreeDrink = input.channel === 'online' && input.useFreeDrink
   const quote = useFreeDrink ? withFreeDrink(priced, menu, card!.program, true) : priced

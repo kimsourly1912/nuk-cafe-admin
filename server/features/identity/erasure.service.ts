@@ -29,7 +29,7 @@ export interface DeleteAccountOptions {
   cafeRequestErasure: Statement[]
   /** Notifications' statements for the account's saved order alerts and messages. */
   orderAlertErasure: Statement[]
-  /** The stamps feature's (D346): the account's cards emptied in every cafe. */
+  /** The stamps feature's (D348): the account's cards emptied in every cafe. */
   stampErasure: Statement[]
   /** The orders feature's subquery: who placed the account's orders, the person's earlier guests among them. */
   orderPlacers: UserIdsQuery

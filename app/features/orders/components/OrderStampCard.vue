@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The stamp card under a voucher that was picked up (D346). The stamps the order gave drop in once on
+ * The stamp card under a voucher that was picked up (D348). The stamps the order gave drop in once on
  * this device, on the day; after that it is simply the customer's card. Nothing for a guest, when the
  * cafe has none, and when it can't be read.
  */

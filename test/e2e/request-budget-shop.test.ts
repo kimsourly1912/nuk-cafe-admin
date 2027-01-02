@@ -110,7 +110,7 @@ describe('request budget: customer site', () => {
         [`GET /shop/orders/${orderId}`]: 1,
         [`GET /shop/orders/${orderId}/telegram`]: 1,
       },
-      // What the cafe's stamp card offers a guest (D346). The menu reads nothing of it.
+      // What the cafe's stamp card offers a guest (D348). The menu reads nothing of it.
       'Your orders': { 'GET /shop/orders': 1, 'GET /public/stamps': 1 },
       'back to the menu from Your orders': {},
     })
@@ -166,11 +166,11 @@ describe('request budget: customer site', () => {
         'GET /shop/orders': 1,
       },
       // Opening the account menu reads the account's cafe request once (D288), kept afterwards.
-      // Orders shows the customer's own stamp card (D346).
+      // Orders shows the customer's own stamp card (D348).
       'Your orders': { 'GET /me/cafe-requests': 1, 'GET /shop/stamps': 1 },
       'back to the menu': {},
       // A full load starts from nothing: the session (the account's and the sign-in check's
-      // one read), the cafe and the branches again, and whether a free drink waits (D346).
+      // one read), the cafe and the branches again, and whether a free drink waits (D348).
       'Review order (a full page load)': { 'GET /auth/get-session': 1, 'GET /cafes/nuk': 1, 'GET /public/branches': 1, 'GET /shop/me': 1, 'GET /shop/stamps': 1 },
       'back to the menu again': { 'GET /public/menu': 1, 'GET /shop/orders': 1 },
     })

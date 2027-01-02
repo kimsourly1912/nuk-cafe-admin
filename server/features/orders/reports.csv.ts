@@ -100,7 +100,7 @@ export function summaryCsv(summary: ReportSummary): string {
   return toCsv(['Section', 'Measure', 'Count', 'Amount (USD)', 'Amount (KHR)'], rows)
 }
 
-/** `freeDrinks`: a last row with what they took off, so the columns add up to the money (D346). */
+/** `freeDrinks`: a last row with what they took off, so the columns add up to the money (D348). */
 export function itemsCsv(rows: ItemSalesRow[], freeDrinks: ItemSalesReport['freeDrinks'] = null): string {
   return toCsv(
     ['Item', 'Category', 'Quantity sold', 'Paid sales (USD)', 'Refunded (USD)'],

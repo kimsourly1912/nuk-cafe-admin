@@ -112,7 +112,7 @@ export function stampLines(menu: PublicMenu, lines: CheckoutQuote['lines']): Sta
   return lines.flatMap(({ itemId, unitPriceMinor, quantity }) => unitPriceMinor === null ? [] : [{ categoryIds: categoriesOf.get(itemId) ?? [], unitPriceMinor, quantity }])
 }
 
-/** The quote with what a free drink takes off (D346), out of the total when it's `used`. */
+/** The quote with what a free drink takes off (D348), out of the total when it's `used`. */
 export function withFreeDrink(quote: CheckoutQuote, menu: PublicMenu, program: StampProgram | null, used: boolean): CheckoutQuote {
   const amountMinor = program && freeDrinkOff(program, stampLines(menu, quote.lines))
   if (!amountMinor) return { ...quote, freeDrink: null }

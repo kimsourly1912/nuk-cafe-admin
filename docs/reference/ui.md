@@ -207,7 +207,7 @@ Alerts (`UAlert`, `variant="subtle"`) are for states that need action or explain
   | A sheet | up from 60% of its height in 260 ms while the page dims in 200, down in 180 | `tailwind.css` |
   | A removed line | folds in 200 ms, unfolds with Undo | `useFoldTransition` |
   | A quantity | one strip of digits glides in 280 ms, from where it is on quick taps | `<RollingNumber>` |
-  | New stamps on the stamp card (D346) | each drops from scale 2.4 in 360 ms, one every 380 ms, and the card gives 3px; once per order, when the card is on screen. With less motion they are simply there | `StampCard.vue` |
+  | New stamps on the stamp card (D348) | each drops from scale 2.4 in 360 ms, one every 380 ms, and the card gives 3px; once per order, when the card is on screen. With less motion they are simply there | `StampCard.vue` |
   | Something just added, placed or ready | pops or rises once | `glide`, `popFrames`, `animate-*` |
 
   Less motion leaves only fades. What was only read from storage never animates (`personActed`). Tests: `test/e2e/customer-motion.test.ts`, `stamp-card.test.ts`.

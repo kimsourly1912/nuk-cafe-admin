@@ -17,7 +17,7 @@ export interface StampView {
 }
 
 /**
- * What the card draws (D346). A full card turned into a free drink on the server at once, so a free
+ * What the card draws (D348). A full card turned into a free drink on the server at once, so a free
  * drink waiting is drawn as the full card it came from. Under the order that just gave stamps, the
  * card those went on is drawn instead: the full one when they filled it, else the next one.
  */

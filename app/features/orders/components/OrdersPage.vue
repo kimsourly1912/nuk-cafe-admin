@@ -5,7 +5,7 @@
  * account menu and the menu's order bar. Browser-only, like the order page. A guest (D156) reads that
  * these are this device's orders, with "Not you?" to clear it (D317); someone signed out without any
  * is offered Sign in under the empty screen. The cafe's stamp card is on top, under an order in progress
- * (`OrdersStampCard`, D346); it never holds up or hides the orders.
+ * (`OrdersStampCard`, D348); it never holds up or hides the orders.
  */
 import type { CustomerOrders, OrderSummary } from '#shared/contracts/orders'
 import { AccountButton, accountLink, ACCOUNT_PATHS, useClearDevice, useCustomerAccount } from '~/features/account'

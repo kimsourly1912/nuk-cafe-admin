@@ -12,7 +12,7 @@ import * as repo from './stamps.repository'
 import type { StampProgram } from './stamps.rules'
 
 /**
- * The stamp card (D346): the owner's settings, the customer's card, and what the orders feature asks
+ * The stamp card (D348): the owner's settings, the customer's card, and what the orders feature asks
  * for. Orders put these statements in their own batches; nothing here knows an order's rules.
  */
 

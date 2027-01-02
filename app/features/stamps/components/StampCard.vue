@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The stamp card (D346): the cafe's name, how many stamps, the stamps, one line and at most one button
+ * The stamp card (D348): the cafe's name, how many stamps, the stamps, one line and at most one button
  * (the default slot). Brown while it fills, green once a free drink waits. Its shape (two parts with a
  * notch on each side) is cut with CSS masks, like the voucher; its colors are steps of the palette, the
  * same in light and dark.

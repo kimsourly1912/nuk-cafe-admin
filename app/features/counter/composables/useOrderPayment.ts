@@ -47,7 +47,7 @@ export interface PaidWithChange {
  *   dollars; less = still to pay, and Confirm waits. KHQR: once an admin set it up (step 10.15, D130),
  *   a QR made for this order (`CounterKhqr`); otherwise the customer scans the counter's printed KHQR.
  *   Either way the cashier checks the bank app, then confirms, with an optional reference. Nothing to
- *   pay (a free drink was all of it, D346): confirmed as cash, with no amount and no KHQR.
+ *   pay (a free drink was all of it, D348): confirmed as cash, with no amount and no KHQR.
  * - **Preparing / ready:** Mark ready or Complete.
  *
  * A refused payment says why: changed meanwhile (Reload), the 30 minutes over, or no answer (Try
@@ -169,7 +169,7 @@ export function useOrderPayment(props: OrderPaymentProps, close: () => void) {
     return 'Do not take cash for this order. The customer can place a new one.'
   })
 
-  /** A free drink left nothing to pay (D346). */
+  /** A free drink left nothing to pay (D348). */
   const nothingToPay = computed(() => props.order !== null && totalMinor.value === 0)
 
   const change = computed(() => (tab.value === 'cash' && !nothingToPay.value ? cashChange(totalMinor.value, received.value, props.khrRate) : null))

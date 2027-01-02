@@ -51,13 +51,13 @@ export const orders = sqliteTable('orders', {
   note: text(),
   subtotalMinor: integer().notNull(),
   /**
-   * What a free drink from the stamp card took off (D346); `null` without one. Always above 0, and
-   * total = subtotal - this, which a column constraint in migration 0078 checks (a table CHECK would rebuild the
+   * What a free drink from the stamp card took off (D348); `null` without one. Always above 0, and
+   * total = subtotal - this, which a column constraint in migration 0079 checks (a table CHECK would rebuild the
    * table); the lines keep their own prices.
    */
   freeDrinkMinor: integer(),
   totalMinor: integer().notNull(),
-  /** The stamps its customer gets when it's completed, worked out when it was placed (D346); `null` when the card was off, or made at the counter. */
+  /** The stamps its customer gets when it's completed, worked out when it was placed (D348); `null` when the card was off, or made at the counter. */
   stamps: integer(),
   currency: text().notNull().default('USD'),
   placedAt: instant().notNull(),

@@ -82,7 +82,7 @@ function itemTotalsQuery(db: Db, range: Range, at: 'collected' | 'returned') {
     .groupBy(orderLines.itemId)
 }
 
-/** Free drinks on the orders paid (or whose money went back) in `[start, end)`: how many, and what they took off (D346). */
+/** Free drinks on the orders paid (or whose money went back) in `[start, end)`: how many, and what they took off (D348). */
 function freeDrinksQuery(db: Db, range: Range, at: 'collected' | 'returned') {
   const time = at === 'collected' ? counterPayments.collectedAt : counterPayments.returnedAt
   return db.select({ count: count(orders.freeDrinkMinor), amountMinor: sql<number>`coalesce(sum(${orders.freeDrinkMinor}), 0)` })
@@ -287,7 +287,7 @@ export async function orderDetailRows(db: Db, tenantId: string, orderId: string,
 /**
  * A promotion's results (M1, D163): the lines sold at its price on orders paid and not cancelled
  * (preparing, ready or completed) or refunded (a completed order keeps its status; its payment says
- * the money went back). A free drink (D346) isn't in it: lines keep their own prices. Discount = (price before − price paid) × quantity, per line.
+ * the money went back). A free drink (D348) isn't in it: lines keep their own prices. Discount = (price before − price paid) × quantity, per line.
  */
 export async function promotionTotals(db: Db, tenantId: string, promotionId: string): Promise<{ orders: number, units: number, discountMinor: number, salesMinor: number, bySource: Record<OrderSource, number> }> {
   const row = await firstRow(db.select({

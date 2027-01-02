@@ -29,7 +29,7 @@ import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { parseInput } from '#server/utils/validation'
 
-// The stamp card in an order's life (D346), against the real menu, order, counter, refund and expiry
+// The stamp card in an order's life (D348), against the real menu, order, counter, refund and expiry
 // services and the migrations: what is earned, held, used, given back and taken back, each retried and raced.
 
 let db: Db

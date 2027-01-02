@@ -73,7 +73,7 @@ export interface ShopSeed {
   /** A Business cafe whose plan ends while its pages are open (plan-locks.test.ts, D328) and nothing else. */
   planLab: PlanLab
   /**
-   * A Business cafe with its stamp card on (stamp-card.test.ts, D346) and nothing else: 10 stamps, "Coffee"
+   * A Business cafe with its stamp card on (stamp-card.test.ts, D348) and nothing else: 10 stamps, "Coffee"
    * gives one, a free drink up to $3.50. "Stamp Latte" $3.00, "Big Mocha" $4.50; "Plain Bun" gives none.
    * Each test collects as its own customer.
    */

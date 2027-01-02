@@ -1,5 +1,5 @@
 /**
- * The stamp card's pure rules (D346): which drinks count, what a free drink takes off, and how many
+ * The stamp card's pure rules (D348): which drinks count, what a free drink takes off, and how many
  * stamps an order will give. Money is whole cents.
  */
 

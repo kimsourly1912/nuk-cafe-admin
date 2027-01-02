@@ -7,7 +7,7 @@ import { stampView } from '../utils/stamp-view'
 
 const card = (stamps: number, freeDrinks = 0, goal: 8 | 10 | 12 = 10) => ({ goal, maxValueMinor: 350, stamps, freeDrinks })
 
-describe('what the card draws (D346)', () => {
+describe('what the card draws (D348)', () => {
   it('the stamps collected and what is left; a free drink waiting is the full green card', () => {
     expect(stampView(card(0))).toEqual({ ready: false, filled: 0, fresh: 0, left: 10 })
     expect(stampView(card(6))).toEqual({ ready: false, filled: 6, fresh: 0, left: 4 })

@@ -9,7 +9,7 @@ import { firstRow, inTenant } from '#server/utils/query'
 import { stampCards, stampCategories, stampEntries, stampRewards, stampSettings } from './stamps.schema'
 
 /**
- * The stamp card's reads, and the statements other features put in their own batch (D346). Every
+ * The stamp card's reads, and the statements other features put in their own batch (D348). Every
  * amount is worked out by the statement itself, never read first: two cashiers, a retry or a refund at
  * the same moment see each other's changes.
  */

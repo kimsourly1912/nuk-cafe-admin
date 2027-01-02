@@ -1,4 +1,4 @@
-// Public API of the stamps feature (D346): the card as customers see it. Its settings page is rendered
+// Public API of the stamps feature (D348): the card as customers see it. Its settings page is rendered
 // by its route file; never export it from here.
 export { stampsNavigation } from './navigation'
 export { default as StampCard } from './components/StampCard.vue'

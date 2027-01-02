@@ -3,7 +3,7 @@ import { earnStatements, releaseStatements, takeBackStatements, useStatements } 
 import * as repo from './orders.repository'
 
 /**
- * What an order's end does to its customer's stamp card (D346): the stamps feature's statements, for
+ * What an order's end does to its customer's stamp card (D348): the stamps feature's statements, for
  * the batch that changes the order. An order without a free drink or stamps adds none. What counts is
  * what the order kept when it was placed: the card may be off, or the plan over, since then.
  */

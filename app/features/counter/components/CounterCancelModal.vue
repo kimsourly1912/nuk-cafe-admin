@@ -66,7 +66,7 @@ const isShown = (order: CounterOrder) => !disposed && open.value && props.order?
 /** A sent cancellation is about the order as it was then. */
 const target = computed(() => attempt.value?.order ?? props.order)
 const paid = computed(() => target.value?.status === 'preparing')
-/** Paid with a free drink alone (D346): no money to give back, so nothing to ask. It is recorded as cash. */
+/** Paid with a free drink alone (D348): no money to give back, so nothing to ask. It is recorded as cash. */
 const owesMoney = computed(() => paid.value && target.value?.payment?.amountMinor !== 0)
 const changedMeanwhile = computed(() => {
   const order = props.order

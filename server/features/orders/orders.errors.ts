@@ -124,7 +124,7 @@ export const refundTooLate = (days: number) =>
 export const reportPreviewChanged = () =>
   apiError(409, REPORT_PREVIEW_CHANGED, 'The report preview is out of date. Review an updated preview before sending.')
 
-/** A free drink covers the whole order (D346), or what's left rounds to no riel. */
+/** A free drink covers the whole order (D348), or what's left rounds to no riel. */
 export const nothingToPay = () =>
   apiError(409, OrderErrorCodes.NOTHING_TO_PAY, 'There is nothing to pay by KHQR. Confirm the order as cash.')
 

@@ -2,7 +2,7 @@
 /**
  * `/orders/<id>`, the customer's order (step 6.2b, D100), tracked (step 6.5b, D114), as a voucher in
  * one centered column at every width (D343): the steps on top, the ticket (`OrderVoucher`: the number,
- * one sentence for now, the time left to pay, the order), the stamp card once it's picked up (D346), then
+ * one sentence for now, the time left to pay, the order), the stamp card once it's picked up (D348), then
  * Telegram, the owner's refund if there was
  * one (D234), Order again once it's over, and a quiet Cancel order while unpaid (a confirm sheet). Ready
  * also says "Ready: 042" as the tab title and plays one sound (D345).

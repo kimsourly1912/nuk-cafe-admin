@@ -205,7 +205,7 @@ async function place(db: Db, actor: Actor, placement: Placement, idempotencyKey:
 export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, idempotencyKey: string, now?: Date): Promise<{ orderId: string, replayed: boolean }> {
   const { tenantId } = actor
   const useFreeDrink = input.useFreeDrink ?? false
-  // A guest has no card: only an account collects (D346).
+  // A guest has no card: only an account collects (D348).
   if (useFreeDrink && actor.guest) throw freeDrinkGone()
   function buyer({ id, at }: { id: string, at: Date }): Buyer {
     // Only a page opened before D345 sends a guest's name (D338); an account has its own.

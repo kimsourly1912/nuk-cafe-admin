@@ -9,7 +9,7 @@
  * - **Items:** Edit (the choices sheet; the menu is read only then) and the quantity; "−" at 1 removes,
  *   with Undo. One that can't be ordered says why and offers Edit and Remove. Prices come from the
  *   server's quote, never from the page. "Clear all" asks first.
- * - **A free drink** (D346), for a customer who has one and a drink in the order it can be: a switch, off at
+ * - **A free drink** (D348), for a customer who has one and a drink in the order it can be: a switch, off at
  *   first, then "Free drink −$3.00" above the total.
  * - **One note** for the cafe, for the whole order.
  * - **No account needed** (D156), and no name asked: Place order makes this browser a guest. "Sign in" is

@@ -16,7 +16,7 @@ export interface StampCardData extends StampCardState {
 }
 
 /**
- * The stamp card (D346): the customer's own (`GET …/shop/stamps`), or for a guest what the cafe offers
+ * The stamp card (D348): the customer's own (`GET …/shop/stamps`), or for a guest what the cafe offers
  * (`GET …/public/stamps`). `null` while loading, when the cafe has none, and when it can't be read: the
  * card is extra, so a failed read shows nothing and blocks nothing. Never read on the menu.
  */

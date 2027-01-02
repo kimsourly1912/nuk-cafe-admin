@@ -13,7 +13,7 @@ import { interleavedBatch } from '#server/tests/support/interleave'
 import type { Db } from '#server/utils/batch'
 import { parseInput } from '#server/utils/validation'
 
-// The owner's settings and what each reader sees of them (D346). What an order does to a card is in
+// The owner's settings and what each reader sees of them (D348). What an order does to a card is in
 // `server/features/orders/tests/stamps.orders.test.ts`.
 
 const OTHER = 'tenant-2'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Stamp card (`/admin/stamp-card`, D346; page-patterns §3, the settings blueprint): on or off, how many
+ * Stamp card (`/admin/stamp-card`, D348; page-patterns §3, the settings blueprint): on or off, how many
  * stamps make a free drink, which categories give one and what the drink may cost, beside the card as
  * customers will see it. One draft, one **Save**: in the navbar from `lg`, in the bottom bar below it.
  * Under it, three numbers. Someone else's save (409) keeps the input and offers Reload (D153).

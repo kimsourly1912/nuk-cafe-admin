@@ -23,7 +23,7 @@ A person needs two yeses: the role, asked first, and the cafe's plan, read from 
 | Without | Refused | Stays on every plan |
 |---|---|---|
 | `promotions` | Create, change, publish and results; posting, posting again; connecting a channel; uploading a poster | Reading saved promotions, ending or deleting one, cancelling a post, disconnecting a channel |
-| `stampCard` (D346) | Saving the card. Customers see no card, get no stamps and use no free drink; an order already placed keeps both | Reading the page; cards and free drinks are kept |
+| `stampCard` (D348) | Saving the card. Customers see no card, get no stamps and use no free drink; an order already placed keeps both | Reading the page; cards and free drinks are kept |
 | `telegramAlerts` | Turning on new order, payment or closing summary; sending a failed one again | Turning one off, chats, the safety alerts (server errors, KHQR review, Bakong token, support), "your order is ready" |
 | `fullReports` | Summary and items for any day but the branch's own business today; orders older than 30 days; CSV; Send to Telegram | Today (its comparison with yesterday too), one order's detail, its refund, the Overview |
 | Room under the limit | One more branch or staff member, counted inside the write together with the plan row's version | What is within the limit; the rest is [locked](#what-is-locked-step-4). The console: a super admin is not limited |

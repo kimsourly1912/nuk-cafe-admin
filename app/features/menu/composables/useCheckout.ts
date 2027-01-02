@@ -38,7 +38,7 @@ const QUOTE_SETTLE_MS = 400
  * - **Without an account** (D156): placing signs this browser in as a guest first. No name is sent
  *   (D345), except to retry an order a page from before sent with one (`placementInputs`).
  *
- * - **The free drink** (D346): offered only when the customer has one and the quote found a drink for it.
+ * - **The free drink** (D348): offered only when the customer has one and the quote found a drink for it.
  *   Off until they turn it on; the request says only "use it". When it is gone, it says so, turns off and
  *   keeps the order.
  *

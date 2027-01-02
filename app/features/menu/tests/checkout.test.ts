@@ -69,7 +69,7 @@ describe('a refused order', () => {
 
   it('prices, items or hours changed: ask again and say why', () => {
     expect(placeFailure(refused(409, 'PRICES_CHANGED'))).toEqual({ kind: 'requote', message: 'server: PRICES_CHANGED' })
-    // The free drink was used elsewhere (D346): a new price without it, the cart kept.
+    // The free drink was used elsewhere (D348): a new price without it, the cart kept.
     expect(placeFailure(refused(409, 'FREE_DRINK_GONE'))).toEqual({ kind: 'requote', message: 'server: FREE_DRINK_GONE' })
     for (const code of ['ORDER_NOT_ORDERABLE', 'ORDERING_CLOSED', 'BRANCH_LOCKED']) {
       expect(placeFailure(refused(409, code))).toEqual({ kind: 'requote', message: `server: ${code}`, untilOrderable: true })

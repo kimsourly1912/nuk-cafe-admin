@@ -258,7 +258,7 @@ describe('the counts themselves', () => {
     expect(await days()).toEqual(['2026-08-24', TODAY])
   })
 
-  it('cost no database round trip: placing takes 11 (one reads the stamp card, D346) and cancelling 4', async () => {
+  it('cost no database round trip: placing takes 11 (one reads the stamp card, D348) and cancelling 4', async () => {
     let trips = 0
     const client = new Proxy((db as unknown as { $client: object }).$client, {
       get(target, name) {

@@ -1,4 +1,4 @@
--- The stamp card (D346): the cafe's settings and categories, each customer's card, the free drinks they
+-- The stamp card (D348): the cafe's settings and categories, each customer's card, the free drinks they
 -- earned and an append-only history. Expand only: the old Worker never reads the new tables, and every
 -- order there already has neither a free drink nor stamps (both null). The orders table isn't rebuilt:
 -- its two checks are column constraints, as in 0057, so the schema file doesn't name them.

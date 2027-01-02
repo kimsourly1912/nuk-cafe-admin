@@ -6,7 +6,7 @@ import { STAMP_CATEGORIES_MAX, STAMP_GOALS, STAMP_VALUE_MAX_MINOR } from './stam
 export * from './stamp-values'
 
 /**
- * The stamp card (D346): a signed-in customer gets one stamp for each drink (each unit) in the
+ * The stamp card (D348): a signed-in customer gets one stamp for each drink (each unit) in the
  * categories the owner chose, when its order is handed over. A full card is one free drink, worth up
  * to an amount. Off until the owner turns it on, and only on a plan with `stampCard`.
  */

@@ -1,7 +1,7 @@
 import { admin, api, includes, publicCafe, signedIn } from '#server/orpc/base'
 import { getCustomerStampCard, getStampCard, getStampOffer, updateStampCard } from '#server/features/stamps'
 
-/** What the cafe offers, for a visitor without an account (D346). */
+/** What the cafe offers, for a visitor without an account (D348). */
 export const publicStampsProcedures = api.public.stamps.router({
   get: api.public.stamps.get
     .use(publicCafe())

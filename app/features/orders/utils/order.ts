@@ -40,7 +40,7 @@ export function orderSentence(order: Pick<Order, 'status' | 'totalMinor' | 'comp
   switch (order.status) {
     case 'awaiting_payment':
       if (timeIsUp) return 'Time is up'
-      // A free drink can leave nothing to pay (D346); the cashier still confirms it.
+      // A free drink can leave nothing to pay (D348); the cashier still confirms it.
       return order.totalMinor ? `Pay ${formatMinor(order.totalMinor)} at the counter` : 'Nothing to pay. Show this number at the counter'
     case 'preparing': return 'We are making your order'
     case 'ready': return 'Ready. Show this number at the counter'

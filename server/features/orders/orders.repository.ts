@@ -59,10 +59,10 @@ export interface NewOrder {
   tableLabel: string | null
   note: string | null
   subtotalMinor: number
-  /** What a free drink took off (D346). */
+  /** What a free drink took off (D348). */
   freeDrinkMinor: number | null
   totalMinor: number
-  /** What its customer gets when it's completed (D346). */
+  /** What its customer gets when it's completed (D348). */
   stamps: number | null
   placedAt: Date
   paymentDueAt: Date
@@ -465,7 +465,7 @@ export function eventStatement(db: Db, event: { tenantId: string, orderId: strin
   return db.insert(orderEvents).values(event)
 }
 
-/** Whose order it is as the statement runs, for the stamps it gives (D346). */
+/** Whose order it is as the statement runs, for the stamps it gives (D348). */
 export function collectorOf(db: Db, tenantId: string, orderId: string): SQL<string> {
   return sql<string>`(${db.select({ id: orders.customerId }).from(orders).where(byId(orders, tenantId, orderId))})`
 }

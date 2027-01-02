@@ -207,7 +207,7 @@ export async function payOrder(db: Db, actor: BranchActor, orderId: string, inpu
     // arrivals go through `recordCheckedKhqrPayment`, which the money itself verifies.
     if (order.customerId === actor.userId) throw ownOrderPayment()
     if (order.paymentDueAt.getTime() <= now.getTime()) throw paymentExpired()
-    // A free drink can be the whole order (D346): the cashier confirms it as cash, and there is no QR for nothing.
+    // A free drink can be the whole order (D348): the cashier confirms it as cash, and there is no QR for nothing.
     if (order.totalMinor === 0 && input.method === 'khqr') throw nothingToPay()
     const rateGuard = input.method === 'cash_khr' ? await repo.captureExchangeRateGuard(db, actor.tenantId, clock.now) : undefined
     const rate = input.method === 'cash_khr' ? await repo.currentRate(db, actor.tenantId, await clock.readNow()) : undefined
@@ -291,7 +291,7 @@ export async function markOrderReady(db: Db, actor: BranchActor, orderId: string
   })
 }
 
-/** Ready → completed, handed to the customer (`order: ['complete']`), who gets the order's stamps (D346). */
+/** Ready → completed, handed to the customer (`order: ['complete']`), who gets the order's stamps (D348). */
 export async function completeOrder(db: Db, actor: BranchActor, orderId: string, input: CounterCommandInput, key: string, now = new Date()): Promise<CounterOrder> {
   return runCommand(db, actor, orderId, key, { operation: 'complete', input, request: input, now }, (order) => {
     requireStatus(order, ['ready'])

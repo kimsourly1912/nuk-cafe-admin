@@ -172,7 +172,7 @@ for (const mode of ['light', 'dark'] as const) {
       })
     }
 
-    it('the stamp card: a guest\'s offer, stamps on it, and a free drink waiting (D346)', async () => {
+    it('the stamp card: a guest\'s offer, stamps on it, and a free drink waiting (D348)', async () => {
       const house = seed.stampHouse
       const page = await createPage(undefined, { viewport: { width: 390, height: 900 }, colorScheme: mode })
       await asNewVisitor(page)

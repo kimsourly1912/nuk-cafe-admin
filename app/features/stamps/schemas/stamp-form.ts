@@ -5,7 +5,7 @@ import { STAMP_CATEGORIES_MAX, STAMP_GOALS, STAMP_VALUE_MAX_MINOR } from '#share
 import { inOrderOf, mergeFormChanges } from '~/utils/form-value'
 import { fromMinor, toMinor } from '~/utils/money'
 
-/** The Stamp card page's draft (D346). Money is dollars in the form, cents in the API. */
+/** The Stamp card page's draft (D348). Money is dollars in the form, cents in the API. */
 export const stampFormSchema = v.pipe(
   v.object({
     enabled: v.boolean(),

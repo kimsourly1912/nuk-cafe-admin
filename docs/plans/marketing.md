@@ -12,7 +12,7 @@ Built in two steps:
 |---|---|---|
 | **M1** | **Promotions**: the discount on the menu, the checkout and the order; the poster; the admin's Promotions pages; the customer menu's Offers; results (D163) | built, merged |
 | **M2a** | **Post to a Telegram channel** (D164): connect it with a code, Post now or at a time, each post's result, orders counted per channel | built, merged (PR #111) |
-| **Stamp card** | One stamp per drink, a full card is a free drink ([below](#the-stamp-card-d346)) | built (D346) |
+| **Stamp card** | One stamp per drink, a full card is a free drink ([below](#the-stamp-card-d348)) | built (D348) |
 | **M2b** | **Post to a Facebook Page**: needs Meta's App Review, Business Verification and a domain (QM1, Q4) | planned |
 
 ## M1: promotions (D163)
@@ -25,7 +25,7 @@ Built in two steps:
 | Applies to | **Chosen items and/or categories** (a main category covers its sub-categories, items added later too), or **the whole menu** | A category promotion keeps working as the menu changes |
 | Add-ons | **Keep their price** | An extra shot is not part of "20% off coffee"; also simpler to explain |
 | Two promotions on one item | **The bigger discount wins, never both** (a tie: the older promotion) | Stacking surprises owners; "best price" is what customers expect |
-| A free drink (stamp card, D346) | Works with a promotion: it covers the price after it | The customer earned both |
+| A free drink (stamp card, D348) | Works with a promotion: it covers the price after it | The customer earned both |
 | When | **Calendar days**, all day, from the first to the last day (or no end), **on each branch's clock** | "15–21 Oct" is how owners think; times of day (happy hour) later, through the availability rules |
 | Where | **Every branch**, or chosen ones | Most cafes have one branch; the choice shows only with more |
 | States | **Draft** (only admins see it), **Published** (scheduled / live / ended by its date), **Ended** by hand. Drafts are deleted; a published promotion is ended, never deleted (orders name it). An ended one can't change or restart: **Run again** copies it | Orders and results keep pointing at what ran |
@@ -105,9 +105,9 @@ Scheduled posts: `marketing:deliver-posts` every minute.
 - **A promotion's page**: **Posts** (Sent with View post, Scheduled with Cancel, Sending or Retrying, Failed with the reason and Try again, Cancelled) and **Post to channels** for a live or scheduled promotion: the channels, the caption started from the promotion, Include the poster, Now or Later (this device's time, up to 30 days and not after the last day), the post as followers see it. Results add "N orders from Telegram posts".
 - **The customer menu**: `?promo=<id>` opens that offer (or says it isn't on right now); `?src=telegram` is kept in the browser for 24 hours and sent with the next order. Both leave the address.
 
-## The stamp card (D346)
+## The stamp card (D348)
 
-The owner's decisions are in [D346](../decisions.md#d346-a-stamp-card-one-stamp-per-drink-a-full-card-is-a-free-drink-2027-01-02); tables and what each order change writes in [data model](../server/data-model.md#stamp-card).
+The owner's decisions are in [D348](../decisions.md#d348-a-stamp-card-one-stamp-per-drink-a-full-card-is-a-free-drink-2027-01-02); tables and what each order change writes in [data model](../server/data-model.md#stamp-card).
 
 | Who | Where | What |
 |---|---|---|

@@ -12,7 +12,7 @@ import { setupE2e } from './support/mock-api'
 
 await setupE2e()
 
-// The stamp card (D346) on the built server and its database, in a cafe of its own: a customer collects,
+// The stamp card (D348) on the built server and its database, in a cafe of its own: a customer collects,
 // fills a card, uses the free drink, cancels and is refunded; the cashier takes a $0.00 order. The rules
 // themselves are the server tests' (stamps.orders.test.ts); the owner's page is stamp-card-admin.test.ts.
 

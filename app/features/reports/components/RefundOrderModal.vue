@@ -43,7 +43,7 @@ const amount = computed(() => {
   const payment = props.order.payment
   return formatRecordedPayment({ ...payment, amountMinor: payment.amountMinor ?? props.order.totalMinor })
 })
-/** A free drink covered it all (D346): nothing to give back, but the order and its stamps are. Recorded as cash. */
+/** A free drink covered it all (D348): nothing to give back, but the order and its stamps are. Recorded as cash. */
 const owesMoney = computed(() => props.order.payment.amountMinor !== 0)
 const ready = computed(() => props.order.status === 'ready')
 

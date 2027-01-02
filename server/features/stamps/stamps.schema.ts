@@ -8,9 +8,9 @@ import { menuCategories } from '#server/features/menu/menu.schema'
 import { orders } from '#server/features/orders/orders.schema'
 
 /**
- * The stamp card (docs/server/data-model.md → Stamp card, D346). Every row carries its cafe, and
+ * The stamp card (docs/server/data-model.md → Stamp card, D348). Every row carries its cafe, and
  * links are composite foreign keys `(tenant_id, …)`. `orders` is named for those keys only: nothing
- * else here knows the orders feature, which asks this one for statements (D346).
+ * else here knows the orders feature, which asks this one for statements (D348).
  */
 
 const nowMs = sql`(cast(unixepoch('subsecond') * 1000 as integer))`

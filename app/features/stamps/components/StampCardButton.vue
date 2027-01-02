@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The stamp card's one button (D346): the card's own light color, since the card is dark in both modes. */
+/** The stamp card's one button (D348): the card's own light color, since the card is dark in both modes. */
 import type { RouteLocationRaw } from 'vue-router'
 
 defineProps<{ label: string, to: RouteLocationRaw }>()
