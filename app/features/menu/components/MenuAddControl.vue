@@ -4,7 +4,7 @@
  * - an item with nothing to choose: "Add", then a quantity stepper (0 removes it);
  * - an item with choices: "Customize" opens its detail (how many are in the order is the card's to say);
  * - sold out: a disabled "Sold out"; the branch closed: the button disabled.
- * `compact` is the phone row's smaller size.
+ * `compact` is the phone row's smaller size, at the counter; a customer's phone has `MenuRoundButton` (D341).
  */
 import type { PublicMenuItem } from '#shared/contracts/public-menu'
 import { MAX_LINE_QUANTITY } from '../utils/cart'

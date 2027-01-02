@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { PublicMenu, PublicMenuItem, PublicMenuModifierGroup } from '#shared/contracts/public-menu'
-import { addLine, adoptCarts, canAddLine, cartKey, hasAccountCart, lineKey, MAX_LINE_QUANTITY, parseLines, quantityOfItem, remainingQuantity, reorderLines, resolveCart, setLineNote, setLineQuantity, simpleLine } from '../utils/cart'
+import { addLine, adoptCarts, canAddLine, cartKey, hasAccountCart, lineKey, MAX_LINE_QUANTITY, parseLines, quantityOfItem, remainingQuantity, reorderLines, resolveCart, restoreLine, setLineNote, setLineQuantity, simpleLine } from '../utils/cart'
 import { hasChoices, highlightParts, menuItems, menuSections, priceOf, searchMenu } from '../utils/menu'
 import { openingText, pausedText } from '../utils/opening'
-import { chooseValue, chosenModifierIds, defaultSelection, groupRule, isValueOrderable, refreshSelection, selectionProblems, toggleModifier, unitPriceOf, variationOf } from '../utils/selection'
+import { chooseValue, chosenModifierIds, defaultSelection, fitsTiles, groupRule, isValueOrderable, pendingRule, priceDifferences, refreshSelection, selectionProblems, toggleModifier, unitPriceOf, variationOf } from '../utils/selection'
 
 function item(id: string, overrides: Partial<PublicMenuItem> = {}): PublicMenuItem {
   return {
@@ -217,6 +217,49 @@ describe('choices in the item detail', () => {
     expect(selectionProblems(latte, { ...old, modifiers: { Milk: ['Gone'] } })[0]?.target).toBe('Milk')
   })
 
+  // Size × Temperature, where what a value adds depends on the other set and on promotions (D341).
+  const version = (size: string, temp: string, priceMinor: number, soldOut = false, regularPriceMinor: number | null = null) =>
+    ({ id: `${size}-${temp}`, valueIds: [size, temp], label: '', priceMinor, soldOut, regularPriceMinor, promotion: regularPriceMinor === null ? null : { id: 'p', name: 'House week', label: '$1.00 off' } })
+
+  it('says what each value adds to the cheapest one, from the other set\'s current choice', () => {
+    const drink = { ...latte, variations: [version('s', 'hot', 250), version('s', 'iced', 300), version('l', 'hot', 300), version('l', 'iced', 425)] }
+    const hot = defaultSelection(drink)
+    expect(priceDifferences(drink, hot, 0)).toEqual({ s: 0, l: 50 })
+    expect(priceDifferences(drink, hot, 1)).toEqual({ hot: 0, iced: 50 })
+    const iced = chooseValue(drink, hot, 1, 'iced')
+    expect(priceDifferences(drink, iced, 0)).toEqual({ s: 0, l: 125 })
+    // From Large, Iced adds more than from Small.
+    expect(priceDifferences(drink, chooseValue(drink, iced, 0, 'l'), 1)).toEqual({ hot: 0, iced: 125 })
+  })
+
+  it('uses promotion prices for the difference, so a size on offer can be the cheapest', () => {
+    const drink = { ...latte, variations: [version('s', 'hot', 250), version('l', 'hot', 200, false, 300), version('l', 'iced', 325)] }
+    expect(priceDifferences(drink, defaultSelection(drink), 0)).toEqual({ s: 50, l: 0 })
+  })
+
+  it('leaves out a value that can\'t be ordered, and prices one that moves the other choice by where it lands', () => {
+    // Iced is only sold Large: choosing it from Small Hot lands on Large Iced.
+    const drink = { ...latte, variations: [version('s', 'hot', 250), version('s', 'iced', 100, true), version('l', 'hot', 300), version('l', 'iced', 350)] }
+    expect(priceDifferences(drink, defaultSelection(drink), 1)).toEqual({ hot: 0, iced: 100 })
+    const noIced = { ...drink, variations: drink.variations.map(v => ({ ...v, soldOut: v.valueIds[1] === 'iced' })) }
+    expect(priceDifferences(noIced, defaultSelection(noIced), 1)).toEqual({ hot: 0 })
+  })
+
+  it('says a rule only while it matters', () => {
+    const milk = group('Milk', 1, 1, ['Whole', 'Oat'])
+    expect([pendingRule(milk, []), pendingRule(milk, ['Oat'])]).toEqual(['Choose 1', undefined])
+    const extras = group('Extras', 0, 2, ['Shot', 'Vanilla', 'Cream'])
+    expect([pendingRule(extras, []), pendingRule(extras, ['Shot', 'Cream'])]).toEqual([undefined, 'Up to 2'])
+    expect(pendingRule(group('Sides', 1, 3, ['A', 'B', 'C']), [])).toBe('Choose 1–3')
+    expect(pendingRule(group('Sides', 2, null, ['A', 'B', 'C']), ['A'])).toBe('Choose at least 2')
+  })
+
+  it('shows tiles for up to six short names, full rows otherwise', () => {
+    expect(fitsTiles(['Regular', 'Large'])).toBe(true)
+    expect(fitsTiles(['1', '2', '3', '4', '5', '6', '7'])).toBe(false)
+    expect(fitsTiles(['Regular', 'Barista oat milk from a small farm'])).toBe(false)
+  })
+
   it('describes each group\'s rule', () => {
     expect([group('a', 1, 1, ['x']), group('b', 1, 2, ['x']), group('c', 2, null, ['x']), group('d', 0, 3, ['x']), group('e', 0, null, ['x'])].map(groupRule))
       .toEqual(['Required · choose 1', 'Required · choose 1–2', 'Required · choose at least 2', 'Optional · up to 3', 'Optional'])
@@ -269,6 +312,20 @@ describe('the order before checkout', () => {
     expect(simpleLine(lines, 'tea-v')).toBeUndefined()
     expect(lines[0]?.key).toBe(second)
     expect(addLine(lines, plain).map(l => l.quantity)).toEqual([2, 1])
+  })
+
+  it('takes back a removed line where it was, with its note and key', () => {
+    const choice = { itemId: 'tea', variationId: 'tea-v', modifierIds: [], quantity: 2, name: 'Tea' }
+    const lines = addLine(addLine(addLine([], choice), { ...choice, note: 'Less ice' }), { ...choice, itemId: 'latte', variationId: 's-hot' })
+    const noted = lines[1]!
+    const without = setLineQuantity(lines, noted.key, 0)
+    expect(restoreLine(without, noted, 1)).toEqual(lines)
+    // Added again meanwhile: its units join that line instead of a second one.
+    const again = addLine(without, { ...choice, note: 'Less ice', quantity: 1 })
+    expect(restoreLine(again, noted, 1).map(l => l.quantity)).toEqual([2, 2, 3])
+    // The order filled up meanwhile: nothing is pushed out.
+    const full = Array.from({ length: 50 }, (_, i) => ({ ...choice, key: `k${i}`, variationId: `v${i}` }))
+    expect(restoreLine(full, noted, 1)).toEqual(full)
   })
 
   it('respects the line limit when only instructions differ', () => {

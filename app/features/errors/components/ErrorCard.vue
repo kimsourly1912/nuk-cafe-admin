@@ -5,9 +5,9 @@ defineProps<{ wide?: boolean }>()
 
 <template>
   <UCard
-    class="relative w-full"
+    class="relative w-full phone:bg-transparent phone:ring-0"
     :class="wide ? 'max-w-5xl' : 'max-w-lg'"
-    :ui="{ body: 'py-10 sm:py-12' }"
+    :ui="{ body: 'py-10 sm:py-12 phone:px-0' }"
   >
     <UColorModeButton class="absolute top-3 right-3" />
     <slot />

@@ -5,7 +5,8 @@
  * "Add a note" on the left and the trash and `<QuantityStepper>` on the right (from 1: removing is
  * the trash's job, so "−" can't remove a line by accident). A line whose item left the menu or sold
  * out says so, doesn't count, and can only be removed. The panel or sheet around it keeps its header
- * and totals in view. The note travels with the line to Review order.
+ * and totals in view. The note travels with the line to Review order. On phones (D341): flat lines
+ * with a thin line between them and no trash, "−" at 1 removes (the order offers Undo, `useCart`).
  *
  * Motion (D263, D268): a line added fades in and is brought into view; a line removed fades out while
  * the ones below slide up (`useListTransition`), and the panel's height and totals travel with them
@@ -29,6 +30,7 @@ const emit = defineEmits<{
   'set-note': [key: string, note: string]
 }>()
 
+const phone = useCustomerPhone()
 const listTransition = useListTransition()
 // The order emptied ("Clear order", the last trash): the list stays until its lines have gone.
 // Decided from the data before the render that removes them (`pre`): the leave hooks run during
@@ -110,7 +112,7 @@ function removeNote(line: ResolvedCart['lines'][number]) {
       <TransitionGroup
         v-else
         tag="ul"
-        class="relative flex flex-col gap-3"
+        class="relative flex flex-col gap-3 phone:gap-0"
         aria-label="Items in your order"
         v-bind="listTransition"
         @before-leave="onLineLeaving"
@@ -121,11 +123,12 @@ function removeNote(line: ResolvedCart['lines'][number]) {
           v-for="line in cart.lines"
           :key="line.key"
           :aria-label="line.name"
-          class="scroll-my-4"
+          class="scroll-my-4 border-default phone:border-b phone:py-3 phone:first:pt-0 phone:last:border-b-0 phone:last:pb-0"
         >
           <UCard
             variant="subtle"
-            :ui="{ body: 'p-3 sm:p-3' }"
+            class="phone:rounded-none phone:bg-transparent phone:ring-0"
+            :ui="{ body: 'p-3 phone:p-0 sm:p-3' }"
           >
             <div class="flex gap-3">
               <MenuItemImage
@@ -176,13 +179,13 @@ function removeNote(line: ResolvedCart['lines'][number]) {
               </div>
             </div>
 
-            <USeparator class="my-3" />
+            <USeparator class="my-3 phone:hidden" />
 
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center justify-between gap-2 phone:-mt-2 phone:ps-17">
               <UButton
                 v-if="line.available && !line.note && !notesOpen.has(line.key)"
                 label="Add a note"
-                icon="i-lucide-notebook-pen"
+                :icon="phone ? undefined : 'i-lucide-notebook-pen'"
                 color="neutral"
                 variant="link"
                 size="sm"
@@ -192,7 +195,7 @@ function removeNote(line: ResolvedCart['lines'][number]) {
               <UButton
                 v-else-if="line.available"
                 label="Remove note"
-                icon="i-lucide-x"
+                :icon="phone ? undefined : 'i-lucide-x'"
                 color="neutral"
                 variant="link"
                 size="sm"
@@ -202,6 +205,7 @@ function removeNote(line: ResolvedCart['lines'][number]) {
               <span v-else />
               <div class="flex items-center gap-1">
                 <UButton
+                  v-if="!phone || !line.available"
                   icon="i-lucide-trash-2"
                   color="neutral"
                   variant="ghost"
@@ -212,6 +216,7 @@ function removeNote(line: ResolvedCart['lines'][number]) {
                 <QuantityStepper
                   v-if="line.available"
                   :model-value="line.quantity"
+                  :min="phone ? 0 : 1"
                   :max="MAX_LINE_QUANTITY"
                   :label="line.name"
                   size="sm"

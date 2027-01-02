@@ -2,9 +2,12 @@
 /**
  * One item on the customer menu (D93, revised in D124). From `sm`: a white card on the page's gray,
  * the photo on the left and the text on the right; under a line, "N in order" (an item with
- * choices) and the price on the left, the add slot on the right. On phones: a row, the text on the
- * left with the price and a small add slot, the photo on the right. The name opens the detail; so
- * does the whole card (a stretched button), except the add slot above it.
+ * choices) and the price on the left, the add slot on the right. On phones (D341): a flat row, the
+ * text with its price on the left, the photo on the right with a round button on its corner
+ * (`MenuRoundButton`), none while the item can't be ordered; without a photo, a small quiet
+ * placeholder. The name opens the detail; so does the whole card (a stretched button), except the
+ * add slot above it. At the counter (D340) a phone keeps the small add slot under the price: whose page
+ * it is comes from the address, which the server knows too.
  *
  * Row or card is decided by CSS alone, so the server's page and the browser's agree at every width
  * (D95): the price and the add slot are rendered once per layout, the other hidden (`display: none`,
@@ -13,6 +16,7 @@
 import type { PublicMenuItem } from '#shared/contracts/public-menu'
 import { hasChoices, highlightParts, priceOf } from '../utils/menu'
 import MenuAddControl from './MenuAddControl.vue'
+import MenuRoundButton from './MenuRoundButton.vue'
 
 const props = defineProps<{
   item: PublicMenuItem
@@ -26,6 +30,7 @@ const props = defineProps<{
 /** Each names its item, so a list's handlers are the same for every card and only a changed one renders again (D313). */
 const emit = defineEmits<{ 'open': [item: PublicMenuItem], 'add': [item: PublicMenuItem], 'set-quantity': [item: PublicMenuItem, quantity: number] }>()
 
+const customer = isCustomerPath(useRoute().path)
 const price = computed(() => priceOf(props.item))
 const nameParts = computed(() => highlightParts(props.item.name, props.highlight ?? ''))
 /** A promotion lowers the price shown (M1, D163): the price before it is struck through. */
@@ -37,18 +42,20 @@ const inOrder = computed(() => (hasChoices(props.item) && props.quantity > 0 ? `
 
 <template>
   <article
-    class="relative flex gap-3 py-4 sm:flex-col sm:rounded-lg sm:border sm:border-default sm:bg-default sm:p-4"
+    class="relative flex gap-3 sm:flex-col sm:rounded-lg sm:border sm:border-default sm:bg-default sm:p-4"
+    :class="customer ? 'py-3' : 'py-4'"
     :aria-label="item.name"
   >
     <div class="flex min-w-0 flex-1 gap-3 max-sm:flex-row-reverse sm:gap-4">
-      <div class="relative shrink-0 self-start">
+      <div class="relative flex shrink-0 justify-end self-start phone:w-21 phone:pb-1.5">
         <MenuItemImage
           :image="item.image"
           :src="item.imageUrl"
           usage="card"
           :muted="item.soldOut"
           :later="below"
-          class="size-22 rounded-md sm:size-24"
+          class="sm:size-24 sm:rounded-md"
+          :class="!customer ? 'size-22 rounded-md' : item.image || item.imageUrl ? 'size-21 rounded-xl' : 'max-sm:size-16 max-sm:rounded-xl max-sm:bg-muted'"
         />
         <UBadge
           v-if="price.promotion && !item.soldOut"
@@ -57,6 +64,15 @@ const inOrder = computed(() => (hasChoices(props.item) && props.quantity > 0 ? `
           variant="solid"
           size="sm"
           class="absolute top-1.5 left-1.5 shadow-sm"
+        />
+        <MenuRoundButton
+          v-if="customer && !closed && !item.soldOut"
+          :item="item"
+          :quantity="quantity"
+          class="absolute -end-2 -bottom-1 sm:hidden"
+          @add="emit('add', item)"
+          @choose="emit('open', item)"
+          @set-quantity="value => emit('set-quantity', item, value)"
         />
       </div>
       <div class="flex min-w-0 flex-1 flex-col gap-1">
@@ -86,8 +102,11 @@ const inOrder = computed(() => (hasChoices(props.item) && props.quantity > 0 ? `
         >
           {{ item.description }}
         </p>
-        <!-- Phones: the price and a small add slot under the text -->
-        <div class="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 sm:hidden">
+        <!-- Phones: the price under the text -->
+        <p
+          class="flex flex-wrap items-baseline gap-x-2 sm:hidden"
+          :class="!customer && 'mt-auto gap-y-1 pt-1'"
+        >
           <span
             class="text-sm font-semibold"
             :class="item.soldOut ? 'text-muted' : discounted ? 'text-error' : 'text-highlighted'"
@@ -97,11 +116,16 @@ const inOrder = computed(() => (hasChoices(props.item) && props.quantity > 0 ? `
             class="text-sm text-muted"
           ><span class="sr-only">was </span>{{ formatMinor(price.regularMinor) }}</s>
           <span
-            v-if="inOrder"
+            v-if="customer && item.soldOut"
+            class="text-sm text-muted"
+          >Sold out</span>
+          <span
+            v-if="!customer && inOrder"
             class="text-sm text-muted"
           >· {{ inOrder }}</span>
-        </div>
+        </p>
         <MenuAddControl
+          v-if="!customer"
           :item="item"
           :quantity="quantity"
           :closed="closed"

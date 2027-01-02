@@ -118,6 +118,22 @@ describe('New order at the counter (D340)', () => {
     await page.getByRole('dialog').getByText('Dara', { exact: true }).waitFor()
   })
 
+  it('on a phone: the counter\'s own rows and item dialog, not the customer\'s phone style (D341)', async () => {
+    const page = await onNewOrder({ width: 390, height: 844 })
+    const bread = page.getByRole('article', { name: 'Banana Bread', exact: true })
+    await bread.getByRole('button', { name: /^Add Banana Bread/ }).filter({ visible: true }).click()
+    // The stepper stays in the row; a customer's round button would show the count alone.
+    await bread.getByRole('textbox', { name: 'Quantity of Banana Bread' }).filter({ visible: true }).waitFor()
+    await page.getByRole('article', { name: 'Khmer Iced Coffee', exact: true }).getByRole('button', { name: 'Customize Khmer Iced Coffee' }).filter({ visible: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: /^Add to order · / }).waitFor()
+    expect(await dialog.locator('[data-slot="handle"]').count()).toBe(0)
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'View order' }).click()
+    await dialog.getByRole('button', { name: 'Remove Banana Bread' }).waitFor()
+    await page.close()
+  })
+
   it('no connection, then a lost answer: the order stays, can\'t be edited, and trying again makes one order', { timeout: 60_000 }, async () => {
     allowBrowserProblems(/request failed: (GET|POST) \/api\//)
     const page = await onNewOrder()

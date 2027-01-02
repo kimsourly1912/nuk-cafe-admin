@@ -55,6 +55,8 @@ export const PAUSED_CAFE_PAGES = [
 
   '/orders',
   '/orders/{id}',
+  // Their account and Sign out (D341): on a phone, the only way to them.
+  '/account',
 
   '/admin/login',
   '/admin/change-password',

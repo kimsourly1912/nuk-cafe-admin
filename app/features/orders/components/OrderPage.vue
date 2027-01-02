@@ -6,6 +6,10 @@
  * success panel and "Ready: 042" as the tab title). While unpaid: Cancel order (a confirm sheet).
  * Completed: Order again, and the owner's refund if there was one (D234). Cancelled: why.
  *
+ * On phones (D341) flat sections under a back arrow: the number, what to do now with the minutes left,
+ * the four steps, then Telegram, the items and the total; Cancel order is a quiet line at the end. The
+ * bottom bar has the menu and Your orders.
+ *
  * Two columns from `lg` (the status, then the details), one on phones. Read again every 10 seconds
  * while it's in progress and the tab is visible (D114). Browser-only (`routeRules`): only its
  * customer may read it (`GET /api/shop/orders/{id}`: anyone else's is "not found", like an unknown id).
@@ -16,15 +20,17 @@ import { useIntervalFn } from '@vueuse/core'
 import type { Order } from '#shared/contracts/orders'
 import { savingsOf } from '#shared/contracts/order-values'
 import { accountLink, ACCOUNT_PATHS } from '~/features/account'
-import { useOrderAgain } from '~/features/menu'
 import { useOrderTracking } from '../composables/useOrders'
-import { cancellationText, countdown, formatPickupNumber, isInProgress, nextStep, orderTypeText, paymentText, refundText, statusBadge, tableName } from '../utils/order'
+import { useReorder } from '../composables/useReorder'
+import { cancellationText, countdown, formatPickupNumber, isInProgress, nextStep, orderTypeText, paymentText, refundText, statusBadge } from '../utils/order'
 import CancelOrderSheet from './CancelOrderSheet.vue'
 import OrderReadyTelegram from './OrderReadyTelegram.vue'
 import OrdersHeader from './OrdersHeader.vue'
 import OrdersPausedNote from './OrdersPausedNote.vue'
 import OrderTracker from './OrderTracker.vue'
 
+/** Browser only, so the phone's order of things can be the template's. */
+const phone = useCustomerPhone()
 const tenantPath = useTenantPath()
 const { paused: cafePaused } = useCafePause()
 
@@ -48,6 +54,21 @@ watch(order, (current) => {
   serverOffset.value = current?.serverTime ? Date.parse(current.serverTime) - received : 0
 }, { immediate: true })
 const timeLeft = computed(() => (order.value?.status === 'awaiting_payment' ? countdown(order.value.paymentDueAt, now.value + serverOffset.value) : null))
+/** The time left to pay: under what to do now on a phone, after the steps from `sm`. */
+const payAlert = computed(() => {
+  if (!timeLeft.value || !order.value) return null
+  const { over, urgent, minutes } = timeLeft.value
+  const by = `Pay at the counter by ${formatTime(order.value.paymentDueAt)}`
+  return {
+    color: urgent ? 'error' as const : 'warning' as const,
+    variant: 'subtle' as const,
+    icon: 'i-lucide-clock',
+    title: over ? 'Time\'s up: this order will be cancelled' : phone.value ? `${minutes} min left to pay` : by,
+    description: over
+      ? (cafePaused.value ? 'Unpaid orders are cancelled after 30 minutes.' : 'Place a new order if you still want it.')
+      : phone.value ? `${by}, or the order is cancelled.` : `${minutes} min left. Unpaid orders are cancelled after 30 minutes.`,
+  }
+})
 const updatedText = computed(() => {
   const at = query.updatedAt.value
   if (!at) return ''
@@ -73,53 +94,17 @@ function onCancelled(result: Order) {
   toast.add({ title: `Order ${formatPickupNumber(result.pickupNumber)} cancelled`, color: 'success', icon: 'i-lucide-circle-check' })
 }
 
-// --- Order again ---
-const { orderAgain, switchToPickup } = useOrderAgain()
-const reordering = ref(false)
-const notify = useNotify()
-async function again(from: Order) {
-  reordering.value = true
-  try {
-    const lines = from.lines.map(line => ({
-      itemId: line.itemId,
-      variationId: line.variationId,
-      modifierIds: line.modifiers.map(m => m.id),
-      quantity: line.quantity,
-      note: line.note,
-      name: line.itemName,
-    }))
-    const result = await orderAgain({ branchId: from.branch.id, lines })
-    if (!result.added && !result.didNotFit && !result.needsAddOnChoices.length) {
-      toast.add({ title: 'Nothing from this order is available now', description: `${previewList(result.skipped)} ${result.skipped.length === 1 ? 'isn\'t' : 'aren\'t'} on the menu now.`, color: 'warning', icon: 'i-lucide-triangle-alert' })
-      return
-    }
-    const skipped = result.skipped.length ? `${previewList(result.skipped)} ${result.skipped.length === 1 ? 'isn\'t' : 'aren\'t'} available now.` : ''
-    const didNotFit = result.didNotFit ? `${pluralize(result.didNotFit, ['item', 'items'])} couldn't fit in your order.` : ''
-    const needsAddOnChoices = result.needsAddOnChoices.length ? `Choose add-ons again for ${previewList(result.needsAddOnChoices)}.` : ''
-    // The menu opens at the scanned table's branch, not this order's: say where the items are.
-    const table = result.added ? result.tableElsewhere : null
-    const elsewhere = table ? `This menu is for ${tableName(table.label)} at ${table.branchName}. Switch to pickup to see your items.` : ''
-    toast.add({
-      title: result.added ? `Added ${pluralize(result.added, ['item', 'items'])} to your order${table ? ` at ${from.branch.name}` : ''}` : 'No items added to your order',
-      description: [elsewhere, didNotFit, skipped, needsAddOnChoices].filter(Boolean).join(' ') || undefined,
-      color: didNotFit || skipped || needsAddOnChoices ? 'warning' : 'success',
-      icon: 'i-lucide-shopping-bag',
-      ...(table && { actions: [{ label: 'Switch to pickup', color: 'neutral', variant: 'outline', onClick: switchToPickup }], duration: 10_000 }),
-    })
-    if (result.added) await navigateTo(tenantPath('/'))
-  }
-  catch (error) {
-    notify.error('Couldn\'t load the menu', error)
-  }
-  finally {
-    reordering.value = false
-  }
-}
+const { reorder, reordering } = useReorder()
 </script>
 
 <template>
-  <div class="min-h-dvh bg-muted">
-    <OrdersHeader />
+  <div class="min-h-dvh bg-muted max-sm:bg-default">
+    <PhoneTopBar :back="{ label: 'Your orders', to: tenantPath('/orders') }">
+      <p class="text-lg font-semibold text-highlighted">
+        Your order
+      </p>
+    </PhoneTopBar>
+    <OrdersHeader class="max-sm:hidden" />
 
     <main class="mx-auto max-w-5xl px-4 py-6 max-sm:px-0 max-sm:py-0">
       <OrdersPausedNote
@@ -183,11 +168,11 @@ async function again(from: Order) {
 
       <div
         v-else
-        class="grid gap-4 max-sm:gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start lg:gap-6"
+        class="grid gap-4 divide-default max-sm:gap-0 max-sm:divide-y lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start lg:gap-6"
       >
         <!-- The status -->
         <section
-          class="space-y-4"
+          class="space-y-4 divide-default max-sm:space-y-0 max-sm:divide-y"
           aria-label="Order status"
         >
           <UCard
@@ -221,12 +206,25 @@ async function again(from: Order) {
               :icon="badge.icon"
               variant="subtle"
             />
+            <template v-if="phone && order.status === 'awaiting_payment'">
+              <p class="text-xl font-semibold text-highlighted">
+                Pay {{ formatMinor(order.totalMinor) }} at the counter
+              </p>
+              <p class="text-sm text-muted">
+                Show this number to the cashier to start your order.
+              </p>
+            </template>
             <p
-              v-if="nextStep(order)"
+              v-else-if="nextStep(order)"
               class="font-medium text-highlighted"
             >
               {{ nextStep(order) }}
             </p>
+            <UAlert
+              v-if="payAlert && phone"
+              v-bind="payAlert"
+              class="text-start"
+            />
             <p
               v-if="order.status === 'ready' && order.orderType === 'dine_in'"
               class="text-sm text-muted"
@@ -243,12 +241,8 @@ async function again(from: Order) {
             <OrderTracker :status="order.status" />
 
             <UAlert
-              v-if="timeLeft"
-              :color="timeLeft.urgent ? 'error' : 'warning'"
-              variant="subtle"
-              icon="i-lucide-clock"
-              :title="timeLeft.over ? 'Time\'s up: this order will be cancelled' : `Pay at the counter by ${formatTime(order.paymentDueAt)}`"
-              :description="timeLeft.over ? (cafePaused ? 'Unpaid orders are cancelled after 30 minutes.' : 'Place a new order if you still want it.') : `${timeLeft.minutes} min left. Unpaid orders are cancelled after 30 minutes.`"
+              v-if="payAlert && !phone"
+              v-bind="payAlert"
             />
             <p
               v-if="paid"
@@ -323,7 +317,7 @@ async function again(from: Order) {
         >
           <UCard
             class="max-sm:rounded-none max-sm:ring-0"
-            :ui="{ footer: 'max-sm:pb-[max(env(safe-area-inset-bottom),1rem)]' }"
+            :ui="{ footer: phone && order.status === 'awaiting_payment' ? 'py-1' : '' }"
           >
             <p class="mb-3 text-sm text-muted">
               {{ order.branch.name }} · {{ orderTypeText(order) }} · Placed {{ formatTime(order.placedAt) }}
@@ -369,21 +363,25 @@ async function again(from: Order) {
               You saved {{ formatMinor(savingsOf(order.lines)) }}
             </p>
 
-            <template #footer>
+            <template
+              v-if="!phone || order.status === 'completed' || order.status === 'awaiting_payment'"
+              #footer
+            >
               <div class="flex flex-col gap-2">
                 <UButton
                   v-if="order.status === 'completed' && !cafePaused"
                   label="Order again"
                   icon="i-lucide-rotate-ccw"
                   block
-                  :loading="reordering"
-                  @click="again(order)"
+                  :loading="Boolean(reordering)"
+                  @click="reorder(order)"
                 />
                 <UButton
                   v-if="!cafePaused"
                   label="Back to the menu"
                   :to="tenantPath('/')"
                   block
+                  class="max-sm:hidden"
                   :color="order.status === 'completed' ? 'neutral' : 'primary'"
                   :variant="order.status === 'completed' ? 'outline' : 'solid'"
                 />
@@ -391,13 +389,14 @@ async function again(from: Order) {
                   label="Your orders"
                   :to="tenantPath('/orders')"
                   block
+                  class="max-sm:hidden"
                   color="neutral"
                   variant="subtle"
                 />
                 <UButton
                   v-if="order.status === 'awaiting_payment'"
                   label="Cancel order"
-                  color="error"
+                  :color="phone ? 'neutral' : 'error'"
                   variant="ghost"
                   block
                   @click="cancelOpen = true"

@@ -4075,3 +4075,17 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **How:** `orders.placed_by` names the staff member, null for a customer's order. `customer_id` stays required and names the cafe's **walk-in account**: one hidden user per cafe, made in the batch of the order that first needs it. Its id follows from the cafe, so two first orders at once make one. It has no sign-in method, is banned without an end and isn't a member. Both kinds of order go through one `place`, with the same guards and retries (D257, D335).
 - **Alternatives:** the staff member as the customer: the order would be in their own orders, use up their limits, and Order history would call them the customer. A nullable `customer_id`: SQLite must rebuild `orders` for it, which D1 makes unsafe (migration `0024`). Order rules of their own for the counter: two places to keep right.
 - **Consequences:** the new order lives in its page only, so a reload loses it (the browser asks first). Other tablets at the branch still ring for it. A staff member who made an order can't be removed from the database, only emptied, like a customer (D237). Migration `0076_counter_orders` adds one nullable column.
+
+### D341: The customer's phone screens feel like a phone app (2027-01-01)
+
+- **Context:** customers order on phones, where the menu showed three items at a time, an item's big photo hid its choices, and 32px controls made iPhones zoom into every field.
+- **Decision** (owner; replaces D81 and D126 below `sm`, on customer screens only; the admin, the counter and the platform console keep both):
+  - **Sizes:** main buttons and fields 48px, round controls 44px, chips and small buttons 40px, input text 16px. Set once in `app.config.ts` with the `phone:` variant (below 40rem and `<html data-customer>`), so shared parts change only on customer screens. A disabled main button is grey.
+  - **Sheets** have a handle, and only the handle pulls them down (`AppDrawer` `handle`, off by default).
+  - **Flat rows** with thin lines instead of cards inside cards.
+  - **Menu:** a round button on the photo adds, opens the choices, or shows the count (− n + for a simple item). **Choices:** tiles for up to six short names, else rows; an option says what it costs more than its cheapest orderable neighbour, at promotion prices. An add-on shows its own price ("+$0.50"), because it is added, not exchanged.
+  - **Cart:** − at 1 removes the line, with Undo for 6 seconds beside the main button, not in a toast: screen readers can't reach a toast behind an open sheet.
+  - **Bottom bar:** Menu, Orders, Account (`/c/<slug>/account`, browser only) on the menu, orders and account pages, built on `BottomActionBar`. Its dot comes from orders already read.
+  - **Your orders:** `OrderSummary.itemNames` (optional, D338) from the saved lines, in the same query as the count.
+- **Alternatives:** larger sizes everywhere: the owner refused them for the workspaces (D81). Choosing phone or not in JavaScript: a hydration mismatch on server-rendered pages (D95), so CSS decides there; only browser-only pages and overlays ask `useCustomerPhone()`.
+- **Consequences:** some parts are in the HTML twice, one hidden by CSS. Tests find them by what is visible. No migration.

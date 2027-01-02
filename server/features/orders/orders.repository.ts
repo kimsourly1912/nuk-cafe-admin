@@ -349,21 +349,30 @@ export function findCustomerOrdersPast(db: Db, tenantId: string, customerId: str
   return readPage(db, selectOrders(db).where(where).orderBy(...newestFirst).$dynamic(), db.select({ total: count() }).from(orders).where(where), page)
 }
 
-/** Current and past orders, page total and displayed item counts from the same transaction. Past ones use `orders_finished_customer_idx`. */
+/** An order's lines as `[position, saved name]`, in no set order: `namesInOrder` sorts them. */
+const lineNames = sql`json_group_array(json_array(${orderLines.position}, ${orderLines.itemName}))`
+  .mapWith((value: string) => namesInOrder(JSON.parse(value) as [number, string][]))
+
+/** Each name once, by its first line's position. */
+function namesInOrder(lines: [position: number, name: string][]): string[] {
+  return [...new Set(lines.sort(([a], [b]) => a - b).map(([, name]) => name))]
+}
+
+/** Current and past orders, page total and the displayed item counts and names from the same transaction. Past ones use `orders_finished_customer_idx`. */
 export async function customerOrderRows(db: Db, tenantId: string, customerId: string, limit: number, page: PageQuery) {
   const active = inTenant(orders, tenantId, eq(orders.customerId, customerId), inArray(orders.status, IN_PROGRESS))
   const past = inTenant(orders, tenantId, eq(orders.customerId, customerId), finished)
   const activeIds = db.select({ id: orders.id }).from(orders).where(active).orderBy(...fewNewestFirst).limit(limit)
   const pastIds = db.select({ id: orders.id }).from(orders).where(past).orderBy(...newestFirst).limit(page.pageSize).offset((page.page - 1) * page.pageSize)
-  const [inProgress, rows, [total], counts] = await db.batch([
+  const [inProgress, rows, [total], items] = await db.batch([
     selectOrders(db).where(active).orderBy(...fewNewestFirst).limit(limit),
     selectOrders(db).where(past).orderBy(...newestFirst).limit(page.pageSize).offset((page.page - 1) * page.pageSize),
     db.select({ n: count() }).from(orders).where(past),
-    db.select({ orderId: orderLines.orderId, count: sql<number>`sum(${orderLines.quantity})`.mapWith(Number) }).from(orderLines)
+    db.select({ orderId: orderLines.orderId, count: sql<number>`sum(${orderLines.quantity})`.mapWith(Number), names: lineNames }).from(orderLines)
       .where(inTenant(orderLines, tenantId, or(inArray(orderLines.orderId, activeIds), inArray(orderLines.orderId, pastIds))))
       .groupBy(orderLines.orderId),
   ])
-  return { inProgress, past: { rows, total: total?.n ?? 0 }, counts: new Map(counts.map(row => [row.orderId, row.count])) }
+  return { inProgress, past: { rows, total: total?.n ?? 0 }, items: new Map(items.map(row => [row.orderId, { count: row.count, names: row.names }])) }
 }
 
 /** Units per order (the sum of the lines' quantities). */

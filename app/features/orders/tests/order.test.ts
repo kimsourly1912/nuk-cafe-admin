@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Order } from '#shared/contracts/orders'
-import { cancellationText, countdown, formatPickupNumber, nextStep, orderBarText, paymentText, placedText, refundText, statusBadge, trackerSteps } from '../utils/order'
+import { cancellationText, countdown, formatPickupNumber, itemNamesText, nextStep, orderBarText, paymentText, placedText, refundText, statusBadge, trackerSteps } from '../utils/order'
 
 const payment = (over: Partial<NonNullable<Order['payment']>> = {}): NonNullable<Order['payment']> => ({
   method: 'cash_usd', amountMinor: 975, amountKhr: null, collectedAt: '2026-09-30T03:21:00.000Z', returnMethod: null, returnedAt: null, ...over,
@@ -9,6 +9,12 @@ const payment = (over: Partial<NonNullable<Order['payment']>> = {}): NonNullable
 describe('the order page (D100, D114)', () => {
   it('pickup numbers have three digits', () => {
     expect([1, 42, 999, 1000].map(formatPickupNumber)).toEqual(['001', '042', '999', '1000'])
+  })
+
+  it('a past order is named by its first two items, or counted when no names came with it (D341)', () => {
+    expect(itemNamesText({ itemCount: 1, itemNames: ['Iced latte'] })).toBe('Iced latte')
+    expect(itemNamesText({ itemCount: 5, itemNames: ['Iced latte', 'Croissant', 'Tea', 'Muffin'] })).toBe('Iced latte, Croissant +2 more')
+    expect(itemNamesText({ itemCount: 3 })).toBe('3 items')
   })
 
   it('says what to do next; dine-in is collected at the counter too (D106)', () => {

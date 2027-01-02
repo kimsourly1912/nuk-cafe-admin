@@ -15,7 +15,7 @@ defineProps<{ document: LegalDocument }>()
     <UContainer class="py-6">
       <article class="mx-auto max-w-2xl space-y-6">
         <header class="space-y-1">
-          <h1 class="text-3xl font-semibold text-highlighted">
+          <h1 class="text-3xl font-semibold text-highlighted max-sm:text-2xl">
             {{ document.title }}
           </h1>
           <p class="text-sm text-muted">

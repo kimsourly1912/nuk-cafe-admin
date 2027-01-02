@@ -212,7 +212,7 @@ The one bottom action bar (D77 decision 3, D78): a page's mode bar (Select, Reor
 
 - **Below `lg`:** fixed to the bottom of the screen, full width, with safe-area padding. While it shows, its scroll container (the panel body) gets matching bottom padding and `scroll-padding-bottom`, so the last row and a focused field are never under it. While a text field elsewhere has focus (an on-screen keyboard: `isTextEntry` in `app/utils/bottom-bar.ts`), it steps aside and comes back on blur; the padding stays, so nothing jumps.
 - **From `lg`,** `expanded` decides: `inline` sits where it's placed (above the list), `pinned` sticks to the bottom of the panel (place it **last** in the body; Select and Reorder bars on Categories, Menu items and the add-on page, so they stay in view on a long list), `hidden` isn't shown (the page has the action in its navbar: the Add-on page's Save changes).
-- **One bar at a time,** app-wide: the most recently opened one shows.
+- **One bar at a time,** app-wide: the most recently opened one shows. A `nav` bar (the customer's Menu, Orders, Account below `sm`, D341) doesn't count: an action bar sits above it. Its height is fixed, so its room is CSS (`data-bottom-nav` in `tailwind.css`): measuring it slowed the menu's first load.
 
 It's a `role="toolbar"` named by `label`. Its only styling is Nuxt UI's surface tokens (`bg-default`, `border-default`); no blur, shadow or colors of its own. Overlays don't use it (owner, 2026-09-28): a modal's or slideover's footer is Nuxt UI's own `#footer` slot (the Options editor's Done reordering).
 
@@ -233,6 +233,7 @@ Source: `app/components/BottomActionBar.vue`
 | `label: string` | The toolbar's accessible name ("Bulk actions", "Reorder", "Settings actions"). |
 | `open?: boolean` | Shown when true (default). `v-if` works too. |
 | `expanded?: 'inline' \| 'pinned' \| 'hidden'` | Placement from `lg` (default `inline`). |
+| `nav?: boolean` | The customer site's navigation: a `<nav>` of links, below `sm` only. |
 | default slot | The bar's content: a flex row that wraps (`gap-2`); give text `min-w-0 flex-1`. |
 
 ## `<BulkActionsBar>`
@@ -683,6 +684,8 @@ Width: the menu is at least as wide as its longest label (estimated in `ch`, sin
 ## `<AppDrawer>`
 
 `UDrawer` without dragging (ui.md §8, D126): no handle, `handle-only`, so the sheet never moves under a finger; its X is on unless `:close="false"`. Back closes it (D201), with `routed` and `@back` as [`<AppModal>`](#appmodal-and-appslideover)'s. Every other prop, event and slot is `UDrawer`'s, also through `<component :is>` (`resolveComponent('AppDrawer')`). `UDrawer` itself is a lint error outside this file.
+
+`handle` (D341, customer sheets only, off by default) shows a small handle below `sm`; pulling it down closes the sheet, dragging the content never does.
 
 Source: `app/components/AppDrawer.vue`
 

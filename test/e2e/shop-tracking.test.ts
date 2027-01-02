@@ -465,7 +465,7 @@ describe('a Telegram message when it\'s ready (D157)', () => {
 })
 
 describe('finding an order again', () => {
-  it('the menu shows a bar for an order in progress, green when it\'s ready; the account menu opens Your orders', { timeout: 60_000 }, async () => {
+  it('the menu shows a bar for an order in progress, green when it\'s ready; the bottom bar says so too and opens Your orders', { timeout: 60_000 }, async () => {
     const order = await placeOrder(seed.customers.followerC)
     const { page } = await signedIn(seed.customers.followerC, '/c/nuk', 390)
 
@@ -475,17 +475,19 @@ describe('finding an order again', () => {
     await counter(order, 'ready', 2)
     const ready = page.getByRole('link', { name: new RegExp(`^Order ${number(order)} is ready`) })
     await ready.waitFor(POLL)
+    // The bottom bar's dot, in words (D341).
+    const orders = page.getByRole('navigation', { name: 'Cafe' }).getByRole('link', { name: 'Orders' })
+    expect(await orders.textContent()).toContain('an order is ready')
     await ready.click()
     await page.waitForURL(u => u.pathname === `/c/nuk/orders/${order.id}`)
     await page.getByText('Ready for pickup').waitFor()
 
-    await page.getByRole('button', { name: /, account: / }).click()
-    await page.getByRole('link', { name: 'Your orders' }).first().click()
+    await orders.click()
     await page.waitForURL(u => u.pathname === '/c/nuk/orders')
     await page.getByRole('heading', { name: 'In progress' }).waitFor()
     await page.getByRole('link', { name: `Order ${number(order)}, Ready` }).waitFor()
     await counter(order, 'complete', 3)
-    await page.getByRole('link', { name: `Order ${number(order)}, Completed` }).waitFor(POLL)
+    await page.getByRole('link', { name: new RegExp(`^Order ${number(order)}, Completed: Banana Bread`) }).waitFor(POLL)
   })
 
   it('retries the same history pages after a failure and reconciles a completion between reads', async () => {
@@ -518,7 +520,7 @@ describe('finding an order again', () => {
     await more.click()
     await page.getByText('Couldn\'t update your orders').waitFor()
     expect(await more.count()).toBe(0)
-    const completed = page.getByRole('link', { name: /^Order \d+, Completed$/ })
+    const completed = page.getByRole('link', { name: /^Order \d+, Completed: 1 item,/ })
     expect(await completed.count()).toBe(20)
     offline = false
     retrying = true
@@ -548,9 +550,13 @@ describe('finding an order again', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(url('/c/nuk/orders'), { waitUntil: 'hydration' })
 
-    // The sign-in card's title is the page's only heading.
-    await page.getByRole('heading', { level: 1, name: 'Sign in to view your orders' }).waitFor()
-    expect(await page.getByRole('heading', { name: 'Your orders', exact: true }).count()).toBe(0)
+    // On a phone the top bar names the page (D341); from `sm` the sign-in card's title does.
+    await page.getByRole('heading', { level: 1, name: 'Your orders', exact: true }).waitFor()
+    await page.getByRole('heading', { level: 2, name: 'Sign in to view your orders' }).waitFor()
+    // The bottom bar leads back to the menu (D341); from `sm` the page has its own link.
+    expect(await page.getByRole('link', { name: 'Menu', exact: true }).getAttribute('href')).toBe('/c/nuk')
+    await page.setViewportSize({ width: 1180, height: 820 })
+    await page.getByRole('link', { name: 'Back to menu' }).waitFor()
     expect(await page.getByRole('link', { name: 'Back to menu' }).getAttribute('href')).toBe('/c/nuk')
 
     await visible(page.getByRole('link', { name: 'Sign in', exact: true })).last().click()

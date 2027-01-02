@@ -1,10 +1,13 @@
 <script setup lang="ts">
 /**
- * Nuxt UI's `UDrawer` without dragging (owner, 2026-10-02; ui.md → Overlays): no handle, and the
- * sheet can't be dragged from anywhere, so scrolling its content or tapping a stepper never moves
- * or closes it. It closes with its X, a tap outside, Escape or Back: a phone's Back or edge swipe
- * closes it and stays on the page (D201). Use it for every drawer and bottom sheet; `UDrawer`
- * itself is a lint error outside this file.
+ * Nuxt UI's `UDrawer` whose content never drags it (owner, 2026-10-02; ui.md → Overlays), so
+ * scrolling or tapping a stepper never moves or closes it. It closes with its X, a tap outside,
+ * Escape or Back: a phone's Back or edge swipe closes it and stays on the page (D201). Use it for
+ * every drawer and bottom sheet; `UDrawer` itself is a lint error outside this file.
+ *
+ * `handle` (D341, the customer's bottom sheets): on a phone, a small handle at the top that pulls
+ * the sheet down; still only the handle. Off by default: the workspaces' drawers have none. While the
+ * sheet isn't `dismissible` the handle stays but doesn't answer.
  *
  * Every prop, event and slot is `UDrawer`'s; `close` (the header's X) is on unless set to `false`.
  * `routed` and `@back` are `<AppModal>`'s.
@@ -14,7 +17,8 @@ import { UDrawer } from '#components'
 
 defineOptions({ inheritAttrs: false })
 const attrs = useAttrs()
-const { close = true, ui, dismissible = true, routed = false, onBack } = defineProps<{
+const { close = true, handle = false, ui, dismissible = true, routed = false, onBack } = defineProps<{
+  handle?: boolean
   close?: DrawerProps['close']
   ui?: DrawerProps['ui']
   dismissible?: boolean
@@ -33,7 +37,10 @@ useOverlayBack(() => open.value && !routed, () => {
 // scrollbar unless a consumer sets its own `ui.body` (the layout hides it on purpose).
 const drawerUi = computed<DrawerProps['ui']>(() => ({
   ...ui,
-  header: ['pb-3 border-b border-default', ui?.header].filter(Boolean).join(' '),
+  // `!`: vaul's own stylesheet isn't in a layer. A finger on the handle pulls instead of scrolling,
+  // and the strip that answers is wider than the handle.
+  handle: ['mt-2! touch-none! sm:hidden [&>span]:w-40!', !dismissible && 'pointer-events-none', ui?.handle].filter(Boolean).join(' '),
+  header: [handle && 'max-sm:pt-2', 'pb-3 border-b border-default', ui?.header].filter(Boolean).join(' '),
   footer: ['pt-3 border-t border-default', ui?.footer].filter(Boolean).join(' '),
 }))
 </script>
@@ -44,7 +51,7 @@ const drawerUi = computed<DrawerProps['ui']>(() => ({
     v-model:open="open"
     :dismissible="dismissible"
     :close="close"
-    :handle="false"
+    :handle="handle"
     handle-only
     :ui="drawerUi"
   >

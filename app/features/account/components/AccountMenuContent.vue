@@ -3,14 +3,17 @@
  * The open account menu of a signed-in account (D97, D124): name, email, verification, member
  * code, Your orders, the account's cafe request while it waits or was rejected (D288), the staff workspaces, Appearance below `lg`, Sign out, and Delete account (D237).
  *
+ * On phones the same things are a page (`AccountPage`, D341): what both show lives in `AccountSummary`
+ * and `useAccountMenu`.
+ *
  * Rendered only while the menu is open (the popover's content), so the resend-email countdown and
  * its timer exist only then.
  */
-import { useClipboard } from '@vueuse/core'
 import type { CustomerAccount } from '#shared/contracts/account'
-import { useAccountActions, useResendVerification } from '../composables/useCustomerAccount'
+import { useAccountMenu } from '../composables/useAccountMenu'
 import { CAFES_PATH } from '~/utils/account-cafes'
-import { MY_REQUEST_STATUS, shownRequest } from '~/utils/cafe-requests'
+import { MY_REQUEST_STATUS } from '~/utils/cafe-requests'
+import AccountSummary from './AccountSummary.vue'
 import AppearanceChoice from './AppearanceChoice.vue'
 import LegalLinks from './LegalLinks.vue'
 
@@ -18,87 +21,12 @@ const props = defineProps<{ account: CustomerAccount }>()
 const emit = defineEmits<{ close: [], delete: [] }>()
 
 const tenantPath = useTenantPath()
-const notify = useNotify()
-const { signOut } = useAccountActions()
-const { resend, sending, label: resendLabel, waiting } = useResendVerification()
-const { copy, copied } = useClipboard({ copiedDuring: 2000, legacy: true })
-
-// A cafe request waiting or rejected (D288): its card is on Your cafes, outside this cafe. Read
-// when the menu opens; unreadable, the link just isn't offered.
-const { data: requests } = useMyCafeRequests()
-const request = computed(() => shownRequest(requests.value))
-
-// This cafe's workspaces (D124, D141), in this order, shown only when the server says this account
-// may open them.
-const WORKSPACE_LINKS = [
-  { id: 'counter', label: 'Counter', icon: 'i-lucide-store', page: '/counter' },
-  { id: 'admin', label: 'Admin workspace', icon: 'i-lucide-layout-dashboard', page: '/admin' },
-] as const
-const workspaces = computed(() => WORKSPACE_LINKS
-  .filter(link => props.account.workspaces.includes(link.id))
-  .map(link => ({ ...link, to: tenantPath(link.page) })))
-
-async function signOutNow() {
-  emit('close')
-  try {
-    if (!await signOut()) return
-    notify.success('Signed out')
-  }
-  catch (error) {
-    notify.error('Couldn\'t sign out', error)
-  }
-}
+const { request, workspaces, signOutNow } = useAccountMenu(() => props.account)
 </script>
 
 <template>
   <div class="w-72 space-y-3 p-4">
-    <div class="min-w-0">
-      <p class="truncate font-medium text-highlighted">
-        {{ account.name }}
-      </p>
-      <p class="truncate text-sm text-muted">
-        {{ account.email }}
-      </p>
-      <UBadge
-        :color="account.emailVerified ? 'success' : 'warning'"
-        variant="subtle"
-        :label="account.emailVerified ? 'Email verified' : 'Email not verified'"
-        class="mt-2"
-      />
-    </div>
-    <div
-      v-if="!account.emailVerified"
-      class="space-y-2"
-    >
-      <p class="text-sm text-muted">
-        Verify your email so you can always get back into your account.
-      </p>
-      <UButton
-        :label="resendLabel"
-        color="neutral"
-        variant="outline"
-        block
-        :loading="sending"
-        :disabled="waiting"
-        @click="resend"
-      />
-    </div>
-    <USeparator />
-    <div>
-      <p class="text-xs text-muted">
-        Member code
-      </p>
-      <div class="flex items-center justify-between gap-2">
-        <span class="font-mono text-lg text-highlighted">{{ account.memberCode }}</span>
-        <UButton
-          :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
-          color="neutral"
-          variant="ghost"
-          :aria-label="copied ? 'Member code copied' : 'Copy member code'"
-          @click="copy(account.memberCode)"
-        />
-      </div>
-    </div>
+    <AccountSummary :account="account" />
     <USeparator />
     <UButton
       label="Your orders"
@@ -166,7 +94,7 @@ async function signOutNow() {
       variant="ghost"
       block
       class="justify-start"
-      @click="signOutNow"
+      @click="emit('close'); signOutNow()"
     />
     <UButton
       label="Delete account"

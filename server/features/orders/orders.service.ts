@@ -322,7 +322,7 @@ const IN_PROGRESS_LIMIT = 50
  * finished ones, both newest first.
  */
 export async function listMyOrders(db: Db, actor: Actor, query: CustomerOrdersQuery): Promise<CustomerOrders> {
-  const { inProgress, past, counts } = await repo.customerOrderRows(db, actor.tenantId, actor.userId, IN_PROGRESS_LIMIT, query)
+  const { inProgress, past, items } = await repo.customerOrderRows(db, actor.tenantId, actor.userId, IN_PROGRESS_LIMIT, query)
   const summary = (row: repo.OrderRow): OrderSummary => ({
     id: row.id,
     branch: { id: row.branchId, name: row.branchName },
@@ -331,7 +331,8 @@ export async function listMyOrders(db: Db, actor: Actor, query: CustomerOrdersQu
     status: row.status,
     orderType: row.orderType,
     table: row.tableLabel ? { label: row.tableLabel } : null,
-    itemCount: counts.get(row.id) ?? 0,
+    itemCount: items.get(row.id)?.count ?? 0,
+    itemNames: items.get(row.id)?.names ?? [],
     totalMinor: row.totalMinor,
     placedAt: toIso(row.placedAt),
     paymentDueAt: toIso(row.paymentDueAt),

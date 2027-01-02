@@ -98,6 +98,30 @@ describe('orders repository: another cafe\'s rows with our cafe\'s id', () => {
     expect((await repo.counterQueueRows(db, OTHER, branchId, DAY, NOW)).rows.map(row => row.id)).toEqual([waiting])
   })
 
+  it('names and counts a customer\'s items in each cafe from that cafe\'s orders only', async () => {
+    // The same person orders in both cafes.
+    const ownerId = (await createUser(db, 'owner@ours.example', 'Owner')).id
+    const ours: Actor = { userId: ownerId, tenantId: TEST_TENANT, role: 'owner' }
+    const ourBranch = newId()
+    await insertBranch(db, { id: ourBranch, name: 'Our branch', timezone: 'Asia/Phnom_Penh' })
+    await updateBranchSettings(db, ours, ourBranch, { version: 1, hours: allWeek })
+    const food = await createCategory(db, ours, { name: 'Food', description: '', parentId: null, availabilityRuleIds: [] })
+    const lines = []
+    for (const name of ['Croissant', 'Bagel']) {
+      const draft = await createItem(db, ours, { categoryId: food.id, name, description: '', imageId: null, optionSetIds: [], variations: [{ valueIds: [], priceMinor: 200, status: 'active' }], modifierGroups: [], availabilityRuleIds: [] })
+      const item = await publishItem(db, ours, draft.id, { version: draft.version })
+      lines.push({ itemId: item.id, variationId: item.variations[0]!.id, modifierIds: [], quantity: 1, note: null })
+    }
+    // Croissant twice: one line with a note, named once.
+    const customerId = (await repo.findOrder(db, OTHER, waiting))!.customerId!
+    const own = (await placeOrder(db, { userId: customerId, tenantId: TEST_TENANT, role: 'customer' }, { branchId: ourBranch, tableToken: null, lines: [...lines, { ...lines[0]!, note: 'Warm' }], expectedTotalMinor: 600 }, crypto.randomUUID(), monday('11:01'))).orderId
+
+    const page = { page: 1, pageSize: 20 }
+    const rowsAt = async (tenantId: string) => Object.fromEntries((await repo.customerOrderRows(db, tenantId, customerId, 50, page)).items)
+    expect(await rowsAt(TEST_TENANT)).toEqual({ [own]: { count: 3, names: ['Croissant', 'Bagel'] } })
+    expect(await rowsAt(OTHER)).toEqual({ [waiting]: { count: 2, names: ['Iced Latte'] } })
+  })
+
   it('changes nothing: a transition stops its batch, a return touches no payment', async () => {
     const change = { tenantId: TEST_TENANT, orderId: waiting, fromStatus: 'awaiting_payment' as const, toStatus: 'cancelled' as const, version: 1, at: NOW }
     const stopped = await db.batch([repo.transitionStatement(db, change), requireOneChange(db)]).catch(error => error)

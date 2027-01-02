@@ -105,8 +105,10 @@ it('a customer at a locked branch, on a phone: the menu from the table\'s code s
     await page.goto(url(`/table/${cafe.secondTableToken}`), { waitUntil: 'hydration' })
     await visible(page, 'This branch isn\'t taking online orders').waitFor()
     await visible(page, cafe.itemName).waitFor()
-    // The order from before is still in this browser; nothing can be added to it here.
-    await expect.poll(() => button(page, /^Increase quantity/).first().isDisabled()).toBe(true)
+    // The order from before is still in this browser; its item has no button to add more here (D341).
+    await button(page, /View order/).waitFor()
+    const item = page.getByRole('article', { name: cafe.itemName, exact: true })
+    expect(await item.getByRole('button').filter({ visible: true }).allTextContents()).toEqual([expect.stringContaining(cafe.itemName)])
     expect(await fits(page)).toBe(true)
 
     // Someone who chose nothing gets the open branch.

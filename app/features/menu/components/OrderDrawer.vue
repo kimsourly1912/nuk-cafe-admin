@@ -5,6 +5,7 @@
  * only, and loaded apart from the menu (`MenuPage`, D313).
  */
 import type { ResolvedCart } from '../utils/cart'
+import LineRemoved from './LineRemoved.vue'
 import OrderActions from './OrderActions.vue'
 import OrderLines from './OrderLines.vue'
 import OrderTotals from './OrderTotals.vue'
@@ -15,8 +16,10 @@ defineProps<{
   orderType: string
   closed: boolean
   closedNote?: string
+  /** The line just removed, offered back (`LineRemoved`). */
+  removedName?: string
 }>()
-const emit = defineEmits<{ 'set-quantity': [key: string, quantity: number], 'set-note': [key: string, note: string], 'clear': [] }>()
+const emit = defineEmits<{ 'set-quantity': [key: string, quantity: number], 'set-note': [key: string, note: string], 'clear': [], 'undo': [] }>()
 const open = defineModel<boolean>('open', { required: true })
 
 // The drawer's side: the one width choice made in script; the server's page never has it (D95, D124).
@@ -27,6 +30,7 @@ const { isCompact } = useLayoutContext()
   <AppDrawer
     v-model:open="open"
     :direction="isCompact ? 'bottom' : 'right'"
+    :handle="isCompact"
     title="Your order"
     :description="pluralize(cart.count, ['item', 'items'])"
     close
@@ -53,6 +57,10 @@ const { isCompact } = useLayoutContext()
       />
     </template>
     <template #footer>
+      <LineRemoved
+        :name="removedName"
+        @undo="emit('undo')"
+      />
       <OrderTotals
         :subtotal-minor="cart.subtotalMinor"
         :savings-minor="cart.savingsMinor"

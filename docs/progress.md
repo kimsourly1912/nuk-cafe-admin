@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### The customer's phone screens (2027-01-01)
+
+- [#480](https://github.com/kimsourly1912/nuk-cafe-admin/pull/480): every customer screen feels like a phone app below `sm`: round add button, choices as tiles, flat rows, a bottom bar, an account page, names and Order again in Your orders (D341). No migration. Not checked: a real iPhone or Android phone, a real screen reader.
+
 ### Orders created at the counter (2027-01-01)
 
 - [#479](https://github.com/kimsourly1912/nuk-cafe-admin/pull/479): **New order** on the counter's queue, with the customer menu's items and prices, then the payment (D340); the remaining searches ignore the invisible Khmer space; an account name needs a visible character; leaving a counter page with unsaved input asks first. Migration `0076`. Not checked: a real tablet, a real Telegram alert.

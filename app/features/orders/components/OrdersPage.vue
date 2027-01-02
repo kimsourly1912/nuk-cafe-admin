@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * `/orders`, "Your orders" (step 6.5b, D114, the owner's frame): orders in progress as cards, then
- * past ones as rows (number, when, status, total), 20 more with Load more. Opened from the account
+ * past ones as rows (number, when, status, total), 20 more with Load more. On phones (D341): flat
+ * rows, past ones by what was in them, with Order again (`PastOrderRow`). Opened from the account
  * menu and the menu's order bar. Browser-only, like the order page; signed out, it asks to sign in.
  * A guest (D156) is told their orders are kept on this device, with Create account to keep them and
  * "Not you?" to clear the device (D317).
@@ -9,11 +10,15 @@
 import type { CustomerOrders, OrderSummary } from '#shared/contracts/orders'
 import { accountLink, ACCOUNT_PATHS, useClearDevice, useCustomerAccount } from '~/features/account'
 import { useCustomerOrders } from '../composables/useOrders'
+import { useReorder } from '../composables/useReorder'
 import { formatPickupNumber, itemsText, orderTypeText, placedText, statusBadge } from '../utils/order'
 import OrdersHeader from './OrdersHeader.vue'
 import OrdersPausedNote from './OrdersPausedNote.vue'
+import PastOrderRow from './PastOrderRow.vue'
 import bagPicture from '~/assets/illustrations/cafe-shopping-bag.svg?no-inline'
 
+const phone = useCustomerPhone()
+const { reorder, reordering } = useReorder()
 const tenantPath = useTenantPath()
 // No way to the menu while the platform has paused the cafe (D323).
 const { paused: cafePaused } = useCafePause()
@@ -43,14 +48,15 @@ useSeoMeta({ robots: 'noindex' })
 </script>
 
 <template>
-  <div class="min-h-dvh bg-muted">
-    <OrdersHeader />
+  <div class="min-h-dvh bg-muted max-sm:bg-default">
+    <PhoneTopBar title="Your orders" />
+    <OrdersHeader class="max-sm:hidden" />
 
-    <main class="mx-auto max-w-2xl space-y-6 px-4 py-6">
+    <main class="mx-auto max-w-2xl space-y-6 px-4 py-6 max-sm:py-4">
       <!-- Signed out, the sign-in card's title is the page's heading. -->
       <h1
         v-if="errorKind !== 'unauthorized'"
-        class="text-2xl font-semibold text-highlighted"
+        class="text-2xl font-semibold text-highlighted max-sm:hidden"
       >
         Your orders
       </h1>
@@ -89,16 +95,16 @@ useSeoMeta({ robots: 'noindex' })
 
       <UEmpty
         v-else-if="errorKind === 'unauthorized'"
-        :as="{ title: 'h1' }"
+        :as="{ title: phone ? 'h2' : 'h1' }"
         size="xl"
         icon="i-lucide-receipt"
         title="Sign in to view your orders"
         description="See your order history and track your current orders."
         :actions="[
           { label: 'Sign in', icon: 'i-lucide-log-in', size: 'md', block: true, to: accountLink(ACCOUNT_PATHS.signIn, route.fullPath) },
-          ...(cafePaused ? [] : [{ label: 'Back to menu', color: 'neutral' as const, variant: 'link' as const, size: 'md' as const, to: tenantPath('/') }]),
+          ...(cafePaused || phone ? [] : [{ label: 'Back to menu', color: 'neutral' as const, variant: 'link' as const, size: 'md' as const, to: tenantPath('/') }]),
         ]"
-        class="mt-6 py-10 sm:mt-10 sm:py-12"
+        class="mt-6 py-10 max-sm:rounded-none max-sm:px-0 max-sm:ring-0 sm:mt-10 sm:py-12"
         :ui="{ avatar: 'size-16 text-3xl', title: 'text-xl font-semibold', body: 'w-full', actions: 'w-full flex-col items-center' }"
       />
 
@@ -111,15 +117,16 @@ useSeoMeta({ robots: 'noindex' })
 
       <UCard
         v-else-if="empty"
+        class="max-sm:rounded-none max-sm:bg-transparent max-sm:ring-0"
         :ui="{ body: 'py-10 sm:py-12' }"
       >
         <div class="flex flex-col items-center gap-4 text-center">
           <img
             :src="bagPicture"
-            class="size-64 sm:size-80"
+            class="size-35 sm:size-80"
             alt=""
           >
-          <h2 class="text-3xl font-semibold text-highlighted">
+          <h2 class="text-3xl font-semibold text-highlighted max-sm:text-xl">
             No orders yet
           </h2>
           <p
@@ -140,7 +147,7 @@ useSeoMeta({ robots: 'noindex' })
       <template v-else-if="list">
         <section
           v-if="list.inProgress.length"
-          class="space-y-3"
+          class="space-y-3 max-sm:space-y-0"
           aria-labelledby="in-progress"
         >
           <h2
@@ -149,16 +156,16 @@ useSeoMeta({ robots: 'noindex' })
           >
             In progress
           </h2>
-          <ul class="space-y-3">
+          <ul class="space-y-3 divide-default max-sm:space-y-0 max-sm:divide-y">
             <!-- The card's own surface is on the item, so the link's hover tints it like a Past row's. -->
             <li
               v-for="order in list.inProgress"
               :key="order.id"
-              class="rounded-lg bg-default ring ring-default"
+              class="rounded-lg bg-default ring ring-default max-sm:rounded-none max-sm:ring-0"
             >
               <NuxtLink
                 :to="link(order)"
-                class="flex items-center gap-4 rounded-lg p-4 transition-colors hover:bg-elevated/50 focus-visible:outline-2 focus-visible:outline-primary"
+                class="flex items-center gap-4 rounded-lg p-4 transition-colors max-sm:px-0 hover:bg-elevated/50 focus-visible:outline-2 focus-visible:outline-primary"
                 :aria-label="`Order ${formatPickupNumber(order.pickupNumber)}, ${statusBadge(order.status).label}`"
               >
                 <span
@@ -188,7 +195,7 @@ useSeoMeta({ robots: 'noindex' })
 
         <section
           v-if="list.past.items.length"
-          class="space-y-3"
+          class="space-y-3 max-sm:space-y-0"
           aria-labelledby="past"
         >
           <h2
@@ -197,7 +204,26 @@ useSeoMeta({ robots: 'noindex' })
           >
             Past
           </h2>
-          <UCard :ui="{ body: 'p-0 sm:p-0' }">
+          <ul
+            v-if="phone"
+            class="divide-y divide-default"
+          >
+            <PastOrderRow
+              v-for="order in list.past.items"
+              :key="order.id"
+              :order="order"
+              :to="link(order)"
+              :now="now"
+              :can-reorder="order.status === 'completed' && !cafePaused"
+              :reordering="reordering === order.id"
+              :disabled="Boolean(reordering)"
+              @reorder="reorder(order)"
+            />
+          </ul>
+          <UCard
+            v-else
+            :ui="{ body: 'p-0 sm:p-0' }"
+          >
             <ul class="divide-y divide-default">
               <li
                 v-for="order in list.past.items"
@@ -235,6 +261,7 @@ useSeoMeta({ robots: 'noindex' })
             color="neutral"
             variant="outline"
             block
+            class="max-sm:mt-3"
             :loading="query.pending.value"
             :disabled="query.pending.value"
             @click="pages++"

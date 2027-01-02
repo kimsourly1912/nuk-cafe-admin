@@ -608,6 +608,8 @@ export const orderSummarySchema = v.object({
   table: tableRefSchema,
   /** Units across the lines ("3 items"). */
   itemCount: v.number(),
+  /** The lines' saved names, each once, in the order's order. Older responses may omit it. */
+  itemNames: v.optional(v.array(v.string())),
   totalMinor: v.number(),
   placedAt: v.string(),
   paymentDueAt: v.string(),

@@ -37,7 +37,8 @@ async function signIn(page: Page, customer: SeedCustomer) {
 /** Whose sign-in the browser holds: what the server answers for its cookie. */
 const signedInAs = (page: Page) => page.evaluate(async () => ((await (await fetch('/api/auth/get-session')).json()) as { user: { email: string } } | null)?.user.email)
 
-const accountButton = (page: Page, customer: SeedCustomer) => page.getByRole('button', { name: `account: ${customer.name}` }).filter({ visible: true })
+/** The account page a phone has (D341). */
+const shownAccount = (page: Page, customer: SeedCustomer) => page.getByText(customer.email)
 
 /** Holds the tab's sign-in before it is sent. */
 async function holdSignIn(page: Page) {
@@ -70,16 +71,16 @@ async function holdCheck(page: Page) {
 
 describe('two tabs sign in to two accounts at the same moment', () => {
   it('a sign-in that answers after the other tab\'s is the one both tabs show', async () => {
-    const tabs = await openSignIn('/c/nuk')
+    const tabs = await openSignIn('/c/nuk/account')
     const [first, second] = tabs
     const late = await holdSignIn(first)
     await signIn(first, shopperA)
     await late.pressed
     await signIn(second, shopperB)
-    await accountButton(second, shopperB).waitFor()
+    await shownAccount(second, shopperB).waitFor()
 
     late.send()
-    for (const tab of tabs) await accountButton(tab, shopperA).waitFor()
+    for (const tab of tabs) await shownAccount(tab, shopperA).waitFor()
     expect(await signedInAs(first)).toBe(shopperA.email)
   })
 

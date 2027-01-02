@@ -38,7 +38,8 @@ Check every changed screen at **320, 390, 768, 1024 and 1440 px** wide, plus one
 - [ ] One line under tabs: `<ToolbarTabs>` in a toolbar; the tab is in the URL (`useUrlTab`); the sidebar marks the section ([ui §15](./ui.md#15-tabs-and-the-sidebar-owner-2026-10-02-d126)). A tab row that doesn't fit scrolls with every label whole, the active tab centered.
 - [ ] The list toolbar doesn't scroll sideways at 320, 680 and 1024 px; a mode's button also leaves it; the bulk bar has no ✕ ([ui §16a](./ui.md#16a-list-toolbars-and-modes-owner-2026-10-02-d129)).
 - [ ] A paginated list ends with `<ListPagination>`; a quantity is a `<QuantityStepper>` ([ui §16](./ui.md#16-pagination-and-quantities-owner-2026-10-02-d128)).
-- [ ] Drawers and bottom sheets are `<AppDrawer>`: no handle, no dragging, an X ([ui §8](./ui.md#8-surface-hierarchy)); only the body scrolls, with spacing from `app.config.ts` (the page adds borders, never padding or gaps) ([ui §17](./ui.md#overlays)).
+- [ ] Drawers and bottom sheets are `<AppDrawer>`: no dragging, no handle (a customer's phone sheet passes `handle`), an X ([ui §8](./ui.md#8-surface-hierarchy)); only the body scrolls, with spacing from `app.config.ts` (the page adds borders, never padding or gaps) ([ui §17](./ui.md#overlays)).
+- [ ] A customer's phone screen follows [ui §6a](./ui.md#6a-customer-phone-screens-owner-2027-01-01-d341): sizes from `app.config.ts`, flat rows, and CSS, not JavaScript, choosing the layout where the server renders.
 - [ ] Modals and slide-overs are `<AppModal>` / `<AppSlideover>`, and a phone's Back closes the one on top and stays on the page ([ui → Overlays](./ui.md#overlays), D201); an overlay kept in the address passes `routed`
 - [ ] Reorder lists: chevrons for Move up / Move down, and moved rows slide (`useReorderTransition`) ([ui §17](./ui.md#reordering)).
 - [ ] A time of day is a `<TimeInput>` ([ui §17](./ui.md#times-of-day)).
