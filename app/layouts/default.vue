@@ -19,8 +19,8 @@ const { data: cafePlan } = useCafePlan()
 const reminder = computed(() => (cafePlan.value && !cafePaused.value ? planReminder(cafePlan.value) : null))
 watch(cafePlan, plan => plan && user.value && plan.applies !== user.value.plan.applies && void fetchSession())
 const strip = computed(() => supportStrip.value || cafePaused.value || Boolean(reminder.value))
-const { sampleData, studio } = useRuntimeConfig().public
-const allItems = navigationItems({ sampleData: sampleData.enabled, studio })
+const { sampleData, studio, menuStudio } = useRuntimeConfig().public
+const allItems = navigationItems({ sampleData: sampleData.enabled, studio, menuStudio })
 const route = useRoute()
 const router = useRouter()
 const tenantPath = useTenantPath()

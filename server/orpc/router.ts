@@ -64,6 +64,7 @@ export const apiRouter = api.router({
     availabilityRules: api.admin.availabilityRules.lazy(() => menu().then(m => ({ default: m.adminAvailabilityRulesProcedures }))),
     promotions: api.admin.promotions.lazy(() => menu().then(m => ({ default: m.adminPromotionsProcedures }))),
     stamps: api.admin.stamps.lazy(() => stamps().then(m => ({ default: m.adminStampsProcedures }))),
+    menuDesigns: api.admin.menuDesigns.lazy(() => import('#server/features/menu-designs/menu-designs.procedures').then(m => ({ default: m.adminMenuDesignsProcedures }))),
     staff: api.admin.staff.lazy(() => identity().then(m => ({ default: m.adminStaffProcedures }))),
     exchangeRates: api.admin.exchangeRates.lazy(() => orders().then(m => ({ default: m.adminExchangeRatesProcedures }))),
     khqr: api.admin.khqr.lazy(() => orders().then(m => ({ default: m.adminKhqrProcedures }))),

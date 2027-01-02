@@ -130,6 +130,7 @@ describe('the release check (D327)', () => {
     const OFF: [string, string][] = [
       ['NUXT_PUBLIC_SAMPLE_DATA_ENABLED', 'public.sampleData.enabled'],
       ['NUXT_PUBLIC_STUDIO', 'public.studio'],
+      ['NUXT_PUBLIC_MENU_STUDIO', 'public.menuStudio'],
       ['NUXT_PUBLIC_EXPLORE', 'public.explore'],
       ['NUXT_PUBLIC_SHOP_DESIGNER_SCENES', 'public.shopDesignerScenes'],
       ['NUXT_AI_ENABLED', 'ai.enabled'],

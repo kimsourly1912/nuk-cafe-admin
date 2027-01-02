@@ -6,6 +6,10 @@
 
 - [#486](https://github.com/kimsourly1912/nuk-cafe-admin/pull/486): one stamp per drink, a full card is a free drink, for signed-in customers; Marketing → Stamp card, off at first (D348). One additive migration (`0079_stamp_card`). Three small texts and sheets fixed from #484. Not checked: a real phone, a real screen reader, a real Telegram message.
 
+### Menu Studio, step 1 (2027-01-02)
+
+- [#485](https://github.com/kimsourly1912/nuk-cafe-admin/pull/485): a menu, poster or post from six templates filled with the cafe's menu, changed on a free canvas, as PDF, PNG, JPG or Print (D346, [plan](plans/menu-studio.md)). Off in production. Migration `0078`. Not checked: a real iPhone or Safari, a printer, a finger on a real phone.
+
 ### The customer's menu, cart and order, redesigned (2027-01-02)
 
 - [#484](https://github.com/kimsourly1912/nuk-cafe-admin/pull/484): one note per order and no typed name, a calmer menu, a new Your order and voucher, one empty screen, motion and 7:1 contrast (D345). One additive migration (`0077_order_note`). Not checked: a real iPhone or Android phone, a real screen reader, a real Telegram message.

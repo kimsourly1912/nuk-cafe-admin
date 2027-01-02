@@ -4167,6 +4167,22 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **Alternatives:** a null `guest_name` (the limit would stop counting it); dropping `order_lines.note` (old orders would lose theirs); Nuxt's page transitions (the new screen waits for the old one, or both are in the page and the menu loses its place): the content slides with the browser's own animation once it is there.
 - **Consequences:** prices, promotions, payment, keys and refusals are as they were. Someone who scanned a table and wants pickup in the same tab has no button for it: they scan another code, or open the menu in a new tab. What a visit's end looks like is the next step.
 
+### D346: Menu Studio: a free canvas filled from the menu, the files made in the browser (2027-01-02)
+
+- **Context:** owners want a printed menu and posts. Posters had to be made elsewhere, and a price typed there goes wrong at the next change.
+- **Decision** (owner; [plan](plans/menu-studio.md)). Replaces "No poster maker in the app" in [marketing](plans/marketing.md):
+  - **A free canvas with templates**, its own feature, table and switch (`NUXT_PUBLIC_MENU_STUDIO`, off in production). Nothing is shared with the 3D Studio.
+  - **Item names and prices come from the menu**, normal price only. A design stores ids and a look, checked by one strict schema on both sides; it never stores HTML, SVG or an address.
+  - **Files are made in the browser:** the page's own HTML in an SVG picture on a canvas, so the file is what the screen shows. Print is the browser's (D111), for sharp text.
+- **Rules chosen while building:**
+  - `menu:read` and `menu:write`, as promotions. Copy also takes an idempotency key.
+  - The page is laid out at one fixed width and scaled, so lines break alike at every zoom and in every file.
+  - The 2 mm floor is for capitals and holds on every paper. At the floor the photos go first, then the last items.
+  - A menu block's title is the category's name, shown or hidden, never typed.
+  - The QR code opens the cafe's menu. With several branches it adds `?branch=<id>`, which the customer menu doesn't read yet ([open question](open-questions.md)).
+- **Alternatives:** files made by the server (a browser on Workers, cost and a second way to draw); a canvas library (a dependency larger than the editor, and Khmer shaping to prove again); a copy of names and prices in the design (wrong after the next price change).
+- **Consequences:** the PDF is one picture at 300 dpi, so its text can't be selected; Print → Save as PDF gives real text. A device that can't hold A3 gets 200 dpi, then a message. Migration `0078`, one table.
+
 ### D348: A stamp card: one stamp per drink, a full card is a free drink (2027-01-02)
 
 - **Context:** the owner wants customers to come back. Points and vouchers (D115) need a catalog, staff steps and expiry; a paper stamp card needs one sentence.

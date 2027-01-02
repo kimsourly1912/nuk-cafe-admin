@@ -257,6 +257,15 @@ export const COST_GROUPS: Record<SignedInProcedure, CostGroup> & Record<FileRout
   'admin.promotions.posts.list': 'ordinary',
   'admin.promotions.posts.create': 'message',
 
+  'admin.menuDesigns.list': 'ordinary',
+  'admin.menuDesigns.menu': 'ordinary',
+  'admin.menuDesigns.get': 'ordinary',
+  'admin.menuDesigns.create': 'save',
+  'admin.menuDesigns.save': 'save',
+  'admin.menuDesigns.rename': 'save',
+  'admin.menuDesigns.copy': 'save',
+  'admin.menuDesigns.delete': 'save',
+
   'admin.staff.list': 'ordinary',
   'admin.staff.get': 'ordinary',
   'admin.staff.create': 'save',

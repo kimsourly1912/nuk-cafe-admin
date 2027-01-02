@@ -5,6 +5,7 @@ import { cafeNavigation } from '~/features/cafe'
 import { categoriesNavigation } from '~/features/categories'
 import { exchangeRatesNavigation } from '~/features/exchange-rates'
 import { marketingNavigation } from '~/features/marketing'
+import { menuDesignsNavigation } from '~/features/menu-designs'
 import { modifierGroupsNavigation } from '~/features/modifier-groups'
 import { notificationsNavigation } from '~/features/notifications'
 import { optionSetsNavigation } from '~/features/option-sets'
@@ -20,9 +21,10 @@ import { supportNavigation } from '~/features/support'
 /**
  * Sidebar, grouped by area. Each feature exports its own entry from its index.ts;
  * this file only decides grouping and order. `sampleData`: the environment turns the Sample data
- * page on (local and staging, D94). `studio`: it turns Studio on (not production, D324).
+ * page on (local and staging, D94). `studio` and `menuStudio`: it turns Studio (D324) and
+ * Menu Studio (D346) on (not production).
  */
-export function navigationItems(options: { sampleData: boolean, studio: boolean }): NavigationMenuItem[][] {
+export function navigationItems(options: { sampleData: boolean, studio: boolean, menuStudio: boolean }): NavigationMenuItem[][] {
   return [
     [
       { label: 'Overview', icon: 'i-lucide-layout-dashboard', to: '/admin' },
@@ -40,6 +42,7 @@ export function navigationItems(options: { sampleData: boolean, studio: boolean 
       promotionsNavigation,
       stampsNavigation,
       marketingNavigation,
+      ...(options.menuStudio ? [menuDesignsNavigation] : []),
     ],
     [
       { label: 'Reports', type: 'label' },

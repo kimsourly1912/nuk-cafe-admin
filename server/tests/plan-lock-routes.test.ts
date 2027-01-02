@@ -54,6 +54,8 @@ const NO_BRANCH = [
   ...['list', 'get', 'create', 'update', 'archive', 'restore', 'delete', 'modifiers.add', 'modifiers.update', 'modifiers.archive', 'modifiers.restore', 'modifiers.reorder', 'modifiers.delete'].map(name => `admin.modifierGroups.${name}`),
   ...['list', 'get', 'create', 'update', 'archive', 'restore', 'delete'].map(name => `admin.availabilityRules.${name}`),
   ...['list', 'get', 'create', 'update', 'publish', 'end', 'delete', 'results', 'posts.list', 'posts.create'].map(name => `admin.promotions.${name}`),
+  // A design names a branch for its QR code only; it changes nothing there.
+  ...['list', 'menu', 'get', 'create', 'save', 'rename', 'copy', 'delete'].map(name => `admin.menuDesigns.${name}`),
   'admin.staff.list', 'admin.staff.get', 'admin.staff.disable', 'admin.staff.resetPassword', 'admin.exchangeRates.get', 'admin.exchangeRates.set',
   ...['get', 'save', 'saveToken', 'removeToken', 'test', 'reviews.list', 'reviews.checkAgain', 'reviews.recordReturn'].map(name => `admin.khqr.${name}`),
   ...['overview', 'links.create', 'links.get', 'links.cancel', 'links.confirm', 'destinations.disconnect', 'destinations.test', 'deliveries.list', 'deliveries.get', 'deliveries.retry', 'setRule'].map(name => `admin.telegram.${name}`),

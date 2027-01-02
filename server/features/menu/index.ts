@@ -19,3 +19,4 @@ export { PromotionErrorCodes } from './promotions.errors'
 // For another feature's record that names categories (the stamp card, D348): which are active, and the guard for its batch.
 export { activeCategoryIds, sellableGuards } from './promotions.repository'
 export { captureCheckoutMenuGuard } from './checkout.service'
+export { getPaperMenu, menuIdsOfCafe } from './paper.service'
