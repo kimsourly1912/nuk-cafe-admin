@@ -193,7 +193,7 @@ The layout is saved and read on the server; no screen uses it yet (step 2b). The
   - the archive's placement delete.
 
   `interleaved` gained a `skip` count, because the save's own checks read with a batch: without it, the "meanwhile" write landed before the checks and never reached the guards.
-- **Review:** server-only. The owner can see **Seats** on staging: a branch → Dining tables → New table or Edit, and on the counter's Manage → Dining tables.
+- **Review:** server-only. The owner can see **Seats** on staging: a branch → Dining tables → New table or Edit, and on the counter's More → Dining tables.
 
 ## Step 2b: the editor (built 2026-11-10)
 

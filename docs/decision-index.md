@@ -113,7 +113,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D78](decisions.md#d78-ui-foundations-phase-b-step-1-2026-09-28) | UI foundations (Phase B step 1), 2026-09-28 | D81 |
 | [D79](decisions.md#d79-staff-on-the-ui-standard-phase-b-step-2-2026-09-28) | Staff on the UI standard (Phase B step 2), 2026-09-28 | |
 | [D80](decisions.md#d80-light-mode-warning-contrast-2026-09-28) | Light-mode warning contrast, 2026-09-28 | |
-| [D81](decisions.md#d81-nuxt-uis-default-control-sizes-on-phones-2026-09-28) | Nuxt UI's default control sizes on phones, 2026-09-28 | D341 (customer phone screens) |
+| [D81](decisions.md#d81-nuxt-uis-default-control-sizes-on-phones-2026-09-28) | Nuxt UI's default control sizes on phones, 2026-09-28 | D341 (customer phone screens), D342 (counter) |
 | [D82](decisions.md#d82-the-add-on-group-page-on-the-ui-standard-phase-b-step-3-2026-09-28) | The Add-on group page on the UI standard (Phase B step 3), 2026-09-28 | |
 | [D83](decisions.md#d83-a-faster-check-workflow-with-the-same-gates-2026-09-28) | A faster check workflow with the same gates, 2026-09-28 | D311 |
 | [D84](decisions.md#d84-sign-in-and-change-password-as-task-flows-phase-b-step-4-2026-09-28) | Sign-in and change-password as task flows (Phase B step 4), 2026-09-28 | |
@@ -134,7 +134,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D99](decisions.md#d99-placing-an-order-step-62a-server-2026-09-29) | Placing an order (step 6.2a, server), 2026-09-29. Added line-price approval, 2026-12-11. | |
 | [D100](decisions.md#d100-review-order-and-the-order-placed-step-62b-the-pages-2026-09-29) | Review order and the order placed (step 6.2b, the pages), 2026-09-29. Lost-reply recovery across reloads, scoped to cafe and buyer, a fresh quote before new orders, and rate-limit and key-conflict recovery (2026-12-01). | |
 | [D101](decisions.md#d101-the-counter-on-the-server-queue-payment-and-actions-step-63a-2026-09-29) | The counter on the server: queue, payment and actions (step 6.3a), 2026-09-29 | |
-| [D102](decisions.md#d102-the-counter-app-and-the-payments-page-step-63b-2026-09-29) | The counter app and the Payments page (step 6.3b), 2026-09-29. Counter cancellation recovers a lost reply with the original details and key, 2026-12-14. | |
+| [D102](decisions.md#d102-the-counter-app-and-the-payments-page-step-63b-2026-09-29) | The counter app and the Payments page (step 6.3b), 2026-09-29. Counter cancellation recovers a lost reply with the original details and key, 2026-12-14. | D342 (payment tabs, header) |
 | [D103](decisions.md#d103-rate-limits-per-real-client-address-and-sqlite-waits-for-a-lock-found-in-ci-on-step-63b-2026-09-29) | Rate limits per real client address, and SQLite waits for a lock (found in CI on step 6.3b), 2026-09-29 | D321 |
 | [D104](decisions.md#d104-unpaid-orders-cancelled-after-30-minutes-step-66-2026-09-30) | Unpaid orders cancelled after 30 minutes (step 6.6), 2026-09-30 | |
 | [D105](decisions.md#d105-the-counters-sold-out-page-step-63c-2026-09-30) | The counter's Sold out page (step 6.3c), 2026-09-30 | |
@@ -158,7 +158,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D123](decisions.md#d123-the-customer-menu-stops-loading-the-admins-calendar-step-108-2026-10-01) | The customer menu stops loading the admin's calendar (step 10.8), 2026-10-01 | |
 | [D124](decisions.md#d124-the-customer-menu-revised-the-header-at-every-width-the-order-always-in-reach-staff-links-step-109-2026-10-01) | The customer menu revised: the header at every width, the order always in reach, staff links (step 10.9), 2026-10-01 | |
 | [D125](decisions.md#d125-publish-from-the-item-form-and-bulk-publish-step-1010-2026-10-02) | Publish from the item form, and bulk Publish (step 10.10), 2026-10-02 | |
-| [D126](decisions.md#d126-ui-polish-the-page-width-sheets-without-dragging-the-period-picker-searchable-dropdowns-surfaces-step-1011-2026-10-02) | UI polish: the page width, sheets without dragging, the period picker, searchable dropdowns, surfaces (step 10.11), 2026-10-02 | D341 (sheets, customer phone screens) |
+| [D126](decisions.md#d126-ui-polish-the-page-width-sheets-without-dragging-the-period-picker-searchable-dropdowns-surfaces-step-1011-2026-10-02) | UI polish: the page width, sheets without dragging, the period picker, searchable dropdowns, surfaces (step 10.11), 2026-10-02 | D341 (sheets, customer phone screens), D342 (the counter's More sheet) |
 | [D127](decisions.md#d127-phone-numbers-a-country-with-the-number-e164-on-the-wire-libphonenumber-on-both-sides-step-1012-2026-10-02) | Phone numbers: a country with the number, E.164 on the wire, libphonenumber on both sides (step 10.12), 2026-10-02 | |
 | [D128](decisions.md#d128-tabs-that-scroll-one-pager-one-quantity-stepper-the-order-line-card-step-1013-2026-10-02) | Tabs that scroll, one pager, one quantity stepper, the order line card (step 10.13), 2026-10-02 | |
 | [D129](decisions.md#d129-list-toolbars-at-every-width-modes-as-toggles-the-bulk-bar-on-phones-step-1014-2026-10-02) | List toolbars at every width, modes as toggles, the bulk bar on phones (step 10.14), 2026-10-02 | |
@@ -313,7 +313,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 
 | [D268](decisions.md#d268-motion-curves-and-the-orders-height-travelling-with-its-rows-2026-11-06) | Motion curves `--ease-enter` / `--ease-move`, `AnimatedHeight` on the order's lines, note box by grid rows, new line brought into view (2026-11-06) | |
 
-| [D269](decisions.md#d269-the-counters-board-fills-the-screen-and-each-status-has-one-color-signal-2026-11-06) | Counter board: screen-height columns that scroll by themselves, one color signal per status, card order, empty state in To pay (2026-11-06) | |
+| [D269](decisions.md#d269-the-counters-board-fills-the-screen-and-each-status-has-one-color-signal-2026-11-06) | Counter board: screen-height columns that scroll by themselves, one color signal per status, card order, empty state in To pay (2026-11-06) | D342 (phone rows) |
 
 | [D270](decisions.md#d270-the-categories-page-as-two-panels-with-a-photo-banner-2026-11-06) | Categories as two panels: main categories, a photo banner, subcategories; `?category=`, local during Reorder (2026-11-06) | D271 |
 
@@ -391,3 +391,4 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D339](decisions.md#d339-table-qr-codes-ready-to-print-2027-01-01) | Table QR codes ready to print (2027-01-01) | |
 | [D340](decisions.md#d340-staff-create-orders-at-the-counter-2027-01-01) | Staff create orders at the counter: who, when and at what price; `orders.placed_by` and one hidden walk-in account per cafe (2027-01-01) | |
 | [D341](decisions.md#d341-the-customers-phone-screens-feel-like-a-phone-app-2027-01-01) | The customer's phone screens feel like a phone app: 48px controls, a handle on sheets, flat rows, a bottom bar and an account page (2027-01-01) | |
+| [D342](decisions.md#d342-the-counter-is-fast-on-a-tablet-and-a-phone-2027-01-02) | The counter is fast on a tablet and a phone: a money keypad, two payment tabs, KHQR for the customer, short phone rows, links with words, 48px controls (2027-01-02) | |
