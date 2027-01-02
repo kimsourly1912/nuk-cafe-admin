@@ -36,9 +36,6 @@ export function paymentNote(order: Pick<CounterOrder, 'payment'>): string {
   return payment.returnMethod ? `${method} · Returned` : method
 }
 
-/** "2 × Iced Latte, 1 × Banana Bread". */
-export const itemSummary = (order: Pick<CounterOrder, 'lines'>) => order.lines.map(line => `${line.quantity} × ${line.itemName}`).join(', ')
-
 const REASONS: Record<CancelReason, string> = {
   customer_changed_mind: 'customer changed their mind',
   item_unavailable: 'item unavailable',

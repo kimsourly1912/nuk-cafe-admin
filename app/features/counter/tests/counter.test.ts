@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CounterOrder } from '#shared/contracts/orders'
 import { ApiError } from '~/utils/api-error'
-import { changeDue, commandFailure, customerName, dollarChangeText, dollarsReceived, itemCount, itemNames, lastUpdatedText, matchesSearch, orderKindText, orderTypeText, payBySoon, queueLongStale, queueTitle, rateSetText, repeatedNumbers, rielQuickAmounts, settlesEarlierTry, timeAgo, trackQueueOrders, usdQuickAmounts } from '../utils/counter'
+import { changeDue, commandFailure, customerName, dollarChangeText, dollarsReceived, itemCount, itemNames, lastUpdatedText, matchesSearch, orderKindText, orderTypeText, queueLongStale, queueTitle, rateSetText, repeatedNumbers, rielQuickAmounts, settlesEarlierTry, timeAgo, trackQueueOrders, usdQuickAmounts } from '../utils/counter'
 
 const order = (over: Partial<CounterOrder> = {}): CounterOrder => ({
   id: 'o1', version: 1, pickupNumber: 42, businessDate: '2026-09-29', status: 'awaiting_payment', orderType: 'pickup', table: null,
@@ -86,12 +86,10 @@ describe('what a card says (D102)', () => {
     expect(itemNames(order())).toBe('Iced Latte, Banana Bread')
   })
 
-  it('time since placed, and the last 5 minutes to pay', () => {
+  it('time since placed', () => {
     expect(timeAgo('2026-09-29T03:00:00.000Z', at('03:00'))).toBe('Just now')
     expect(timeAgo('2026-09-29T03:00:00.000Z', at('03:04'))).toBe('4 min ago')
     expect(timeAgo('2026-09-29T03:00:00.000Z', at('04:05'))).toBe('1 h 5 min ago')
-    expect(payBySoon(order(), at('03:25'))).toBe(false)
-    expect(payBySoon(order(), at('03:26'))).toBe(true)
   })
 
   it('flags only numbers that repeat in the active queue', () => {

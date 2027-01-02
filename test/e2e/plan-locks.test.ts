@@ -45,21 +45,21 @@ const link = (page: Page, name: string) => page.getByRole('link', { name, exact:
 const visible = (page: Page, text: string | RegExp) => page.getByText(text).filter({ visible: true }).first()
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
-/** What the counter offers while no new order can be made: the queue and Finished, on a phone's bar too (D342). */
+/** What the counter offers while no new order can be made: the orders and Finished, on a phone's bar too (D342, D344). */
 async function onlyFinishes(page: Page) {
   await button(page, /^More/).click()
   await page.getByRole('menuitem', { name: 'Sign out' }).waitFor()
-  expect(await page.getByRole('menuitem', { name: /Reports|Dining tables|online orders/ }).count()).toBe(0)
+  expect(await page.getByRole('menuitem', { name: /Sold out|Reports|Dining tables|online orders/ }).count()).toBe(0)
   await page.keyboard.press('Escape')
+  expect(await link(page, 'Orders').count()).toBe(0)
   const size = page.viewportSize()!
   await page.setViewportSize({ width: 390, height: 844 })
   const bar = page.getByRole('navigation', { name: 'Counter' })
   await bar.getByRole('button', { name: /^More/ }).waitFor()
-  expect(await bar.getByRole('link', { name: 'Sold out' }).count()).toBe(0)
   expect(await bar.getByRole('button', { name: 'New order' }).isDisabled()).toBe(true)
   await bar.getByRole('link', { name: 'Finished today' }).waitFor()
   await page.setViewportSize(size)
-  await link(page, 'New order').or(button(page, 'New order')).waitFor()
+  await link(page, 'Counter').or(page.getByRole('link', { name: /^Counter \d+ to pay$/ })).waitFor()
 }
 
 async function newPage(size = TABLET) {
@@ -145,12 +145,11 @@ it('an order placed before the end is finished at the locked branch, and its cus
   await signIn(counter, '/counter/sign-in', cafe.owner)
   await link(counter, 'Second Street').click()
   await visible(counter, number).waitFor()
-  await link(counter, 'Sold out').waitFor()
+  await link(counter, 'Orders').waitFor()
 
   await whileFree(async () => {
     // The tablet left open notices by itself.
     await visible(counter, 'This branch is locked by the cafe\'s plan: no new orders. You can finish the ones below').waitFor({ timeout: 25_000 })
-    expect(await link(counter, 'Sold out').count()).toBe(0)
     await onlyFinishes(counter)
     // Any other counter page there leads back to the queue.
     await counter.goto(at(`/counter/${cafe.secondBranchId}/sold-out`), { waitUntil: 'hydration' })
@@ -163,7 +162,7 @@ it('an order placed before the end is finished at the locked branch, and its cus
     // The customer's page followed it to the end.
     await visible(customer, /picked up|completed|enjoy/i).waitFor({ timeout: 25_000 })
   })
-  await link(counter, 'Sold out').waitFor({ timeout: 25_000 })
+  await link(counter, 'Orders').waitFor({ timeout: 25_000 })
 })
 
 it('a locked person reads whom to ask, stays signed in, and is let in again by the owner making room', { timeout: 150_000 }, async () => {
@@ -172,7 +171,7 @@ it('a locked person reads whom to ask, stays signed in, and is let in again by t
   const tablet = await newPage()
   await signIn(tablet, '/counter/sign-in', cafe.last)
   await link(tablet, 'Bean Street').click()
-  await link(tablet, 'Sold out').waitFor()
+  await link(tablet, 'Orders').waitFor()
 
   await whileFree(async () => {
     await tablet.getByRole('heading', { name: REFUSED }).waitFor({ timeout: 25_000 })
@@ -191,7 +190,7 @@ it('a locked person reads whom to ask, stays signed in, and is let in again by t
     // The person added first keeps working.
     const first = await newPage()
     await signIn(first, '/counter/sign-in', cafe.first)
-    await link(first, 'Sold out').waitFor()
+    await link(first, 'Orders').waitFor()
 
     // The owner sees who and which, and why; a locked branch's settings can be read, not changed.
     const owner = await newPage(PHONE)

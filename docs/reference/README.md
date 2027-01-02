@@ -49,7 +49,7 @@ Reference for the shared building blocks of the NUK Cafe admin portal: the compo
 | `<PasswordRequirements>`, `<GeneratePasswordButton>`, `usePasswordLeakCheck` | component, composable | [UI helpers](./ui-helpers.md#passwordrequirements-and-generatepasswordbutton) | The password rules as a live checklist under a new-password field, the leaked-password check while typing, the Generate button inside it (D210) |
 | `<BottomActionBar>` | component | [UI helpers](./ui-helpers.md#bottomactionbar) | The one bottom bar: mode, Save and bulk bars |
 | `<BulkActionsBar>` | component | [UI helpers](./ui-helpers.md#bulkactionsbar) | The Select mode bar: "5 selected · Select all" and the actions; Select mode left from its toolbar toggle (D129) (a `BottomActionBar`) |
-| `useLayoutContext` | composable | [UI helpers](./ui-helpers.md#uselayoutcontext) | `isCompact` / `isExpanded` for choices CSS can't make |
+| `useLayoutContext` | composable | [UI helpers](./ui-helpers.md#uselayoutcontext) | `isCompact` / `isExpanded` for choices CSS can't make; `isTablet` at the counter |
 | `<StatusTabs>` | component | [UI helpers](./ui-helpers.md#statustabs) | "All 3 · Active 2 · Archived 1" |
 | `<StatCard>` | component | [UI helpers](./ui-helpers.md#statcard) | One number on a page, in a soft card |
 | `<OrderLinePromotion>` | component | [UI helpers](./ui-helpers.md#orderlinepromotion) | An order line's promotion as sold: "20% off · Coffee week · was $7.00" (D163) |

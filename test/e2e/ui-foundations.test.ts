@@ -158,7 +158,7 @@ describe('status colors', () => {
       expect(contrast(text, [255, 255, 255])).toBeGreaterThanOrEqual(4.5)
       // `text-<color>` on `bg-<color>/10` (subtle badges, alerts)
       expect(contrast(text, await painted(page, `color-mix(in oklab, ${value} 10%, transparent)`))).toBeGreaterThanOrEqual(4.5)
-      // The same badge on a soft panel (`bg-elevated/50`, the counter queue's columns)
+      // The same badge on a soft panel (`bg-elevated/50`)
       const panel = `rgb(${(await painted(page, `color-mix(in oklab, ${await cssVar(page, '--ui-bg-elevated')} 50%, transparent)`)).join(' ')})`
       expect(contrast(text, await painted(page, `color-mix(in oklab, ${value} 10%, transparent)`, panel)), 'on its tint over bg-elevated/50').toBeGreaterThanOrEqual(4.5)
     })

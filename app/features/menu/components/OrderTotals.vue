@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The order's subtotal and "Review order" (`/checkout`, D100; not while closed or empty). */
+/** The order's subtotal and "View order" (`/checkout`, D100; not while closed or empty). */
 const tenantPath = useTenantPath()
 
 const props = defineProps<{
@@ -32,7 +32,7 @@ const blocked = computed(() => props.closed || !props.count || props.invalidAddO
       <span class="text-lg font-semibold tabular-nums text-highlighted">{{ formatMinor(subtotalMinor) }}</span>
     </div>
     <UButton
-      label="Review order"
+      label="View order"
       :to="blocked ? undefined : tenantPath('/checkout')"
       block
       :disabled="blocked"

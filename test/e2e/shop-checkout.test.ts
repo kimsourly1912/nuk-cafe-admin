@@ -497,7 +497,7 @@ describe('placing an order', () => {
   it('signed out: Your order asks only for a name, and it\'s optional; Place order places it as a guest with a note, and the order page shows the number (D156)', async () => {
     const { page, problems } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')
-    await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'Review order' }).click()
+    await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'View order' }).click()
     await page.waitForURL(at('/c/nuk/checkout'))
     await heading(page, 'Your order').waitFor({ timeout: 8000 })
     await page.getByText('Pickup at Riverside').waitFor({ timeout: 8000 })

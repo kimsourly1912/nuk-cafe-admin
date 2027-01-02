@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CounterOrder, CounterOrderHistory, CounterPayment } from '#shared/contracts/orders'
-import { cancellationSummary, filterFinished, finishedAt, historyBadge, itemSummary, paymentNote, timelineItems } from '../utils/finished'
+import { cancellationSummary, filterFinished, finishedAt, historyBadge, paymentNote, timelineItems } from '../utils/finished'
 
 const at = (hhmm: string) => new Date(`2026-09-30T${hhmm}:00`).toISOString()
 
@@ -24,7 +24,6 @@ describe('finished today (step 10.2, D117)', () => {
     expect(paymentNote(order({ payment: null }))).toBe('Unpaid')
     expect(paymentNote(order({ payment: payment({ method: 'khqr' }) }))).toBe('KHQR')
     expect(paymentNote(order({ payment: payment({ returnMethod: 'cash', returnedAt: at('11:02') }) }))).toBe('Cash USD · Returned')
-    expect(itemSummary(order({ lines: [...order().lines, { ...order().lines[0]!, itemName: 'Banana Bread', quantity: 2 }] }))).toBe('1 × Iced Latte, 2 × Banana Bread')
   })
 
   it('the chips filter by status', () => {

@@ -1,13 +1,10 @@
 <script setup lang="ts">
-/** More on a phone (D342): the header's menu as a sheet, one button a line. Choosing closes it first. */
+/** More on a phone (D344): the rail's menu as a sheet from the bottom, one button a line. Choosing closes it first. */
 import type { DropdownMenuItem } from '@nuxt/ui'
+import type { MoreGroup } from '../utils/links'
 
-const props = defineProps<{ items: DropdownMenuItem[][] }>()
+defineProps<{ groups: MoreGroup[] }>()
 const open = defineModel<boolean>('open', { required: true })
-
-/** The account's own line is the sheet's description. */
-const account = computed(() => props.items.flat().find(item => item.type === 'label'))
-const groups = computed(() => props.items.map(group => group.filter(item => item.type !== 'label')).filter(group => group.length > 0))
 
 function choose(item: DropdownMenuItem, event: Event) {
   open.value = false
@@ -19,32 +16,37 @@ function choose(item: DropdownMenuItem, event: Event) {
   <AppDrawer
     v-model:open="open"
     title="More"
-    :description="[account?.label, account?.description].filter(Boolean).join(' · ')"
     :ui="{ content: 'max-h-[85dvh]', body: 'divide-y divide-default px-2 py-0' }"
   >
     <template #body>
-      <ul
-        v-for="(group, index) in groups"
-        :key="index"
-        class="space-y-2 py-2"
+      <section
+        v-for="group in groups"
+        :key="group.label"
+        class="space-y-1 py-3"
+        :aria-label="group.label"
       >
-        <li
-          v-for="item in group"
-          :key="item.label"
-        >
-          <UButton
-            :to="item.to"
-            :label="item.label"
-            :icon="item.icon"
-            :disabled="item.disabled"
-            color="neutral"
-            variant="ghost"
-            block
-            class="justify-start"
-            @click="event => choose(item, event)"
-          />
-        </li>
-      </ul>
+        <h3 class="truncate px-2.5 text-sm font-semibold text-highlighted">
+          {{ group.label }}
+        </h3>
+        <ul>
+          <li
+            v-for="item in group.items"
+            :key="item.label"
+          >
+            <UButton
+              :to="item.to"
+              :label="item.label"
+              :icon="item.icon"
+              :disabled="item.disabled"
+              color="neutral"
+              variant="ghost"
+              block
+              class="justify-start py-2.5"
+              @click="event => choose(item, event)"
+            />
+          </li>
+        </ul>
+      </section>
     </template>
   </AppDrawer>
 </template>

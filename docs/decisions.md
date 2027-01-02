@@ -3045,6 +3045,8 @@ No copied crypto, internal library imports, new dependencies, migrations, creden
 
 ### D269: The counter's board fills the screen, and each status has one color signal (2026-11-06)
 
+> **Replaced in part by D344:** the three columns. The counter is one screen with a strip, a menu and the open order; every waiting order is on Orders.
+
 - **Context:** the owner asked for a better queue page, naming responsive, color and style faults. Measured: the page scrolled (1,289 px at a 910 px window), so column titles and counts left the screen and the columns' `overflow-y-auto` did nothing; columns had uneven heights below `lg`; on phones the tabs stuck at 64 px under an 89 px header; items were cut to one line in narrow columns. A status was said four ways at once (tinted title, 4 px rule, solid count, card stripe), plus a solid "Pay by" badge, in light mode all the same brown as the primary button (`warning` and `primary` are both amber 800, D78, D80). "No orders yet" sat under Preparing, though new orders arrive in To pay.
 - **Decision:**
   - **From `sm` the page is the height of the screen** and each column scrolls by itself under its title and count. The content area has `overflow-y-auto` and the board `min-h-72`, so stacked banners, a short window or 200% zoom scroll the content rather than crush the board. Phones keep page scrolling, with the tabs at `top-22` (the phone header's height) and the header above them (`z-20`).
@@ -4065,6 +4067,8 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 
 ### D340: Staff create orders at the counter (2027-01-01)
 
+> **Replaced in part by D344:** New order is a page of its own on a phone only. From 768px it's made beside the menu on the counter's screen. Who, when and at what price are unchanged.
+
 - **Context:** a customer without a phone, battery or internet couldn't order: every order came from the customer's own browser.
 - **Decision** (owner):
   1. An owner, manager or cashier can create an order, only at a branch they work at (`order: ['create']`).
@@ -4096,8 +4100,10 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 
 ### D342: The counter is fast on a tablet and a phone (2027-01-02)
 
+> **Replaced in part by D344:** the five links in the header and the bar (now a rail from 768px, a bar of four on a phone), Sold out among them (now in More), the payment in two parts from `lg`, and the phone rows' look. The keypad's rules, the two tabs and Show to customer stay.
+
 - **Context:** cashiers work on tablets and phones at a busy time. The device's keyboard covered the change, and a phone showed two orders at a time.
-- **Decision** (owner; [ui.md §6b](reference/ui.md#6b-counter-screens-owner-2027-01-02-d342)):
+- **Decision** (owner; [ui.md §6b](reference/ui.md#6b-counter-screens-owner-2027-01-02-d342-d344)):
   - **Sizes:** Nuxt UI's own (D81), and sheets without a handle (D126). Large targets come from the layout: keypad keys fill their grid, a phone row's button is as tall as the row. Neighbours are 8px apart.
   - **Money keypad:** Dollars and Riel side by side, quick amounts, 1 to 9, 00, 0, delete. Real fields with `inputmode="none"`, so the device's keyboard stays closed and a real one still types.
   - **Two tabs, Cash and KHQR.** What was received decides the method: riel alone is `cash_khr`, anything else is `cash_usd`. Nothing typed is the exact dollars. Rounding, the change, the idempotency key and Try again are unchanged.
@@ -4121,3 +4127,19 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **The order page is a voucher:** the steps with icons and times, then a paper ticket cut with CSS masks.
 - **Alternatives:** keeping D341's sizes and repairing the widths (the owner refused the sizes); a null `guest_name` (leaves the limit, and the counter would show the guest's latest name); loading the item dialog on the first tap (D313 measured it: the first tap took 0.9 s longer), so it still comes with the menu, while Your order loads it on Edit.
 - **Consequences:** the counter's New order uses the same card, tabs and choices. Pages opened before the release still send a name, which stays valid (D338). No migration.
+
+### D344: The counter is one screen on a tablet, and a clean phone version (2027-01-02)
+
+- **Context:** taking an order, its payment and the waiting orders were three places. A cashier making a new order left the queue, and a payment covered it.
+- **Decision** (owner; [ui.md §6b](reference/ui.md#6b-counter-screens-owner-2027-01-02-d342-d344)). Replaces D269's three columns, D342's five links, and New order as its own page on tablets (D340):
+  - **From 768px one screen:** a rail (Counter, Orders, Finished, More), the waiting orders as a strip over the menu's tiles, and on the right the open order with its payment or the one being made. Orders (`/counter/<branch>/orders`) has the waiting orders as rows.
+  - **A tapped tile starts an order at once.** Unsent, it is a card in the strip, so a payment can be taken in between. `useNewOrder`'s rules are unchanged (this screen only, asks before leaving, the same key after a lost answer).
+  - **Only the cashier changes the open order.** A refresh never does. After one is done, the first waiting order takes its place.
+  - **Nobody gets a menu that does nothing:** closed, paused, locked or without `order:create`, the orders are in its place.
+  - **Below 768px a phone's page:** rows with tabs, an order over the whole screen, New order as tiles in two columns, a bar of four links.
+  - **After cash with change** the screen says what to give back until the cashier confirms it. It is screen state: the payment is recorded already.
+  - **Photos** are looked up in the branch's public menu, which New order already reads (one query key, shared). No new field, and an order never waits for it.
+- **768px** is an exception to the 640 and 1024 breakpoints (D77), for the counter only: an upright tablet is 744 to 834px wide and must get the tablet's screen. `isTablet` in `useLayoutContext`.
+- **How:** `useCounterBoard` holds the queue and the open order for both versions; `CounterOrderView` and `useOrderPayment` are the same order and payment in both. A phone never downloads `CounterTablet`. `cash.ts`, `khqr.ts`, the payment request, attempts, keys and refusals are as they were.
+- **Alternatives:** opening the next order only on a tap (an empty panel after each payment); an image on the order line (a new field and a second copy of the menu's photo); keeping the new order in the browser's storage (D340 refused it).
+- **Consequences:** a tablet reads the menu on the counter's screen, once and then each minute while it's visible; the queue's 10-second refresh is still one request (D310). In a paused cafe or a locked branch the Orders page leads to the counter, which shows the same rows. No migration, no server change.

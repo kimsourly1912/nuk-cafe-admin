@@ -49,7 +49,7 @@ const screens = {
       { name: 'add simple item', target: () => visibleButton(/^Add .* to order$/), done: before => !before.element.isConnected || !/^Add /.test(before.element.getAttribute('aria-label') ?? ''), rest: 500 },
       // Your order is the next page (D343); a build from before opens a sheet first.
       { name: 'open cart', target: () => visibleElement('a, button', /View order/), done: () => document.querySelector('[role=dialog] ul[aria-label="Items in your order"] li') ?? visibleButton(/^Place order/), rest: 1200 },
-      { name: 'go to checkout', optional: true, target: () => visibleElement('a, button', /Review order/, document.querySelector('[role=dialog]')), done: () => visibleButton(/^Place order/), rest: 0 },
+      { name: 'go to checkout', optional: true, target: () => visibleElement('a, button', /(View|Review) order/, document.querySelector('[role=dialog]')), done: () => visibleButton(/^Place order/), rest: 0 },
     ],
   },
   'checkout': {

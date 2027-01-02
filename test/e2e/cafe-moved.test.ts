@@ -59,7 +59,7 @@ async function open(path: string) {
 async function atCheckout() {
   const page = await open(`/c/${slug}`)
   await button(page, `Add ${cafe.itemName} to order`).first().click()
-  await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'Review order' }).click()
+  await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'View order' }).click()
   await page.waitForURL(address => address.pathname === `/c/${slug}/checkout`)
   await button(page, 'Place order $3.00').waitFor()
   return page
@@ -144,7 +144,7 @@ describe('a page left open when the cafe\'s address changes', { timeout: 90_000 
     await expect.poll(() => pathOf(counter), POLL).toBe(`/c/${slug}/counter/${cafe.branchId}`)
     await button(customer, 'Place order $3.00').click()
     const number = await customer.getByRole('heading', { name: /^Your number \d{3}$/ }).textContent()
-    await counter.getByRole('article', { name: `Order ${number!.trim()}` }).waitFor(POLL)
+    await counter.getByRole('region', { name: 'Waiting orders' }).getByRole('button', { name: new RegExp(`^Open order ${number!.match(/\d{3}$/)![0]}`) }).waitFor(POLL)
   })
 
   it('an installed counter app opens at the new address, with the new address\'s manifest', async () => {

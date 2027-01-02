@@ -66,7 +66,7 @@ describe('request budget: customer site', () => {
       await visible(page.getByRole('article', { name: 'Banana Bread', exact: true }).getByRole('button', { name: 'Add Banana Bread to order' })).click()
     })
     await step('Review order', async () => {
-      await clickLink(page, 'Review order', u => u.pathname === '/c/nuk/checkout')
+      await clickLink(page, 'View order', u => u.pathname === '/c/nuk/checkout')
       await heading(page, 'Your order').waitFor()
     })
     await step('back to the menu', async () => {
@@ -74,7 +74,7 @@ describe('request budget: customer site', () => {
       await heading(page, 'Coffee').waitFor()
     })
     await step('Review order again', async () => {
-      await clickLink(page, 'Review order', u => u.pathname === '/c/nuk/checkout')
+      await clickLink(page, 'View order', u => u.pathname === '/c/nuk/checkout')
       await heading(page, 'Your order').waitFor()
     })
     await step('Place order', async () => {

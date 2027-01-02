@@ -7,9 +7,12 @@
 import type { CounterOrderHistory } from '#shared/contracts/orders'
 import { orderNumber, orderKindText, customerName } from '../utils/counter'
 import { cancellationSummary, historyBadge, timelineItems } from '../utils/finished'
+import type { ItemPhotos } from '../utils/photos'
+import CounterOrderLines from './CounterOrderLines.vue'
 
 const props = defineProps<{
   queuePath: string
+  photos: ItemPhotos
   history: CounterOrderHistory | null
   loading: boolean
   error: ApiError | null
@@ -22,8 +25,8 @@ const steps = computed(() => (props.history ? timelineItems(props.history) : [])
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
-    <div class="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+  <div class="flex min-h-0 flex-1 flex-col">
+    <div class="flex-1 space-y-5 overflow-y-auto p-4 scrollbar-thin">
       <ApiErrorAlert
         v-if="error && !history"
         :error="error"
@@ -45,10 +48,10 @@ const steps = computed(() => (props.history ? timelineItems(props.history) : [])
       <template v-else-if="order && history">
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
-            <h2 class="text-2xl font-semibold text-highlighted">
+            <h2 class="text-lg font-bold text-highlighted tabular-nums">
               Order {{ orderNumber(order) }}
             </h2>
-            <p class="truncate text-muted">
+            <p class="text-sm wrap-break-word text-muted">
               {{ orderKindText(order) }} · {{ customerName(order.customer.name) }}
             </p>
           </div>
@@ -91,45 +94,10 @@ const steps = computed(() => (props.history ? timelineItems(props.history) : [])
           </div>
         </div>
 
-        <section
-          aria-label="Items"
-          class="space-y-2"
-        >
-          <h3 class="font-semibold text-highlighted">
-            Items
-          </h3>
-          <ul class="space-y-2 text-sm">
-            <li
-              v-for="(line, index) in order.lines"
-              :key="index"
-              class="flex justify-between gap-3"
-            >
-              <div class="min-w-0">
-                <p class="text-highlighted">
-                  {{ line.quantity }} × {{ line.itemName }}
-                </p>
-                <p
-                  v-if="line.detail"
-                  class="text-muted"
-                >
-                  {{ line.detail }}
-                </p>
-                <OrderLinePromotion :line="line" />
-                <p
-                  v-if="line.note"
-                  class="text-muted italic"
-                >
-                  “{{ line.note }}”
-                </p>
-              </div>
-              <span class="shrink-0 text-highlighted">{{ formatMinor(line.totalMinor) }}</span>
-            </li>
-          </ul>
-          <div class="flex items-baseline justify-between border-t border-default pt-2">
-            <span class="font-semibold text-highlighted">Total</span>
-            <span class="font-semibold text-highlighted">{{ formatMinor(order.totalMinor) }}</span>
-          </div>
-        </section>
+        <CounterOrderLines
+          :order="order"
+          :photos="photos"
+        />
 
         <div
           v-if="cancelled"

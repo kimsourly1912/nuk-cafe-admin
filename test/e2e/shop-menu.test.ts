@@ -320,10 +320,10 @@ describe('the customer menu', () => {
     await page.clock.runFor('01:01')
     await panel(page).getByText(/Remove this item and add it again/).waitFor()
     await panel(page).getByText('1 item', { exact: true }).waitFor()
-    expect(await panel(page).getByRole('button', { name: 'Review order' }).isDisabled()).toBe(true)
-    expect(await panel(page).getByRole('link', { name: 'Review order' }).count()).toBe(0)
+    expect(await panel(page).getByRole('button', { name: 'View order' }).isDisabled()).toBe(true)
+    expect(await panel(page).getByRole('link', { name: 'View order' }).count()).toBe(0)
     await panel(page).getByRole('button', { name: 'Remove Latte' }).click()
-    await expect.poll(() => panel(page).getByRole('link', { name: 'Review order' }).isEnabled()).toBe(true)
+    await expect.poll(() => panel(page).getByRole('link', { name: 'View order' }).isEnabled()).toBe(true)
   })
 
   it('shows a sold-out item as sold out, not orderable', async () => {
@@ -520,7 +520,7 @@ describe('the order beside the menu (D124)', () => {
   it('a long order keeps its title and "Review order" on screen: only the lines scroll', async () => {
     const page = await openWithLongOrder(1440)
     await panel(page).getByText('12 items').waitFor()
-    const review = panel(page).getByRole('link', { name: 'Review order' })
+    const review = panel(page).getByRole('link', { name: 'View order' })
     expect(await onScreen(page, review)).toBe(true)
     const lines = panel(page).getByRole('list', { name: 'Items in your order' })
     expect(await lines.evaluate((list) => {
