@@ -26,7 +26,7 @@ export const cafeRoutes = procedures(apiContract).filter(entry => (CAFE_SURFACES
 
 export interface TestSession { user: Record<string, unknown>, session: { id: string, createdAt: Date } }
 
-/** What Nitro auto-imports, for the handler outside Nitro: a server with a Telegram bot, sample data, Studio and an assistant, so their routes get as far as the cafe. */
+/** What Nitro auto-imports, for the handler outside Nitro: a server with a Telegram bot, sample data, Studio, Menu Studio and an assistant, so their routes get as far as the cafe. */
 export async function stubApiServer(server: { db: () => Db, session: () => TestSession | null, onHeader?: (name: string, value: unknown) => void }) {
   vi.stubGlobal('useDb', server.db)
   vi.stubGlobal('getUserSession', async () => server.session())
@@ -47,7 +47,7 @@ export async function stubApiServer(server: { db: () => Db, session: () => TestS
   vi.stubGlobal('useRuntimeConfig', () => ({
     telegram: { botToken: '1:x', webhookSecret: 's'.repeat(40), botUsername: 'test_bot' },
     ai: { enabled: true, provider: 'anthropic', model: 'test', apiKey: 'test' },
-    public: { sampleData: { enabled: true, environment: 'Test' }, studio: true },
+    public: { sampleData: { enabled: true, environment: 'Test' }, studio: true, menuStudio: true },
   }))
   vi.stubGlobal('createError', createError)
 }

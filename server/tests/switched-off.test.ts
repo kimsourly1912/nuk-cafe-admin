@@ -9,7 +9,7 @@ import type { Db } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { createAdmin, createTestDb, ensureTenant, insertBranch, TEST_TENANT } from '#server/tests/support/db'
 
-// Studio and the assistant where the environment switches them off (D324, production): their routes
+// Studio, Menu Studio and the assistant where the environment switches them off (D324, D345, production): their routes
 // answer 404 to an owner who otherwise has access, an AI key set or not. Each route is really asked,
 // through the API's own handler and access checks.
 
@@ -21,13 +21,15 @@ function procedures(router: AnyContractRouter, prefix: string[] = []): Entry[] {
 const all = procedures(apiContract)
 const studioRoutes = all.filter(entry => /^admin\.(layout|looks|itemLooks|layoutGroups)\./.test(entry.name))
 
+const menuStudioRoutes = all.filter(entry => entry.name.startsWith('admin.menuDesigns.'))
+
 /** The answer of a feature that doesn't exist on this server. */
 const OFF = { status: 404, message: 'This page was not found.' }
 
 let db: Db
 vi.mock('#server/utils/db', () => ({ useDb: () => db }))
 let branchId: string
-let switches: { studio: boolean, assistant: boolean }
+let switches: { studio: boolean, menuStudio: boolean, assistant: boolean }
 
 function eventOf(method: string, path: string) {
   return { method, path, context: { params: { slug: 'nuk' } }, headers: new Headers({ 'content-type': 'application/json', 'idempotency-key': newId() }), node: { req: Object.assign(Readable.from([Buffer.from('{}')]), { url: path, method, headers: {} }) } } as unknown as H3Event
@@ -57,7 +59,7 @@ async function askChat() {
 }
 
 beforeEach(async () => {
-  switches = { studio: false, assistant: false }
+  switches = { studio: false, menuStudio: false, assistant: false }
   db = await createTestDb()
   await ensureTenant(db, TEST_TENANT, 'nuk')
   const owner = await createAdmin(db, 'owner@example.com')
@@ -81,7 +83,7 @@ beforeEach(async () => {
   vi.stubGlobal('useRuntimeConfig', () => ({
     // A key is set in both cases: the switch alone decides.
     ai: { enabled: switches.assistant, provider: 'anthropic', model: 'test', apiKey: 'test' },
-    public: { studio: switches.studio },
+    public: { studio: switches.studio, menuStudio: switches.menuStudio },
   }))
   vi.stubGlobal('requireAssistant', (await import('#server/utils/assistant')).requireAssistant)
 })
@@ -108,6 +110,25 @@ describe('Studio\'s routes', () => {
 
   it('take nothing else with them: the branch and its tables answer', async () => {
     for (const name of ['admin.branches.get', 'admin.branches.options', 'admin.tables.list', 'counter.tables.list']) expect(await ask(name), name).toMatchObject({ status: 200 })
+  })
+})
+
+describe('Menu Studio\'s routes', () => {
+  it('are found', () => {
+    expect(menuStudioRoutes).toHaveLength(8)
+  })
+
+  it.each(menuStudioRoutes.map(entry => [entry.name]))('%s is 404 for an owner when off, and there when on, whatever Studio is', async (name) => {
+    switches.studio = true
+    expect(await ask(name)).toEqual(OFF)
+    switches.studio = false
+    switches.menuStudio = true
+    expect((await ask(name)).message).not.toBe(OFF.message)
+  })
+
+  it('read when on', async () => {
+    switches.menuStudio = true
+    for (const name of ['admin.menuDesigns.list', 'admin.menuDesigns.menu']) expect(await ask(name), name).toMatchObject({ status: 200 })
   })
 })
 
