@@ -293,7 +293,10 @@ watch(detailOpen, (open) => {
                   class="size-1.5 shrink-0 rounded-full"
                   :class="ordering ? 'bg-success' : 'bg-warning'"
                 />
-                <span class="truncate">{{ orderType }} · {{ branch.name }}</span>
+                <span
+                  class="truncate"
+                  :title="branch.name"
+                >{{ orderType }} · {{ branch.name }}</span>
                 <span
                   v-if="!ordering"
                   class="shrink-0 font-medium text-warning"
