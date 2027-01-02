@@ -10,6 +10,7 @@ import type { TableColumn } from '@nuxt/ui'
 import type { OrderStatus, OrderType, PaymentMethod } from '#shared/contracts/orders'
 import type { OrderHistoryRow, PaymentState } from '#shared/contracts/reports'
 import { useOrderHistory, useReportDownload, useReportScope } from '../composables/useReports'
+import { REPORT_PANEL_UI, REPORT_REFRESH_BAR_CLASS, useReportListTop } from '../composables/useReportPanel'
 import { useReportSurface } from '../composables/useReportSurface'
 import { METHOD_LABELS, orderNumber, orderKindText, PAYMENT_LABELS, paymentBadge, PROGRESS_LABELS, progressBadge, stampIn, TYPE_LABELS } from '../utils/display'
 import OrderDetailPanel from './OrderDetailPanel.vue'
@@ -52,6 +53,7 @@ const request = computed(() => scope.value
 const surface = useReportSurface()
 const history = useOrderHistory(request)
 const download = useReportDownload()
+useReportListTop('report-orders', () => request.value)
 const orderSearch = useTemplateRef('orderSearch')
 
 const data = computed(() => history.data.value ?? undefined)
@@ -146,7 +148,7 @@ const zone = computed(() => data.value?.branch.timeZone ?? branch.value?.timeZon
 <template>
   <UDashboardPanel
     id="report-orders"
-    :ui="{ root: 'print:min-h-0', body: 'print:overflow-visible print:p-0' }"
+    :ui="REPORT_PANEL_UI"
   >
     <template #header>
       <ReportHeader
@@ -226,7 +228,10 @@ const zone = computed(() => data.value?.branch.timeZone ?? branch.value?.timeZon
           </template>
         </template>
       </UDashboardToolbar>
-      <RefreshBar :active="history.refreshing.value" />
+      <RefreshBar
+        :active="history.refreshing.value"
+        :class="REPORT_REFRESH_BAR_CLASS"
+      />
     </template>
 
     <template #body>

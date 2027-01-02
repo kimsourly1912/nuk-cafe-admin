@@ -8,6 +8,7 @@
 import type { TableColumn } from '@nuxt/ui'
 import type { ItemSalesRow, ItemSalesSort } from '#shared/contracts/reports'
 import { queryText, useItemSales, useReportDestinations, useReportDownload, useReportScope } from '../composables/useReports'
+import { REPORT_PANEL_UI, REPORT_REFRESH_BAR_CLASS, useReportListTop } from '../composables/useReportPanel'
 import { negativeMinor } from '../utils/display'
 import ReportDefinitions from './ReportDefinitions.vue'
 import SendToTelegramModal from './SendToTelegramModal.vue'
@@ -35,6 +36,7 @@ function clearFilters() {
 const request = computed(() => (scope.value ? { ...scope.value, ...query.value } : undefined))
 const report = useItemSales(request)
 const download = useReportDownload()
+useReportListTop('report-items', () => request.value)
 const itemSearch = useTemplateRef('itemSearch')
 
 const data = computed(() => report.data.value ?? undefined)
@@ -91,7 +93,7 @@ const range = computed(() => {
 <template>
   <UDashboardPanel
     id="report-items"
-    :ui="{ root: 'print:min-h-0', body: 'print:overflow-visible print:p-0' }"
+    :ui="REPORT_PANEL_UI"
   >
     <template #header>
       <ReportHeader
@@ -128,7 +130,10 @@ const range = computed(() => {
           />
         </template>
       </UDashboardToolbar>
-      <RefreshBar :active="report.refreshing.value" />
+      <RefreshBar
+        :active="report.refreshing.value"
+        :class="REPORT_REFRESH_BAR_CLASS"
+      />
     </template>
 
     <template #body>
