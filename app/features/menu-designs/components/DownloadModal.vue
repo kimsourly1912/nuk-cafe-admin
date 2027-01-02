@@ -88,6 +88,7 @@ const sheet = useTemplateRef('sheet')
           v-if="problem"
           color="error"
           variant="subtle"
+          :ui="{ title: 'text-highlighted', description: 'text-default opacity-100' }"
           icon="i-lucide-circle-alert"
           :title="problem.title"
           :description="problem.text"
