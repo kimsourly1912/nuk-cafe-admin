@@ -4,7 +4,7 @@
 
 ### Six phone fixes from staging (2027-01-02)
 
-- [#PRNUM](https://github.com/kimsourly1912/nuk-cafe-admin/pull/PRNUM): the order bar never covers the last item, quiet lines on customer screens, no Terms or Privacy inside a cafe, a cancel dialog, whole counter tabs at 360px, report headers that scroll away (D347). No migration, no server change. Not checked: a real iPhone or Android phone, a real screen reader, staging.
+- [#488](https://github.com/kimsourly1912/nuk-cafe-admin/pull/488): the order bar never covers the last item, quiet lines on customer screens, no Terms or Privacy inside a cafe, a cancel dialog, whole counter tabs at 360px, report headers that scroll away (D347). No migration, no server change. Not checked: a real iPhone or Android phone, a real screen reader, staging.
 
 ### The customer's menu, cart and order, redesigned (2027-01-02)
 
