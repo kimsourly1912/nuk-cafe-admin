@@ -202,7 +202,7 @@ useSeoMeta({ robots: 'noindex' })
     </CustomerHeader>
 
     <main class="mx-auto max-w-xl px-4 pt-4 pb-6">
-      <!-- Shaped like the page below: the order type, the lines, the total -->
+      <!-- Shaped like the page below: the order type and the lines. Nothing under them: how many there are is only known a moment later, and it would jump. -->
       <div
         v-if="loading || placed"
         class="space-y-4"
@@ -229,10 +229,6 @@ useSeoMeta({ robots: 'noindex' })
             </div>
             <USkeleton class="h-4 w-14" />
           </div>
-        </div>
-        <div class="flex justify-between rounded-lg border border-default bg-default p-4 sm:px-6">
-          <USkeleton class="h-5 w-16" />
-          <USkeleton class="h-5 w-20" />
         </div>
       </div>
 

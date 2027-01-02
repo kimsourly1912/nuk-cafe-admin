@@ -62,7 +62,8 @@ const screens = {
     path: cafe => `/c/nuk/orders/${cafe.orderId}`,
     person: 'customer',
     ready: () => document.querySelector('[aria-label="Order status"]'),
-    target: () => document.querySelector('main a, main button'),
+    // A paid order has nothing to tap under the header.
+    target: () => document.querySelector('main a, main button') ?? document.querySelector('header a, header button'),
   },
   'counter': {
     path: cafe => `/c/nuk/counter/${cafe.branchId}`,
