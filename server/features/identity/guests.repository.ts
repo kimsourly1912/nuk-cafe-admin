@@ -2,10 +2,8 @@ import { and, asc, eq, exists, gt, gte, inArray, isNull, lt, not, or, sql } from
 import type { SQL, SQLWrapper } from 'drizzle-orm'
 import type { Db, Statement } from '#server/utils/batch'
 import { account, session, user } from '#server/db/tables'
+import { UNNAMED_GUEST } from '#shared/contracts/order-values'
 import { notWalkIn } from './walk-in'
-
-/** The name an emptied guest keeps (Better Auth's own for a new guest, D156). */
-export const EMPTIED_GUEST_NAME = 'Guest'
 
 /**
  * A guest (D156) nobody has used since `cutoff`, not emptied yet: last changed before it (made, or
@@ -53,7 +51,7 @@ export function emptyLinkedGuestsStatements(db: Db, guests: UserIdsQuery[], now:
   const linked = and(eq(user.isAnonymous, true), or(...guests.map(ids => inArray(user.id, ids))))
   const ids = db.select({ id: user.id }).from(user).where(linked)
   return [
-    db.update(user).set({ name: EMPTIED_GUEST_NAME, anonymizedAt: now, updatedAt: now }).where(and(linked, isNull(user.anonymizedAt))),
+    db.update(user).set({ name: UNNAMED_GUEST, anonymizedAt: now, updatedAt: now }).where(and(linked, isNull(user.anonymizedAt))),
     db.delete(session).where(inArray(session.userId, ids)),
     db.delete(account).where(inArray(account.userId, ids)),
   ]
@@ -68,7 +66,7 @@ export function emptyLinkedGuestsStatements(db: Db, guests: UserIdsQuery[], now:
 export function emptyGuestsStatements(db: Db, ids: string[], cutoff: Date, now: Date): [Statement, ...Statement[]] {
   const emptiedNow = db.select({ id: user.id }).from(user).where(and(inArray(user.id, ids), eq(user.anonymizedAt, now)))
   return [
-    db.update(user).set({ name: EMPTIED_GUEST_NAME, anonymizedAt: now, updatedAt: now })
+    db.update(user).set({ name: UNNAMED_GUEST, anonymizedAt: now, updatedAt: now })
       .where(and(inArray(user.id, ids), idleGuest(db, cutoff)))
       .returning({ id: user.id }),
     db.delete(session).where(inArray(session.userId, emptiedNow)),

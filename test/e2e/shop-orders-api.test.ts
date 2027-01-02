@@ -74,8 +74,10 @@ describe('placing an order over HTTP', () => {
     const guest = responseCookies(signedIn)
 
     const body = await anOrder()
-    const nameless = await post(body, { 'cookie': guest, 'idempotency-key': crypto.randomUUID() })
-    expect([nameless.status, (await nameless.json()).data.fieldErrors]).toEqual([400, { guestName: ['Enter your name'] }])
+    // No name, or one nobody can see, is fine (D343), and never becomes the guest's own.
+    const nameless = await post({ ...body, guestName: '\u200B ' }, { 'cookie': guest, 'idempotency-key': crypto.randomUUID() })
+    expect(nameless.status).toBe(201)
+    expect(await (await fetch(url('/api/c/nuk/shop/me'), { headers: { cookie: guest } })).json()).toEqual({ guest: true, name: 'Guest' })
     const placed = await post({ ...body, guestName: 'Srey Neang' }, { 'cookie': guest, 'idempotency-key': crypto.randomUUID() })
     expect(placed.status).toBe(201)
     const order = await placed.json() as Order

@@ -7,7 +7,7 @@ import { orderReadyAlertSchema, orderReadyLinkSchema } from './notifications'
 import { promotionTagSchema } from './menu-promotions'
 import { trimInvisible } from '../utils/text'
 import { BRANCH_LOCKED } from './plan-values'
-import { CANCEL_NOTE_MAX, GUEST_NAME_MAX, LINE_MAX_QUANTITY, LINE_NOTE_MAX, ORDER_MAX_LINES } from './order-values'
+import { CANCEL_NOTE_MAX, GUEST_NAME_MAX, LINE_MAX_QUANTITY, LINE_NOTE_MAX, ORDER_MAX_LINES, PAYMENT_WINDOW_MINUTES } from './order-values'
 
 /**
  * Orders (phase 6). Step 6.3 (D101): the counter (below). Step 6.2 (D99): placing an order,
@@ -22,8 +22,6 @@ export * from './order-values'
 
 /** How long a quote's prices are shown before the page asks again (owner, 2026-09-29). */
 export const QUOTE_TTL_MINUTES = 10
-/** An unpaid order is cancelled after this (D45; the expiry task is step 6.6). */
-export const PAYMENT_WINDOW_MINUTES = 30
 /** Unpaid orders one customer may have at once (owner, 2026-09-29). */
 export const MAX_UNPAID_ORDERS = 2
 /** Unpaid orders of guests and of accounts without a confirmed email that one branch may have waiting at once (D327, D333). */
@@ -170,8 +168,16 @@ export const placeOrderSchema = v.strictObject({
     v.minLength(1),
     v.maxLength(ORDER_MAX_LINES),
   )),
-  /** A guest's name for the counter to call (D156); required from a guest, ignored from an account. */
-  guestName: v.optional(v.pipe(v.string(), v.transform(trimInvisible), v.minLength(1, 'Enter your name'), v.maxLength(GUEST_NAME_MAX, `At most ${GUEST_NAME_MAX} characters`))),
+  /**
+   * A guest's name for the counter to call (D156), ignored from an account. Optional: without one, or
+   * with only spaces or invisible characters, the order says `UNNAMED_GUEST` (D343).
+   */
+  guestName: v.optional(v.pipe(
+    v.string(),
+    v.transform(trimInvisible),
+    v.maxLength(GUEST_NAME_MAX, `At most ${GUEST_NAME_MAX} characters`),
+    v.transform(name => name || undefined),
+  )),
   /** Where the customer came from: a channel post's link (`?src=telegram`, M2a, D164). */
   source: v.optional(v.picklist(ORDER_SOURCES)),
 })

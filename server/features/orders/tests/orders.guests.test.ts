@@ -1,5 +1,7 @@
 import { eq } from 'drizzle-orm'
+import * as v from 'valibot'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { placeOrderSchema } from '#shared/contracts/orders'
 import type { PlaceOrderInput } from '#shared/contracts/orders'
 import { session as sessionTable, user } from '#server/db/tables'
 import { updateBranchSettings } from '#server/features/branches'
@@ -114,10 +116,43 @@ describe('a guest (D156)', () => {
     expect(await nameOf(guest.actor.userId)).toBe('Sophea')
   })
 
-  it('must give a name; nothing is stored without one', async () => {
+  it('may give no name: the order says "Guest", and the name they gave before stays theirs (D343)', async () => {
     const guest = await signInAsGuest()
-    await expectApiError(() => place(guest.actor), 400, 'VALIDATION_FAILED')
-    expect(await db.select().from(orders)).toEqual([])
+    const named = await place(guest.actor, { guestName: 'Dara' })
+    const nameless = await place(guest.actor)
+    expect(await nameOf(guest.actor.userId)).toBe('Dara')
+    expect(await db.select({ id: orders.id, guestName: orders.guestName }).from(orders).orderBy(orders.pickupNumber)).toEqual([
+      { id: named.orderId, guestName: 'Dara' },
+      { id: nameless.orderId, guestName: 'Guest' },
+    ])
+    const counter = { ...admin, branchId }
+    expect((await listCounterQueue(db, counter, NOON)).orders.map(order => order.customer.name).sort()).toEqual(['Dara', 'Guest'])
+    expect((await getCounterOrder(db, counter, nameless.orderId)).customer.name).toBe('Guest')
+    expect((await orderHistoryDetail(db, TEST_TENANT, nameless.orderId)).customerFirstName).toBe('Guest')
+  })
+
+  it('keeps "Guest" on an order without a name when the next one gives one', async () => {
+    const guest = await signInAsGuest()
+    const nameless = await place(guest.actor)
+    await place(guest.actor, { guestName: 'Dara' })
+    expect(await nameOf(guest.actor.userId)).toBe('Dara')
+    expect((await getCounterOrder(db, { ...admin, branchId }, nameless.orderId)).customer.name).toBe('Guest')
+  })
+
+  it.each([undefined, '', '   ', '\u200B\u2060 '])('reads %j as no name', (guestName) => {
+    expect(v.parse(placeOrderSchema, { ...input(), guestName }).guestName).toBeUndefined()
+  })
+
+  it.each(['Srey', undefined])('with the name %j, places nothing for an account that can no longer buy when the guest joins it meanwhile', async (guestName) => {
+    const guest = await signInAsGuest()
+    const account = await createUser(db)
+    const meanwhile = async () => {
+      await addGuestOrders(db, { accountId: account.id, guest: guest.proof })
+      await db.update(user).set({ banned: true }).where(eq(user.id, account.id))
+    }
+    await place(guest.actor, { guestName })
+    await expect(placeOrder(beforeOrderInsert(db, meanwhile), guest.actor, input({ guestName }), crypto.randomUUID(), NOON)).rejects.toThrow()
+    expect(await db.select().from(orders)).toHaveLength(1)
   })
 
   it('a name sent by an account never renames it (only a guest is named by an order)', async () => {

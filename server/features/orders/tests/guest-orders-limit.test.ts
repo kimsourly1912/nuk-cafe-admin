@@ -106,6 +106,13 @@ describe('unpaid guest orders waiting at one branch', () => {
     expect(await db.select({ n: count() }).from(orders)).toEqual([{ n: 30 }])
   })
 
+  it('count an order without a name, and refuse one like any other (D343)', async () => {
+    await fill(29)
+    await placeOrder(db, (await guest()).actor, ours.input(), key(), NOON)
+    expect(await waiting()).toBe(30)
+    await expectApiError(async () => placeOrder(db, (await guest()).actor, ours.input(), key(), NOON), 409, 'GUEST_ORDERS_FULL', undefined, REFUSAL)
+  })
+
   it('two at once for the last place: one wins', async () => {
     await fill(29)
     const second = (await guest()).actor
