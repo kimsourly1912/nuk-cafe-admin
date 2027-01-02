@@ -91,17 +91,25 @@ describe('manager tools on the counter (D198)', () => {
     await page.waitForURL(u => u.pathname === `${counterHome}/print-qr`)
     const card = page.getByRole('article', { name: 'T01', exact: true })
     await card.getByText('Scan to order').waitFor()
-    await page.getByRole('button', { name: 'Print', exact: true }).waitFor()
+    await page.getByRole('button', { name: /^Print \d+ pages?$/ }).waitFor()
     await bothModes(page)
     expect(api.filter(path => path.startsWith('/admin/'))).toEqual([])
     const tables = await (await fetch(url(`/api/c/nuk/counter/${seed.openBranchId}/tables`), { headers: { cookie: await cookieOf(seed.customers.manager) } })).json() as { label: string, qrUrl: string }[]
     await page.emulateMedia({ media: 'print' })
     expect(await showsQrCode(page, card.getByRole('img'), tables.find(table => table.label === 'T01')!.qrUrl)).toBe(true)
     expect(await page.getByRole('link', { name: 'Back to dining tables' }).isVisible()).toBe(false)
-    expect(await page.getByRole('tab', { name: 'Menu QR' }).isVisible()).toBe(false)
+    expect(await page.getByRole('tab', { name: 'Menu', exact: true }).isVisible()).toBe(false)
     await page.emulateMedia({ media: 'screen' })
     await page.getByRole('link', { name: 'Back to dining tables' }).click()
     await page.waitForURL(u => u.pathname === `${counterHome}/tables`)
+  })
+
+  it('another cafe\'s branch has nothing to print on the counter (D339)', async () => {
+    const { page } = await atCounter(seed.customers.manager)
+    await page.goto(url(`/c/nuk/counter/${seed.secondCafe.branchId}/print-qr`), { waitUntil: 'hydration' })
+    await page.getByText('The branch was not found.').waitFor()
+    expect(await page.getByRole('article').count()).toBe(0)
+    expect(await page.getByRole('button', { name: /^Print/ }).count()).toBe(0)
   })
 
   it('a manager\'s new QR code whose reply was lost shows the working one, and the next try works', async () => {
@@ -196,6 +204,12 @@ describe('manager tools on the counter (D198)', () => {
     expect((await get(`${seed.openBranchId}/tables`, staff)).status).toBe(403)
     expect((await get(`${seed.openBranchId}/reports/branches`, staff)).status).toBe(403)
     expect((await get(`${seed.closedBranchId}/tables`, manager)).status).toBe(404)
+    // Another cafe's branch, under this cafe's address and under its own (D339).
+    expect((await get(`${seed.secondCafe.branchId}/tables`, manager)).status).toBe(404)
+    expect((await fetch(url(`/api/c/${seed.secondCafe.slug}/counter/${seed.secondCafe.branchId}/tables`), { headers: { cookie: manager } })).status).toBe(404)
+    const owner = await cookieOf(seed.owner)
+    expect((await fetch(url(`/api/c/nuk/admin/branches/${seed.openBranchId}/tables`), { headers: { cookie: owner } })).status).toBe(200)
+    expect((await fetch(url(`/api/c/nuk/admin/branches/${seed.secondCafe.branchId}/tables`), { headers: { cookie: owner } })).status).toBe(404)
     expect((await get(`${seed.openBranchId}/tables`, manager)).status).toBe(200)
 
     const today = await (await get(`${seed.openBranchId}/reports/branches`, manager)).json() as { id: string, today: string }[]
