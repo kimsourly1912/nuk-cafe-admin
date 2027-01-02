@@ -1,19 +1,18 @@
 <script setup lang="ts">
 /**
- * `/orders`, "Your orders" (step 6.5b, D114, the owner's frame): orders in progress as cards, then
- * past ones by what was in them, with Order again (`PastOrderRow`), 20 more with Load more. Opened from
- * the bottom bar, the account menu and the menu's order bar. Browser-only, like the order page; signed
- * out, it asks to sign in. A guest (D156) is told their orders are kept on this device, with Create
- * account to keep them and "Not you?" to clear the device (D317).
+ * `/orders` (step 6.5b, D114, D345): orders in progress as cards, then the earlier ones by what was in
+ * them, with Order again (`PastOrderRow`), 20 more with Load more. Opened from the bottom bar, the
+ * account menu and the menu's order bar. Browser-only, like the order page. A guest (D156) reads that
+ * these are this device's orders, with "Not you?" to clear it (D317); someone signed out without any
+ * is offered Sign in under the empty screen.
  */
 import type { CustomerOrders, OrderSummary } from '#shared/contracts/orders'
 import { AccountButton, accountLink, ACCOUNT_PATHS, useClearDevice, useCustomerAccount } from '~/features/account'
 import { useCustomerOrders } from '../composables/useOrders'
 import { useReorder } from '../composables/useReorder'
-import { formatPickupNumber, itemsText, orderTypeText, placedText, statusBadge } from '../utils/order'
+import { formatPickupNumber, itemNamesText, placedText, statusBadge } from '../utils/order'
 import OrdersPausedNote from './OrdersPausedNote.vue'
 import PastOrderRow from './PastOrderRow.vue'
-import bagPicture from '~/assets/illustrations/cafe-shopping-bag.svg?no-inline'
 
 const { reorder, reordering } = useReorder()
 const tenantPath = useTenantPath()
@@ -36,7 +35,8 @@ watch(() => query.data.value, (data) => {
 }, { immediate: true })
 const errorKind = computed(() => query.error.value?.kind)
 const hasMore = computed(() => Boolean(list.value && list.value.past.items.length < list.value.past.total))
-const empty = computed(() => Boolean(list.value && !list.value.inProgress.length && !list.value.past.items.length))
+const signedOut = computed(() => errorKind.value === 'unauthorized')
+const empty = computed(() => signedOut.value || Boolean(list.value && !list.value.inProgress.length && !list.value.past.items.length))
 
 const now = Date.now()
 const link = (order: OrderSummary) => tenantPath(`/orders/${encodeURIComponent(order.id)}`)
@@ -47,29 +47,16 @@ useSeoMeta({ robots: 'noindex' })
 <template>
   <div class="min-h-dvh bg-muted">
     <CustomerHeader
-      title="Your orders"
+      title="Orders"
       :back="cafePaused ? undefined : { label: 'Back to the menu', to: tenantPath('/') }"
     >
       <AccountButton />
     </CustomerHeader>
 
-    <main class="mx-auto max-w-2xl space-y-6 px-4 py-4">
+    <main class="mx-auto max-w-140 space-y-3.5 px-4 py-4">
       <OrdersPausedNote :in-progress="Boolean(list?.inProgress.length)" />
-      <UAlert
-        v-if="guest"
-        color="neutral"
-        variant="subtle"
-        icon="i-lucide-smartphone"
-        title="Your orders are kept on this device"
-        description="Create an account to see them anywhere: we ask before adding them to it."
-        :actions="[
-          { label: 'Create account', color: 'neutral', variant: 'outline', to: accountLink(ACCOUNT_PATHS.signUp, route.fullPath) },
-          { label: 'Not you?', color: 'neutral', variant: 'link', onClick: clearDevice },
-        ]"
-      />
-
       <ApiErrorAlert
-        v-if="list && query.error.value && errorKind !== 'unauthorized'"
+        v-if="list && query.error.value && !signedOut"
         :error="query.error.value"
         title="Couldn't update your orders"
         @retry="query.refresh()"
@@ -87,14 +74,33 @@ useSeoMeta({ robots: 'noindex' })
         <USkeleton class="h-14 w-full" />
       </div>
 
-      <UEmpty
-        v-else-if="errorKind === 'unauthorized'"
-        :as="{ title: 'h2' }"
-        icon="i-lucide-receipt"
-        title="Sign in to view your orders"
-        description="See your order history and track your current orders."
-        :actions="[{ label: 'Sign in', icon: 'i-lucide-log-in', to: accountLink(ACCOUNT_PATHS.signIn, route.fullPath) }]"
-      />
+      <EmptyScreen
+        v-else-if="empty"
+        picture="ticket"
+        title="No orders yet"
+        text="Your orders will show here."
+      >
+        <UButton
+          v-if="!cafePaused"
+          label="See the menu"
+          size="lg"
+          :to="tenantPath('/')"
+        />
+      </EmptyScreen>
+
+      <EmptyScreen
+        v-else-if="!list && errorKind === 'network'"
+        picture="off"
+        title="No internet"
+        text="Check your connection, then try again."
+      >
+        <UButton
+          label="Try again"
+          size="lg"
+          :loading="query.pending.value"
+          @click="query.refresh()"
+        />
+      </EmptyScreen>
 
       <ApiErrorAlert
         v-else-if="!list && query.error.value"
@@ -102,34 +108,6 @@ useSeoMeta({ robots: 'noindex' })
         title="Couldn't load your orders"
         @retry="query.refresh()"
       />
-
-      <UCard
-        v-else-if="empty"
-        :ui="{ body: 'py-10' }"
-      >
-        <div class="flex flex-col items-center gap-4 text-center">
-          <img
-            :src="bagPicture"
-            class="size-40"
-            alt=""
-          >
-          <h2 class="text-xl font-semibold text-highlighted">
-            No orders yet
-          </h2>
-          <p
-            v-if="!cafePaused"
-            class="max-w-sm text-muted"
-          >
-            Explore the menu and place your first order. You can track it here once it's placed.
-          </p>
-          <UButton
-            v-if="!cafePaused"
-            :to="tenantPath('/')"
-            icon="i-lucide-arrow-left"
-            label="Browse the menu"
-          />
-        </div>
-      </UCard>
 
       <template v-else-if="list">
         <section
@@ -139,36 +117,37 @@ useSeoMeta({ robots: 'noindex' })
         >
           <h2
             id="in-progress"
-            class="text-sm font-semibold text-muted"
+            class="sr-only"
           >
             In progress
           </h2>
-          <ul class="space-y-3">
-            <!-- The card's own surface is on the item, so the link's hover tints it like a Past row's. -->
+          <ul class="space-y-3.5">
+            <!-- The card's own surface is on the item, so the link's hover tints it like an earlier row's. -->
             <li
               v-for="order in list.inProgress"
               :key="order.id"
-              class="rounded-lg bg-default ring ring-default"
+              class="rounded-2xl bg-default shadow-sm ring ring-default"
             >
               <NuxtLink
                 :to="link(order)"
-                class="flex items-center gap-4 rounded-lg p-4 transition-colors hover:bg-elevated/50 focus-visible:outline-2 focus-visible:outline-primary"
+                class="flex items-center gap-3.5 rounded-2xl px-4 py-3.5 transition-colors hover:bg-elevated/50 focus-visible:outline-2 focus-visible:outline-primary"
                 :aria-label="`Order ${formatPickupNumber(order.pickupNumber)}, ${statusBadge(order.status).label}`"
               >
                 <span
                   class="text-3xl font-bold tabular-nums"
                   :class="order.status === 'ready' ? 'text-success' : 'text-highlighted'"
                 >{{ formatPickupNumber(order.pickupNumber) }}</span>
-                <div class="min-w-0 flex-1 space-y-1">
+                <div class="min-w-0 flex-1 space-y-0.5">
                   <UBadge
-                    v-bind="statusBadge(order.status)"
-                    variant="subtle"
+                    :label="statusBadge(order.status).label"
+                    :color="statusBadge(order.status).color"
+                    variant="soft"
                   />
-                  <p class="text-sm text-muted">
-                    {{ itemsText(order.itemCount) }} · {{ formatMinor(order.totalMinor) }} · {{ orderTypeText(order) }}
+                  <p class="line-clamp-2 font-semibold wrap-break-word text-highlighted">
+                    {{ itemNamesText(order) }}
                   </p>
                   <p class="text-sm text-muted">
-                    Placed {{ placedText(order.placedAt, now) }}
+                    {{ placedText(order.placedAt, now).replace(/^Today /, '') }} · {{ formatMinor(order.totalMinor) }}
                   </p>
                 </div>
                 <UIcon
@@ -187,9 +166,9 @@ useSeoMeta({ robots: 'noindex' })
         >
           <h2
             id="past"
-            class="text-sm font-semibold text-muted"
+            class="pt-1 text-lg font-semibold text-highlighted"
           >
-            Past
+            Earlier
           </h2>
           <UCard :ui="{ body: 'p-0 sm:p-0' }">
             <ul class="divide-y divide-default">
@@ -199,7 +178,7 @@ useSeoMeta({ robots: 'noindex' })
                 :order="order"
                 :to="link(order)"
                 :now="now"
-                :can-reorder="order.status === 'completed' && !cafePaused"
+                :can-reorder="!cafePaused"
                 :reordering="reordering === order.id"
                 :disabled="Boolean(reordering)"
                 @reorder="reorder(order)"
@@ -218,6 +197,33 @@ useSeoMeta({ robots: 'noindex' })
           />
         </section>
       </template>
+
+      <p
+        v-if="guest"
+        class="text-center text-sm text-muted"
+      >
+        Orders on this phone.
+        <ULink
+          as="button"
+          type="button"
+          class="font-medium text-primary underline underline-offset-4"
+          @click="clearDevice()"
+        >
+          Not you?
+        </ULink>
+      </p>
+      <p
+        v-else-if="signedOut"
+        class="text-center text-sm text-muted"
+      >
+        Have an account?
+        <ULink
+          :to="accountLink(ACCOUNT_PATHS.signIn, route.fullPath)"
+          class="font-medium text-primary underline underline-offset-4"
+        >
+          Sign in
+        </ULink>
+      </p>
     </main>
   </div>
 </template>

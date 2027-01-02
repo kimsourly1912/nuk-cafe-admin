@@ -43,7 +43,7 @@ const REASONS: Record<CancelReason, string> = {
 }
 
 const byText = (step: Pick<CounterTimelineStep, 'by'>) =>
-  step.by.kind === 'staff' ? `by ${step.by.name ?? 'staff'}` : step.by.kind === 'customer' ? `by the customer (${step.by.name})` : 'automatically'
+  step.by.kind === 'staff' ? `by ${step.by.name ?? 'staff'}` : step.by.kind === 'customer' ? `by the customer${step.by.name ? ` (${step.by.name})` : ''}` : 'automatically'
 
 /**
  * The cancellation card: who and why ("Cancelled by Sophea: item unavailable", "Cancelled by the

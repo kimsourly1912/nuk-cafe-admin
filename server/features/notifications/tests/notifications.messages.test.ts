@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { OrderAlert } from '#server/features/orders'
-import { newOrderMessage } from '#server/features/notifications/notifications.messages'
+import { newOrderMessage, paymentMessage } from '#server/features/notifications/notifications.messages'
 import { clipText, plainText } from '#server/features/notifications/notifications.rules'
 
 const CAFE_URL = 'https://angder.example/c/nuk'
@@ -9,7 +9,7 @@ type Line = OrderAlert['lines'][number]
 const line = (over: Partial<Line> = {}): Line => ({ quantity: 2, itemName: 'Iced Latte', detail: 'Large · Oat milk', note: null, ...over })
 const alertOf = (lines: Line[], over: Partial<OrderAlert> = {}): OrderAlert => ({
   orderId: 'order-1', branch: { id: 'riverside', name: 'Riverside' }, pickupNumber: 7, orderType: 'dine_in', tableLabel: 'T4', customerFirstName: 'Sokha', madeAtCounter: false,
-  status: 'awaiting_payment', lines, totalMinor: 1250, payment: null, ...over,
+  status: 'awaiting_payment', note: null, lines, totalMinor: 1250, payment: null, ...over,
 })
 const many = (count: number, over: Partial<Line> = {}) => Array.from({ length: count }, (_, i) => line({ itemName: `Item ${i + 1}`, ...over }))
 
@@ -34,6 +34,29 @@ describe('the new-order alert', () => {
     expect(html.isWellFormed()).toBe(true)
     return text
   }
+
+  it('has the order\'s note whole and near the top, and counts it in the limit (D345)', () => {
+    expect(newOrderMessage(alertOf([line()], { note: 'less <ice>\nទឹកកកតិច' })).html).toBe(
+      '🧾 <b>New order #007 · Riverside</b>\nDine-in · T4 · Sokha\n📝 <i>less &lt;ice&gt;\nទឹកកកតិច</i>\n\n2 × Iced Latte (Large · Oat milk)\n\nTotal <b>$12.50</b>\n⏳ Waiting for payment. Preparation starts after payment.',
+    )
+    const note = '<& '.repeat(66)
+    for (const lines of [many(30, { note: '<& '.repeat(46) }), many(30, { itemName: '<b>&amp;'.repeat(10), detail: 'Large · '.repeat(40) })]) {
+      expect(expectWhole(alertOf(lines, { note }))).toContain(`\n📝 ${note}\n\n2 × `)
+    }
+    // Exactly the limit: the note is part of it.
+    const full = (length: number) => plainText(newOrderMessage(alertOf([line({ note: 'x'.repeat(length) })], { note, customerFirstName: 'Fifteen letters' })).html)
+    const room = 4096 - full(1).length + 1
+    expect(full(room)).toHaveLength(4096)
+    expect(full(room)).not.toContain('…')
+    expect(full(room + 1)).toContain('…')
+  })
+
+  it('without a name says only where the order goes (D345)', () => {
+    const nameless = { customerFirstName: '' }
+    expect(newOrderMessage(alertOf([line()], nameless)).html).toContain('</b>\nDine-in · T4\n\n2 × ')
+    expect(newOrderMessage(alertOf([line()], { ...nameless, orderType: 'pickup', tableLabel: null })).html).toContain('</b>\nPickup\n\n2 × ')
+    expect(paymentMessage(alertOf([line()], nameless)).html).toContain('</b>\nDine-in · T4 · $12.50\n')
+  })
 
   it('shortens only the notes when that is enough', () => {
     const text = expectWhole(alertOf(many(30, { note: '<& '.repeat(46) })))

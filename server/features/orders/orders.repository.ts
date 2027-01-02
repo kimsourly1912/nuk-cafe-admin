@@ -57,6 +57,7 @@ export interface NewOrder {
   orderType: OrderType
   tableId: string | null
   tableLabel: string | null
+  note: string | null
   subtotalMinor: number
   totalMinor: number
   placedAt: Date
@@ -172,6 +173,7 @@ export interface OrderRow {
   branchName: string
   branchTimeZone: string
   customerId: string
+  /** As saved, so "Guest" or "Customer" for an order without one: show `shownName` of it (D345). */
   customerName: string
   /** The staff member who made it at the counter (D340); `null` for a customer's own. */
   placedBy: string | null
@@ -180,6 +182,7 @@ export interface OrderRow {
   status: OrderStatus
   orderType: OrderType
   tableLabel: string | null
+  note: string | null
   subtotalMinor: number
   totalMinor: number
   placedAt: Date
@@ -206,6 +209,7 @@ const orderColumns = {
   status: orders.status,
   orderType: orders.orderType,
   tableLabel: orders.tableLabel,
+  note: sql<string | null>`${orders.note}`.as('order_note'),
   subtotalMinor: orders.subtotalMinor,
   totalMinor: orders.totalMinor,
   placedAt: orders.placedAt,
@@ -217,10 +221,14 @@ const orderColumns = {
   version: orders.version,
 }
 
-/** Orders with their branch's and customer's names: the branch by the composite key, inside the cafe. */
+/**
+ * Orders with their branch's and customer's names: the branch by the composite key, inside the cafe.
+ * The orders are always found first, by the query's own condition, and the names looked up for each:
+ * `+` keeps SQLite from starting at every account or branch, which wider rows made it prefer (D345).
+ */
 const selectOrders = (db: Db) => db.select(orderColumns).from(orders)
-  .innerJoin(branches, and(eq(branches.tenantId, orders.tenantId), eq(branches.id, orders.branchId)))
-  .innerJoin(user, eq(user.id, orders.customerId))
+  .innerJoin(branches, and(eq(branches.tenantId, orders.tenantId), eq(branches.id, sql`+${orders.branchId}`)))
+  .innerJoin(user, eq(user.id, sql`+${orders.customerId}`))
 
 /** The tenant's order; another tenant's is `undefined`, like an unknown id. */
 export function findOrder(db: Db, tenantId: string, id: string): Promise<OrderRow | undefined> {

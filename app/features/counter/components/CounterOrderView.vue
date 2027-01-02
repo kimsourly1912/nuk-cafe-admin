@@ -218,6 +218,7 @@ const CHANGE = {
               />
             </span>
           </button>
+          <OrderNote :note="order.note" />
           <AppDrawer
             v-model:open="linesOpen"
             :title="`Order ${orderNumber(order)}`"

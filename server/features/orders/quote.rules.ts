@@ -2,7 +2,7 @@ import type { CheckoutQuote, OrderLineInput, QuoteLine, QuoteLineProblem } from 
 import { LAST_ORDERS_MINUTES, QUOTE_TTL_MINUTES, savingsOf } from '#shared/contracts/orders'
 import { BRANCH_LOCKED } from '#shared/contracts/plans'
 import type { PublicMenu, PublicMenuItem } from '#shared/contracts/public-menu'
-import { modifierChoiceProblem } from '#shared/utils/modifier-choice'
+import { hasChoices, modifierChoiceProblem } from '#shared/utils/modifier-choice'
 import { localTime } from '#server/utils/weekly-windows'
 
 /**
@@ -21,7 +21,7 @@ export const menuItems = (menu: PublicMenu): PublicMenuItem[] =>
 export function quoteLine(items: ReadonlyMap<string, PublicMenuItem>, line: OrderLineInput): QuoteLine {
   const base = { itemId: line.itemId, variationId: line.variationId, modifierIds: line.modifierIds, quantity: line.quantity, note: line.note }
   const unpriced = (problem: QuoteLineProblem, item?: PublicMenuItem, detail = '', modifiers: QuoteLine['modifiers'] = []): QuoteLine =>
-    ({ ...base, name: item?.name ?? null, detail, modifiers, imageUrl: item?.imageUrl ?? null, unitPriceMinor: null, regularUnitPriceMinor: null, promotion: null, totalMinor: null, problem })
+    ({ ...base, name: item?.name ?? null, detail, modifiers, imageUrl: item?.imageUrl ?? null, unitPriceMinor: null, regularUnitPriceMinor: null, promotion: null, totalMinor: null, problem, choices: item ? hasChoices(item) : false })
 
   const item = items.get(line.itemId)
   if (!item) return unpriced({ code: 'ITEM_UNAVAILABLE', message: 'This item isn\'t on the menu right now.' })
@@ -40,7 +40,7 @@ export function quoteLine(items: ReadonlyMap<string, PublicMenuItem>, line: Orde
   const addOnsMinor = chosen.reduce((sum, m) => sum + m.priceDeltaMinor, 0)
   const unitPriceMinor = version.priceMinor + addOnsMinor
   const regularUnitPriceMinor = version.regularPriceMinor === null ? null : version.regularPriceMinor + addOnsMinor
-  return { ...base, name: item.name, detail, modifiers: chosen, imageUrl: item.imageUrl, unitPriceMinor, regularUnitPriceMinor, promotion: version.promotion, totalMinor: unitPriceMinor * line.quantity, problem: null }
+  return { ...base, name: item.name, detail, modifiers: chosen, imageUrl: item.imageUrl, unitPriceMinor, regularUnitPriceMinor, promotion: version.promotion, totalMinor: unitPriceMinor * line.quantity, problem: null, choices: hasChoices(item) }
 }
 
 /** "3:30 PM" on the branch's clock, for the pause message. */

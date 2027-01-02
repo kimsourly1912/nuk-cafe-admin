@@ -113,7 +113,7 @@ export async function queueOrderAlert(db: Db, tenantId: string, kind: Extract<No
   const done = await deliveryRepo.deliveredTo(db, tenantId, dedupeKey, targets.map(t => t.destinationId))
   const render = kind === 'new_order' ? newOrderMessage : paymentMessage
   const message = render(alert, cafeUrl)
-  const anonymized = render({ ...alert, customerFirstName: DELETED_ACCOUNT_NAME }, cafeUrl)
+  const anonymized = render({ ...alert, customerFirstName: alert.customerFirstName && DELETED_ACCOUNT_NAME }, cafeUrl)
   const deliveries = targets.filter(t => !done.has(t.destinationId)).map((target): deliveryRepo.NewDelivery => ({
     id: newId(),
     tenantId,

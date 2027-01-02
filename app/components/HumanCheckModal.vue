@@ -75,7 +75,7 @@ onBeforeUnmount(() => {
           v-if="failed"
           title="Couldn't complete the browser check"
           :description="action === 'guest'
-            ? 'Your items and name are kept. Check your connection and try again, or order at the counter.'
+            ? 'Your items are kept. Check your connection and try again, or order at the counter.'
             : 'Check your connection and try again.'"
           color="error"
           variant="subtle"

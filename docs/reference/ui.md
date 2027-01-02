@@ -114,6 +114,16 @@ The counter itself, Orders, Finished today, New order and Sold out. Control size
 - **The open order changes only when the cashier chooses.** Once one is done the next takes its place, and its buttons wait 0.7 s for a finger that is still tapping.
 - **A screen turned to the customer** (`CounterKhqrCustomer`) is white in dark mode too and shows only that order. `facing:` hides messages meanwhile.
 
+## 6c. Customer screens (owner, 2027-01-02, D345)
+
+The menu, Your order, an order, Orders, Account and the other pages a customer can open (`isCustomerPath`). `<html data-customer>` marks them, so their look is set once and the admin and the counter keep theirs. **Never restyle one of these pages with loose classes.**
+
+- **Where the look lives:** colors and radius as tokens under `html[data-customer]` in `app/assets/css/tailwind.css`; a component's shape as `in-data-customer:` classes in `app/app.config.ts`. Sizes stay Nuxt UI's (D81).
+- **Clear, not soft.** All text is at least 7:1 on what is behind it, what is off or sold out 4.5:1, and the borders of fields, choices and buttons 3:1, in light and dark. Only Nuxt UI's tokens and palette steps make this, never a new hex color. `test/e2e/customer-contrast.test.ts` measures what the browser painted: add a new screen or state there.
+- **Few words:** only what the customer needs to order. No second sentence that repeats the first, no count nobody uses, the total once.
+- **Nothing on the screen:** `<EmptyScreen>` ([ui-helpers](./ui-helpers.md#emptyscreen)), a drawing, a short title, one line and at most one button. Never an illustration of a page's own.
+- **An order line** is `OrderLine`, on Your order and in the card beside the menu: photo, name, choices, price, Edit only when there is something to choose, and the quantity, whose − is a bin at 1 and removes with Undo. One note for the whole order, never one on a line.
+
 ## 7. Icons
 
 - Lucide only, bundled at build time; write names as literal strings (D18).
@@ -184,11 +194,22 @@ Alerts (`UAlert`, `variant="subtle"`) are for states that need action or explain
 - Use Nuxt UI's transitions (overlays, menus, collapsibles). App-level motion is limited to state feedback: a moved row sliding to its place (`useReorderTransition`, [§17](#reordering)), a moved row's brief highlight, a spinner, the refresh bar and its dimming (`<RefreshBar>`), a fade of a bulk bar. It lasts ≤200ms, or ≤1.5s for a highlight that fades.
 - **Rows that come and go (owner, 2026-11-05, D263):** a list whose rows are added or removed by the data (the order's lines, the counter's queue) uses `useListTransition` on a `<TransitionGroup>`: a row added fades in, a row removed fades out where it stood while the rows after it slide up (timing in the curves rule below). A search, tab, branch or layout change shows its rows at once (`instantWhen`); so does the first render. Rows need stable keys and a `relative` container. A leaving row is `aria-hidden` and `inert`.
 - **Appearing feedback (D263), set once in `app.config.ts` or the shared component, never per page:** a field's error and every `UAlert` ease in from just above (`animate-reveal`, 150 ms); `<ListEmptyState>` fades in (`animate-fade-in`); a count that changed bumps (`animate-bump`, re-keyed by the count on an `inline-block`: the order's "N items"); a pressed button sinks to 97 % (not disabled or loading ones, and **never link-style ones**: any `scale` makes the button the containing block of its `::after`, so a card's stretched link, `after:absolute after:inset-0` on a `variant="link"` button, shrank to the button on press and lost the click). A stretched link stays `variant="link"`.
-- **Leaving and controls (owner, 2026-11-05, D264):** a field's error eases out when fixed, then its help fades in (`UFormField` patched with a `<Transition>`, see the upgrade profile); a form's error alert (`<FormErrorAlert>`) eases out. Other conditional `UAlert`s ease in only: each sits in its page's own `v-if` (78 of them), so a leave needs a `<Transition name="alert">` there; add one where an alert goes away while the user watches. A checkbox's box and a radio's dot pop in and shrink out (Reka keeps them until the exit ends), and the tick draws left to right; already-checked boxes pop once when a form opens. `<QuantityStepper>`'s number rolls up or down. "Clear order" takes the lines out one after another (`useListTransition`).
+- **Leaving and controls (owner, 2026-11-05, D264):** a field's error eases out when fixed, then its help fades in (`UFormField` patched with a `<Transition>`, see the upgrade profile); a form's error alert (`<FormErrorAlert>`) eases out. Other conditional `UAlert`s ease in only: each sits in its page's own `v-if` (78 of them), so a leave needs a `<Transition name="alert">` there; add one where an alert goes away while the user watches. A checkbox's box and a radio's dot pop in and shrink out (Reka keeps them until the exit ends), and the tick draws left to right; already-checked boxes pop once when a form opens. `<QuantityStepper>`'s number glides to the new one (D345). "Clear order" takes the lines out one after another (`useListTransition`).
 - **Curves and timing (2026-11-06, D268):** `--ease-enter` `cubic-bezier(0.23, 1, 0.32, 1)` for what appears or leaves (a tap answers at once, then settles); `--ease-move` `cubic-bezier(0.2, 0, 0, 1)` for what is on screen and moves or resizes. Both are also utilities (`ease-enter`, `ease-move`). No `ease-in` on interface motion. A frequently repeated control is quickest (120 ms), a leave is faster than its enter (140 / 200 ms), a move or resize 200 ms. Things scale from 0.96, never from small, and don't bounce: the overshoot is for tiny controls only (a checkbox's pop). Animate `transform` and `opacity`; a height only with `AnimatedHeight` or the grid-row trick, and never both on the same change (`AnimatedHeight` follows a grid-row transition instead of easing it twice).
 - **What moves together (D268):** a move and the height around it share the curve and duration, so what sits below (the order's totals, the drawer's top) travels with the rows and never jumps. A row added below the scroll is brought into view (`block: 'nearest'`).
 - Wrap app-level transitions in `motion-safe:`; nothing essential depends on motion (`prefers-reduced-motion`).
-- No decorative or looping animation, no animated status indicators.
+- No decorative or looping animation, no animated status indicators. One exception: the drawing of a customer's `<EmptyScreen>` sways (owner, D345).
+- **A customer's screens move a little more (owner, 2027-01-02, D345)**, on one curve, `--ease-glide` (`GLIDE` in `app/utils/motion.ts`), with `transform` and `opacity` only, except a folding row:
+
+  | What | How | Where |
+  |---|---|---|
+  | Another screen | the content slides 24px in 260 ms, from the left going back; the header and the bottom bar stay, and nothing waits for the old screen | `useScreenSlide` |
+  | A sheet | up from 60% of its height in 260 ms while the page dims in 200, down in 180 | `tailwind.css` |
+  | A removed line | folds in 200 ms, unfolds with Undo | `useFoldTransition` |
+  | A quantity | one strip of digits glides in 280 ms, from where it is on quick taps | `<RollingNumber>` |
+  | Something just added, placed or ready | pops or rises once | `glide`, `popFrames`, `animate-*` |
+
+  Less motion leaves only fades. What was only read from storage never animates (`personActed`). Tests: `test/e2e/customer-motion.test.ts`.
 
 ## 12. Accessibility baseline (owner-directed: WCAG 2.2 AA minimum)
 
@@ -250,7 +271,7 @@ Pick by **where the items come from**, not by how many there are today:
 
 - **Every paginated list ends with [`<ListPagination>`](./ui-helpers.md#listpagination):** "Page [n] of N · Rows per page" on the left, first / previous / numbers with ellipsis / next / last on the right; on phones previous, "Page [n] of N" and next, with rows per page under them. Rows per page is 10, 20, 50 or 100, kept in the URL; changing it goes back to page 1. Never a bare `UPagination`.
 - **Every quantity is a [`<QuantityStepper>`](./ui-helpers.md#quantitystepper)** (− n + in a pill), never `UInputNumber`: on touch screens it opens no keyboard. Its limits come from the rule it serves (20 per line for customer orders, D98; 99 by default).
-- **An order line** (the customer menu's order panel): the photo (or a cup when there is none), the name, the choices, a status only when something is wrong, the line's total on the right; under a divider, "Add a note" on the left and the trash with the stepper on the right. In the order panel each line is a soft card (`UCard` `subtle`).
+- **A customer's order line:** [§6c](#6c-customer-screens-owner-2027-01-02-d345).
 
 ## 17. Expected behavior (owner, 2026-10-13, D165, D166)
 
@@ -275,7 +296,7 @@ How controls behave, so every screen behaves the same. Each rule names what enfo
 
 - **A page banner never leaves for the length of a retry.** An error or warning banner above the content (Review order's refusal, "Pay for your waiting order first") stays on screen while the same action is sent again. Clearing it on press collapses the banner, the content below jumps up, and it jumps back when the server refuses again: the page shakes. The button's own loading state says that something is happening.
 - **It is replaced by the next answer, or dropped when it stops being true:** a success, a new failure (the text changes in place), or the page's state moving on (new prices, a fresh quote). Clear it in those places, never at the start of the request. Review order: `useCheckout.place()`.
-- **Its action buttons ("Try again", "Switch to pickup") are disabled while the action is in flight**, so a second press can't start a second request.
+- **Its action buttons ("Try again") are disabled while the action is in flight**, so a second press can't start a second request.
 
 ### Controls that save when changed
 

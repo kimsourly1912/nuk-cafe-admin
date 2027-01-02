@@ -53,6 +53,10 @@ describe('finished today (step 10.2, D117)', () => {
     expect(cancellationSummary(expired)).toEqual({ title: 'Not paid in 30 minutes', note: null, returned: null })
     const byCustomer: CounterOrderHistory = { ...expired, timeline: [cancelledByStaff.timeline[0]!, { ...expired.timeline[1]!, by: { kind: 'customer', name: 'Bopha' } }] }
     expect(cancellationSummary(byCustomer)?.title).toBe('Cancelled by the customer')
+    // The customer gave no name (D345): still "the customer", never an empty name.
+    const nameless: CounterOrderHistory = { ...byCustomer, timeline: byCustomer.timeline.map(step => ({ ...step, by: { ...step.by, name: null } })) }
+    expect(cancellationSummary(nameless)?.title).toBe('Cancelled by the customer')
+    expect(timelineItems(nameless).map(step => step.detail).join(' ')).not.toContain('null')
     expect(cancellationSummary({ ...expired, timeline: [cancelledByStaff.timeline[0]!] })).toBeNull()
   })
 

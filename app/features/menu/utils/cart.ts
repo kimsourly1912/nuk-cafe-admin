@@ -1,7 +1,7 @@
 import type { MenuImage } from '#shared/contracts/media'
-import { LINE_MAX_QUANTITY, LINE_NOTE_MAX, ORDER_MAX_LINES } from '#shared/contracts/order-values'
+import { LINE_MAX_QUANTITY, LINE_NOTE_MAX, ORDER_MAX_LINES, ORDER_NOTE_MAX } from '#shared/contracts/order-values'
 import type { PublicMenuItem } from '#shared/contracts/public-menu'
-import { modifierChoiceProblem } from '#shared/utils/modifier-choice'
+import { hasChoices, modifierChoiceProblem } from '#shared/utils/modifier-choice'
 
 /**
  * The customer's order before checkout (D93): lines of one version with its add-ons, kept in this
@@ -14,7 +14,7 @@ import { modifierChoiceProblem } from '#shared/utils/modifier-choice'
 export const MAX_LINE_QUANTITY = LINE_MAX_QUANTITY
 
 export interface CartLine {
-  /** Stable while editing a note. Different instructions may share the same price key. */
+  /** Stable while the order changes. Lines from before D345 with different notes may share a price key. */
   key: string
   itemId: string
   variationId: string
@@ -23,7 +23,7 @@ export interface CartLine {
   quantity: number
   /** The name when it was added, shown if the item has left the menu since. */
   name: string
-  /** "Less ice": for the counter, at most `LINE_NOTE_MAX` characters (checkout, D100). */
+  /** Only on a line kept from before the order's own note, until `joinLineNotes` moves it (D345). */
   note?: string | null
 }
 
@@ -81,7 +81,7 @@ export function setLineQuantity(lines: CartLine[], key: string, quantity: number
 }
 
 /**
- * A line with other choices or another quantity (D343): it keeps its note and its place. When it
+ * A line with other choices or another quantity (D343): it keeps its place. When it
  * becomes the same as another line, that line's units join it here. A joined line never holds more
  * than `MAX_LINE_QUANTITY`: then nothing changes (the choices sheet doesn't let it come to that).
  */
@@ -103,7 +103,7 @@ export function editLine(lines: CartLine[], key: string, change: Pick<CartLine, 
 }
 
 /**
- * Undo of a removed line: back in its place with its note and key. The same choice added again since
+ * Undo of a removed line: back in its place with its key. The same choice added again since
  * takes its units instead; an order filled since stays as it is.
  */
 export function restoreLine(lines: CartLine[], line: CartLine, index: number): CartLine[] {
@@ -112,10 +112,40 @@ export function restoreLine(lines: CartLine[], line: CartLine, index: number): C
   return [...lines.slice(0, index), { ...line, key }, ...lines.slice(index)]
 }
 
-/** A line's note (trimmed, at most `LINE_NOTE_MAX` characters; blank removes it). */
-export function setLineNote(lines: CartLine[], key: string, note: string): CartLine[] {
-  const value = note.slice(0, LINE_NOTE_MAX)
-  return lines.map(l => (l.key === key ? { ...l, note: value.trim() ? value : null } : l))
+// --- The order's one note (D345) ---
+
+/** At most `ORDER_NOTE_MAX` characters, never cut inside an emoji. */
+export function clipNote(note: string): string {
+  let clipped = ''
+  for (const character of note) {
+    if (clipped.length + character.length > ORDER_NOTE_MAX) break
+    clipped += character
+  }
+  return clipped
+}
+
+/** Notes one under another, each once, cut at the limit. */
+function joinNotes(notes: (string | null | undefined)[]): string {
+  const kept = new Set(notes.map(note => note?.trim()).filter(note => note !== undefined && note !== ''))
+  return clipNote([...kept].join('\n')).trim()
+}
+
+/**
+ * An order kept from before D345: its lines' notes move into the order's ("Latte: less ice"), and lines
+ * that differed only by their note become one. Two that together pass `MAX_LINE_QUANTITY` stay apart:
+ * no unit is ever lost. Without line notes nothing changes.
+ */
+export function joinLineNotes(lines: CartLine[], note: string): { lines: CartLine[], note: string } {
+  if (!lines.some(line => line.note?.trim())) return { lines, note }
+  const joined: CartLine[] = []
+  for (const line of lines) {
+    const plain = { ...line, note: null }
+    const index = joined.findIndex(other => priceKey(other) === priceKey(line) && other.quantity + line.quantity <= MAX_LINE_QUANTITY)
+    const same = joined[index]
+    if (same) joined[index] = { ...same, quantity: same.quantity + line.quantity }
+    else joined.push(plain)
+  }
+  return { lines: joined, note: joinNotes([note, ...lines.map(line => (line.note?.trim() ? `${line.name}: ${line.note.trim()}` : null))]) }
 }
 
 /** How many of an item are in the order, over all its lines. */
@@ -134,6 +164,12 @@ export interface ResolvedLine extends CartLine {
   /** Still on the menu, its version not sold out, its add-ons still valid. */
   available: boolean
   addOnProblem?: string
+  /** The version is switched off for now. */
+  soldOut: boolean
+  /** The promotion that lowered its price (M1, D163). */
+  promotion: string | null
+  /** The item has something to choose, so the line can be edited. */
+  hasChoices: boolean
 }
 
 export interface ResolvedCart {
@@ -155,7 +191,7 @@ export function resolveCart(lines: CartLine[], items: PublicMenuItem[]): Resolve
     const offered = new Map(item?.modifierGroups.flatMap(g => g.modifiers).map(m => [m.id, m]) ?? [])
     const modifiers = line.modifierIds.map(id => offered.get(id))
     if (!item || !version) {
-      return { ...line, detail: '', unitPriceMinor: 0, regularUnitPriceMinor: null, imageUrl: null, image: null, available: false }
+      return { ...line, detail: '', unitPriceMinor: 0, regularUnitPriceMinor: null, imageUrl: null, image: null, available: false, soldOut: false, promotion: null, hasChoices: item ? hasChoices(item) : false }
     }
     const problem = modifierChoiceProblem(item, line.modifierIds)
     const chosen = modifiers.filter(m => m !== undefined)
@@ -170,6 +206,9 @@ export function resolveCart(lines: CartLine[], items: PublicMenuItem[]): Resolve
       image: item.image,
       available: !version.soldOut && !problem,
       addOnProblem: problem?.message,
+      soldOut: version.soldOut,
+      promotion: version.promotion ? `${version.promotion.label} · ${version.promotion.name}` : null,
+      hasChoices: hasChoices(item),
     }
   })
   const counted = resolved.filter(line => line.available)
@@ -205,14 +244,13 @@ export interface PastLine {
   variationId: string
   modifierIds: string[]
   quantity: number
-  note: string | null
   /** The name it was sold under, for "… isn't available now". */
   name: string
 }
 
 /**
  * Order again keeps the available versions whose saved add-ons still meet the menu's rules.
- * Notes stay with the line and add-ons follow the current menu order.
+ * No note is copied (D345); add-ons follow the current menu order.
  */
 export function reorderLines(lines: PastLine[], items: PublicMenuItem[]): { lines: Omit<CartLine, 'key'>[], skipped: string[], needsAddOnChoices: string[] } {
   const byId = new Map(items.map(item => [item.id, item]))
@@ -239,7 +277,6 @@ export function reorderLines(lines: PastLine[], items: PublicMenuItem[]): { line
       modifierIds: offered.filter(id => line.modifierIds.includes(id)),
       quantity: line.quantity,
       name: item.name,
-      note: line.note,
     })
   }
   return { lines: kept, skipped: [...skipped], needsAddOnChoices: [...needsAddOnChoices] }
@@ -269,8 +306,25 @@ export function adoptCarts(carts: StoredCarts, userId: string): StoredCarts {
   const next = Object.fromEntries(Object.entries(carts).filter(([key]) => !isVisitorKey(key)))
   for (const [branchId, lines] of visitor) {
     const key = cartKey(branchId, userId)
-    // Without lines of the account's, the visitor's keep their keys: a note being typed isn't lost.
     next[key] = next[key]?.length ? lines.reduce((merged, { key: _key, ...line }) => addLine(merged, line), next[key]) : lines
   }
   return next
 }
+
+/** Each kept order's note, by the same keys as `StoredCarts`; kept apart so an older tab still reads the lines. */
+export type StoredNotes = Record<string, string>
+
+/** As `adoptCarts`, for the notes: the visitor's joins the one the account left here. */
+export function adoptNotes(notes: StoredNotes, userId: string): StoredNotes {
+  const visitor = Object.entries(notes).filter(([key]) => isVisitorKey(key))
+  if (!visitor.length) return notes
+  const next = Object.fromEntries(Object.entries(notes).filter(([key]) => !isVisitorKey(key)))
+  for (const [branchId, note] of visitor) {
+    const key = cartKey(branchId, userId)
+    next[key] = joinNotes([next[key], note])
+  }
+  return next
+}
+
+/** The branch an order kept in this browser is at. */
+export const branchOfCart = (key: string) => key.slice(key.indexOf('/') + 1)

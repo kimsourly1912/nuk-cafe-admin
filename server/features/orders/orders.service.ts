@@ -73,6 +73,8 @@ interface Placement {
   /** The caller's validated request, for the idempotency fingerprint. */
   input: object
   checkout: CheckoutRequest
+  /** The order's note for the cafe (D345). */
+  note: string | null
   source: OrderSource | null
   /** Called for each try, which has its own order id and time. Refuses what only this kind of order needs. */
   buyer: (order: { id: string, at: Date }) => Buyer
@@ -121,6 +123,7 @@ async function place(db: Db, actor: Actor, placement: Placement, idempotencyKey:
       orderType: table ? 'dine_in' : 'pickup',
       tableId: table?.id ?? null,
       tableLabel: table?.label ?? null,
+      note: placement.note,
       subtotalMinor: quote.subtotalMinor,
       totalMinor: quote.totalMinor,
       placedAt: at,
@@ -197,7 +200,7 @@ async function place(db: Db, actor: Actor, placement: Placement, idempotencyKey:
 export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, idempotencyKey: string, now?: Date): Promise<{ orderId: string, replayed: boolean }> {
   const { tenantId } = actor
   function buyer({ at }: { at: Date }): Buyer {
-    // A guest may name themselves for the counter (D156, D343); an account has its name.
+    // Only a page opened before D345 sends a guest's name (D338); an account has its own.
     const given = actor.guest ? input.guestName?.trim() : undefined
     // A guest's order always carries a name of its own, never null: the waiting limit counts guests by
     // it (D327, D333), and it must not change when a later order renames the guest.
@@ -232,6 +235,7 @@ export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, i
     operation: 'orders.place',
     input,
     checkout: { channel: 'online', branchId, tableToken, lines, expectedTotalMinor, expectedUnitPricesMinor },
+    note: input.note ?? null,
     source: input.source ?? null,
     buyer,
     requireStillAllowed,
@@ -261,6 +265,7 @@ export async function placeCounterOrder(db: Db, actor: BranchActor, input: Creat
     operation: 'orders.create',
     input: { branchId, ...input },
     checkout: { channel: 'counter', branchId, tableId, lines, expectedTotalMinor, expectedUnitPricesMinor },
+    note: input.note ?? null,
     source: null,
     buyer,
     requireStillAllowed: async () => {},
@@ -293,6 +298,7 @@ export async function getOrder(db: Db, actor: Actor, id: string): Promise<Order>
     status: row.status,
     orderType: row.orderType,
     table: row.tableLabel ? { label: row.tableLabel } : null,
+    note: row.note,
     lines: lines.map(toOrderLine),
     subtotalMinor: row.subtotalMinor,
     totalMinor: row.totalMinor,

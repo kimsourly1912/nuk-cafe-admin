@@ -4,14 +4,14 @@ import { useNewOrder } from './useNewOrder'
 /** The order being made, with its "leave without it?" question: on the tablet's screen and a phone's New order page (D340). */
 export function useDraftOrder(branchId: string) {
   const order = useNewOrder(branchId)
-  const { lines, tableId, customerName } = order
+  const { lines, tableId, note } = order
   const unsaved = useUnsavedChanges(computed(() => ({
-    lines: lines.value.map(({ variationId, modifierIds, quantity, note }) => ({ variationId, modifierIds, quantity, note: note ?? null })),
+    lines: lines.value.map(({ variationId, modifierIds, quantity }) => ({ variationId, modifierIds, quantity })),
     tableId: tableId.value,
-    customerName: customerName.value.trim(),
+    note: note.value.trim(),
   })), { onDiscard: order.clear })
   /** Something is in it. */
-  const started = computed(() => lines.value.length > 0 || tableId.value !== null || customerName.value.trim() !== '')
+  const started = computed(() => lines.value.length > 0 || tableId.value !== null || note.value.trim() !== '')
 
   let left = false
   onBeforeUnmount(() => {

@@ -116,7 +116,7 @@ describe('a guest (D156)', () => {
     expect(await nameOf(guest.actor.userId)).toBe('Sophea')
   })
 
-  it('may give no name: the order says "Guest", and the name they gave before stays theirs (D343)', async () => {
+  it('may give no name: "Guest" is saved and never shown (D345), and the name they gave before stays theirs (D343)', async () => {
     const guest = await signInAsGuest()
     const named = await place(guest.actor, { guestName: 'Dara' })
     const nameless = await place(guest.actor)
@@ -126,17 +126,21 @@ describe('a guest (D156)', () => {
       { id: nameless.orderId, guestName: 'Guest' },
     ])
     const counter = { ...admin, branchId }
-    expect((await listCounterQueue(db, counter, NOON)).orders.map(order => order.customer.name).sort()).toEqual(['Dara', 'Guest'])
-    expect((await getCounterOrder(db, counter, nameless.orderId)).customer.name).toBe('Guest')
-    expect((await orderHistoryDetail(db, TEST_TENANT, nameless.orderId)).customerFirstName).toBe('Guest')
+    expect((await listCounterQueue(db, counter, NOON)).orders.map(order => order.customer.name).sort()).toEqual(['', 'Dara'])
+    expect((await getCounterOrder(db, counter, nameless.orderId)).customer.name).toBe('')
+    expect((await orderHistoryDetail(db, TEST_TENANT, nameless.orderId)).customerFirstName).toBe('')
+    for (const read of [await getCounterOrderHistory(db, counter, nameless.orderId), await orderHistoryDetail(db, TEST_TENANT, nameless.orderId)]) {
+      expect(read.timeline[0]!.by).toEqual({ kind: 'customer', name: null })
+      expect(JSON.stringify(read)).not.toContain('Guest')
+    }
   })
 
-  it('keeps "Guest" on an order without a name when the next one gives one', async () => {
+  it('an order without a name keeps none when the next one gives one', async () => {
     const guest = await signInAsGuest()
     const nameless = await place(guest.actor)
     await place(guest.actor, { guestName: 'Dara' })
     expect(await nameOf(guest.actor.userId)).toBe('Dara')
-    expect((await getCounterOrder(db, { ...admin, branchId }, nameless.orderId)).customer.name).toBe('Guest')
+    expect((await getCounterOrder(db, { ...admin, branchId }, nameless.orderId)).customer.name).toBe('')
   })
 
   it.each([undefined, '', '   ', '\u200B\u2060 '])('reads %j as no name', (guestName) => {

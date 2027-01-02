@@ -993,7 +993,7 @@ Source: `app/components/ListPagination.vue`. Used by Staff, Menu items, Sales by
 
 A quantity: − the number + in a pill (D128), Nuxt UI buttons and input. The number stays within `min`–`max`; − is disabled at `min`, + at `max`. The field has `inputmode="none"`, so a tap on a phone or tablet doesn't open the keyboard (− and + are the way there); with a keyboard, enter whole digits (applied on Enter or leaving the field). Surrounding whitespace is ignored. Valid numbers stay within the limits, and mixed text, signs, decimals and blank input restore the previous quantity and ↑ / ↓ step it. The same markup for every visitor, so it's safe on server-rendered pages.
 
-**The number rolls (D264):** an `aria-hidden` copy over the field rises to the new value going up and falls going down (`.roll-up-*` / `.roll-down-*`), while the field's own text stays transparent; focusing the field (typing on a computer) hides the copy. Tests read the value with `inputValue()`, never the visible text.
+**The number glides (D345):** a [`<RollingNumber>`](#rollingnumber) lies over the field, while the field's own text stays transparent; focusing the field (typing on a computer) hides it. On a customer's screens it is a soft pill with round 34px buttons, and − is a red bin at 1 where `min` is 0. Tests read the value with `inputValue()`, never the visible text.
 
 Source: `app/components/QuantityStepper.vue`. Used by the customer menu (the card's stepper from 0, which removes; the order panel's lines and the item detail from 1) and Your order (from 0, with Undo). Customer orders stop at 20 per line (`LINE_MAX_QUANTITY`, D98). E2E: `shop-menu.test.ts` → "a line's card".
 
@@ -1007,3 +1007,43 @@ Source: `app/components/QuantityStepper.vue`. Used by the customer menu (the car
 | `label` | What is counted, for the names: "Increase quantity of Iced Latte", "Quantity of Iced Latte" |
 | `min` / `max` | Default 1 and 99 |
 | `disabled`, `size` | `'sm'` or `'md'` (default) |
+
+---
+
+## `<EmptyScreen>`
+
+A customer's screen with nothing on it (D345): a drawing in the cafe's color, a short title, one line and at most one button in the slot. `picture` is `bag`, `ticket`, `find`, `board` or `off`; `small` is for the card beside the menu. The drawing sways, except for people who ask for less motion. The admin and the counter keep [`<ListEmptyState>`](#listemptystate).
+
+Source: `app/components/EmptyScreen.vue`
+
+```vue
+<EmptyScreen picture="bag" title="Your order is empty" text="Your next coffee is waiting.">
+  <UButton label="See the menu" size="lg" :to="tenantPath('/')" />
+</EmptyScreen>
+```
+
+---
+
+## `<RollingNumber>`
+
+A number on one strip of digits (D345): a change glides there in 280 ms, and a second change meanwhile goes on from where the strip is. At rest only the number is in the page; a screen reader reads the number, never the strip. Its row is one line of the text around it. Instantly with less motion.
+
+Source: `app/components/RollingNumber.vue`
+
+```vue
+<RollingNumber :value="quantity" />
+```
+
+---
+
+## `useFoldTransition`
+
+Rows of a customer's order (D345): a removed one folds away in 200 ms, one taken back unfolds, and what is below follows. The row's padding belongs to the row. A leaving row is `aria-hidden` and `inert`. Only a fade with less motion, and nothing for rows read from storage. Elsewhere use [`useListTransition`](#uselisttransition).
+
+Source: `app/composables/useFoldTransition.ts`
+
+```vue
+<TransitionGroup tag="ul" v-bind="fold">
+  <OrderLine v-for="line in lines" :key="line.key" />
+</TransitionGroup>
+```

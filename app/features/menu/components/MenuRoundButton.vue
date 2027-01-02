@@ -24,6 +24,11 @@ const root = useTemplateRef<HTMLElement>('root')
 const stepping = ref(false)
 onClickOutside(root, () => (stepping.value = false))
 
+// What was just added pops (D345); the stepper's own number glides.
+watch(() => props.quantity, (quantity) => {
+  if (quantity && !stepping.value && personActed()) glide(root.value, popFrames({ from: 0.6, over: 1.18, at: 0.55 }), 320)
+}, { flush: 'post' })
+
 async function press() {
   if (choices.value) return emit('choose')
   if (!props.quantity) return emit('add')
@@ -72,15 +77,14 @@ function onFocusOut(event: FocusEvent) {
       :color="quantity ? 'primary' : 'neutral'"
       :variant="quantity ? 'solid' : 'outline'"
       square
-      class="size-8 justify-center rounded-full shadow-sm"
+      class="size-8.5 justify-center rounded-full font-bold shadow-sm in-data-customer:dark:bg-accented"
+      :class="quantity && 'in-data-customer:dark:bg-primary'"
       :aria-label="label"
       @click="press"
     >
-      <!-- Re-keyed by the count, so it bumps when it changes (D263) -->
       <span
         v-if="quantity"
-        :key="quantity"
-        class="tabular-nums motion-safe:animate-bump"
+        class="tabular-nums"
       >{{ quantity }}</span>
     </UButton>
   </div>

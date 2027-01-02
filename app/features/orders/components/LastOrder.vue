@@ -23,7 +23,7 @@ const last = computed(() => (paused.value || query.data.value?.inProgress.length
   <section
     v-if="last"
     aria-labelledby="last-order"
-    class="flex items-center gap-3 rounded-lg border border-default bg-default px-3 py-2"
+    class="flex items-center gap-3 rounded-xl bg-default py-2.5 ps-3.5 pe-2.5 ring ring-default"
   >
     <div class="min-w-0 flex-1">
       <h2
@@ -39,7 +39,7 @@ const last = computed(() => (paused.value || query.data.value?.inProgress.length
     <UButton
       label="Order again"
       color="neutral"
-      variant="outline"
+      variant="soft"
       class="shrink-0"
       :loading="reordering === last.id"
       @click="reorder(last)"

@@ -86,6 +86,60 @@ html {
 }
 
 /*
+ * Customer screens (D345, ui.md → Customer screens): clear, not soft, in both modes, set once here with
+ * palette steps. Every text is at least 7:1, sold out and disabled words 4.5:1, a control's border 3:1
+ * (test/e2e/customer-contrast.test.ts measures them). `text-*` colors have their own, darker step than
+ * the solid color of the same name; the workspaces keep one for both. `--ui-radius` rounds everything a
+ * little more. The component shapes are in `app.config.ts` (`in-data-customer:`).
+ */
+@theme inline {
+  --text-color-primary: var(--ui-text-primary, var(--ui-primary));
+  --text-color-warning: var(--ui-text-warning, var(--ui-warning));
+  --text-color-success: var(--ui-text-success, var(--ui-success));
+  --text-color-error: var(--ui-text-error, var(--ui-error));
+  --text-color-info: var(--ui-text-info, var(--ui-info));
+}
+
+html[data-customer] {
+  --ui-radius: 0.3rem;
+  --ui-bg-muted: var(--ui-color-neutral-100);
+  --ui-text-dimmed: var(--ui-color-neutral-700);
+  --ui-text-muted: var(--ui-color-neutral-700);
+  --ui-text-toned: var(--ui-color-neutral-700);
+  --ui-text: var(--ui-color-neutral-800);
+  --ui-border: var(--ui-color-neutral-300);
+  --ui-border-muted: var(--ui-color-neutral-300);
+  --ui-border-accented: var(--ui-color-neutral-500);
+  --ui-warning: var(--ui-color-primary-800);
+  --ui-error: var(--ui-color-error-800);
+  --ui-info: var(--ui-color-info-800);
+  --ui-text-primary: var(--ui-color-primary-900);
+  --ui-text-warning: var(--ui-color-primary-900);
+  --ui-text-success: var(--ui-color-success-900);
+  --ui-text-error: var(--ui-color-error-900);
+  --ui-text-info: var(--ui-color-info-900);
+}
+
+html.dark[data-customer] {
+  --ui-bg-muted: var(--ui-color-neutral-950);
+  --ui-text-dimmed: var(--ui-color-neutral-300);
+  --ui-text-muted: var(--ui-color-neutral-300);
+  --ui-text-toned: var(--ui-color-neutral-300);
+  --ui-text: var(--ui-color-neutral-200);
+  --ui-border: var(--ui-color-neutral-600);
+  --ui-border-muted: var(--ui-color-neutral-600);
+  --ui-border-accented: var(--ui-color-neutral-400);
+  --ui-warning: var(--ui-color-primary-400);
+  --ui-error: var(--ui-color-error-300);
+  --ui-info: var(--ui-color-info-300);
+  --ui-text-primary: var(--ui-color-primary-300);
+  --ui-text-warning: var(--ui-color-primary-300);
+  --ui-text-success: var(--ui-color-success-300);
+  --ui-text-error: var(--ui-color-error-200);
+  --ui-text-info: var(--ui-color-info-200);
+}
+
+/*
  * Printing (the reports' Print button, D111): black on white in either color mode, A4, and the
  * page's content flowing over as many sheets as it needs. The shell hides its own parts
  * (`print:hidden` on the sidebar and the assistant) and the report pages their toolbars; the
@@ -279,33 +333,7 @@ html {
   transform: translateY(-0.25rem);
 }
 
-/*
- * A number that rolls (`QuantityStepper`, D264): going up, the new number rises from below and the
- * old one leaves upwards; going down, the other way. Both are absolutely placed in a clipped box.
- * Quick (D268): people tap this several times in a row.
- */
-.roll-up-enter-active,
-.roll-up-leave-active,
-.roll-down-enter-active,
-.roll-down-leave-active {
-  transition:
-    transform 120ms var(--ease-enter),
-    opacity 120ms var(--ease-enter);
-}
-
-.roll-up-enter-from,
-.roll-down-leave-to {
-  opacity: 0;
-  transform: translateY(70%);
-}
-
-.roll-up-leave-to,
-.roll-down-enter-from {
-  opacity: 0;
-  transform: translateY(-70%);
-}
-
-/* The order panel's lines and its empty state swap with a short fade (`OrderLines`). */
+/* The order panel's lines and its empty state swap with a short fade (the counter's `CounterNewOrderLines`). */
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity 120ms ease-out;
@@ -324,11 +352,7 @@ html {
   .fade-leave-active,
   .field-message-enter-active,
   .field-message-leave-active,
-  .alert-leave-active,
-  .roll-up-enter-active,
-  .roll-up-leave-active,
-  .roll-down-enter-active,
-  .roll-down-leave-active {
+  .alert-leave-active {
     transition: none;
   }
 }
@@ -337,12 +361,10 @@ html {
  * State feedback played once when an element appears (D263); always behind `motion-safe:`.
  * - `animate-reveal`: an error or alert eases in from just above (a field's error, every `UAlert`).
  * - `animate-fade-in`: an empty state or a result replacing a list.
- * - `animate-bump`: a count that changed (re-keyed so it plays again), e.g. the order's item count.
  */
 @theme {
   --animate-reveal: reveal 150ms ease-out;
   --animate-fade-in: fade-in 150ms ease-out;
-  --animate-bump: bump 200ms ease-out;
   /* The cursor in the counter's chosen cash amount (D344): on, off, as a field's own. */
   --animate-cursor: cursor 1.1s steps(1) infinite;
   /* A checkbox's box and a radio's dot pop in and shrink out (Reka waits for the exit, D264); the
@@ -393,42 +415,118 @@ html {
       opacity: 0;
     }
   }
+}
 
-  @keyframes bump {
+/*
+ * The customer's motion (D345, ui.md §11): one curve, `--ease-glide`; only transform and opacity, except
+ * a row that folds (`useFoldTransition`). `utils/motion.ts` plays the ones a page starts itself. Less
+ * motion: only fades.
+ */
+@theme {
+  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
+  /* The bottom bar with the order rises the first time. */
+  --animate-rise: rise 340ms var(--ease-glide);
+  /* The photo of an item just added. */
+  --animate-undo: undo 220ms var(--ease-glide);
+  --animate-pop: pop 320ms cubic-bezier(0.2, 1.3, 0.4, 1);
+  /* An empty screen comes in; its drawing sways around its foot without end. */
+  --animate-settle: settle 360ms var(--ease-glide);
+  --animate-sway: sway 3.2s ease-in-out infinite;
+
+  @keyframes rise {
+    from {
+      transform: translateY(140%);
+    }
+  }
+
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.5);
+    }
+  }
+
+  @keyframes undo {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+  @keyframes settle {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+  }
+
+  @keyframes sway {
+    0%,
+    100% {
+      transform: rotate(-2deg);
+    }
+
     50% {
-      transform: scale(1.12);
+      transform: rotate(2deg);
     }
   }
 }
 
 /*
- * The order tracker's current step (`motion-safe:animate-soft-ping`): a softer ping than Tailwind's
- * `animate-ping` (1s, twice the size); `animate-line-flow` sweeps light along the line into it.
+ * A customer's sheets (`AppDrawer`, `AppModal`): up from 60% of their height while the page dims, down
+ * faster. The drawer's library brings its own 500 ms slide; these win over it.
  */
-@theme {
-  --animate-soft-ping: soft-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
-  --animate-line-flow: line-flow 1.8s ease-in-out infinite;
+@keyframes sheet-in {
+  from {
+    transform: translateY(60%);
+  }
+}
 
-  @keyframes line-flow {
-    0% {
-      transform: translateX(-100%);
-    }
+@keyframes sheet-out {
+  to {
+    opacity: 0;
+    transform: translateY(50%);
+  }
+}
 
-    100% {
-      transform: translateX(200%);
-    }
+@keyframes dim-out {
+  to {
+    opacity: 0;
+  }
+}
+
+html[data-customer] [role='dialog'][data-slot='content']:not([data-reka-popper-content-wrapper] *) {
+  transition: none;
+
+  &[data-state='open'] {
+    animation: sheet-in 260ms var(--ease-glide);
   }
 
-  @keyframes soft-ping {
-    0% {
-      transform: scale(1);
-      opacity: 0.6;
+  &[data-state='closed'] {
+    animation: sheet-out 180ms ease-in forwards;
+  }
+}
+
+html[data-customer] [data-slot='overlay'] {
+  transition: none;
+
+  &[data-state='open'] {
+    animation: fade-in 200ms ease;
+  }
+
+  &[data-state='closed'] {
+    animation: dim-out 180ms ease forwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-customer] [role='dialog'][data-slot='content']:not([data-reka-popper-content-wrapper] *) {
+    &[data-state='open'] {
+      animation: fade-in 200ms ease;
     }
 
-    70%,
-    100% {
-      transform: scale(1.9);
-      opacity: 0;
+    &[data-state='closed'] {
+      animation: dim-out 180ms ease forwards;
     }
   }
 }

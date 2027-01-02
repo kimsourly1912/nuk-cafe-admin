@@ -72,9 +72,8 @@ async function orderAsGuest() {
   const page = await newPage()
   await page.goto(at(), { waitUntil: 'hydration' })
   await button(page, `Add ${cafe.itemName} to order`).first().click()
-  await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'View order' }).click()
-  await page.getByLabel('Name (optional)').fill('Patient guest')
-  await button(page, 'Place order $3.00').click()
+  await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'Go to checkout' }).click()
+  await button(page, 'Place order').click()
   const heading = page.getByRole('heading', { name: /^Your number \d{3}$/ })
   await heading.waitFor()
   const id = new URL(page.url()).pathname.split('/').pop()!
@@ -204,9 +203,8 @@ it('an order sent while the cafe pauses is refused in words, and goes through wi
   const page = await newPage()
   await page.goto(at(), { waitUntil: 'hydration' })
   await button(page, `Add ${cafe.itemName} to order`).first().click()
-  await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'View order' }).click()
-  await page.getByLabel('Name (optional)').fill('Late guest')
-  const place = button(page, 'Place order $3.00')
+  await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'Go to checkout' }).click()
+  const place = button(page, 'Place order')
   await place.waitFor()
   await whilePaused(async () => {
     await place.click()

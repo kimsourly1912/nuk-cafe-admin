@@ -41,7 +41,7 @@ async function cafe(tenantId: string) {
   const item = await publishItem(db, owner, draft.id, { version: draft.version })
   const cashier: BranchActor = { userId: (await createUser(db, `cashier@${tenantId}.example`, 'Cashier')).id, tenantId, role: 'member', branchId, branchRole: 'staff' }
   const customer: Actor = { userId: customerId, tenantId, role: 'customer' }
-  const order = { branchId, tableToken: null, lines: [{ itemId: item.id, variationId: item.variations[0]!.id, modifierIds: [], quantity: 1, note: null }], expectedTotalMinor: 875 }
+  const order = { branchId, tableToken: null, lines: [{ itemId: item.id, variationId: item.variations[0]!.id, modifierIds: [], quantity: 1, note: null }], expectedTotalMinor: 875, note: `Note for ${tenantId}` }
   const place = async (at = NOON, key: string = crypto.randomUUID()) => (await placeOrder(db, customer, order, key, at)).orderId
   return { owner, branchId, cashier, customer, place }
 }
@@ -89,6 +89,10 @@ describe('orders tenants', () => {
     await expectApiError(() => payOrder(db, theirs.cashier, order, { version: 1, method: 'cash_usd' }, crypto.randomUUID(), monday('12:05')), 404, 'NOT_FOUND')
     await expectApiError(() => orderHistoryDetail(db, OTHER, order), 404, 'NOT_FOUND')
     expect((await listCounterQueue(db, theirs.cashier, monday('12:05'))).orders).toEqual([])
+    // Each cafe reads its own order's note only (D345).
+    await theirs.place()
+    expect((await listCounterQueue(db, theirs.cashier, monday('12:05'))).orders.map(o => o.note)).toEqual([`Note for ${OTHER}`])
+    expect((await listCounterQueue(db, ours.cashier, monday('12:05'))).orders.map(o => o.note)).toEqual([`Note for ${TEST_TENANT}`])
     expect((await getCounterOrder(db, ours.cashier, order)).status).toBe('awaiting_payment')
   })
 

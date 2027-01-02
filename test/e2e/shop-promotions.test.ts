@@ -53,12 +53,13 @@ describe('promotions on the customer menu', () => {
     await detail.waitFor({ state: 'hidden' })
 
     const order = page.getByRole('complementary', { name: 'Your order' })
-    await order.getByText('You save').waitFor()
-    expect(await order.textContent()).toContain('$0.60')
+    await order.getByText('20% off · Bean week').waitFor()
 
-    await order.getByRole('link', { name: 'View order' }).click()
+    await order.getByRole('link', { name: 'Go to checkout' }).click()
     await page.waitForURL(/\/checkout$/)
-    await page.getByText('Promotions saved you').waitFor()
+    const saved = page.getByText('You save', { exact: true })
+    await saved.waitFor()
+    expect(await saved.locator('..').textContent()).toContain('$0.60')
     expect(await page.getByText('20% off · Bean week').first().isVisible()).toBe(true)
   })
 

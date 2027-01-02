@@ -24,7 +24,10 @@ export const orders = sqliteTable('orders', {
   // Branches and accounts are archived or disabled, never deleted while orders point at them.
   branchId: text().notNull(),
   customerId: text().notNull().references(() => authSchema!.user.id, { onDelete: 'restrict' }),
-  /** The name entered for this guest order, cleared on account linking or anonymization. */
+  /**
+   * A guest order's name: "Guest" since D345, never null, because the waiting limit counts by it. Cleared
+   * on account linking or anonymization.
+   */
   guestName: text(),
   /**
    * The staff member who made this order at the counter (D340); `null` for a customer's own. Its
@@ -44,6 +47,8 @@ export const orders = sqliteTable('orders', {
    */
   tableId: text(),
   tableLabel: text(),
+  /** The customer's note for the whole order (≤ 200, D345); `null` without one. Lines from before have their own. */
+  note: text(),
   subtotalMinor: integer().notNull(),
   totalMinor: integer().notNull(),
   currency: text().notNull().default('USD'),
@@ -117,6 +122,7 @@ export const orderLines = sqliteTable('order_lines', {
   unitPriceMinor: integer().notNull(),
   quantity: integer().notNull(),
   totalMinor: integer().notNull(),
+  /** Written only by pages opened before the order's own note (D338, D345); old orders keep theirs. */
   note: text(),
   /**
    * The promotion that lowered the price (M1, D163), kept as it was: the unit price before it, and

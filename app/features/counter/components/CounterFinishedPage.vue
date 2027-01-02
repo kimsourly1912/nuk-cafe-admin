@@ -11,7 +11,7 @@
 import type { CounterOrder } from '#shared/contracts/orders'
 import { useFinishedToday, useOrderHistory } from '../composables/useFinishedToday'
 import { useOrderMenu } from '../composables/useOrderMenu'
-import { customerName, matchesSearch, orderNumber } from '../utils/counter'
+import { matchesSearch, orderNumber, orderTypeText } from '../utils/counter'
 import type { FinishedFilter } from '../utils/finished'
 import { filterFinished, finishedAt, historyBadge, paymentNote } from '../utils/finished'
 import { itemPhotos } from '../utils/photos'
@@ -160,7 +160,7 @@ useSeoMeta({ robots: 'noindex' })
             :order="order"
             :photos="photos"
             :name="`Order ${orderNumber(order)}`"
-            :label="`Order ${orderNumber(order)}, ${customerName(order.customer.name)}, ${historyBadge(order).label}`"
+            :label="`Order ${orderNumber(order)}, ${order.customer.name || orderTypeText(order)}, ${historyBadge(order).label}`"
             :selected="isTablet && order.id === openId"
             :struck="order.status === 'cancelled'"
             @open="openId = order.id"

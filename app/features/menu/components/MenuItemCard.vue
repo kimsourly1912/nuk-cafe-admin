@@ -34,14 +34,14 @@ const orderable = computed(() => !props.closed && !props.item.soldOut)
 
 <template>
   <article
-    class="relative flex gap-3 rounded-lg border border-default bg-default p-3"
+    class="relative flex min-h-26 gap-3 rounded-xl bg-default p-3 shadow-sm ring ring-default transition-[box-shadow,scale] duration-150 hover:ring-2 motion-safe:has-[h3_button:active]:scale-[0.985]"
     :aria-label="item.name"
   >
     <div class="flex min-w-0 flex-1 flex-col gap-1">
-      <h3 class="font-medium wrap-break-word text-highlighted">
+      <h3 class="font-semibold wrap-break-word text-highlighted">
         <button
           type="button"
-          class="text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-primary"
+          class="text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-primary"
           @click="emit('open', item)"
         >
           <template
@@ -58,7 +58,7 @@ const orderable = computed(() => !props.closed && !props.item.soldOut)
           </template>
         </button>
       </h3>
-      <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+      <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span
           class="font-semibold"
           :class="item.soldOut ? 'text-muted' : discounted ? 'text-error' : 'text-highlighted'"
@@ -89,7 +89,7 @@ const orderable = computed(() => !props.closed && !props.item.soldOut)
     <div
       v-if="hasPhoto || orderable"
       class="relative shrink-0"
-      :class="hasPhoto ? 'size-22' : 'size-8 self-end'"
+      :class="hasPhoto ? 'size-20' : 'size-8.5 self-end'"
     >
       <MenuItemImage
         v-if="hasPhoto"
@@ -98,14 +98,14 @@ const orderable = computed(() => !props.closed && !props.item.soldOut)
         usage="card"
         :muted="item.soldOut"
         :later="below"
-        class="size-full rounded-md"
+        class="size-full rounded-xl"
       />
       <!-- At the corner, so its − n + opens over the photo and moves nothing. -->
       <MenuRoundButton
         v-if="orderable"
         :item="item"
         :quantity="quantity"
-        class="absolute end-0 bottom-0"
+        class="absolute -end-1.5 -bottom-1.5"
         @add="emit('add', item)"
         @choose="emit('open', item)"
         @set-quantity="value => emit('set-quantity', item, value)"

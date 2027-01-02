@@ -16,7 +16,7 @@ const deleteAccount = useDeleteAccountDialog()
 <template>
   <AccountSummary
     :account="account"
-    class="pb-4"
+    class="py-4"
   />
   <!-- Your cafes is the platform's, not this cafe's: a full page load (D141). -->
   <AccountRow
@@ -51,7 +51,7 @@ const deleteAccount = useDeleteAccountDialog()
     label="Delete account"
     icon="i-lucide-user-x"
     danger
-    class="mt-10"
+    class="mt-6"
     @click="deleteAccount(account)"
   />
 </template>
