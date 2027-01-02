@@ -23,6 +23,7 @@
 | The picture on a shared link ([#478](https://github.com/kimsourly1912/nuk-cafe-admin/pull/478)) | Facebook, Telegram | Send a cafe's menu link and `angder.app` in a Telegram chat, and put each in a Facebook post: both show a picture and the name. Once with a PNG or JPEG logo, once with a logo cropped in Chrome (a WebP: the app's picture) | Owner | |
 | An order created at the counter, on a real tablet (D340) | A real tablet | At an open branch: **New order**, an item with add-ons, a table, **Create order**, cash, **Mark ready**. Then once with Wi-Fi off: the order stays, and **Try again** with Wi-Fi on makes one order. The tablet doesn't ring for it; a second tablet does | Owner | |
 | The Telegram alert of a counter order (D340) | Telegram | Create one at a cafe whose chat gets **new orders**: one message arrives and says **Counter order** | Owner | |
+| The customer's new ordering screens on real phones (D343) | An iPhone, an Android phone | On each: open the menu, add an item with choices, **View order**, **Edit** it, place the order without a name and follow it to **Picked up**. No field zooms, nothing scrolls sideways, the voucher's notches and edge are drawn in light and dark, and the counter shows **Guest** with the number | Owner | |
 
 ## Proven
 

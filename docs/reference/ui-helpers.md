@@ -685,8 +685,6 @@ Width: the menu is at least as wide as its longest label (estimated in `ch`, sin
 
 `UDrawer` without dragging (ui.md §8, D126): no handle, `handle-only`, so the sheet never moves under a finger; its X is on unless `:close="false"`. Back closes it (D201), with `routed` and `@back` as [`<AppModal>`](#appmodal-and-appslideover)'s. Every other prop, event and slot is `UDrawer`'s, also through `<component :is>` (`resolveComponent('AppDrawer')`). `UDrawer` itself is a lint error outside this file.
 
-`handle` (D341, customer sheets only, off by default) shows a small handle below `sm`; pulling it down closes the sheet, dragging the content never does.
-
 Source: `app/components/AppDrawer.vue`
 
 ```vue
@@ -996,7 +994,7 @@ A quantity: − the number + in a pill (D128), Nuxt UI buttons and input. The nu
 
 **The number rolls (D264):** an `aria-hidden` copy over the field rises to the new value going up and falls going down (`.roll-up-*` / `.roll-down-*`), while the field's own text stays transparent; focusing the field (typing on a computer) hides the copy. Tests read the value with `inputValue()`, never the visible text.
 
-Source: `app/components/QuantityStepper.vue`. Used by the customer menu (the card's stepper from 0, which removes; the order's lines and the item detail from 1) and Review order. Customer orders stop at 20 per line (`LINE_MAX_QUANTITY`, D98). E2E: `shop-menu.test.ts` → "a line's card".
+Source: `app/components/QuantityStepper.vue`. Used by the customer menu (the card's stepper from 0, which removes; the order panel's lines and the item detail from 1) and Your order (from 0, with Undo). Customer orders stop at 20 per line (`LINE_MAX_QUANTITY`, D98). E2E: `shop-menu.test.ts` → "a line's card".
 
 ```vue
 <QuantityStepper v-model="quantity" :max="LINE_MAX_QUANTITY" :label="item.name" size="sm" />

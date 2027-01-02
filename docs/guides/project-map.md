@@ -28,8 +28,8 @@ Summary only. Full signatures, options and examples are in **[docs/reference/](.
 | `useTableSelection`, `BulkActionsBar` | `composables/`, `components/` | Selection for tables, cards and trees (`isSelected`, `toggle`, `toggleAll`); the Select mode bar |
 | `TaskFrame` | `components/` | A task-flow page's frame (sign-in, change password, the account pages): a card from `sm`, the full screen with the action at the bottom on phones; CSS only (D84, D97) |
 | `PasswordRequirements`, `GeneratePasswordButton`, `usePasswordLeakCheck`, `passwordRequirements`, `isBreachedPassword`, `generatePassword`, `fillInput` | `components/`, `composables/`, `utils/password-requirements.ts` | The password rules as a live checklist under every new-password field, the Generate button inside it, a breached-password refusal (D210) |
-| `PhoneTopBar` | `components/` | The top of a customer page on a phone: title, and Back where the page is a step (D341) |
-| `useCustomerPhone` | `composables/` | Whether this is a customer screen on a phone, for browser-only pages and opened sheets; server-rendered pages use CSS (D341) |
+| `CustomerHeader` | `components/` | The top of a customer page at every width: title, Back where the page is a step, and the cafe's name and the account from `sm` (D343) |
+| `useCustomerMark` | `composables/` | Marks `<html>` on a customer's page (`data-customer`), for the grey disabled main button and the bottom bar's room (D341, D343) |
 | `BottomActionBar` | `components/` | The one bottom bar for a page's mode, Save or bulk actions (fixed below `lg`, one at a time, steps aside for the keyboard) |
 | `useSlugAvailability(slug, { key, check })`, `<SlugCheckStatus>` (`check`: the endpoint, e.g. `slug => apiClient.platform.tenants.slugAvailability({ slug })`) | `composables/`, `components/` | Whether a cafe address typed is free (debounced, a stale answer never shown; advisory, the save decides) and its status line: New cafe and Request a cafe (D185, D288) |
 | `useMyCafeRequests()` | `composables/` | The signed-in account's own cafe requests (`GET /api/me/cafe-requests`, key `cafe:requests`): Your cafes, the site root's header and the customer site's account menu (D288) |
@@ -75,7 +75,7 @@ Summary only. Full signatures, options and examples are in **[docs/reference/](.
 | `RecordSelect` | `components/` | A dropdown of records: `USelectMenu` with search and virtual scroll, `pinned` "All"/"None"; a combobox, like `USelect` (D152) |
 | `adminSetupSteps()`, `AdminSetupStep`, `SetupRead` | `utils/admin-setup.ts`, `types/admin-setup.ts` | The home page's "Set up your cafe": each feature exports its step from its index.ts, listed here in order; a step's `check(read)` reads through `read(key, () => apiClient…)`, shared by key for the run (D155, D291 A5) |
 | `adminSearchSources()`, `AdminSearch`, `AdminSearchSource` | `utils/admin-search.ts`, `components/`, `types/admin-search.ts` | Ctrl/⌘+K search in the admin: each feature exports a source from its index.ts, listed here like the sidebar (D152) |
-| `AppDrawer` | `components/` | Every drawer and bottom sheet: `UDrawer` without dragging; a customer's sheet opts in to a `handle` (`UDrawer` is a lint error elsewhere) |
+| `AppDrawer` | `components/` | Every drawer and bottom sheet: `UDrawer` without dragging (`UDrawer` is a lint error elsewhere) |
 | `AppModal`, `AppSlideover` | `components/` | Every modal and slide-over: Back closes the one on top (D201; `UModal`/`USlideover` are lint errors elsewhere) |
 | `useOverlayBack` | `composables/` | Back closes one of Nuxt UI's own overlays (D201) |
 | `ToolbarTabs`, `useUrlTab` | `components/`, `composables/` | Tabs on a toolbar's line; a page's tab in the URL (`?tab=`) |

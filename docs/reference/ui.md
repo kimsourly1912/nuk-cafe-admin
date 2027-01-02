@@ -90,26 +90,14 @@ Use Nuxt UI's `--ui-radius` (the default): controls and badges get the component
 
 ## 6. Density and touch targets
 
-- **Nuxt UI's default sizes at every width (owner, 2026-09-28, D81).** Buttons, fields, tabs, menu items and navigation links keep the theme's own sizes (`md` controls, about 32px) on phones too; nothing makes them bigger. The owner tried 44px controls on a phone (D78) and found them too big. WCAG 2.2 AA's 24×24px minimum (2.5.8) is the floor, and Nuxt UI's defaults meet it (`test/e2e/ui-foundations.test.ts` measures every Nuxt UI control on a phone). Only the customer's phone screens are bigger: [§6a](#6a-customer-phone-screens-owner-2027-01-01-d341).
+- **Nuxt UI's default sizes at every width (owner, 2026-09-28, D81).** Buttons, fields, tabs, menu items and navigation links keep the theme's own sizes (`md` controls, about 32px) on phones too; nothing makes them bigger. The owner tried 44px controls on a phone (D78) and found them too big. WCAG 2.2 AA's 24×24px minimum (2.5.8) is the floor, and Nuxt UI's defaults meet it (`test/e2e/ui-foundations.test.ts` measures every Nuxt UI control on a phone). The customer's screens were bigger for a day (D341), and the owner refused that too (D343).
+- **A customer screen has one markup at every width (D343).** CSS adapts it: grid columns, flex, container queries. Never a phone and a desktop version with one hidden. The top is `<CustomerHeader>`; a page has at most one main button, in a `<BottomActionBar>` above the bottom bar below `lg`. A disabled main button there is grey, never a paler version of the cafe's color.
 - **Checkboxes, radios and switches** (16–20px boxes) get a larger **invisible** hit area below `sm`, set once in `app/app.config.ts` (a `max-sm:after:` inset on the control): 44px to tap, no visual change.
 - **Pages and components never add `min-h-*`/`min-w-*` or size props for touch** (D74), and there's no broad CSS selector for it. A size change is a theme change in `app.config.ts`, for every page.
 - **Where a target should be large, make it large by content, not by overrides:** a record's row is one button holding its name and meta line ([compact row composition](./page-patterns.md#compact-row-composition)), which is naturally 44px or taller.
-- **A choice among a few options** (an item's sizes, milks, add-ons) is a `variant="card"` `URadioGroup` or `UCheckbox` with `p-3`, rows `gap-2` apart: the whole row, price included, is the target, and the checked row is tinted. Each group is a block: a semibold heading with its rule badge, a divider between groups. Put a group's spacing on a wrapper, not the `fieldset`: its padding ignores the `legend`. Example: `MenuItemDetail.vue`.
+- **A choice among a few options** (an item's sizes, milks, add-ons) is a plain `URadioGroup` or `UCheckbox` whose row fills the width (D343): name left, price right, the whole row the target. Each group is a block: a semibold heading with its rule badge, a divider between groups. Put a group's spacing on a wrapper, not the `fieldset`: its padding ignores the `legend`. Example: `MenuItemDetail.vue`.
 - Adjacent targets keep at least `gap-2` (8px) between their hit areas on compact.
 - A record in a list has **one large content target** that opens it, with its actions trigger beside it as a sibling, never inside it ([page-patterns → Compact row composition](./page-patterns.md#compact-row-composition)).
-
-## 6a. Customer phone screens (owner, 2027-01-01, D341)
-
-Below `sm`, on the screens a customer sees. From `sm`, and in the admin, the counter and the platform console, nothing here applies.
-
-- **Sizes come from `app.config.ts`:** main buttons and fields 48px, icon buttons 44px and round, small buttons 40px, input text 16px (iPhones zoom into anything smaller). A page still adds no `min-h-*`. A disabled main button is grey, never a paler version of the cafe's color.
-- **`phone:` or `max-sm:`?** A part the workspaces use too takes `phone:` (`tailwind.css`: below 40rem **and** `<html data-customer>`, set by `isCustomerPath`). A part only customers see takes `max-sm:`.
-- **CSS decides where the server renders (D95).** `useCustomerPhone()` is for browser-only pages and for sheets opened by a tap.
-- **Flat rows with `divide-y`,** no card around a list and no box in a box. The whole row is the target.
-- **Sheets** pass `:handle="isCompact || undefined"` ([§8](#8-surface-hierarchy)). The X, a tap outside and Back still close them.
-- **The page's top is `<PhoneTopBar>`** (title, and Back where the page is a step), its end the bottom bar (`customerNav` in the page's meta). A page has at most one main button, in a `<BottomActionBar>` above it.
-- **A short Undo sits beside the main button, not in a toast,** when a sheet may be open: screen readers can't reach what is behind it.
-- **Big pictures are about 140px** (`size-35`), smaller where the main button would leave a 360×740 screen.
 
 ## 7. Icons
 
@@ -149,7 +137,7 @@ From the page outwards:
 | A group of settings (Branch information, Weekly hours) | Outline card with a header; the strip comes from `app.config.ts` |
 | A table header row, a main-category row | `bg-elevated/50` |
 
-**Drawers and bottom sheets don't drag (owner, 2026-10-02, D126).** A sheet that moves under a finger closes by accident while its content scrolls or a stepper is tapped. `<AppDrawer>` is `UDrawer` with no handle and no dragging, its X on by default; it closes with X, a tap outside, Escape or Back (D201). `UDrawer` is a lint error anywhere else (`eslint.config.mjs`). A customer's bottom sheet passes `handle` (D341): a small handle on phones, and only the handle pulls it down.
+**Drawers and bottom sheets don't drag (owner, 2026-10-02, D126).** A sheet that moves under a finger closes by accident while its content scrolls or a stepper is tapped. `<AppDrawer>` is `UDrawer` with no handle and no dragging, its X on by default; it closes with X, a tap outside, Escape or Back (D201). `UDrawer` is a lint error anywhere else (`eslint.config.mjs`).
 
 **Overlay layout and backdrop (owner, 2026-10-13, D165, D166):** see [§17 → Overlays](#overlays).
 
@@ -247,7 +235,7 @@ Pick by **where the items come from**, not by how many there are today:
 
 - **Every paginated list ends with [`<ListPagination>`](./ui-helpers.md#listpagination):** "Page [n] of N · Rows per page" on the left, first / previous / numbers with ellipsis / next / last on the right; on phones previous, "Page [n] of N" and next, with rows per page under them. Rows per page is 10, 20, 50 or 100, kept in the URL; changing it goes back to page 1. Never a bare `UPagination`.
 - **Every quantity is a [`<QuantityStepper>`](./ui-helpers.md#quantitystepper)** (− n + in a pill), never `UInputNumber`: on touch screens it opens no keyboard. Its limits come from the rule it serves (20 per line for customer orders, D98; 99 by default).
-- **An order line** (the customer menu's order, Review order): the photo (or a cup when there is none), the name, the choices, a status only when something is wrong, the line's total on the right; under a divider, "Add a note" on the left and the trash with the stepper on the right. In the order panel each line is a soft card (`UCard` `subtle`).
+- **An order line** (the customer menu's order panel): the photo (or a cup when there is none), the name, the choices, a status only when something is wrong, the line's total on the right; under a divider, "Add a note" on the left and the trash with the stepper on the right. In the order panel each line is a soft card (`UCard` `subtle`).
 
 ## 17. Expected behavior (owner, 2026-10-13, D165, D166)
 

@@ -327,18 +327,19 @@ Tests: e2e `color-mode.test.ts`, `ui-foundations.test.ts` (dark shades).
 
 Tests: e2e `shop-account.test.ts`; unit `app/features/account/tests/account.test.ts`.
 
-## Review order and the order placed (D100)
+## Your order and the order placed (D100, D343)
 
 `/checkout` and `/orders/<id>` render in the browser only: everything on them is this visitor's own.
 
 | Case | Behavior |
 |---|---|
 | Whose order it is (D334) | A visitor's, a guest's included, is kept by branch; an account's by account and branch (`cartKey`, `app/features/menu/utils/cart.ts`). Nobody sees another account's. Signing in adds the visitor's to the account's, on whatever page (`adoptCarts`) |
-| Opening Review order | The order kept in this browser, priced by the server (`POST /api/public/checkout/quote`); skeleton totals until the answer. Empty: the shopping-bag illustration, "Your order is empty", "Add some delicious items from our menu to get started." and Back to the menu |
+| Opening Your order ("View order" below `lg`, the panel's button from `lg`) | The order kept in this browser, priced by the server (`POST /api/public/checkout/quote`); skeleton totals until the answer. Empty: the shopping-bag illustration, "Your order is empty", "Add some delicious items from our menu to get started." and Back to the menu |
 | A quantity changed or a line removed | Priced again (the running request is cancelled, D30). Typing a note doesn't ask again: notes never change a price |
-| A line that can't be ordered (sold out, gone) | Marked on the line with Remove; the button is off with "Remove the unavailable items to continue." |
-| The cafe closed, its online orders paused by the counter (D199), or last orders passed (15 minutes before closing) | A warning with the next opening; the button is off, under it "Available when the cafe is open." when closed, otherwise the server's reason ("… isn't taking online orders right now. Back at 3:30 PM.", "Online orders close 15 minutes before … closes."). The menu's Review order button is off while closed or paused |
-| Signed out, or a guest (D156) | "Your name" above the order, on a phone after the lines (filled in from a guest's earlier order) and "Have an account? Sign in" (back to `/checkout` with the order still there). Place order without a name: "Enter your name" on the field, which takes the focus; nothing is sent |
+| Edit on a line (D343) | Reads the menu, then opens the item's choices with this line's choices and quantity; Save keeps its note and its place. Equal to another line: they join; the choices say how many more fit when together they would pass 20. The item is no longer on the menu: a message, and the line stays |
+| A line that can't be ordered (sold out, gone) | Marked on the line with Remove, and Edit when other choices may fix it (a size sold out, an add-on changed); the button is off with "Remove the unavailable items to continue." |
+| The cafe closed, its online orders paused by the counter (D199), or last orders passed (15 minutes before closing) | A warning with the next opening; the button is off, under it "Available when the cafe is open." when closed, otherwise the server's reason ("… isn't taking online orders right now. Back at 3:30 PM.", "Online orders close 15 minutes before … closes."). The panel's Review order button is off while closed or paused |
+| Signed out, or a guest (D156) | "Name (optional)" after the lines (filled in from a guest's earlier order, never "Guest") and "Have an account? Sign in" (back to `/checkout` with the order still there). Without a name the order says "Guest" (D343) |
 | Place order with no account and no guest yet | The browser becomes a guest (`/api/auth/sign-in/anonymous`), then the order is placed with the name. Later orders on this browser are the same guest's |
 | An account, verified or not | Places under its own name: no name field (D156: verification no longer gates ordering) |
 | The session ended while placing (401) | A guest: "Your session ended. Place your order again."; the account is read again, so placing again starts a new guest. An account: its order waits for its next sign-in (D334) |
@@ -352,13 +353,13 @@ Tests: e2e `shop-account.test.ts`; unit `app/features/account/tests/account.test
 | No answer, or a server error, while placing | "We couldn't confirm your order. Try again: you won't get a second order." Try again sends the same `Idempotency-Key`, so an order that was placed comes back instead of a second one. Any change to the order makes a new key |
 | Double click on Place order | One request: the controls are locked while placing |
 | Two unpaid orders already | The server's message; nothing else to do on the page |
-| 30 unpaid orders without a confirmed email waiting at the branch (D327, D333) | A guest: the server's message with **Sign in**. An account without a confirmed email: the message with **Confirm email**. Both come back to Review order, and the cart and the name stay. The counter can take the order too. A confirmed account never sees this |
+| 30 unpaid orders without a confirmed email waiting at the branch (D327, D333) | A guest: the server's message with **Sign in**. An account without a confirmed email: the message with **Confirm email**. Both come back to Your order, and the cart and the name stay. The counter can take the order too. A confirmed account never sees this |
 | Too many requests while checking who is ordering (D327) | "Too many requests" with the wait; the cart and the name stay, and trying again uses the same guest |
-| Placed | The order in this browser is emptied; `/orders/<id>` (replacing `/checkout` in the history): the 3-digit number, "Waiting for payment", what to do next (a table order is collected at the counter too, D106), "Pay at the counter by …" with the minutes left, the lines with their notes. Tracking: below |
+| Placed | The order in this browser is emptied; `/orders/<id>` (replacing `/checkout` in the history): the steps, then a voucher (D343): the 3-digit number, "Pay $5.00 at the counter", a bar with the minutes left, and under the tear line the table or pickup, the branch, the time, the payment, the lines with their notes and the total. A table order is collected at the counter too (D106). Tracking: below |
 | `/orders/<id>` reloaded, or opened in another tab | Read again from the server. Another account's order, or an unknown id: "This order wasn't found". Signed out: Sign in, then back |
 | The order in this browser is full (30 lines) | A new line isn't added; a warning toast says so. More of a line already there still counts (up to 20) |
 
-Tests: e2e `shop-checkout.test.ts` (on the seeded database: the gates, a note, a price changed underneath, dine-in, a table archived underneath, the phone bar and sheet); unit `app/features/menu/tests/checkout.test.ts`, `app/features/orders/tests/order.test.ts`.
+Tests: e2e `shop-checkout.test.ts` (on the seeded database: an order without a name, a note, Edit, a price changed underneath, dine-in, a table archived underneath, six widths); unit `app/features/menu/tests/checkout.test.ts`, `app/features/orders/tests/order.test.ts`.
 
 ## Order tracking (D114)
 
@@ -366,21 +367,22 @@ Tests: e2e `shop-checkout.test.ts` (on the seeded database: the gates, a note, a
 
 | Case | Behavior |
 |---|---|
-| The counter takes payment, marks it ready or completes it | The page reads the order again every 10 s while it's in progress and the tab is visible (and on return to the tab, D22): the badge, the four steps, "Paid $9.75 · Cash · 10:21 AM", "Updated just now". It stops once the order is completed or cancelled |
+| The counter takes payment, marks it ready or completes it | The page reads the order again every 10 s while it's in progress and the tab is visible (and on return to the tab, D22): the four steps with their times, "Paid $9.75 · Cash · 10:21 AM", "Updated just now". It stops once the order is completed or cancelled |
 | The connection drops while following (a refresh fails) | The order stays on screen with "Can't reach the cafe right now, trying again · Updated 3 min ago"; polling goes on, and the next read that works follows the order again (`useApiQuery`, D150). Before, the page showed "Couldn't load this order" and stopped polling |
-| Ready | A success panel with "Ready for pickup" and the number; the tab title becomes "Ready: 042" |
+| Ready | "Ready for pickup" and the number in green; the tab title becomes "Ready: 042" |
 | The time to pay runs out on this device's clock | The last 5 minutes in red; at 0 "Time's up: this order will be cancelled" until the expiry task (D104) cancels it within a minute (the server decides, not the device) |
 | Cancel order (only while unpaid) | A confirm sheet (a dialog from `sm`), Keep order as the main button. Cancelled: "You cancelled this order", no steps |
 | The cashier takes payment while the sheet is open | The server refuses (409): the sheet shows "Order 042 is paid now, so it can't be cancelled here. Ask at the counter." with Close, and the page reads the order again (Preparing) |
 | No answer while cancelling | "Try again" sends the same `Idempotency-Key`: never two cancels |
 | Cancelled by the cafe or not paid in time | "Cancelled by the cafe: item unavailable." / "Not paid within 30 minutes", and "$9.75 returned in cash." when a payment went back. Never the staff's own note (D106) |
-| Order again (completed orders) | The lines still on the branch's menu (same version and add-ons, notes kept) go into the order in this browser, then the menu: "Added 2 items to your order", and "Banana Bread isn't available now." for the rest. The table isn't carried over |
-| Order again while this tab has a table scanned at another branch | The scanned table still decides the menu (D141): "Added 2 items to your order at Riverside", "This menu is for Table K01 at Zeta Kiosk. Switch to pickup to see your items.", with **Switch to pickup**, which forgets the table and shows the order's branch. The items are only in that branch's order, so they never go to the table |
+| Order again (completed orders) | The lines still on the branch's menu (same version and add-ons, notes kept) go into the order in this browser, then Your order opens (D343): "Added 2 items to your order", and "Banana Bread isn't available now." for the rest. The table isn't carried over |
+| Order again while this tab has a table scanned at another branch | The scanned table still decides the menu (D141): "Added 2 items to your order at Riverside", "This menu is for Table K01 at Zeta Kiosk. Switch to pickup to see your items.", on the menu, with **Switch to pickup**, which forgets the table and shows the order's branch. The items are only in that branch's order, so they never go to the table |
 | Your orders | In progress (cards), then Past (20 at a time, Load more; a refresh reads every page shown again). Empty: "No orders yet" and Browse the menu. Signed out: Sign in, then back |
 | The menu, signed in or a guest (D156), an order in progress | A bar above the first section: "Order 042 · Preparing · View" (green "Order 042 is ready"); several: "2 orders in progress", to Your orders. Read every 10 s only while an order is in progress |
 | The menu, signed out and not a guest | No bar and no request for orders |
 | A phone's bottom bar (D341): Menu, Orders, Account | On the menu, Your orders, an order and the account page; not at checkout, sign-in, a table's page or while typing. Orders has a dot while an order is in progress, a green check when one is ready (said in words too), from orders already read. A paused cafe has no Menu link. Menu, Orders, Menu keeps the scroll place |
-| Your orders on a phone | A past order reads "Iced latte, Croissant +2 more" with its date and total; a completed one has Order again, the same as on its page |
+| The menu, signed in or a guest, a finished order here and none in progress | "Your last order" with its items and Order again, above the menu (D343). Not while the branch takes no orders or the cafe is paused |
+| A past order in Your orders | It reads "Iced latte, Croissant +2 more" with its date and total; a completed one has Order again, the same as on its page |
 
 Tests: e2e `shop-tracking.test.ts` (on the seeded database: the counter moves the order and the page follows, a dropped connection (D150), Order again, cancel on a phone, the race with a payment, another's order, the bar and Your orders, no request signed out); unit `app/features/orders/tests/order.test.ts`, `app/features/menu/tests/menu.test.ts` (Order again).
 
