@@ -491,9 +491,8 @@ describe('enabled Google account pages', () => {
     await expect.poll(() => popupAtGoogle).toBe(true)
     expect(new URL(page.url()).pathname).toBe(path)
     const during = await submitButton.evaluate(element => ({ background: getComputedStyle(element).backgroundColor, color: getComputedStyle(element).color }))
-    // Off while Google is open. On a customer's phone a disabled main button is grey (D341).
-    if (width < 640) expect(during.background).not.toBe(colors.background)
-    else expect(during).toEqual(colors)
+    // Off while Google is open: on a customer's page a disabled main button is grey (D341, D343).
+    expect(during.background).not.toBe(colors.background)
     expect(await submitButton.isDisabled()).toBe(true)
     await page.getByRole('button', { name: 'Cancel Google sign-in' }).click()
     await expect.poll(() => google.isEnabled()).toBe(true)
