@@ -4,7 +4,7 @@
 
 ### The customer's menu, cart and order, redesigned (2027-01-02)
 
-- [#PRNUM](https://github.com/kimsourly1912/nuk-cafe-admin/pull/PRNUM): one note per order and no typed name, a calmer menu, a new Your order and voucher, one empty screen, motion and 7:1 contrast (D345). One additive migration (`0077_order_note`). Not checked: a real iPhone or Android phone, a real screen reader, a real Telegram message.
+- [#484](https://github.com/kimsourly1912/nuk-cafe-admin/pull/484): one note per order and no typed name, a calmer menu, a new Your order and voucher, one empty screen, motion and 7:1 contrast (D345). One additive migration (`0077_order_note`). Not checked: a real iPhone or Android phone, a real screen reader, a real Telegram message.
 
 ### The counter: one screen on a tablet, a clean phone version (2027-01-02)
 
