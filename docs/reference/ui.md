@@ -232,6 +232,7 @@ On a wide screen an admin page's content is centered and capped, so lines stay s
 |---|---|---|
 | Lists, tables, reports, detail pages (the default) | 80rem (1280px) | nothing |
 | Settings and forms (Branch, Payments, Telegram, Sample data, the Menu item editor) | 56rem (896px) | `class="page-narrow"` on the page's `UDashboardPanel` |
+| A page whose columns fill the panel edge to edge (Print QR codes, D347) | all of it | `class="page-full"` on the page's `UDashboardPanel`, and no padding on its body |
 
 Below the cap the side padding is Nuxt UI's (16px, 24px from `sm`). The width is the panel's, so it holds beside the sidebar and the assistant panel. The customer site and the counter have their own layouts.
 

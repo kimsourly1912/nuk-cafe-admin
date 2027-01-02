@@ -206,6 +206,11 @@ html.dark[data-customer] {
   --page-gutter: max(var(--page-pad), calc((100% - var(--page-max)) / 2));
 }
 
+/* A panel whose columns fill it edge to edge (Print QR codes, D347): the title and tabs start where they do. */
+@utility page-full {
+  --page-gutter: var(--page-pad);
+}
+
 /* A row that scrolls sideways without a scrollbar (tab rows, D128): touch and trackpads scroll it,
    and the tapped tab is scrolled into view (useCenteredTab). */
 @utility scrollbar-none {

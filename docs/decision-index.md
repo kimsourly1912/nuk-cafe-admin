@@ -14,7 +14,7 @@ History lookup only; do not read the full index or decisions log at startup. Sea
 | Orders, payment and KHQR | D98–D106, D114–D115, D130–D132, D148, D156–D157, D222, D250, D257, D265, D266, D289, D307, D325, D327, D333, D335, D338, D340, D345; order note; counter orders, cash change in dollars and riel, scanned table's age, KHQR recovery, review cases, Bakong cooldown, customer order index, daily order limit, waiting guest orders |
 | Reports/Telegram/marketing | D110–D113, D157, D163–D164, D287 |
 | AI assistant | D107–D109, D254 |
-| Dining tables and QR codes | D91, D198, D328, D338, D339; printing, menu QR, names on downloads, table labels |
+| Dining tables and QR codes | D91, D198, D328, D338, D339, D347; printing, looks, Khmer font on paper, menu QR, names on downloads, table labels |
 | Operations/tests/deploy | D42, D53–D54, D83, D103, D120–D123, D133, D147, D172, D174, D175, D176, D177, D211, D212, D214, D244, D249, D251, D252, D253, D255, D256, D292, D293, D308, D309, D310, D311, D312, D313, D314, D321, D322, D325, D327, D329, D330, D331; error tracking, Sentry, source maps, backup check, photo backup, CPU limit, image sizes, photo loading order, small poster copy, page preload, menu limits, Worker placement, latency, production, CI pinning, e2e failure evidence, browser problems, hydration, Chrome DevTools MCP, bundle and Worker size, speed on a phone, lazy hydration, rate limits, cost groups, Nuxt Hints, HTML validation, domains, email, bot protection |
 | Documentation loading | D167, D295, D296, D300, D301, D302, D303, D304, D306, D320; tester docs, plans index, docs check |
 
@@ -388,10 +388,11 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D336](decisions.md#d336-google-sign-in-is-on-in-production-2027-01-01) | Google sign-in is on in production (2027-01-01) | |
 | [D337](decisions.md#d337-angders-logo-2027-01-01) | Angder's logo (2027-01-01) | |
 | [D338](decisions.md#d338-ready-for-the-first-cafe-in-cambodia-2027-01-01) | Ready for the first cafe in Cambodia (2027-01-01) | |
-| [D339](decisions.md#d339-table-qr-codes-ready-to-print-2027-01-01) | Table QR codes ready to print (2027-01-01) | |
+| [D339](decisions.md#d339-table-qr-codes-ready-to-print-2027-01-01) | Table QR codes ready to print (2027-01-01) | D347 (the look) |
 | [D340](decisions.md#d340-staff-create-orders-at-the-counter-2027-01-01) | Staff create orders at the counter: who, when and at what price; `orders.placed_by` and one hidden walk-in account per cafe (2027-01-01) | D344 (its page on a tablet), D345 (no name, one note) |
 | [D341](decisions.md#d341-the-customers-phone-screens-feel-like-a-phone-app-2027-01-01) | The customer's phone screens feel like a phone app: 48px controls, a handle on sheets, flat rows, a bottom bar and an account page (2027-01-01) | D343 (sizes, the handle, tiles, two versions of each part) |
 | [D342](decisions.md#d342-the-counter-is-fast-on-a-tablet-and-a-phone-2027-01-02) | The counter is fast on a tablet and a phone: a money keypad, two payment tabs, KHQR for the customer, short phone rows, links with words (2027-01-02) | D344 (the links, the look) |
 | [D343](decisions.md#d343-the-customers-ordering-screens-one-flow-nuxt-uis-sizes-one-layout-at-every-width-2027-01-02) | The customer's ordering screens: default sizes, one markup at every width, Your order as one page with Edit, an optional guest name, Order again on the menu, the order as a voucher (2027-01-02) | D345 (the look, no name, one note, groups) |
 | [D344](decisions.md#d344-the-counter-is-one-screen-on-a-tablet-and-a-clean-phone-version-2027-01-02) | The counter is one screen on a tablet, and a clean phone version: a rail, a strip over the menu, the open order on the right, Orders as rows, 768px at the counter only (2027-01-02) | |
 | [D345](decisions.md#d345-the-customers-menu-cart-and-order-redesigned-an-order-has-one-note-and-no-typed-name-2027-01-02) | The customer's menu, cart and order redesigned; an order has one note and no typed name (2027-01-02) | |
+| [D347](decisions.md#d347-print-qr-codes-shows-the-real-pages-with-three-looks-and-khmer-words-2027-01-02) | Print QR codes shows the real pages, with three looks and Khmer words: a desk, choices beside or under it, the device's Khmer font (2027-01-02) | |

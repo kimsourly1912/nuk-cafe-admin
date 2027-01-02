@@ -4057,6 +4057,8 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 
 ### D339: Table QR codes ready to print (2027-01-01)
 
+> **Replaced in part by D347:** how the page and its cards look. What is read, when Print is offered and what a code contains are unchanged.
+
 - **Context:** a cafe's first day needs a code on every table and one on the door. A downloaded code named no table, each was printed alone, the setup checklist didn't mention tables, and a shared menu link had no picture.
 - **Decision** (owner; changes D91, D155, D198 in the parts named):
   - **Downloads carry names:** the cafe's above the code, the table's below, black on white, file names as before. A long name is set smaller, then on more lines, broken between words and never inside a Khmer character. The code keeps its four-module border and whole-pixel modules.
@@ -4162,3 +4164,15 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **Motion and empty screens:** one curve, `transform` and `opacity` only (a folding row excepted), only fades with less motion. One `<EmptyScreen>`; its drawing is the one thing that loops ([ui.md §11](reference/ui.md#11-motion)).
 - **Alternatives:** a null `guest_name` (the limit would stop counting it); dropping `order_lines.note` (old orders would lose theirs); Nuxt's page transitions (the new screen waits for the old one, or both are in the page and the menu loses its place): the content slides with the browser's own animation once it is there.
 - **Consequences:** prices, promotions, payment, keys and refusals are as they were. Someone who scanned a table and wants pickup in the same tab has no button for it: they scan another code, or open the menu in a new tab. What a visit's end looks like is the next step.
+
+### D347: Print QR codes shows the real pages, with three looks and Khmer words (2027-01-02)
+
+- **Context:** the page was a list of checkboxes over a long strip of plain cards. The owner wanted cards fit for a table, and to see the paper while choosing.
+- **Decision** (owner; replaces D339's look):
+  - **The A4 pages lie on a grey desk**, swiped one at a time on a phone with the choices under them. From `@4xl` (896px of room in the panel, not on the screen) the choices are a column beside the desk, and each side scrolls on its own.
+  - **Three looks:** Color (first), Simple, Frame; 1, 4, 6 or 12 to a page (6 for tables, 1 for the menu's copies); a Khmer line under the English one. The device remembers these (`print-qr:choices`), never which tables: a table added later must not be missing from the next print.
+  - **The paper's colors are fixed** (`print-color-adjust: exact`), a black code on white with its four blank modules, in both color modes. A table's area is no longer on its card.
+  - **Khmer words print in the device's own Khmer font.** Main serves none today. The names are given through a CSS variable, because `@nuxt/fonts` downloads and serves every family it finds in a `font-family`.
+  - **Pages far off the screen aren't drawn** (`content-visibility: auto`), and all are on paper. It's CSS alone, so the browser's own Print command works too.
+- **Alternatives:** adding pages to the document only as they come near: the browser's own Print would miss them. Serving a Khmer font: a download for every device that already has one; worth it if a cafe's computer prints boxes, or once Menu Studio (#485) brings one.
+- **Consequences:** a computer without a Khmer font prints boxes on the Khmer line; the page on the desk shows it first, and the switch leaves the line out. No migration, no API change.
