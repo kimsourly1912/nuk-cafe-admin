@@ -58,7 +58,7 @@ describe('a channel post\'s link', () => {
     await visible(card.getByRole('button', { name: 'Add Banana Bread to order' })).click()
     await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'Review order' }).click()
     await page.waitForURL(u => u.pathname === '/c/nuk/checkout')
-    await page.getByLabel('Your name').fill('Dara')
+    await page.getByLabel('Name (optional)').fill('Dara')
     await visible(page.getByRole('button', { name: /^Place order/ })).click()
     await page.waitForURL(u => u.pathname.startsWith('/c/nuk/orders/'))
     const orderId = new URL(page.url()).pathname.split('/').pop()!

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * One line of Review order (D100, the owner's mockups): the item as the server priced it, its
- * quantity (1–20) and Remove, a note for the counter ("Add a note", at most 140 characters), and
- * what's wrong with it when it can't be ordered. A price that changed since the customer saw it is
- * shown struck through next to the new one. On phones "−" at 1 removes it, with Undo (D341).
+ * One line of Your order (D100, D343): the item as the server priced it, Edit (its choices), a note
+ * for the counter ("Add a note", at most 140 characters) and its quantity; "−" at 1 removes it, with
+ * Undo. What's wrong with it when it can't be ordered, with Edit where another choice can help. A
+ * price that changed since the customer saw it is shown struck through next to the new one.
  */
 import type { QuoteLine } from '#shared/contracts/orders'
 import { LINE_NOTE_MAX } from '#shared/contracts/order-values'
@@ -19,15 +19,19 @@ const props = defineProps<{
   /** The quote for this line is on its way: placeholders where the photo, detail and price go. */
   loading?: boolean
   disabled?: boolean
+  /** Edit was tapped and the item's choices are on their way. */
+  opening?: boolean
 }>()
 const emit = defineEmits<{
   'set-quantity': [quantity: number]
   'set-note': [note: string]
+  'edit': []
 }>()
 
-const phone = useCustomerPhone()
 const name = computed(() => props.quoted?.name ?? props.line.name)
 const problem = computed(() => props.quoted?.problem ?? null)
+/** An item that left the menu has nothing to choose. */
+const editable = computed(() => problem.value?.code !== 'ITEM_UNAVAILABLE')
 const editingNote = ref(false)
 const noteOpen = computed(() => editingNote.value || Boolean(props.line.note))
 
@@ -39,7 +43,7 @@ function updateNote(value: string) {
 
 <template>
   <li
-    class="space-y-3 py-4 max-sm:space-y-1 max-sm:py-3"
+    class="space-y-2 py-4"
     :aria-label="name"
   >
     <div class="flex gap-3">
@@ -122,50 +126,54 @@ function updateNote(value: string) {
       </div>
     </div>
 
-    <!-- The same shape as the order's line on the menu (D128): the note on the left, the trash and
-         the quantity on the right; lined up under the name, past the photo when there is one. -->
+    <!-- Lined up under the name, past the photo when there is one. -->
     <div
-      class="flex items-center justify-between gap-2"
+      class="flex flex-wrap items-center gap-x-3 gap-y-2"
       :class="{ 'ps-17': loading || quoted?.imageUrl }"
     >
       <UButton
+        v-if="editable"
+        label="Edit"
+        :color="problem ? 'primary' : 'neutral'"
+        :variant="problem ? 'outline' : 'link'"
+        :class="!problem && 'px-0'"
+        :disabled="disabled"
+        :loading="opening"
+        :aria-label="`Edit ${name}`"
+        @click="emit('edit')"
+      />
+      <UButton
         v-if="!problem && !noteOpen"
         label="Add a note"
-        :icon="phone ? undefined : 'i-lucide-notebook-pen'"
         color="neutral"
         variant="link"
-        size="sm"
         class="px-0"
         :disabled="disabled"
         @click="editingNote = true"
       />
-      <span v-else />
-      <div class="flex items-center gap-1">
-        <UButton
-          v-if="!phone || problem"
-          :label="problem ? 'Remove' : undefined"
-          icon="i-lucide-trash-2"
-          color="neutral"
-          :variant="problem ? 'outline' : 'ghost'"
-          :disabled="disabled"
-          :aria-label="`Remove ${name}`"
-          @click="emit('set-quantity', 0)"
-        />
-        <QuantityStepper
-          v-if="!problem"
-          :model-value="line.quantity"
-          :min="phone ? 0 : 1"
-          :max="MAX_LINE_QUANTITY"
-          :disabled="disabled"
-          :label="name"
-          @update:model-value="value => emit('set-quantity', value)"
-        />
-      </div>
+      <UButton
+        v-if="problem"
+        label="Remove"
+        color="neutral"
+        variant="outline"
+        :disabled="disabled"
+        :aria-label="`Remove ${name}`"
+        @click="emit('set-quantity', 0)"
+      />
+      <QuantityStepper
+        v-else
+        :model-value="line.quantity"
+        :min="0"
+        :max="MAX_LINE_QUANTITY"
+        :disabled="disabled"
+        :label="name"
+        class="ms-auto"
+        @update:model-value="value => emit('set-quantity', value)"
+      />
     </div>
 
     <div
       v-if="!problem && noteOpen"
-      :class="{ 'sm:ps-17': loading || quoted?.imageUrl }"
     >
       <UFormField
         :label="`Note for ${name}`"

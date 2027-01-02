@@ -2,12 +2,11 @@
 /**
  * The account in the customer site's header (step 5.2, D97; revised in D124).
  * - Signed out: from `lg`, "Sign in", coming back to this page afterwards; below `lg` an icon
- *   opening Sign in, Create account and Appearance (the header has no light/dark button there).
+ *   opening Sign in, Create account and Appearance (the header has no light/dark button there). Only
+ *   one of them is rendered: nobody's account is known on the server, so this part is the browser's.
  *   A guest (D156, signed in by Place order) is signed out here, with **Your orders** and **Not you?** (clears this device, D317) added.
  * - Signed in: the initials, opening the account menu (AccountMenuContent). Its Delete account
  *   opens DeleteAccountModal from here: the menu's content unmounts as it closes (D237).
- *
- * Which signed-out button shows is CSS (both are rendered).
  *
  * The account is read in the browser only, so server-rendered pages stay the same for everyone:
  * until it's known, a placeholder the size of the button (D97).
@@ -23,6 +22,7 @@ import LegalLinks from './LegalLinks.vue'
 const route = useRoute()
 const tenantPath = useTenantPath()
 const { account, guest, known, error, refresh } = useCustomerAccount()
+const { isExpanded } = useLayoutContext()
 const open = ref(false)
 const signedOutOpen = ref(false)
 
@@ -55,23 +55,25 @@ const deleteAccount = useDeleteAccountDialog()
   <template v-else-if="!account">
     <!-- A guest (D156) has orders on this device: they stay reachable without an account -->
     <UButton
-      v-if="guest"
+      v-if="guest && isExpanded"
       :to="tenantPath('/orders')"
       icon="i-lucide-receipt"
       label="Your orders"
       color="neutral"
       variant="ghost"
-      class="shrink-0 max-lg:hidden"
+      class="shrink-0"
     />
     <UButton
+      v-if="isExpanded"
       :to="signInLink"
       icon="i-lucide-circle-user"
       label="Sign in"
       color="neutral"
       variant="outline"
-      class="shrink-0 max-lg:hidden"
+      class="shrink-0"
     />
     <UPopover
+      v-else
       v-model:open="signedOutOpen"
       :content="{ align: 'end' }"
     >
@@ -79,7 +81,7 @@ const deleteAccount = useDeleteAccountDialog()
         icon="i-lucide-circle-user"
         color="neutral"
         variant="ghost"
-        class="shrink-0 lg:hidden"
+        class="shrink-0"
         aria-label="Account"
       />
       <template #content>

@@ -2,7 +2,7 @@ import { createSharedComposable, tryOnMounted, useDocumentVisibility, useInterva
 import type { PublicBranch, PublicTable } from '#shared/contracts/branches'
 import { LAST_ORDERS_MINUTES, ORDER_MAX_LINES } from '#shared/contracts/order-values'
 import type { CartLine, StoredCarts } from '../utils/cart'
-import { addLine, adoptCarts, canAddLine, cartKey, hasAccountCart, parseLines, restoreLine, setLineNote, setLineQuantity } from '../utils/cart'
+import { addLine, adoptCarts, canAddLine, cartKey, editLine, hasAccountCart, parseLines, restoreLine, setLineNote, setLineQuantity } from '../utils/cart'
 
 /**
  * The customer site's state (D93): which branch's menu, the table a QR code named, the menu, and the
@@ -256,6 +256,8 @@ export function useCart(branchId: Ref<string | undefined>) {
       }
       update(addLine(lines.value, line))
     },
+    /** Other choices for a line, from the choices sheet (D343). */
+    edit: (key: string, change: Parameters<typeof editLine>[2]) => update(editLine(lines.value, key, change)),
     setQuantity,
     removed: readonly(removed),
     undoRemove,

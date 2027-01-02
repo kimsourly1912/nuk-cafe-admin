@@ -32,7 +32,7 @@ const choices = [
       color="neutral"
       variant="ghost"
       block
-      class="justify-start phone:px-2"
+      class="justify-start"
       :ui="{ trailingIcon: 'ms-auto text-primary' }"
       @click="colorMode.preference = choice.value"
     />

@@ -19,6 +19,10 @@ export const LAST_ORDERS_MINUTES = 15
 
 /** A guest's name, as the counter shows it (D156). */
 export const GUEST_NAME_MAX = 40
+/** What an order is called when its guest gives no name, and a guest until they give one (D156, D343). Never prefilled. */
+export const UNNAMED_GUEST = 'Guest'
+/** An unpaid order is cancelled after this (D45; the expiry task is step 6.6). */
+export const PAYMENT_WINDOW_MINUTES = 30
 
 /** What promotions took off these lines, in cents (M1, D163). */
 export function savingsOf(lines: { regularUnitPriceMinor: number | null, unitPriceMinor: number | null, quantity: number }[]): number {

@@ -27,12 +27,11 @@ withDefaults(defineProps<{ fields: number, cafe?: boolean, message?: boolean, ac
         <USkeleton class="h-6 w-40" />
       </div>
       <template v-else>
-        <!-- On a customer's phone the back link is an arrow beside the title (D341). -->
-        <USkeleton class="mb-2 h-5 w-28 phone:hidden" />
-        <div :class="message ? 'flex flex-col items-center phone:pt-11' : 'phone:ps-9 phone:pt-2'">
+        <USkeleton class="mb-2 h-5 w-28" />
+        <div :class="message ? 'flex flex-col items-center' : ''">
           <USkeleton
             v-if="message"
-            class="mb-3 h-36 w-48 phone:h-27 phone:w-36"
+            class="mb-3 h-36 w-48"
           />
           <USkeleton class="h-7 w-32" />
           <USkeleton class="mt-2 h-4 w-full max-w-64" />
@@ -54,14 +53,14 @@ withDefaults(defineProps<{ fields: number, cafe?: boolean, message?: boolean, ac
         class="space-y-2"
       >
         <USkeleton class="h-4 w-20" />
-        <USkeleton class="h-8 w-full phone:h-12" />
+        <USkeleton class="h-8 w-full" />
       </div>
     </div>
     <template #footer>
       <USkeleton
         v-for="action in actions"
         :key="action"
-        class="h-8 w-full phone:h-12"
+        class="h-8 w-full"
       />
     </template>
   </TaskFrame>

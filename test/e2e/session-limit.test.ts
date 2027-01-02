@@ -17,7 +17,7 @@ const refuse = (route: Route) => route.fulfill({ status: 429, headers: { 'Retry-
 const refusal = () => new MockFailure(429, 'RATE_LIMITED', LIMITED.data.message)
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).filter({ visible: true })
-const place = (page: Page) => button(page, 'Place order · $2.25')
+const place = (page: Page) => button(page, 'Place order $2.25')
 
 /** What another tab says after an account change: this one asks who is signed in again. */
 async function askAgain(page: Page) {
@@ -34,7 +34,7 @@ async function askAgain(page: Page) {
 async function reviewOrder(page: NuxtPage) {
   await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
   await button(page, 'Add Banana Bread to order').click()
-  await expect.poll(() => page.getByRole('article', { name: 'Banana Bread', exact: true }).getByRole('textbox', { name: 'Quantity of Banana Bread' }).filter({ visible: true }).inputValue()).toBe('1')
+  await button(page, 'Change quantity of Banana Bread, 1 in order').waitFor()
   await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
   await place(page).waitFor()
 }
@@ -68,7 +68,7 @@ describe('the session check is refused for too many requests (D327)', () => {
     await askAgain(page)
     // An account is asked no name; signed out, the field would be back.
     await page.waitForTimeout(300)
-    expect(await page.getByLabel('Your name').count()).toBe(0)
+    expect(await page.getByLabel('Name (optional)').count()).toBe(0)
     expect(await place(page).isEnabled()).toBe(true)
   })
 
@@ -80,7 +80,7 @@ describe('the session check is refused for too many requests (D327)', () => {
       if (request.url().endsWith('/api/auth/sign-in/anonymous')) guests++
     })
     await reviewOrder(page)
-    await page.getByLabel('Your name').fill('Srey Neang')
+    await page.getByLabel('Name (optional)').fill('Srey Neang')
     // The check before a guest is made passes; the ones after it are refused.
     await page.route('**/api/auth/sign-in/anonymous', async (route) => {
       await page.route(SESSION, refuse)
@@ -90,7 +90,7 @@ describe('the session check is refused for too many requests (D327)', () => {
     const wait = page.getByRole('alert').filter({ hasText: /Too many requests|You can try again now/ })
     await wait.waitFor()
     expect(await page.getByText('Your session ended').count()).toBe(0)
-    expect(await page.getByLabel('Your name').inputValue()).toBe('Srey Neang')
+    expect(await page.getByLabel('Name (optional)').inputValue()).toBe('Srey Neang')
     expect(guests).toBe(1)
 
     // Still refused: no other guest either.

@@ -43,43 +43,39 @@ const message = computed(() => !!(props.icon || props.illustration))
         <AccountBrand />
         <UColorModeButton />
       </div>
-      <!-- Phones: a back arrow beside the title, so the form starts higher (D341) -->
-      <div :class="!message && 'max-sm:flex max-sm:items-start max-sm:gap-1'">
-        <UButton
-          v-if="back"
-          :to="back.to"
-          :label="back.label"
-          icon="i-lucide-arrow-left"
-          color="neutral"
-          variant="link"
-          size="sm"
-          class="-ms-2.5 mb-2 max-sm:-ms-3 max-sm:mb-0 max-sm:size-11 max-sm:shrink-0 max-sm:justify-center"
-          :ui="{ label: 'max-sm:sr-only', leadingIcon: 'max-sm:size-5' }"
+      <UButton
+        v-if="back"
+        :to="back.to"
+        :label="back.label"
+        icon="i-lucide-arrow-left"
+        color="neutral"
+        variant="link"
+        size="sm"
+        class="-ms-2.5 mb-2"
+      />
+      <div :class="message ? 'flex flex-col items-center text-center' : ''">
+        <img
+          v-if="illustration"
+          :src="illustration"
+          alt=""
+          class="mb-3 h-36 w-48"
+        >
+        <UIcon
+          v-else-if="icon"
+          :name="icon"
+          class="mb-3 size-10"
+          :class="ICON_CLASS[iconColor ?? 'primary']"
         />
-        <div :class="message ? 'flex flex-col items-center text-center' : 'max-sm:min-w-0 max-sm:flex-1 max-sm:pt-2'">
-          <img
-            v-if="illustration"
-            :src="illustration"
-            alt=""
-            class="mb-3 h-36 w-48 max-sm:h-27 max-sm:w-36"
-          >
-          <UIcon
-            v-else-if="icon"
-            :name="icon"
-            class="mb-3 size-10"
-            :class="ICON_CLASS[iconColor ?? 'primary']"
-          />
-          <h1 class="text-xl font-semibold text-highlighted">
-            {{ title }}
-          </h1>
-          <p
-            v-if="description"
-            class="mt-1 text-sm text-muted"
-          >
-            {{ description }}
-          </p>
-          <slot name="description" />
-        </div>
+        <h1 class="text-xl font-semibold text-highlighted">
+          {{ title }}
+        </h1>
+        <p
+          v-if="description"
+          class="mt-1 text-sm text-muted"
+        >
+          {{ description }}
+        </p>
+        <slot name="description" />
       </div>
     </template>
     <slot />

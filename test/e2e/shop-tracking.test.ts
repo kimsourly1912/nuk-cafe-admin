@@ -21,7 +21,7 @@ const seed = inject('shopSeed')
 const origin = new URL(url('/')).origin
 /** The page reads again every 10 s while an order is in progress. */
 const POLL = { timeout: 20_000 }
-const PREPARING = 'We\'re making your order. We\'ll show it here when it\'s ready.'
+const PREPARING = 'We\'ll show it here when it\'s ready.'
 
 /** Signs in through Better Auth over HTTP; returns the session cookie. */
 async function apiSignIn(account: { email: string, password: string }) {
@@ -68,7 +68,7 @@ async function sql(statement: string, args: (string | number)[] = []) {
 
 const number = (order: Order) => String(order.pickupNumber).padStart(3, '0')
 const visible = (locator: ReturnType<Page['getByRole']>) => locator.filter({ visible: true })
-const button = (page: Page, name: string) => visible(page.getByRole('button', { name, exact: true }))
+const button = (page: Page, name: string | RegExp) => visible(page.getByRole('button', { name, exact: typeof name === 'string' }))
 
 /** A page signed in as `customer` (through the sign-in page), at `path`. */
 async function signedIn(customer: SeedCustomer, path: string, width = 1440, prepare?: (page: Page) => Promise<void>) {
@@ -94,8 +94,8 @@ describe('following an order', () => {
     const { page, problems } = await signedIn(seed.customers.followerA, `/c/nuk/orders/${order.id}`, 1440, page => page.clock.install({ time: new Date(Date.now() + 40 * 60_000) }))
 
     await page.getByRole('heading', { name: `Your number ${number(order)}` }).waitFor()
-    await expect.poll(() => page.getByText('Waiting for payment', { exact: true }).isVisible()).toBe(true)
-    await expect.poll(() => page.getByText(/^Pay at the counter by \d{1,2}:\d{2} [AP]M$/).isVisible()).toBe(true)
+    await expect.poll(() => page.getByText(/^Pay \$\d+\.\d{2} at the counter$/).isVisible()).toBe(true)
+    await expect.poll(() => page.getByText(/^Pay at the counter by \d{1,2}:\d{2} [AP]M, or the order is cancelled\.$/).isVisible()).toBe(true)
     await expect.poll(() => page.getByText(/^(29|30) min left/).isVisible()).toBe(true)
     await expect.poll(() => page.getByText('“Warm please”').isVisible()).toBe(true)
     expect(await button(page, 'Cancel order').isVisible()).toBe(true)
@@ -116,10 +116,9 @@ describe('following an order', () => {
     await expect.poll(() => page.title()).toBe('Your order · NUK Cafe')
 
     await button(page, 'Order again').click()
-    await page.waitForURL(u => u.pathname === '/c/nuk')
+    await page.waitForURL(u => u.pathname === '/c/nuk/checkout')
     await expect.poll(() => page.getByText('Added 2 items to your order').first().isVisible()).toBe(true)
-    const panel = page.getByRole('complementary', { name: 'Your order' })
-    await expect.poll(() => panel.getByText('Banana Bread', { exact: true }).isVisible()).toBe(true)
+    await page.getByRole('listitem', { name: 'Banana Bread' }).waitFor()
     expect(problems).toEqual([])
   })
 
@@ -130,13 +129,13 @@ describe('following an order', () => {
     await counter(order, 'complete', 3)
     const { page, problems } = await signedIn(seed.customers.followerA, `/c/nuk/orders/${order.id}`)
     await page.goto(url(`/table/${seed.closedTableToken}`), { waitUntil: 'hydration' })
-    await button(page, 'Order type: Table K01').waitFor()
+    await button(page, /^Table K01 · /).waitFor()
     await page.goto(url(`/c/nuk/orders/${order.id}`), { waitUntil: 'hydration' })
 
     await button(page, 'Order again').click()
     await page.waitForURL(u => u.pathname === '/c/nuk')
     // The scanned table still decides the menu (D141), and its order got nothing.
-    await button(page, 'Order type: Table K01').waitFor()
+    await button(page, /^Table K01 · /).waitFor()
     await page.getByText('Added 2 items to your order at Riverside', { exact: true }).first().waitFor({ timeout: 5000 })
     await page.getByText('This menu is for Table K01 at Zeta Kiosk.', { exact: false }).first().waitFor()
     const carts = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('nuk-cafe:cart') ?? '{}')))
@@ -158,14 +157,14 @@ describe('following an order', () => {
     await counter(order, 'complete', 3)
     const { page } = await signedIn(seed.customers.followerA, `/c/nuk/orders/${order.id}`)
     await page.goto(url(`/table/${seed.openTableToken}`), { waitUntil: 'hydration' })
-    await button(page, 'Order type: Table T01').waitFor()
+    await button(page, /^Table T01 · /).waitFor()
     await page.goto(url(`/c/nuk/orders/${order.id}`), { waitUntil: 'hydration' })
     await button(page, 'Order again').click()
-    await page.waitForURL(u => u.pathname === '/c/nuk')
+    await page.waitForURL(u => u.pathname === '/c/nuk/checkout')
     await page.getByText('Added 2 items to your order', { exact: true }).first().waitFor()
-    await button(page, 'Order type: Table T01').waitFor()
-    expect(await button(page, 'Switch to pickup').count()).toBe(0)
-    await page.getByRole('complementary', { name: 'Your order' }).getByText('Banana Bread', { exact: true }).waitFor()
+    await page.getByText('Dine-in · Table T01').waitFor()
+    expect(await page.getByText('This menu is for', { exact: false }).count()).toBe(0)
+    await page.getByRole('listitem', { name: 'Banana Bread' }).waitFor()
   })
 
   it('Order again counts only the items that fit in the cart', async () => {
@@ -186,10 +185,10 @@ describe('following an order', () => {
     })
 
     await button(page, 'Order again').click()
-    await page.waitForURL(u => u.pathname === '/c/nuk')
+    await page.waitForURL(u => u.pathname === '/c/nuk/checkout')
     await page.getByText('Added 1 item to your order', { exact: true }).waitFor()
     await page.getByText('1 item couldn\'t fit in your order.', { exact: true }).waitFor()
-    const quantity = page.getByRole('complementary', { name: 'Your order' }).getByRole('textbox', { name: 'Quantity of Banana Bread' })
+    const quantity = page.getByRole('list', { name: 'Your order' }).getByRole('textbox', { name: 'Quantity of Banana Bread' })
     await expect.poll(() => quantity.inputValue()).toBe('20')
 
     await page.goto(url(path), { waitUntil: 'hydration' })
@@ -215,9 +214,8 @@ describe('following an order', () => {
       })
     })
     await button(page, 'Order again').click()
-    await page.waitForURL(u => u.pathname === '/c/nuk')
-    const panel = page.getByRole('complementary', { name: 'Your order' })
-    await expect.poll(() => panel.getByLabel('Note for Banana Bread').count()).toBe(2)
+    await page.waitForURL(u => u.pathname === '/c/nuk/checkout')
+    await expect.poll(() => page.getByLabel('Note for Banana Bread').count()).toBe(2)
     await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
     const notes = page.getByLabel('Note for Banana Bread')
     await expect.poll(() => notes.first().inputValue()).toBe('Keep cold')
@@ -226,7 +224,7 @@ describe('following an order', () => {
     await rows.first().getByText('$2.25', { exact: true }).waitFor()
     await rows.last().getByText('$4.50', { exact: true }).waitFor()
     const placed = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/c/nuk/shop/orders')
-    await button(page, 'Place order · $6.75').click()
+    await button(page, 'Place order $6.75').click()
     const saved = await (await placed).json() as Order
     expect(saved.lines.map(l => [l.quantity, l.note])).toEqual([[1, 'Keep cold'], [2, 'Warm please']])
     await page.waitForURL(u => u.pathname.startsWith('/c/nuk/orders/'))
@@ -265,7 +263,7 @@ describe('following an order', () => {
     await page.getByText('No items added to your order', { exact: true }).waitFor()
     await page.getByText('Choose add-ons again for Banana Bread.', { exact: true }).waitFor()
     expect(new URL(page.url()).pathname).toBe(path)
-    await page.getByRole('link', { name: 'Back to the menu', exact: true }).click()
+    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
     await page.getByRole('article', { name: 'Banana Bread', exact: true }).getByRole('button', { name: 'Add Banana Bread to order' }).filter({ visible: true }).waitFor()
   })
 
@@ -279,7 +277,6 @@ describe('following an order', () => {
 
     const { page, problems } = await signedIn(seed.customers.followerD, `/c/nuk/orders/${order.id}`, 390)
     await expect.poll(() => page.getByText(/^Picked up at /).isVisible()).toBe(true)
-    expect(await page.getByText('Completed', { exact: true }).isVisible()).toBe(true)
     await expect.poll(() => page.getByText(/^\$\d+\.\d{2} refunded by KHQR$/).isVisible()).toBe(true)
     expect(await page.getByText(/^The cafe returned your payment on \d{1,2} \w{3}, \d{1,2}:\d{2} [AP]M\.$/).isVisible()).toBe(true)
     expect(await page.getByText('Thanks for ordering. Enjoy!').count()).toBe(0)
@@ -318,7 +315,7 @@ describe('following an order', () => {
     await sheet.getByRole('button', { name: 'Cancel order' }).click()
 
     await expect.poll(() => page.getByText('You cancelled this order').isVisible()).toBe(true)
-    await expect.poll(() => page.getByText('Cancelled', { exact: true }).first().isVisible()).toBe(true)
+    await expect.poll(() => page.getByText(/Cancelled at \d/).isVisible()).toBe(true)
     expect(await page.getByRole('list', { name: 'Progress' }).count()).toBe(0)
 
     await page.goto(url('/c/nuk/orders'), { waitUntil: 'hydration' })
@@ -420,7 +417,7 @@ describe('a Telegram message when it\'s ready (D157)', () => {
 
     const { page } = await signedIn(seed.customers.followerB, `/c/nuk/orders/${order.id}`)
     await page.getByRole('heading', { name: `Your number ${number(order)}` }).waitFor()
-    await page.getByText('Waiting for payment', { exact: true }).waitFor()
+    await page.getByText(/^Pay \$\d+\.\d{2} at the counter$/).waitFor()
     expect(await page.getByText('Get a message when it\'s ready').count()).toBe(0)
   })
 
@@ -550,14 +547,13 @@ describe('finding an order again', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(url('/c/nuk/orders'), { waitUntil: 'hydration' })
 
-    // On a phone the top bar names the page (D341); from `sm` the sign-in card's title does.
-    await page.getByRole('heading', { level: 1, name: 'Your orders', exact: true }).waitFor()
-    await page.getByRole('heading', { level: 2, name: 'Sign in to view your orders' }).waitFor()
-    // The bottom bar leads back to the menu (D341); from `sm` the page has its own link.
-    expect(await page.getByRole('link', { name: 'Menu', exact: true }).getAttribute('href')).toBe('/c/nuk')
-    await page.setViewportSize({ width: 1180, height: 820 })
-    await page.getByRole('link', { name: 'Back to menu' }).waitFor()
-    expect(await page.getByRole('link', { name: 'Back to menu' }).getAttribute('href')).toBe('/c/nuk')
+    // The same page at every width (D343).
+    for (const width of [390, 1180]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.getByRole('heading', { level: 1, name: 'Your orders', exact: true }).waitFor()
+      await page.getByRole('heading', { level: 2, name: 'Sign in to view your orders' }).waitFor()
+      expect(await page.getByRole('link', { name: 'Back to the menu' }).getAttribute('href')).toBe('/c/nuk')
+    }
 
     await visible(page.getByRole('link', { name: 'Sign in', exact: true })).last().click()
     await page.waitForURL(u => u.pathname === '/sign-in' && u.searchParams.get('redirect') === '/c/nuk/orders')

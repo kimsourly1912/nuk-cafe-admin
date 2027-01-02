@@ -3,9 +3,7 @@ import { createPage, getBrowser, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it } from 'vitest'
 import type { PublicMenu, PublicMenuItem } from '#shared/contracts/public-menu'
 import { clientHeaders } from './support/client-address'
-import { allowBrowserProblems } from './support/browser-problems'
-import { builtFile } from './support/built-files'
-import { setupE2e, toast } from './support/mock-api'
+import { setupE2e } from './support/mock-api'
 import { sharedAs } from './support/share'
 
 await setupE2e()
@@ -36,7 +34,7 @@ async function open(width = 1440, path = '/c/nuk') {
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
 const card = (page: Page, name: string) => page.getByRole('article', { name, exact: true })
 const visible = (locator: ReturnType<Page['getByRole']>) => locator.filter({ visible: true })
-const tab = (page: Page, name: string) => page.getByRole('navigation', { name: 'Categories' }).getByRole('button', { name, exact: true })
+const tab = (page: Page, name: string) => page.getByRole('navigation', { name: 'Categories' }).getByRole('button', { name: new RegExp(`^${name} \\d+ items?$`) })
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Your order' })
 const dialog = (page: Page) => page.getByRole('dialog')
 
@@ -167,10 +165,11 @@ describe('the customer menu', () => {
     await expect.poll(() => tree.getByRole('button', { name: /^Milk Tea/ }).getAttribute('aria-current')).toBe('true')
   })
 
-  it('adds an item with nothing to choose in one tap; the slot becomes a stepper; the panel totals it', async () => {
+  it('adds an item with nothing to choose in one tap; the button counts it and opens − n +; the panel totals it', async () => {
     const { page } = await open()
     const bread = card(page, 'Banana Bread')
     await visible(bread.getByRole('button', { name: 'Add Banana Bread to order' })).click()
+    await bread.getByRole('button', { name: 'Change quantity of Banana Bread, 1 in order' }).click()
     await visible(bread.getByRole('button', { name: 'Increase quantity of Banana Bread' })).click()
     await panel(page).getByText('$4.50').first().waitFor()
     await visible(bread.getByRole('button', { name: 'Decrease quantity of Banana Bread' })).click()
@@ -184,10 +183,12 @@ describe('the customer menu', () => {
     const bread = card(page, 'Banana Bread')
     const add = visible(bread.getByRole('button', { name: 'Add Banana Bread to order' }))
     await add.click()
+    await bread.getByRole('button', { name: 'Change quantity of Banana Bread, 1 in order' }).click()
     await visible(bread.getByRole('button', { name: 'Increase quantity of Banana Bread' })).click()
     await panel(page).getByRole('button', { name: 'Add a note' }).click()
     await panel(page).getByLabel('Note for Banana Bread').fill('Warm')
     await add.click()
+    await bread.getByRole('button', { name: 'Change quantity of Banana Bread, 1 in order' }).click()
     const field = visible(bread.getByRole('textbox', { name: 'Quantity of Banana Bread' }))
     for (const value of ['0.5', '2x', '1e1', '-1']) {
       await field.fill(value)
@@ -211,12 +212,12 @@ describe('the customer menu', () => {
       await dialog(page).getByRole('radio', { name: /Oat milk/ }).click()
     }
     const field = dialog(page).getByRole('textbox', { name: 'Quantity of Latte' })
-    const add = dialog(page).getByRole('button', { name: /^Add to order/ })
+    const add = dialog(page).getByRole('button', { name: /^Add \$/ })
     await choose()
     await field.fill('19')
     await field.press('Enter')
     await add.click()
-    await visible(latte.getByText('19 in order')).waitFor()
+    await latte.getByRole('button', { name: 'Customize Latte, 19 in order' }).waitFor()
     await choose()
     await dialog(page).getByText('You can add up to 1 more of this choice.').waitFor()
     await dialog(page).getByRole('button', { name: 'Increase quantity of Latte' }).click()
@@ -227,7 +228,7 @@ describe('the customer menu', () => {
     await shot.click()
     await dialog(page).getByRole('button', { name: 'Decrease quantity of Latte' }).click()
     await add.click()
-    await visible(latte.getByText('20 in order')).waitFor()
+    await latte.getByRole('button', { name: 'Customize Latte, 20 in order' }).waitFor()
     await choose()
     expect(await dialog(page).getByRole('button', { name: 'Limit reached' }).isDisabled()).toBe(true)
   })
@@ -244,9 +245,9 @@ describe('the customer menu', () => {
     await dialog(page).getByRole('checkbox', { name: /Extra shot/ }).click()
     await dialog(page).getByRole('button', { name: 'Increase quantity of Latte' }).click()
     // Latte $2.50 + Large $0.50 + Iced $0.25 + Oat milk $0.50 + Extra shot $0.50 = $4.25, two of them.
-    await dialog(page).getByRole('button', { name: 'Add to order · $8.50' }).click()
+    await dialog(page).getByRole('button', { name: 'Add $8.50' }).click()
     await expect.poll(() => dialog(page).count()).toBe(0)
-    await visible(latte.getByText('2 in order')).waitFor()
+    await latte.getByRole('button', { name: 'Customize Latte, 2 in order' }).waitFor()
     await panel(page).getByText('Large, Iced · Oat milk, Extra shot').waitFor()
   })
 
@@ -313,7 +314,7 @@ describe('the customer menu', () => {
     await dialog(page).getByText(/Some add-ons are no longer available/).waitFor()
     expect(await syrup('Vanilla').isChecked()).toBe(true)
     await syrup('Hazelnut').click()
-    await dialog(page).getByRole('button', { name: /^Add to order/ }).click()
+    await dialog(page).getByRole('button', { name: /^Add \$/ }).click()
     for (const extra of ['Oat milk', 'Vanilla', 'Hazelnut']) await panel(page).getByText(extra, { exact: false }).waitFor()
     limit = 1
     await page.clock.runFor('01:01')
@@ -327,7 +328,10 @@ describe('the customer menu', () => {
 
   it('shows a sold-out item as sold out, not orderable', async () => {
     const { page } = await open()
-    expect(await visible(card(page, 'Cheese Foam Cold Brew').getByRole('button', { name: 'Sold out' })).isDisabled()).toBe(true)
+    const brew = card(page, 'Cheese Foam Cold Brew')
+    await brew.getByText('Sold out', { exact: true }).waitFor()
+    // Only its name opens it.
+    expect(await brew.getByRole('button').allTextContents()).toEqual([expect.stringContaining('Cheese Foam Cold Brew')])
   })
 
   it('can choose an in-stock version that differs in both options', async () => {
@@ -361,7 +365,7 @@ describe('the customer menu', () => {
         expect(await radio('Iced').isEnabled()).toBe(true)
         await radio('Large').click()
         expect(await radio('Iced').isChecked()).toBe(true)
-        await choices.getByRole('button', { name: /^Add to order/ }).click()
+        await choices.getByRole('button', { name: /^Add \$/ }).click()
         await panel(page).getByText('Large, Iced', { exact: true }).waitFor()
       }
       finally {
@@ -378,7 +382,7 @@ describe('the customer menu', () => {
     const { page, problems } = await open()
     await visible(card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' })).click()
     await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
-    await expect.poll(() => visible(card(page, 'Banana Bread').getByRole('textbox', { name: 'Quantity of Banana Bread' })).inputValue()).toBe('1')
+    await card(page, 'Banana Bread').getByRole('button', { name: 'Change quantity of Banana Bread, 1 in order' }).waitFor()
     expect(problems).toEqual([])
   })
 
@@ -512,7 +516,7 @@ describe('the customer menu', () => {
   })
 })
 
-describe('the order beside the menu and in its drawer (D124)', () => {
+describe('the order beside the menu (D124)', () => {
   it('a long order keeps its title and "Review order" on screen: only the lines scroll', async () => {
     const page = await openWithLongOrder(1440)
     await panel(page).getByText('12 items').waitFor()
@@ -698,38 +702,11 @@ describe('the order beside the menu and in its drawer (D124)', () => {
     await panel(page).getByText('Your order is empty').waitFor()
     expect(await panel(page).getByRole('button', { name: 'Clear order' }).count()).toBe(0)
   })
-
-  it('on a phone, the sheet keeps its title and "Review order" while the lines scroll', async () => {
-    const page = await openWithLongOrder(390)
-    await page.getByRole('toolbar', { name: 'Your order' }).getByRole('button', { name: 'View order' }).click()
-    const sheet = dialog(page)
-    await sheet.getByText('12 items').waitFor()
-    const body = sheet.locator('[data-slot="body"]').first()
-    expect(await body.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
-    await body.evaluate(element => element.scrollTo({ top: element.scrollHeight }))
-    // Polled: the sheet slides up when it opens.
-    await expect.poll(() => onScreen(page, sheet.getByRole('link', { name: 'Review order' }))).toBe(true)
-    expect(await onScreen(page, sheet.getByRole('heading', { name: 'Your order' }))).toBe(true)
-  })
-
-  it('on a tablet, the order opens from the right, the full height', async () => {
-    const page = await openWithLongOrder(768, 1024)
-    await page.getByRole('toolbar', { name: 'Your order' }).getByRole('button', { name: 'View order' }).click()
-    await dialog(page).getByText('12 items').waitFor()
-    // Wait for the slide-in to end before measuring.
-    await expect.poll(async () => Math.round((await dialog(page).boundingBox())!.x + (await dialog(page).boundingBox())!.width)).toBe(768)
-    const box = (await dialog(page).boundingBox())!
-    expect(box.height).toBeGreaterThan(1000)
-    expect(await onScreen(page, dialog(page).getByRole('link', { name: 'Review order' }))).toBe(true)
-    // The lines scroll at the drawer's edge: their scrollbar isn't inset by the drawer's padding.
-    const lines = (await dialog(page).locator('[data-slot="body"]').first().boundingBox())!
-    expect(Math.round(lines.x + lines.width)).toBe(768)
-  })
 })
 
 describe('the header at every width (D124)', () => {
   it('fits without scrolling sideways, from 320 px to desktop', async () => {
-    for (const width of [320, 390, 768, 1024, 1440]) {
+    for (const width of [320, 390, 640, 768, 1024, 1440]) {
       const { page } = await open(width)
       expect(await noSidewaysScroll(page), `at ${width} px`).toBe(true)
       await page.close()
@@ -759,25 +736,6 @@ describe('the header at every width (D124)', () => {
 })
 
 describe('the customer menu on a phone', () => {
-  it('says so when the order\'s file can\'t be downloaded, and the next tap opens it (D313)', async () => {
-    allowBrowserProblems(/OrderDrawer|Failed to load resource|_nuxt/)
-    const file = builtFile('features/menu/components/OrderDrawer.vue')
-    const page = await createPage()
-    await page.route(`**${file}`, route => route.abort('connectionfailed'))
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
-    await visible(card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' })).click()
-    const view = page.getByRole('button', { name: 'View order' })
-    await view.click()
-    await toast(page, 'Could not open your order').waitFor()
-    expect(await dialog(page).count()).toBe(0)
-
-    await page.unroute(`**${file}`)
-    await view.click()
-    await dialog(page).getByRole('list', { name: 'Items in your order' }).getByText('Banana Bread').first().waitFor()
-    await page.close()
-  })
-
   it('a card far below the screen shows the stored order once near, and takes a tap that arrives before it is ready, once (D313)', async () => {
     const menu = await (await fetch(url(`/api/c/nuk/public/menu?branchId=${seed.openBranchId}`))).json() as PublicMenu
     const simple = menu.categories.flatMap(c => [...c.items, ...c.categories.flatMap(sub => sub.items)])
@@ -810,15 +768,17 @@ describe('the customer menu on a phone', () => {
     await visible(card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' })).click()
     const bar = page.getByRole('toolbar', { name: 'Your order' })
     await visible(bar.getByText('1 item')).waitFor()
-    await bar.getByRole('button', { name: 'View order' }).click()
-    await dialog(page).getByText('$2.25').first().waitFor()
+    await bar.getByRole('link', { name: /View order/ }).click()
+    await page.waitForURL(u => u.pathname === '/c/nuk/checkout')
+    await page.getByRole('button', { name: 'Place order $2.25' }).waitFor()
   })
 
-  it('the icon button opens the categories sheet; choosing closes it and scrolls there', async () => {
+  it('the icon button lists the categories; choosing closes the list and scrolls there', async () => {
     const { page } = await open(390)
     await visible(page.getByRole('button', { name: 'All categories' })).click()
-    await dialog(page).getByRole('button', { name: /^Frappé/ }).click()
-    await expect.poll(() => dialog(page).count()).toBe(0)
+    const tree = page.getByRole('list', { name: 'All categories' })
+    await tree.getByRole('button', { name: /^Frappé/ }).click()
+    await expect.poll(() => tree.isVisible()).toBe(false)
     await expect.poll(() => tab(page, 'Frappé').getAttribute('aria-current')).toBe('true')
     await expect.poll(() => inViewBelowHeader(page, 'Frappé')).toBe(true)
   })
@@ -837,17 +797,17 @@ describe('branches and table QR codes', () => {
   it('a scanned table orders for that table, until switched to pickup', async () => {
     const { page } = await open(1440, `/table/${seed.openTableToken}`)
     expect(new URL(page.url()).pathname).toBe('/c/nuk')
-    await page.getByRole('button', { name: 'Order type: Table T01' }).click()
+    await page.getByRole('button', { name: /^Table T01 · / }).click()
     await page.getByRole('button', { name: 'Switch to pickup' }).click()
-    await page.getByRole('button', { name: 'Order type: Pickup' }).waitFor()
+    await page.getByRole('button', { name: /^Pickup · / }).waitFor()
   })
 
-  it('a table at a closed branch shows its menu, closed: one warning, adding disabled', async () => {
+  it('a table at a closed branch shows its menu, closed: one warning, nothing to add with', async () => {
     const { page } = await open(1440, `/table/${seed.closedTableToken}`)
     await page.getByText('Zeta Kiosk', { exact: false }).filter({ visible: true }).first().waitFor()
     await page.getByText('Closed now', { exact: true }).waitFor()
     await page.getByText('Online ordering isn\'t available right now.').waitFor()
-    expect(await visible(card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' })).isDisabled()).toBe(true)
+    expect(await card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' }).count()).toBe(0)
   })
 
   it('a QR code that doesn\'t work says so, with no link into a guessed cafe (D221)', async () => {

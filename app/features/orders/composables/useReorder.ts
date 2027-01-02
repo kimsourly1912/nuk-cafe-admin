@@ -3,9 +3,9 @@ import { useOrderAgain } from '~/features/menu'
 import { tableName } from '../utils/order'
 
 /**
- * Order again (D114), from the order's page and from a row of Your orders (D341, which first reads the
- * order's lines): what's still sold goes into the order in this browser, a message says what didn't,
- * and the menu opens. `reordering` is the order it's working on.
+ * Order again (D114), from the order's page, a row of Your orders and the menu's last order (which
+ * first read the order's lines): what's still sold goes into the order in this browser, a message
+ * says what didn't, and Your order opens (D343). `reordering` is the order it's working on.
  */
 export function useReorder() {
   const { orderAgain, switchToPickup } = useOrderAgain()
@@ -49,7 +49,8 @@ export function useReorder() {
         icon: 'i-lucide-shopping-bag',
         ...(table && { actions: [{ label: 'Switch to pickup', color: 'neutral', variant: 'outline', onClick: switchToPickup }], duration: 10_000 }),
       })
-      if (result.added) await navigateTo(tenantPath('/'))
+      // With a table elsewhere, Your order would open empty: the menu explains it better.
+      if (result.added) await navigateTo(tenantPath(table ? '/' : '/checkout'))
     }
     catch (error) {
       notify.error('Couldn\'t load the menu', error)

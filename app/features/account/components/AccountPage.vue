@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * `/account` in a cafe (D341): on a phone, the page behind the bottom bar's Account, with what the
- * header's account menu has on wider screens, as flat rows. Signed in: who, Your cafe request, the
+ * `/account` in a cafe (D341): the page behind a phone's bottom bar, with what the header's account
+ * menu has on wider screens, as flat rows; the same page at every width. Signed in: who, Your cafe request, the
  * workspaces, Appearance, the legal pages, Sign out, and Delete account apart at the end. Signed
  * out: Sign in, Create account, Appearance, the legal pages; for a guest (D156) also "Not you?".
  * Browser only (`routeRules`): it's one person's.
@@ -24,23 +24,11 @@ useSeoMeta({ robots: 'noindex' })
 
 <template>
   <div class="min-h-dvh">
-    <PhoneTopBar title="Account" />
-    <main class="mx-auto max-w-lg px-4 py-4 sm:py-10">
-      <div class="mb-4 max-sm:hidden">
-        <UButton
-          v-if="!paused"
-          :to="tenantPath('/')"
-          label="Back to the menu"
-          icon="i-lucide-arrow-left"
-          color="neutral"
-          variant="link"
-          class="-ms-2.5"
-        />
-        <h1 class="mt-1 text-2xl font-semibold text-highlighted">
-          Account
-        </h1>
-      </div>
-
+    <CustomerHeader
+      title="Account"
+      :back="paused ? undefined : { label: 'Back to the menu', to: tenantPath('/') }"
+    />
+    <main class="mx-auto max-w-lg px-4 py-4">
       <ApiErrorAlert
         v-if="error && !known"
         :error="error"

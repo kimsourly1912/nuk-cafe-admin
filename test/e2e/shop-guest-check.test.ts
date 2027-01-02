@@ -28,14 +28,14 @@ window.turnstile = {
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).filter({ visible: true })
 const check = (page: Page) => page.getByRole('dialog', { name: 'Browser check' })
-const place = (page: Page) => button(page, 'Place order · $2.25')
+const place = (page: Page) => button(page, 'Place order $2.25')
 
 /** Review order with one Banana Bread, the browser check turned on. */
 async function reviewOrder(page: NuxtPage) {
   await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
   const card = page.getByRole('article', { name: 'Banana Bread', exact: true })
   await button(page, 'Add Banana Bread to order').click()
-  await expect.poll(() => card.getByRole('textbox', { name: 'Quantity of Banana Bread' }).filter({ visible: true }).inputValue()).toBe('1')
+  await card.getByRole('button', { name: 'Change quantity of Banana Bread, 1 in order' }).waitFor()
   await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
   await place(page).waitFor()
 }
@@ -61,7 +61,7 @@ async function visitor() {
 
 async function expectKept(page: Page, name: string) {
   await place(page).waitFor()
-  expect(await page.getByLabel('Your name').inputValue()).toBe(name)
+  expect(await page.getByLabel('Name (optional)').inputValue()).toBe(name)
   await page.getByText('Banana Bread').first().waitFor()
 }
 
@@ -69,7 +69,7 @@ describe('the browser check when Place order makes a new guest', () => {
   it('cancelled: nothing is sent and the items and name stay; done: the order is placed, and the next one asks nothing', async () => {
     const { page, sent } = await visitor()
     await reviewOrder(page)
-    await page.getByLabel('Your name').fill('Srey Neang')
+    await page.getByLabel('Name (optional)').fill('Srey Neang')
     await place(page).click()
     await check(page).getByRole('button', { name: 'Cancel', exact: true }).click()
     await page.getByText('Your order wasn\'t placed: the browser check wasn\'t finished. Your items and name are still here.').waitFor()
@@ -97,7 +97,7 @@ describe('the browser check when Place order makes a new guest', () => {
     const { page, sent, script } = await visitor()
     script.blocked = true
     await reviewOrder(page)
-    await page.getByLabel('Your name').fill('Bopha')
+    await page.getByLabel('Name (optional)').fill('Bopha')
     await place(page).click()
     await check(page).getByText('Couldn\'t complete the browser check', { exact: true }).waitFor()
     await check(page).getByText('Your items and name are kept. Check your connection and try again, or order at the counter.').waitFor()
@@ -115,7 +115,7 @@ describe('the browser check when Place order makes a new guest', () => {
     const { page, sent } = await visitor()
     await page.route('**/api/auth/sign-in/anonymous', route => route.fulfill({ status: 403, json: { code: 'HUMAN_CHECK_FAILED', message: 'Verification failed.' } }), { times: 1 })
     await reviewOrder(page)
-    await page.getByLabel('Your name').fill('Dina')
+    await page.getByLabel('Name (optional)').fill('Dina')
     await place(page).click()
     await button(page, 'Complete test check').click()
     await page.getByText(/Your order wasn't placed: the browser check didn't work\./).waitFor()

@@ -9,8 +9,6 @@
  * CSS only (one card, restyled below `sm`), so a server-rendered page and the browser agree (D95).
  * The layout gives it the height: a flex parent at least the screen tall (`auth`, `account`).
  *
- * On a customer's phone (D341, `phone:`) the three parts are one plain surface, without lines.
- *
  * The submit button lives in the footer, outside the form: give the `UForm` an `id` and the button
  * `form="<id>"`, so Enter still submits.
  *
@@ -47,8 +45,8 @@ const ASIDE_MIN_HEIGHT = { tall: 'sm:min-h-160', taller: 'sm:min-h-188' } as con
     </div>
     <!-- The panel and this card are one card: the outer box draws its ring and corners. -->
     <UCard
-      class="flex min-w-0 flex-1 flex-col rounded-none ring-0 phone:divide-y-0"
-      :ui="{ header: 'phone:bg-transparent phone:pb-0', body: 'flex-1', footer: 'space-y-2 max-sm:pb-[max(env(safe-area-inset-bottom),1rem)]' }"
+      class="flex min-w-0 flex-1 flex-col rounded-none ring-0"
+      :ui="{ body: 'flex-1', footer: 'space-y-2 max-sm:pb-[max(env(safe-area-inset-bottom),1rem)]' }"
     >
       <template
         v-if="$slots.header"
@@ -67,9 +65,9 @@ const ASIDE_MIN_HEIGHT = { tall: 'sm:min-h-160', taller: 'sm:min-h-188' } as con
   </div>
   <UCard
     v-else
-    class="w-full max-sm:flex max-sm:flex-1 max-sm:flex-col max-sm:rounded-none max-sm:ring-0 phone:divide-y-0"
+    class="w-full max-sm:flex max-sm:flex-1 max-sm:flex-col max-sm:rounded-none max-sm:ring-0"
     :class="wide ? 'sm:max-w-3xl' : 'sm:max-w-sm'"
-    :ui="{ header: 'phone:bg-transparent phone:pb-0', body: 'max-sm:flex-1', footer: 'space-y-2 max-sm:pb-[max(env(safe-area-inset-bottom),1rem)]' }"
+    :ui="{ body: 'max-sm:flex-1', footer: 'space-y-2 max-sm:pb-[max(env(safe-area-inset-bottom),1rem)]' }"
   >
     <template
       v-if="$slots.header"

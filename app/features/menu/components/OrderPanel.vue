@@ -3,7 +3,7 @@
  * The order before checkout beside the menu, from `lg` (D93): the title with the item count, the
  * order type and "Clear order"; the lines; the subtotal and "Review order". At most as tall as the
  * screen below the header: the title and the totals stay in view, only the lines scroll (D124).
- * Below `lg` the same parts sit in the order drawer's header, body and footer (`MenuPage`).
+ * Below `lg` the bottom bar opens Your order directly (`MenuPage`, D343).
  */
 import type { ResolvedCart } from '../utils/cart'
 import OrderActions from './OrderActions.vue'

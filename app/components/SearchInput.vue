@@ -30,7 +30,7 @@ function apply() {
 }
 
 // Actions that consume the filter immediately can commit pending input before reading it.
-defineExpose({ apply })
+defineExpose({ apply, focus: () => input.value?.inputRef?.focus() })
 
 watchDebounced(text, apply, { debounce: props.delay })
 

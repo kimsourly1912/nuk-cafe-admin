@@ -897,6 +897,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 
 ### D100: Review order and the order placed (step 6.2b, the pages), 2026-09-29
 
+- **Partly replaced by D343 (2027-01-02):** the page is "Your order", one column at every width, and also takes the order sheet's place; the order page is a voucher. Quotes, price changes, the key, refusals and the table rules stay.
 - **Context:** the customer's side of placing an order (D99's `POST /api/shop/orders`), from the owner's reviewed mockups (frames 5, 8 and 9 as the base; the owner's answers: the gates as a dialog, a price change shown on the same page, the order page with only "Back to the menu"). Mockups are layout references; Nuxt UI decides styling (D74).
 - **Decision:**
   - **`/checkout`, Review order** (`app/features/menu/`: it reads the menu's order in this browser): the order type (pickup at the branch as soon as possible, or dine-in at the table a QR code named, with Switch to pickup), the lines (quantity 1–20, Remove, "Add a note" up to 140 characters), and the summary beside them from `lg` or a `BottomActionBar` below with the total and "Place order · $x". Prices come only from the server's quote; a note isn't sent to the quote (it never changes a price), so typing doesn't ask again.
@@ -1433,6 +1434,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 
 ### D124: The customer menu revised: the header at every width, the order always in reach, staff links (step 10.9), 2026-10-01
 
+- **Partly replaced by D343 (2027-01-02):** the order sheet below `lg` is gone (View order opens Your order), the item card and the tabs are new, and so is the header's place for the branch. The panel from `lg`, Clear order asking first and Appearance in the account menu stay.
 - **Context (the owner's frames, 2026-10-01):** on phones the header (logo, branch, search, Pickup, light/dark, account) was wider than the screen and the page scrolled sideways; with 10 or more lines the order panel grew past the bottom of the screen, taking the subtotal and Review order with it, and the phone's order sheet scrolled its title and Review order away; the white cards on a white page were hard to tell apart; there was no way to empty the order at once; staff signed in on the store had no way to their workspace.
 - **Decision:**
   - **Header:** the branch and an Open/Closed badge under "NUK Cafe" below `lg` (the branch cut with "…", its full name in the tooltip), a chip beside it from `lg`; search an icon on phones; the light/dark button only from `lg`, below it **Appearance (Light, Dark) in the account menu**, also signed out (the account icon opens Sign in, Create account and Appearance; from `lg` "Sign in" stays a link). No "System": the site stays light unless the person picks dark (D96). Below 360 px the Pickup button drops its chevron. Pill tabs; the same light/dark rule on Review order and Your orders.
@@ -1836,6 +1838,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Follow-up (2026-12-24, owner):** the change is "vs yesterday up to the same time" (D110). When a refresh fails and the last numbers stay (D150), the page says "Couldn't update today's numbers" with Retry, and each branch gives the time of its numbers.
 
 ### D156: Customers order without an account (guests), and without verifying their email, 2026-10-10
+- **Partly replaced by D343 (2027-01-02):** a guest's name is optional; without one the order says "Guest".
 - **Context:** the owner's UX review (2026-10-10). A first-time customer had to create an account, open the verification email and come back before Place order worked: at a table, most give up and queue at the counter. The email can't reach a real customer yet (Resend's test sender, Q4). Accounts were required at launch (D45, "no guest ordering") mainly for points and vouchers, which the owner deferred (D115). The owner chose guest ordering over one-tap sign-in or keeping it as it was.
 - **Decision:**
   - **Guests, through Better Auth's anonymous plugin** (library first): Place order without an account calls `/api/auth/sign-in/anonymous`, which makes a `user` with `is_anonymous` (migration `0033_guests`), a placeholder email, no password, and a normal session. Orders keep their owner, so every "only your own orders" rule, the unpaid limit (2 per person and cafe) and idempotency work unchanged.
@@ -4078,6 +4081,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 
 ### D341: The customer's phone screens feel like a phone app (2027-01-01)
 
+- **Partly replaced by D343 (2027-01-02):** the sizes, the handle, the tiles, the price differences, the `phone:` variant and the two versions of each part are gone. The bottom bar, the account page, the grey disabled main button, Undo beside the main button and `OrderSummary.itemNames` stay.
 - **Context:** customers order on phones, where the menu showed three items at a time, an item's big photo hid its choices, and 32px controls made iPhones zoom into every field.
 - **Decision** (owner; replaces D81 and D126 below `sm`, on customer screens only; the admin, the counter and the platform console keep both):
   - **Sizes:** main buttons and fields 48px, round controls 44px, chips and small buttons 40px, input text 16px. Set once in `app.config.ts` with the `phone:` variant (below 40rem and `<html data-customer>`), so shared parts change only on customer screens. A disabled main button is grey.
@@ -4102,3 +4106,18 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **Phone queue:** one short row per order, four or more in sight. **Navigation:** Queue, Finished, New order, Sold out and More, with words at every width: a bar at the bottom of a phone, the header from `sm`. More holds the former Manage and account menus.
 - **Alternatives:** keep the three payment tabs: one more choice that the amounts already answer. 48px controls on the counter: built first in this work, then refused by the owner for the same reason as D81.
 - **Consequences:** riel typed alone in the former Cash USD tab ("And riel") was saved as `cash_usd`. It is now `cash_khr`, with its change in riel, as in the former Cash riel tab. No migration, no server change.
+
+### D343: The customer's ordering screens: one flow, Nuxt UI's sizes, one layout at every width (2027-01-02)
+
+- **Context:** the owner tried D341 on staging: "why the style is too big and also the responsive is not working". Each part had a phone and a desktop version in the page, one of them hidden, and a customer passed two screens (the order sheet, then Review order) that showed the same lines.
+- **Decision** (owner; replaces parts of D100, D124, D156 and D341):
+  - **Sizes:** D81 and D126 apply on customer screens again: Nuxt UI's defaults at every width, sheets with an X and no dragging. A text field's own 16px below `md` already keeps iPhones from zooming.
+  - **One markup at every width.** CSS adapts it (grid columns, container queries). JavaScript picks a surface only in pages the browser renders, and in overlays (D95).
+  - **Menu card:** one bordered card: name, price, two lines of description; an 88px photo with a round button on its corner, which adds, opens the choices or shows the count. No photo, no grey box. Underlined tabs with counts.
+  - **Order again** above the menu: the last finished order, from the list the order bar already reads (no request of its own; none for a visitor). It opens Your order. With a table scanned at another branch it opens the menu instead: Your order would be empty there.
+  - **Choices:** plain rows, name left and price right. A version's row shows the price it comes to, an add-on's what it adds.
+  - **Your order** (`/checkout`) is the one page before placing: "View order" opens it below `lg`; the panel stays from `lg`. **Edit** opens a line's own choices and keeps its note and place; equal lines join, unless the joined line would pass its limit. The menu is read only when Edit is tapped.
+  - **A guest's name is optional.** Without one the order is saved with the word "Guest" (`UNNAMED_GUEST`) as its own `guest_name`, never null: the waiting-orders limit counts guest orders by that column (D327, D333), and the order must not follow a later change of the profile. The profile keeps the name it had.
+  - **The order page is a voucher:** the steps with icons and times, then a paper ticket cut with CSS masks.
+- **Alternatives:** keeping D341's sizes and repairing the widths (the owner refused the sizes); a null `guest_name` (leaves the limit, and the counter would show the guest's latest name); loading the item dialog on the first tap (D313 measured it: the first tap took 0.9 s longer), so it still comes with the menu, while Your order loads it on Edit.
+- **Consequences:** the counter's New order uses the same card, tabs and choices. Pages opened before the release still send a name, which stays valid (D338). No migration.

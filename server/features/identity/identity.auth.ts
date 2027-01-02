@@ -14,6 +14,7 @@ import { keepGuestProof } from './guest-proof'
 import { MAIL_KINDS } from './identity.mail'
 import { platformAc, platformRoles, tenantAc, tenantRoles } from './identity.permissions'
 import { HUMAN_CHECK_HEADER, humanCheckAction } from '#shared/utils/human-check'
+import { UNNAMED_GUEST } from '#shared/contracts/order-values'
 import { trimInvisible } from '#shared/utils/text'
 import { verifyHumanCheck } from './human-check'
 import type { HumanCheckSettings } from './human-check'
@@ -455,7 +456,7 @@ export function identityAuthOptions({ db, secret, siteUrl, checkBreachedPassword
       // Guests (D156): Place order without an account signs the browser in as a guest, a user with
       // no email or password. Orders keep their owner, so "only your own orders" holds as before.
       anonymous({
-        generateName: () => 'Guest',
+        generateName: () => UNNAMED_GUEST,
         // Never deleted: their orders point at them (orders.customer_id is `restrict`).
         disableDeleteAnonymousUser: true,
         // No `onLinkAccount`: a sign-in never moves a guest's orders by itself (D317). The customer

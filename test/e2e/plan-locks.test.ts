@@ -82,9 +82,9 @@ async function orderAtSecondTable() {
   await page.goto(url(`/table/${cafe.secondTableToken}`), { waitUntil: 'hydration' })
   await button(page, `Add ${cafe.itemName} to order`).first().click()
   await page.goto(at('/checkout'), { waitUntil: 'hydration' })
-  await page.getByLabel('Your name').fill('Early guest')
+  await page.getByLabel('Name (optional)').fill('Early guest')
   // The bar with Place order steps aside while someone types on a phone.
-  await page.getByLabel('Your name').blur()
+  await page.getByLabel('Name (optional)').blur()
   await button(page, /^Place order/).click()
   const heading = page.getByRole('heading', { name: /^Your number \d{3}$/ })
   await heading.waitFor()
@@ -106,14 +106,14 @@ it('a customer at a locked branch, on a phone: the menu from the table\'s code s
   await page.goto(url(`/table/${cafe.secondTableToken}`), { waitUntil: 'hydration' })
   await button(page, `Add ${cafe.itemName} to order`).first().click()
   await page.goto(at('/checkout'), { waitUntil: 'hydration' })
-  await page.getByLabel('Your name').fill('Late guest')
+  await page.getByLabel('Name (optional)').fill('Late guest')
   // The bar with Place order steps aside while someone types on a phone.
-  await page.getByLabel('Your name').blur()
-  await button(page, 'Place order · $3.00').waitFor()
+  await page.getByLabel('Name (optional)').blur()
+  await button(page, 'Place order $3.00').waitFor()
 
   await whileFree(async () => {
     // Priced before the plan ended: the order itself is refused, in words, and stays in the browser.
-    await button(page, 'Place order · $3.00').click()
+    await button(page, 'Place order $3.00').click()
     await visible(page, 'Second Street isn\'t taking online orders.').waitFor()
     await visible(page, 'Your items are kept here.').waitFor()
     await expect.poll(() => button(page, /^Place order/).isDisabled()).toBe(true)
@@ -123,7 +123,7 @@ it('a customer at a locked branch, on a phone: the menu from the table\'s code s
     await visible(page, 'This branch isn\'t taking online orders').waitFor()
     await visible(page, cafe.itemName).waitFor()
     // The order from before is still in this browser; its item has no button to add more here (D341).
-    await button(page, /View order/).waitFor()
+    await page.getByRole('link', { name: /View order/ }).waitFor()
     const item = page.getByRole('article', { name: cafe.itemName, exact: true })
     expect(await item.getByRole('button').filter({ visible: true }).allTextContents()).toEqual([expect.stringContaining(cafe.itemName)])
     expect(await fits(page)).toBe(true)
@@ -134,7 +134,7 @@ it('a customer at a locked branch, on a phone: the menu from the table\'s code s
     await visible(other, 'Bean Street').waitFor()
     await button(other, `Add ${cafe.itemName} to order`).first().click()
     await other.goto(at('/checkout'), { waitUntil: 'hydration' })
-    await button(other, 'Place order · $3.00').waitFor()
+    await button(other, 'Place order $3.00').waitFor()
   })
 })
 

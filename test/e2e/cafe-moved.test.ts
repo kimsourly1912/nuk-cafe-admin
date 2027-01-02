@@ -61,7 +61,7 @@ async function atCheckout() {
   await button(page, `Add ${cafe.itemName} to order`).first().click()
   await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'Review order' }).click()
   await page.waitForURL(address => address.pathname === `/c/${slug}/checkout`)
-  await button(page, 'Place order · $3.00').waitFor()
+  await button(page, 'Place order $3.00').waitFor()
   return page
 }
 
@@ -123,8 +123,8 @@ describe('a link or code made before the cafe moved (D339)', { timeout: 90_000 }
 describe('a page left open when the cafe\'s address changes', { timeout: 90_000 }, () => {
   it('the customer\'s order page goes on at the new address and keeps following the order', async () => {
     const page = await atCheckout()
-    await page.getByLabel('Your name').fill('Order follower')
-    await button(page, 'Place order · $3.00').click()
+    await page.getByLabel('Name (optional)').fill('Order follower')
+    await button(page, 'Place order $3.00').click()
     await page.getByRole('heading', { name: /^Your number \d{3}$/ }).waitFor()
     const orderPath = pathOf(page).slice(`/c/${slug}`.length)
 
@@ -138,11 +138,11 @@ describe('a page left open when the cafe\'s address changes', { timeout: 90_000 
     const counter = await ownerAt('/counter')
     await counter.waitForURL(address => address.pathname === `/c/${slug}/counter/${cafe.branchId}`)
     const customer = await atCheckout()
-    await customer.getByLabel('Your name').fill('Next in line')
+    await customer.getByLabel('Name (optional)').fill('Next in line')
 
     await changeAddress()
     await expect.poll(() => pathOf(counter), POLL).toBe(`/c/${slug}/counter/${cafe.branchId}`)
-    await button(customer, 'Place order · $3.00').click()
+    await button(customer, 'Place order $3.00').click()
     const number = await customer.getByRole('heading', { name: /^Your number \d{3}$/ }).textContent()
     await counter.getByRole('article', { name: `Order ${number!.trim()}` }).waitFor(POLL)
   })
@@ -160,16 +160,16 @@ describe('a page left open when the cafe\'s address changes', { timeout: 90_000 
 
   it('checkout keeps the order and the name, says the cafe has moved, and places one order', async () => {
     const page = await atCheckout()
-    await page.getByLabel('Your name').fill('Typed name')
+    await page.getByLabel('Name (optional)').fill('Typed name')
     const before = pathOf(page)
 
     await changeAddress()
     // Something typed: the page stays and says so, with the way to the new address.
     await expect.poll(() => moved(page).isVisible(), { timeout: 45_000 }).toBe(true)
     expect(pathOf(page)).toBe(before)
-    expect(await page.getByLabel('Your name').inputValue()).toBe('Typed name')
+    expect(await page.getByLabel('Name (optional)').inputValue()).toBe('Typed name')
 
-    await button(page, 'Place order · $3.00').click()
+    await button(page, 'Place order $3.00').click()
     await page.waitForURL(address => address.pathname.startsWith(`/c/${slug}/orders/`))
     await page.getByRole('heading', { name: /^Your number \d{3}$/ }).waitFor()
     expect(await ordersOf('Typed name')).toBe(1)
@@ -178,13 +178,13 @@ describe('a page left open when the cafe\'s address changes', { timeout: 90_000 
   it('an order whose answer was lost before the move is found by Try again, never placed twice', async () => {
     allowBrowserProblems(/request failed: POST \/api\/c\/[\w-]+\/shop\/orders \(net::ERR_FAILED\)/)
     const page = await atCheckout()
-    await page.getByLabel('Your name').fill('Lost answer')
+    await page.getByLabel('Name (optional)').fill('Lost answer')
     await page.route('**/api/c/*/shop/orders', async (route) => {
       if (route.request().method() !== 'POST') return route.fallback()
       await route.fetch()
       await route.abort()
     }, { times: 1 })
-    await button(page, 'Place order · $3.00').click()
+    await button(page, 'Place order $3.00').click()
     await button(page, /^(Place order|Retry order|Try again)/).first().waitFor()
     await expect.poll(() => ordersOf('Lost answer')).toBe(1)
 

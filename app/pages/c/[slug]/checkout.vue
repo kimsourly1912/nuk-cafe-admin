@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import CheckoutPage from '~/features/menu/components/CheckoutPage.vue'
 
-definePageMeta({ layout: 'shop', title: 'Review order' })
+definePageMeta({ layout: 'shop', title: 'Your order' })
 </script>
 
 <template>

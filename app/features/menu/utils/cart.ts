@@ -81,6 +81,28 @@ export function setLineQuantity(lines: CartLine[], key: string, quantity: number
 }
 
 /**
+ * A line with other choices or another quantity (D343): it keeps its note and its place. When it
+ * becomes the same as another line, that line's units join it here. A joined line never holds more
+ * than `MAX_LINE_QUANTITY`: then nothing changes (the choices sheet doesn't let it come to that).
+ */
+export function editLine(lines: CartLine[], key: string, change: Pick<CartLine, 'variationId' | 'modifierIds' | 'quantity' | 'name'>): CartLine[] {
+  const line = lines.find(l => l.key === key)
+  const quantity = clamp(change.quantity)
+  if (!line || !quantity) return lines
+  const edited = { ...line, ...change, quantity }
+  const others = lines.filter(l => l !== line)
+  const same = matchingLine(others, edited)
+  if (same && same.quantity + quantity > MAX_LINE_QUANTITY) return lines
+  const rest = others.filter(l => l !== same)
+  const next = {
+    ...edited,
+    key: freeKey(new Set(rest.map(l => l.key)), priceKey(edited), line.key),
+    quantity: quantity + (same?.quantity ?? 0),
+  }
+  return lines.filter(l => l !== same).map(l => (l === line ? next : l))
+}
+
+/**
  * Undo of a removed line: back in its place with its note and key. The same choice added again since
  * takes its units instead; an order filled since stays as it is.
  */

@@ -6,6 +6,10 @@
 
 - [#481](https://github.com/kimsourly1912/nuk-cafe-admin/pull/481): a money keypad with the change always in sight, Cash and KHQR, the KHQR shown to the customer, short phone rows, links with words (D342). No migration, no server change. Not checked: a real tablet, a real phone, a real screen reader.
 
+### The customer's ordering screens, in normal sizes (2027-01-02)
+
+- [#482](https://github.com/kimsourly1912/nuk-cafe-admin/pull/482): one flow and one layout at every width, Nuxt UI's sizes; Your order is one page with Edit; a guest's name is optional; Order again on the menu; the order as a voucher (D343). No migration. Not checked: a real iPhone or Android phone, a real screen reader, a real Telegram message.
+
 ### The customer's phone screens (2027-01-01)
 
 - [#480](https://github.com/kimsourly1912/nuk-cafe-admin/pull/480): every customer screen feels like a phone app below `sm`: round add button, choices as tiles, flat rows, a bottom bar, an account page, names and Order again in Your orders (D341). No migration. Not checked: a real iPhone or Android phone, a real screen reader.

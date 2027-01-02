@@ -1,12 +1,12 @@
 import type { OrderSource } from '#shared/contracts/marketing'
 import type { CancelledBy, CancelMyOrderInput, CancelReason, OrderCancellation, CustomerOrders, CreateCounterOrderInput, CustomerOrdersQuery, Order, OrderSummary, PlaceOrderInput } from '#shared/contracts/orders'
 import type { PublicMenuCategory } from '#shared/contracts/public-menu'
+import { UNNAMED_GUEST } from '#shared/contracts/order-values'
 import { totalPages } from '#shared/contracts/common'
 import { MAX_UNPAID_ORDERS, MAX_WAITING_UNCONFIRMED_ORDERS, PAYMENT_WINDOW_MINUTES } from '#shared/contracts/orders'
 import { ORDER_EVENTS } from './orders.events'
 import type { Db, Statement } from '#server/utils/batch'
 import { requireCount } from '#server/utils/batch'
-import { apiError, ErrorCodes } from '#server/utils/errors'
 import { newId } from '#server/utils/ids'
 import { toIso } from '#server/utils/time'
 import { captureCheckoutBranchGuard } from '#server/features/branches'
@@ -197,18 +197,22 @@ async function place(db: Db, actor: Actor, placement: Placement, idempotencyKey:
 export async function placeOrder(db: Db, actor: Actor, input: PlaceOrderInput, idempotencyKey: string, now?: Date): Promise<{ orderId: string, replayed: boolean }> {
   const { tenantId } = actor
   function buyer({ at }: { at: Date }): Buyer {
-    // A guest names themselves for the counter (D156); an account has its name.
-    const guestName = actor.guest ? input.guestName?.trim() || null : null
-    if (actor.guest && !guestName) {
-      throw apiError(400, ErrorCodes.VALIDATION_FAILED, 'Some of the submitted data is invalid.', { fieldErrors: { guestName: ['Enter your name'] } })
-    }
+    // A guest may name themselves for the counter (D156, D343); an account has its name.
+    const given = actor.guest ? input.guestName?.trim() : undefined
+    // A guest's order always carries a name of its own, never null: the waiting limit counts guests by
+    // it (D327, D333), and it must not change when a later order renames the guest.
     // Adding a guest's orders to an account at the same moment: this one follows them, whichever commits first.
-    const owner = guestName ? repo.guestBuyer(db, actor.userId, guestName) : { customerId: actor.userId, guestName: null }
+    const owner = actor.guest ? repo.guestBuyer(db, actor.userId, given || UNNAMED_GUEST) : { customerId: actor.userId, guestName: null }
     return {
       ...owner,
       placedBy: null,
-      // Prefill the guest's next checkout. The order keeps its own name.
-      before: guestName ? [checkoutBuyerGuard(db, owner.customerId), guestNameStatement(db, actor.userId, guestName, at)] : [],
+      before: actor.guest
+        ? [
+            checkoutBuyerGuard(db, owner.customerId),
+            // Prefill the guest's next checkout, only with a name they gave. The order keeps its own.
+            ...(given ? [guestNameStatement(db, actor.userId, given, at)] : []),
+          ]
+        : [],
       after: [
         repo.requireUnpaidAtMost(db, tenantId, owner.customerId, at, MAX_UNPAID_ORDERS),
         // A buyer with a confirmed email is never held up by other people's orders (D327, D333).

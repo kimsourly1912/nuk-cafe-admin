@@ -303,7 +303,7 @@ describe('pausing online orders at the counter (D199)', () => {
     await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
     await page.getByRole('button', { name: 'Add Banana Bread to order' }).filter({ visible: true }).click()
     await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
-    await page.getByLabel('Your name').fill('Paused guest')
+    await page.getByLabel('Name (optional)').fill('Paused guest')
     const place = page.getByRole('button', { name: /^Place order/ }).filter({ visible: true })
     await expect.poll(() => place.isEnabled()).toBe(true)
 
@@ -381,14 +381,14 @@ describe('pausing online orders at the counter (D199)', () => {
       await page.clock.runFor('00:31')
       await notice.waitFor()
       await page.getByText(/^Back at \d{1,2}:\d{2} (AM|PM)$/).first().waitFor()
-      expect(await add.isDisabled()).toBe(true)
+      expect(await add.count()).toBe(0)
     }
     finally {
       expect((await post(`${branchId}/resume`, popup, { expectedUntil: pausedUntil })).status).toBe(200)
     }
     await page.clock.runFor('00:31')
     await notice.waitFor({ state: 'hidden' })
-    await expect.poll(() => add.isEnabled()).toBe(true)
+    await add.waitFor()
   })
 
   const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')

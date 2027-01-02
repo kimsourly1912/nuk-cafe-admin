@@ -203,6 +203,31 @@ describe('accessibility (axe, WCAG 2.1 AA)', () => {
       expect(await findings(page)).toEqual([])
     })
 
+    it(`Your order and the placed order at ${width}px, in light and dark (D343)`, async () => {
+      const page = await createPage()
+      await asNewVisitor(page)
+      await page.setViewportSize({ width, height: 900 })
+      const bothModes = async (name: string) => {
+        expect(await findings(page), `${name}, light`).toEqual([])
+        await page.evaluate(() => document.documentElement.classList.add('dark'))
+        // Colours ease between the modes: measure once they have settled.
+        await page.waitForTimeout(500)
+        expect(await findings(page), `${name}, dark`).toEqual([])
+        await page.evaluate(() => document.documentElement.classList.remove('dark'))
+        await page.waitForTimeout(500)
+      }
+      await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+      await page.getByRole('button', { name: 'Add Banana Bread to order' }).click()
+      await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
+      const place = page.getByRole('button', { name: 'Place order $2.25' })
+      await place.waitFor()
+      await bothModes('Your order')
+      await place.click()
+      await page.getByRole('heading', { name: /^Your number/ }).waitFor()
+      await page.mouse.move(0, 0)
+      await bothModes('the voucher')
+    })
+
     it(`the counter's queue at ${width}px, with an order on it`, async () => {
       const order = await (ordered ??= placeOrder())
       const page = await createPage()

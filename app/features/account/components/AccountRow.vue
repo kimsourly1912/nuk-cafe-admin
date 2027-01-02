@@ -10,7 +10,7 @@ defineProps<{ label: string, icon: string, to?: string, external?: boolean, dang
     :as="to ? undefined : 'button'"
     :type="to ? undefined : 'button'"
     raw
-    class="flex min-h-13 w-full items-center gap-3 py-3 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+    class="flex w-full items-center gap-3 py-3 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
     :class="danger ? 'text-error' : 'text-highlighted'"
   >
     <UIcon

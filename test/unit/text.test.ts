@@ -13,9 +13,15 @@ const FAMILY = '👨\u200D👩\u200D👧'
 describe('a name needs one visible character', () => {
   const guestName = placeOrderSchema.entries.guestName
   it.each([['a cafe\'s names', nameSchema()], ['a guest\'s name', guestName]])('%s', (_, schema) => {
-    for (const name of INVISIBLE) expect(v.safeParse(schema, name).success, JSON.stringify(name)).toBe(false)
     expect(v.parse(schema, '\u200B\uFEFF សុខា\u200Bចាន់ \u200B')).toBe('សុខា\u200Bចាន់')
     expect(v.parse(schema, FAMILY)).toBe(FAMILY)
+  })
+
+  it('without one a cafe\'s name is refused, and a guest gave none (D343)', () => {
+    for (const name of INVISIBLE) {
+      expect(v.safeParse(nameSchema(), name).success, JSON.stringify(name)).toBe(false)
+      expect(v.safeParse(guestName, name), JSON.stringify(name)).toMatchObject({ success: true, output: undefined })
+    }
   })
 
   it('keeps joiners inside and what an emoji ends with', () => {

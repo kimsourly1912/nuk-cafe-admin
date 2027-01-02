@@ -2,19 +2,6 @@
 @import '@nuxt/ui';
 
 /*
- * `phone:` (D341, ui.md → Customer phone screens): below `sm`, on a page a customer can see
- * (`<html data-customer>`, `useCustomerMark`). Parts shared with the workspaces use it, so those keep
- * their sizes. The sizes themselves are in `app.config.ts`.
- */
-@custom-variant phone {
-  @media (width < 40rem) {
-    :where(html[data-customer]) & {
-      @slot;
-    }
-  }
-}
-
-/*
  * `facing:` (D342): the counter's screen is turned to a customer (`CounterKhqrCustomer`).
  */
 @custom-variant facing (:where(html[data-facing-customer]) &);

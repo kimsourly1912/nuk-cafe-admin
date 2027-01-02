@@ -13,7 +13,7 @@ import { useCart, useOrderingStatus, useShopBranch, useTableContext } from './us
 const QUOTE_SETTLE_MS = 400
 
 /**
- * Review order (step 6.2b, D100): the order kept in this browser, priced by the server
+ * Your order (step 6.2b, D100, D343): the order kept in this browser, priced by the server
  * (`POST /api/public/checkout/quote`, D98) and placed (`POST /api/shop/orders`, D99).
  *
  * - **The branch** is the menu's: the one the customer picked or a table's, else the server's default.
@@ -30,7 +30,7 @@ const QUOTE_SETTLE_MS = 400
  *   customer's confirmation before they can replace that attempt. So does a guest who signs in or
  *   up before the answer is known: the order may already be at the counter.
  * - **Without an account** (D156): placing signs this browser in as a guest first and sends the
- *   name the customer gave; an account sends none (it has its name).
+ *   name the customer gave, if any (D343); an account sends none (it has its name).
  *
  * Placing keeps its own `placing` state, like the account forms (D97): its failures are shown on
  * the page, next to the order, never as a toast.
@@ -141,8 +141,9 @@ export function useCheckout(guestName: Ref<string>) {
 
   function placementInput(body: NonNullable<typeof placeBody.value>) {
     const source = orderSource.current()
+    const name = account.value ? '' : trimInvisible(guestName.value)
     return {
-      ...(account.value ? body : { ...body, guestName: trimInvisible(guestName.value) }),
+      ...(name ? { ...body, guestName: name } : body),
       ...(source ? { source } : {}),
     }
   }
