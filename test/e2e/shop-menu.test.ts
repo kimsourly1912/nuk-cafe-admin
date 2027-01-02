@@ -706,7 +706,7 @@ describe('the order beside the menu (D124)', () => {
 
 describe('the header at every width (D124)', () => {
   it('fits without scrolling sideways, from 320 px to desktop', async () => {
-    for (const width of [320, 390, 768, 1024, 1440]) {
+    for (const width of [320, 390, 640, 768, 1024, 1440]) {
       const { page } = await open(width)
       expect(await noSidewaysScroll(page), `at ${width} px`).toBe(true)
       await page.close()
