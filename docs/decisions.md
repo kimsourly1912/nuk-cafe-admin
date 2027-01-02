@@ -4089,3 +4089,16 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **Your orders:** `OrderSummary.itemNames` (optional, D338) from the saved lines, in the same query as the count.
 - **Alternatives:** larger sizes everywhere: the owner refused them for the workspaces (D81). Choosing phone or not in JavaScript: a hydration mismatch on server-rendered pages (D95), so CSS decides there; only browser-only pages and overlays ask `useCustomerPhone()`.
 - **Consequences:** some parts are in the HTML twice, one hidden by CSS. Tests find them by what is visible. No migration.
+
+### D342: The counter is fast on a tablet and a phone (2027-01-02)
+
+- **Context:** cashiers work on tablets and phones at a busy time. The device's keyboard covered the change, and a phone showed two orders at a time.
+- **Decision** (owner; [ui.md §6b](reference/ui.md#6b-counter-screens-owner-2027-01-02-d342)):
+  - **Sizes:** Nuxt UI's own (D81), and sheets without a handle (D126). Large targets come from the layout: keypad keys fill their grid, a phone row's button is as tall as the row. Neighbours are 8px apart.
+  - **Money keypad:** Dollars and Riel side by side, quick amounts, 1 to 9, 00, 0, delete. Real fields with `inputmode="none"`, so the device's keyboard stays closed and a real one still types.
+  - **Two tabs, Cash and KHQR.** What was received decides the method: riel alone is `cash_khr`, anything else is `cash_usd`. Nothing typed is the exact dollars. Rounding, the change, the idempotency key and Try again are unchanged.
+  - **The total and the change stay above Confirm.** From `lg` the payment has two parts that scroll by themselves. On a phone the items are one closed line.
+  - **Show to customer:** the KHQR fills the screen on white. It closes with a tap, when the payment arrives or when the code ends. Messages wait meanwhile, because one can name another order.
+  - **Phone queue:** one short row per order, four or more in sight. **Navigation:** Queue, Finished, New order, Sold out and More, with words at every width: a bar at the bottom of a phone, the header from `sm`. More holds the former Manage and account menus.
+- **Alternatives:** keep the three payment tabs: one more choice that the amounts already answer. 48px controls on the counter: built first in this work, then refused by the owner for the same reason as D81.
+- **Consequences:** riel typed alone in the former Cash USD tab ("And riel") was saved as `cash_usd`. It is now `cash_khr`, with its change in riel, as in the former Cash riel tab. No migration, no server change.

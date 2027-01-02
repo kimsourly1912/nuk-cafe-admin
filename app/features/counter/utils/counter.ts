@@ -50,6 +50,9 @@ export function itemCount(order: Pick<CounterOrder, 'lines'>): string {
   return `${count} ${count === 1 ? 'item' : 'items'}`
 }
 
+/** How many lines carry a note: the closed items line and a phone's queue row say so (D342). */
+export const noteCount = (order: Pick<CounterOrder, 'lines'>) => order.lines.filter(line => line.note).length
+
 /** "Iced Latte, Banana Bread": each item once, in order. */
 export const itemNames = (order: Pick<CounterOrder, 'lines'>) => [...new Set(order.lines.map(line => line.itemName))].join(', ')
 

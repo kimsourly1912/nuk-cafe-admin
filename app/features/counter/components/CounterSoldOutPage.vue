@@ -3,16 +3,14 @@
  * Sold out (`/counter/<branchId>/sold-out`, step 6.3c, D105, the owner's frame): switch off what's
  * run out, one version at a time ("Iced Latte · Large"). It stays off until someone switches it
  * back (Q37, owner 2026-09-30), so the title is "Sold out", not "Sold out today". The switch reads
- * "Available" or "Sold out" as it is; a sold-out row says since when and by whom. Search and
- * "Sold out" (to show only those) on top, the menu's categories below as chips (they scroll on
- * phones). An item is a card in a grid, its versions the rows. Visible customer menus refresh within a minute.
+ * "Available" or "Sold out" as it is, on phones too; a sold-out row says since when and by whom. Search,
+ * "Sold out" (to show only those) and the menu's categories stay under the header (D342). One compact
+ * row per version: an item with several has a line with its name and state above its rows. Visible customer menus refresh within a minute.
  */
 import { useSoldOut } from '../composables/useSoldOut'
 import { filterSoldOutRows, groupSoldOutRows, rowName, soldOutCategories } from '../utils/sold-out'
 import type { SoldOutRow } from '../utils/sold-out'
 import CounterHeader from './CounterHeader.vue'
-
-const tenantPath = useTenantPath()
 
 const route = useRoute()
 const branchId = computed(() => String(route.params.branchId ?? ''))
@@ -55,20 +53,11 @@ useSeoMeta({ robots: 'noindex' })
   <div class="flex min-h-dvh flex-col">
     <CounterHeader
       :branch-id="branchId"
-      :sold-out-button="false"
     />
 
     <main class="mx-auto w-full max-w-7xl flex-1 space-y-4 p-4">
-      <UButton
-        :to="tenantPath(`/counter/${branchId}`)"
-        label="Back to queue"
-        icon="i-lucide-arrow-left"
-        color="neutral"
-        variant="link"
-        class="-ms-2.5"
-      />
       <div>
-        <h1 class="text-2xl font-semibold text-highlighted">
+        <h1 class="text-xl font-semibold text-highlighted">
           Sold out
         </h1>
         <p class="text-sm text-muted">
@@ -83,59 +72,66 @@ useSeoMeta({ robots: 'noindex' })
         @retry="refresh()"
       />
       <template v-if="rows || !error">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <SearchInput
-            v-model="search"
-            placeholder="Find an item"
-            class="sm:w-96"
-          />
-          <!-- Beside the search it combines with: everything, or only what's sold out, in the chosen category. -->
-          <UFieldGroup aria-label="Show">
-            <UButton
-              label="All items"
-              :color="!onlySoldOut ? 'primary' : 'neutral'"
-              variant="outline"
-              :aria-pressed="!onlySoldOut"
-              @click="onlySoldOut = false"
+        <!-- Under the header: 45px on a phone, 85px with two rows below `xl`, one from there. -->
+        <div class="sticky top-11 z-10 -mx-4 space-y-2 border-b border-default bg-muted px-4 py-2 sm:top-21 xl:top-12">
+          <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <SearchInput
+              v-model="search"
+              placeholder="Find an item"
+              class="sm:w-96"
             />
-
-            <UButton
-              label="Sold out"
-              :color="onlySoldOut ? 'primary' : 'neutral'"
-              variant="outline"
-              :aria-pressed="onlySoldOut"
-              :disabled="!rows"
-              @click="onlySoldOut = true"
+            <!-- Beside the search it combines with: everything, or only what's sold out, in the chosen category. -->
+            <UFieldGroup
+              aria-label="Show"
+              class="max-sm:w-full"
             >
-              <template #trailing>
-                <UBadge
-                  :label="String(soldOutCount)"
-                  :color="soldOutCount ? 'error' : 'neutral'"
-                  variant="subtle"
-                  size="sm"
-                />
-              </template>
-            </UButton>
-          </UFieldGroup>
+              <UButton
+                label="All items"
+                :color="!onlySoldOut ? 'primary' : 'neutral'"
+                variant="outline"
+                :aria-pressed="!onlySoldOut"
+                class="justify-center max-sm:flex-1"
+                @click="onlySoldOut = false"
+              />
+
+              <UButton
+                label="Sold out"
+                :color="onlySoldOut ? 'primary' : 'neutral'"
+                variant="outline"
+                :aria-pressed="onlySoldOut"
+                class="justify-center max-sm:flex-1"
+                :disabled="!rows"
+                @click="onlySoldOut = true"
+              >
+                <template #trailing>
+                  <UBadge
+                    :label="String(soldOutCount)"
+                    :color="soldOutCount ? 'error' : 'neutral'"
+                    variant="subtle"
+                    size="sm"
+                  />
+                </template>
+              </UButton>
+            </UFieldGroup>
+          </div>
+          <nav
+            ref="categoryRow"
+            class="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4"
+            aria-label="Categories"
+          >
+            <UButton
+              v-for="c in categories"
+              :key="c.id"
+              :label="c.name"
+              data-category
+              :color="category === c.id ? 'primary' : 'neutral'"
+              :variant="category === c.id ? 'soft' : 'outline'"
+              :aria-pressed="category === c.id"
+              class="shrink-0 rounded-full"
+              @click="category = c.id"
+            />
+          </nav>
         </div>
-        <nav
-          ref="categoryRow"
-          class="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
-          aria-label="Categories"
-        >
-          <UButton
-            v-for="c in categories"
-            :key="c.id"
-            :label="c.name"
-            size="sm"
-            data-category
-            :color="category === c.id ? 'primary' : 'neutral'"
-            :variant="category === c.id ? 'soft' : 'outline'"
-            :aria-pressed="category === c.id"
-            class="shrink-0 rounded-full"
-            @click="category = c.id"
-          />
-        </nav>
 
         <div
           v-if="!rows"
@@ -164,21 +160,16 @@ useSeoMeta({ robots: 'noindex' })
               v-for="group in groups"
               :key="group.itemId"
               :aria-label="group.itemName"
-              :ui="{ body: 'p-0 sm:p-0' }"
+              :ui="{ header: 'px-3 py-2 sm:px-3', body: 'p-0 sm:p-0' }"
             >
               <template
                 v-if="!group.single"
                 #header
               >
-                <div class="flex items-start gap-2">
-                  <div class="min-w-0 flex-1">
-                    <h2 class="truncate font-semibold text-highlighted">
-                      {{ group.itemName }}
-                    </h2>
-                    <p class="truncate text-sm text-muted">
-                      {{ group.categoryName }}
-                    </p>
-                  </div>
+                <div class="flex items-center gap-2">
+                  <h2 class="min-w-0 flex-1 truncate font-semibold text-highlighted">
+                    {{ group.itemName }}
+                  </h2>
                   <UBadge
                     :label="stateLabel(group.versions)"
                     :color="soldOutIn(group.versions) ? 'error' : 'neutral'"
@@ -194,13 +185,13 @@ useSeoMeta({ robots: 'noindex' })
                 <li
                   v-for="row in group.rows"
                   :key="row.variationId"
-                  class="flex items-center gap-3 px-4 py-3"
+                  class="flex items-center gap-3 p-3"
                   :class="row.soldOut && 'bg-error/5'"
                   :aria-label="rowName(row)"
                 >
                   <div class="min-w-0 flex-1">
                     <p
-                      class="font-medium"
+                      class="wrap-break-word font-medium"
                       :class="row.soldOut ? 'text-muted' : 'text-highlighted'"
                     >
                       <template v-if="group.single">
@@ -209,12 +200,6 @@ useSeoMeta({ robots: 'noindex' })
                       <template v-else>
                         <span class="sr-only">{{ row.itemName }} · </span>{{ row.label }}
                       </template>
-                    </p>
-                    <p
-                      v-if="group.single"
-                      class="text-sm text-muted"
-                    >
-                      {{ row.categoryName }}
                     </p>
                     <p
                       v-if="row.soldOut && row.since"
@@ -229,7 +214,7 @@ useSeoMeta({ robots: 'noindex' })
                     :loading="set.isPending(row.variationId)"
                     :disabled="!!error || set.isPending(row.variationId)"
                     :aria-label="`${rowName(row)}: available`"
-                    :ui="{ label: ['max-sm:sr-only w-20', row.soldOut && 'font-medium text-error'] }"
+                    :ui="{ label: ['w-20', row.soldOut && 'text-error'] }"
                     class="shrink-0"
                     @update:model-value="value => setAvailable(row, value)"
                   />

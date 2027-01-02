@@ -10,11 +10,16 @@
  * 5 seconds, until 5 minutes after the QR expired; paid as it should be, the server records it as
  * this cashier and `paid` closes the panel. Something else arrived: said here, nothing recorded.
  * Bakong unavailable: said here, Confirm by hand meanwhile.
+ *
+ * "Show to customer" (D342) puts the code over the whole screen (`CounterKhqrCustomer`), for a tablet
+ * turned round or a phone held out. It closes by itself once there is nothing left to scan; this
+ * component stays, so the checking goes on behind it.
  */
 import { useIntervalFn } from '@vueuse/core'
 import type { CounterOrder, KhqrCharge, KhqrCheck, KhqrCurrency } from '#shared/contracts/orders'
 import { useCounterActions } from '../composables/useCounterActions'
 import { orderNumber } from '../utils/counter'
+import CounterKhqrCustomer from './CounterKhqrCustomer.vue'
 import { KHQR_CHECK_INTERVAL_MS, khqrAmountText, khqrCheckProblemText, khqrKeepChecking, khqrReceivedText, khqrTimeLeft } from '../utils/khqr'
 
 const props = defineProps<{
@@ -146,6 +151,13 @@ function checkAgain() {
 }
 
 const timeLeft = computed(() => (charge.value ? khqrTimeLeft(charge.value.expiresAt, nowMs.value, props.serverOffset) : null))
+/** A code the customer can still scan: nothing else is ever on the customer's screen. */
+const scannable = computed(() => props.active && !props.paymentExpired && !props.disabled && !loading.value
+  && charge.value !== null && !timeLeft.value?.expired && check.value?.status !== 'paid')
+const showing = ref(false)
+watch(scannable, (can) => {
+  if (!can) showing.value = false
+}, { flush: 'sync' })
 const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US dollars')
 </script>
 
@@ -217,6 +229,13 @@ const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US d
         class="size-56 max-w-full"
       />
       <template v-else-if="charge">
+        <UButton
+          v-if="scannable"
+          label="Show to customer"
+          icon="i-lucide-maximize"
+          block
+          @click="showing = true"
+        />
         <div class="relative w-56 max-w-full">
           <QrCode
             :value="charge.qr"
@@ -257,5 +276,12 @@ const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US d
     >
       Confirm only after the payment appears in your bank app.
     </p>
+    <CounterKhqrCustomer
+      v-if="charge"
+      v-model:open="showing"
+      :charge="charge"
+      :order="order"
+      :time-left="timeLeft?.label ?? ''"
+    />
   </div>
 </template>

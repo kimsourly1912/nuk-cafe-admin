@@ -38,9 +38,10 @@ async function atCounter(account: SeedCustomer, width = 1180) {
   return { page, api }
 }
 
-async function openManage(page: Page, item: string) {
-  await page.getByRole('button', { name: 'Manage' }).click()
-  await page.getByRole('menuitem', { name: item }).click()
+async function openMore(page: Page, item: string) {
+  await page.getByRole('button', { name: /^More/ }).click()
+  // A menu from `sm`, a sheet of links on phones (D342).
+  await page.getByRole('menuitem', { name: item }).or(page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: item })).click()
 }
 
 async function cookieOf(account: SeedCustomer) {
@@ -50,9 +51,9 @@ async function cookieOf(account: SeedCustomer) {
 }
 
 describe('manager tools on the counter (D198)', () => {
-  it('a manager adds a table with its QR code from Manage → Dining tables, on the counter\'s API', async () => {
+  it('a manager adds a table with its QR code from More → Dining tables, on the counter\'s API', async () => {
     const { page, api } = await atCounter(seed.customers.manager)
-    await openManage(page, 'Dining tables')
+    await openMore(page, 'Dining tables')
     await page.waitForURL(u => u.pathname === `${counterHome}/tables`)
     await page.getByRole('article', { name: 'T01', exact: true }).waitFor()
 
@@ -85,7 +86,7 @@ describe('manager tools on the counter (D198)', () => {
 
   it('a manager prints the branch\'s codes from Dining tables, on the counter\'s API; only the cards print (D339)', async () => {
     const { page, api } = await atCounter(seed.customers.manager)
-    await openManage(page, 'Dining tables')
+    await openMore(page, 'Dining tables')
     await page.getByRole('link', { name: 'Print QR codes' }).click()
     await page.waitForURL(u => u.pathname === `${counterHome}/print-qr`)
     const card = page.getByRole('article', { name: 'T01', exact: true })
@@ -106,7 +107,7 @@ describe('manager tools on the counter (D198)', () => {
   it('a manager\'s new QR code whose reply was lost shows the working one, and the next try works', async () => {
     allowBrowserProblems(/POST \/api\/c\/nuk\/counter\/.*\/rotate-qr → 503/)
     const { page } = await atCounter(seed.customers.manager)
-    await openManage(page, 'Dining tables')
+    await openMore(page, 'Dining tables')
     const label = `R${crypto.randomUUID().slice(0, 4)}`
     await page.getByRole('button', { name: 'New table' }).click()
     const dialog = page.getByRole('dialog', { name: 'New table' })
@@ -151,7 +152,7 @@ describe('manager tools on the counter (D198)', () => {
       expect(summary.refunds.byMethod.map((r: { method: string }) => r.method)).toEqual(['cash', 'khqr'])
       await route.fulfill({ response, json: { ...summary, refunds: { amountMinor: 1400, orders: 2, byMethod: [{ method: 'cash', amountMinor: 500, orders: 1 }, { method: 'khqr', amountMinor: 900, orders: 1 }] } } })
     })
-    await openManage(page, 'Reports')
+    await openMore(page, 'Reports')
     await page.waitForURL(u => u.pathname === `${counterHome}/reports/summary`)
     await page.getByRole('button', { name: 'Print' }).waitFor()
     // How refunds went back, the same as the owner's Summary.
@@ -170,12 +171,14 @@ describe('manager tools on the counter (D198)', () => {
     expect(api.filter(path => path.startsWith('/admin/'))).toEqual([])
   })
 
-  it('staff see no Manage, and a manager\'s page by address says No access before any request (D240)', async () => {
+  it('staff see no manager tools under More, and a manager\'s page by address says No access before any request (D240)', async () => {
     // Opening an error page by its address: Nuxt logs the error it raises while starting (NUXT_E1005).
     allowBrowserProblems(/\[NUXT_E1005\]/)
     const { page, api } = await atCounter(seed.customers.cashier)
     await page.getByRole('link', { name: 'Sold out' }).waitFor()
-    expect(await page.getByRole('button', { name: 'Manage' }).count()).toBe(0)
+    await page.getByRole('button', { name: /^More/ }).click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).waitFor()
+    expect(await page.getByRole('menuitem', { name: /Reports|Dining tables|online orders/ }).count()).toBe(0)
     for (const path of ['tables', 'print-qr', 'reports/summary']) {
       await page.goto(url(`${counterHome}/${path}`), { waitUntil: 'hydration' })
       await page.getByRole('heading', { name: 'No access to this page' }).waitFor()
@@ -226,11 +229,11 @@ describe('manager tools on the counter (D198)', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   }
 
-  it.each([1180, 390])('Manage, Dining tables and the Summary meet the rules in light and dark and fit at %ipx', { timeout: 60_000 }, async (width) => {
+  it.each([1180, 390])('The queue, Dining tables and the Summary meet the rules in light and dark and fit at %ipx', { timeout: 60_000 }, async (width) => {
     const { page } = await atCounter(seed.customers.manager, width)
-    await page.getByRole('button', { name: 'Manage' }).waitFor()
+    await page.getByRole('button', { name: /^More/ }).waitFor()
     await bothModes(page)
-    await openManage(page, 'Dining tables')
+    await openMore(page, 'Dining tables')
     await page.getByRole('article', { name: 'T01', exact: true }).waitFor()
     await bothModes(page)
     await page.goto(url(`${counterHome}/reports/summary`), { waitUntil: 'hydration' })
