@@ -7,7 +7,7 @@ import CounterNewOrderSubmit from './CounterNewOrderSubmit.vue'
 const props = defineProps<{ draft: DraftOrder, blocked?: string }>()
 const emit = defineEmits<{ create: [] }>()
 const { order, clear } = props.draft
-const { cart, tables, tableId, customerName, menu, frozen, sending, failure, ready } = order
+const { cart, tables, tableId, note, menu, frozen, sending, failure, ready } = order
 
 const confirm = useConfirm()
 async function askClear() {
@@ -42,7 +42,7 @@ async function askClear() {
     <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3 scrollbar-thin">
       <CounterNewOrderDetails
         v-model:table-id="tableId"
-        v-model:customer-name="customerName"
+        v-model:note="note"
         :cart="cart"
         :tables="tables.data.value ?? null"
         :tables-error="Boolean(tables.error.value)"
@@ -50,7 +50,6 @@ async function askClear() {
         :price-changes="order.priceChanges.value"
         :frozen="frozen"
         @set-quantity="order.setQuantity"
-        @set-note="order.setNote"
         @reload-tables="tables.refresh()"
       />
     </div>

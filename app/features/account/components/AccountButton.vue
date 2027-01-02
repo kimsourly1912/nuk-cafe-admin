@@ -4,7 +4,7 @@
  * - Signed out: from `lg`, "Sign in", coming back to this page afterwards; below `lg` an icon
  *   opening Sign in, Create account and Appearance (the header has no light/dark button there). Only
  *   one of them is rendered: nobody's account is known on the server, so this part is the browser's.
- *   A guest (D156, signed in by Place order) is signed out here, with **Your orders** and **Not you?** (clears this device, D317) added.
+ *   A guest (D156, signed in by Place order) is signed out here, with **Not you?** (clears this device, D317) added.
  * - Signed in: the initials, opening the account menu (AccountMenuContent). Its Delete account
  *   opens DeleteAccountModal from here: the menu's content unmounts as it closes (D237).
  *
@@ -53,16 +53,6 @@ const deleteAccount = useDeleteAccountDialog()
   />
 
   <template v-else-if="!account">
-    <!-- A guest (D156) has orders on this device: they stay reachable without an account -->
-    <UButton
-      v-if="guest && isExpanded"
-      :to="tenantPath('/orders')"
-      icon="i-lucide-receipt"
-      label="Your orders"
-      color="neutral"
-      variant="ghost"
-      class="shrink-0"
-    />
     <UButton
       v-if="isExpanded"
       :to="signInLink"

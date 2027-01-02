@@ -5,7 +5,7 @@
  * back), and the timeline with who took each step. A missing queue entry can still be active.
  */
 import type { CounterOrderHistory } from '#shared/contracts/orders'
-import { orderNumber, orderKindText, customerName } from '../utils/counter'
+import { orderNumber, orderKindText, withName } from '../utils/counter'
 import { cancellationSummary, historyBadge, timelineItems } from '../utils/finished'
 import type { ItemPhotos } from '../utils/photos'
 import CounterOrderLines from './CounterOrderLines.vue'
@@ -52,7 +52,7 @@ const steps = computed(() => (props.history ? timelineItems(props.history) : [])
               Order {{ orderNumber(order) }}
             </h2>
             <p class="text-sm wrap-break-word text-muted">
-              {{ orderKindText(order) }} · {{ customerName(order.customer.name) }}
+              {{ withName(order, orderKindText(order)) }}
             </p>
           </div>
           <UBadge

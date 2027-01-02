@@ -1,27 +1,24 @@
 <script setup lang="ts">
 /**
- * "Removed Latte · Undo" on Your order, where "−" at 1 removes a line (D341, D343). Beside the page's
- * main button instead of a toast, which would cover that button on a phone. The place stays, so the
- * words are announced.
+ * "Latte removed · Undo" (D341, D343, D345): a dark bar under the order's items, where the bin removes a
+ * line. Not a toast, which would cover the page's main button on a phone. The place stays, so the words
+ * are announced.
  */
 defineProps<{ name?: string }>()
 const emit = defineEmits<{ undo: [] }>()
 </script>
 
 <template>
-  <div
-    role="status"
-    class="w-full"
-  >
+  <div role="status">
     <div
       v-if="name"
-      class="flex items-center justify-between gap-3 rounded-lg bg-elevated ps-3 motion-safe:animate-fade-in"
+      class="flex items-center justify-between gap-3 rounded-xl bg-inverted py-1.5 ps-3.5 pe-2 text-inverted motion-safe:animate-undo"
     >
-      <span class="min-w-0 truncate text-sm text-default">Removed {{ name }}</span>
+      <span class="min-w-0 truncate">{{ name }} removed</span>
       <UButton
         label="Undo"
-        variant="ghost"
-        class="shrink-0"
+        variant="link"
+        class="shrink-0 text-inverted underline underline-offset-4 hover:text-inverted active:text-inverted"
         @click="emit('undo')"
       />
     </div>

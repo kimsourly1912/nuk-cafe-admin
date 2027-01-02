@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Items of one section (or one search group): cards in a grid laid out by the column's own width, one
- * per row on phones, two or three where there is room (D93, D343). CSS only, so the server's page and
+ * per row on phones, two where there is room (D93, D345). CSS only, so the server's page and
  * the browser's agree (D95). On the server's page a card comes to life when it's near the screen
  * (`LazyMenuItemCard`).
  */
@@ -25,7 +25,7 @@ const emit = defineEmits<{
 
 <template>
   <div class="@container">
-    <div class="grid grid-cols-1 gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
+    <div class="grid grid-cols-1 gap-3 @xl:grid-cols-2">
       <LazyMenuItemCard
         v-for="item in items"
         :key="item.id"

@@ -11,8 +11,8 @@ import { lineKey } from './cart'
  */
 
 /**
- * The lines as the server takes them. Notes are left out of a quote (they never change a price, so
- * typing one doesn't ask again) and sent when placing.
+ * The lines as the server takes them. Only an order kept from before D345 still has line notes, while
+ * its placement waits for an answer: the retry sends them as before, a quote never.
  */
 export function orderLines(lines: CartLine[], options: { withNotes: boolean }): OrderLineInput[] {
   return lines.map(line => ({
@@ -70,16 +70,17 @@ export const checkoutWaitMessage = (seconds: number) => seconds > 0
 /**
  * What a refused order means for the page:
  * - `requote`: prices, items or the branch changed; the page asks for a new quote and shows it;
- * - `table`: the table QR stopped working; offer pickup;
+ * - `table`: the table's code stopped working: scan it again (a table comes only from its code, D345);
  * - `signIn`: the session ended meanwhile; placing again starts a new one (a guest's, D156);
- * - `stop`: nothing to do here but read the message (too many unpaid orders, the day's limit);
+ * - `unpaid`: an order of theirs waits for its payment: open Your orders;
+ * - `stop`: nothing to do here but read the message (the day's limit);
  * - `account`, `confirmEmail`: too many unpaid orders of people without a confirmed email wait there: a
  *   guest is offered to sign in (D327), an account to confirm its email (D333);
  * - `check`: the browser check for a new guest wasn't passed, so nothing was sent (D321);
  * - `rateLimit`: wait before a manual retry; `keyConflict`: check the previous order.
  * - `retry`: no answer, or the server failed: try again with the same key (never a second order).
  */
-export type PlaceFailure = 'requote' | 'table' | 'signIn' | 'stop' | 'account' | 'confirmEmail' | 'check' | 'retry' | 'rateLimit' | 'keyConflict'
+export type PlaceFailure = 'requote' | 'table' | 'signIn' | 'unpaid' | 'stop' | 'account' | 'confirmEmail' | 'check' | 'retry' | 'rateLimit' | 'keyConflict'
 
 export interface CheckoutFailure {
   kind: PlaceFailure
@@ -108,21 +109,21 @@ export function placeFailure(error: unknown): CheckoutFailure {
     case BRANCH_LOCKED:
       return { kind: 'requote', message: apiError.message, untilOrderable: true }
     case 'TABLE_UNAVAILABLE':
-      return { kind: 'table', message: apiError.message }
+      return { kind: 'table', message: 'Scan the code on your table again, or ask the staff.' }
     // Refused before the server looked for an earlier try with this key, so the key stays (D323).
     case TENANT_SUSPENDED:
       return { kind: 'retry', message: 'This cafe is paused right now, so it takes no new orders. If you sent this order before, check Your orders.', untilOrderable: true }
     case 'TOO_MANY_UNPAID_ORDERS':
-      return { kind: 'stop', message: apiError.message }
+      return { kind: 'unpaid', message: apiError.message }
     case 'GUEST_ORDERS_FULL':
       return { kind: 'account', message: apiError.message }
     case 'EMAIL_NOT_CONFIRMED':
       return { kind: 'confirmEmail', message: apiError.message }
     case 'HUMAN_CHECK_CANCELLED':
-      return { kind: 'check', message: 'Your order wasn\'t placed: the browser check wasn\'t finished. Your items and name are still here.' }
+      return { kind: 'check', message: 'Your order wasn\'t placed: the browser check wasn\'t finished. Your items are still here.' }
     case 'HUMAN_CHECK_FAILED':
     case 'HUMAN_CHECK_UNAVAILABLE':
-      return { kind: 'check', message: 'Your order wasn\'t placed: the browser check didn\'t work. Your items and name are still here. Try again, or order at the counter.' }
+      return { kind: 'check', message: 'Your order wasn\'t placed: the browser check didn\'t work. Your items are still here. Try again, or order at the counter.' }
   }
   if (apiError.kind === 'unauthorized') return { kind: 'signIn', message: 'Your session ended. Place your order again.' }
   return { kind: 'retry', message: 'We couldn\'t confirm your order. Try again: you won\'t get a second order.' }

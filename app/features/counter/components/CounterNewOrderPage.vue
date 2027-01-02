@@ -38,7 +38,7 @@ const blocked = computed(() => newOrderBlocked({
 }))
 
 const { order, started, create: send } = useDraftOrder(branchId)
-const { menu, tables, cart, tableId, customerName } = order
+const { menu, tables, cart, tableId, note } = order
 const hasLines = computed(() => order.lines.value.length > 0)
 watch([isTablet, started], () => {
   if (isTablet.value && !started.value) void navigateTo(queuePath, { replace: true })
@@ -98,7 +98,7 @@ useSeoMeta({ robots: 'noindex' })
       <template #body>
         <CounterNewOrderDetails
           v-model:table-id="tableId"
-          v-model:customer-name="customerName"
+          v-model:note="note"
           :cart="cart"
           :tables="tables.data.value ?? null"
           :tables-error="Boolean(tables.error.value)"
@@ -106,7 +106,6 @@ useSeoMeta({ robots: 'noindex' })
           :price-changes="order.priceChanges.value"
           :frozen="order.frozen.value"
           @set-quantity="order.setQuantity"
-          @set-note="order.setNote"
           @reload-tables="tables.refresh()"
         />
       </template>

@@ -3,17 +3,17 @@
  * The customer menu, the site's home page (D93; the owner's mockups, styled by Nuxt UI, D74).
  * Ordering first: no banner or blog, the menu starts under the header.
  *
- * - **Header** (sticky): the cafe; under its name the order type (Pickup, or the table a QR code
- *   named) and the branch, one button that opens both; search. Under it, the category bar.
- * - **Sections**: a main category per section, its sub-categories as sub-sections. The tabs and the
- *   tree follow the section being read (`useScrollSpy`) and scroll to the one chosen.
- * - **Search** replaces the sections with the matches, grouped by where they are, in the same cards.
+ * - **Header** (D345): the cafe with its branch, Orders and the account scroll away with the page; only
+ *   the category bar stays, with the search button at its end.
+ * - **Sections**: each group of items under one short name, a main category's or a sub-category's. The
+ *   tabs are the main categories: they follow the section being read (`useScrollSpy`).
+ * - **Search** takes the bar, and the matches replace the sections, grouped by where they are.
  * - **Items**: one card at every width (`MenuItemCard`, D343). The name opens the choices
  *   (`MenuItemDetail`). Your order, Orders or Account and back keeps the place (`useMenuPlace`).
  * - **An order in progress**: a bar above the sections to its page (step 6.5b, D114); without one,
  *   the last finished order with Order again (`LastOrder`, D343).
- * - **The order**: a panel beside the menu from `lg`; below it a bottom bar once something is in
- *   it, whose one button opens Your order (`/checkout`, D343). "Clear order" asks first (D124).
+ * - **The order**: a card beside the menu from `lg` (`OrderPanel`); below it a floating button once
+ *   something is in it (`OrderBar`). Both open Your order (`/checkout`). "Clear" asks first (D124).
  * - **Closed**: one warning banner with when it opens; browsing works, adding doesn't.
  * - **An item's address** (`?item=<id>`, D145): opens that item's detail once the menu is shown.
  *
@@ -29,6 +29,7 @@ import { lastOrdersPassed, useOrderingStatus, usePublicMenu, useCart, useShopBra
 import { useScrollSpy } from '../composables/useScrollSpy'
 import { FROM_EXPLORE_QUERY } from '../composables/useMenuHandoff'
 import { useOrderSource } from '../composables/useOrderSource'
+import type { CartLine } from '../utils/cart'
 import { quantityOfItem, resolveCart, simpleLine } from '../utils/cart'
 import { hasChoices, menuItems, menuSections, searchMenu } from '../utils/menu'
 import { openingText, pausedText } from '../utils/opening'
@@ -36,6 +37,7 @@ import MenuCategoryBar from './MenuCategoryBar.vue'
 import MenuItemDetail from './MenuItemDetail.vue'
 import MenuItemList from './MenuItemList.vue'
 import MenuOffers from './MenuOffers.vue'
+import OrderBar from './OrderBar.vue'
 
 // The item and offer dialogs stay with the page: a customer's first tap opens one, and loading them
 // then made it slower (D313, measured). The panel is only from `lg`: a phone doesn't run it.
@@ -49,7 +51,7 @@ const { account, guest } = useCustomerAccount()
 // --- Branch, table and menu ---
 const shop = useShopBranch()
 const { branches, requestedBranchId, choose } = shop
-const { table: storedTable, clearTable } = useTableContext()
+const { table: storedTable } = useTableContext()
 const menuQuery = usePublicMenu(requestedBranchId)
 const menu = computed(() => menuQuery.data.value ?? null)
 const branch = computed(() => menu.value?.branch)
@@ -77,6 +79,8 @@ const closed = computed(() => !branch.value?.openNow || ordersOff.value || pause
 /** The short word beside the branch while it takes no order. */
 const closedLabel = computed(() => ordersOff.value ? 'No online orders' : paused.value ? 'Paused' : afterCutoff.value ? 'Orders closed' : 'Closed')
 useMenuPlace()
+/** Beside the branch's name. */
+const openWord = computed(() => (ordering.value ? 'Open' : closedLabel.value))
 const closedNote = computed(() => {
   if (!branch.value) return undefined
   if (ordersOff.value) return 'You can still look at the menu. Choose another branch to order online.'
@@ -89,6 +93,8 @@ const loading = computed(() => menuQuery.loading.value)
 /** No active branch at all: the server has no menu to show yet. */
 const noBranch = computed(() => menuQuery.error.value?.kind === 'not_found')
 const loadError = computed(() => (noBranch.value ? undefined : menuQuery.error.value))
+/** Nothing to show yet, and no connection to read it with. */
+const offline = computed(() => !menu.value && loadError.value?.kind === 'network')
 const retry = () => menuQuery.refresh()
 
 // The cafe's own name (D143), read on the server with the menu.
@@ -100,12 +106,8 @@ useSharePreview(() => ({
   picture: logoUrl.value,
 }))
 
-/** "Table 12" (a label may already say "Table"), or "Pickup". */
-const orderType = computed(() => {
-  const label = table.value?.label
-  if (!label) return 'Pickup'
-  return /^table\b/i.test(label) ? label : `Table ${label}`
-})
+/** A table's menu is its branch's (D345): another branch can't be chosen from here. */
+const canChooseBranch = computed(() => !table.value && branches.value.length > 1)
 
 const sections = computed(() => menuSections(menu.value))
 /** The items a phone's first screen shows; the photos below it wait for theirs (D314). A taller screen's are asked for by the page's script. */
@@ -118,7 +120,7 @@ const offers = computed(() => menu.value?.promotions ?? [])
 
 // --- Search ---
 const search = ref('')
-/** Phones: the search field has the header to itself while it's open. */
+/** The search field has the category bar's place while it's open. */
 const searching = ref(false)
 /** Also with words in it: results never show without their field. */
 const searchShown = computed(() => searching.value || Boolean(search.value))
@@ -133,18 +135,19 @@ function closeSearch() {
   search.value = ''
   searching.value = false
 }
-/** From "no results": leave the search and show the category chosen. */
-async function browseSection(id: string) {
-  closeSearch()
-  await nextTick()
-  scrollTo(`section-${id}`)
-}
+usePageShortcuts({ '/': () => void openSearch() })
+// The first match starts under the bar, wherever in the menu the search began.
+watch(() => Boolean(search.value), (started) => {
+  const row = cafeRow.value?.getBoundingClientRect()
+  if (started && row && row.bottom < 0) window.scrollBy({ top: row.bottom, behavior: 'instant' })
+}, { flush: 'post' })
 
-// --- Scroll spy: the sticky header's height is the offset ---
-const header = useTemplateRef<HTMLElement>('header')
-const { height: headerHeight } = useElementSize(header, undefined, { box: 'border-box' })
-const offset = computed(() => headerHeight.value + 8)
-// The order panel sticks below the header: a CSS variable set in the browser, not a rendered style,
+// --- Scroll spy: the sticky bar's height is the offset ---
+const cafeRow = useTemplateRef<HTMLElement>('cafeRow')
+const bar = useTemplateRef<HTMLElement>('bar')
+const { height: barHeight } = useElementSize(bar, undefined, { box: 'border-box' })
+const offset = computed(() => barHeight.value + 8)
+// The order's card sticks below the bar: a CSS variable set in the browser, not a rendered style,
 // so the server's page (which can't measure) and the browser's agree.
 watch(offset, value => document.documentElement.style.setProperty('--shop-header', `${value}px`))
 const sectionIds = computed(() => (search.value ? [] : sections.value.flatMap(s => [s.id, ...s.subSections.map(sub => sub.id)])))
@@ -152,7 +155,6 @@ const { active, scrollTo } = useScrollSpy(() => sectionIds.value.map(id => `sect
 const mainOf = computed(() => new Map(sections.value.flatMap(s => [[s.id, s.id], ...s.subSections.map(sub => [sub.id, s.id] as [string, string])])))
 const activeId = computed(() => active.value?.replace(/^section-/, ''))
 const activeMainId = computed(() => (activeId.value ? mainOf.value.get(activeId.value) : sections.value[0]?.id))
-const activeSubId = computed(() => (activeId.value && activeId.value !== activeMainId.value ? activeId.value : undefined))
 
 // --- The order ---
 const cartStore = useCart(branchId)
@@ -187,12 +189,25 @@ function setSimpleQuantity(item: PublicMenuItem, quantity: number) {
 const detailId = ref<string>()
 const detailItem = computed(() => allItems.value.find(item => item.id === detailId.value))
 const detailOpen = ref(false)
+/** The line of the order whose choices are open (the card beside the menu, D345), in place of adding one. */
+const editing = shallowRef<CartLine>()
 watch(detailItem, (item) => {
   if (!item && detailOpen.value) detailOpen.value = false
 })
 function openItem(item: PublicMenuItem) {
+  editing.value = undefined
   detailId.value = item.id
   detailOpen.value = true
+}
+function editLine(key: string) {
+  const line = cartStore.lines.value.find(candidate => candidate.key === key)
+  if (!line) return
+  editing.value = line
+  detailId.value = line.itemId
+  detailOpen.value = true
+}
+function saveLine(change: { variationId: string, modifierIds: string[], quantity: number }) {
+  if (editing.value && detailItem.value) cartStore.edit(editing.value.key, { ...change, name: detailItem.value.name })
 }
 function addFromDetail(line: { variationId: string, modifierIds: string[], quantity: number }) {
   if (!detailItem.value || closed.value || !detailItem.value.variations.some(v => v.id === line.variationId && !v.soldOut)) return
@@ -256,156 +271,137 @@ watch(detailOpen, (open) => {
 
 <template>
   <div class="min-h-dvh bg-muted">
-    <header
-      ref="header"
-      class="sticky top-0 z-30 border-b border-default bg-default"
-    >
-      <div class="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4">
-        <div
-          class="flex min-w-0 flex-1 items-center gap-2"
-          :class="searchShown && 'max-sm:hidden'"
-        >
+    <!-- `contents`: the row scrolls away with the page and only the bar under it stays. -->
+    <header class="contents">
+      <div
+        ref="cafeRow"
+        class="bg-default"
+      >
+        <div class="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4">
           <CafeLogo
             :url="logoUrl"
-            class="size-6"
+            class="size-8.5"
           />
-          <div class="min-w-0">
-            <!-- The page's h1 (ui.md: headings from the bar's h1 down); categories are h2. -->
+          <div class="min-w-0 flex-1">
+            <!-- The page's h1 (ui.md: headings from the bar's h1 down); the groups are h2. -->
             <h1>
               <NuxtLink
                 :to="tenantPath('/')"
-                class="block truncate font-semibold text-highlighted"
+                class="block truncate leading-tight font-semibold text-highlighted"
               >
                 {{ cafeName }}
               </NuxtLink>
             </h1>
-            <!-- The order type, the branch and whether it's open: one button, which opens all three -->
+            <!-- The branch and whether it's open; a button where there is another branch to choose -->
             <UPopover
-              v-if="branch"
+              v-if="branch && canChooseBranch"
               :content="{ align: 'start' }"
             >
               <button
                 type="button"
-                class="relative flex max-w-full items-center gap-1.5 text-xs text-muted after:absolute after:-inset-x-2 after:-top-1 after:-bottom-2"
-                :aria-label="`${orderType} · ${branch.name}${ordering ? '' : `, ${closedLabel.toLowerCase()}`}: change order type or branch`"
+                class="relative flex max-w-full items-center gap-1 text-sm text-muted after:absolute after:-inset-x-2 after:-top-1 after:-bottom-2"
+                :aria-label="`${branch.name}, ${openWord.toLowerCase()}: change branch`"
               >
-                <span
-                  class="size-1.5 shrink-0 rounded-full"
-                  :class="ordering ? 'bg-success' : 'bg-warning'"
-                />
                 <span
                   class="truncate"
                   :title="branch.name"
-                >{{ orderType }} · {{ branch.name }}</span>
+                >{{ branch.name }}</span>
                 <span
-                  v-if="!ordering"
-                  class="shrink-0 font-medium text-warning"
-                >{{ closedLabel }}</span>
+                  class="shrink-0"
+                  :class="!ordering && 'font-medium text-warning'"
+                >· {{ openWord }}</span>
                 <UIcon
                   name="i-lucide-chevron-down"
                   class="size-3.5 shrink-0"
                 />
               </button>
               <template #content>
-                <div class="w-72 space-y-3 p-4">
-                  <template v-if="table">
-                    <p class="font-medium text-highlighted">
-                      Dine-in · {{ orderType }}
-                    </p>
-                    <p class="text-sm text-muted">
-                      You're ordering for this table{{ branch ? ` at ${branch.name}` : '' }}.
-                    </p>
-                    <UButton
-                      label="Switch to pickup"
-                      color="neutral"
-                      variant="outline"
-                      block
-                      @click="clearTable"
-                    />
-                  </template>
-                  <template v-else>
-                    <p class="font-medium text-highlighted">
-                      Pickup{{ branch ? ` at ${branch.name}` : '' }}
-                    </p>
-                    <p class="text-sm text-muted">
-                      Collect your order at the counter. To order for a table, scan the QR code on it.
-                    </p>
-                    <UFormField
-                      v-if="branches.length > 1"
-                      label="Branch"
-                      :ui="{ container: 'min-h-8' }"
-                    >
-                      <!-- Lazy: only a cafe with several branches needs it, and only here (D313) -->
-                      <LazyUSelect
-                        :model-value="branchId"
-                        :items="branches.map(b => ({ label: b.onlineOrdersOff ? `${b.name} · no online orders` : b.name, value: b.id }))"
-                        class="w-full"
-                        @update:model-value="(value: unknown) => choose(String(value))"
-                      />
-                    </UFormField>
-                  </template>
-                  <p
-                    v-if="branch"
-                    class="flex items-center gap-2 border-t border-default pt-3 text-sm text-muted"
+                <div class="w-72 p-4">
+                  <UFormField
+                    label="Branch"
+                    :ui="{ container: 'min-h-8' }"
                   >
-                    <span
-                      class="size-2 rounded-full"
-                      :class="ordering ? 'bg-success' : 'bg-warning'"
+                    <!-- Lazy: only a cafe with several branches needs it, and only here (D313) -->
+                    <LazyUSelect
+                      :model-value="branchId"
+                      :items="branches.map(b => ({ label: b.onlineOrdersOff ? `${b.name} · no online orders` : b.name, value: b.id }))"
+                      class="w-full"
+                      @update:model-value="(value: unknown) => choose(String(value))"
                     />
-                    {{ ordering ? 'Open now' : ordersOff || paused || afterCutoff ? 'Not taking online orders' : 'Closed now' }}
-                  </p>
+                  </UFormField>
                 </div>
               </template>
             </UPopover>
+            <p
+              v-else-if="branch"
+              class="flex max-w-full items-center gap-1 text-sm text-muted"
+            >
+              <span
+                class="truncate"
+                :title="branch.name"
+              >{{ branch.name }}</span>
+              <span
+                class="shrink-0"
+                :class="!ordering && 'font-medium text-warning'"
+              >· {{ openWord }}</span>
+            </p>
           </div>
-        </div>
-        <UButton
-          v-if="searchShown"
-          icon="i-lucide-arrow-left"
-          color="neutral"
-          variant="ghost"
-          aria-label="Close search"
-          class="sm:hidden"
-          @click="closeSearch"
-        />
-        <SearchInput
-          ref="searchInput"
-          v-model="search"
-          :delay="150"
-          placeholder="Search the menu"
-          class="min-w-0 max-sm:flex-1 sm:w-56"
-          :class="!searchShown && 'max-sm:hidden'"
-        />
-        <UButton
-          v-if="!searchShown"
-          icon="i-lucide-search"
-          color="neutral"
-          variant="ghost"
-          aria-label="Search the menu"
-          class="sm:hidden"
-          @click="openSearch"
-        />
-        <!-- Below lg, Appearance is in the account menu (D124) -->
-        <UColorModeButton class="max-lg:hidden" />
-        <!-- A phone has Account in its bottom bar (D341) -->
-        <div class="contents max-sm:hidden">
-          <AccountButton />
+          <!-- Below lg, Appearance is in the account menu (D124) -->
+          <UColorModeButton class="max-lg:hidden" />
+          <!-- A phone has both in its bottom bar (D341) -->
+          <div class="flex shrink-0 items-center gap-2 max-sm:hidden">
+            <UButton
+              :to="tenantPath('/orders')"
+              label="Orders"
+              color="neutral"
+              variant="ghost"
+            />
+            <AccountButton />
+          </div>
         </div>
       </div>
       <div
-        v-if="sections.length && !search"
-        class="mx-auto max-w-7xl px-4"
+        v-if="sections.length"
+        ref="bar"
+        class="sticky top-0 z-30 border-b border-default bg-default"
       >
-        <MenuCategoryBar
-          :sections="sections"
-          :active-main-id="activeMainId"
-          :active-sub-id="activeSubId"
-          @go="id => scrollTo(`section-${id}`)"
-        />
+        <div class="mx-auto flex h-12 max-w-7xl items-center gap-1 px-2">
+          <template v-if="searchShown">
+            <UButton
+              icon="i-lucide-arrow-left"
+              color="neutral"
+              variant="ghost"
+              aria-label="Close search"
+              @click="closeSearch"
+            />
+            <SearchInput
+              ref="searchInput"
+              v-model="search"
+              :delay="150"
+              placeholder="Search the menu"
+              class="min-w-0 flex-1 sm:max-w-md"
+            />
+          </template>
+          <template v-else>
+            <MenuCategoryBar
+              :sections="sections"
+              :active-main-id="activeMainId"
+              @go="id => scrollTo(`section-${id}`)"
+            />
+            <UButton
+              icon="i-lucide-search"
+              color="neutral"
+              variant="ghost"
+              aria-label="Search the menu"
+              class="shrink-0"
+              @click="openSearch"
+            />
+          </template>
+        </div>
       </div>
     </header>
 
-    <main class="mx-auto max-w-7xl px-4 pt-4 pb-10 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8">
+    <main class="mx-auto max-w-7xl px-4 pt-4 pb-10 lg:grid lg:grid-cols-[minmax(0,1fr)_21.25rem] lg:gap-6">
       <div class="min-w-0 space-y-6">
         <UButton
           v-if="fromExplore"
@@ -429,8 +425,21 @@ watch(detailOpen, (open) => {
           :title="ordersOff ? 'This branch isn\'t taking online orders' : paused || afterCutoff ? 'Not taking online orders right now' : 'Closed now'"
           :description="closedNote ?? 'Online ordering isn\'t available right now.'"
         />
+        <EmptyScreen
+          v-if="offline"
+          picture="off"
+          title="No internet"
+          text="Check your connection, then try again."
+        >
+          <UButton
+            label="Try again"
+            size="lg"
+            :loading="menuQuery.pending.value"
+            @click="retry"
+          />
+        </EmptyScreen>
         <ApiErrorAlert
-          v-if="loadError"
+          v-else-if="loadError"
           :error="loadError"
           title="Could not load the menu"
           @retry="retry"
@@ -444,7 +453,7 @@ watch(detailOpen, (open) => {
           aria-label="Loading the menu"
         >
           <USkeleton class="h-7 w-40" />
-          <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div class="grid gap-3 sm:grid-cols-2">
             <USkeleton
               v-for="n in 6"
               :key="n"
@@ -453,12 +462,12 @@ watch(detailOpen, (open) => {
           </div>
         </div>
 
-        <div
-          v-else-if="noBranch"
-          class="py-16 text-center text-muted"
-        >
-          The menu isn't available yet.
-        </div>
+        <EmptyScreen
+          v-else-if="noBranch || (menu && !sections.length)"
+          picture="board"
+          title="The menu is coming soon"
+          text="Please check again later."
+        />
 
         <template v-else-if="search">
           <p
@@ -486,53 +495,18 @@ watch(detailOpen, (open) => {
               @set-quantity="setSimpleQuantity"
             />
           </section>
-          <div
+          <EmptyScreen
             v-if="!results.length"
-            class="mx-auto flex max-w-sm flex-col items-center gap-4 py-16 text-center"
-            role="status"
+            picture="find"
+            :title="`We found no “${search}”`"
+            text="Try a shorter word."
           >
-            <span class="flex size-14 items-center justify-center rounded-full bg-elevated">
-              <UIcon
-                name="i-lucide-search-x"
-                class="size-7 text-muted"
-              />
-            </span>
-            <div class="space-y-1">
-              <p class="text-lg font-semibold text-highlighted">
-                No items match "{{ search }}"
-              </p>
-              <p class="text-sm text-muted">
-                Check the spelling or try a shorter or different word.
-              </p>
-            </div>
             <UButton
               label="Clear search"
-              icon="i-lucide-x"
-              color="neutral"
-              variant="outline"
+              size="lg"
               @click="closeSearch"
             />
-            <div
-              v-if="sections.length"
-              class="w-full space-y-2 border-t border-default pt-4"
-            >
-              <p class="text-xs font-medium text-muted">
-                Or browse a category
-              </p>
-              <div class="flex flex-wrap justify-center gap-2">
-                <UButton
-                  v-for="section in sections.slice(0, 6)"
-                  :key="section.id"
-                  :label="section.name"
-                  color="neutral"
-                  variant="subtle"
-                  size="sm"
-                  class="rounded-full"
-                  @click="browseSection(section.id)"
-                />
-              </div>
-            </div>
-          </div>
+          </EmptyScreen>
         </template>
 
         <template v-else-if="menu">
@@ -543,12 +517,6 @@ watch(detailOpen, (open) => {
             :sections="sections"
             @open-item="openItem"
           />
-          <div
-            v-if="!sections.length"
-            class="py-16 text-center text-muted"
-          >
-            Nothing is on the menu right now.
-          </div>
           <section
             v-for="section in sections"
             :id="`section-${section.id}`"
@@ -557,20 +525,14 @@ watch(detailOpen, (open) => {
             tabindex="-1"
             class="space-y-3 outline-none"
           >
-            <div>
-              <h2
-                :id="`heading-${section.id}`"
-                class="text-lg font-semibold text-highlighted"
-              >
-                {{ section.name }}
-              </h2>
-              <p
-                v-if="section.description"
-                class="text-sm text-muted"
-              >
-                {{ section.description }}
-              </p>
-            </div>
+            <!-- With sub-categories the main one's name is its tab: only read out here (D345) -->
+            <h2
+              :id="`heading-${section.id}`"
+              class="text-lg font-semibold text-highlighted"
+              :class="{ 'sr-only': section.subSections.length && !section.items.length }"
+            >
+              {{ section.name }}
+            </h2>
             <MenuItemList
               v-if="section.items.length"
               :items="section.items"
@@ -586,18 +548,11 @@ watch(detailOpen, (open) => {
               :id="`section-${sub.id}`"
               :key="sub.id"
               tabindex="-1"
-              class="space-y-3 pt-2 outline-none"
+              class="space-y-3 outline-none not-last:mb-6"
             >
-              <h3 class="font-semibold text-highlighted">
+              <h3 class="text-lg font-semibold text-highlighted">
                 {{ sub.name }}
-                <span class="font-normal text-muted">· {{ pluralize(sub.items.length, ['item', 'items']) }}</span>
               </h3>
-              <p
-                v-if="sub.description"
-                class="-mt-2 text-sm text-muted"
-              >
-                {{ sub.description }}
-              </p>
               <MenuItemList
                 :items="sub.items"
                 :first-items="firstItems"
@@ -618,38 +573,20 @@ watch(detailOpen, (open) => {
       >
         <OrderPanel
           hydrate-on-media-query="(min-width: 1024px)"
-          class="sticky top-[calc(var(--shop-header,7rem)+0.5rem)]"
+          class="sticky top-[calc(var(--shop-header,3.5rem)+0.25rem)]"
           :cart="cart"
-          :order-type="orderType"
+          :removed-name="cartStore.removed.value?.line.name"
           :closed="closed"
           :closed-note="closedNote"
           @set-quantity="cartStore.setQuantity"
-          @set-note="cartStore.setNote"
+          @edit="editLine"
+          @undo="cartStore.undoRemove"
           @clear="clearOrder"
         />
       </aside>
     </main>
 
-    <!-- Below lg: one button to Your order, once something is in it -->
-    <BottomActionBar
-      label="Your order"
-      :open="cart.lines.length > 0"
-      expanded="hidden"
-    >
-      <UButton
-        :to="tenantPath('/checkout')"
-        block
-        class="justify-between"
-      >
-        <!-- Re-keyed by the count, so it bumps when an item is added or removed (D263) -->
-        <span
-          :key="cart.count"
-          class="motion-safe:animate-bump"
-        >{{ pluralize(cart.count, ['item', 'items']) }}</span>
-        <span>View order</span>
-        <span class="tabular-nums">{{ formatMinor(cart.subtotalMinor) }}</span>
-      </UButton>
-    </BottomActionBar>
+    <OrderBar :cart="cart" />
 
     <MenuItemDetail
       v-if="detailItem"
@@ -659,7 +596,9 @@ watch(detailOpen, (open) => {
       :closed="closed"
       :orders-off="ordersOff"
       :closed-note="closedNote"
+      :editing="editing"
       @add="addFromDetail"
+      @save="saveLine"
     />
   </div>
 </template>

@@ -41,8 +41,11 @@ export function orderTypeText(order: Pick<CounterOrder, 'orderType' | 'table'>):
   return `Dine-in · ${/^table\b/i.test(order.table.label) ? order.table.label : `Table ${order.table.label}`}`
 }
 
-/** The customer's whole name (D338): Cambodian names put the family name first, so one word fits many people. */
-export const customerName = (name: string) => name.trim() || 'Customer'
+/**
+ * The customer's whole name (D338: family names come first here, so one word fits many people) with
+ * the rest, or only the rest: an order without an account has no name, and never a made-up one (D345).
+ */
+export const withName = (order: Pick<CounterOrder, 'customer'>, text: string) => [order.customer.name.trim(), text].filter(Boolean).join(' · ')
 
 /** "2 items", counting quantities. */
 export function itemCount(order: Pick<CounterOrder, 'lines'>): string {
@@ -50,7 +53,7 @@ export function itemCount(order: Pick<CounterOrder, 'lines'>): string {
   return `${count} ${count === 1 ? 'item' : 'items'}`
 }
 
-/** How many lines carry a note: the closed items line and a phone's queue row say so (D342). */
+/** How many lines carry a note, in an order from before D345. The order's own note is always shown whole. */
 export const noteCount = (order: Pick<CounterOrder, 'lines'>) => order.lines.filter(line => line.note).length
 
 /** "Iced Latte, Banana Bread": each item once, in order. */

@@ -43,7 +43,7 @@ export default defineAppConfig({
     // Surfaces (D126, ui.md → Surfaces): a card's header is a quiet strip, so a group's title reads as
     // its heading; numbers use <StatCard> (the soft `subtle` card).
     card: {
-      slots: { header: 'bg-elevated/25' },
+      slots: { root: 'in-data-customer:rounded-2xl in-data-customer:shadow-sm', header: 'bg-elevated/25' },
     },
     // Invisible hit areas below `sm`: 16px box + 14px on each side = 44px. `overflow-visible` so the
     // hit area isn't clipped; the indicator keeps the box's rounding itself.
@@ -75,6 +75,7 @@ export default defineAppConfig({
     modal: {
       slots: {
         overlay: 'bg-black/50! dark:bg-black/60',
+        content: 'in-data-customer:rounded-2xl in-data-customer:sm:max-w-115',
         header: 'min-h-auto items-start',
         wrapper: 'flex min-h-8 min-w-0 flex-1 flex-col justify-center pe-10',
         title: 'wrap-break-word',
@@ -89,6 +90,7 @@ export default defineAppConfig({
     drawer: {
       slots: {
         overlay: 'bg-black/50 dark:bg-black/60',
+        content: 'in-data-customer:rounded-t-2xl',
         container: 'gap-0 overflow-hidden p-0',
         header: 'p-4 min-h-auto items-start',
         body: 'min-h-0 overflow-y-auto p-4 scrollbar-thin',
@@ -112,11 +114,16 @@ export default defineAppConfig({
       compoundVariants: [
         {
           variant: ['solid', 'outline', 'soft', 'subtle', 'ghost'],
-          class: { base: 'transition-[color,background-color,border-color,text-decoration-color,fill,stroke,scale] motion-safe:not-disabled:not-aria-disabled:active:scale-[0.97]' },
+          class: { base: 'in-data-customer:disabled:opacity-100 in-data-customer:aria-disabled:opacity-100 transition-[color,background-color,border-color,text-decoration-color,fill,stroke,scale] motion-safe:not-disabled:not-aria-disabled:active:scale-[0.97]' },
         },
         // On a customer's screens a main button that can't be pressed is plainly grey, not a paler main
         // button (D341, D343). One that is working (`loading`, which also disables it) keeps its color.
         { color: 'primary', variant: 'solid', loading: false, class: { base: 'in-data-customer:disabled:bg-accented in-data-customer:disabled:text-muted in-data-customer:disabled:opacity-100 in-data-customer:aria-disabled:bg-accented in-data-customer:aria-disabled:text-muted in-data-customer:aria-disabled:opacity-100' } },
+        // A customer's buttons under the pointer get darker, never paler: their words stay at 7:1 (D345).
+        { color: 'primary', variant: 'solid', class: { base: 'in-data-customer:hover:bg-(--ui-text-primary) in-data-customer:active:bg-(--ui-text-primary)' } },
+        { color: 'error', variant: 'solid', class: { base: 'in-data-customer:hover:bg-(--ui-text-error) in-data-customer:active:bg-(--ui-text-error)' } },
+        { color: 'neutral', variant: 'soft', class: { base: 'in-data-customer:bg-accented in-data-customer:hover:bg-accented/75' } },
+        { color: 'neutral', variant: ['outline', 'soft', 'subtle', 'ghost', 'link'], class: { base: 'in-data-customer:disabled:text-muted in-data-customer:aria-disabled:text-muted' } },
       ],
     },
   },

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** What an order has (D102, D344): each line with its photo, choices, promotion, note and price, then the total. */
+/** What an order has (D102, D344): its note (D345), each line with its photo, choices, promotion and price (and an older order's line notes), then the total. */
 import type { CounterOrder } from '#shared/contracts/orders'
 import { savingsOf } from '#shared/contracts/order-values'
 import type { ItemPhotos } from '../utils/photos'
@@ -16,6 +16,11 @@ defineProps<{
 
 <template>
   <section aria-label="Order lines">
+    <!-- First, so it's in sight however long the order is. -->
+    <OrderNote
+      :note="order.note"
+      class="mb-1"
+    />
     <ul
       class="divide-y divide-default"
       :class="scrolls && 'max-h-72 overflow-y-auto'"
@@ -45,16 +50,10 @@ defineProps<{
             {{ line.detail }}
           </p>
           <OrderLinePromotion :line="line" />
-          <p
-            v-if="line.note"
-            class="mt-1 flex items-start gap-1.5 rounded-md bg-warning/10 px-2 py-1 text-sm font-medium wrap-break-word text-warning"
-          >
-            <UIcon
-              name="i-lucide-message-square-text"
-              class="mt-0.5 size-4 shrink-0"
-            />
-            <span class="min-w-0"><span class="sr-only">Note: </span>{{ line.note }}</span>
-          </p>
+          <OrderNote
+            :note="line.note"
+            class="mt-1"
+          />
         </div>
         <span class="shrink-0 tabular-nums text-highlighted">{{ formatMinor(line.totalMinor) }}</span>
       </li>

@@ -10,8 +10,7 @@ export { useOrderAgain } from './composables/useOrderAgain'
 export type { CartLine, PastLine, ResolvedCart } from './utils/cart'
 // An order made at the counter (D340): the same menu, item dialog and order rules, in its own page.
 export { default as MenuItemDetail } from './components/MenuItemDetail.vue'
-export { default as OrderLines } from './components/OrderLines.vue'
-export { addLine, canAddLine, quantityOfItem, resolveCart, setLineNote, setLineQuantity } from './utils/cart'
+export { addLine, canAddLine, quantityOfItem, resolveCart, setLineQuantity } from './utils/cart'
 export { orderLines } from './utils/checkout'
 export { hasChoices, menuItems, menuSections, priceOf, searchMenu } from './utils/menu'
 // Explore's café counter opens this branch's menu, and shows its order's size (D275, step E4).

@@ -61,6 +61,7 @@ function clear() {
       <UKbd
         v-if="!text"
         value="/"
+        class="in-data-customer:pointer-coarse:hidden"
       />
       <UButton
         v-else

@@ -254,7 +254,7 @@ export async function placeCounterOrder(db: Db, actor: BranchActor, input: Creat
     const walkIn = walkInAccount(db, tenantId)
     return {
       customerId: walkIn.id,
-      guestName: input.customerName,
+      guestName: input.customerName ?? null,
       placedBy: actor.userId,
       before: [walkIn.statement],
       after: [auditStatement(db, actor, { action: 'orders.order.create', targetType: 'order', targetId: id, branchId, metadata: { to: 'awaiting_payment' } })],

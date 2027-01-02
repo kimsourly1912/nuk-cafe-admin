@@ -1,5 +1,6 @@
 import { refDebounced, useIntervalFn } from '@vueuse/core'
-import type { CheckoutQuote, Order } from '#shared/contracts/orders'
+import type { CheckoutQuote, Order, PlaceOrderInput } from '#shared/contracts/orders'
+import { UNNAMED_GUEST } from '#shared/contracts/order-values'
 import { trimInvisible } from '#shared/utils/text'
 import { useAccountActions, useCustomerAccount } from '~/features/account'
 import type { CheckoutFailure, PriceChange } from '../utils/checkout'
@@ -29,13 +30,15 @@ const QUOTE_SETTLE_MS = 400
  *   input in the same cafe and session sends the original request. Changed details need the
  *   customer's confirmation before they can replace that attempt. So does a guest who signs in or
  *   up before the answer is known: the order may already be at the counter.
- * - **Without an account** (D156): placing signs this browser in as a guest first and sends the
- *   name the customer gave, if any (D343); an account sends none (it has its name).
+ * - **Without an account** (D156): placing signs this browser in as a guest first. No name is sent
+ *   (D345), except to retry an order a page from before sent with one (`placementInputs`).
  *
  * Placing keeps its own `placing` state, like the account forms (D97): its failures are shown on
  * the page, next to the order, never as a toast.
  */
-export function useCheckout(guestName: Ref<string>) {
+type Placement = Omit<PlaceOrderInput, 'expectedTotalMinor' | 'expectedUnitPricesMinor'>
+
+export function useCheckout() {
   const shop = useShopBranch()
   const heldBranchId = shallowRef<string>()
   const branchId = computed(() => shop.pickedBranchId.value ?? heldBranchId.value ?? shop.requestedBranchId.value ?? shop.defaultBranchId.value)
@@ -43,7 +46,7 @@ export function useCheckout(guestName: Ref<string>) {
   watch(() => (cart.lines.value.length ? branchId.value : undefined), (id) => {
     if (id) heldBranchId.value = id
   }, { immediate: true, flush: 'sync' })
-  const { table, clearTable, keepTable } = useTableContext()
+  const { table, keepTable } = useTableContext()
   /** The table only counts at its own branch. */
   const tableHere = computed(() => (table.value && table.value.branchId === branchId.value ? table.value : null))
   const tableClock = ref(Date.now())
@@ -98,6 +101,7 @@ export function useCheckout(guestName: Ref<string>) {
         branchId: branchId.value,
         tableToken: tableHere.value?.token ?? null,
         lines: orderLines(cart.lines.value, { withNotes: true }),
+        ...(trimInvisible(cart.note.value) && { note: trimInvisible(cart.note.value) }),
       }
     : null))
   const nuxtApp = useNuxtApp()
@@ -139,20 +143,33 @@ export function useCheckout(guestName: Ref<string>) {
   const { signInAsGuest } = useAccountActions()
   const orderSource = useOrderSource()
 
-  function placementInput(body: NonNullable<typeof placeBody.value>) {
-    const source = orderSource.current()
-    const name = account.value ? '' : trimInvisible(guestName.value)
-    return {
-      ...(name ? { ...body, guestName: name } : body),
-      ...(source ? { source } : {}),
+  /**
+   * The request for what is on the page. Second, for a guest who gave a name before D345, the same one
+   * as a page from before sent it: only to recognise a placement still waiting for its answer, whose
+   * retry sends the original body.
+   */
+  function placementInputs(body: NonNullable<typeof placeBody.value>): [Placement, ...Placement[]] {
+    const chosen = orderSource.current()
+    const source = chosen ? { source: chosen } : {}
+    const name = guest.value && guest.value.name !== UNNAMED_GUEST ? trimInvisible(guest.value.name) : ''
+    return [{ ...body, ...source }, ...(name ? [{ ...body, guestName: name, ...source }] : [])]
+  }
+
+  /** The request to send for this person, and the pending placement it retries, if it's the same order. */
+  async function placementFor(inputs: [Placement, ...Placement[]], user: string) {
+    for (const input of inputs) {
+      const fingerprint = await checkoutFingerprint(input, user)
+      const previous = attempt.match(fingerprint)
+      if (previous) return { input, fingerprint, previous }
     }
+    return { input: inputs[0], fingerprint: await checkoutFingerprint(inputs[0], user), previous: undefined }
   }
 
   const retryContext = computed(() => {
     const body = placeBody.value
     const user = userId.value
     if (!body || !user || !attempt.hasPending(body.branchId)) return null
-    return { input: placementInput(body), user }
+    return { inputs: placementInputs(body), user }
   })
   const checkedRetry = shallowRef<{ context: NonNullable<typeof retryContext.value>, fingerprint: string }>()
   const approvedReplacement = shallowRef<typeof checkedRetry.value>()
@@ -162,7 +179,7 @@ export function useCheckout(guestName: Ref<string>) {
     onCleanup(() => {
       current = false
     })
-    const fingerprint = await checkoutFingerprint(context.input, context.user)
+    const { fingerprint } = await placementFor(context.inputs, context.user)
     if (current) checkedRetry.value = { context, fingerprint }
   }, { immediate: true })
   const placementRecovery = computed(() => {
@@ -231,11 +248,12 @@ export function useCheckout(guestName: Ref<string>) {
       const body = placeBody.value
       if (!body) return null
       const pricingKey = quoteKey.value
-      const input = placementInput(body)
+      const inputs = placementInputs(body)
       let user = userId.value
-      let fingerprint = user ? await checkoutFingerprint(input, user) : undefined
+      const found = user ? await placementFor(inputs, user) : undefined
       assertCurrent()
-      const previous = fingerprint ? attempt.match(fingerprint) : undefined
+      const { input, previous } = found ?? { input: inputs[0], previous: undefined }
+      let fingerprint = found?.fingerprint
       let total = previous?.expectedTotalMinor
       let expectedUnitPricesMinor = previous?.expectedUnitPricesMinor
       let priced: typeof quoteQuery.data.value
@@ -294,12 +312,13 @@ export function useCheckout(guestName: Ref<string>) {
       sentKey = previous?.key ?? attempt.start({ body: pendingBody, fingerprint, guest: !account.value })
       const order = await apiClient.shop.orders.place(pendingBody, { idempotencyKey: sentKey })
       assertBuyer()
-      attempt.clear(sentKey)
       failure.value = null
       // Before the cart empties, so the page shows the hand-off, not "Your order is empty".
       placed.value = true
       // Another tab may have edited the cart while the request was in flight.
-      if (branchId.value === body.branchId && JSON.stringify(orderLines(cart.lines.value, { withNotes: true })) === JSON.stringify(body.lines)) cart.clear()
+      if (JSON.stringify(placeBody.value) === JSON.stringify(body)) cart.clear()
+      // After the cart: once nothing is pending, an order kept from before D345 changes its form.
+      attempt.clear(sentKey)
       orderSource.clear()
       return order
     }
@@ -329,7 +348,6 @@ export function useCheckout(guestName: Ref<string>) {
     branchId,
     cart,
     table: tableHere,
-    clearTable,
     askTable,
     keepTable,
     quote,

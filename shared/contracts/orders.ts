@@ -128,6 +128,8 @@ export const quoteLineSchema = v.object({
   promotion: v.nullable(promotionTagSchema),
   totalMinor: v.nullable(v.number()),
   problem: v.nullable(quoteLineProblemSchema),
+  /** The item has something to choose, so its line can be edited (D345). Older responses omit it. */
+  choices: v.optional(v.boolean()),
 })
 export type QuoteLine = v.InferOutput<typeof quoteLineSchema>
 
@@ -206,7 +208,7 @@ export const createCounterOrderSchema = v.strictObject({
   customerName: v.optional(v.pipe(
     v.nullable(v.pipe(v.string(), v.transform(trimInvisible), v.maxLength(GUEST_NAME_MAX, `At most ${GUEST_NAME_MAX} characters`))),
     v.transform(name => name || null),
-  ), null),
+  )),
   note: v.optional(orderNoteSchema),
   lines: checkoutQuoteSchema.entries.lines,
   expectedTotalMinor: placeOrderSchema.entries.expectedTotalMinor,

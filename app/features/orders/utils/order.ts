@@ -1,5 +1,5 @@
 import { formatMinor, formatRecordedPayment } from '~/utils/money'
-import type { CancelReason, Order, OrderStatus, OrderSummary, PaymentMethod } from '#shared/contracts/orders'
+import type { CancelReason, Order, OrderStatus, OrderSummary } from '#shared/contracts/orders'
 import { IN_PROGRESS_STATUSES } from '#shared/contracts/order-values'
 import { formatDate, formatShortDate, formatShortDateTime, formatTime } from '~/utils/date-format'
 import { pluralize } from '~/utils/text'
@@ -17,7 +17,7 @@ type BadgeColor = 'warning' | 'info' | 'success' | 'neutral'
  */
 export function statusBadge(status: OrderStatus): { label: string, color: BadgeColor, icon: string } {
   switch (status) {
-    case 'awaiting_payment': return { label: 'Waiting for payment', color: 'warning', icon: 'i-lucide-clock' }
+    case 'awaiting_payment': return { label: 'Pay at the counter', color: 'warning', icon: 'i-lucide-clock' }
     case 'preparing': return { label: 'Preparing', color: 'info', icon: 'i-lucide-coffee' }
     case 'ready': return { label: 'Ready', color: 'success', icon: 'i-lucide-bell-ring' }
     case 'completed': return { label: 'Completed', color: 'success', icon: 'i-lucide-circle-check' }
@@ -35,17 +35,14 @@ export const tableName = (label: string) => (/^table\b/i.test(label) ? label : `
 export const orderTypeText = (order: Pick<Order, 'orderType' | 'table'>) =>
   (order.orderType === 'dine_in' && order.table ? tableName(order.table.label) : 'Pickup')
 
-/**
- * What to do now, as the order's voucher says it (D343): a heading and a line under it. Dine-in
- * orders are collected at the counter too: no table-service step exists (D106). A completed or
- * cancelled order has its own words (`OrderVoucher`).
- */
-export function nextStep(order: Pick<Order, 'status' | 'totalMinor' | 'orderType'>): { title: string, detail: string } | null {
+/** The voucher's one sentence for now (D343, D345). Every order is collected at the counter (D106). */
+export function orderSentence(order: Pick<Order, 'status' | 'totalMinor' | 'completedAt' | 'cancellation' | 'payment'>, timeIsUp: boolean): string {
   switch (order.status) {
-    case 'awaiting_payment': return { title: `Pay ${formatMinor(order.totalMinor)} at the counter`, detail: 'Show this number to the cashier to start your order.' }
-    case 'preparing': return { title: 'Preparing your order', detail: 'We\'ll show it here when it\'s ready.' }
-    case 'ready': return { title: 'Ready for pickup', detail: order.orderType === 'dine_in' ? 'Collect it at the counter: show this number.' : 'Show this number at the counter.' }
-    default: return null
+    case 'awaiting_payment': return timeIsUp ? 'Time is up' : `Pay ${formatMinor(order.totalMinor)} at the counter`
+    case 'preparing': return 'We are making your order'
+    case 'ready': return 'Ready. Show this number at the counter'
+    case 'completed': return order.completedAt ? `Picked up at ${formatTime(order.completedAt)}` : 'Picked up'
+    case 'cancelled': return cancellationText(order).title
   }
 }
 
@@ -53,8 +50,6 @@ export interface TrackerStep {
   label: string
   icon: string
   state: 'done' | 'current' | 'upcoming'
-  /** When it happened, once it has. Preparing starts with the payment, so it has none of its own. */
-  at: string | null
 }
 
 /** Per status: how many steps are done, and which one is current (-1: none). */
@@ -70,13 +65,13 @@ const PROGRESS: Record<OrderStatus, readonly [done: number, current: number]> = 
  * The four steps (Pay, then Paid → Preparing → Ready → Picked up). "Current" is the step the order is
  * at; a cancelled order has no tracker (the review: four empty circles look like it's starting).
  */
-export function trackerSteps(order: Pick<Order, 'status' | 'paidAt' | 'readyAt' | 'completedAt'>): TrackerStep[] {
+export function trackerSteps(order: Pick<Order, 'status'>): TrackerStep[] {
   const [done, current] = PROGRESS[order.status]
   const steps = [
-    { label: done ? 'Paid' : 'Pay', icon: 'i-lucide-banknote', at: order.paidAt },
-    { label: 'Preparing', icon: 'i-lucide-coffee', at: null },
-    { label: 'Ready', icon: 'i-lucide-bell-ring', at: order.readyAt },
-    { label: 'Picked up', icon: 'i-lucide-shopping-bag', at: order.completedAt },
+    { label: done ? 'Paid' : 'Pay', icon: 'i-lucide-banknote' },
+    { label: 'Preparing', icon: 'i-lucide-coffee' },
+    { label: 'Ready', icon: 'i-lucide-bell' },
+    { label: 'Picked up', icon: 'i-lucide-shopping-bag' },
   ]
   return steps.map((step, index) => ({
     ...step,
@@ -98,12 +93,6 @@ export function countdown(paymentDueAt: string, now: number): Countdown {
   const ms = Date.parse(paymentDueAt) - now
   const minutes = Math.max(0, Math.ceil(ms / 60_000))
   return { minutes, urgent: minutes <= 5, over: ms <= 0 }
-}
-
-export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  cash_usd: 'Cash',
-  cash_khr: 'Cash (riel)',
-  khqr: 'KHQR',
 }
 
 const REASON_TEXT: Record<CancelReason, string> = {
@@ -144,14 +133,6 @@ export function refundText(order: Pick<Order, 'status' | 'payment'>): { title: s
     title: `${amount} refunded ${payment.returnMethod === 'cash' ? 'in cash' : 'by KHQR'}`,
     detail: `The cafe returned your payment on ${formatShortDateTime(payment.returnedAt)}.`,
   }
-}
-
-/** "Paid $9.75 · Cash · 10:21 AM" (riel: "Paid ៛40,000 · Cash (riel) · …"). */
-export function paymentText(order: Pick<Order, 'payment'>): string | null {
-  const payment = order.payment
-  if (!payment) return null
-  const amount = formatRecordedPayment(payment)
-  return `Paid ${amount} · ${PAYMENT_METHOD_LABELS[payment.method]} · ${formatTime(payment.collectedAt)}`
 }
 
 const dayKey = (time: number) => new Date(time).toDateString()
