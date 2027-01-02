@@ -80,7 +80,7 @@ async function sql(statement: string, args: (string | number)[] = []) {
 
 /** Place order, once the total beside it is this one. */
 const placeAt = (page: Page, total: string) => page.getByText('Total', { exact: true }).locator('xpath=../..')
-  .filter({ hasText: new RegExp(`(?<!was )${total.replace(/[$.]/g, '\\$&')}`) }).getByRole('button', { name: 'Place order', exact: true })
+  .filter({ hasText: new RegExp(`(?<!was )${total.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).getByRole('button', { name: 'Place order', exact: true })
 const noteBox = (page: Page) => page.getByLabel('Note for the cafe')
 const where = (page: Page, place: string) => page.getByRole('main').getByText(place, { exact: true })
 
