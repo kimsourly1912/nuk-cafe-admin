@@ -45,6 +45,23 @@ const link = (page: Page, name: string) => page.getByRole('link', { name, exact:
 const visible = (page: Page, text: string | RegExp) => page.getByText(text).filter({ visible: true }).first()
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
+/** What the counter offers while no new order can be made: the queue and Finished, on a phone's bar too (D342). */
+async function onlyFinishes(page: Page) {
+  await button(page, /^More/).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).waitFor()
+  expect(await page.getByRole('menuitem', { name: /Reports|Dining tables|online orders/ }).count()).toBe(0)
+  await page.keyboard.press('Escape')
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  const bar = page.getByRole('navigation', { name: 'Counter' })
+  await bar.getByRole('button', { name: /^More/ }).waitFor()
+  expect(await bar.getByRole('link', { name: 'Sold out' }).count()).toBe(0)
+  expect(await bar.getByRole('button', { name: 'New order' }).isDisabled()).toBe(true)
+  await bar.getByRole('link', { name: 'Finished today' }).waitFor()
+  await page.setViewportSize(size)
+  await link(page, 'New order').or(button(page, 'New order')).waitFor()
+}
+
 async function newPage(size = TABLET) {
   const page = await createPage()
   await asNewVisitor(page)
@@ -134,7 +151,7 @@ it('an order placed before the end is finished at the locked branch, and its cus
     // The tablet left open notices by itself.
     await visible(counter, 'This branch is locked by the cafe\'s plan: no new orders. You can finish the ones below').waitFor({ timeout: 25_000 })
     expect(await link(counter, 'Sold out').count()).toBe(0)
-    expect(await button(counter, 'Manage').count()).toBe(0)
+    await onlyFinishes(counter)
     // Any other counter page there leads back to the queue.
     await counter.goto(at(`/counter/${cafe.secondBranchId}/sold-out`), { waitUntil: 'hydration' })
     await counter.waitForURL(address => address.pathname === `/c/${cafe.slug}/counter/${cafe.secondBranchId}`)

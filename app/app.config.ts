@@ -10,6 +10,9 @@
  * Customer phone screens (D341, ui.md §6a) are the exception: `phone:` classes (tailwind.css) make main
  * buttons and fields 48px high with 16px text, and round controls 44px. They never reach the
  * workspaces, or any screen from `sm`.
+ *
+ * The counter's serving screens (D342, ui.md §6b) are the other: `serving:` classes make what a cashier
+ * taps 48px high at every width, on the queue, Finished, New order and Sold out only (`CounterHeader`).
  */
 /** A checked control's indicator (checkbox box, radio dot): pops in, shrinks out (D264). */
 const POP = 'motion-safe:data-[state=checked]:animate-pop-in motion-safe:data-[state=indeterminate]:animate-pop-in motion-safe:data-[state=unchecked]:animate-pop-out'
@@ -44,7 +47,7 @@ export default defineAppConfig({
     // scrollbar), tabs keep their width, and the link variant's underline sits inside the row (a
     // scrolling box clips what hangs below it). The tapped tab is centered by useCenteredTab.
     tabs: {
-      slots: { list: 'overflow-x-auto scrollbar-none', trigger: 'shrink-0', label: 'overflow-visible whitespace-nowrap' },
+      slots: { list: 'overflow-x-auto scrollbar-none', trigger: 'shrink-0 serving:min-h-12 serving:justify-center', label: 'overflow-visible whitespace-nowrap' },
       compoundVariants: [{ orientation: 'horizontal', variant: 'link', class: { indicator: 'bottom-0' } }],
     },
     // Surfaces (D126, ui.md → Surfaces): a card's header is a quiet strip, so a group's title reads as
@@ -126,12 +129,15 @@ export default defineAppConfig({
         { variant: ['solid', 'outline', 'soft', 'subtle', 'ghost'], size: ['xs', 'sm'], class: { base: 'phone:min-h-10 phone:rounded-lg phone:px-3 phone:text-sm' } },
         { variant: 'link', size: ['sm', 'md', 'lg'], class: { base: 'phone:min-h-10' } },
         { square: true, size: ['sm', 'md', 'lg'], class: { base: 'phone:size-11 phone:min-h-11 phone:shrink-0 phone:justify-center phone:rounded-full phone:p-0' } },
+        // The counter's serving screens (D342).
+        { variant: ['solid', 'outline', 'soft', 'subtle', 'ghost'], class: { base: 'serving:min-h-12' } },
+        { variant: ['solid', 'outline', 'soft', 'subtle', 'ghost'], square: true, class: { base: 'serving:min-w-12 serving:justify-center' } },
         // A main button that can't be pressed is plainly grey, not a paler main button. One that is
         // working (`loading`, which also disables it) keeps its color.
         { color: 'primary', variant: 'solid', loading: false, class: { base: 'phone:disabled:bg-accented phone:disabled:text-muted phone:disabled:opacity-100 phone:aria-disabled:bg-accented phone:aria-disabled:text-muted phone:aria-disabled:opacity-100' } },
       ],
     },
-    input: { compoundVariants: [{ variant: ['outline', 'soft', 'subtle'], class: { base: PHONE_FIELD } }] },
+    input: { compoundVariants: [{ variant: ['outline', 'soft', 'subtle'], class: { base: `${PHONE_FIELD} serving:min-h-12` } }] },
     textarea: { compoundVariants: [{ variant: ['outline', 'soft', 'subtle'], class: { base: PHONE_FIELD } }] },
     selectMenu: { compoundVariants: [{ variant: ['outline', 'soft', 'subtle'], class: { base: PHONE_FIELD } }] },
     select: { compoundVariants: [{ variant: ['outline', 'soft', 'subtle'], class: { base: PHONE_FIELD } }] },

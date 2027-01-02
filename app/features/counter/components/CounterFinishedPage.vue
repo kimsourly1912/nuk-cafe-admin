@@ -17,7 +17,6 @@ import type { FinishedFilter } from '../utils/finished'
 import { filterFinished, finishedAt, historyBadge, itemSummary, paymentNote } from '../utils/finished'
 import CounterHeader from './CounterHeader.vue'
 import CounterHistoryPanel from './CounterHistoryPanel.vue'
-import CounterViewSwitch from './CounterViewSwitch.vue'
 
 const tenantPath = useTenantPath()
 
@@ -81,7 +80,10 @@ useSeoMeta({ robots: 'noindex' })
 
 <template>
   <div class="flex min-h-dvh flex-col">
-    <CounterHeader :branch-id="branchId" />
+    <CounterHeader
+      :branch-id="branchId"
+      :finished-count="query.data.value ? all.length : undefined"
+    />
 
     <div
       v-if="!branch"
@@ -100,12 +102,6 @@ useSeoMeta({ robots: 'noindex' })
       v-else
       class="mx-auto flex w-full max-w-7xl flex-1 flex-col"
     >
-      <CounterViewSwitch
-        :branch-id="branchId"
-        current="finished"
-        :finished-count="query.data.value ? all.length : null"
-      />
-
       <div
         class="flex-1 gap-4 p-4"
         :class="isExpanded && openId ? 'grid grid-cols-[minmax(0,1fr)_26rem] items-start' : ''"
@@ -115,12 +111,17 @@ useSeoMeta({ robots: 'noindex' })
           aria-labelledby="finished-title"
         >
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <h1
-              id="finished-title"
-              class="text-xl font-semibold text-highlighted"
-            >
-              Finished today
-            </h1>
+            <div>
+              <h1
+                id="finished-title"
+                class="text-xl font-semibold text-highlighted"
+              >
+                Finished today
+              </h1>
+              <p class="text-sm text-muted">
+                The business day starts at 4:00 AM
+              </p>
+            </div>
             <SearchInput
               v-model="search"
               placeholder="Search number or name"
@@ -297,7 +298,7 @@ useSeoMeta({ robots: 'noindex' })
           v-if="isExpanded && openId"
           as="aside"
           aria-label="Order"
-          class="sticky top-20"
+          class="sticky top-32 xl:top-20"
           :ui="{ root: 'shadow-sm ring-accented', body: 'p-0 sm:p-0' }"
         >
           <CounterHistoryPanel

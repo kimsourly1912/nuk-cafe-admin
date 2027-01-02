@@ -1,4 +1,4 @@
-import type { Page } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, inject, it, onTestFinished } from 'vitest'
 import type { CheckoutQuote, CounterOrder, CounterQueue, Order } from '#shared/contracts/orders'
@@ -56,7 +56,7 @@ async function placeOrder(customer: SeedCustomer): Promise<Order> {
 }
 
 /** Signs the cashier in at /counter; with one branch, the queue opens. */
-async function cashierAtCounter(width = 1180, prepare?: (page: Page) => Promise<void>) {
+async function cashierAtCounter(width = 1180, prepare?: (page: Page) => Promise<void>, account: SeedCustomer = seed.customers.cashier) {
   const page = await createPage()
   await asNewVisitor(page)
   await prepare?.(page)
@@ -65,8 +65,8 @@ async function cashierAtCounter(width = 1180, prepare?: (page: Page) => Promise<
   await page.setViewportSize({ width, height: width < 640 ? 844 : 820 })
   await page.goto(url('/c/nuk/counter'), { waitUntil: 'hydration' })
   await page.waitForURL(u => u.pathname === '/c/nuk/counter/sign-in')
-  await page.getByLabel('Email').fill(seed.customers.cashier.email)
-  await page.getByLabel('Password', { exact: true }).fill(seed.customers.cashier.password)
+  await page.getByLabel('Email').fill(account.email)
+  await page.getByLabel('Password', { exact: true }).fill(account.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.waitForURL(u => u.pathname === `/c/nuk/counter/${seed.openBranchId}`)
   return { page, problems }
@@ -125,6 +125,12 @@ async function longQueue(page: Page) {
     json: { orders, khrRate: null, timeZone: 'Asia/Phnom_Penh', khqr: null, pause: NOT_PAUSED, opening: ALWAYS_OPEN, branchLocked: false, serverTime: new Date(now).toISOString(), finishedToday: 0 },
   }))
 }
+
+/** Tells the stand-in for Bakong that this QR was paid. */
+const bakongPaid = (md5: string, amount: number, toAccountId = 'nukcafe@aclb') => fetch(`${inject('fakeBakongUrl')}/__test/transactions`, {
+  method: 'POST',
+  body: JSON.stringify({ md5, transaction: { hash: `hash-${md5.slice(0, 8)}`, fromAccountId: 'customer@abaa', toAccountId, currency: 'USD', amount, externalRef: `FT${md5.slice(0, 10)}`, createdDateMs: Date.now() } }),
+})
 
 describe('the counter', () => {
   it('shows a customer\'s whole name, cut when there\'s no room and whole for a screen reader (D338)', async () => {
@@ -309,16 +315,15 @@ describe('the counter', () => {
     await sheet.getByText('1 × Banana Bread').waitFor()
     await sheet.getByText('Warm it up').waitFor()
     // One cent short still blocks confirmation.
-    const received = sheet.getByRole('spinbutton')
+    const received = sheet.getByRole('textbox', { name: 'Dollars' })
     await received.fill('2.24')
-    await received.blur()
-    await sheet.getByText('Short by').waitFor()
+    await sheet.getByText('Still to pay', { exact: true }).waitFor()
     await sheet.getByText('$0.01', { exact: true }).waitFor()
     expect(await sheet.getByRole('button', { name: 'Confirm payment · $2.25' }).isDisabled()).toBe(true)
     // A quick amount: the change to give.
     await sheet.getByRole('button', { name: '$5.00' }).click()
-    await sheet.getByText('Change (USD)').waitFor()
-    await sheet.getByText('$2.75').waitFor()
+    await sheet.getByText('Change', { exact: true }).waitFor()
+    await sheet.getByText('$2.75', { exact: true }).waitFor()
     // A typed amount keeps the cents when the field loses focus.
     await received.fill('5.10')
     await received.blur()
@@ -407,11 +412,11 @@ describe('the counter', () => {
     const { page } = await cashierAtCounter()
     await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
     const sheet = panel(page)
-    await sheet.getByRole('tab', { name: 'Cash riel' }).click()
+    await sheet.getByRole('textbox', { name: 'Riel' }).click()
     // $2.25 × 4,100 = ៛9,225 → ៛9,300.
     await sheet.getByText('៛9,300').first().waitFor()
     await sheet.getByRole('button', { name: '៛10,000' }).click()
-    await sheet.getByText('Change (riel)').waitFor()
+    await sheet.getByText('Change', { exact: true }).waitFor()
     await sheet.getByText('៛700', { exact: true }).waitFor()
     await sheet.getByRole('button', { name: 'Confirm payment · ៛9,300' }).click()
     await toast(page, `Order ${number(order)} paid`).waitFor()
@@ -436,25 +441,25 @@ describe('the counter', () => {
     await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
     const sheet = panel(page)
     const confirm = sheet.getByRole('button', { name: 'Confirm payment · $2.25' })
-    const change = sheet.getByRole('status').filter({ hasText: /Change|Short by/ })
+    const change = sheet.getByTestId('change')
     // Set three days ago: its date is said.
     await sheet.getByText(/rate set [^·]*\d{1,2}[^·]*\d{1,2}:\d{2}\s?[AP]M by /).waitFor()
 
     // $2.75 back: $2 and $0.75 × 4,100 = ៛3,075 → ៛3,100.
     await sheet.getByRole('button', { name: '$5.00' }).click()
-    await expect.poll(() => change.innerText()).toMatch(/^Change\s+\$2 \+ ៛3,100\s+\$2\.75$/)
+    await expect.poll(() => change.innerText()).toMatch(/^Change · \$2\.75\s+\$2 \+ ៛3,100$/)
 
-    const dollars = sheet.getByRole('spinbutton', { name: 'Amount received (USD)' })
-    const riel = sheet.getByRole('spinbutton', { name: 'And riel (៛)' })
+    const dollars = sheet.getByRole('textbox', { name: 'Dollars' })
+    const riel = sheet.getByRole('textbox', { name: 'Riel' })
     // $1.25 is still due: ៛5,125 → ៛5,200.
-    await dollars.fill('1')
+    await dollars.fill('1.00')
     await riel.fill('5000')
     await riel.blur()
-    await expect.poll(() => change.innerText()).toMatch(/^Short by\s+៛200$/)
+    await expect.poll(() => change.innerText()).toMatch(/^Still to pay\s+៛200$/)
     expect(await confirm.isDisabled()).toBe(true)
     await riel.fill('6000')
     await riel.blur()
-    await expect.poll(() => change.innerText()).toMatch(/^Change\s+៛800\s+\$0\.19$/)
+    await expect.poll(() => change.innerText()).toMatch(/^Change · \$0\.19\s+៛800$/)
 
     // Saved as before: the full total in dollars.
     const sent = page.waitForRequest(request => request.url().endsWith(`/orders/${order.id}/pay`))
@@ -578,12 +583,6 @@ describe('the counter', () => {
       await sql(`delete from khqr_settings where tenant_id = ${NUK}`)
       await sql(`delete from exchange_rates where tenant_id = ${NUK}`)
     }
-  })
-
-  /** Tells the stand-in for Bakong that this QR was paid. */
-  const bakongPaid = (md5: string, amount: number, toAccountId = 'nukcafe@aclb') => fetch(`${inject('fakeBakongUrl')}/__test/transactions`, {
-    method: 'POST',
-    body: JSON.stringify({ md5, transaction: { hash: `hash-${md5.slice(0, 8)}`, fromAccountId: 'customer@abaa', toAccountId, currency: 'USD', amount, externalRef: `FT${md5.slice(0, 10)}`, createdDateMs: Date.now() } }),
   })
 
   it('KHQR checked with Bakong (D131): the payment is recorded as soon as Bakong confirms it; something else arriving is said and records nothing', async () => {
@@ -978,10 +977,20 @@ describe('the counter', () => {
         await route.abort()
       })
       await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
-      if (committed) await sheet.getByRole('tab', { name: 'Cash riel' }).click()
+      if (committed) {
+        await sheet.getByRole('textbox', { name: 'Riel' }).click()
+        await sheet.getByRole('button', { name: 'Exact', exact: true }).click()
+      }
       await sheet.getByRole('button', { name: committed ? 'Confirm payment · ៛9,300' : 'Confirm payment · $2.25' }).click()
       await sheet.getByRole('button', { name: 'Try again' }).waitFor()
-      await sheet.getByRole('tab', { name: committed ? 'Cash USD' : 'KHQR' }).click()
+      if (committed) {
+        await sheet.getByRole('textbox', { name: 'Dollars' }).click()
+        await sheet.getByRole('button', { name: 'Exact', exact: true }).click()
+        await sheet.getByRole('button', { name: 'Confirm payment · $2.25' }).waitFor()
+      }
+      else {
+        await sheet.getByRole('tab', { name: 'KHQR' }).click()
+      }
       // Advance the actual database deadline too, so a dropped request cannot become a new payment.
       await sql(`update orders set payment_due_at = ? where tenant_id = ${NUK} and id = ?`, [Date.now() - 1000, order.id])
       await page.clock.fastForward(31 * 60_000)
@@ -1025,7 +1034,7 @@ describe('the counter', () => {
       await page.clock.fastForward(Date.parse(order.paymentDueAt) - now + 1_000)
       await panel(page).getByRole('alert').getByText('The 30 minutes to pay are over').waitFor()
       expect(await confirm.isDisabled()).toBe(true)
-      expect(await panel(page).getByRole('spinbutton').isDisabled()).toBe(true)
+      expect(await panel(page).getByRole('textbox', { name: 'Dollars' }).isDisabled()).toBe(true)
     }
     finally {
       release.resolve(undefined)
@@ -1892,5 +1901,260 @@ describe('sold out at the counter (D105)', () => {
     await row.scrollIntoViewIfNeeded()
     expect(await row.getByRole('switch').isVisible()).toBe(true)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+})
+
+/** A riel rate, and KHQR when asked, for one test. */
+async function takesRiel(khqr = false) {
+  const admin = '(select id from user where email = \'e2e-admin@example.com\')'
+  onTestFinished(async () => {
+    await sql(`delete from exchange_rates where tenant_id = ${NUK}`)
+    await sql(`delete from khqr_settings where tenant_id = ${NUK}`)
+  })
+  await sql(`insert into exchange_rates (id, tenant_id, currency, per_usd, effective_from, set_by) values (?, ${NUK}, 'KHR', 4100, ?, ${admin})`, [crypto.randomUUID(), Date.now() - 60_000])
+  if (khqr) await sql(`insert into khqr_settings (tenant_id, enabled, account_id, merchant_name, merchant_city, currencies, version, updated_by, updated_at) values (${NUK}, 1, 'nukcafe@aclb', 'NUK Cafe', 'Phnom Penh', 'USD', 1, ${admin}, ?)`, [Date.now()])
+}
+
+describe('the counter on a tablet and a phone (D342)', () => {
+  const inView = (locator: Locator) => locator.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    return box.width > 0 && box.top >= 0 && box.left >= 0 && box.bottom <= window.innerHeight && box.right <= window.innerWidth
+  })
+  const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+
+  it.each([
+    { money: 'dollars', box: 'Dollars', keys: ['5', '00'], shown: '$5.00', change: /^Change · \$2\.75\s+\$2 \+ ៛3,100$/, sent: { version: 1, method: 'cash_usd' }, saved: ['cash_usd', 225, null] },
+    { money: 'riel', box: 'Riel', keys: ['1', '0', '00', '0'], shown: '៛10,000', change: /^Change\s+៛700$/, sent: { version: 1, method: 'cash_khr', khrPerUsd: 4100 }, saved: ['cash_khr', 225, 9300] },
+    { money: 'dollars with riel', box: 'Riel', first: '2', keys: ['2', '00', '0'], shown: '៛2,000', change: /^Change · \$0\.21\s+៛900$/, sent: { version: 1, method: 'cash_usd' }, saved: ['cash_usd', 225, null] },
+  ])('takes $money with the keypad: the change in sight, and saved as before', async ({ box, first, keys, shown, change, sent, saved }) => {
+    await takesRiel()
+    const order = await placeOrder(seed.customers.counterShopperA)
+    const { page, problems } = await cashierAtCounter(390)
+    await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+    const sheet = panel(page)
+    const keypad = sheet.getByRole('group', { name: 'Keypad' })
+    const press = (key: string) => keypad.getByRole('button', { name: key, exact: true }).click()
+    const field = sheet.getByRole('textbox', { name: box })
+    // The chosen box is ready for a real keyboard; the phone's own never opens.
+    await expect.poll(() => sheet.getByRole('textbox', { name: 'Dollars' }).evaluate(element => element === document.activeElement && element.getAttribute('inputmode'))).toBe('none')
+    if (first) {
+      await press(first)
+      await press('00')
+      // Too little: said, and nothing can be confirmed.
+      await press('Delete the last digit')
+      await expect.poll(() => sheet.getByTestId('change').innerText()).toMatch(/^Still to pay/)
+      expect(await sheet.getByRole('button', { name: /^Confirm payment/ }).isDisabled()).toBe(true)
+      await press('0')
+    }
+    if (box === 'Riel') await field.click()
+    for (const key of keys) await press(key)
+    expect(await field.inputValue()).toBe(shown)
+    await expect.poll(() => sheet.getByTestId('change').innerText()).toMatch(change)
+    await expect.poll(() => sheet.getByRole('status').filter({ hasText: /^\s*Change / }).count()).toBe(1)
+
+    const request = page.waitForRequest(request => request.url().endsWith(`/orders/${order.id}/pay`))
+    await sheet.getByRole('button', { name: /^Confirm payment/ }).click()
+    expect((await request).postDataJSON()).toEqual(sent)
+    await toast(page, `Order ${number(order)} paid`).waitFor()
+    const client = e2eDatabase(seed.dbFile)
+    try {
+      const { rows } = await client.execute({ sql: 'select method, amount_minor, amount_khr from counter_payments where order_id = ?', args: [order.id] })
+      expect(rows.map(row => [row.method, row.amount_minor, row.amount_khr])).toEqual([saved])
+    }
+    finally {
+      client.close()
+    }
+    expect(problems).toEqual([])
+    await command(order, 'cancel', { version: 2, reason: 'item_unavailable', note: null, returnMethod: 'cash' })
+  })
+
+  it('with a real keyboard alone: digits, Backspace, Tab, Exact in riel, and Enter on Confirm; a lost answer then Try again sends the same', async () => {
+    allowBrowserProblems(/request failed: POST \/api\/c\/nuk\/counter\/[\w-]+\/orders\/[\w-]+\/pay \(net::ERR_FAILED\)/)
+    await takesRiel()
+    const order = await placeOrder(seed.customers.counterShopperA)
+    const { page } = await cashierAtCounter()
+    const sent: { key: string | undefined, body: unknown }[] = []
+    await page.route(`**/orders/${order.id}/pay`, async (route) => {
+      sent.push({ key: route.request().headers()['idempotency-key'], body: route.request().postDataJSON() })
+      if (sent.length > 1) return route.continue()
+      await route.fetch()
+      await route.abort()
+    })
+    await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).focus()
+    await page.keyboard.press('Enter')
+    const sheet = panel(page)
+    const dollars = sheet.getByRole('textbox', { name: 'Dollars' })
+    const riel = sheet.getByRole('textbox', { name: 'Riel' })
+    await expect.poll(() => dollars.evaluate(element => element === document.activeElement)).toBe(true)
+    await page.keyboard.type('5x50')
+    expect(await dollars.inputValue()).toBe('$5.50')
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Backspace')
+    expect(await dollars.inputValue()).toBe('')
+    await page.keyboard.press('Tab')
+    expect(await riel.evaluate(element => element === document.activeElement)).toBe(true)
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    expect(await riel.inputValue()).toBe('៛9,300')
+    const confirm = sheet.getByRole('button', { name: 'Confirm payment · ៛9,300' })
+    for (let presses = 0; presses < 30 && !await confirm.evaluate(element => element === document.activeElement); presses++) await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await sheet.getByRole('button', { name: 'Try again' }).click()
+    await toast(page, `Order ${number(order)} paid`).waitFor()
+    expect(sent[0]).toEqual({ key: expect.any(String), body: { version: 1, method: 'cash_khr', khrPerUsd: 4100 } })
+    expect(sent).toEqual([sent[0], sent[0]])
+    await command(order, 'cancel', { version: 2, reason: 'item_unavailable', note: null, returnMethod: 'cash' })
+  })
+
+  it('the total, the change and Confirm stay in sight at every size, with 48px keys', { timeout: 60_000 }, async () => {
+    await takesRiel()
+    const order = await placeOrder(seed.customers.counterShopperA)
+    const { page } = await cashierAtCounter()
+    for (const [width, height] of [[320, 568], [390, 844], [820, 1180], [1180, 820], [1180, 700]] as const) {
+      await page.setViewportSize({ width, height })
+      await page.goto(url(`/c/nuk/counter/${seed.openBranchId}`), { waitUntil: 'hydration' })
+      await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+      const sheet = panel(page)
+      const keypad = sheet.getByRole('group', { name: 'Keypad' })
+      await keypad.getByRole('button', { name: '9', exact: true }).click()
+      await sheet.getByText('Still to pay', { exact: true }).waitFor()
+      for (const shown of [sheet.getByTestId('change'), sheet.getByText('$2.25', { exact: true }).last(), sheet.getByRole('button', { name: /^Confirm payment/ })]) await expect.poll(() => inView(shown), { message: `${width}x${height}` }).toBe(true)
+      const buttons = sheet.getByRole('group').getByRole('button')
+      expect(await buttons.evaluateAll(all => Math.min(...all.map(button => button.getBoundingClientRect().height))), `${width}x${height}`).toBeGreaterThanOrEqual(48)
+      // Lying down, nothing of the payment needs a scroll.
+      if (width === 1180) await expect.poll(() => inView(keypad)).toBe(true)
+      // On a phone the items are one closed line that says a note is there.
+      if (width < 640) {
+        await sheet.getByText('1 note', { exact: true }).waitFor()
+        expect(await sheet.getByText('Warm it up').isVisible()).toBe(false)
+        await sheet.getByRole('button', { name: /^1 item/ }).click()
+      }
+      await sheet.getByText('Warm it up').waitFor()
+      expect(await fits(page)).toBe(true)
+    }
+  })
+
+  it('KHQR for the customer fills the screen with nothing of the counter\'s, and closes with a tap and by itself', { timeout: 60_000 }, async () => {
+    await takesRiel(true)
+    const order = await placeOrder(seed.customers.counterShopperA)
+    const { page, problems } = await cashierAtCounter(820, page => page.clock.install())
+    await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+    await panel(page).getByRole('tab', { name: 'KHQR' }).click()
+    const show = page.getByRole('button', { name: 'Show to customer' })
+    const shown = page.getByRole('dialog', { name: 'Scan to pay' })
+    await show.click()
+    await shown.getByRole('img', { name: `KHQR for order ${number(order)}, $2.25` }).waitFor()
+    await shown.getByText('NUK Cafe', { exact: true }).waitFor()
+    await shown.getByText('$2.25', { exact: true }).waitFor()
+    await expect.poll(() => shown.evaluate((element) => {
+      const box = element.getBoundingClientRect()
+      return [box.left, box.top, box.width, box.height, getComputedStyle(element).backgroundColor].join()
+    })).toMatch(new RegExp(`^0,0,820,${page.viewportSize()!.height},`))
+    expect(await shown.getByRole('button').count()).toBe(1)
+    await shown.getByRole('button', { name: 'Close' }).click()
+    await shown.waitFor({ state: 'hidden' })
+
+    // The queue's next answers are held: they would set the page's clock back to the server's.
+    await page.route(`**/api/c/nuk/counter/${seed.openBranchId}/orders`, () => {})
+    // The code ends: the customer's screen closes, and the cashier can make a new one.
+    await show.click()
+    await shown.waitFor()
+    await page.clock.fastForward(16 * 60_000)
+    await shown.waitFor({ state: 'hidden' })
+    await panel(page).getByRole('button', { name: 'New QR' }).waitFor()
+    expect(await show.count()).toBe(0)
+
+    // Bakong confirms: both screens close.
+    const { page: other } = await cashierAtCounter(390)
+    await other.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+    const made = other.waitForResponse(response => response.url().endsWith(`/${order.id}/khqr`))
+    await panel(other).getByRole('tab', { name: 'KHQR' }).click()
+    const charge = await (await made).json() as { id: string }
+    await other.getByRole('button', { name: 'Show to customer' }).click()
+    await other.getByRole('dialog', { name: 'Scan to pay' }).waitFor()
+    const client = e2eDatabase(seed.dbFile)
+    try {
+      const { rows } = await client.execute({ sql: 'select md5 from khqr_charges where id = ?', args: [charge.id] })
+      await bakongPaid(String(rows[0]!.md5), 2.25)
+    }
+    finally {
+      client.close()
+    }
+    await toast(other, `Order ${number(order)} paid`).waitFor({ timeout: 15_000 })
+    await expect.poll(() => other.getByRole('dialog').count()).toBe(0)
+    expect(problems).toEqual([])
+  })
+
+  it('a phone\'s queue: four short rows in sight, the big button\'s full name, and the rest of the row opens the order', async () => {
+    const { page } = await cashierAtCounter(390, longQueue)
+    await page.getByRole('tab', { name: /^Preparing/ }).click()
+    const rows = page.getByRole('article')
+    await rows.first().waitFor()
+    await expect.poll(() => page.evaluate(() => {
+      const bar = document.querySelector('nav[aria-label=Counter]')!.getBoundingClientRect().top
+      return [...document.querySelectorAll('article')].filter(row => row.getBoundingClientRect().bottom <= bar).length
+    })).toBeGreaterThanOrEqual(4)
+    const ready = page.getByRole('button', { name: 'Mark ready: order 900' })
+    expect(await ready.innerText()).toBe('Ready')
+    expect((await ready.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+    // The last row ends above the bar.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await expect.poll(async () => {
+      const bar = (await page.getByRole('navigation', { name: 'Counter' }).boundingBox())!
+      const last = (await rows.last().boundingBox())!
+      return last.y + last.height <= bar.y
+    }).toBe(true)
+    await rows.last().click({ position: { x: 20, y: 20 } })
+    await panel(page).getByRole('heading', { name: /911/ }).waitFor()
+  })
+
+  it.each(['cashier', 'manager'] as const)('the bar at the bottom for a %s: the same words on every page, More by permission, and away while a payment is open', { timeout: 60_000 }, async (who) => {
+    const order = await placeOrder(seed.customers.counterShopperA)
+    const { page } = await cashierAtCounter(390, undefined, seed.customers[who])
+    const bar = page.getByRole('navigation', { name: 'Counter' })
+    expect((await bar.locator('a, button').allInnerTexts()).map(text => text.replace(/\d+\s*to pay|\d+/g, '').trim())).toEqual(['Queue', 'Finished', 'New order', 'Sold out', 'More'])
+    await bar.getByRole('link', { name: /^Queue \d+ to pay$/ }).waitFor()
+
+    await page.getByRole('button', { name: `Take payment: order ${number(order)}` }).click()
+    await panel(page).getByRole('button', { name: /^Confirm payment/ }).waitFor()
+    await expect.poll(() => page.locator('nav[aria-label=Counter]').filter({ visible: true }).count()).toBe(0)
+    await page.goBack()
+    await panel(page).waitFor({ state: 'hidden' })
+    await bar.waitFor()
+
+    await bar.getByRole('button', { name: /^More, account: / }).click()
+    const more = page.getByRole('dialog', { name: 'More' })
+    await more.getByRole('button', { name: 'Switch person' }).waitFor()
+    await more.getByRole('button', { name: 'Sign out' }).waitFor()
+    await more.getByRole('button', { name: /new-order sound/ }).waitFor()
+    expect(await more.getByRole('link', { name: /^(Reports|Dining tables)$/ }).count()).toBe(who === 'manager' ? 2 : 0)
+    expect(await more.getByRole('button', { name: /(Pause|Resume) online orders/ }).count()).toBe(who === 'manager' ? 1 : 0)
+    // Back closes only the sheet.
+    await page.goBack()
+    await more.waitFor({ state: 'hidden' })
+    expect(new URL(page.url()).pathname).toBe(`/c/nuk/counter/${seed.openBranchId}`)
+
+    for (const [name, path] of [['Finished today', 'finished'], ['Sold out', 'sold-out']] as const) {
+      await bar.getByRole('link', { name }).click()
+      await page.waitForURL(address => address.pathname.endsWith(`/${path}`))
+      await expect.poll(() => bar.locator('[aria-current=page]').innerText()).toBe(name.replace(' today', ''))
+      expect(await fits(page)).toBe(true)
+    }
+    await bar.getByRole('link', { name: 'New order' }).click()
+    await page.waitForURL(address => address.pathname.endsWith('/new'))
+    await page.getByRole('heading', { name: 'New order' }).waitFor()
+    await expect.poll(() => bar.count()).toBe(0)
+  })
+
+  it.each([320, 390, 820, 1180])('at %ipx the queue, Finished and Sold out fit, and what is tapped is 48px high', { timeout: 60_000 }, async (width) => {
+    const { page } = await cashierAtCounter(width, longQueue)
+    for (const path of ['', '/finished', '/sold-out']) {
+      await page.goto(url(`/c/nuk/counter/${seed.openBranchId}${path}`), { waitUntil: 'hydration' })
+      await page.getByRole('navigation', { name: 'Counter' }).waitFor()
+      if (path === '/sold-out') await page.getByRole('switch').first().waitFor()
+      const low = await page.locator('nav[aria-label=Counter] :is(a, button), [role=tab], article button[aria-label^="Mark ready"], main button[aria-pressed]').filter({ visible: true })
+        .evaluateAll(all => all.filter(element => element.getBoundingClientRect().height < 48).map(element => `${element.textContent} ${element.getBoundingClientRect().height}`))
+      expect(low, path).toEqual([])
+      expect(await fits(page), path).toBe(true)
+    }
   })
 })

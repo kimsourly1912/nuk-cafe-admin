@@ -15,7 +15,15 @@
 }
 
 /*
- * The customer's bottom bar on phones (`CustomerNav`, D341): its room at the page's end, known without
+ * `serving:` (D342, ui.md §6b): the counter's serving screens (`<html data-serving>`, `CounterHeader`), at
+ * every width. Their own mark, so parts shared with the customer's pages and the manager's keep theirs.
+ * `facing:`: the counter's screen is turned to a customer (`CounterKhqrCustomer`).
+ */
+@custom-variant serving (:where(html[data-serving]) &);
+@custom-variant facing (:where(html[data-facing-customer]) &);
+
+/*
+ * The customer's bottom bar on phones (`CustomerNav`, D341) and the counter's (`CounterNav`, D342): its room at the page's end, known without
  * measuring. An action bar above it says its own height (`--action-bar`, `BottomActionBar`).
  */
 html {

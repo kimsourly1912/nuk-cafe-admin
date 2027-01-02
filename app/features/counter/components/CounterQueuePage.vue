@@ -2,10 +2,10 @@
 /**
  * The counter's queue (`/counter/<branchId>`, step 6.3b, D102, the owner's frames): To pay ·
  * Preparing · Ready, oldest first, refreshed every 10 seconds. Three columns from `sm` (a tablet at
- * the counter); on phones one list at a time, as tabs with counts. A card's one action: Take
+ * the counter); on phones one list of short rows at a time (`CounterOrderRow`), as tabs with counts. A card's one action: Take
  * payment (opens the order), Mark ready, Complete. Search by number or name. Queue | Finished today
- * (N) switches to today's finished orders (step 10.2, D117). New orders are marked
- * for a minute, with a chime (mute it in the user menu). A closed branch says when it opens.
+ * (N), New order and the rest are in the header's links, a bottom bar on phones (D342). New orders are marked
+ * for a minute, with a chime (mute it under More). A closed branch says when it opens.
  * While refreshing fails, the queue says when it last loaded; the tab's title counts the orders to
  * pay (D149). After 2 minutes of that, it warns louder; a browser that holds the chime back until a
  * tap says so (D150). An order arriving, moving to another column or leaving slides in and out
@@ -27,12 +27,11 @@ import { useCounterQueue } from '../composables/useCounterQueue'
 import { useCounterSession } from '../composables/useCounterSession'
 import type { ColumnId } from '../utils/counter'
 import { COLUMNS, lastUpdatedText, matchesSearch, queueLongStale, queueTitle, repeatedNumbers } from '../utils/counter'
-import { newOrderBlocked } from '../utils/new-order'
 import CounterCancelModal from './CounterCancelModal.vue'
 import CounterHeader from './CounterHeader.vue'
 import CounterOrderCard from './CounterOrderCard.vue'
 import CounterOrderPanel from './CounterOrderPanel.vue'
-import CounterViewSwitch from './CounterViewSwitch.vue'
+import CounterOrderRow from './CounterOrderRow.vue'
 
 const tenantPath = useTenantPath()
 
@@ -61,14 +60,6 @@ const pauseDetail = computed(() => [pause.value?.pausedByName && `By ${pause.val
 // The platform paused the whole cafe (D323), or the branch is over its plan (D328): the header says so; no order can arrive.
 const { paused: cafePaused } = useCafePause()
 const finishing = computed(() => cafePaused.value || isBranchLocked(branchId.value))
-
-// An order for a customer without a phone (D340). Online orders being paused doesn't stop it.
-const newOrderReason = computed(() => newOrderBlocked({
-  cafePaused: cafePaused.value,
-  locked: isBranchLocked(branchId.value),
-  openNow: opening.value?.openNow ?? null,
-  opensText: closedNote.value,
-}))
 
 const { isCompact } = useLayoutContext()
 const actions = useCounterActions(branchId, () => queue.value?.orders ?? [])
@@ -153,6 +144,8 @@ useSeoMeta({ robots: 'noindex' })
       v-model:search="search"
       :branch-id="branchId"
       from-queue
+      :finished-count="queue?.finishedToday"
+      :bar-hidden="panelOpen || cancelOpen"
     />
 
     <div
@@ -173,35 +166,6 @@ useSeoMeta({ robots: 'noindex' })
       v-else
       class="mx-auto flex w-full max-w-7xl flex-1 flex-col sm:min-h-0 sm:overflow-y-auto"
     >
-      <CounterViewSwitch
-        :branch-id="branchId"
-        current="queue"
-        :finished-count="queue?.finishedToday ?? null"
-      >
-        <template
-          v-if="can(branchId, 'order:create')"
-          #actions
-        >
-          <!-- Closed: the notice under this row says it. -->
-          <p
-            v-if="newOrderReason && finishing"
-            id="new-order-reason"
-            class="text-sm text-muted"
-          >
-            {{ newOrderReason }}
-          </p>
-          <!-- Outlined: on the queue the solid primary is the card's Take payment (ui §9). -->
-          <UButton
-            :to="newOrderReason || !queue ? undefined : tenantPath(`/counter/${branchId}/new`)"
-            label="New order"
-            icon="i-lucide-plus"
-            variant="outline"
-            :disabled="!!newOrderReason || !queue"
-            :aria-describedby="newOrderReason ? (finishing ? 'new-order-reason' : 'closed-notice') : undefined"
-            class="justify-center max-sm:flex-1"
-          />
-        </template>
-      </CounterViewSwitch>
       <div
         v-if="opening && !opening.openNow"
         id="closed-notice"
@@ -287,22 +251,22 @@ useSeoMeta({ robots: 'noindex' })
         v-else-if="isCompact"
         class="flex-1"
       >
-        <!-- top-22: the header's height on a phone, with the search on its own row. -->
+        <!-- top-25: the header's height on a phone, with the search on its own row. -->
         <UTabs
           ref="tabsRow"
           v-model="tab"
           :items="tabItems"
           :content="false"
           variant="link"
-          class="sticky top-22 z-10 w-full bg-default px-2"
+          class="sticky top-25 z-10 w-full bg-default px-2"
           aria-label="Queue"
         />
         <TransitionGroup
           tag="div"
-          class="relative space-y-3 p-4"
+          class="relative space-y-2 p-4"
           v-bind="listTransition"
         >
-          <CounterOrderCard
+          <CounterOrderRow
             v-for="order in shownColumn.orders"
             :key="order.id"
             :order="order"
