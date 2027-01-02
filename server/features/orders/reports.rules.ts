@@ -1,6 +1,7 @@
 import { CalendarDateTime, toZoned } from '@internationalized/date'
 import type { OrderStatus } from '#shared/contracts/orders'
 import { BUSINESS_DAY_START_MINUTE, RETURN_METHODS } from '#shared/contracts/orders'
+import { UNNAMED_GUEST, WALK_IN_NAME } from '#shared/contracts/order-values'
 import type { ItemSalesQuery, ItemSalesRow, PaymentState, RefundMethodTotal, ReportSummary, TrendPoint } from '#shared/contracts/reports'
 import { daysBetween } from '#shared/contracts/reports'
 import { withoutZeroWidthSpaces } from '#shared/utils/text'
@@ -182,5 +183,11 @@ export function categoriesOf(rows: ItemSalesRow[]): { id: string, name: string }
   return [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => collator.compare(a.name, b.name))
 }
 
-/** "Sokha Chan" → "Sokha": the only part of a customer's name reports and alerts show (R3). */
-export const firstName = (name: string) => name.trim().split(/\s+/)[0] || 'Customer'
+/** An order's name for people to read: empty for one without a name, never "Guest" or "Customer" (D345). */
+export function shownName(saved: string): string {
+  const name = saved.trim()
+  return name === UNNAMED_GUEST || name === WALK_IN_NAME ? '' : name
+}
+
+/** "Sokha Chan" → "Sokha": the only part of a customer's name reports and alerts show (R3). Empty without one (D345). */
+export const firstName = (name: string) => shownName(name).split(/\s+/)[0]!

@@ -100,7 +100,7 @@ describe('checkout on local workerd/D1 with every migration', { tags: ['slow'] }
       { guestName: null },
       { guestName: null },
     ])
-    expect((await getCounterOrder(db, c.staff, first.orderId)).customer.name).toBe('Guest')
+    expect((await getCounterOrder(db, c.staff, first.orderId)).customer.name).toBe('')
   })
 
   for (const scenario of ['sold out', 'price', 'pause'] as const) {

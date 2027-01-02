@@ -234,7 +234,7 @@ export const orderHistoryDetailSchema = v.object({
   placedAt: v.string(),
   orderType: v.picklist(ORDER_TYPES),
   tableLabel: nullableString,
-  /** The customer's first name only. */
+  /** The customer's first name only; empty without one (D345). */
   customerFirstName: v.string(),
   /** Staff made it at the counter (D340). Older responses omit it. */
   madeAtCounter: v.optional(v.boolean()),
@@ -242,6 +242,8 @@ export const orderHistoryDetailSchema = v.object({
   /** The order's version, which a refund sends back (D233). */
   version: v.number(),
   totalMinor: v.number(),
+  /** The order's note for the cafe (D345). Older responses omit it. */
+  note: v.optional(nullableString),
   lines: v.array(v.object({
     itemName: v.string(),
     categoryName: nullableString,

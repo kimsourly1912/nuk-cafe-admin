@@ -152,6 +152,21 @@ describe('deleting an account', () => {
     expect(await delivery('other-cafe-key')).toEqual(otherCafeBefore)
   })
 
+  it('leaves the alerts of an order without a name as they are: there is none to erase (D345)', async () => {
+    const person = await customer('sophal@example.com')
+    await db.update(user).set({ name: 'Customer' }).where(eq(user.id, person.id))
+    const orderId = await order(person.id)
+    await db.update(orders).set({ note: 'Less · ice' }).where(eq(orders.id, orderId))
+    await enableOrderAlerts()
+    const [id] = await queueOrderAlert(db, TEST_TENANT, 'new_order', orderId, undefined, NOW)
+    const before = await delivery(id!)
+    expect(before.message.html).toContain('</b>\nPickup\n📝 <i>Less · ice</i>\n')
+    await remove(person)
+    expect(await delivery(id!)).toEqual(before)
+    // A note stays with its order, like a line's.
+    expect((await db.select({ note: orders.note }).from(orders).where(eq(orders.id, orderId)))[0]).toEqual({ note: 'Less · ice' })
+  })
+
   it('queues a redacted alert when erasure commits after the original message was rendered', async () => {
     const person = await customer('sophal@example.com')
     const orderId = await order(person.id)

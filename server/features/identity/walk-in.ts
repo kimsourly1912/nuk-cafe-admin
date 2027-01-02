@@ -1,10 +1,8 @@
 import { like, not } from 'drizzle-orm'
+import { WALK_IN_NAME } from '#shared/contracts/order-values'
 import type { Db, Statement } from '#server/utils/batch'
 import { newId } from '#server/utils/ids'
 import { user } from '#server/db/tables'
-
-/** What the counter shows for an order without a typed name. */
-export const WALK_IN_NAME = 'Customer'
 
 /** No person's account can have it: their ids are random letters and digits, or a UUID. */
 const WALK_IN_ID_PREFIX = 'walk-in-'

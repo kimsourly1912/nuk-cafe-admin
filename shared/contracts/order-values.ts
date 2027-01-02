@@ -11,7 +11,9 @@ import type { OrderStatus } from './orders'
 export const ORDER_MAX_LINES = 30
 /** Units of one line (owner, 2026-09-29). */
 export const LINE_MAX_QUANTITY = 20
-/** A line's note, e.g. "Less ice" (owner, 2026-09-29). */
+/** An order's one note for the cafe, e.g. "Less ice" (D345). */
+export const ORDER_NOTE_MAX = 200
+/** A line's note: the app stopped writing them (D345); orders and pages from before still have them. */
 export const LINE_NOTE_MAX = 140
 
 /** Online orders stop this long before the branch closes (owner, 2026-09-29, Q40). */
@@ -19,8 +21,10 @@ export const LAST_ORDERS_MINUTES = 15
 
 /** A guest's name, as the counter shows it (D156). */
 export const GUEST_NAME_MAX = 40
-/** What an order is called when its guest gives no name, and a guest until they give one (D156, D343). Never prefilled. */
+/** What is saved for a guest's order without a name: the waiting limit counts by it (D327, D333). Never shown (D345). */
 export const UNNAMED_GUEST = 'Guest'
+/** The name of a cafe's walk-in account, whose orders staff make at the counter (D340). Never shown (D345). */
+export const WALK_IN_NAME = 'Customer'
 /** An unpaid order is cancelled after this (D45; the expiry task is step 6.6). */
 export const PAYMENT_WINDOW_MINUTES = 30
 

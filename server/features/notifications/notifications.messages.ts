@@ -154,10 +154,10 @@ export function openOrderButton(cafeUrl: string | undefined, alert: Pick<OrderAl
 /** Longer than a checkout takes; an account's name has no limit of its own. */
 const CUSTOMER_NAME_MAX = 60
 
-/** "Pickup · Sokha", "Dine-in · T4 · Sokha". Keep this prefix in sync with alert name erasure. */
+/** "Pickup · Sokha", "Dine-in · T4 · Sokha"; without a name "Pickup", "Dine-in · T4" (D345). Keep this prefix in sync with alert name erasure. */
 function who(alert: OrderAlert) {
   const type = alert.orderType === 'dine_in' ? `Dine-in${alert.tableLabel ? ` · ${alert.tableLabel}` : ''}` : 'Pickup'
-  return `${type} · ${clipText(alert.customerFirstName, CUSTOMER_NAME_MAX)}`
+  return alert.customerFirstName ? `${type} · ${clipText(alert.customerFirstName, CUSTOMER_NAME_MAX)}` : type
 }
 
 /** What an order too long for one message keeps of each line's texts. */
@@ -172,8 +172,8 @@ function orderLine(line: OrderAlert['lines'][number]): string[] {
 }
 
 /**
- * The new-order alert: the lines with their options, each note under its own line, the total. An
- * order too long for one message has its notes shortened, then its lines, then the last lines left
+ * The new-order alert: the order's note near the top, the lines with their options (each note from
+ * before D345 under its own line), the total. An order too long for one message has its lines' notes shortened, then its lines, then the last lines left
  * out and counted; the rest always stays.
  */
 export function newOrderMessage(alert: OrderAlert, cafeUrl?: string): StoredMessage {
@@ -181,7 +181,7 @@ export function newOrderMessage(alert: OrderAlert, cafeUrl?: string): StoredMess
   const shortNotes = alert.lines.map(line => ({ ...line, note: line.note && clipText(line.note, SHORT_LINE.note) }))
   const shortLines = shortNotes.map(line => ({ ...line, itemName: clipText(line.itemName, SHORT_LINE.itemName), detail: clipText(line.detail, SHORT_LINE.detail) }))
   // A saved alert gets the longer "Deleted account" in place of the name when the account is deleted.
-  const max = MESSAGE_MAX_LENGTH - Math.max(0, DELETED_ACCOUNT_NAME.length - alert.customerFirstName.length)
+  const max = MESSAGE_MAX_LENGTH - (alert.customerFirstName ? Math.max(0, DELETED_ACCOUNT_NAME.length - alert.customerFirstName.length) : 0)
   for (const lines of [alert.lines, shortNotes, shortLines]) {
     const html = newOrderHtml(alert, lines)
     if (visibleLength(html) <= max) return { html, button }
@@ -196,6 +196,7 @@ function newOrderHtml(alert: OrderAlert, shown: OrderAlert['lines']): string {
   return [
     `🧾 <b>${alert.madeAtCounter ? 'Counter' : 'New'} order ${orderNumber(alert.pickupNumber)} · ${escapeHtml(alert.branch.name)}</b>`,
     escapeHtml(who(alert)),
+    ...(alert.note ? [`📝 <i>${escapeHtml(alert.note)}</i>`] : []),
     '',
     ...shown.flatMap(orderLine),
     ...(leftOut ? [`+ ${leftOut} more ${leftOut === 1 ? 'line' : 'lines'}, open the order`] : []),

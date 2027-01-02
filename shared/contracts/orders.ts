@@ -7,7 +7,7 @@ import { orderReadyAlertSchema, orderReadyLinkSchema } from './notifications'
 import { promotionTagSchema } from './menu-promotions'
 import { trimInvisible } from '../utils/text'
 import { BRANCH_LOCKED } from './plan-values'
-import { CANCEL_NOTE_MAX, GUEST_NAME_MAX, LINE_MAX_QUANTITY, LINE_NOTE_MAX, ORDER_MAX_LINES, PAYMENT_WINDOW_MINUTES } from './order-values'
+import { CANCEL_NOTE_MAX, GUEST_NAME_MAX, LINE_MAX_QUANTITY, LINE_NOTE_MAX, ORDER_MAX_LINES, ORDER_NOTE_MAX, PAYMENT_WINDOW_MINUTES } from './order-values'
 
 /**
  * Orders (phase 6). Step 6.3 (D101): the counter (below). Step 6.2 (D99): placing an order,
@@ -42,6 +42,16 @@ const noteSchema = v.pipe(
   v.transform(note => (note ? note : null)),
 )
 
+/**
+ * The order's note (D345): line breaks inside it stay. Blank, or only invisible characters, means none,
+ * and reads the same as a request without the field: a retry from a page opened before the field
+ * existed keeps its idempotency fingerprint.
+ */
+const orderNoteSchema = v.pipe(
+  v.nullable(v.pipe(v.string(), v.transform(trimInvisible), v.maxLength(ORDER_NOTE_MAX, `At most ${ORDER_NOTE_MAX} characters`))),
+  v.transform(note => note || undefined),
+)
+
 export const orderLineInputSchema = v.strictObject({
   itemId: idSchema,
   variationId: idSchema,
@@ -52,6 +62,7 @@ export const orderLineInputSchema = v.strictObject({
     v.check(ids => new Set(ids).size === ids.length, 'Each add-on can be chosen once'),
   ), []),
   quantity: v.pipe(v.number(), v.integer('Must be a whole number'), v.minValue(1, 'At least 1'), v.maxValue(LINE_MAX_QUANTITY, `At most ${LINE_MAX_QUANTITY}`)),
+  /** Only pages opened before the order's own note send one (D338, D345). */
   note: v.optional(noteSchema, null),
 })
 export type OrderLineInput = v.InferOutput<typeof orderLineInputSchema>
@@ -152,7 +163,7 @@ export type CheckoutQuote = v.InferOutput<typeof checkoutQuoteResultSchema>
 
 /**
  * `POST /api/shop/orders` (header `Idempotency-Key`): places the order for the signed-in customer:
- * an account, or a guest naming themselves (`guestName`, D156). The lines are priced again;
+ * an account or a guest (D156). The lines are priced again;
  * `expectedTotalMinor` and, when provided, `expectedUnitPricesMinor` are the prices shown to the
  * customer. A mismatch is refused (`PRICES_CHANGED`). `tableToken` names the table for dine-in; an
  * order without one is pickup.
@@ -168,9 +179,10 @@ export const placeOrderSchema = v.strictObject({
     v.minLength(1),
     v.maxLength(ORDER_MAX_LINES),
   )),
+  note: v.optional(orderNoteSchema),
   /**
-   * A guest's name for the counter to call (D156), ignored from an account. Optional: without one, or
-   * with only spaces or invisible characters, the order says `UNNAMED_GUEST` (D343).
+   * A guest's name, which only pages opened before D345 send (D338); ignored from an account. Without
+   * one, or with only spaces or invisible characters, the order saves `UNNAMED_GUEST`.
    */
   guestName: v.optional(v.pipe(
     v.string(),
@@ -186,7 +198,7 @@ export type PlaceOrderInput = v.InferOutput<typeof placeOrderSchema>
 /**
  * `POST /api/c/{slug}/counter/{branchId}/orders` (header `Idempotency-Key`): staff make an order for a
  * customer at the counter (D340). Priced and refused as `placeOrderSchema`; the branch is the path's,
- * the table comes as an id, and the customer's name is optional.
+ * the table comes as an id. Only pages opened before D345 send a `customerName` (D338).
  */
 export const createCounterOrderSchema = v.strictObject({
   /** An active table of the branch; `null` for pickup. */
@@ -195,6 +207,7 @@ export const createCounterOrderSchema = v.strictObject({
     v.nullable(v.pipe(v.string(), v.transform(trimInvisible), v.maxLength(GUEST_NAME_MAX, `At most ${GUEST_NAME_MAX} characters`))),
     v.transform(name => name || null),
   ), null),
+  note: v.optional(orderNoteSchema),
   lines: checkoutQuoteSchema.entries.lines,
   expectedTotalMinor: placeOrderSchema.entries.expectedTotalMinor,
   expectedUnitPricesMinor: placeOrderSchema.entries.expectedUnitPricesMinor.wrapped,
@@ -586,6 +599,8 @@ export const orderSchema = v.object({
   status: v.picklist(ORDER_STATUSES),
   orderType: v.picklist(ORDER_TYPES),
   table: tableRefSchema,
+  /** The order's note for the cafe (D345). Older responses omit it. */
+  note: v.optional(nullableString),
   lines: v.array(orderLineSchema),
   subtotalMinor: v.number(),
   totalMinor: v.number(),
@@ -659,10 +674,12 @@ export const counterOrderSchema = v.object({
   status: v.picklist(ORDER_STATUSES),
   orderType: v.picklist(ORDER_TYPES),
   table: tableRefSchema,
-  /** The name typed for the order, or the account's; "Customer" for a counter order without one. */
+  /** The account's name, or one typed before D345; empty without one (never "Guest" or "Customer"). */
   customer: v.object({ name: v.string() }),
   /** Staff made it at the counter (D340). Older responses omit it. */
   madeAtCounter: v.optional(v.boolean()),
+  /** The order's note for the cafe (D345). Older responses omit it. */
+  note: v.optional(nullableString),
   lines: v.array(orderLineSchema),
   totalMinor: v.number(),
   placedAt: v.string(),
