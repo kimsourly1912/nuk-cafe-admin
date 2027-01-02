@@ -3,7 +3,8 @@
  * The frame of the counter's serving pages (D102, D344): from 768px a rail at the side, the page in the
  * middle and, where the page has one, a panel on the right (`aside`), each scrolling by itself; below
  * that one page that scrolls, with a bar at the bottom. On top: the cafe (D143), the branch and whether
- * it's open or paused, then what the page puts there (`tools` beside it, `bar` under it).
+ * it's open or paused, then what the page puts there (`tools` beside it, `bar` under it; a phone's
+ * `CounterSearch` button is beside it too).
  *
  * More holds what is used less, as a menu beside the rail or a sheet on phones: the cafe's pages (Sold
  * out D105, Pause or Resume D199, Reports and Dining tables D198), this device (sound, color, Install
@@ -23,6 +24,7 @@ import { useCounterMuted, useCounterQueueQuery } from '../composables/useCounter
 import { counterChangePasswordPath, counterHomePath, useCounterSession } from '../composables/useCounterSession'
 import { orderMenuKey } from '../composables/useOrderMenu'
 import type { CounterLink, MoreGroup } from '../utils/links'
+import { COUNTER_TOOLS_ID } from '../utils/links'
 import { newOrderBlocked } from '../utils/new-order'
 import CounterNav from './CounterNav.vue'
 import CounterRail from './CounterRail.vue'
@@ -196,7 +198,7 @@ const links = computed<CounterLink[]>(() => {
             class="shrink-0"
           />
           <div
-            v-if="$slots.tools"
+            :id="COUNTER_TOOLS_ID"
             class="ms-auto flex shrink-0 items-center gap-2"
           >
             <slot name="tools" />

@@ -2199,6 +2199,80 @@ describe('the counter on a tablet and a phone (D342, D344)', () => {
     await panel(page).getByRole('heading', { name: /911/ }).waitFor()
   })
 
+  it.each([360, 390, 767])('at %ipx the four tabs with two-digit counts are whole, and the search button is at the end of the branch\'s row (D347)', { timeout: 60_000 }, async (width) => {
+    const { page } = await cashierAtCounter(width, async (page) => {
+      await longQueue(page)
+      await page.route('**/api/c/nuk/counter/*/orders', async (route) => {
+        const now = Date.now()
+        const orders = ['awaiting_payment', 'preparing', 'ready'].flatMap((status, part) => Array.from({ length: 28 }, (_, index) => ({
+          id: `full-${part}-${index}`, version: 1, pickupNumber: 100 + part * 30 + index, businessDate: '2026-11-06', status, orderType: 'pickup', table: null, customer: { name: 'Sokha Chan' },
+          lines: [{ itemName: 'Banana Bread', quantity: 1 }], totalMinor: 225, placedAt: new Date(now - 60_000).toISOString(), paymentDueAt: new Date(now + 1_800_000).toISOString(),
+        })))
+        await route.fulfill({ json: { orders, khrRate: null, timeZone: 'Asia/Phnom_Penh', khqr: null, pause: NOT_PAUSED, opening: ALWAYS_OPEN, branchLocked: false, serverTime: new Date(now).toISOString(), finishedToday: 0 } })
+      })
+    })
+    const whole = async () => {
+      const tabs = page.getByRole('tab')
+      for (const one of await tabs.all()) expect(await inView(one), await one.innerText()).toBe(true)
+      expect(await page.getByRole('tablist').evaluate(list => list.scrollWidth - list.clientWidth)).toBeLessThanOrEqual(0)
+      expect(await fits(page)).toBe(true)
+    }
+    await page.getByRole('tab', { name: /^Ready\s*28$/ }).waitFor()
+    expect((await page.getByRole('tab').allInnerTexts()).map(text => text.replace(/\s+/g, ' '))).toEqual(['All 84', 'To pay 28', 'Preparing 28', 'Ready 28'])
+    await whole()
+
+    const inBranchRow = async (name: string) => {
+      const search = page.getByRole('button', { name, exact: true })
+      expect(await search.count()).toBe(1)
+      const [at, row] = [(await search.boundingBox())!, (await page.locator('header').first().boundingBox())!]
+      expect(at.y).toBeGreaterThanOrEqual(row.y)
+      expect(at.y + at.height).toBeLessThanOrEqual(row.y + row.height)
+      expect(width - at.x - at.width).toBeLessThanOrEqual(16)
+    }
+    await inBranchRow('Search orders by number or name')
+    await page.keyboard.press('/')
+    const field = page.getByRole('searchbox', { name: 'Search orders by number or name' })
+    await expect.poll(() => field.evaluate(element => element === document.activeElement)).toBe(true)
+    expect((await field.boundingBox())!.y).toBeGreaterThan((await page.getByRole('tablist').boundingBox())!.y)
+    await page.getByRole('button', { name: 'Close search' }).click()
+    await expect.poll(() => field.count()).toBe(0)
+
+    await page.getByRole('navigation', { name: 'Counter' }).getByRole('link', { name: /^Finished today/ }).click()
+    await page.getByRole('tab', { name: /^Cancelled/ }).waitFor()
+    await inBranchRow('Search number or name')
+    await whole()
+  })
+
+  it.each([390, 700])('at %ipx the last item of New order ends above the order\'s bar (D347)', { timeout: 60_000 }, async (width) => {
+    const { page } = await cashierAtCounter(width)
+    await page.getByRole('navigation', { name: 'Counter' }).getByRole('link', { name: 'New order' }).click()
+    await page.getByRole('button', { name: /^Add Banana Bread/ }).first().click()
+    await page.getByRole('toolbar', { name: 'This order' }).waitFor()
+    await expect.poll(() => page.evaluate(() => {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
+      const tiles = [...document.querySelectorAll('button')].filter(element => /^(Add|Customize) /.test(element.getAttribute('aria-label') ?? ''))
+      return document.querySelector('[role=toolbar][aria-label="This order"]')!.getBoundingClientRect().top - tiles.at(-1)!.getBoundingClientRect().bottom
+    })).toBeGreaterThanOrEqual(0)
+  })
+
+  it('New order past 768px: the list scrolls by itself there, and its last item still ends above the bar (D347)', { timeout: 60_000 }, async () => {
+    const { page } = await cashierAtCounter(700)
+    await page.getByRole('navigation', { name: 'Counter' }).getByRole('link', { name: 'New order' }).click()
+    await page.getByRole('button', { name: /^Add Banana Bread/ }).first().click()
+    await page.getByRole('toolbar', { name: 'This order' }).waitFor()
+    const gap = () => page.evaluate(() => {
+      const last = [...document.querySelectorAll('button')].filter(element => /^(Add|Customize) /.test(element.getAttribute('aria-label') ?? '')).at(-1)!
+      for (let node = last.parentElement; node; node = node.parentElement) node.scrollTo({ top: node.scrollHeight, behavior: 'instant' })
+      return document.querySelector('[role=toolbar][aria-label="This order"]')!.getBoundingClientRect().top - last.getBoundingClientRect().bottom
+    })
+    for (const width of [800, 700]) {
+      await page.setViewportSize({ width, height: 600 })
+      await expect.poll(gap).toBeGreaterThanOrEqual(0)
+      // The room is in the list, not left on a page that doesn't scroll there.
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight)).toBe(width < 768)
+    }
+  })
+
   it.each(['cashier', 'manager'] as const)('the bar at the bottom for a %s: the same words on every page, More by permission, and away while a payment is open', { timeout: 60_000 }, async (who) => {
     const order = await placeOrder(seed.customers.counterShopperA)
     const { page } = await cashierAtCounter(390, undefined, seed.customers[who])
