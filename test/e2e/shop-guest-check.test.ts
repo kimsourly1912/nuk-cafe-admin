@@ -28,7 +28,7 @@ window.turnstile = {
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).filter({ visible: true })
 const check = (page: Page) => page.getByRole('dialog', { name: 'Browser check' })
-const place = (page: Page) => button(page, 'Place order $2.25')
+const place = (page: Page) => button(page, 'Place order')
 
 /** Review order with one Banana Bread, the browser check turned on. */
 async function reviewOrder(page: NuxtPage) {
@@ -59,21 +59,21 @@ async function visitor() {
   return { page, sent, script }
 }
 
-async function expectKept(page: Page, name: string) {
+async function expectKept(page: Page, note: string) {
   await place(page).waitFor()
-  expect(await page.getByLabel('Name (optional)').inputValue()).toBe(name)
+  expect(await page.getByLabel('Note for the cafe').inputValue()).toBe(note)
   await page.getByText('Banana Bread').first().waitFor()
 }
 
 describe('the browser check when Place order makes a new guest', () => {
-  it('cancelled: nothing is sent and the items and name stay; done: the order is placed, and the next one asks nothing', async () => {
+  it('cancelled: nothing is sent and the items and note stay; done: the order is placed, and the next one asks nothing', async () => {
     const { page, sent } = await visitor()
     await reviewOrder(page)
-    await page.getByLabel('Name (optional)').fill('Srey Neang')
+    await page.getByLabel('Note for the cafe').fill('Less ice')
     await place(page).click()
     await check(page).getByRole('button', { name: 'Cancel', exact: true }).click()
-    await page.getByText('Your order wasn\'t placed: the browser check wasn\'t finished. Your items and name are still here.').waitFor()
-    await expectKept(page, 'Srey Neang')
+    await page.getByText('Your order wasn\'t placed: the browser check wasn\'t finished. Your items are still here.').waitFor()
+    await expectKept(page, 'Less ice')
     expect(sent).toEqual([])
 
     await button(page, 'Try again').click()
@@ -93,16 +93,16 @@ describe('the browser check when Place order makes a new guest', () => {
     expect(sent.map(request => request.path)).toEqual(['/api/c/nuk/shop/orders'])
   })
 
-  it('can\'t load: says so, keeps the items and name, and works once it loads', async () => {
+  it('can\'t load: says so, keeps the items and note, and works once it loads', async () => {
     const { page, sent, script } = await visitor()
     script.blocked = true
     await reviewOrder(page)
-    await page.getByLabel('Name (optional)').fill('Bopha')
+    await page.getByLabel('Note for the cafe').fill('No straw')
     await place(page).click()
     await check(page).getByText('Couldn\'t complete the browser check', { exact: true }).waitFor()
-    await check(page).getByText('Your items and name are kept. Check your connection and try again, or order at the counter.').waitFor()
+    await check(page).getByText('Your items are kept. Check your connection and try again, or order at the counter.').waitFor()
     await button(page, 'Cancel').click()
-    await expectKept(page, 'Bopha')
+    await expectKept(page, 'No straw')
     expect(sent).toEqual([])
 
     script.blocked = false
@@ -111,15 +111,15 @@ describe('the browser check when Place order makes a new guest', () => {
     await page.waitForURL(address => address.pathname.startsWith('/c/nuk/orders/'))
   })
 
-  it('refused by the server: says the order wasn\'t placed and keeps the items and name', async () => {
+  it('refused by the server: says the order wasn\'t placed and keeps the items and note', async () => {
     const { page, sent } = await visitor()
     await page.route('**/api/auth/sign-in/anonymous', route => route.fulfill({ status: 403, json: { code: 'HUMAN_CHECK_FAILED', message: 'Verification failed.' } }), { times: 1 })
     await reviewOrder(page)
-    await page.getByLabel('Name (optional)').fill('Dina')
+    await page.getByLabel('Note for the cafe').fill('Extra hot')
     await place(page).click()
     await button(page, 'Complete test check').click()
     await page.getByText(/Your order wasn't placed: the browser check didn't work\./).waitFor()
-    await expectKept(page, 'Dina')
+    await expectKept(page, 'Extra hot')
     expect(sent.map(request => request.path)).toEqual(['/api/auth/sign-in/anonymous'])
   })
 

@@ -208,13 +208,15 @@ export const createCounterOrderSchema = v.strictObject({
   customerName: v.optional(v.pipe(
     v.nullable(v.pipe(v.string(), v.transform(trimInvisible), v.maxLength(GUEST_NAME_MAX, `At most ${GUEST_NAME_MAX} characters`))),
     v.transform(name => name || null),
-  )),
+  ), null),
   note: v.optional(orderNoteSchema),
   lines: checkoutQuoteSchema.entries.lines,
   expectedTotalMinor: placeOrderSchema.entries.expectedTotalMinor,
   expectedUnitPricesMinor: placeOrderSchema.entries.expectedUnitPricesMinor.wrapped,
 })
 export type CreateCounterOrderInput = v.InferOutput<typeof createCounterOrderSchema>
+/** What the counter sends: what it leaves out gets its default on the server. */
+export type CreateCounterOrderBody = v.InferInput<typeof createCounterOrderSchema>
 
 export type OrderLine = v.InferOutput<typeof orderLineSchema>
 

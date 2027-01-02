@@ -37,7 +37,7 @@ export function useClearDevice() {
     const menu = tenantPath('/')
     const sure = await confirm({
       title: 'Clear this device?',
-      description: 'This removes the name, the items in the cart and Your orders from this device. Orders already placed stay at the cafe, but you can\'t open them here any more.',
+      description: 'This removes the items in your order and the list of your orders from this device. Orders already placed stay at the cafe, but you can\'t open them here any more.',
       confirmLabel: 'Clear device',
       danger: true,
     })

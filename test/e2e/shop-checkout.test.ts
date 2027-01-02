@@ -5,6 +5,7 @@ import { describe, expect, inject, it } from 'vitest'
 import type { CheckoutQuote, Order } from '#shared/contracts/orders'
 import type { SeedCustomer } from './support/seed'
 import { e2eDatabase } from './support/database'
+import { checkoutFingerprint } from '~/features/menu/composables/useCheckoutAttempt'
 import { setupE2e } from './support/mock-api'
 import { asNewVisitor, clientHeaders } from './support/client-address'
 import { allowBrowserProblems } from './support/browser-problems'
@@ -77,6 +78,14 @@ async function sql(statement: string, args: (string | number)[] = []) {
   }
 }
 
+/** Place order, once the total beside it is this one. */
+const placeAt = (page: Page, total: string) => page.getByText('Total', { exact: true }).locator('xpath=../..')
+  .filter({ hasText: new RegExp(`(?<!was )${total.replace(/[$.]/g, '\\$&')}`) }).getByRole('button', { name: 'Place order', exact: true })
+const noteBox = (page: Page) => page.getByLabel('Note for the cafe')
+const where = (page: Page, place: string) => page.getByRole('main').getByText(place, { exact: true })
+
+/** Where this browser keeps its visitor's order at the open branch. */
+const seedKey = (carts: Record<string, unknown[]>) => Object.keys(carts).find(key => key.endsWith(seed.openBranchId)) ?? seed.openBranchId
 const storedCarts = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('nuk-cafe:cart') ?? '{}') as Record<string, unknown[]>)
 
 /** This browser's session ends on the server, as an expiry does; the browser isn't told. */
@@ -91,13 +100,13 @@ const setMuffinPrice = (price: number) => sql(
 )
 
 describe('placing an order', () => {
-  it('rechecks stock on an open review and keeps the guest draft through restocking', { timeout: 60_000 }, async () => {
+  it('rechecks stock on an open review and keeps the note through restocking', { timeout: 60_000 }, async () => {
     const { page } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')
     await page.clock.install()
     await reviewOrder(page)
-    await page.getByLabel('Name (optional)').fill('Stock check')
-    const place = button(page, 'Place order $2.25')
+    await noteBox(page).fill('Less ice')
+    const place = placeAt(page, '$2.25')
     await place.waitFor()
     // Only this tab sees the stock change. Other suites also buy this item.
     await page.route('**/api/c/nuk/public/checkout/quote', async (route) => {
@@ -109,18 +118,18 @@ describe('placing an order', () => {
       await route.fulfill({ response, json: { ...quote, lines, orderable: false, subtotalMinor: 0, totalMinor: 0 } })
     }, { times: 1 })
     await page.clock.runFor('01:01')
-    await page.getByText('Sold out.', { exact: true }).first().waitFor()
+    await page.getByText('Sold out', { exact: true }).first().waitFor()
     expect(await button(page, /^Place order/).isDisabled()).toBe(true)
     await page.clock.runFor('01:01')
     await expect.poll(() => place.isEnabled()).toBe(true)
-    expect(await page.getByLabel('Name (optional)').inputValue()).toBe('Stock check')
+    expect(await noteBox(page).inputValue()).toBe('Less ice')
   })
 
   it.each(['guest', 'customer'] as const)('recovers a %s order after a lost reply and reload', async (buyer) => {
     const { page } = buyer === 'guest' ? await open('/c/nuk') : await signedIn(seed.customers.applicant)
     await addToOrder(page, buyer === 'guest' ? 'Banana Bread' : 'Blueberry Muffin')
     await reviewOrder(page)
-    if (buyer === 'guest') await page.getByLabel('Name (optional)').fill('Lost reply guest')
+    if (buyer === 'guest') await noteBox(page).fill('Less ice')
 
     allowBrowserProblems(/POST \/api\/c\/nuk\/shop\/orders → 503/)
     let first: Order | undefined
@@ -134,7 +143,7 @@ describe('placing an order', () => {
       first = await response.json() as Order
       await route.fulfill({ status: 503, json: { statusCode: 503, message: 'Service unavailable' } })
     }, { times: 1 })
-    const place = button(page, buyer === 'guest' ? 'Place order $2.25' : 'Place order $2.00')
+    const place = placeAt(page, buyer === 'guest' ? '$2.25' : '$2.00')
     await place.click()
     await page.getByText(/couldn't confirm your order/i).waitFor()
     expect(first?.id).toBeTruthy()
@@ -150,24 +159,23 @@ describe('placing an order', () => {
     }
     try {
       await page.reload({ waitUntil: 'domcontentloaded' })
-      let retryPlace = button(page, buyer === 'guest' ? 'Retry order' : 'Place order $2.50')
+      let retryPlace = buyer === 'guest' ? button(page, 'Retry order') : placeAt(page, '$2.50')
       await retryPlace.waitFor()
       if (buyer === 'guest') {
-        await expect.poll(() => page.getByLabel('Name (optional)').inputValue()).toBe('Lost reply guest')
-        await button(page, 'Add a note').click()
-        const note = page.getByLabel('Note for Banana Bread')
+        await expect.poll(() => noteBox(page).inputValue()).toBe('Less ice')
+        const note = noteBox(page)
         await note.fill('Changed while prices are unavailable')
         await expect.poll(() => retryPlace.count()).toBe(0)
         expect(await button(page, 'Place order').isDisabled()).toBe(true)
-        const recovery = page.getByRole('alert').filter({ hasText: 'Check Your orders for your earlier order.' })
-        await recovery.getByRole('link', { name: 'Your orders' }).waitFor()
+        const recovery = page.getByRole('alert').filter({ hasText: 'Check your orders for your earlier order.' })
+        await recovery.getByRole('link', { name: 'Orders', exact: true }).waitFor()
         await button(page, 'Retry prices').click()
-        retryPlace = button(page, 'Place order $2.25')
+        retryPlace = placeAt(page, '$2.25')
         await retryPlace.waitFor()
         expect(await retryPlace.isDisabled()).toBe(true)
 
         // Restoring the sent details offers recovery, even after prices returned successfully.
-        await note.fill('')
+        await note.fill('Less ice')
         await expect.poll(() => retryPlace.isEnabled()).toBe(true)
       }
       const retry = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/c/nuk/shop/orders')
@@ -236,8 +244,7 @@ describe('placing an order', () => {
     })
 
     await reviewOrder(page)
-    await page.getByLabel('Name (optional)').fill('Fresh quote guest')
-    const place = button(page, 'Place order $2.00')
+    const place = placeAt(page, '$2.00')
     await place.click()
     await page.getByText(/couldn't check the prices/i).waitFor()
     expect(placements).toHaveLength(0)
@@ -251,9 +258,9 @@ describe('placing an order', () => {
         button.click()
       })
       if (price === 'changed price') {
-        await page.getByText('Prices have changed', { exact: true }).waitFor()
+        await page.getByText('A price changed', { exact: true }).waitFor()
         expect(placements).toHaveLength(0)
-        await button(page, 'Place order $2.50').click()
+        await placeAt(page, '$2.50').click()
       }
       await page.waitForURL(onOrderPage)
       expect(quotes).toBe(3)
@@ -278,14 +285,13 @@ describe('placing an order', () => {
     expect(await retry.isDisabled()).toBe(true)
     await page.getByText('You can try again now.').waitFor()
     await retry.click()
-    await button(page, 'Place order $2.25').waitFor()
+    await placeAt(page, '$2.25').waitFor()
   })
 
   it.each([429, 422] as const)('gives a %s placement a distinct recovery action without resubmitting', async (status) => {
     const { page } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    await page.getByLabel('Name (optional)').fill('Recovery guest')
     const keys: string[] = []
     await page.route('**/api/c/nuk/shop/orders', async (route) => {
       keys.push(route.request().headers()['idempotency-key']!)
@@ -296,7 +302,7 @@ describe('placing an order', () => {
         json: { statusCode: status, data: { code: status === 429 ? 'RATE_LIMITED' : 'IDEMPOTENCY_MISMATCH' } },
       })
     })
-    const place = button(page, 'Place order $2.25')
+    const place = placeAt(page, '$2.25')
     await place.click()
 
     if (status === 429) {
@@ -309,24 +315,24 @@ describe('placing an order', () => {
       expect(keys).toEqual([keys[0], keys[0]])
     }
     else {
-      const alert = page.getByRole('alert').filter({ hasText: 'Check Your orders' })
-      await alert.getByRole('link', { name: 'Your orders' }).waitFor()
+      const alert = page.getByRole('alert').filter({ hasText: 'Check your orders' })
+      await alert.getByRole('link', { name: 'Orders', exact: true }).waitFor()
       expect(await place.isDisabled()).toBe(true)
       expect(keys).toHaveLength(1)
       const stored = await page.evaluate(() => sessionStorage.getItem('nuk-cafe:checkout-attempt'))
       expect(stored).toContain(keys[0])
-      await alert.getByRole('link', { name: 'Your orders' }).click()
+      await alert.getByRole('link', { name: 'Orders', exact: true }).click()
       await page.waitForURL(at('/c/nuk/orders'))
       expect(keys).toHaveLength(1)
     }
   })
 
-  it('at the day\'s limit: says when it resets and that the counter can help, and keeps the cart and the name (D325)', async () => {
+  it('at the day\'s limit: says when it resets and that the counter can help, and keeps the cart and the note (D325)', async () => {
     const { page } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    const name = page.getByLabel('Name (optional)')
-    await name.fill('Limit guest')
+    const note = noteBox(page)
+    await note.fill('Less ice')
     // The guest exists once their session does: use up their day just before the order arrives.
     let used = false
     await page.route('**/api/c/nuk/shop/orders', async (route) => {
@@ -339,25 +345,24 @@ describe('placing an order', () => {
       }
       await route.continue()
     })
-    const place = button(page, 'Place order $2.25')
+    const place = placeAt(page, '$2.25')
     await place.click()
     await page.getByRole('alert').getByText('You\'ve reached today\'s limit for online orders at this cafe. It resets at midnight. The counter can still help you.').waitFor()
     expect(await button(page, 'Try again').count()).toBe(0)
-    expect(await name.inputValue()).toBe('Limit guest')
+    expect(await note.inputValue()).toBe('Less ice')
     await page.getByRole('listitem', { name: 'Banana Bread' }).waitFor()
     // Nothing was placed, so nothing asks about an earlier order after loading the page again.
     await reviewOrder(page)
     await place.waitFor()
-    expect(await page.getByText('Check Your orders for your earlier order.').count()).toBe(0)
+    expect(await page.getByText('Check your orders for your earlier order.').count()).toBe(0)
   })
 
   it('without a confirmed email at a full branch: says so and offers to confirm it, and keeps the cart (D333)', async () => {
     const { page } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    await page.getByLabel('Name (optional)').fill('Full branch')
     await page.route('**/api/c/nuk/shop/orders', route => route.fulfill({ status: 409, json: { data: { code: 'EMAIL_NOT_CONFIRMED', message: 'This branch has many unpaid orders waiting right now. Confirm your email to place yours, or order at the counter.' } } }))
-    await button(page, 'Place order $2.25').click()
+    await placeAt(page, '$2.25').click()
     const alert = page.getByRole('alert').filter({ hasText: 'Confirm your email to place yours, or order at the counter.' })
     expect(await alert.getByRole('link', { name: 'Confirm email' }).getAttribute('href')).toMatch(/^\/verify-email\?/)
     await page.getByRole('listitem', { name: 'Banana Bread' }).waitFor()
@@ -367,8 +372,8 @@ describe('placing an order', () => {
     const { page } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    const place = button(page, 'Place order $2.25')
-    const name = page.getByLabel('Name (optional)')
+    const place = placeAt(page, '$2.25')
+    const note = noteBox(page)
     const stored = () => page.evaluate(() => sessionStorage.getItem('nuk-cafe:checkout-attempt'))
     const keys: string[] = []
     allowBrowserProblems(/POST \/api\/c\/nuk\/shop\/orders → 503/)
@@ -377,16 +382,14 @@ describe('placing an order', () => {
       await route.fulfill({ status: 503, json: { statusCode: 503, message: 'Service unavailable' } })
     })
 
-    await name.fill('Retry original name')
-    await button(page, 'Add a note').click()
-    await page.getByLabel('Note for Banana Bread').fill('Keep this note out of recovery storage')
+    await note.fill('Keep this note out of recovery storage')
     await place.click()
     await page.getByText(/couldn't confirm your order/i).waitFor()
-    expect(await stored()).not.toMatch(/Retry original name|Keep this note/)
+    expect(await stored()).not.toContain('Keep this note')
 
-    await name.fill('Retry changed name')
-    const alert = page.getByRole('alert').filter({ hasText: 'Check Your orders for your earlier order.' })
-    await alert.getByRole('link', { name: 'Your orders' }).waitFor()
+    await note.fill('Another note')
+    const alert = page.getByRole('alert').filter({ hasText: 'Check your orders for your earlier order.' })
+    await alert.getByRole('link', { name: 'Orders', exact: true }).waitFor()
     expect(await place.isDisabled()).toBe(true)
     expect(keys).toHaveLength(1)
 
@@ -395,8 +398,8 @@ describe('placing an order', () => {
     await expect.poll(() => place.isEnabled()).toBe(true)
 
     // Approval belongs to the details that were reviewed. Editing them asks again.
-    await name.fill('Another changed name')
-    await alert.getByRole('link', { name: 'Your orders' }).waitFor()
+    await note.fill('One more note')
+    await alert.getByRole('link', { name: 'Orders', exact: true }).waitFor()
     expect(await place.isDisabled()).toBe(true)
     await alert.getByRole('button', { name: 'Continue with a new order' }).click()
     await place.click()
@@ -406,12 +409,12 @@ describe('placing an order', () => {
     expect(keys[1]).not.toBe(keys[0])
     expect(await stored()).toContain(keys[1])
 
-    await page.getByRole('link', { name: 'Have an account? Sign in' }).click()
+    await page.getByRole('banner').getByRole('link', { name: 'Sign in', exact: true }).click()
     await page.waitForURL(at('/sign-in'))
     await signIn(page, seed.customers.applicant)
     await page.waitForURL(at('/c/nuk/checkout'))
     // The guest's order may already be at the counter: the account is asked before a second one.
-    await alert.getByRole('link', { name: 'Your orders' }).waitFor()
+    await alert.getByRole('link', { name: 'Orders', exact: true }).waitFor()
     expect(await place.isDisabled()).toBe(true)
     expect(await stored()).toContain(keys[1])
 
@@ -428,7 +431,6 @@ describe('placing an order', () => {
     const { page } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    await page.getByLabel('Name (optional)').fill('Uncertain guest')
     allowBrowserProblems(/POST \/api\/c\/nuk\/shop\/orders → 503/)
     const keys: string[] = []
     await page.route('**/api/c/nuk/shop/orders', async (route) => {
@@ -437,11 +439,11 @@ describe('placing an order', () => {
       expect((await route.fetch()).status()).toBe(201)
       await route.fulfill({ status: 503, json: { statusCode: 503, message: 'Service unavailable' } })
     })
-    const place = button(page, 'Place order $2.25')
+    const place = placeAt(page, '$2.25')
     await place.click()
     await page.getByText(/couldn't confirm your order/i).waitFor()
 
-    await page.getByRole('link', { name: 'Have an account? Sign in' }).click()
+    await page.getByRole('banner').getByRole('link', { name: 'Sign in', exact: true }).click()
     await page.waitForURL(at('/sign-in'))
     await page.getByRole('link', { name: 'Create an account' }).click()
     await page.waitForURL(at('/sign-up'))
@@ -453,9 +455,9 @@ describe('placing an order', () => {
     // Also after a full page load.
     await reviewOrder(page)
 
-    const alert = page.getByRole('alert').filter({ hasText: 'Check Your orders for your earlier order.' })
+    const alert = page.getByRole('alert').filter({ hasText: 'Check your orders for your earlier order.' })
     await alert.waitFor()
-    await alert.getByText('Add it to your account above to see it in Your orders').waitFor()
+    await alert.getByText('Add it to your account above to see it in Orders').waitFor()
     await page.getByText('Add 1 order from this device to your account?').waitFor()
     expect(await place.isDisabled()).toBe(true)
     expect(keys).toHaveLength(1)
@@ -466,7 +468,7 @@ describe('placing an order', () => {
     expect(new Set(keys).size).toBe(2)
   })
 
-  it('reveals a note added in another tab while checkout is already open', async () => {
+  it('the note follows another open tab', async () => {
     const { page: menu } = await open('/c/nuk')
     await addToOrder(menu, 'Banana Bread')
     // Nuxt's createPage owns a single-page context. Open both checkout tabs in a shared one.
@@ -477,51 +479,43 @@ describe('placing an order', () => {
     try {
       const page = await context.newPage()
       await page.goto(url('/c/nuk/checkout'))
-      await button(page, 'Add a note').waitFor()
+      await noteBox(page).waitFor()
       const other = await context.newPage()
       await other.goto(url('/c/nuk/checkout'))
-      await button(other, 'Add a note').click()
-      await other.getByLabel('Note for Banana Bread').fill('Keep cold')
-      const note = page.getByLabel('Note for Banana Bread')
-      await expect.poll(() => note.isVisible()).toBe(true)
-      expect(await note.inputValue()).toBe('Keep cold')
-      await note.fill('')
+      await noteBox(other).fill('Keep cold')
+      const note = noteBox(page)
+      await expect.poll(() => note.inputValue()).toBe('Keep cold')
       await note.fill('Toast lightly')
-      await expect.poll(() => other.getByLabel('Note for Banana Bread').inputValue()).toBe('Toast lightly')
+      await expect.poll(() => noteBox(other).inputValue()).toBe('Toast lightly')
     }
     finally {
       await context.close()
     }
   })
 
-  it('signed out: Your order asks only for a name, and it\'s optional; Place order places it as a guest with a note, and the order page shows the number (D156)', async () => {
+  it('signed out: no name and no account; Place order places it as a guest with its note, and the order page shows the number (D156, D345)', async () => {
     const { page, problems } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')
-    await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'View order' }).click()
+    await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'Go to checkout' }).click()
     await page.waitForURL(at('/c/nuk/checkout'))
     await heading(page, 'Your order').waitFor({ timeout: 8000 })
     await page.getByText('Pickup at Riverside').waitFor({ timeout: 8000 })
-    await page.getByText('No account needed.').waitFor({ timeout: 8000 })
-
-    await page.getByLabel('Name (optional)').fill('Srey Neang')
-    await button(page, 'Add a note').click()
-    await page.getByLabel('Note for Banana Bread').fill('Warm it up, please')
-    await page.getByText('18/140').waitFor({ timeout: 8000 })
-    await button(page, 'Place order $2.25').click()
+    expect(await page.getByLabel(/name/i).count()).toBe(0)
+    await noteBox(page).fill('Warm it up, please\nទឹកកកតិច')
+    await placeAt(page, '$2.25').click()
 
     await page.waitForURL(onOrderPage)
     const orderPath = new URL(page.url()).pathname
     await page.getByRole('heading', { name: /^Your number \d{3}$/ }).waitFor({ timeout: 8000 })
     await page.getByText(/^Pay \$\d+\.\d{2} at the counter$/).waitFor({ timeout: 8000 })
-    await page.getByText('Show this number to the cashier to start your order.').waitFor({ timeout: 8000 })
-    // Tracking (6.5b, D114): the time to pay and the minutes left.
-    await page.getByText(/^Pay at the counter by \d{1,2}:\d{2}\s[AP]M, or the order is cancelled\.$/).waitFor({ timeout: 8000 })
-    await page.getByText(/^(29|30) min left to pay$/).waitFor({ timeout: 8000 })
+    // Tracking (6.5b, D114): the time to pay.
+    await page.getByText(/^\s*Pay by \d{1,2}:\d{2}\s[AP]M$/).waitFor({ timeout: 8000 })
     expect(Number(await page.getByRole('progressbar', { name: 'Time left to pay' }).getAttribute('aria-valuenow', { timeout: 8000 }))).toBeGreaterThanOrEqual(29)
-    const summary = page.getByRole('list', { name: 'Order summary' })
-    await summary.getByText('1 × Banana Bread').waitFor({ timeout: 8000 })
-    await summary.getByText('Warm it up, please').waitFor({ timeout: 8000 })
-    expect(await page.getByRole('region', { name: 'Order details' }).textContent()).toMatch(/Order type\s*Pickup.*Branch\s*Riverside/)
+    const details = page.getByRole('region', { name: 'Order details' })
+    await details.getByText('Pickup at Riverside', { exact: true }).waitFor({ timeout: 8000 })
+    await details.getByRole('list', { name: 'Items' }).getByText('Banana Bread', { exact: true }).waitFor({ timeout: 8000 })
+    await details.getByText('Warm it up, please').waitFor({ timeout: 8000 })
+    await details.getByText('ទឹកកកតិច').waitFor({ timeout: 8000 })
 
     // The order was sent: nothing is left to review, even after a reload of the order page.
     await page.goto(page.url(), { waitUntil: 'hydration' })
@@ -529,44 +523,82 @@ describe('placing an order', () => {
     await reviewOrder(page)
     await page.getByText('Your order is empty').waitFor({ timeout: 8000 })
 
-    // The guest's orders are theirs on this device, said so on Your orders.
+    // The guest's orders are theirs on this device, said so on Orders.
     await page.goto(url('/c/nuk/orders'), { waitUntil: 'hydration' })
-    await page.getByText('Your orders are kept on this device').waitFor({ timeout: 8000 })
+    await page.getByText('Orders on this phone.').waitFor({ timeout: 8000 })
     await page.locator(`a[href="${orderPath}"]`).first().waitFor({ timeout: 8000 })
     expect(problems).toEqual([])
   })
 
-  it('a guest is asked for their name once: the next order fills it in', async () => {
+  it('an order kept from before D345: the line\'s note moves into the order\'s, and a retry sends the old body with its key', async () => {
     const { page } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    await page.getByLabel('Name (optional)').fill('Dina')
-    await button(page, 'Place order $2.25').click()
+    await placeAt(page, '$2.25').click()
     await page.waitForURL(onOrderPage)
-
     await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
     await addToOrder(page, 'Banana Bread')
+
+    // What the page of before left behind: line notes, a typed name, and an order whose answer never came.
+    const [line] = (await storedCarts(page))[seedKey(await storedCarts(page))] as { itemId: string, variationId: string, quantity: number, name: string, key: string }[]
+    const lines = [{ itemId: line!.itemId, variationId: line!.variationId, modifierIds: [], quantity: 1, note: null }, { itemId: line!.itemId, variationId: line!.variationId, modifierIds: [], quantity: 2, note: 'Warm' }]
+    const body = { branchId: seed.openBranchId, tableToken: null, lines, guestName: 'Dina' }
+    const key = crypto.randomUUID()
+    const first = await page.evaluate(async ([body, key]) => {
+      const response = await fetch('/api/c/nuk/shop/orders', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify({ ...body, expectedTotalMinor: 675, expectedUnitPricesMinor: [225, 225] }) })
+      return { status: response.status, order: await response.json() as Order }
+    }, [body, key] as const)
+    expect(first.status).toBe(201)
+    const cookie = (await page.context().cookies()).find(c => c.name.endsWith('session_token'))!
+    const client = e2eDatabase(seed.dbFile)
+    const { rows } = await client.execute({ sql: 'select user_id from session where token = ?', args: [decodeURIComponent(cookie.value).split('.')[0]!] })
+    client.close()
+    const fingerprint = await checkoutFingerprint(body, String(rows[0]!.user_id))
+    await page.evaluate(([cart, attempt]) => {
+      localStorage.setItem('nuk-cafe:cart', cart)
+      sessionStorage.setItem('nuk-cafe:checkout-attempt', attempt)
+    }, [
+      JSON.stringify({ [seedKey(await storedCarts(page))]: lines.map((sent, n) => ({ ...sent, name: 'Banana Bread', key: n ? `${line!.key}#1` : line!.key })) }),
+      JSON.stringify({ key, fingerprint, branchId: seed.openBranchId, expectedTotalMinor: 675, expectedUnitPricesMinor: [225, 225], expiresAt: Date.now() + 3_600_000, guest: true }),
+    ] as const)
+    await page.reload({ waitUntil: 'domcontentloaded' })
     await reviewOrder(page)
-    await expect.poll(() => page.getByLabel('Name (optional)').inputValue()).toBe('Dina')
+    const sent = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/c/nuk/shop/orders')
+    await page.getByRole('button', { name: /^(Retry|Place) order$/ }).click()
+    const retry = await sent
+    expect(retry.headers()['idempotency-key']).toBe(key)
+    expect(retry.postDataJSON()).toEqual({ ...body, expectedTotalMinor: 675, expectedUnitPricesMinor: [225, 225] })
+    await page.waitForURL(onOrderPage)
+    // The same order, never a second one, with the notes its lines were sent with.
+    expect(new URL(page.url()).pathname).toBe(`/c/nuk/orders/${first.order.id}`)
+    await page.getByText('“Warm”').waitFor()
+
+    // Nothing waits for an answer now: such a cart changes its form once.
+    await page.evaluate(([cart]) => localStorage.setItem('nuk-cafe:cart', cart), [
+      JSON.stringify({ [seedKey(await storedCarts(page)) || seed.openBranchId]: lines.map((sent, n) => ({ ...sent, name: 'Banana Bread', key: n ? `${line!.key}#1` : line!.key })) }),
+    ] as const)
+    await reviewOrder(page)
+    await placeAt(page, '$6.75').waitFor()
+    await expect.poll(() => noteBox(page).inputValue()).toBe('Banana Bread: Warm')
+    expect(await page.getByRole('list', { name: 'Items' }).getByRole('listitem').count()).toBe(1)
   })
 
-  it('an account: "Have an account? Sign in" comes back to Review order, which then asks no name', async () => {
+  it('"Sign in" in the header comes back to Your order', async () => {
     const { page, problems } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    await page.getByRole('link', { name: 'Have an account? Sign in' }).click()
+    await page.getByRole('banner').getByRole('link', { name: 'Sign in', exact: true }).click()
     await page.waitForURL(at('/sign-in'))
     await signIn(page, seed.customers.shopperA)
     await page.waitForURL(at('/c/nuk/checkout'))
-    await button(page, 'Place order $2.25').waitFor()
-    expect(await page.getByLabel('Name (optional)').count()).toBe(0)
-    await button(page, 'Place order $2.25').click()
+    await placeAt(page, '$2.25').waitFor()
+    await placeAt(page, '$2.25').click()
     await page.waitForURL(onOrderPage)
     await page.getByText(/^Pay \$\d+\.\d{2} at the counter$/).waitFor()
     expect(problems).toEqual([])
   })
 
-  it('a reload shows one skeleton until the account is known: an account never sees "Your name" or an empty order', async () => {
+  it('a reload shows one skeleton until the account is known: an account never sees "Sign in" or an empty order', async () => {
     const { page, problems } = await signedIn(seed.customers.shopperA)
     await addToOrder(page, 'Banana Bread')
     let answer!: () => void
@@ -580,14 +612,12 @@ describe('placing an order', () => {
     await reviewOrder(page)
     await priced
     await page.getByRole('status', { name: 'Loading your order' }).waitFor()
-    expect(await page.getByLabel('Name (optional)').count()).toBe(0)
     expect(await page.getByText('Your order is empty').count()).toBe(0)
     expect(await page.getByText(/^Pickup/).count()).toBe(0)
 
     answer()
-    await button(page, 'Place order $2.25').waitFor()
+    await placeAt(page, '$2.25').waitFor()
     await page.getByText('Pickup at Riverside').waitFor()
-    expect(await page.getByLabel('Name (optional)').count()).toBe(0)
     expect(problems).toEqual([])
   })
 
@@ -595,7 +625,7 @@ describe('placing an order', () => {
     const { page, problems } = await signedIn(seed.customers.shopperA)
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    await button(page, 'Place order $2.25').waitFor()
+    await placeAt(page, '$2.25').waitFor()
     let answer!: () => void
     const held = new Promise<void>(resolve => (answer = resolve))
     await page.route('**/checkout/quote', async (route) => {
@@ -604,14 +634,14 @@ describe('placing an order', () => {
     })
 
     await page.getByRole('listitem', { name: 'Banana Bread' }).getByRole('button', { name: 'Increase quantity of Banana Bread' }).click()
-    const place = button(page, /^Place order/)
+    const place = button(page, 'Place order')
     await expect.poll(() => place.locator('[data-slot="leadingIcon"]').count()).toBe(1)
     expect(await place.isDisabled()).toBe(true)
 
     answer()
     await expect.poll(() => place.locator('[data-slot="leadingIcon"]').count()).toBe(0)
     expect(await place.isEnabled()).toBe(true)
-    expect(await place.textContent()).not.toContain('$2.25')
+    await placeAt(page, '$4.50').waitFor()
     expect(problems).toEqual([])
   })
 
@@ -619,17 +649,16 @@ describe('placing an order', () => {
     const { page } = await signedIn(seed.customers.shopperUnverified)
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    await button(page, 'Place order $2.25').click()
+    await placeAt(page, '$2.25').click()
     await page.waitForURL(onOrderPage)
     await page.getByText(/^Pay \$\d+\.\d{2} at the counter$/).waitFor()
   })
 
   /** Orders Banana Bread as a guest; resolves to the order's path. */
-  async function orderAsGuest(page: NuxtPage, name: string) {
+  async function orderAsGuest(page: NuxtPage) {
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    await page.getByLabel('Name (optional)').fill(name)
-    await button(page, 'Place order $2.25').click()
+    await placeAt(page, '$2.25').click()
     await page.waitForURL(onOrderPage)
     return new URL(page.url()).pathname
   }
@@ -637,7 +666,7 @@ describe('placing an order', () => {
 
   it('a guest who signs in is asked first, and finds their order in the account after a yes (D156, D317)', async () => {
     const { page, problems } = await open('/c/nuk')
-    const orderPath = await orderAsGuest(page, 'Dalin')
+    const orderPath = await orderAsGuest(page)
 
     await page.goto(url('/sign-in?redirect=/c/nuk'), { waitUntil: 'hydration' })
     await signIn(page, seed.customers.guestLinker)
@@ -659,14 +688,14 @@ describe('placing an order', () => {
 
   it('No leaves the guest\'s order out of the account, and the question doesn\'t come back (D317)', async () => {
     const { page } = await open('/c/nuk')
-    const orderPath = await orderAsGuest(page, 'Someone else')
+    const orderPath = await orderAsGuest(page)
     await page.goto(url('/sign-in?redirect=/c/nuk/orders'), { waitUntil: 'hydration' })
     await signIn(page, seed.customers.guestLinker)
     await page.waitForURL(at('/c/nuk/orders'))
     await question(page).getByRole('button', { name: 'No', exact: true }).click()
     await expect.poll(() => question(page).count()).toBe(0)
     await page.goto(url('/c/nuk/orders'), { waitUntil: 'hydration' })
-    await heading(page, 'Your orders').waitFor()
+    await heading(page, 'Orders').waitFor()
     await page.getByRole('button', { name: /account:/ }).waitFor()
     expect(await question(page).count()).toBe(0)
     expect(await page.locator(`a[href="${orderPath}"]`).count()).toBe(0)
@@ -681,9 +710,9 @@ describe('placing an order', () => {
       localStorage.setItem('nuk-cafe:cart', JSON.stringify({ ...kept, 'branch-of-another-cafe': lines, 'someone-else/branch': lines }))
     })
     await reviewOrder(page)
-    await button(page, 'Place order $2.25').waitFor()
+    await placeAt(page, '$2.25').waitFor()
     const [other] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void window.open('/c/nuk/checkout'))])
-    await button(other, 'Place order $2.25').waitFor()
+    await placeAt(other, '$2.25').waitFor()
 
     await button(page, /account:/).click()
     await button(page, 'Sign out').click()
@@ -696,19 +725,17 @@ describe('placing an order', () => {
     const { page } = await signedIn(seed.customers.shopperB, 390)
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    await button(page, 'Add a note').click()
-    await page.getByLabel('Note for Banana Bread').fill('For Chenda')
-    await expect.poll(async () => JSON.stringify(await storedCarts(page))).toContain('For Chenda')
+    await noteBox(page).fill('For Chenda')
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('nuk-cafe:order-notes'))).toContain('For Chenda')
     // A reload keeps it.
     await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
-    await button(page, 'Place order $2.25').waitFor()
+    await placeAt(page, '$2.25').waitFor()
 
     await endSession(page)
     await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
     await heading(page, 'Your order is empty').waitFor()
-    await page.getByText('Items added while signed in are kept for that account.', { exact: false }).waitFor()
+    await page.getByText('Sign in again to see the items you added.').waitFor()
     expect(await page.getByText('Banana Bread').count()).toBe(0)
-    expect(await page.getByLabel('Note for Banana Bread').count()).toBe(0)
 
     // The next visitor's own order goes with them into the account they sign in to, alone.
     await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
@@ -716,7 +743,7 @@ describe('placing an order', () => {
     await page.goto(url('/sign-in?redirect=/c/nuk/checkout'), { waitUntil: 'hydration' })
     await signIn(page, seed.customers.shopperA)
     await page.waitForURL(at('/c/nuk/checkout'))
-    await page.getByRole('list', { name: 'Your order' }).getByText('Blueberry Muffin', { exact: true }).first().waitFor()
+    await page.getByRole('list', { name: 'Items' }).getByText('Blueberry Muffin', { exact: true }).first().waitFor()
     expect(await page.getByText('Banana Bread').count()).toBe(0)
 
     // The first customer finds theirs again, and not the other account's.
@@ -726,7 +753,7 @@ describe('placing an order', () => {
     await page.waitForURL(at('/sign-in'))
     await signIn(page, seed.customers.shopperB)
     await page.waitForURL(at('/c/nuk/checkout'))
-    await expect.poll(() => page.getByLabel('Note for Banana Bread').inputValue()).toBe('For Chenda')
+    await expect.poll(() => noteBox(page).inputValue()).toBe('For Chenda')
     expect(await page.getByText('Blueberry Muffin').count()).toBe(0)
   })
 
@@ -735,22 +762,22 @@ describe('placing an order', () => {
     const { page } = await signedIn(seed.customers.shopperB)
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    await button(page, 'Place order $2.25').waitFor()
+    await placeAt(page, '$2.25').waitFor()
 
     await endSession(page)
-    await button(page, 'Place order $2.25').click()
+    await placeAt(page, '$2.25').click()
     await heading(page, 'Your order is empty').waitFor({ timeout: 10_000 })
     await page.getByRole('main').getByRole('link', { name: 'Sign in', exact: true }).click()
     await page.waitForURL(at('/sign-in'))
     await signIn(page, seed.customers.shopperB)
     await page.waitForURL(at('/c/nuk/checkout'))
-    await button(page, 'Place order $2.25').click()
+    await placeAt(page, '$2.25').click()
     await page.waitForURL(onOrderPage)
   })
 
   it('a counter sign-in on the guest\'s device never asks (D317)', async () => {
     const { page } = await open('/c/nuk')
-    await orderAsGuest(page, 'Guest at the counter')
+    await orderAsGuest(page)
     await page.goto(url('/c/nuk/counter/sign-in'), { waitUntil: 'hydration' })
     await signIn(page, seed.customers.cashier)
     await page.waitForURL(at('/c/nuk/counter'))
@@ -761,25 +788,25 @@ describe('placing an order', () => {
 
   it('"Not you?" clears the guest from this device, in its other tabs too (D317)', async () => {
     const { page } = await open('/c/nuk')
-    const orderPath = await orderAsGuest(page, 'Bopha')
+    const orderPath = await orderAsGuest(page)
     await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    await expect.poll(() => page.getByLabel('Name (optional)').inputValue()).toBe('Bopha')
+    await noteBox(page).fill('For Bopha')
     const [other] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void window.open('/c/nuk/checkout'))])
-    await expect.poll(() => other.getByLabel('Name (optional)').inputValue()).toBe('Bopha')
+    await expect.poll(() => noteBox(other).inputValue()).toBe('For Bopha')
 
+    await page.goto(url('/c/nuk/orders'), { waitUntil: 'hydration' })
     await button(page, 'Not you?').click()
     await button(page, 'Clear device').click()
     await page.waitForURL(at('/c/nuk'))
     await other.getByText('Your order is empty').waitFor()
     expect(await page.evaluate(() => localStorage.getItem('nuk-cafe:cart'))).toBe('{}')
 
-    // The next person starts with nothing: no name, no order of the earlier guest.
+    // The next person starts with nothing: no note, no order of the earlier guest.
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    expect(await page.getByLabel('Name (optional)').inputValue()).toBe('')
-    expect(await button(page, 'Not you?').count()).toBe(0)
+    expect(await noteBox(page).inputValue()).toBe('')
     await page.goto(url(orderPath), { waitUntil: 'hydration' })
     await page.getByText('Sign in to see this order').waitFor()
   })
@@ -798,15 +825,14 @@ describe('placing an order', () => {
       await route.fulfill({ response, json: { ...quote, lines } })
     }, { times: 1 })
     await reviewOrder(page)
-    await page.getByLabel('Name (optional)').fill('Same total guest')
-    const place = button(page, 'Place order $4.25')
+    const place = placeAt(page, '$4.25')
     const refused = page.waitForResponse(response => new URL(response.url()).pathname === '/api/c/nuk/shop/orders' && response.request().method() === 'POST')
     await place.click()
     expect((await refused).status()).toBe(409)
-    await page.getByText('Prices have changed', { exact: true }).waitFor()
+    await page.getByText('A price changed', { exact: true }).waitFor()
     const bread = page.getByRole('listitem', { name: 'Banana Bread' })
-    await bread.getByText('$2.00', { exact: true }).waitFor()
-    await bread.getByText('$2.25 each').waitFor({ timeout: 8000 })
+    await bread.getByText('was $2.00', { exact: true }).waitFor()
+    expect(await bread.textContent()).toContain('$2.25')
 
     const accepted = page.waitForResponse(response => new URL(response.url()).pathname === '/api/c/nuk/shop/orders' && response.request().method() === 'POST')
     await place.click()
@@ -820,21 +846,21 @@ describe('placing an order', () => {
     const { page, problems } = await signedIn(seed.customers.shopperB)
     await addToOrder(page, 'Blueberry Muffin')
     await reviewOrder(page)
-    await button(page, 'Place order $2.00').waitFor()
+    await placeAt(page, '$2.00').waitFor()
 
     await setMuffinPrice(250)
     try {
-      await button(page, 'Place order $2.00').click()
-      await page.getByText('Prices have changed', { exact: true }).waitFor()
+      await placeAt(page, '$2.00').click()
+      await page.getByText('A price changed', { exact: true }).waitFor()
       expect(await page.getByRole('alert').count()).toBe(0)
       const line = page.getByRole('listitem', { name: 'Blueberry Muffin' })
-      await line.getByText('$2.00', { exact: true }).waitFor()
-      await line.getByText('$2.50 each').waitFor()
+      await line.getByText('was $2.00', { exact: true }).waitFor()
+      expect(await line.textContent()).toContain('$2.50')
       expect(page.url()).toMatch(/\/checkout$/)
 
-      await button(page, 'Place order $2.50').click()
+      await placeAt(page, '$2.50').click()
       await page.waitForURL(onOrderPage)
-      await page.getByRole('list', { name: 'Order summary' }).getByText('$2.50').waitFor()
+      await page.getByRole('list', { name: 'Items' }).getByText('$2.50').waitFor()
     }
     finally {
       await setMuffinPrice(200)
@@ -850,18 +876,17 @@ describe('a refusal and the next quote', () => {
     await addToOrder(page, 'Banana Bread')
     await addToOrder(page, 'Blueberry Muffin')
     await reviewOrder(page)
-    await page.getByLabel('Name (optional)').fill('Sold out guest')
-    await button(page, 'Place order $4.25').waitFor()
+    await placeAt(page, '$4.25').waitFor()
     const muffin = '(select v.id from menu_item_variations v join menu_items i on i.id = v.item_id where i.name = \'Blueberry Muffin\' and i.tenant_id = b.tenant_id limit 1)'
     await sql(`insert or replace into branch_item_states (tenant_id, branch_id, variation_id, sold_out, updated_by, updated_at) select b.tenant_id, b.id, ${muffin}, 1, 'e2e', ? from branches b where b.id = ?`, [Date.now(), seed.openBranchId])
     try {
-      await button(page, 'Place order $4.25').click()
+      await placeAt(page, '$4.25').click()
       const refusal = page.getByRole('alert').filter({ hasText: 'Something in your order can\'t be ordered right now.' })
       await refusal.waitFor()
       // The quote asked for after the refusal still has the problem: the refusal stays with it.
       const line = page.getByRole('listitem', { name: 'Blueberry Muffin' })
       await line.getByRole('button', { name: /^Remove/ }).first().click()
-      await expect.poll(() => button(page, 'Place order $2.25').isEnabled()).toBe(true)
+      await expect.poll(() => placeAt(page, '$2.25').isEnabled()).toBe(true)
       await refusal.waitFor({ state: 'hidden', timeout: 5000 })
     }
     finally {
@@ -871,20 +896,19 @@ describe('a refusal and the next quote', () => {
 
   it.each([
     { status: 503, code: 'INTERNAL', message: /couldn't confirm your order/i },
-    { status: 422, code: 'IDEMPOTENCY_MISMATCH', message: /Check Your orders for your earlier order before placing another/ },
+    { status: 422, code: 'IDEMPOTENCY_MISMATCH', message: /Check your orders for your earlier order before placing another/ },
   ])('$code stays after a good quote: the quote can\'t say what happened to the order', async ({ status, code, message }) => {
     const { page } = await open('/c/nuk')
     await addToOrder(page, 'Banana Bread')
     await page.clock.install()
     await reviewOrder(page)
-    await page.getByLabel('Name (optional)').fill('Unknown reply guest')
     allowBrowserProblems(/POST \/api\/c\/nuk\/shop\/orders → (503|422)/)
     const keys: (string | undefined)[] = []
     await page.route('**/api/c/nuk/shop/orders', async (route) => {
       keys.push(route.request().headers()['idempotency-key'])
       await route.fulfill({ status, json: { statusCode: status, data: { code } } })
     })
-    await button(page, 'Place order $2.25').click()
+    await placeAt(page, '$2.25').click()
     const notice = page.getByRole('alert').filter({ hasText: message })
     await notice.waitFor()
 
@@ -904,17 +928,16 @@ describe('a refusal and the next quote', () => {
     const { page } = await open('/c/nuk')
     await addToOrder(page, 'Blueberry Muffin')
     await reviewOrder(page)
-    await page.getByLabel('Name (optional)').fill('Old total guest')
-    await button(page, 'Place order $2.00').waitFor()
+    await placeAt(page, '$2.00').waitFor()
     await setMuffinPrice(250)
     try {
-      await button(page, 'Place order $2.00').click()
+      await placeAt(page, '$2.00').click()
       const summary = page.getByText('Total', { exact: true }).locator('..')
       await expect.poll(() => summary.locator('s').allTextContents()).toEqual(['was $2.00'])
       const add = button(page, 'Increase quantity of Blueberry Muffin')
       await add.click()
       await add.click()
-      await button(page, 'Place order $7.50').waitFor()
+      await placeAt(page, '$7.50').waitFor()
       expect(await summary.locator('s').allTextContents()).toEqual(['was $6.00'])
     }
     finally {
@@ -937,34 +960,28 @@ describe('Your order is one page (D343)', () => {
     return opened
   }
   const choose = (page: Page, name: string) => page.getByRole('dialog').getByRole('radio', { name: new RegExp(name) }).click()
-  const rows = (page: Page) => page.getByRole('list', { name: 'Your order' }).getByRole('listitem')
+  const rows = (page: Page) => page.getByRole('list', { name: 'Items' }).getByRole('listitem')
   const names = (page: Page) => rows(page).evaluateAll(items => items.map(item => item.getAttribute('aria-label')))
 
-  it('View order opens it directly on a phone; no name needed, and the order page opens', async () => {
+  it('View order opens it directly on a phone, and the order page opens', async () => {
     const { page, problems } = await withLatte(390)
-    await page.getByRole('toolbar', { name: 'Your order' }).getByRole('link', { name: /View order/ }).click()
+    await page.getByRole('toolbar', { name: 'Your order' }).getByRole('link', { name: /^View order/ }).click()
     await page.waitForURL(at('/c/nuk/checkout'))
-    await button(page, 'Place order $4.75').click()
+    await placeAt(page, '$4.75').click()
     await page.waitForURL(onOrderPage)
     await page.getByRole('heading', { name: /^Your number \d{3}$/ }).waitFor()
-    // The next order doesn't offer "Guest" as a name.
-    await page.goto(url('/c/nuk'), { waitUntil: 'hydration' })
-    await addToOrder(page, 'Banana Bread')
-    await reviewOrder(page)
-    await button(page, 'Place order $2.25').waitFor()
-    expect(await page.getByLabel('Name (optional)').inputValue()).toBe('')
     expect(problems).toEqual([])
   })
 
-  it('Edit opens the line\'s own choices; Save keeps its place and note, and the menu is read only then', async () => {
+  it('Edit opens the line\'s own choices; Save keeps its place, and the menu is read only then', async () => {
     const { page, problems } = await withLatte()
     const menuReads: string[] = []
     await reviewOrder(page)
     page.on('request', request => /\/public\/menu\?/.test(request.url()) && menuReads.push(request.url()))
     const latte = rows(page).first()
-    await latte.getByRole('button', { name: 'Add a note' }).click()
-    await page.getByLabel('Note for Latte').fill('Extra hot')
-    await button(page, 'Place order $4.75').waitFor()
+    await noteBox(page).fill('Extra hot')
+    expect(await rows(page).last().getByRole('button', { name: /^Edit/ }).count()).toBe(0)
+    await placeAt(page, '$4.75').waitFor()
     expect(menuReads).toEqual([])
 
     await latte.getByRole('button', { name: 'Edit Latte' }).click()
@@ -975,10 +992,10 @@ describe('Your order is one page (D343)', () => {
     await sheet.getByRole('button', { name: 'Increase quantity of Latte' }).click()
     await sheet.getByRole('button', { name: 'Save' }).click()
     await expect.poll(() => sheet.count()).toBe(0)
-    await button(page, 'Place order $8.25').waitFor()
+    await placeAt(page, '$8.25').waitFor()
     await expect.poll(() => names(page)).toEqual(['Latte', 'Banana Bread'])
     await latte.getByText('Large, Hot · Whole milk').waitFor()
-    expect(await page.getByLabel('Note for Latte').inputValue()).toBe('Extra hot')
+    expect(await noteBox(page).inputValue()).toBe('Extra hot')
     expect(problems).toEqual([])
   })
 
@@ -994,7 +1011,7 @@ describe('Your order is one page (D343)', () => {
     await rows(page).first().getByRole('button', { name: 'Edit Latte' }).click()
     await choose(page, 'Large')
     await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
-    await button(page, 'Place order $8.25').waitFor()
+    await placeAt(page, '$8.25').waitFor()
     await expect.poll(() => names(page)).toEqual(['Latte', 'Banana Bread'])
   })
 
@@ -1009,46 +1026,50 @@ describe('Your order is one page (D343)', () => {
       await latte.getByRole('button', { name: 'Edit Latte' }).click()
       await choose(page, 'Large')
       await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
-      await button(page, 'Place order $5.25').waitFor()
-      expect(await latte.getByRole('button', { name: /^Remove/ }).count()).toBe(0)
+      await placeAt(page, '$5.25').waitFor()
+      expect(await latte.getByText('Remove', { exact: true }).count()).toBe(0)
     }
     finally {
       await sql('update branch_item_states set sold_out = 0 where updated_by = \'e2e-edit\' and branch_id = ?', [seed.openBranchId])
     }
   })
 
-  it('− to none takes the line out with Undo; Clear order asks first; Add more items goes back to the menu', async () => {
+  it('− to none takes the line out with Undo; Clear all asks first; Add more items goes back to the menu', async () => {
     const { page } = await withLatte(390)
     await reviewOrder(page)
-    await rows(page).last().getByRole('button', { name: 'Decrease quantity of Banana Bread' }).click()
-    await button(page, 'Place order $2.50').waitFor()
+    await rows(page).last().getByRole('button', { name: 'Remove Banana Bread' }).click()
+    await placeAt(page, '$2.50').waitFor()
     await button(page, 'Undo').click()
-    await button(page, 'Place order $4.75').waitFor()
+    await placeAt(page, '$4.75').waitFor()
     await expect.poll(() => names(page)).toEqual(['Latte', 'Banana Bread'])
-    await button(page, 'Clear order').click()
+    await button(page, 'Clear all').click()
     await page.getByRole('alertdialog').or(page.getByRole('dialog')).getByRole('button', { name: 'Cancel' }).click()
     await expect.poll(() => rows(page).count()).toBe(2)
     await page.getByRole('link', { name: 'Add more items' }).click()
     await page.waitForURL(at('/c/nuk'))
   })
 
-  it.each([320, 390, 640, 768, 1024, 1440])('%ipx: one column, nothing sideways, one Place order', async (width) => {
+  it.each([320, 390, 640, 768, 1024, 1440])('%ipx: nothing sideways, one Place order, always in sight; two columns from 1024', async (width) => {
     const { page } = await withLatte(width)
     await reviewOrder(page)
-    await button(page, 'Place order $4.75').waitFor()
+    await placeAt(page, '$4.75').waitFor()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     expect(await page.getByRole('button', { name: /^Place order/ }).count()).toBe(1)
-    expect((await page.getByRole('list', { name: 'Your order' }).boundingBox())!.width).toBeLessThanOrEqual(576)
+    const list = (await page.getByRole('list', { name: 'Items' }).boundingBox())!
+    const place = (await button(page, 'Place order').boundingBox())!
+    expect(list.width).toBeLessThanOrEqual(640)
+    expect(place.y + place.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+    expect(place.x > list.x + list.width).toBe(width >= 1024)
   })
 })
 
 describe('dine-in', () => {
-  /** The order's page names the table and the branch. */
-  const atTable = (page: Page) => page.getByRole('region', { name: 'Order details' }).filter({ hasText: /Dine-in\s*Table T01\s*Branch\s*Riverside/ }).waitFor()
+  /** The order's page names the table. */
+  const atTable = (page: Page) => page.getByRole('region', { name: 'Order details' }).filter({ hasText: 'Table T01' }).waitFor()
 
   it('an invalid QR clears the earlier table and keeps the cart for pickup', async () => {
     const { page } = await open(`/table/${seed.openTableToken}`)
-    await button(page, /^Table T01 · /).waitFor()
+    await page.getByRole('banner').getByText('Riverside', { exact: true }).waitFor()
     await addToOrder(page, 'Banana Bread')
 
     await page.goto(url(`/table/${seed.openTableToken.slice(0, -1)}`), { waitUntil: 'hydration' })
@@ -1063,7 +1084,7 @@ describe('dine-in', () => {
 
   it('a temporary scan failure keeps the earlier table and retry opens the newly scanned table', async () => {
     const { page } = await open(`/table/${seed.openTableToken}`)
-    await button(page, /^Table T01 · /).waitFor()
+    await page.getByRole('banner').getByText('Riverside', { exact: true }).waitFor()
 
     allowBrowserProblems(/GET \/api\/tables\/[\w-]+ → 503/)
     await page.route(url(`/api/tables/${seed.closedTableToken}`), route => route.fulfill({
@@ -1075,7 +1096,7 @@ describe('dine-in', () => {
     expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('nuk-cafe:table') ?? 'null')?.label)).toBe('T01')
 
     await button(page, 'Retry').click()
-    await button(page, /^Table K01 · /).waitFor()
+    await page.getByRole('banner').getByText('Zeta Kiosk', { exact: true }).waitFor()
   })
 
   it('a table scanned 4 hours ago is asked about before an order; the cart stays either way (D338)', async () => {
@@ -1087,12 +1108,11 @@ describe('dine-in', () => {
       sessionStorage.setItem('nuk-cafe:table', JSON.stringify(hours === null ? table : { ...table, scannedAt: Date.now() - hours * 3_600_000 }))
     }, hoursAgo)
     const question = page.getByRole('alert').filter({ hasText: 'Are you still at Table T01?' })
-    const place = button(page, 'Place order $2.25')
+    const place = placeAt(page, '$2.25')
 
     // Two hours: nothing is asked.
     await scanned(2)
     await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
-    await page.getByLabel('Name (optional)').fill('Long lunch guest')
     await expect.poll(() => place.isEnabled()).toBe(true)
     expect(await question.count()).toBe(0)
 
@@ -1107,98 +1127,91 @@ describe('dine-in', () => {
     await expect.poll(() => place.isEnabled()).toBe(true)
     expect(await page.evaluate(() => Date.now() - JSON.parse(sessionStorage.getItem('nuk-cafe:table')!).scannedAt)).toBeLessThan(60_000)
 
+    // Pickup is no answer to it (D345): a table comes, and goes, only by its code.
     await scanned(5)
     await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
-    await question.getByRole('button', { name: 'Switch to pickup' }).click()
-    await page.getByText('Pickup at Riverside', { exact: true }).waitFor()
-    await question.waitFor({ state: 'hidden' })
-    await page.getByText('Banana Bread', { exact: true }).waitFor()
-    await expect.poll(() => place.isEnabled()).toBe(true)
+    await question.waitFor()
+    expect(await page.getByRole('button', { name: /pickup/i }).count()).toBe(0)
   })
 
   it('offers retry on a temporary placement failure and keeps the scanned table', async () => {
     const { page } = await open(`/table/${seed.openTableToken}`)
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    await page.getByLabel('Name (optional)').fill('Dine-in retry guest')
 
     allowBrowserProblems(/POST \/api\/c\/nuk\/shop\/orders → 500/)
     await page.route('**/api/c/nuk/shop/orders', route => route.fulfill({
       status: 500,
       json: { statusCode: 500, data: { code: 'INTERNAL' } },
     }), { times: 1 })
-    await button(page, 'Place order $2.25').click()
+    await placeAt(page, '$2.25').click()
     const notice = page.getByRole('alert').filter({ hasText: /couldn't confirm your order/i })
     await notice.getByRole('button', { name: 'Try again' }).waitFor()
-    expect(await notice.getByRole('button', { name: 'Switch to pickup' }).count()).toBe(0)
-    await page.getByText('Dine-in · Table T01').waitFor()
+    await where(page, 'Table T01').waitFor()
 
     await notice.getByRole('button', { name: 'Try again' }).click()
     await page.waitForURL(onOrderPage)
     await atTable(page)
   })
 
-  it('keeps the scanned table on the order and gives counter collection instructions at checkout', async () => {
+  it('keeps the scanned table on the order', async () => {
     const { page } = await signedIn(seed.customers.shopperC)
     await page.goto(url(`/table/${seed.openTableToken}`), { waitUntil: 'hydration' })
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    await page.getByText('Dine-in · Table T01').waitFor()
-    await page.getByText('Collect your order at the counter when ready.', { exact: true }).waitFor()
-    await button(page, 'Place order $2.25').click()
+    await where(page, 'Table T01').waitFor()
+    await placeAt(page, '$2.25').click()
     await page.waitForURL(onOrderPage)
     // No table service (D106): a table order is collected at the counter too.
     await atTable(page)
-    await page.getByText('Show this number to the cashier to start your order.').waitFor()
   })
 
   it('signed out at a table: signing in from Review order keeps the table (release check 10.5)', async () => {
     const { page, problems } = await open(`/table/${seed.openTableToken}`)
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    await page.getByText('Dine-in · Table T01').waitFor()
+    await where(page, 'Table T01').waitFor()
 
-    await page.getByRole('link', { name: 'Have an account? Sign in' }).click()
+    await page.getByRole('banner').getByRole('link', { name: 'Sign in', exact: true }).click()
     await page.waitForURL(at('/sign-in'))
     await signIn(page, seed.customers.tableGuest)
     await page.waitForURL(at('/c/nuk/checkout'))
 
     // The table came back with the order: still dine-in at T01, never pickup instead.
-    await page.getByText('Dine-in · Table T01').waitFor()
-    await button(page, 'Place order $2.25').click()
+    await where(page, 'Table T01').waitFor()
+    await placeAt(page, '$2.25').click()
     await page.waitForURL(onOrderPage)
     await atTable(page)
     expect(problems).toEqual([])
   })
 
-  it('a table that stopped taking orders is refused, never switched silently; "Switch to pickup" then places it', async () => {
+  it('a table that stopped taking orders is refused, never switched to pickup, and says what to do', async () => {
     const { page } = await signedIn(seed.customers.shopperC)
     await page.goto(url(`/table/${seed.spareTableToken}`), { waitUntil: 'hydration' })
     await addToOrder(page, 'Banana Bread')
     await reviewOrder(page)
-    await page.getByText('Dine-in · Table T02').waitFor()
+    await where(page, 'Table T02').waitFor()
 
     await sql('update dining_tables set status = \'archived\' where label = \'T02\'')
-    await button(page, 'Place order $2.25').click()
-    const alert = page.getByRole('alert')
-    await alert.getByRole('button', { name: 'Switch to pickup' }).click()
-    await page.getByText('Pickup at Riverside').waitFor()
-    await button(page, 'Place order $2.25').click()
-    await page.waitForURL(onOrderPage)
-    expect(await page.getByRole('region', { name: 'Order details' }).textContent()).toMatch(/Order type\s*Pickup.*Branch\s*Riverside/)
+    await placeAt(page, '$2.25').click()
+    await page.getByRole('alert').getByText('Scan the code on your table again, or ask the staff.').waitFor()
+    await where(page, 'Table T02').waitFor()
+    await page.getByRole('listitem', { name: 'Banana Bread' }).waitFor()
+    expect(await page.getByRole('button', { name: /pickup/i }).count()).toBe(0)
   })
 })
 
 describe('on a phone', () => {
-  it('the one button says the total, in the bottom bar; the name comes after the lines (D341)', async () => {
+  it('the total and the one button are in the bottom bar; the note comes after the lines (D341, D345)', async () => {
     const { page, problems } = await open('/c/nuk', 1440)
     await addToOrder(page, 'Banana Bread')
     await page.setViewportSize({ width: 390, height: 844 })
     await reviewOrder(page)
     const bar = page.getByRole('toolbar', { name: 'Place your order' })
-    await bar.getByRole('button', { name: 'Place order $2.25' }).waitFor()
-    const lines = (await page.getByRole('list', { name: 'Your order' }).boundingBox())!
-    expect((await page.getByLabel('Name (optional)').boundingBox())!.y).toBeGreaterThan(lines.y + lines.height)
+    await bar.getByRole('button', { name: 'Place order', exact: true }).waitFor()
+    await bar.getByText('$2.25', { exact: true }).waitFor()
+    const lines = (await page.getByRole('list', { name: 'Items' }).boundingBox())!
+    expect((await noteBox(page).boundingBox())!.y).toBeGreaterThan(lines.y + lines.height)
     // Checkout is a step of its own: no Menu, Orders, Account.
     expect(await page.getByRole('navigation', { name: 'Cafe' }).count()).toBe(0)
     const box = (await bar.boundingBox())!

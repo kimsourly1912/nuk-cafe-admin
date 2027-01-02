@@ -29,7 +29,7 @@ const signedOutOpen = ref(false)
 const signInLink = computed(() => accountLink(ACCOUNT_PATHS.signIn, route.fullPath))
 /** The signed-out menu below `lg`. */
 const signedOutLinks = computed(() => [
-  ...(guest.value ? [{ label: 'Your orders', icon: 'i-lucide-receipt', to: tenantPath('/orders') }] : []),
+  ...(guest.value ? [{ label: 'Orders', icon: 'i-lucide-receipt', to: tenantPath('/orders') }] : []),
   { label: 'Sign in', icon: 'i-lucide-log-in', to: signInLink.value },
   { label: 'Create account', icon: 'i-lucide-user-plus', to: accountLink(ACCOUNT_PATHS.signUp, route.fullPath) },
 ])

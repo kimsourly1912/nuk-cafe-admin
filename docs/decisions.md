@@ -1434,6 +1434,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 
 ### D124: The customer menu revised: the header at every width, the order always in reach, staff links (step 10.9), 2026-10-01
 
+- **Partly replaced by D345 (2027-01-02):** the header's row scrolls away and only the category bar stays; groups show one name, without descriptions or counts; the panel's lines and empty state are new.
 - **Partly replaced by D343 (2027-01-02):** the order sheet below `lg` is gone (View order opens Your order), the item card and the tabs are new, and so is the header's place for the branch. The panel from `lg`, Clear order asking first and Appearance in the account menu stay.
 - **Context (the owner's frames, 2026-10-01):** on phones the header (logo, branch, search, Pickup, light/dark, account) was wider than the screen and the page scrolled sideways; with 10 or more lines the order panel grew past the bottom of the screen, taking the subtotal and Review order with it, and the phone's order sheet scrolled its title and Review order away; the white cards on a white page were hard to tell apart; there was no way to empty the order at once; staff signed in on the store had no way to their workspace.
 - **Decision:**
@@ -1838,6 +1839,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 - **Follow-up (2026-12-24, owner):** the change is "vs yesterday up to the same time" (D110). When a refresh fails and the last numbers stay (D150), the page says "Couldn't update today's numbers" with Retry, and each branch gives the time of its numbers.
 
 ### D156: Customers order without an account (guests), and without verifying their email, 2026-10-10
+- **Partly replaced by D345 (2027-01-02):** no name is asked, and "Guest" is saved but never shown.
 - **Partly replaced by D343 (2027-01-02):** a guest's name is optional; without one the order says "Guest".
 - **Context:** the owner's UX review (2026-10-10). A first-time customer had to create an account, open the verification email and come back before Place order worked: at a table, most give up and queue at the counter. The email can't reach a real customer yet (Resend's test sender, Q4). Accounts were required at launch (D45, "no guest ordering") mainly for points and vouchers, which the owner deferred (D115). The owner chose guest ordering over one-tap sign-in or keeping it as it was.
 - **Decision:**
@@ -4068,6 +4070,8 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 ### D340: Staff create orders at the counter (2027-01-01)
 
 > **Replaced in part by D344:** New order is a page of its own on a phone only. From 768px it's made beside the menu on the counter's screen. Who, when and at what price are unchanged.
+>
+> **Replaced in part by D345:** no customer's name, and one note for the order in place of a note per item.
 
 - **Context:** a customer without a phone, battery or internet couldn't order: every order came from the customer's own browser.
 - **Decision** (owner):
@@ -4115,6 +4119,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 
 ### D343: The customer's ordering screens: one flow, Nuxt UI's sizes, one layout at every width (2027-01-02)
 
+- **Partly replaced by D345 (2027-01-02):** no name field at all, one note per order, no counts or descriptions on groups, no Switch to pickup, Order again with a scanned table is for that table, and a new look. One markup at every width, Edit, and the voucher's shape stay.
 - **Context:** the owner tried D341 on staging: "why the style is too big and also the responsive is not working". Each part had a phone and a desktop version in the page, one of them hidden, and a customer passed two screens (the order sheet, then Review order) that showed the same lines.
 - **Decision** (owner; replaces parts of D100, D124, D156 and D341):
   - **Sizes:** D81 and D126 apply on customer screens again: Nuxt UI's defaults at every width, sheets with an X and no dragging. A text field's own 16px below `md` already keeps iPhones from zooming.
@@ -4143,3 +4148,17 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 - **How:** `useCounterBoard` holds the queue and the open order for both versions; `CounterOrderView` and `useOrderPayment` are the same order and payment in both. A phone never downloads `CounterTablet`. `cash.ts`, `khqr.ts`, the payment request, attempts, keys and refusals are as they were.
 - **Alternatives:** opening the next order only on a tap (an empty panel after each payment); an image on the order line (a new field and a second copy of the menu's photo); keeping the new order in the browser's storage (D340 refused it).
 - **Consequences:** a tablet reads the menu on the counter's screen, once and then each minute while it's visible; the queue's 10-second refresh is still one request (D310). In a paused cafe or a locked branch the Orders page leads to the counter, which shows the same rows. No migration, no server change.
+
+### D345: The customer's menu, cart and order redesigned; an order has one note and no typed name (2027-01-02)
+
+- **Context:** the owner redesigned the customer's screens: too many words, pale text, a note on every line, and a name nobody needs when a number is called.
+- **Decision** (owner; replaces parts of D124, D156, D340 and D343; [ui.md → Customer screens](reference/ui.md#6c-customer-screens-owner-2027-01-02-d345)):
+  - **One note per order** (`orders.note`, 200 characters, migration `0077_order_note`), for customers and at the counter. It is kept and shown like line notes, and like them stays with the order when its customer's account is deleted. `order_lines.note` stays: old orders show theirs, and the API still takes line notes and `guestName` from pages opened before (D338).
+  - **Carts kept from before** move their line notes into the order's note ("Latte: less ice", cut at 200) and join lines that differed only by note. Never while an order waits for its answer: the retry sends the first body with its key. Order again copies no notes.
+  - **No name asked**, of a customer or at the counter. A guest's order is still saved with "Guest", because the waiting limit counts by it (D327, D333), but nobody sees that word: the counter, reports and Telegram show the table or Pickup. An account's own name still shows.
+  - **A table comes only from its code, and there is no "Switch to pickup".** Order again with a scanned table is for that table, from its branch's menu. Four hours later checkout still asks "Are you still at Table 5?" (D338).
+  - **The menu:** the cafe's row scrolls away, only the category bar stays, with the search at its end; one short name per group.
+  - **Customer screens have their own look and contrast**, set once: tokens under `html[data-customer]` and `in-data-customer:` in `app.config.ts`. Sizes stay Nuxt UI's (D81). The admin and the counter look as before.
+  - **Motion and empty screens:** one curve, `transform` and `opacity` only (a folding row excepted), only fades with less motion. One `<EmptyScreen>`; its drawing is the one thing that loops ([ui.md §11](reference/ui.md#11-motion)).
+- **Alternatives:** a null `guest_name` (the limit would stop counting it); dropping `order_lines.note` (old orders would lose theirs); Nuxt's page transitions (the new screen waits for the old one, or both are in the page and the menu loses its place): the content slides with the browser's own animation once it is there.
+- **Consequences:** prices, promotions, payment, keys and refusals are as they were. Someone who scanned a table and wants pickup in the same tab has no button for it: they scan another code, or open the menu in a new tab. What a visit's end looks like is the next step.

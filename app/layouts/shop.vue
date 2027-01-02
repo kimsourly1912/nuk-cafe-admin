@@ -13,6 +13,8 @@ const slug = useOptionalTenantSlug()
 const route = useRoute()
 const { uncertain, clear } = useCheckoutAttempt()
 useScreenSlide()
+// The room under a cafe's page for its bottom bars, and behind their round corners.
+useHead({ bodyAttrs: { class: () => (slug.value ? 'bg-muted' : undefined) } })
 </script>
 
 <template>

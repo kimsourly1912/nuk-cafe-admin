@@ -336,12 +336,12 @@ useSeoMeta({ robots: 'noindex' })
               color="warning"
               variant="subtle"
               icon="i-lucide-circle-alert"
-              title="Check Your orders for your earlier order."
+              title="Check your orders for your earlier order."
               :description="account?.guestOrders != null
-                ? 'You sent it before signing in, and it may already be at the counter. Add it to your account above to see it in Your orders, or continue with a new order.'
+                ? 'You sent it before signing in, and it may already be at the counter. Add it to your account above to see it in Orders, or continue with a new order.'
                 : 'The earlier order may already be at the counter. If you still want to send this edited order, continue with a new order.'"
               :actions="[
-                { label: 'Your orders', color: 'neutral', variant: 'outline', to: tenantPath('/orders') },
+                { label: 'Orders', color: 'neutral', variant: 'outline', to: tenantPath('/orders') },
                 { label: 'Continue with a new order', color: 'neutral', variant: 'outline', onClick: checkout.approveNewPlacement },
               ]"
             />

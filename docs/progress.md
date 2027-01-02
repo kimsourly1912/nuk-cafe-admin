@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### The customer's menu, cart and order, redesigned (2027-01-02)
+
+- [#PRNUM](https://github.com/kimsourly1912/nuk-cafe-admin/pull/PRNUM): one note per order and no typed name, a calmer menu, a new Your order and voucher, one empty screen, motion and 7:1 contrast (D345). One additive migration (`0077_order_note`). Not checked: a real iPhone or Android phone, a real screen reader, a real Telegram message.
+
 ### The counter: one screen on a tablet, a clean phone version (2027-01-02)
 
 - [#483](https://github.com/kimsourly1912/nuk-cafe-admin/pull/483): from 768px the waiting orders, the menu and the open order on one screen; a phone's rows, full-screen order and new-order tiles; change shown until it's given; Sold out in More; "View order" for customers (D344). No migration, no server change. Not checked: a real tablet or phone, a real screen reader, a real bank app.

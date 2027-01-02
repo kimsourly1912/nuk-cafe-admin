@@ -25,8 +25,8 @@ const emit = defineEmits<{ 'set-quantity': [quantity: number], 'edit': [] }>()
 
 <template>
   <li
-    class="grid items-start gap-x-3 gap-y-0.5 border-b border-default"
-    :class="small ? 'grid-cols-[2.75rem_minmax(0,1fr)_auto] py-3' : 'grid-cols-[3.5rem_minmax(0,1fr)_auto] py-3.5'"
+    class="grid items-start gap-x-3 gap-y-0.5 border-default"
+    :class="small ? 'grid-cols-[2.75rem_minmax(0,1fr)_auto] py-3 not-last:border-b' : 'border-b grid-cols-[3.5rem_minmax(0,1fr)_auto] py-3.5'"
     :aria-label="line.name"
   >
     <USkeleton

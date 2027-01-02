@@ -77,7 +77,7 @@ const { reorder, reordering } = useReorder()
     <CustomerHeader
       title="Your order"
       :heading="false"
-      :back="{ label: 'Your orders', to: tenantPath('/orders') }"
+      :back="{ label: 'Orders', to: tenantPath('/orders') }"
     >
       <AccountButton />
     </CustomerHeader>

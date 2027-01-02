@@ -288,9 +288,9 @@ describe('the customer screens', () => {
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto(url('/c/nuk/checkout'), { waitUntil: 'hydration' })
-      const name = page.getByRole('textbox', { name: /name/i })
-      await name.waitFor()
-      field[width] = await name.evaluate(input => ({ height: Math.round(input.getBoundingClientRect().height), font: getComputedStyle(input).fontSize }))
+      const note = page.getByRole('textbox', { name: 'Note for the cafe' })
+      await note.waitFor()
+      field[width] = await note.evaluate(input => ({ height: Math.round(input.getBoundingClientRect().height), font: getComputedStyle(input).fontSize }))
     }
     expect(field[390]!.font).toBe('16px')
     expect(field[390]!.height).toBe(field[1440]!.height)

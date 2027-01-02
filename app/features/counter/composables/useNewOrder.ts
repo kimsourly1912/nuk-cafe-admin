@@ -1,5 +1,5 @@
 import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
-import type { CounterOrder, CreateCounterOrderInput } from '#shared/contracts/orders'
+import type { CounterOrder, CreateCounterOrderBody } from '#shared/contracts/orders'
 import { ORDER_MAX_LINES } from '#shared/contracts/order-values'
 import type { CartLine } from '~/features/menu'
 import { addLine, canAddLine, menuItems, menuSections, orderLines, resolveCart, setLineQuantity } from '~/features/menu'
@@ -14,7 +14,7 @@ const MENU_REFRESH_MS = 60_000
 /** The request as it was sent: trying again sends exactly this, with the same key. */
 interface SentOrder {
   key: string
-  input: CreateCounterOrderInput & { branchId: string }
+  input: CreateCounterOrderBody & { branchId: string }
 }
 
 /**

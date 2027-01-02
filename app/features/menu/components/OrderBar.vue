@@ -30,6 +30,7 @@ watch(() => props.cart.lines.map(line => line.key), (keys, before) => {
     <UButton
       :to="tenantPath('/checkout')"
       size="lg"
+      :aria-label="`View order, ${pluralize(cart.count, ['item', 'items'])}, ${formatMinor(cart.subtotalMinor)}`"
       class="mx-auto w-full max-w-110 gap-3 rounded-2xl py-2 ps-2 pe-3.5 text-base shadow-xl"
       :class="rises && 'motion-safe:animate-rise'"
     >

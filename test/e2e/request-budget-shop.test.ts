@@ -66,7 +66,7 @@ describe('request budget: customer site', () => {
       await visible(page.getByRole('article', { name: 'Banana Bread', exact: true }).getByRole('button', { name: 'Add Banana Bread to order' })).click()
     })
     await step('Review order', async () => {
-      await clickLink(page, 'View order', u => u.pathname === '/c/nuk/checkout')
+      await clickLink(page, 'Go to checkout', u => u.pathname === '/c/nuk/checkout')
       await heading(page, 'Your order').waitFor()
     })
     await step('back to the menu', async () => {
@@ -74,17 +74,16 @@ describe('request budget: customer site', () => {
       await heading(page, 'Coffee').waitFor()
     })
     await step('Review order again', async () => {
-      await clickLink(page, 'View order', u => u.pathname === '/c/nuk/checkout')
+      await clickLink(page, 'Go to checkout', u => u.pathname === '/c/nuk/checkout')
       await heading(page, 'Your order').waitFor()
     })
     await step('Place order', async () => {
-      await page.getByLabel('Name (optional)').fill('Budget Guest')
       await visible(page.getByRole('button', { name: /^Place order/ })).click()
       await page.waitForURL(u => u.pathname.startsWith('/c/nuk/orders/'))
       await page.getByText(/^Pay \$\d+\.\d{2} at the counter$/).waitFor()
     })
     await step('Your orders', async () => {
-      await clickLink(page, 'Your orders', u => u.pathname === '/c/nuk/orders')
+      await clickLink(page, 'Orders', u => u.pathname === '/c/nuk/orders')
     })
     await step('back to the menu from Your orders', async () => {
       await page.getByRole('banner').getByRole('link', { name: 'Back to the menu' }).click()
@@ -136,7 +135,9 @@ describe('request budget: customer site', () => {
     })
     await step('Your orders', async () => {
       await visible(page.getByRole('button', { name: `NP, account: ${customer.name}` })).click()
-      await clickLink(page, 'Your orders', u => u.pathname === '/c/nuk/orders')
+      // The account menu's own, beside the header's (D345).
+      await visible(page.getByRole('link', { name: 'Orders', exact: true })).last().click()
+      await page.waitForURL(u => u.pathname === '/c/nuk/orders')
     })
     await step('back to the menu', async () => {
       await page.getByRole('banner').getByRole('link', { name: 'Back to the menu' }).click()

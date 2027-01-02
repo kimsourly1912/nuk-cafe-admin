@@ -364,8 +364,5 @@ export function useCheckout() {
     placed,
     failure,
     place,
-    dismissFailure: () => {
-      failure.value = null
-    },
   }
 }

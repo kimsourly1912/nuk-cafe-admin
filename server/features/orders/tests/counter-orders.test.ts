@@ -110,6 +110,9 @@ describe('an order made at the counter', () => {
     expect(parsed(' \u200BSrey Mom\u200B ')).toBe('Srey Mom')
     for (const none of ['', '  ', '\u200B\u200B', null, undefined]) expect(parsed(none)).toBeNull()
     expect(() => parsed('a'.repeat(41))).toThrow()
+    // Left out it reads exactly as before D345: the same request sent again after a release keeps its fingerprint.
+    const { customerName: _, ...unnamed } = input()
+    expect(Object.entries(v.parse(createCounterOrderSchema, unnamed))).toEqual(Object.entries(input()))
     const { orderId } = await create({ customerName: 'Srey Mom' })
     expect(await getCounterOrder(db, ours.cashier, orderId)).toMatchObject({ customer: { name: 'Srey Mom' } })
     // The walk-in account serves every order: it never takes a name.

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The open account menu of a signed-in account (D97, D124): name, email, verification, member
- * code, Your orders, the account's cafe request while it waits or was rejected (D288), the staff workspaces, Appearance below `lg`, Sign out, and Delete account (D237).
+ * code, Orders, the account's cafe request while it waits or was rejected (D288), the staff workspaces, Appearance below `lg`, Sign out, and Delete account (D237).
  *
  * On phones the same things are a page (`AccountPage`, D341): what both show lives in `AccountSummary`
  * and `useAccountMenu`.
@@ -30,7 +30,7 @@ const { request, workspaces, signOutNow } = useAccountMenu(() => props.account)
     <AccountSummary :account="account" />
     <USeparator />
     <UButton
-      label="Your orders"
+      label="Orders"
       icon="i-lucide-receipt"
       :to="tenantPath('/orders')"
       color="neutral"

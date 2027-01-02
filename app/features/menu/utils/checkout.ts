@@ -101,7 +101,7 @@ export function placeFailure(error: unknown): CheckoutFailure {
   if (apiError.kind === 'rate_limited') return { kind: 'rateLimit', message: checkoutWaitMessage(checkoutRetrySeconds(apiError)) }
   switch (apiError.code) {
     case 'IDEMPOTENCY_MISMATCH':
-      return { kind: 'keyConflict', message: 'Check Your orders for your earlier order before placing another.' }
+      return { kind: 'keyConflict', message: 'Check your orders for your earlier order before placing another.' }
     case 'PRICES_CHANGED':
       return { kind: 'requote', message: apiError.message }
     case 'ORDER_NOT_ORDERABLE':
@@ -112,7 +112,7 @@ export function placeFailure(error: unknown): CheckoutFailure {
       return { kind: 'table', message: 'Scan the code on your table again, or ask the staff.' }
     // Refused before the server looked for an earlier try with this key, so the key stays (D323).
     case TENANT_SUSPENDED:
-      return { kind: 'retry', message: 'This cafe is paused right now, so it takes no new orders. If you sent this order before, check Your orders.', untilOrderable: true }
+      return { kind: 'retry', message: 'This cafe is paused right now, so it takes no new orders. If you sent this order before, check your orders.', untilOrderable: true }
     case 'TOO_MANY_UNPAID_ORDERS':
       return { kind: 'unpaid', message: apiError.message }
     case 'GUEST_ORDERS_FULL':
