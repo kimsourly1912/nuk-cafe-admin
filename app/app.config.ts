@@ -63,8 +63,9 @@ export default defineAppConfig({
         description: 'text-toned',
       },
     },
-    // The default switch is 36×20px: 4px more on each side and 12px above and below.
-    switch: { slots: { base: 'max-sm:relative max-sm:after:absolute max-sm:after:-inset-x-1 max-sm:after:-inset-y-3' } },
+    // The default switch is 36×20px: 4px more on each side and 12px above and below. On a customer's
+    // screens one that is off has the fields' border color, 3:1 on the card (D345).
+    switch: { slots: { base: 'max-sm:relative max-sm:after:absolute max-sm:after:-inset-x-1 max-sm:after:-inset-y-3 in-data-customer:data-[state=unchecked]:bg-(--ui-border-accented)' } },
     // Overlays (owner, 2026-10-13, D166, ui.md → Overlays): behind a modal, slide-over or drawer the
     // page is dimmed with black, in both modes (Nuxt UI's light `bg-elevated/75` barely dimmed it).
     // A modal's header: the title and description leave room for the close button (absolutely placed,

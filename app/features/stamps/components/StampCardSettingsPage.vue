@@ -215,6 +215,7 @@ useSubmitShortcut(submit)
                 <USwitch
                   v-model="state.enabled"
                   :label="`Stamp card is ${state.enabled ? 'on' : 'off'}`"
+                  aria-label="Stamp card"
                   description="Customers see it on their Orders page."
                   :ui="{ root: 'flex-row-reverse justify-between', wrapper: 'ms-0', label: 'font-semibold' }"
                 />

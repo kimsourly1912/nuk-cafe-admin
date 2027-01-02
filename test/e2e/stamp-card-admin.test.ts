@@ -42,7 +42,7 @@ describe('the owner\'s stamp card', () => {
       },
     })
     for (const value of ['1,204', '31', '87']) await page.getByText(value, { exact: true }).waitFor()
-    await page.getByRole('switch', { name: 'Stamp card is off' }).click()
+    await page.getByRole('switch', { name: 'Stamp card' }).click()
     await save(page).click()
     await page.getByText('Choose at least one category').waitFor()
     expect(sent).toEqual([])
@@ -58,7 +58,8 @@ describe('the owner\'s stamp card', () => {
     expect(await fits(page)).toBe(true)
     await save(page).click()
     await expect.poll(() => sent).toEqual([{ version: 3, enabled: true, goal: 8, categoryIds: [MENU_COFFEE.id], maxValueMinor: 350 }])
-    await page.getByRole('switch', { name: 'Stamp card is on' }).waitFor()
+    await page.getByText('Stamp card is on').waitFor()
+    expect(await page.getByRole('switch', { name: 'Stamp card' }).isChecked()).toBe(true)
     await page.close()
   })
 
@@ -89,7 +90,7 @@ describe('the owner\'s stamp card', () => {
 
   it.each([390, 768, 1440])('at %ipx without it in the plan: read only, and Save opens the plan window', async (width) => {
     const { page, api } = await open(width, { 'GET /admin/me': () => ({ ...ADMIN, plan: { applies: 'free', state: 'active', features: [] } }) })
-    expect(await page.getByRole('switch', { name: /Stamp card is/ }).isDisabled()).toBe(true)
+    expect(await page.getByRole('switch', { name: 'Stamp card' }).isDisabled()).toBe(true)
     expect(await page.getByRole('checkbox', { name: 'Coffee', exact: true }).isDisabled()).toBe(true)
     await page.getByRole('button', { name: 'Save, not in your plan' }).filter({ visible: true }).click()
     await page.getByRole('dialog').filter({ has: page.getByTestId('plan-window') }).getByText(/in Regular and Business\./).first().waitFor()

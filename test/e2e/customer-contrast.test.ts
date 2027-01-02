@@ -85,6 +85,13 @@ const tooPale = (page: Page) => page.evaluate(async () => {
     borders++
     say(`border of ${element.getAttribute('aria-label') ?? (element.textContent!.trim().slice(0, 30) || element.tagName)}`, contrast(over(read(edge), back), back), 3)
   }
+  // A switch has no border: its track is what shows it, on and off.
+  for (const element of document.querySelectorAll('[role="switch"]')) {
+    if (!seen(element) || off(element)) continue
+    const back = behind(element.parentElement)
+    borders++
+    say(`track of ${element.getAttribute('aria-label')}, ${element.getAttribute('aria-checked') === 'true' ? 'on' : 'off'}`, contrast(over(read(getComputedStyle(element).backgroundColor), back), back), 3)
+  }
   return { found: [...new Set(found)], texts, borders }
 })
 
@@ -192,6 +199,22 @@ for (const mode of ['light', 'dark'] as const) {
         await card.getByText(text).waitFor()
         await check(text)
       }
+
+      // Your order: the free drink's row, off and on.
+      await page.route('**/public/checkout/quote', async (route) => {
+        const { useFreeDrink, ...body } = route.request().postDataJSON()
+        const quote = await (await route.fetch({ postData: JSON.stringify(body) })).json()
+        await route.fulfill({ json: { ...quote, totalMinor: quote.totalMinor - (useFreeDrink ? 300 : 0), freeDrink: { amountMinor: 300, used: Boolean(useFreeDrink) } } })
+      })
+      await page.goto(url(`/c/${house.slug}`), { waitUntil: 'hydration' })
+      await page.getByRole('button', { name: `Add ${house.itemName} to order` }).filter({ visible: true }).first().click()
+      await page.goto(url(`/c/${house.slug}/checkout`), { waitUntil: 'hydration' })
+      const toggle = page.getByRole('switch', { name: 'Use my free drink' })
+      await toggle.waitFor()
+      await check('a free drink to use')
+      await toggle.click()
+      await page.getByText('−$3.00').filter({ visible: true }).first().waitFor()
+      await check('a free drink used')
       await page.context().close()
     })
 

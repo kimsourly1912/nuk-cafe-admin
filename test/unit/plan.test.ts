@@ -9,6 +9,7 @@ it('says why the window opened, and never a price', () => {
   const lines = needs.map(planNeedText)
   expect(lines).toEqual([
     'Promotions are in Regular and Business.',
+    'The stamp card is in Regular and Business.',
     'Telegram alerts for orders, payments and the closing summary are in Regular and Business.',
     'Reports for other days, CSV files and Send to Telegram are in Regular and Business.',
     'Your plan allows 1 branch.',
@@ -21,9 +22,9 @@ it('says why the window opened, and never a price', () => {
 
 it('shows the three plans from the plans file, and nothing it does not have', () => {
   expect(planCards.map(({ name, price, limits, features }) => [name, price, limits, features.map(feature => feature.included)])).toEqual([
-    ['Free', '$0.00', ['1 branch', '2 staff, and the owner', '300 paid orders a month'], [false, false, false]],
-    ['Regular', '$2.99', ['1 branch', '10 staff, and the owner', 'No limit on orders'], [true, true, true]],
-    ['Business', '$4.99', ['3 branches', 'Up to 7 extra branches, $1.99 a month each', '10 staff for each branch, and the owner', 'No limit on orders'], [true, true, true]],
+    ['Free', '$0.00', ['1 branch', '2 staff, and the owner', '300 paid orders a month'], [false, false, false, false]],
+    ['Regular', '$2.99', ['1 branch', '10 staff, and the owner', 'No limit on orders'], [true, true, true, true]],
+    ['Business', '$4.99', ['3 branches', 'Up to 7 extra branches, $1.99 a month each', '10 staff for each branch, and the owner', 'No limit on orders'], [true, true, true, true]],
   ])
   expect(JSON.stringify(planCards)).not.toMatch(/studio|assistant|\bAI\b/i)
 })
