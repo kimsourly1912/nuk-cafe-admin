@@ -99,6 +99,17 @@ Use Nuxt UI's `--ui-radius` (the default): controls and badges get the component
 - Adjacent targets keep at least `gap-2` (8px) between their hit areas on compact.
 - A record in a list has **one large content target** that opens it, with its actions trigger beside it as a sibling, never inside it ([page-patterns → Compact row composition](./page-patterns.md#compact-row-composition)).
 
+## 6b. Counter screens (owner, 2027-01-02, D342)
+
+The queue, Finished today, New order and Sold out. Control sizes are those of [§6](#6-density-and-touch-targets) (D81).
+
+- **Large targets come from the layout, not from a size:** the keypad's keys fill their grid, a phone row's button is as tall as the row, and the rest of the row opens the order. Neighbours are 8px apart.
+- **The five links keep their words at every width:** a bar at the bottom of a phone (`CounterNav`, a `BottomActionBar` with `nav`), the header from `sm`, on a second row until `xl`. Never an icon alone. The bar is away while a payment or a cancellation is open.
+- **More** is a menu from `sm` and a sheet on a phone, without a handle ([§8](#8-surface-hierarchy)).
+- **Money is typed on the app's keypad** (`CounterCashPad`): real fields with `inputmode="none"`. The total, the change and Confirm are in the footer, which never scrolls. The change is announced after a pause in typing, not at each key.
+- **One solid button per order.** Cancel order is muted and apart from Confirm.
+- **A screen turned to the customer** (`CounterKhqrCustomer`) is white in dark mode too and shows only that order. `facing:` hides messages meanwhile.
+
 ## 7. Icons
 
 - Lucide only, bundled at build time; write names as literal strings (D18).

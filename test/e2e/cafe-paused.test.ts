@@ -43,6 +43,23 @@ const button = (page: Page, name: string | RegExp) => page.getByRole('button', {
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true }).filter({ visible: true })
 const visible = (page: Page, text: string | RegExp) => page.getByText(text).filter({ visible: true }).first()
 
+/** What the counter offers while no new order can be made: the queue and Finished, on a phone's bar too (D342). */
+async function onlyFinishes(page: Page) {
+  await button(page, /^More/).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).waitFor()
+  expect(await page.getByRole('menuitem', { name: /Reports|Dining tables|online orders/ }).count()).toBe(0)
+  await page.keyboard.press('Escape')
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  const bar = page.getByRole('navigation', { name: 'Counter' })
+  await bar.getByRole('button', { name: /^More/ }).waitFor()
+  expect(await bar.getByRole('link', { name: 'Sold out' }).count()).toBe(0)
+  expect(await bar.getByRole('button', { name: 'New order' }).isDisabled()).toBe(true)
+  await bar.getByRole('link', { name: 'Finished today' }).waitFor()
+  await page.setViewportSize(size)
+  await link(page, 'New order').or(button(page, 'New order')).waitFor()
+}
+
 async function newPage() {
   const page = await createPage()
   await asNewVisitor(page)
@@ -122,7 +139,7 @@ it('two tablets left open through Pause, Resume and Pause: the order is finished
     for (const page of [first, second]) {
       await visible(page, BAR).waitFor({ timeout: 25_000 })
       expect(await link(page, 'Sold out').count()).toBe(0)
-      expect(await button(page, 'Manage').count()).toBe(0)
+      await onlyFinishes(page)
       expect(await page.getByText(/New orders (show up|appear)/).filter({ visible: true }).count()).toBe(0)
       await visible(page, customer.number).waitFor()
     }

@@ -2,6 +2,10 @@
 
 > **The dated work log, newest first (D296).** Add one entry per pull request, at most 3 lines, with a link to the pull request, which holds the evidence (D306). For resumption start with [current-state navigation](current-state.md) and the [plans index](plans/README.md). Living lists are elsewhere: [open questions](open-questions.md), [known limitations](known-limitations.md), [verification](guides/verification.md) (evidence labels and test pitfalls). Entries before D306 are longer and keep the evidence from their date; this log is not automatically imported.
 
+### The counter on a tablet and a phone (2027-01-02)
+
+- [#481](https://github.com/kimsourly1912/nuk-cafe-admin/pull/481): a money keypad with the change always in sight, Cash and KHQR, the KHQR shown to the customer, short phone rows, links with words (D342). No migration, no server change. Not checked: a real tablet, a real phone, a real screen reader.
+
 ### The customer's phone screens (2027-01-01)
 
 - [#480](https://github.com/kimsourly1912/nuk-cafe-admin/pull/480): every customer screen feels like a phone app below `sm`: round add button, choices as tiles, flat rows, a bottom bar, an account page, names and Order again in Your orders (D341). No migration. Not checked: a real iPhone or Android phone, a real screen reader.

@@ -81,8 +81,8 @@ async function setHours(hours: typeof ALL_DAY) {
   }
 }
 
-async function pauseFromManage(page: Page, choice: string, reason?: string) {
-  await page.getByRole('button', { name: 'Manage' }).click()
+async function pauseFromMore(page: Page, choice: string, reason?: string) {
+  await page.getByRole('button', { name: /^More/ }).click()
   await page.getByRole('menuitem', { name: 'Pause online orders' }).click()
   const dialog = page.getByRole('dialog', { name: 'Pause online orders' })
   await dialog.getByRole('radio', { name: choice }).click()
@@ -92,10 +92,10 @@ async function pauseFromManage(page: Page, choice: string, reason?: string) {
 }
 
 describe('pausing online orders at the counter (D199)', () => {
-  it('a manager pauses from Manage: the queue and header say so, checkout refuses, Resume ends it', async () => {
+  it('a manager pauses from More: the queue and header say so, checkout refuses, Resume ends it', async () => {
     const page = await atCounter()
     await page.getByText('Open', { exact: true }).first().waitFor()
-    await pauseFromManage(page, '30 minutes', 'Machine broken')
+    await pauseFromMore(page, '30 minutes', 'Machine broken')
     // The toast and the banner share the words.
     await toast(page, /^Online orders paused until/).first().waitFor()
 
@@ -105,7 +105,7 @@ describe('pausing online orders at the counter (D199)', () => {
     expect((await quote()).problems.map(p => p.code)).toEqual(['ORDERING_PAUSED'])
 
     // The menu offers Resume instead of Pause while paused.
-    await page.getByRole('button', { name: 'Manage' }).click()
+    await page.getByRole('button', { name: /^More/ }).click()
     await page.getByRole('menuitem', { name: 'Resume online orders' }).waitFor()
     await page.keyboard.press('Escape')
 
@@ -182,7 +182,7 @@ describe('pausing online orders at the counter (D199)', () => {
     }
 
     let release = await whileReading(async () => {
-      await pauseFromManage(page, '30 minutes', 'Rush')
+      await pauseFromMore(page, '30 minutes', 'Rush')
       await banner.waitFor()
     })
     expect(await banner.isVisible()).toBe(true)
@@ -214,7 +214,7 @@ describe('pausing online orders at the counter (D199)', () => {
       }
       await closed.waitFor()
       await badge('Closed').waitFor()
-      await page.getByRole('button', { name: 'Manage' }).click()
+      await page.getByRole('button', { name: /^More/ }).click()
       await expect.poll(() => pauseItem.getAttribute('aria-disabled')).toBe('true')
       await page.keyboard.press('Escape')
 
@@ -222,7 +222,7 @@ describe('pausing online orders at the counter (D199)', () => {
       await nextRefresh()
       await badge('Open').waitFor({ timeout: 5000 })
       await closed.waitFor({ state: 'hidden' })
-      await page.getByRole('button', { name: 'Manage' }).click()
+      await page.getByRole('button', { name: /^More/ }).click()
       await expect.poll(() => pauseItem.getAttribute('aria-disabled')).not.toBe('true')
       await page.keyboard.press('Escape')
 
@@ -324,7 +324,7 @@ describe('pausing online orders at the counter (D199)', () => {
   it('offers timed pauses and refuses Until closing for a branch with no closing time', async () => {
     const page = await atCounter()
     await page.getByText('Open', { exact: true }).first().waitFor()
-    await page.getByRole('button', { name: 'Manage' }).click()
+    await page.getByRole('button', { name: /^More/ }).click()
     await page.getByRole('menuitem', { name: 'Pause online orders' }).click()
     const dialog = page.getByRole('dialog', { name: 'Pause online orders' })
     expect(await dialog.getByRole('radio', { name: 'Until closing' }).isDisabled()).toBe(true)
@@ -417,8 +417,9 @@ describe('pausing online orders at the counter (D199)', () => {
 
   it.each([1180, 390])('the dialog and the paused queue meet the rules in light and dark and fit at %ipx', { timeout: 60_000 }, async (width) => {
     const page = await atCounter(width)
-    await page.getByRole('button', { name: 'Manage' }).click()
-    await page.getByRole('menuitem', { name: 'Pause online orders' }).click()
+    await page.getByRole('button', { name: /^More/ }).click()
+    // A menu from `sm`, a sheet on phones (D342).
+    await page.getByRole('menuitem', { name: 'Pause online orders' }).or(page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Pause online orders' })).click()
     await page.getByRole('dialog', { name: 'Pause online orders' }).getByRole('radio', { name: '15 minutes' }).waitFor()
     await bothModes(page)
     await page.getByRole('dialog', { name: 'Pause online orders' }).getByRole('button', { name: 'Pause orders' }).click()
