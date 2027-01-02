@@ -4,7 +4,7 @@
 
 ### Menu Studio, step 1 (2027-01-02)
 
-- [#PRNUM](https://github.com/kimsourly1912/nuk-cafe-admin/pull/PRNUM): a menu, poster or post from six templates filled with the cafe's menu, changed on a free canvas, as PDF, PNG, JPG or Print (D346, [plan](plans/menu-studio.md)). Off in production. Migration `0078`. Not checked: a real iPhone or Safari, a printer, a finger on a real phone.
+- [#485](https://github.com/kimsourly1912/nuk-cafe-admin/pull/485): a menu, poster or post from six templates filled with the cafe's menu, changed on a free canvas, as PDF, PNG, JPG or Print (D346, [plan](plans/menu-studio.md)). Off in production. Migration `0078`. Not checked: a real iPhone or Safari, a printer, a finger on a real phone.
 
 ### The customer's menu, cart and order, redesigned (2027-01-02)
 
