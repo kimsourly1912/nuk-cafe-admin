@@ -1,4 +1,4 @@
-/** The platform's public Terms and Privacy pages. Linked from the home page, sign-up and a cafe's account menu. */
+/** The platform's public Terms and Privacy pages. Linked from the platform's own pages and sign-up, never from inside a cafe: they lead out of it (D347). */
 export const TERMS_PATH = '/terms'
 export const PRIVACY_PATH = '/privacy'
 

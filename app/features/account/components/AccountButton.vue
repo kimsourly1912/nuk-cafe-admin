@@ -17,7 +17,6 @@ import { useClearDevice } from '../composables/useGuestOrders'
 import { ACCOUNT_PATHS, accountLink, initialsOf } from '../utils/account'
 import AccountMenuContent from './AccountMenuContent.vue'
 import AppearanceChoice from './AppearanceChoice.vue'
-import LegalLinks from './LegalLinks.vue'
 
 const route = useRoute()
 const tenantPath = useTenantPath()
@@ -100,8 +99,6 @@ const deleteAccount = useDeleteAccountDialog()
           />
           <USeparator class="my-1" />
           <AppearanceChoice />
-          <USeparator class="my-2" />
-          <LegalLinks class="pb-1" />
         </div>
       </template>
     </UPopover>

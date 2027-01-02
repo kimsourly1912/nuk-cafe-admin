@@ -98,18 +98,19 @@ describe('Terms and Privacy', () => {
     await page.close()
   })
 
-  it('a cafe\'s account page on a phone links both, signed out too (D341)', async () => {
-    const page = await open(url('/c/nuk'), 390)
-    await page.getByRole('navigation', { name: 'Cafe' }).getByRole('link', { name: 'Account' }).click()
-    await page.getByRole('link', { name: 'Privacy', exact: true }).waitFor()
-    expect(await page.getByRole('link', { name: 'Privacy', exact: true }).getAttribute('href')).toBe('/privacy')
-    await page.getByRole('link', { name: 'Terms', exact: true }).click()
-    await page.waitForURL(url('/terms'))
-    await heading(page, 'Terms of use').waitFor()
-    await page.close()
-  })
+  it('nothing inside a cafe links to them: a customer who taps one can\'t find the way back (D347)', { timeout: 60_000 }, async () => {
+    const legal = (page: Page) => page.locator('a[href*="/terms"], a[href*="/privacy"]').count()
+    const visitor = await open(url('/c/nuk/account'), 390)
+    await visitor.getByRole('link', { name: 'Create account' }).waitFor()
+    expect(await legal(visitor)).toBe(0)
+    // Signed out, the header's menu exists below `lg`.
+    await visitor.setViewportSize({ width: 768, height: 900 })
+    await visitor.goto(url('/c/nuk'), { waitUntil: 'hydration' })
+    await visitor.getByRole('button', { name: 'Account', exact: true }).click()
+    await visitor.getByRole('link', { name: 'Create account' }).waitFor()
+    expect(await legal(visitor)).toBe(0)
+    await visitor.close()
 
-  it('a cafe\'s account menu links both, signed in', async () => {
     const person = inject('shopSeed').customers.verified
     const page = await open(url('/sign-in?redirect=/c/nuk'))
     await page.getByLabel('Email').fill(person.email)
@@ -117,8 +118,11 @@ describe('Terms and Privacy', () => {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await page.waitForURL(url('/c/nuk'))
     await page.getByRole('button', { name: /account: Dara Sok/ }).click()
-    expect(await page.getByRole('link', { name: 'Terms', exact: true }).getAttribute('href')).toBe('/terms')
-    expect(await page.getByRole('link', { name: 'Privacy', exact: true }).getAttribute('href')).toBe('/privacy')
+    await page.getByRole('button', { name: 'Delete account' }).waitFor()
+    expect(await legal(page)).toBe(0)
+    await page.goto(url('/c/nuk/account'), { waitUntil: 'hydration' })
+    await page.getByRole('button', { name: 'Delete account' }).waitFor()
+    expect(await legal(page)).toBe(0)
     await page.close()
   })
 })

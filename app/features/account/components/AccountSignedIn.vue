@@ -5,8 +5,8 @@ import { useAccountMenu, useDeleteAccountDialog } from '../composables/useAccoun
 import { CAFES_PATH } from '~/utils/account-cafes'
 import { MY_REQUEST_STATUS } from '~/utils/cafe-requests'
 import AccountRow from './AccountRow.vue'
-import AccountSettingRows from './AccountSettingRows.vue'
 import AccountSummary from './AccountSummary.vue'
+import AppearanceChoice from './AppearanceChoice.vue'
 
 const props = defineProps<{ account: CustomerAccount }>()
 const { request, workspaces, signOutNow } = useAccountMenu(() => props.account)
@@ -40,7 +40,10 @@ const deleteAccount = useDeleteAccountDialog()
     :icon="workspace.icon"
     :to="workspace.to"
   />
-  <AccountSettingRows />
+  <div class="py-3">
+    <!-- Its buttons are padded: lined up with the rows -->
+    <AppearanceChoice class="-mx-2" />
+  </div>
   <AccountRow
     label="Sign out"
     icon="i-lucide-log-out"
