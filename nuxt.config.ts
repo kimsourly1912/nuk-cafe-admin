@@ -236,7 +236,7 @@ export default defineNuxtConfig({
   modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxt/test-utils/module', '@nuxthub/core', '@nuxtjs/better-auth'],
   $development: {
     extends: TESTER_DOCS_LAYER,
-    runtimeConfig: { ai: { enabled: true }, public: { sampleData: { enabled: true, environment: 'Local' }, studio: true, shopDesignerScenes: true, explore: true } },
+    runtimeConfig: { ai: { enabled: true }, public: { sampleData: { enabled: true, environment: 'Local' }, studio: true, menuStudio: true, shopDesignerScenes: true, explore: true } },
   },
   $env: {
     // Named `prod`, not `production`: without `--envName`, c12 uses NODE_ENV, so a block named
@@ -275,8 +275,8 @@ export default defineNuxtConfig({
               // the Telegram secrets: without a bot, generation never runs and health stays 503.
               NUXT_MAINTENANCE_NOTIFICATION_MAX_AGE_SECONDS: '300',
               NUXT_MAINTENANCE_DELIVERY_MAX_AGE_SECONDS: '900',
-              // No NUXT_PUBLIC_STUDIO and no NUXT_AI_ENABLED: Studio and the AI assistant are off
-              // here until they are stable (D324).
+              // No NUXT_PUBLIC_STUDIO, NUXT_PUBLIC_MENU_STUDIO or NUXT_AI_ENABLED: Studio, Menu Studio and
+              // the AI assistant are off here until they are stable (D324, D346).
             },
             ...mailConfig(PRODUCTION.mail).binding,
             triggers: { crons: Object.keys(SCHEDULED_TASKS) },
@@ -328,6 +328,8 @@ export default defineNuxtConfig({
               NUXT_PUBLIC_SAMPLE_DATA_ENVIRONMENT: 'Staging',
               // Studio, the shop designer (D324): off in production until it is stable.
               NUXT_PUBLIC_STUDIO: 'true',
+              // Menu Studio (D346): the same.
+              NUXT_PUBLIC_MENU_STUDIO: 'true',
               // The shop designer's surroundings, internal until they pass the benchmark (D274, 3h).
               NUXT_PUBLIC_SHOP_DESIGNER_SCENES: 'true',
               // Explore (D275): internal until the owner's phone review (step E6).
@@ -440,6 +442,9 @@ export default defineNuxtConfig({
       // the e2e server (NUXT_PUBLIC_STUDIO); off in production until it is stable, where its pages and
       // routes answer 404. Saved layouts and looks stay.
       studio: false,
+      // Menu Studio, the printed menus and posters (D346): its own switch (NUXT_PUBLIC_MENU_STUDIO), on and
+      // off where Studio is; off, its pages and routes answer 404. Saved designs stay.
+      menuStudio: false,
       // The shop designer's surroundings and their benchmark (D274, step 3h): internal, on for the dev
       // server, staging and the e2e server (NUXT_PUBLIC_SHOP_DESIGNER_SCENES) until the Neighborhood
       // lane passes its benchmark; off in production.

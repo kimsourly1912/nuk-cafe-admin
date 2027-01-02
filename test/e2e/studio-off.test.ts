@@ -56,11 +56,11 @@ describe('Studio switched off', () => {
   it('has no sidebar item and no search result, and the rest of the sidebar stays', async () => {
     const { page } = await open('/c/nuk/admin', { studio: false })
     await sidebar(page).getByRole('link', { name: 'Branches' }).waitFor()
-    expect(await sidebar(page).getByRole('link', { name: 'Studio' }).count()).toBe(0)
+    expect(await sidebar(page).getByRole('link', { name: 'Studio', exact: true }).count()).toBe(0)
     // "st" finds Staff among the pages, and would find Studio.
     await search(page, 'st')
     await pages(page).getByRole('option', { name: 'Staff' }).waitFor()
-    expect(await pages(page).getByRole('option', { name: 'Studio' }).count()).toBe(0)
+    expect(await pages(page).getByRole('option', { name: 'Studio', exact: true }).count()).toBe(0)
   })
 
   it('leaves Dining tables without Open Studio and Looks, and its form without the designer', async () => {
@@ -92,10 +92,10 @@ describe('Studio switched off', () => {
 describe('Studio switched on', () => {
   it('is in the sidebar, the search and Dining tables, and its pages open', async () => {
     const { page, loaded } = await open(`${BRANCH}?tab=tables`, { studio: true })
-    await sidebar(page).getByRole('link', { name: 'Studio' }).waitFor()
+    await sidebar(page).getByRole('link', { name: 'Studio', exact: true }).waitFor()
     await page.getByRole('link', { name: 'Open Studio' }).waitFor()
     await search(page, 'st')
-    await pages(page).getByRole('option', { name: 'Studio' }).waitFor()
+    await pages(page).getByRole('option', { name: 'Studio', exact: true }).waitFor()
     await page.keyboard.press('Escape')
     await page.getByRole('link', { name: 'Looks' }).click()
     await page.getByRole('heading', { name: 'Table looks' }).waitFor()
@@ -106,7 +106,7 @@ describe('Studio switched on', () => {
 describe('the keyboard shortcut list', () => {
   it.each([[true, 1], [false, 0]])('names the assistant only where it is on (%s)', async (assistant, count) => {
     const { page } = await open('/c/nuk/admin', { studio: true, assistant })
-    await sidebar(page).getByRole('link', { name: 'Studio' }).waitFor()
+    await sidebar(page).getByRole('link', { name: 'Studio', exact: true }).waitFor()
     if (assistant) await page.getByRole('button', { name: /^Assistant/ }).waitFor()
     await page.keyboard.press('?')
     const list = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
