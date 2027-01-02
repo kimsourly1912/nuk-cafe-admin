@@ -88,6 +88,7 @@ html {
 /*
  * Customer screens (D345, ui.md → Customer screens): clear, not soft, in both modes, set once here with
  * palette steps. Every text is at least 7:1, sold out and disabled words 4.5:1, a control's border 3:1
+ * (`--ui-border-accented`); the lines around cards and between rows are quiet (`--ui-border`, D348)
  * (test/e2e/customer-contrast.test.ts measures them). `text-*` colors have their own, darker step than
  * the solid color of the same name; the workspaces keep one for both. `--ui-radius` rounds everything a
  * little more. The component shapes are in `app.config.ts` (`in-data-customer:`).
@@ -107,8 +108,8 @@ html[data-customer] {
   --ui-text-muted: var(--ui-color-neutral-700);
   --ui-text-toned: var(--ui-color-neutral-700);
   --ui-text: var(--ui-color-neutral-800);
-  --ui-border: var(--ui-color-neutral-300);
-  --ui-border-muted: var(--ui-color-neutral-300);
+  --ui-border: var(--ui-color-neutral-200);
+  --ui-border-muted: var(--ui-color-neutral-200);
   --ui-border-accented: var(--ui-color-neutral-500);
   --ui-warning: var(--ui-color-primary-800);
   --ui-error: var(--ui-color-error-800);
@@ -126,8 +127,8 @@ html.dark[data-customer] {
   --ui-text-muted: var(--ui-color-neutral-300);
   --ui-text-toned: var(--ui-color-neutral-300);
   --ui-text: var(--ui-color-neutral-200);
-  --ui-border: var(--ui-color-neutral-600);
-  --ui-border-muted: var(--ui-color-neutral-600);
+  --ui-border: var(--ui-color-neutral-800);
+  --ui-border-muted: var(--ui-color-neutral-800);
   --ui-border-accented: var(--ui-color-neutral-400);
   --ui-warning: var(--ui-color-primary-400);
   --ui-error: var(--ui-color-error-300);

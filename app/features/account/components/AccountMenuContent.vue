@@ -15,7 +15,6 @@ import { CAFES_PATH } from '~/utils/account-cafes'
 import { MY_REQUEST_STATUS } from '~/utils/cafe-requests'
 import AccountSummary from './AccountSummary.vue'
 import AppearanceChoice from './AppearanceChoice.vue'
-import LegalLinks from './LegalLinks.vue'
 
 const props = defineProps<{ account: CustomerAccount }>()
 const emit = defineEmits<{ close: [], delete: [] }>()
@@ -106,7 +105,5 @@ const { request, workspaces, signOutNow } = useAccountMenu(() => props.account)
       class="justify-start"
       @click="emit('close'); emit('delete')"
     />
-    <USeparator />
-    <LegalLinks />
   </div>
 </template>

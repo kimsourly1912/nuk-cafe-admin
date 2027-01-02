@@ -207,6 +207,70 @@ describe('the bottom bar', () => {
   })
 })
 
+describe('the room above the bars (D348)', () => {
+  const order = (page: Page) => page.getByRole('toolbar', { name: 'Your order' })
+  const addBread = (page: Page) => visible(card(page, 'Banana Bread').getByRole('button', { name: 'Add Banana Bread to order' })).click()
+  /** At the menu's end, how far the last item ends above the order's bar. */
+  async function gap(page: Page) {
+    await order(page).getByRole('link', { name: /^View order/ }).waitFor()
+    return page.evaluate(() => {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
+      const last = [...document.querySelectorAll('article')].at(-1)!.getBoundingClientRect().bottom
+      return document.querySelector('[role=toolbar][aria-label="Your order"]')!.getBoundingClientRect().top - last
+    })
+  }
+  const clear = (page: Page, when: string) => expect.poll(() => gap(page), { message: when }).toBeGreaterThanOrEqual(0)
+
+  it.each([360, 390, 639])('at %ipx the last item ends above the order\'s bar, wherever the customer comes from', { timeout: 60_000 }, async (width) => {
+    const page = await phone('/c/nuk', { width })
+    await addBread(page)
+    await clear(page, 'just added')
+    const fresh = await gap(page)
+    const same = (when: string) => expect.poll(async () => Math.abs(await gap(page) - fresh), { message: when }).toBeLessThan(2)
+    await page.reload({ waitUntil: 'load' })
+    await same('reload')
+
+    await order(page).getByRole('link', { name: /^View order/ }).click()
+    await visible(page.getByRole('button', { name: 'Place order', exact: true })).waitFor()
+    // Your order has its own bar and no navigation: its end is clear of it too.
+    await expect.poll(() => page.evaluate(() => {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
+      const bar = [...document.querySelectorAll('[role=toolbar]')].find(element => element.checkVisibility())!
+      return bar.getBoundingClientRect().top - document.querySelector('textarea')!.getBoundingClientRect().bottom
+    })).toBeGreaterThanOrEqual(0)
+    await page.goBack()
+    await same('back from Your order')
+
+    await tab(page, 'Orders').click()
+    await page.getByRole('heading', { name: 'No orders yet' }).waitFor()
+    await tab(page, 'Menu').click()
+    await same('from Orders')
+
+    await visible(card(page, 'Banana Bread').getByRole('button', { name: /^Change quantity/ })).click()
+    await visible(card(page, 'Banana Bread').getByRole('button', { name: 'Remove Banana Bread' })).click()
+    await expect.poll(() => order(page).count()).toBe(0)
+    await addBread(page)
+    await same('emptied and filled')
+    await page.close()
+  })
+
+  it('follows the navigation past 640px and back', async () => {
+    const page = await phone('/c/nuk')
+    await addBread(page)
+    await clear(page, '390px')
+    const room = () => page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).paddingBottom))
+    const narrow = await room()
+    await page.setViewportSize({ width: 700, height: 844 })
+    await clear(page, '700px')
+    // The navigation's 57px are gone with it.
+    await expect.poll(async () => Math.round(narrow - await room())).toBe(57)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect.poll(room).toBe(narrow)
+    await clear(page, '390px again')
+    await page.close()
+  })
+})
+
 describe('Orders', () => {
   it('a completed order says what it was, and Order again fills the order from the list', async () => {
     const { cookie } = await newAccount('Again Person')
@@ -261,7 +325,6 @@ describe('the account page', () => {
     const page = await phone('/c/nuk/account', { cookie })
     await page.getByText(email).waitFor()
     expect(await page.getByText('Account Person').first().isVisible()).toBe(true)
-    for (const name of ['Terms', 'Privacy']) await page.getByRole('link', { name }).waitFor()
     const signOut = (await page.getByRole('button', { name: 'Sign out' }).boundingBox())!
     const remove = (await page.getByRole('button', { name: 'Delete account' }).boundingBox())!
     expect(remove.y).toBeGreaterThan(signOut.y + signOut.height + 20)
@@ -271,11 +334,11 @@ describe('the account page', () => {
     await page.close()
   })
 
-  it('signed out: sign in (coming back here), create account, appearance, terms, privacy, and no "Not you?"; the page itself says nothing about anyone', async () => {
+  it('signed out: sign in (coming back here), create account, appearance, and no "Not you?"; the page itself says nothing about anyone', async () => {
     const page = await phone('/c/nuk/account')
     const signIn = page.getByRole('main').getByRole('link', { name: 'Sign in' })
     expect(await signIn.getAttribute('href')).toContain(`redirect=${encodeURIComponent('/c/nuk/account')}`.replaceAll('%2F', '/'))
-    for (const name of ['Create account', 'Terms', 'Privacy']) await page.getByRole('link', { name }).waitFor()
+    await page.getByRole('link', { name: 'Create account' }).waitFor()
     await page.getByRole('button', { name: 'Dark' }).waitFor()
     expect(await page.getByRole('button', { name: /Not you/ }).count()).toBe(0)
     await page.close()

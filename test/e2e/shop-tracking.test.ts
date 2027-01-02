@@ -292,7 +292,7 @@ describe('following an order', () => {
     expect(problems).toEqual([])
   })
 
-  it('cancels while unpaid, from a bottom sheet on a phone; Order again is offered, and Orders lists it under Earlier', async () => {
+  it('cancels while unpaid, from a dialog on a phone; Order again is offered, and Orders lists it under Earlier', async () => {
     const order = await placeOrder(seed.customers.followerB)
     const { page } = await signedIn(seed.customers.followerB, `/c/nuk/orders/${order.id}`, 390)
 
@@ -313,6 +313,55 @@ describe('following an order', () => {
     await row.waitFor()
     await row.click()
     await page.waitForURL(u => u.pathname === `/c/nuk/orders/${order.id}`)
+  })
+
+  it.each([390, 1440])('at %ipx Cancel order asks in the middle of the screen, and a quick second tap never cancels (D348)', async (width) => {
+    const order = await placeOrder(seed.customers.followerB)
+    const { page } = await signedIn(seed.customers.followerB, `/c/nuk/orders/${order.id}`, width)
+    let sent = 0
+    page.on('request', request => void (request.url().endsWith('/cancel') && sent++))
+    const dialog = page.getByRole('dialog', { name: `Cancel order ${number(order)}?` })
+    const red = dialog.getByRole('button', { name: 'Cancel order', exact: true })
+
+    await button(page, 'Cancel order').click()
+    await expect.poll(() => red.isEnabled()).toBe(true)
+    const size = page.viewportSize()!
+    // Once it has slid in.
+    await expect.poll(async () => {
+      const box = (await dialog.boundingBox())!
+      return Math.max(Math.abs(box.x + box.width / 2 - size.width / 2), Math.abs(box.y + box.height / 2 - size.height / 2))
+    }).toBeLessThan(10)
+    expect(await dialog.getByRole('button').allInnerTexts()).toEqual(['Keep order', 'Cancel order'])
+    const target = (await red.boundingBox())!
+
+    // Back closes it, stays on the page, and the focus is where it was.
+    await page.goBack()
+    await dialog.waitFor({ state: 'hidden' })
+    expect(new URL(page.url()).pathname).toBe(`/c/nuk/orders/${order.id}`)
+    await expect.poll(() => button(page, 'Cancel order').evaluate(element => element === document.activeElement)).toBe(true)
+
+    // The page's own button pressed twice: the question stays.
+    await button(page, 'Cancel order').dblclick()
+    await expect.poll(() => red.isEnabled()).toBe(true)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+
+    // The red button lands under the finger that is still tapping. Timed in the page: a slow machine
+    // mustn't tap later than a person would.
+    const under = await button(page, 'Cancel order').evaluate(async (element: HTMLElement, [x, y]) => {
+      element.click()
+      await new Promise(resolve => setTimeout(resolve, 300))
+      const hit = document.elementFromPoint(x!, y!)?.closest('button')
+      hit?.click()
+      return hit?.textContent?.trim()
+    }, [target.x + target.width / 2, target.y + target.height / 2])
+    expect(under).toBe('Cancel order')
+    await page.waitForTimeout(300)
+    expect(sent).toBe(0)
+    await expect.poll(() => red.isEnabled()).toBe(true)
+    await dialog.getByRole('button', { name: 'Keep order' }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    await counter(order, 'cancel', 1)
   })
 
   it('at the day\'s limit of cancellations: says when it resets and who can still cancel, and the order stays (D325)', async () => {

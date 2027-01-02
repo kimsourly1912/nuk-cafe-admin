@@ -8,6 +8,7 @@
  */
 import type { ReportSummary } from '#shared/contracts/reports'
 import { queryText, useReportDestinations, useReportDownload, useReportScope, useReportSummary } from '../composables/useReports'
+import { REPORT_PANEL_UI, REPORT_REFRESH_BAR_CLASS } from '../composables/useReportPanel'
 import { useReportSurface } from '../composables/useReportSurface'
 import { METHOD_LABELS, negativeMinor, returnLabel } from '../utils/display'
 import { periodButtonLabel, periodLabel, previousLabel } from '../utils/period'
@@ -59,7 +60,7 @@ const paymentsTotal = (report: ReportSummary) => ({
 <template>
   <UDashboardPanel
     id="report-summary"
-    :ui="{ root: 'print:min-h-0', body: 'print:overflow-visible print:p-0' }"
+    :ui="REPORT_PANEL_UI"
   >
     <template #header>
       <ReportHeader
@@ -78,7 +79,10 @@ const paymentsTotal = (report: ReportSummary) => ({
         @print="printPage"
         @send="openSend"
       />
-      <RefreshBar :active="summary.refreshing.value" />
+      <RefreshBar
+        :active="summary.refreshing.value"
+        :class="REPORT_REFRESH_BAR_CLASS"
+      />
     </template>
 
     <template #body>

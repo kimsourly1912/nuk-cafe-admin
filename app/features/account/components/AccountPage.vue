@@ -2,16 +2,16 @@
 /**
  * `/account` in a cafe (D341): the page behind a phone's bottom bar, with what the header's account
  * menu has on wider screens, as flat rows; the same page at every width. Signed in: who, Your cafe request, the
- * workspaces, Appearance, the legal pages, Sign out, and Delete account apart at the end. Signed
- * out: Sign in, Create account, Appearance, the legal pages; for a guest (D156) also "Not you?".
+ * workspaces, Appearance, Sign out, and Delete account apart at the end. Signed
+ * out: Sign in, Create account, Appearance; for a guest (D156) also "Not you?".
  * Browser only (`routeRules`): it's one person's.
  */
 import { useCustomerAccount } from '../composables/useCustomerAccount'
 import { useClearDevice } from '../composables/useGuestOrders'
 import { ACCOUNT_PATHS, accountLink } from '../utils/account'
 import AccountRow from './AccountRow.vue'
-import AccountSettingRows from './AccountSettingRows.vue'
 import AccountSignedIn from './AccountSignedIn.vue'
+import AppearanceChoice from './AppearanceChoice.vue'
 
 const route = useRoute()
 const tenantPath = useTenantPath()
@@ -95,7 +95,10 @@ useSeoMeta({ robots: 'noindex' })
             icon="i-lucide-user-x"
             @click="clearDevice()"
           />
-          <AccountSettingRows />
+          <div class="py-3">
+            <!-- Its buttons are padded: lined up with the rows -->
+            <AppearanceChoice class="-mx-2" />
+          </div>
         </template>
       </div>
     </main>

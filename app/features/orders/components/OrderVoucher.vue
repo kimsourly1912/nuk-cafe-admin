@@ -167,7 +167,7 @@ watch(() => props.order.status, (status) => {
 .voucher {
   --notch: 0.6875rem;
   --scallop: 0.375rem;
-  filter: drop-shadow(0 0 1px var(--ui-border-accented)) drop-shadow(0 2px 5px rgb(0 0 0 / 10%));
+  filter: drop-shadow(0 0 1px var(--ui-border)) drop-shadow(0 2px 5px rgb(0 0 0 / 10%));
 }
 
 /* A quarter circle out of each bottom corner; each half of the width has its own. */

@@ -8,12 +8,13 @@ import { allowBrowserProblems } from './support/browser-problems'
 import { setupE2e } from './support/mock-api'
 
 // A customer's screens are clear, not soft (D345): all text at least 7:1, what is off or sold out
-// 4.5:1, the borders of fields, choices and buttons 3:1, in light and dark. Measured on the colors
+// 4.5:1, the borders of fields, choices and buttons 3:1, in light and dark. Only the lines that decorate
+// (around cards, between rows) are quiet, at most 1.35:1 (D348). Measured on the colors
 // the browser painted, over the background really behind each text (docs/reference/ui.md, Customer screens).
 await setupE2e()
 const seed = inject('shopSeed')
 
-/** What is too pale on the page as it is now: `"text" 5.1:1, needs 7`. */
+/** What is too pale on the page as it is now: `"text" 5.1:1, needs 7`; and the decorating lines that are too bright. */
 const tooPale = (page: Page) => page.evaluate(async () => {
   await Promise.all(document.getAnimations().filter(a => Number.isFinite(Number(a.effect?.getComputedTiming().endTime))).map(a => a.finished.catch(() => {})))
   const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!
@@ -85,7 +86,25 @@ const tooPale = (page: Page) => page.evaluate(async () => {
     borders++
     say(`border of ${element.getAttribute('aria-label') ?? (element.textContent!.trim().slice(0, 30) || element.tagName)}`, contrast(over(read(edge), back), back), 3)
   }
-  return { found: [...new Set(found)], texts, borders }
+
+  // The lines that decorate: `--ui-border` on anything nobody operates.
+  const probe = document.body.appendChild(document.createElement('i'))
+  probe.style.color = 'var(--ui-border)'
+  const quiet = getComputedStyle(probe).color
+  probe.remove()
+  const bright: string[] = []
+  let lines = 0
+  for (const element of document.querySelectorAll('body *')) {
+    if (!seen(element) || element.matches('button, a, input, textarea, [role="radio"], [role="checkbox"]')) continue
+    const style = getComputedStyle(element)
+    const drawn = (['Top', 'Right', 'Bottom', 'Left'] as const).some(side => Number.parseFloat(style[`border${side}Width`]) > 0 && style[`border${side}Color`] === quiet) || style.boxShadow.includes(`${quiet} 0px 0px 0px`)
+    if (!drawn) continue
+    lines++
+    const back = behind(element)
+    const ratio = contrast(over(read(quiet), back), back)
+    if (ratio > 1.35) bright.push(`line of ${element.getAttribute('aria-label') ?? element.tagName} ${ratio.toFixed(2)}:1, at most 1.35`)
+  }
+  return { found: [...new Set(found)], texts, borders, bright: [...new Set(bright)], lines }
 })
 
 for (const mode of ['light', 'dark'] as const) {
@@ -99,14 +118,16 @@ for (const mode of ['light', 'dark'] as const) {
         page.setDefaultTimeout(8000)
         const go = (path: string) => page.goto(url(path), { waitUntil: 'hydration' })
         const button = (name: string) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first()
-        async function check(screen: string, least: { texts: number, borders?: number }) {
+        async function check(screen: string, least: { texts: number, borders?: number, lines?: number }) {
           // Colors ease to their place.
           await page.waitForTimeout(350)
-          const { found, texts, borders } = await tooPale(page)
+          const { found, texts, borders, bright, lines } = await tooPale(page)
           expect(found, screen).toEqual([])
+          expect(bright, screen).toEqual([])
           // It did look at something.
           expect(texts, `${screen}: texts`).toBeGreaterThanOrEqual(least.texts)
           expect(borders, `${screen}: borders`).toBeGreaterThanOrEqual(least.borders ?? 0)
+          expect(lines, `${screen}: lines`).toBeGreaterThanOrEqual(least.lines ?? 0)
         }
 
         await go('/c/nuk/checkout')
@@ -117,7 +138,7 @@ for (const mode of ['light', 'dark'] as const) {
         await go('/c/nuk')
         await button('Add Banana Bread to order').click()
         await page.getByRole('article', { name: 'Cheese Foam Cold Brew' }).getByText('Sold out', { exact: true }).waitFor()
-        await check('the menu', { texts: 30 })
+        await check('the menu', { texts: 30, lines: 10 })
         await button('Customize Latte').click()
         await page.getByRole('dialog').getByText('Temperature').first().waitFor()
         await check('the choices', { texts: 40, borders: 4 })
@@ -130,7 +151,7 @@ for (const mode of ['light', 'dark'] as const) {
         await go('/c/nuk/checkout')
         await button('Place order').waitFor()
         await expect.poll(() => button('Place order').isEnabled()).toBe(true)
-        await check('Your order', { texts: 12, borders: 1 })
+        await check('Your order', { texts: 12, borders: 1, lines: 3 })
         await button('Remove Banana Bread').click()
         await button('Undo').waitFor()
         await check('a line removed', { texts: 9, borders: 1 })
@@ -146,6 +167,11 @@ for (const mode of ['light', 'dark'] as const) {
         await page.getByRole('heading', { name: /^Your number/ }).waitFor()
         await page.mouse.move(0, 0)
         await check('waiting for payment', { texts: 9 })
+        await button('Cancel order').click()
+        await page.getByRole('dialog').getByRole('button', { name: 'Keep order' }).waitFor()
+        await check('the question before cancelling', { texts: 4 })
+        await page.getByRole('dialog').getByRole('button', { name: 'Keep order' }).click()
+        await page.getByRole('dialog').waitFor({ state: 'hidden' })
         for (const status of ['preparing', 'ready', 'cancelled'] as const) {
           const at = new Date().toISOString()
           const changed: Partial<Order> = { status, cancellation: status === 'cancelled' ? { at, by: 'customer', reason: null } as unknown as Order['cancellation'] : order.cancellation }

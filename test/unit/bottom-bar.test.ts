@@ -49,4 +49,12 @@ describe('setBottomRoom (D341)', () => {
     setBottomRoom(container, 'second', null)
     expect(style.paddingBottom).toBe('')
   })
+
+  it('keeps the page\'s own room a variable, so it follows the navigation as it comes and goes (D348)', () => {
+    const style = { paddingBottom: '', scrollPaddingBottom: '' }
+    // Coming from a page without the navigation, its room isn't there yet.
+    vi.stubGlobal('getComputedStyle', () => ({ paddingBottom: '0px' }))
+    setBottomRoom({ tagName: 'HTML', style } as HTMLElement, 'order', 77)
+    expect(style.paddingBottom).toBe('calc(var(--bottom-nav, 0px) + 77px)')
+  })
 })

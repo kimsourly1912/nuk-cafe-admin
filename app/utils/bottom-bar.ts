@@ -33,8 +33,12 @@ const rooms = new WeakMap<HTMLElement, BottomRoom>()
 /**
  * Makes room at the end of a scroll container for an action bar fixed over it, so the last content is
  * never under it. Bars that take over from each other may come and go in any order; the container's
- * own padding returns with the last one. `null`: the bar is gone. The customer navigation's room is
- * CSS (tailwind.css, D341).
+ * own padding returns with the last one. `null`: the bar is gone.
+ *
+ * The page's own padding is only the navigation's room, which is CSS (`--bottom-nav` in tailwind.css,
+ * D341) and comes and goes after the bar: it stays that variable, never a copy of what it is now
+ * (D348). Another container's own padding is a length of its width class: `BottomActionBar` asks
+ * again when that changes.
  */
 export function setBottomRoom(container: HTMLElement, bar: string, height: number | null) {
   let room = rooms.get(container)
@@ -54,6 +58,7 @@ export function setBottomRoom(container: HTMLElement, bar: string, height: numbe
   }
   const total = [...room.bars.values()].reduce((sum, value) => sum + value, 0)
   // The container's own padding (Nuxt UI's, per width) plus the bars.
-  container.style.paddingBottom = `calc(${getComputedStyle(container).paddingBottom} + ${total}px)`
+  const own = container.tagName === 'HTML' ? 'var(--bottom-nav, 0px)' : getComputedStyle(container).paddingBottom
+  container.style.paddingBottom = `calc(${own} + ${total}px)`
   container.style.scrollPaddingBottom = `calc(var(--bottom-nav, 0px) + ${total}px)`
 }

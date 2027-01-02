@@ -5,6 +5,8 @@
  * mean: "Riverside · Asia/Phnom_Penh · business day 4:00 AM – 4:00 AM · Updated 2:35 PM". None of
  * it prints: the print header (`ReportPrintHeader`) says the same on paper.
  *
+ * Below `sm` only the title stays; what is under it scrolls away with the page (`useReportPanel`).
+ *
  * On the counter (a manager's reports, D198): Back to queue instead of the sidebar, Print only (no
  * CSV or Telegram), and the three reports as tabs (the admin has them in its sidebar).
  */
@@ -67,7 +69,7 @@ const actions = computed<DropdownMenuItem[]>(() => [
   <UDashboardNavbar
     :title="title"
     :toggle="!surface.counterBranchId"
-    class="print:hidden"
+    class="max-sm:bg-default max-sm:sticky max-sm:top-0 max-sm:z-20 print:hidden"
   >
     <template #leading>
       <UButton

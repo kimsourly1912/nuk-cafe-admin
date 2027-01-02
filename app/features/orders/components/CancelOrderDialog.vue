@@ -1,11 +1,15 @@
 <script setup lang="ts">
 /**
- * "Cancel order 042?" (the 6.5 frames, D114): a bottom sheet on phones, a dialog from `sm`, with
- * Keep order as the main button. Only while the order is unpaid (D45, D106). The sheet keeps its
- * own state: a refusal is shown here and the page reloads the order. While it is still unpaid,
- * Try again sends the same request, except at the day's limit: only the counter can cancel then.
- * A paid or cancelled update removes the cancel action.
+ * "Cancel order 042?" (D114, D348): a question in the middle of the screen at every width, like
+ * `ConfirmDialog`. Only while the order is unpaid (D45, D106). It isn't `useConfirm`, because it
+ * stays open for the answer: a refusal is shown here and the page reloads the order. While it is
+ * still unpaid, Try again sends the same request, except at the day's limit: only the counter can
+ * cancel then. A paid or cancelled update removes the cancel action.
+ *
+ * It can open right under the finger that tapped Cancel order on the page: for 0.7 s (the counter's
+ * pause too, D344) a second tap neither cancels nor closes it.
  */
+import { useTimeoutFn } from '@vueuse/core'
 import type { Order } from '#shared/contracts/orders'
 import { cancelOrder } from '../composables/useOrders'
 import { formatPickupNumber } from '../utils/order'
@@ -13,10 +17,6 @@ import { formatPickupNumber } from '../utils/order'
 const props = defineProps<{ order: Pick<Order, 'id' | 'version' | 'pickupNumber' | 'status'> }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ cancelled: [order: Order], changed: [] }>()
-
-const { isCompact } = useLayoutContext()
-const Modal = resolveComponent('AppModal')
-const Drawer = resolveComponent('AppDrawer')
 
 const number = computed(() => formatPickupNumber(props.order.pickupNumber))
 const saving = ref(false)
@@ -31,6 +31,16 @@ const message = computed(() => {
   return error.value ? getErrorMessage(error.value) : null
 })
 
+/** Just opened: a finger may still be tapping. */
+const settling = ref(false)
+const { start: settle } = useTimeoutFn(() => {
+  settling.value = false
+}, 700, { immediate: false })
+watch(open, (isOpen) => {
+  settling.value = isOpen
+  if (isOpen) settle()
+}, { immediate: true, flush: 'sync' })
+
 let attempt: Pick<Order, 'id' | 'version'> & { key: string } | undefined
 watch([open, () => props.order.id], () => {
   attempt = undefined
@@ -41,7 +51,7 @@ onScopeDispose(() => {
 })
 
 async function confirm() {
-  if (!open.value || saving.value || refused.value) return
+  if (!open.value || settling.value || saving.value || refused.value) return
   const { id, version } = props.order
   // A retry sends the original version and key, even if the page refreshed.
   const request = attempt ??= { id, version, key: crypto.randomUUID() }
@@ -65,50 +75,51 @@ async function confirm() {
 </script>
 
 <template>
-  <component
-    :is="isCompact ? Drawer : Modal"
+  <AppModal
     v-model:open="open"
     :title="refused ? `Order ${number}` : `Cancel order ${number}?`"
     :description="refused ? message ?? undefined : 'You haven\'t paid, so nothing is charged.'"
-    :dismissible="!saving"
+    :close="false"
+    :dismissible="!saving && !settling"
+    @back="saving || (open = false)"
   >
-    <template #body>
-      <div class="space-y-4">
-        <UAlert
-          v-if="message && !refused"
-          color="error"
-          variant="subtle"
-          icon="i-lucide-circle-alert"
-          :title="message"
+    <template
+      v-if="message && !refused"
+      #body
+    >
+      <UAlert
+        color="error"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+        :title="message"
+      />
+    </template>
+    <template #footer>
+      <div class="flex w-full justify-end gap-2">
+        <UButton
+          v-if="refused"
+          label="Close"
+          color="neutral"
+          variant="outline"
+          @click="open = false"
         />
-        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <template v-if="refused">
-            <UButton
-              label="Close"
-              color="neutral"
-              variant="outline"
-              class="justify-center"
-              @click="open = false"
-            />
-          </template>
-          <template v-else>
-            <UButton
-              :label="error ? 'Try again' : 'Cancel order'"
-              color="error"
-              variant="soft"
-              class="justify-center"
-              :loading="saving"
-              @click="confirm"
-            />
-            <UButton
-              label="Keep order"
-              class="justify-center"
-              :disabled="saving"
-              @click="open = false"
-            />
-          </template>
-        </div>
+        <template v-else>
+          <UButton
+            label="Keep order"
+            color="neutral"
+            variant="outline"
+            :disabled="saving"
+            @click="open = false"
+          />
+          <UButton
+            :label="error ? 'Try again' : 'Cancel order'"
+            color="error"
+            :loading="saving"
+            :disabled="settling"
+            @click="confirm"
+          />
+        </template>
       </div>
     </template>
-  </component>
+  </AppModal>
 </template>

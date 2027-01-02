@@ -201,13 +201,13 @@ describe('Reports: Summary', () => {
     await page.getByText('Nothing sold in this period.').waitFor()
 
     // An empty day has no link or button in the scrolling body (no Sales by item): the report itself
-    // is in the tab order, and focused, the keyboard scrolls the body (axe `scrollable-region-focusable`).
+    // is in the tab order, and focused, the keyboard scrolls the page (axe `scrollable-region-focusable`): on a phone the panel (D348).
     await page.setViewportSize({ width: 390, height: 700 })
     const report = page.getByRole('region', { name: 'Summary report' })
     expect(await report.getAttribute('tabindex')).toBe('0')
     await report.focus()
     await page.keyboard.press('End')
-    await expect.poll(() => report.evaluate(el => el.closest('[data-slot="body"]')!.scrollTop)).toBeGreaterThan(0)
+    await expect.poll(() => report.evaluate(el => el.closest('[id$="-panel-report-summary"]')!.scrollTop)).toBeGreaterThan(0)
   })
 
   it('a day with only $0 orders says so instead of an empty chart', async () => {
@@ -622,6 +622,73 @@ describe('Reports: Order history', () => {
     await panel.getByText('Reference 8812').waitFor()
     const box = await panel.boundingBox()
     expect(box?.width).toBeGreaterThan(370) // the whole width, less a scrollbar
+  })
+})
+
+describe('Reports on a phone: only the title stays (D348)', () => {
+  const LONG = Array.from({ length: 20 }, (_, index) => ({ ...ORDERS[0]!, id: `long-${index}`, pickupNumber: 100 + index }))
+  const MANY = Array.from({ length: 20 }, (_, index) => item(`many-${index}`, `Item ${index}`, 5, 500))
+  const long: Record<string, MockHandler> = {
+    'GET /admin/reports/orders': ({ url: u }) => ({ ...historyOf(params(u)), orders: LONG, page: Number(params(u).get('page') ?? 1), total: 60, totalPages: 3 }),
+    'GET /admin/reports/items': ({ url: u }) => ({ ...itemsOf(params(u)), items: MANY, page: Number(params(u).get('page') ?? 1), total: 60, totalPages: 3 }),
+  }
+  /** Where the title row and the list start, and what scrolls how far. */
+  const places = (page: Page, report: string) => page.locator(`[id$="-panel-report-${report}"]`).evaluate((panel) => {
+    const title = panel.firstElementChild!.getBoundingClientRect()
+    const body = panel.querySelector(':scope > [data-slot="body"]')!
+    return { title: title.top, list: Math.round(body.getBoundingClientRect().top - title.bottom), panel: panel.scrollTop, body: body.scrollTop, fits: document.documentElement.scrollWidth <= innerWidth }
+  })
+  const wheel = async (page: Page, by: number) => {
+    await page.mouse.move(page.viewportSize()!.width / 2, 600)
+    await page.mouse.wheel(0, by)
+  }
+
+  it.each(['summary', 'items', 'orders'])('%s: the rest scrolls away, and the top brings it back', async (report) => {
+    for (const width of [360, 390]) {
+      const { page } = await open(`/c/nuk/admin/reports/${report}`, long, width)
+      const period = page.getByRole('button', { name: /period: /i })
+      await period.waitFor()
+      await page.getByText('· Updated', { exact: false }).waitFor()
+      await wheel(page, 500)
+      await expect.poll(async () => (await places(page, report)).list).toBeLessThan(0)
+      expect(await places(page, report)).toMatchObject({ title: 0, body: 0, fits: true })
+      expect((await period.boundingBox())!.y).toBeLessThan(0)
+      await wheel(page, -3000)
+      await expect.poll(async () => (await period.boundingBox())!.y).toBeGreaterThan(0)
+      await page.close()
+    }
+  })
+
+  it.each([['orders', 'Order number'], ['items', 'Find an item…']] as const)('%s: another page starts at the top of the list; typing above it moves nothing', async (report, search) => {
+    const { page } = await open(`/c/nuk/admin/reports/${report}`, long, 390)
+    await page.getByText(/1–20 of 60/).waitFor()
+    await wheel(page, 10_000)
+    await page.getByRole('button', { name: 'Next page' }).filter({ visible: true }).click()
+    await page.getByText(/21–40 of 60/).waitFor()
+    await expect.poll(async () => (await places(page, report)).list).toBe(0)
+    await wheel(page, -10_000)
+    await expect.poll(async () => (await places(page, report)).panel).toBe(0)
+    await page.getByRole('searchbox', { name: search }).fill('1')
+    await expect.poll(() => page.url()).toContain('search=1')
+    expect((await places(page, report)).panel).toBe(0)
+    await page.close()
+  })
+
+  it('from 640px the header stays and the list scrolls in the body, as before; on paper nothing scrolls', async () => {
+    for (const width of [640, 768, 1440]) {
+      const { page } = await open('/c/nuk/admin/reports/orders', long, width)
+      await page.getByText(/1–20 of 60/).waitFor()
+      const before = (await places(page, 'orders')).list
+      await wheel(page, 500)
+      await expect.poll(async () => (await places(page, 'orders')).body).toBeGreaterThan(0)
+      expect(await places(page, 'orders')).toMatchObject({ panel: 0, list: before })
+      await page.close()
+    }
+    const { page } = await open('/c/nuk/admin/reports/orders', long, 390)
+    await page.getByText(/1–20 of 60/).waitFor()
+    await page.emulateMedia({ media: 'print' })
+    expect(await page.locator('[id$="-panel-report-orders"]').evaluate(panel => [panel, panel.querySelector('[data-slot="body"]')!].map(element => getComputedStyle(element).overflowY))).toEqual(['visible', 'visible'])
+    await page.close()
   })
 })
 

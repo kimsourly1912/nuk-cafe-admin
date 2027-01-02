@@ -199,6 +199,18 @@ describe('bottom action bar', () => {
       const box = (await last.boundingBox())!
       return box.y + box.height <= barBox.y
     }).toBe(true)
+
+    // Past 640px the body's own padding is another one: the room follows (D348).
+    const room = () => bar.evaluate((element) => {
+      for (let node = element.parentElement; node; node = node.parentElement) {
+        if (/auto|scroll/.test(getComputedStyle(node).overflowY)) return Math.round(Number.parseFloat(getComputedStyle(node).paddingBottom) - element.getBoundingClientRect().height)
+      }
+    })
+    // Close to it, so the bar's own height stays.
+    await page.setViewportSize({ width: 630, height: 667 })
+    await expect.poll(room).toBe(16)
+    await page.setViewportSize({ width: 650, height: 667 })
+    await expect.poll(room).toBe(24)
   })
 
   it('is pinned under the tree from lg: last in the body, sticky to the panel\'s bottom', async () => {

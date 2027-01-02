@@ -3,7 +3,7 @@
  * `/orders/<id>`, the customer's order (step 6.2b, D100), tracked (step 6.5b, D114), as a voucher in
  * one centered column at every width (D343): the steps on top, the ticket (`OrderVoucher`: the number,
  * one sentence for now, the time left to pay, the order), then Telegram, the owner's refund if there was
- * one (D234), Order again once it's over, and a quiet Cancel order while unpaid (a confirm sheet). Ready
+ * one (D234), Order again once it's over, and a quiet Cancel order while unpaid (a confirm dialog). Ready
  * also says "Ready: 042" as the tab title and plays one sound (D345).
  *
  * Read again every 10 seconds while it's in progress and the tab is visible (D114). Browser-only
@@ -18,7 +18,7 @@ import { useOrderTracking } from '../composables/useOrders'
 import { useReadySound } from '../composables/useReadySound'
 import { useReorder } from '../composables/useReorder'
 import { formatPickupNumber, isInProgress, refundText } from '../utils/order'
-import CancelOrderSheet from './CancelOrderSheet.vue'
+import CancelOrderDialog from './CancelOrderDialog.vue'
 import OrderReadyTelegram from './OrderReadyTelegram.vue'
 import OrdersPausedNote from './OrdersPausedNote.vue'
 import OrderTracker from './OrderTracker.vue'
@@ -180,7 +180,7 @@ const { reorder, reordering } = useReorder()
           @click="cancelOpen = true"
         />
         <!-- Stays mounted after a refusal, so its words stay while the page shows the new status. -->
-        <CancelOrderSheet
+        <CancelOrderDialog
           v-model:open="cancelOpen"
           :order="order"
           @cancelled="onCancelled"
