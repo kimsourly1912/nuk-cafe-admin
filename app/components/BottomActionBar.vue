@@ -40,7 +40,7 @@ const props = withDefaults(defineProps<{
 }>(), { open: true, expanded: 'inline', nav: false })
 
 const id = useId()
-const { isExpanded } = useLayoutContext()
+const { isCompact, isTablet, isExpanded } = useLayoutContext()
 
 // One bar at a time, app-wide: the last one that wants to show wins. The navigation isn't one of them.
 const stack = useState<string[]>('bottom-action-bar:stack', () => [])
@@ -106,6 +106,12 @@ watch([active, fixed, height], ([isActive, isFixed, barHeight]) => {
   if (props.nav) return
   if (!isActive || !isFixed) releaseRoom()
   else if (barHeight > 0) makeRoom(barHeight)
+}, { flush: 'post' })
+// Another width class: another padding, and on the counter another container (D347).
+watch([isCompact, isTablet], () => {
+  if (!container) return
+  releaseRoom()
+  makeRoom(height.value)
 }, { flush: 'post' })
 onBeforeUnmount(releaseRoom)
 
