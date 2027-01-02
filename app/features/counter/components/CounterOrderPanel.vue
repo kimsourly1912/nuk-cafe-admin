@@ -91,9 +91,10 @@ watch([() => props.branchId, () => props.orderId], () => {
   const sent = attempts.get(props.orderId ?? undefined)?.input
   tab.value = sent?.method === 'khqr' ? 'khqr' : 'cash'
   // Sent as riel: the same payment again is riel too. What the customer gave isn't kept, only worked out.
-  const inRiel = sent?.method === 'cash_khr'
-  received.value = inRiel ? { usd: null, riel: totalKhr.value } : NOTHING_RECEIVED
-  cashBox.value = inRiel ? 'riel' : 'usd'
+  // With the rate gone meanwhile the riel stays, as sent: an empty form would offer exact dollars.
+  const riel = sent?.method === 'cash_khr' ? totalKhr.value ?? toRiel(totalMinor.value, sent.khrPerUsd) : null
+  received.value = riel === null ? NOTHING_RECEIVED : { usd: null, riel }
+  cashBox.value = riel === null ? 'usd' : 'riel'
   reference.value = sent?.method === 'khqr' ? sent.reference ?? '' : ''
   khqrCharge.value = null
   refusal.value = null

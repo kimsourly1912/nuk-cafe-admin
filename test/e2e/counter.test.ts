@@ -2011,6 +2011,47 @@ describe('the counter on a tablet and a phone (D342)', () => {
     await command(order, 'cancel', { version: 2, reason: 'item_unavailable', note: null, returnMethod: 'cash' })
   })
 
+  it('a riel payment without an answer, reopened after the rate is gone, is never offered as dollars', async () => {
+    allowBrowserProblems(/request failed: POST \/api\/c\/nuk\/counter\/[\w-]+\/orders\/[\w-]+\/pay \(net::ERR_FAILED\)/)
+    await takesRiel()
+    const order = await placeOrder(seed.customers.counterShopperA)
+    const other = await placeOrder(seed.customers.counterShopperB)
+    const { page } = await cashierAtCounter()
+    const sent: unknown[] = []
+    await page.route(`**/orders/${order.id}/pay`, async (route) => {
+      sent.push(route.request().postDataJSON())
+      await route.abort()
+    })
+    const take = page.getByRole('button', { name: `Take payment: order ${number(order)}` })
+    const sheet = panel(page)
+    await take.click()
+    await sheet.getByRole('textbox', { name: 'Riel' }).click()
+    await sheet.getByRole('button', { name: 'Exact', exact: true }).click()
+    await sheet.getByRole('button', { name: 'Confirm payment · ៛9,300' }).click()
+    await sheet.getByRole('button', { name: 'Try again' }).waitFor()
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click()
+    await sheet.waitFor({ state: 'hidden' })
+
+    await sql(`delete from exchange_rates where tenant_id = ${NUK}`)
+    await page.waitForResponse(async response => response.url().endsWith(`/counter/${seed.openBranchId}/orders`) && (await response.json() as CounterQueue).khrRate === null)
+    // Another order in between: the form is made again from what was sent.
+    await page.getByRole('button', { name: `Take payment: order ${number(other)}` }).click()
+    await sheet.getByText(/No riel rate is set/).waitFor()
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click()
+    await sheet.waitFor({ state: 'hidden' })
+    await take.click()
+    await sheet.getByRole('button', { name: 'Try again' }).waitFor()
+    expect(await sheet.getByRole('button', { name: /^Confirm payment/ }).isDisabled()).toBe(true)
+    // Try again sends the riel payment as it was.
+    await sheet.getByRole('button', { name: 'Try again' }).click()
+    await expect.poll(() => sent.length).toBe(2)
+    expect(sent).toEqual([sent[0], sent[0]])
+    expect(sent[0]).toEqual({ version: 1, method: 'cash_khr', khrPerUsd: 4100 })
+    // Dollars only once the cashier says so.
+    await sheet.getByRole('button', { name: 'Exact', exact: true }).click()
+    await expect.poll(() => sheet.getByRole('button', { name: 'Confirm payment · $2.25' }).isEnabled()).toBe(true)
+  })
+
   it('the total, the change and Confirm stay in sight at every size, and the keys are large and 8px apart', { timeout: 60_000 }, async () => {
     await takesRiel()
     const order = await placeOrder(seed.customers.counterShopperA)
