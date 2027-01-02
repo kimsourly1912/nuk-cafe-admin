@@ -1291,6 +1291,7 @@ Owner answers (2026-09-27): **admins may grant and remove admin**, with safeguar
 
 ### D114: Order tracking pages, polled; live pushes planned for later (step 6.5b), 2026-09-30
 
+- **Partly replaced by D347 (2027-01-02):** cancelling asks in a dialog in the middle, not a sheet.
 - **Context:** the customer's side of tracking, on the server since 6.5a (D106), from the owner's 6.5 frames and their review ("use your defaults"). The owner asked to look at Cloudflare Durable Objects and WebSockets for live updates, and to keep them as a plan for later ([plans/order-tracking.md](plans/order-tracking.md), [plans/live-updates.md](plans/live-updates.md)).
 - **Decision:**
   - **`/orders/<id>` tracks the order:** the number as the hero, the status badge, the four steps (Paid → Preparing → Ready → Picked up; none for a cancelled order), what to do next, "Pay at the counter by …" with the minutes left (red in the last 5, "Time's up" at 0 until the expiry task, D104), the payment line, "Updated …", then the lines as the receipt. Two columns from `lg`. Ready: a success panel and "Ready: 042" as the tab title. A table order is collected at the counter (D106's correction). Status colors: cancelled is **neutral**, completed success (the review).
@@ -4089,6 +4090,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 
 ### D341: The customer's phone screens feel like a phone app (2027-01-01)
 
+- **Partly replaced by D347 (2027-01-02):** no Terms or Privacy in a cafe's account.
 - **Partly replaced by D343 (2027-01-02):** the sizes, the handle, the tiles, the price differences, the `phone:` variant and the two versions of each part are gone. The bottom bar, the account page, the grey disabled main button, Undo beside the main button and `OrderSummary.itemNames` stay.
 - **Context:** customers order on phones, where the menu showed three items at a time, an item's big photo hid its choices, and 32px controls made iPhones zoom into every field.
 - **Decision** (owner; replaces D81 and D126 below `sm`, on customer screens only; the admin, the counter and the platform console keep both):
@@ -4135,6 +4137,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 
 ### D344: The counter is one screen on a tablet, and a clean phone version (2027-01-02)
 
+- **Partly replaced by D347 (2027-01-02):** on a phone the search button is in the branch's row, not beside the tabs.
 - **Context:** taking an order, its payment and the waiting orders were three places. A cashier making a new order left the queue, and a payment covered it.
 - **Decision** (owner; [ui.md §6b](reference/ui.md#6b-counter-screens-owner-2027-01-02-d342-d344)). Replaces D269's three columns, D342's five links, and New order as its own page on tablets (D340):
   - **From 768px one screen:** a rail (Counter, Orders, Finished, More), the waiting orders as a strip over the menu's tiles, and on the right the open order with its payment or the one being made. Orders (`/counter/<branch>/orders`) has the waiting orders as rows.
@@ -4151,6 +4154,7 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
 
 ### D345: The customer's menu, cart and order redesigned; an order has one note and no typed name (2027-01-02)
 
+- **Partly replaced by D347 (2027-01-02):** the lines around cards and between rows are quiet; controls and text keep their contrast.
 - **Context:** the owner redesigned the customer's screens: too many words, pale text, a note on every line, and a name nobody needs when a number is called.
 - **Decision** (owner; replaces parts of D124, D156, D340 and D343; [ui.md → Customer screens](reference/ui.md#6c-customer-screens-owner-2027-01-02-d345)):
   - **One note per order** (`orders.note`, 200 characters, migration `0077_order_note`), for customers and at the counter. It is kept and shown like line notes, and like them stays with the order when its customer's account is deleted. `order_lines.note` stays: old orders show theirs, and the API still takes line notes and `guestName` from pages opened before (D338).
@@ -4162,3 +4166,16 @@ The rest of the Studio builder plan's Phases 3 and 4 ([plan](plans/studio-builde
   - **Motion and empty screens:** one curve, `transform` and `opacity` only (a folding row excepted), only fades with less motion. One `<EmptyScreen>`; its drawing is the one thing that loops ([ui.md §11](reference/ui.md#11-motion)).
 - **Alternatives:** a null `guest_name` (the limit would stop counting it); dropping `order_lines.note` (old orders would lose theirs); Nuxt's page transitions (the new screen waits for the old one, or both are in the page and the menu loses its place): the content slides with the browser's own animation once it is there.
 - **Consequences:** prices, promotions, payment, keys and refusals are as they were. Someone who scanned a table and wants pickup in the same tab has no button for it: they scan another code, or open the menu in a new tab. What a visit's end looks like is the next step.
+
+### D347: Six phone fixes: the order bar's room, quiet lines, the cancel dialog, tabs and report headers (2027-01-02)
+
+- **Context:** the owner used staging on a phone. The order bar covered the menu's last item after coming back from Your order; every customer card had a strong outline; Terms and Privacy led out of the cafe; cancelling opened a sheet with its red button under the thumb; the counter's tabs scrolled sideways; a report's header took half the screen.
+- **Decision** (owner):
+  - **A bar's room follows the navigation.** `setBottomRoom` copied the page's computed padding once, so a navigation that came later had no room. The page's own room is now the variable itself (`var(--bottom-nav)`), and `BottomActionBar` makes its room again when the width class changes, which can also change what scrolls.
+  - **Customer screens: decorative lines are quiet** (replaces D345's words for them): cards and dividers neutral-200 on light, neutral-800 on dark; the surface separates the cards. What people operate keeps 3:1, text keeps 7:1.
+  - **Terms and Privacy** are linked from the platform's own pages and sign-up (a new tab), never inside a cafe (replaces D341's links in the account).
+  - **Cancel order** asks in a dialog in the middle at every width (replaces D114's sheet): "Cancel order 042?", "You haven't paid, so nothing is charged.", **Keep order** and a red **Cancel order**. For 0.7 s after it opens a second tap neither cancels nor closes. The counter keeps its own.
+  - **The counter below 768px:** the four tabs are whole at 360px with two-digit counts, and the search button sits at the end of the branch's row (replaces D344's place beside the tabs). `CounterSearch` still owns it: a teleport moves only the button.
+  - **Order history, Summary and Sales by item below 640px:** only the title row stays; the rest scrolls away with the list. Another page or filter starts at the top of the list, under the title.
+- **Alternatives:** measuring the padding again on every change (a third place to forget); hiding the report's header by scroll direction (needs JavaScript, and it jumps); the shared `useConfirm` for the cancel dialog (it knows no refusals and no retry after a lost answer).
+- **Consequences:** sign-in, sign-up and the platform's public pages share the customer's tokens, so their lines are quieter too. Tablet, desktop and print stay as they were. No migration, no server change.
