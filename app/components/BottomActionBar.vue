@@ -14,7 +14,7 @@
  * - **`nav`** (D341): the page's own navigation instead of actions, a `<nav>` on phones only, always at
  *   the very bottom. An action bar sits above it. Both step aside for the keyboard. Its height is
  *   fixed, so CSS makes the room for it (`data-bottom-nav` in tailwind.css) and nothing is measured:
- *   the menu's first load stays fast.
+ *   the menu's first load stays fast. `nav="md"`: until 768px, the counter's (D344).
  *
  * `max-lg:m-0`: a parent's `space-y-*` margin would otherwise lift the fixed bar off the bottom edge.
  * It adds no colors, radius, shadows or button styles of its own beyond Nuxt UI's surface tokens.
@@ -32,7 +32,7 @@ const props = withDefaults(defineProps<{
   label: string
   open?: boolean
   expanded?: 'inline' | 'pinned' | 'hidden'
-  nav?: boolean
+  nav?: boolean | 'md'
 }>(), { open: true, expanded: 'inline', nav: false })
 
 const id = useId()
@@ -133,7 +133,7 @@ onBeforeUnmount(() => {
     :aria-label="label"
     class="fixed inset-x-0 z-30 border-t border-default bg-default"
     :class="nav
-      ? 'bottom-0 flex pb-[env(safe-area-inset-bottom)] sm:hidden'
+      ? ['bottom-0 flex pb-[env(safe-area-inset-bottom)]', nav === 'md' ? 'md:hidden' : 'sm:hidden']
       : ['max-lg:m-0 bottom-(--bottom-nav,0px) flex flex-wrap items-center gap-2 px-4 pt-3 pb-(--bottom-bar-end,max(env(safe-area-inset-bottom),0.75rem))', {
         'lg:static lg:z-auto lg:rounded-lg lg:border lg:bg-elevated/40 lg:px-3 lg:py-2': expanded === 'inline',
         'lg:sticky lg:bottom-4 lg:mx-auto lg:w-fit lg:rounded-lg lg:border lg:px-3 lg:py-2': expanded === 'pinned',

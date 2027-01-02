@@ -6,6 +6,7 @@ import { addLine, canAddLine, menuItems, menuSections, orderLines, resolveCart, 
 import type { CreateFailure, PriceChange } from '../utils/new-order'
 import { changedPrices, createFailure, unitPrices } from '../utils/new-order'
 import { useMadeHere } from './useMadeHere'
+import { useOrderMenu } from './useOrderMenu'
 
 /** As the Sold out page promises: an open menu shows a change within a minute. */
 const MENU_REFRESH_MS = 60_000
@@ -31,8 +32,10 @@ export function useNewOrder(branchId: string) {
   const toast = useToast()
 
   // --- What can be chosen ---
-  const menu = useApiQuery(`counter:order-menu:${branchId}`, request => apiClient.public.menu.get({ branchId }, request), { server: false })
-  const tables = useApiQuery(`counter:order-tables:${branchId}`, request => apiClient.counter.orders.tables({ branchId }, request), { server: false })
+  const menu = useOrderMenu(branchId)
+  /** Once something is in the order. Until then nobody sees the tables, and the counter's screen is open all day. */
+  const wantsTables = ref(false)
+  const tables = useApiQuery(`counter:order-tables:${branchId}`, async request => (wantsTables.value ? await apiClient.counter.orders.tables({ branchId }, request) : null), { server: false, watch: [wantsTables] })
   const visibility = useDocumentVisibility()
   useIntervalFn(() => {
     if (visibility.value === 'visible' && !menu.pending.value) void menu.refresh()
@@ -45,6 +48,9 @@ export function useNewOrder(branchId: string) {
   const tableId = ref<string | null>(null)
   const customerName = ref('')
   const cart = computed(() => resolveCart(lines.value, items.value))
+  watch(() => lines.value.length, (count) => {
+    if (count) wantsTables.value = true
+  })
 
   const sent = shallowRef<SentOrder | null>(null)
   const failure = shallowRef<{ kind: CreateFailure, message: string } | null>(null)
@@ -90,6 +96,7 @@ export function useNewOrder(branchId: string) {
 
   function clear() {
     lines.value = []
+    wantsTables.value = false
     tableId.value = null
     customerName.value = ''
     sent.value = null

@@ -14,7 +14,7 @@ export interface SoldOutRow {
   itemName: string
   /** "Large, Iced"; `''` for an item without versions. */
   label: string
-  /** The top-level category, for the tabs and the column. */
+  /** The top-level category, for the page's sections. */
   categoryId: string
   categoryName: string
   soldOut: boolean
@@ -56,31 +56,33 @@ export function soldOutRows(menu: PublicMenu, list: SoldOutList | null): SoldOut
   return rows
 }
 
-/** The tabs: every top-level category that has a row. */
-export function soldOutCategories(rows: SoldOutRow[]): { id: string, name: string }[] {
-  const seen = new Map<string, string>()
-  for (const row of rows) if (!seen.has(row.categoryId)) seen.set(row.categoryId, row.categoryName)
-  return [...seen].map(([id, name]) => ({ id, name }))
+export interface SoldOutSections {
+  /** What is sold out now, by name, whatever its category. */
+  now: SoldOutRow[]
+  /** The rest, under the menu's top-level categories. */
+  categories: { id: string, name: string, groups: SoldOutGroup[] }[]
 }
 
-export interface SoldOutFilter {
-  search: string
-  /** A category id, or `'all'`. */
-  category: string
-  onlySoldOut: boolean
-  /**
-   * Rows switched back on while showing only the sold-out ones: they stay until the filter changes,
-   * so a slip can be undone where it happened.
-   */
-  keep?: ReadonlySet<string>
-}
-
-export function filterSoldOutRows(rows: SoldOutRow[], filter: SoldOutFilter): SoldOutRow[] {
-  const q = foldText(filter.search).trim()
-  return rows.filter(row =>
-    (filter.category === 'all' || row.categoryId === filter.category)
-    && (!filter.onlySoldOut || row.soldOut || Boolean(filter.keep?.has(row.variationId)))
-    && (!q || foldText(rowName(row)).includes(q)))
+/**
+ * The page's order (D344): what is sold out first, then the categories. `switched`: the rows switched
+ * on this visit, with where each stood before; they stay there, so nothing moves under the finger and
+ * a slip can be undone where it happened.
+ */
+export function soldOutSections(rows: SoldOutRow[], options: { search: string, switched: ReadonlyMap<string, boolean> }): SoldOutSections {
+  const q = foldText(options.search).trim()
+  const found = rows.filter(row => !q || foldText(rowName(row)).includes(q))
+  const isFirst = (row: SoldOutRow) => options.switched.get(row.variationId) ?? row.soldOut
+  const categories = new Map<string, { id: string, name: string, rows: SoldOutRow[] }>()
+  for (const row of found) {
+    if (isFirst(row)) continue
+    const category = categories.get(row.categoryId) ?? { id: row.categoryId, name: row.categoryName, rows: [] }
+    category.rows.push(row)
+    categories.set(row.categoryId, category)
+  }
+  return {
+    now: found.filter(isFirst),
+    categories: [...categories.values()].map(({ id, name, rows: inside }) => ({ id, name, groups: groupSoldOutRows(inside, rows) })),
+  }
 }
 
 /** An item's rows as shown: its versions together under the item's name. */

@@ -1,4 +1,6 @@
-/** One of the counter's main links (D342): the same words on the bar at the top and on a phone's at the bottom. */
+import type { DropdownMenuItem } from '@nuxt/ui'
+
+/** One of the counter's main links (D344): an icon over its word, on the rail and on a phone's bar. */
 export interface CounterLink {
   label: string
   icon: string
@@ -10,4 +12,10 @@ export interface CounterLink {
   disabled?: boolean
   /** Where the page says why it's off. */
   reasonId?: string
+}
+
+/** A part of More (D344): Cafe, This device, or the person's name. */
+export interface MoreGroup {
+  label: string
+  items: DropdownMenuItem[]
 }

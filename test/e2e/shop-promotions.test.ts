@@ -56,7 +56,7 @@ describe('promotions on the customer menu', () => {
     await order.getByText('You save').waitFor()
     expect(await order.textContent()).toContain('$0.60')
 
-    await order.getByRole('link', { name: 'Review order' }).click()
+    await order.getByRole('link', { name: 'View order' }).click()
     await page.waitForURL(/\/checkout$/)
     await page.getByText('Promotions saved you').waitFor()
     expect(await page.getByText('20% off · Bean week').first().isVisible()).toBe(true)

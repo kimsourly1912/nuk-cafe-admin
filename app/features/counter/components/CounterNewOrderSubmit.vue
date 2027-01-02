@@ -46,7 +46,6 @@ const lost = computed(() => props.failure?.kind === 'lost')
     </div>
     <UButton
       :label="lost ? 'Try again' : `Create order · ${formatMinor(totalMinor)}`"
-      size="lg"
       block
       :loading="sending"
       :disabled="sending || (!lost && (!ready || !!blocked))"

@@ -134,7 +134,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D99](decisions.md#d99-placing-an-order-step-62a-server-2026-09-29) | Placing an order (step 6.2a, server), 2026-09-29. Added line-price approval, 2026-12-11. | |
 | [D100](decisions.md#d100-review-order-and-the-order-placed-step-62b-the-pages-2026-09-29) | Review order and the order placed (step 6.2b, the pages), 2026-09-29. Lost-reply recovery across reloads, scoped to cafe and buyer, a fresh quote before new orders, and rate-limit and key-conflict recovery (2026-12-01). | D343 (the page, the order page) |
 | [D101](decisions.md#d101-the-counter-on-the-server-queue-payment-and-actions-step-63a-2026-09-29) | The counter on the server: queue, payment and actions (step 6.3a), 2026-09-29 | |
-| [D102](decisions.md#d102-the-counter-app-and-the-payments-page-step-63b-2026-09-29) | The counter app and the Payments page (step 6.3b), 2026-09-29. Counter cancellation recovers a lost reply with the original details and key, 2026-12-14. | D342 (payment tabs, header) |
+| [D102](decisions.md#d102-the-counter-app-and-the-payments-page-step-63b-2026-09-29) | The counter app and the Payments page (step 6.3b), 2026-09-29. Counter cancellation recovers a lost reply with the original details and key, 2026-12-14. | D342 (payment tabs, header); D344 (the screens) |
 | [D103](decisions.md#d103-rate-limits-per-real-client-address-and-sqlite-waits-for-a-lock-found-in-ci-on-step-63b-2026-09-29) | Rate limits per real client address, and SQLite waits for a lock (found in CI on step 6.3b), 2026-09-29 | D321 |
 | [D104](decisions.md#d104-unpaid-orders-cancelled-after-30-minutes-step-66-2026-09-30) | Unpaid orders cancelled after 30 minutes (step 6.6), 2026-09-30 | |
 | [D105](decisions.md#d105-the-counters-sold-out-page-step-63c-2026-09-30) | The counter's Sold out page (step 6.3c), 2026-09-30 | |
@@ -313,7 +313,7 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 
 | [D268](decisions.md#d268-motion-curves-and-the-orders-height-travelling-with-its-rows-2026-11-06) | Motion curves `--ease-enter` / `--ease-move`, `AnimatedHeight` on the order's lines, note box by grid rows, new line brought into view (2026-11-06) | |
 
-| [D269](decisions.md#d269-the-counters-board-fills-the-screen-and-each-status-has-one-color-signal-2026-11-06) | Counter board: screen-height columns that scroll by themselves, one color signal per status, card order, empty state in To pay (2026-11-06) | D342 (phone rows) |
+| [D269](decisions.md#d269-the-counters-board-fills-the-screen-and-each-status-has-one-color-signal-2026-11-06) | Counter board: screen-height columns that scroll by themselves, one color signal per status, card order, empty state in To pay (2026-11-06) | D342 (phone rows); D344 (the columns) |
 
 | [D270](decisions.md#d270-the-categories-page-as-two-panels-with-a-photo-banner-2026-11-06) | Categories as two panels: main categories, a photo banner, subcategories; `?category=`, local during Reorder (2026-11-06) | D271 |
 
@@ -389,7 +389,8 @@ The links below jump to headings in a viewer; an agent should use bounded file r
 | [D337](decisions.md#d337-angders-logo-2027-01-01) | Angder's logo (2027-01-01) | |
 | [D338](decisions.md#d338-ready-for-the-first-cafe-in-cambodia-2027-01-01) | Ready for the first cafe in Cambodia (2027-01-01) | |
 | [D339](decisions.md#d339-table-qr-codes-ready-to-print-2027-01-01) | Table QR codes ready to print (2027-01-01) | |
-| [D340](decisions.md#d340-staff-create-orders-at-the-counter-2027-01-01) | Staff create orders at the counter: who, when and at what price; `orders.placed_by` and one hidden walk-in account per cafe (2027-01-01) | |
+| [D340](decisions.md#d340-staff-create-orders-at-the-counter-2027-01-01) | Staff create orders at the counter: who, when and at what price; `orders.placed_by` and one hidden walk-in account per cafe (2027-01-01) | D344 (its page on a tablet) |
 | [D341](decisions.md#d341-the-customers-phone-screens-feel-like-a-phone-app-2027-01-01) | The customer's phone screens feel like a phone app: 48px controls, a handle on sheets, flat rows, a bottom bar and an account page (2027-01-01) | D343 (sizes, the handle, tiles, two versions of each part) |
-| [D342](decisions.md#d342-the-counter-is-fast-on-a-tablet-and-a-phone-2027-01-02) | The counter is fast on a tablet and a phone: a money keypad, two payment tabs, KHQR for the customer, short phone rows, links with words (2027-01-02) | |
+| [D342](decisions.md#d342-the-counter-is-fast-on-a-tablet-and-a-phone-2027-01-02) | The counter is fast on a tablet and a phone: a money keypad, two payment tabs, KHQR for the customer, short phone rows, links with words (2027-01-02) | D344 (the links, the look) |
 | [D343](decisions.md#d343-the-customers-ordering-screens-one-flow-nuxt-uis-sizes-one-layout-at-every-width-2027-01-02) | The customer's ordering screens: default sizes, one markup at every width, Your order as one page with Edit, an optional guest name, Order again on the menu, the order as a voucher (2027-01-02) | |
+| [D344](decisions.md#d344-the-counter-is-one-screen-on-a-tablet-and-a-clean-phone-version-2027-01-02) | The counter is one screen on a tablet, and a clean phone version: a rail, a strip over the menu, the open order on the right, Orders as rows, 768px at the counter only (2027-01-02) | |

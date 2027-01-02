@@ -1,109 +1,99 @@
 <script setup lang="ts">
 /**
- * One order in a phone's queue (D342): short, so at least four fit. The number, the total and
- * whether an item has a note, who and where, the items on one line, then how long ago and the time to
- * pay by; only the names are ever cut off. One button as tall as the row, Pay, Ready or Done; the rest of the row opens the order.
- * `CounterOrderCard` is the same order on the board from `sm`.
+ * One order as a row (D344), the same in the waiting orders and in Finished today: the first item's
+ * photo with the number of items, the number, the name and the total, then the place and the items on
+ * one line. The page adds the last line (`default`: status, time) and its button (`action`). The whole
+ * row opens the order; only names are ever cut off.
  */
 import type { CounterOrder } from '#shared/contracts/orders'
-import { customerName, itemCount, itemNames, noteCount, orderNumber, orderTypeText, payBySoon, timeAgo } from '../utils/counter'
+import type { ItemPhotos } from '../utils/photos'
+import { customerName, itemNames, noteCount, orderNumber, orderTypeText } from '../utils/counter'
+import CounterPhoto from './CounterPhoto.vue'
 
 const props = defineProps<{
   order: CounterOrder
-  showBusinessDate: boolean
-  now: number
-  isNew: boolean
-  busy: boolean
+  photos: ItemPhotos
+  /** What opening it is called: "Open order 042". */
+  label: string
+  /** The row's own name. */
+  name: string
+  showBusinessDate?: boolean
+  selected?: boolean
+  busy?: boolean
+  /** Cancelled: the total is struck through. */
+  struck?: boolean
 }>()
-const emit = defineEmits<{ open: [], action: [] }>()
+const emit = defineEmits<{ open: [] }>()
 
-const numberLabel = computed(() => orderNumber(props.order) + (props.showBusinessDate ? `, business day ${props.order.businessDate}` : ''))
-const unpaid = computed(() => props.order.status === 'awaiting_payment')
-/** An order staff made without a name has the walk-in account's, "Customer". */
-const who = computed(() => {
-  const name = customerName(props.order.customer.name)
-  if (!props.order.madeAtCounter) return name
-  return name === 'Customer' ? 'Counter order' : `${name} · Counter order`
-})
+const count = computed(() => props.order.lines.reduce((sum, line) => sum + line.quantity, 0))
+const photo = computed(() => props.photos.get(props.order.lines[0]?.itemId ?? ''))
 const notes = computed(() => noteCount(props.order))
-const action = computed(() => {
-  switch (props.order.status) {
-    case 'awaiting_payment': return { label: 'Pay', name: 'Pay, take payment', color: 'primary' as const, variant: 'solid' as const }
-    case 'preparing': return { label: 'Ready', name: 'Mark ready', color: 'neutral' as const, variant: 'outline' as const }
-    default: return { label: 'Done', name: 'Done, complete', color: 'success' as const, variant: 'subtle' as const }
-  }
-})
+/** An order staff made without a name has the walk-in account's, "Customer": the place says more. */
+const place = computed(() => (props.order.madeAtCounter ? `Counter order · ${orderTypeText(props.order)}` : orderTypeText(props.order)))
 </script>
 
 <template>
   <article
-    class="relative flex items-center gap-3 rounded-lg bg-default p-3 ring transition-opacity dark:bg-elevated"
-    :class="[isNew ? 'ring-2 ring-primary' : 'ring-default dark:ring-accented', busy && 'opacity-60']"
-    :aria-label="`Order ${numberLabel}`"
+    class="relative flex items-center gap-3 px-4 py-3 transition-opacity"
+    :class="[selected ? 'bg-primary/10' : 'hover:bg-elevated/50', busy && 'opacity-60']"
+    :aria-label="name"
     :aria-busy="busy"
   >
+    <CounterPhoto
+      :photo="photo"
+      :count="count"
+      :muted="struck"
+    />
     <div class="min-w-0 flex-1">
-      <div class="flex items-center gap-2">
+      <div class="flex items-baseline gap-2">
         <!-- Stretched over the row (D152); the action sits above it. -->
         <button
           type="button"
-          class="text-2xl/8 font-bold tabular-nums text-highlighted after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-primary"
-          :aria-label="`Open order ${numberLabel}`"
+          class="text-lg font-bold text-highlighted tabular-nums after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
+          :aria-label="label"
+          :aria-current="selected || undefined"
           @click="emit('open')"
         >
-          <span class="sr-only">Open order </span>{{ orderNumber(order) }}
+          {{ orderNumber(order) }}
         </button>
-        <span class="text-base font-semibold tabular-nums text-highlighted">{{ formatMinor(order.totalMinor) }}</span>
-        <UBadge
-          v-if="isNew"
-          label="New"
-          color="primary"
-          variant="subtle"
-        />
-        <span
-          v-if="notes"
-          class="ms-auto flex shrink-0 items-center gap-1 text-sm font-medium text-warning"
+        <span class="min-w-0 flex-1 truncate text-sm/6 font-medium text-highlighted">{{ customerName(order.customer.name) }}</span>
+        <component
+          :is="struck ? 's' : 'span'"
+          class="shrink-0 font-semibold tabular-nums"
+          :class="!struck ? 'text-highlighted' : selected ? 'text-toned' : 'text-muted'"
         >
-          <UIcon
-            name="i-lucide-message-square-text"
-            class="size-4 shrink-0"
-          />{{ pluralize(notes, ['note', 'notes']) }}
-        </span>
+          {{ formatMinor(order.totalMinor) }}
+        </component>
       </div>
-      <p class="flex gap-1 text-sm/6">
-        <span class="truncate font-medium text-highlighted">{{ who }}</span>
-        <span class="max-w-1/2 shrink-0 truncate text-muted">· {{ orderTypeText(order) }}</span>
+      <!-- text-toned on the tint: muted text is too faint there. -->
+      <p
+        class="truncate text-sm/6"
+        :class="selected ? 'text-toned' : 'text-muted'"
+      >
+        {{ place }} · {{ itemNames(order) }}
       </p>
-      <p class="truncate text-sm/6 text-default">
-        <span class="font-medium text-highlighted">{{ itemCount(order) }}</span> · {{ itemNames(order) }}
-      </p>
-      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-        <span>{{ timeAgo(order.placedAt, now) }}</span>
-        <UBadge
-          v-if="unpaid && payBySoon(order, now)"
-          :label="`Pay by ${formatTime(order.paymentDueAt)}`"
-          color="warning"
-          variant="subtle"
-          icon="i-lucide-clock"
-        />
-        <span v-else-if="unpaid">Pay by {{ formatTime(order.paymentDueAt) }}</span>
-        <UBadge
-          v-if="showBusinessDate"
-          :label="`Business day · ${order.businessDate}`"
-          color="warning"
-          variant="subtle"
-        />
+      <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <p
+          class="flex flex-wrap items-center gap-x-2 text-sm/6"
+          :class="selected ? 'text-toned' : 'text-muted'"
+        >
+          <slot />
+          <span
+            v-if="notes"
+            class="flex items-center gap-1 font-medium text-warning"
+          >
+            <UIcon
+              name="i-lucide-message-square-text"
+              class="size-4 shrink-0"
+            />{{ pluralize(notes, ['note', 'notes']) }}
+          </span>
+          <span
+            v-if="showBusinessDate"
+            class="font-medium text-warning"
+          >Business day · {{ order.businessDate }}</span>
+        </p>
+        <slot name="action" />
       </div>
     </div>
-    <UButton
-      :label="action.label"
-      :color="action.color"
-      :variant="action.variant"
-      :loading="busy"
-      :disabled="busy"
-      class="relative w-22 shrink-0 self-stretch justify-center"
-      :aria-label="`${action.name}: order ${numberLabel}`"
-      @click="emit('action')"
-    />
   </article>
 </template>

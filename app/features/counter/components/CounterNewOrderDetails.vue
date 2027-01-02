@@ -78,6 +78,7 @@ const where = computed({
 
     <OrderLines
       :cart="cart"
+      plain
       empty-title="Nothing in this order yet"
       @set-quantity="(key, quantity) => emit('set-quantity', key, quantity)"
       @set-note="(key, note) => emit('set-note', key, note)"

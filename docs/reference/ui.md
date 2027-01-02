@@ -99,15 +99,19 @@ Use Nuxt UI's `--ui-radius` (the default): controls and badges get the component
 - Adjacent targets keep at least `gap-2` (8px) between their hit areas on compact.
 - A record in a list has **one large content target** that opens it, with its actions trigger beside it as a sibling, never inside it ([page-patterns → Compact row composition](./page-patterns.md#compact-row-composition)).
 
-## 6b. Counter screens (owner, 2027-01-02, D342)
+## 6b. Counter screens (owner, 2027-01-02, D342, D344)
 
-The queue, Finished today, New order and Sold out. Control sizes are those of [§6](#6-density-and-touch-targets) (D81).
+The counter itself, Orders, Finished today, New order and Sold out. Control sizes are those of [§6](#6-density-and-touch-targets) (D81).
 
-- **Large targets come from the layout, not from a size:** the keypad's keys fill their grid, a phone row's button is as tall as the row, and the rest of the row opens the order. Neighbours are 8px apart.
-- **The five links keep their words at every width:** a bar at the bottom of a phone (`CounterNav`, a `BottomActionBar` with `nav`), the header from `sm`, on a second row until `xl`. Never an icon alone. The bar is away while a payment or a cancellation is open.
-- **More** is a menu from `sm` and a sheet on a phone, without a handle ([§8](#8-surface-hierarchy)).
-- **Money is typed on the app's keypad** (`CounterCashPad`): real fields with `inputmode="none"`. The total, the change and Confirm are in the footer, which never scrolls. The change is announced after a pause in typing, not at each key.
-- **One solid button per order.** Cancel order is muted and apart from Confirm.
+- **From 768px one screen of three parts,** each scrolling by itself: a rail of links (80px), the page in the middle, the open order on the right (`w-86`). Below that a phone's page with a bar at the bottom. The frame is `CounterShell`; the width is `isTablet` ([§1 of the responsive layout](./responsive-layout.md#1-width-classes-owner-directed)).
+- **Look:** a white surface, thin lines between rows in place of a box for each, underlined tabs (`UTabs` `link`), one soft primary tint for what is chosen, one solid button per area. A row's own button is soft.
+- **Status is a colored word:** To pay (`warning`), Preparing (`info`), Ready (`success`). 5 minutes or less to pay is `error`. Never the color alone.
+- **Large targets come from whole rows and tiles,** not from a size: a row, a strip card and a menu tile open with a tap anywhere on them; the keypad's keys fill their grid, 44px or more and 8px apart.
+- **Links keep their words at every width,** the icon over the word. The bar is away while a payment or a cancellation is open.
+- **More** is a menu beside the rail and a sheet on a phone, without a handle ([§8](#8-surface-hierarchy)): Cafe, This device and the person.
+- **Photos** (`CounterPhoto`) come from the branch's menu by the line's `itemId`. Not found: no photo and no grey box. An order never waits for them.
+- **Money is typed on the app's keypad** (`CounterCashPad`): real fields with `inputmode="none"`, a cursor drawn in the chosen one (still with reduced motion), keys without boxes that light up when pressed. The change and Confirm are in the footer, which never scrolls. The change is announced after a pause in typing, not at each key.
+- **The open order changes only when the cashier chooses.** Once one is done the next takes its place, and its buttons wait 0.7 s for a finger that is still tapping.
 - **A screen turned to the customer** (`CounterKhqrCustomer`) is white in dark mode too and shows only that order. `facing:` hides messages meanwhile.
 
 ## 7. Icons

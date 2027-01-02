@@ -233,6 +233,7 @@ const currencyLabel = (value: KhqrCurrency) => (value === 'KHR' ? 'Riel' : 'US d
           v-if="scannable"
           label="Show to customer"
           icon="i-lucide-maximize"
+          variant="soft"
           block
           @click="showing = true"
         />

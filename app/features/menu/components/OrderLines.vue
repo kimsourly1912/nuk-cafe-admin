@@ -23,6 +23,8 @@ const props = withDefaults(defineProps<{
   cart: ResolvedCart
   /** At the counter the order is a customer's, not the reader's (D340). */
   emptyTitle?: string
+  /** A thin line between the items instead of a card for each (the counter, D344). */
+  plain?: boolean
 }>(), { emptyTitle: 'Your order is empty' })
 const emit = defineEmits<{
   'set-quantity': [key: string, quantity: number]
@@ -110,7 +112,8 @@ function removeNote(line: ResolvedCart['lines'][number]) {
       <TransitionGroup
         v-else
         tag="ul"
-        class="relative flex flex-col gap-3"
+        class="relative flex flex-col"
+        :class="plain ? 'divide-y divide-default' : 'gap-3'"
         aria-label="Items in your order"
         v-bind="listTransition"
         @before-leave="onLineLeaving"
@@ -125,10 +128,11 @@ function removeNote(line: ResolvedCart['lines'][number]) {
         >
           <UCard
             variant="subtle"
-            :ui="{ body: 'p-3 sm:p-3' }"
+            :ui="plain ? { root: 'rounded-none bg-transparent ring-0', body: 'px-0 py-3 sm:px-0 sm:py-3' } : { body: 'p-3 sm:p-3' }"
           >
             <div class="flex gap-3">
               <MenuItemImage
+                v-if="line.image || line.imageUrl"
                 :image="line.image"
                 :src="line.imageUrl"
                 usage="card"

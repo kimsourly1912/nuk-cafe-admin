@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SoldOutList } from '#shared/contracts/menu-sold-out'
 import type { PublicMenu, PublicMenuItem } from '#shared/contracts/public-menu'
-import { filterSoldOutRows, groupSoldOutRows, rowName, soldOutCategories, soldOutRows } from '../utils/sold-out'
+import { groupSoldOutRows, rowName, soldOutRows, soldOutSections } from '../utils/sold-out'
 
 const item = (id: string, name: string, versions: [string, string, boolean][]): PublicMenuItem => ({
   id, name, description: '', imageUrl: null, image: null, optionSets: [], modifierGroups: [],
@@ -33,18 +33,24 @@ describe('the Sold out page\'s rows (D105)', () => {
       ['Banana Bread', 'Bakery', false, null],
     ])
     expect(rows[1]!.since).toBe('2026-09-30T03:15:00.000Z')
-    expect(soldOutCategories(rows)).toEqual([{ id: 'coffee', name: 'Coffee' }, { id: 'bakery', name: 'Bakery' }])
   })
 
-  it('filters by category, by name, and to the sold-out ones', () => {
+  it('shows what is sold out first, then the categories; the search is over both', () => {
     const rows = soldOutRows(menu, list)
-    const names = (filter: Partial<Parameters<typeof filterSoldOutRows>[1]>) =>
-      filterSoldOutRows(rows, { search: '', category: 'all', onlySoldOut: false, ...filter }).map(rowName)
-    expect(names({ category: 'bakery' })).toEqual(['Banana Bread'])
-    expect(names({ search: 'large' })).toEqual(['Iced Latte · Large'])
-    expect(names({ search: 'lar\u200Bge' })).toEqual(['Iced Latte · Large'])
-    expect(names({ onlySoldOut: true })).toEqual(['Iced Latte · Large'])
-    expect(names({ onlySoldOut: true, keep: new Set(['v1']) })).toEqual(['Iced Latte · Small', 'Iced Latte · Large'])
+    const sections = (search = '', switched = new Map<string, boolean>()) => {
+      const { now, categories } = soldOutSections(rows, { search, switched })
+      return { now: now.map(rowName), categories: categories.map(c => [c.name, c.groups.flatMap(g => g.rows.map(rowName))]) }
+    }
+    expect(sections()).toEqual({ now: ['Iced Latte · Large'], categories: [['Coffee', ['Iced Latte · Small']], ['Bakery', ['Banana Bread']]] })
+    expect(sections('lar\u200Bge')).toEqual({ now: ['Iced Latte · Large'], categories: [] })
+    expect(sections('bread')).toEqual({ now: [], categories: [['Bakery', ['Banana Bread']]] })
+  })
+
+  it('a row switched on this visit stays where it stood', () => {
+    const rows = soldOutRows(menu, { ...list, variations: [{ ...list.variations[0]!, variationId: 'v3' }] })
+    const { now, categories } = soldOutSections(rows, { search: '', switched: new Map([['v2', true], ['v3', false]]) })
+    expect(now.map(r => [rowName(r), r.soldOut])).toEqual([['Iced Latte · Large', false]])
+    expect(categories.at(-1)!.groups[0]!.rows.map(r => [rowName(r), r.soldOut])).toEqual([['Banana Bread', true]])
   })
 
   it('takes sold out from the list once loaded, the menu\'s flag until then', () => {
@@ -63,12 +69,12 @@ describe('the rows grouped by item', () => {
   })
 
   it('groups what is shown: filtered rows only, and an item with one version left keeps its heading', () => {
-    const shown = filterSoldOutRows(rows, { search: '', category: 'all', onlySoldOut: true })
+    const shown = rows.filter(row => row.soldOut)
     expect(summary(shown)).toEqual([['Iced Latte', ['Large'], false]])
   })
 
   it('a group knows all of the item\'s versions, also those the filters hide', () => {
-    const shown = filterSoldOutRows(rows, { search: '', category: 'all', onlySoldOut: true })
+    const shown = rows.filter(row => row.soldOut)
     expect(groupSoldOutRows(shown, rows).map(g => g.versions.map(v => [v.label, v.soldOut]))).toEqual([[['Small', false], ['Large', true]]])
   })
 

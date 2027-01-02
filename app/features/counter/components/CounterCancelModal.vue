@@ -2,8 +2,8 @@
 /**
  * "Cancel order 042?" (D102, the owner's frames): a reason (words required with "Other"). A paid
  * order being prepared also records how the money went back, cash or KHQR; the amount is the full
- * payment, shown as text (the server always returns all of it, Q36). A dialog; a bottom sheet on
- * phones. A changed order asks for Reload. After a lost reply, Try again sends the original request,
+ * payment, shown as text (the server always returns all of it, Q36). A dialog; below 768px a sheet
+ * from the bottom. A changed order asks for Reload. After a lost reply, Try again sends the original request,
  * also when the dialog was closed in between (`useCounterAttempts`): it then says that the first try
  * may have worked, and never asks to give the money back again.
  */
@@ -19,7 +19,7 @@ const props = defineProps<{ order: CounterOrder | null, currentOrder: CounterOrd
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ cancelled: [], reload: [] }>()
 
-const { isCompact } = useLayoutContext()
+const { isTablet } = useLayoutContext()
 const Modal = resolveComponent('AppModal')
 const Drawer = resolveComponent('AppDrawer')
 const actions = useCounterActions(() => props.branchId)
@@ -146,7 +146,7 @@ function reload() {
 
 <template>
   <component
-    :is="isCompact ? Drawer : Modal"
+    :is="isTablet ? Modal : Drawer"
     v-model:open="open"
     :title="order ? `Cancel order ${orderNumber(order)}?` : 'Cancel order?'"
     :description="changedMeanwhile || attempt ? undefined : paid ? 'Choose a reason and record how the money went back.' : 'Choose a reason. This can\'t be undone.'"
@@ -240,7 +240,7 @@ function reload() {
         color="neutral"
         variant="outline"
         :disabled="submitting"
-        class="max-sm:flex-1 max-sm:justify-center"
+        class="max-md:flex-1 max-md:justify-center"
         @click="open = false"
       />
       <UButton
@@ -248,7 +248,7 @@ function reload() {
         :label="attempt && !submitting ? 'Try again' : paid ? `Cancel and return ${refund}` : 'Cancel order'"
         color="error"
         :loading="submitting"
-        class="max-sm:flex-1 max-sm:justify-center"
+        class="max-md:flex-1 max-md:justify-center"
         @click="submit"
       />
     </template>

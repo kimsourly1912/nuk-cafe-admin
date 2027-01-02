@@ -68,9 +68,6 @@ export function timeAgo(iso: string, now: number): string {
   return rest ? `${hours} h ${rest} min ago` : `${hours} h ago`
 }
 
-/** Less than 5 minutes left to pay: the card says so in amber. */
-export const payBySoon = (order: Pick<CounterOrder, 'paymentDueAt'>, now: number) => Date.parse(order.paymentDueAt) - now < 5 * MINUTE
-
 /** "Last updated 10:42 AM (4 min ago)": when the queue last loaded, while refreshing fails (D149). */
 export const lastUpdatedText = (iso: string, now: number) => `Last updated ${formatTime(iso)} (${timeAgo(iso, now).toLowerCase()})`
 

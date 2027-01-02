@@ -228,7 +228,7 @@ describe('accessibility (axe, WCAG 2.1 AA)', () => {
       await bothModes('the voucher')
     })
 
-    it(`the counter's queue at ${width}px, with an order on it`, async () => {
+    it(`the counter's queue at ${width}px, with an order on it, in light and dark`, async () => {
       const order = await (ordered ??= placeOrder())
       const page = await createPage()
       await asNewVisitor(page)
@@ -241,7 +241,12 @@ describe('accessibility (axe, WCAG 2.1 AA)', () => {
       await page.getByRole('button', { name: `Open order ${String(order.pickupNumber).padStart(3, '0')}` }).first().waitFor()
       // The pointer stays where Sign in was clicked; at 390px the queue's Take payment lands under it, and its hover colour isn't what's measured.
       await page.mouse.move(0, 0)
+      if (width >= 768) await page.getByRole('button', { name: /^(Add|Customize) / }).first().waitFor()
+      await page.waitForTimeout(500)
       expect(await findings(page)).toEqual([])
+      await page.evaluate(() => document.documentElement.classList.add('dark'))
+      await page.waitForTimeout(500)
+      expect(await findings(page), 'dark').toEqual([])
     })
 
     // axe skips the contrast of one-character text, so a count badge is only measured from 10 orders.
@@ -255,8 +260,10 @@ describe('accessibility (axe, WCAG 2.1 AA)', () => {
       await page.getByLabel('Password', { exact: true }).fill(seed.customers.cashier.password)
       await page.getByRole('button', { name: 'Sign in', exact: true }).click()
       await page.waitForURL(u => u.pathname === `/c/nuk/counter/${seed.openBranchId}`)
+      // From a tablet up the rows are on Orders, beside the menu's own screen (checked above).
+      if (width >= 768) await page.getByRole('link', { name: 'Orders', exact: true }).click()
       for (const name of ['To pay', 'Preparing', 'Ready']) {
-        await page.getByRole(width < 640 ? 'tab' : 'heading', { name: `${name} 12` }).waitFor()
+        await page.getByRole('tab', { name: `${name} 12` }).waitFor()
       }
       await page.mouse.move(0, 0)
       expect(await findings(page), 'light').toEqual([])

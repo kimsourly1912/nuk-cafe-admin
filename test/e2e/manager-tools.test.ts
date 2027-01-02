@@ -40,7 +40,7 @@ async function atCounter(account: SeedCustomer, width = 1180) {
 
 async function openMore(page: Page, item: string) {
   await page.getByRole('button', { name: /^More/ }).click()
-  // A menu from `sm`, a sheet of links on phones (D342).
+  // A menu from 768px, a sheet of links on phones (D344).
   await page.getByRole('menuitem', { name: item }).or(page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: item })).click()
 }
 
@@ -175,9 +175,9 @@ describe('manager tools on the counter (D198)', () => {
     // Opening an error page by its address: Nuxt logs the error it raises while starting (NUXT_E1005).
     allowBrowserProblems(/\[NUXT_E1005\]/)
     const { page, api } = await atCounter(seed.customers.cashier)
-    await page.getByRole('link', { name: 'Sold out' }).waitFor()
     await page.getByRole('button', { name: /^More/ }).click()
     await page.getByRole('menuitem', { name: 'Sign out' }).waitFor()
+    await page.getByRole('menuitem', { name: /^Sold out/ }).waitFor()
     expect(await page.getByRole('menuitem', { name: /Reports|Dining tables|online orders/ }).count()).toBe(0)
     for (const path of ['tables', 'print-qr', 'reports/summary']) {
       await page.goto(url(`${counterHome}/${path}`), { waitUntil: 'hydration' })

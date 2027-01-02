@@ -43,21 +43,21 @@ const button = (page: Page, name: string | RegExp) => page.getByRole('button', {
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true }).filter({ visible: true })
 const visible = (page: Page, text: string | RegExp) => page.getByText(text).filter({ visible: true }).first()
 
-/** What the counter offers while no new order can be made: the queue and Finished, on a phone's bar too (D342). */
+/** What the counter offers while no new order can be made: the orders and Finished, on a phone's bar too (D342, D344). */
 async function onlyFinishes(page: Page) {
   await button(page, /^More/).click()
   await page.getByRole('menuitem', { name: 'Sign out' }).waitFor()
-  expect(await page.getByRole('menuitem', { name: /Reports|Dining tables|online orders/ }).count()).toBe(0)
+  expect(await page.getByRole('menuitem', { name: /Sold out|Reports|Dining tables|online orders/ }).count()).toBe(0)
   await page.keyboard.press('Escape')
+  expect(await link(page, 'Orders').count()).toBe(0)
   const size = page.viewportSize()!
   await page.setViewportSize({ width: 390, height: 844 })
   const bar = page.getByRole('navigation', { name: 'Counter' })
   await bar.getByRole('button', { name: /^More/ }).waitFor()
-  expect(await bar.getByRole('link', { name: 'Sold out' }).count()).toBe(0)
   expect(await bar.getByRole('button', { name: 'New order' }).isDisabled()).toBe(true)
   await bar.getByRole('link', { name: 'Finished today' }).waitFor()
   await page.setViewportSize(size)
-  await link(page, 'New order').or(button(page, 'New order')).waitFor()
+  await link(page, 'Counter').or(page.getByRole('link', { name: /^Counter \d+ to pay$/ })).waitFor()
 }
 
 async function newPage() {
@@ -72,7 +72,7 @@ async function orderAsGuest() {
   const page = await newPage()
   await page.goto(at(), { waitUntil: 'hydration' })
   await button(page, `Add ${cafe.itemName} to order`).first().click()
-  await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'Review order' }).click()
+  await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'View order' }).click()
   await page.getByLabel('Name (optional)').fill('Patient guest')
   await button(page, 'Place order $3.00').click()
   const heading = page.getByRole('heading', { name: /^Your number \d{3}$/ })
@@ -132,13 +132,12 @@ it('two tablets left open through Pause, Resume and Pause: the order is finished
     await signIn(page, 'counter')
     await page.waitForURL(address => address.pathname === `/c/${cafe.slug}/counter/${cafe.branchId}`)
     await visible(page, customer.number).waitFor()
-    await link(page, 'Sold out').waitFor()
+    await link(page, 'Orders').waitFor()
   }
 
   await whilePaused(async () => {
     for (const page of [first, second]) {
       await visible(page, BAR).waitFor({ timeout: 25_000 })
-      expect(await link(page, 'Sold out').count()).toBe(0)
       await onlyFinishes(page)
       expect(await page.getByText(/New orders (show up|appear)/).filter({ visible: true }).count()).toBe(0)
       await visible(page, customer.number).waitFor()
@@ -147,7 +146,7 @@ it('two tablets left open through Pause, Resume and Pause: the order is finished
   // Open again: each tablet notices by itself.
   for (const page of [first, second]) {
     await expect.poll(() => page.getByText(BAR).count(), { timeout: 45_000 }).toBe(0)
-    await link(page, 'Sold out').waitFor()
+    await link(page, 'Orders').waitFor()
   }
 
   await whilePaused(async () => {
@@ -205,7 +204,7 @@ it('an order sent while the cafe pauses is refused in words, and goes through wi
   const page = await newPage()
   await page.goto(at(), { waitUntil: 'hydration' })
   await button(page, `Add ${cafe.itemName} to order`).first().click()
-  await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'Review order' }).click()
+  await page.getByRole('complementary', { name: 'Your order' }).getByRole('link', { name: 'View order' }).click()
   await page.getByLabel('Name (optional)').fill('Late guest')
   const place = button(page, 'Place order $3.00')
   await place.waitFor()
